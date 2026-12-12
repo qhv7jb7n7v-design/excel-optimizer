@@ -1,0 +1,20 @@
+# Correctness rules only (ADR-0005, НФТ-12). Style belongs to swift format.
+included:
+  - Sources
+
+only_rules:
+  - force_unwrapping
+  - force_try
+  - force_cast
+  - implicitly_unwrapped_optional
+  - fatal_error_message
+  - custom_rules
+
+implicitly_unwrapped_optional:
+  mode: all
+
+custom_rules:
+  no_unsafe_unwrap_in_core:
+    regex: '\.unsafelyUnwrapped\b|unowned\(unsafe\)'
+    message: "Unchecked unwraps are forbidden (НФТ-12)"
+    severity: error

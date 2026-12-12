@@ -1,0 +1,237 @@
+{
+ "neg_bzip2_method.xlsx": {
+  "verdict": "unsupported"
+ },
+ "neg_cfb_fat_beyond_eof.xls": {
+  "verdict": "corrupted"
+ },
+ "neg_cfb_truncated_directory.xls": {
+  "verdict": "corrupted"
+ },
+ "neg_cfb_uppercase_book.xls": {
+  "encrypted": false,
+  "kind": "xls_biff5",
+  "verdict": "legacy_xls"
+ },
+ "neg_cfb_uppercase_workbook.xls": {
+  "encrypted": false,
+  "kind": "xls_biff8",
+  "verdict": "legacy_xls"
+ },
+ "neg_csv_as_xlsx.xlsx": {
+  "verdict": "not_spreadsheet"
+ },
+ "neg_docx_main.xlsx": {
+  "verdict": "not_spreadsheet"
+ },
+ "neg_duplicate_names_case.xlsx": {
+  "verdict": "corrupted"
+ },
+ "neg_empty.xlsx": {
+  "verdict": "corrupted"
+ },
+ "neg_html_as_xls.xls": {
+  "verdict": "not_spreadsheet"
+ },
+ "neg_interleaved_pieces.xlsx": {
+  "verdict": "unsupported"
+ },
+ "neg_lo_encrypted.xlsx": {
+  "irm_dataspaces": false,
+  "kind": "encrypted_ooxml",
+  "verdict": "encrypted"
+ },
+ "neg_lo_xls_biff8.xls": {
+  "encrypted": false,
+  "kind": "xls_biff8",
+  "verdict": "legacy_xls"
+ },
+ "neg_lo_xls_encrypted.xls": {
+  "encrypted": true,
+  "kind": "xls_biff8",
+  "verdict": "legacy_xls"
+ },
+ "neg_main_part_missing.xlsx": {
+  "verdict": "corrupted"
+ },
+ "neg_no_content_types.xlsx": {
+  "verdict": "corrupted"
+ },
+ "neg_no_root_rels.xlsx": {
+  "verdict": "corrupted"
+ },
+ "neg_overlapping_entries.xlsx": {
+  "verdict": "corrupted"
+ },
+ "neg_plain_zip.xlsx": {
+  "verdict": "not_spreadsheet"
+ },
+ "neg_random.xlsx": {
+  "verdict": "not_spreadsheet"
+ },
+ "neg_spreadsheetml2003.xml": {
+  "verdict": "not_spreadsheet"
+ },
+ "neg_truncated_zip.xlsx": {
+  "verdict": "corrupted"
+ },
+ "neg_zip_entry_encrypted.xlsx": {
+  "verdict": "unsupported"
+ },
+ "pos_lo_xlsx.xlsx": {
+  "extension_mismatch": false,
+  "kind": "xlsx",
+  "macro_enabled": false,
+  "main_part": "/xl/workbook.xml",
+  "signed": false,
+  "strict": false,
+  "verdict": "supported",
+  "zip64": false
+ },
+ "pos_xlam_addin.xlam": {
+  "extension_mismatch": false,
+  "kind": "xlam",
+  "macro_enabled": true,
+  "main_part": "/xl/workbook.xml",
+  "signed": false,
+  "strict": false,
+  "verdict": "analysis_only",
+  "zip64": false
+ },
+ "pos_xlsb_skeleton.xlsb": {
+  "extension_mismatch": false,
+  "kind": "xlsb",
+  "macro_enabled": null,
+  "main_part": "/xl/workbook.bin",
+  "signed": false,
+  "strict": false,
+  "verdict": "package_only",
+  "zip64": false
+ },
+ "pos_xlsm_as_xlsx_ext.xlsx": {
+  "extension_mismatch": true,
+  "kind": "xlsm",
+  "macro_enabled": true,
+  "main_part": "/xl/workbook.xml",
+  "signed": false,
+  "strict": false,
+  "verdict": "extension_mismatch",
+  "zip64": false
+ },
+ "pos_xlsm_minimal.xlsm": {
+  "extension_mismatch": false,
+  "kind": "xlsm",
+  "macro_enabled": true,
+  "main_part": "/xl/workbook.xml",
+  "signed": false,
+  "strict": false,
+  "verdict": "supported",
+  "zip64": false
+ },
+ "pos_xlsx_backslash_names.xlsx": {
+  "backslash_names": true,
+  "kind": "xlsx",
+  "main_part": "/xl/workbook.xml",
+  "verdict": "analysis_only"
+ },
+ "pos_xlsx_default_ct.xlsx": {
+  "extension_mismatch": false,
+  "kind": "xlsx",
+  "macro_enabled": false,
+  "main_part": "/xl/workbook.wbk",
+  "signed": false,
+  "strict": false,
+  "verdict": "supported",
+  "zip64": false
+ },
+ "pos_xlsx_minimal.xlsx": {
+  "extension_mismatch": false,
+  "kind": "xlsx",
+  "macro_enabled": false,
+  "main_part": "/xl/workbook.xml",
+  "signed": false,
+  "strict": false,
+  "verdict": "supported",
+  "zip64": false
+ },
+ "pos_xlsx_nonstandard_path.xlsx": {
+  "extension_mismatch": false,
+  "kind": "xlsx",
+  "macro_enabled": false,
+  "main_part": "/book/main.xml",
+  "signed": false,
+  "strict": false,
+  "verdict": "supported",
+  "zip64": false
+ },
+ "pos_xlsx_signed.xlsx": {
+  "extension_mismatch": false,
+  "kind": "xlsx",
+  "macro_enabled": false,
+  "main_part": "/xl/workbook.xml",
+  "signed": true,
+  "strict": false,
+  "verdict": "supported",
+  "zip64": false
+ },
+ "pos_xlsx_stored.xlsx": {
+  "extension_mismatch": false,
+  "kind": "xlsx",
+  "macro_enabled": false,
+  "main_part": "/xl/workbook.xml",
+  "signed": false,
+  "strict": false,
+  "verdict": "supported",
+  "zip64": false
+ },
+ "pos_xlsx_strict.xlsx": {
+  "extension_mismatch": false,
+  "kind": "xlsx",
+  "macro_enabled": false,
+  "main_part": "/xl/workbook.xml",
+  "signed": false,
+  "strict": true,
+  "verdict": "supported",
+  "zip64": false
+ },
+ "pos_xlsx_zip64.xlsx": {
+  "extension_mismatch": false,
+  "kind": "xlsx",
+  "macro_enabled": false,
+  "main_part": "/xl/workbook.xml",
+  "signed": false,
+  "strict": false,
+  "verdict": "supported",
+  "zip64": true
+ },
+ "pos_xlsx_zip64_local_only.xlsx": {
+  "extension_mismatch": false,
+  "kind": "xlsx",
+  "macro_enabled": false,
+  "main_part": "/xl/workbook.xml",
+  "signed": false,
+  "strict": false,
+  "verdict": "supported",
+  "zip64": false
+ },
+ "pos_xltm_template.xltm": {
+  "extension_mismatch": false,
+  "kind": "xltm",
+  "macro_enabled": true,
+  "main_part": "/xl/workbook.xml",
+  "signed": false,
+  "strict": false,
+  "verdict": "supported",
+  "zip64": false
+ },
+ "pos_xltx_template.xltx": {
+  "extension_mismatch": false,
+  "kind": "xltx",
+  "macro_enabled": false,
+  "main_part": "/xl/workbook.xml",
+  "signed": false,
+  "strict": false,
+  "verdict": "supported",
+  "zip64": false
+ }
+}

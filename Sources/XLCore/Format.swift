@@ -1,0 +1,97 @@
+/// What is inside the file. Rights are derived separately (FormatPolicy).
+public enum ContainerVerdict: String, Codable, Sendable {
+    case spreadsheet  // OPC package with a known SpreadsheetML / XLSB main part
+    case encrypted, legacyXls, notSpreadsheet, corrupted, unsupported
+}
+
+public enum SpreadsheetKind: String, Codable, Sendable { case xlsx, xlsm, xltx, xltm, xlam, xlsb }
+public enum Conformance: String, Codable, Sendable { case transitional, strict }
+
+public struct FormatInfo: Codable, Sendable {
+    public let verdict: ContainerVerdict
+    public let kind: SpreadsheetKind?  // nil unless verdict == .spreadsheet
+    public let mainPart: PartName?  // from /_rels/.rels, never hardcoded
+    public let conformance: Conformance?  // by the officeDocument relationship type
+    public let isSigned: Bool
+    public let isZip64: Bool
+    public let extensionMatchesContent: Bool
+    public let diagnostics: [DiagnosticEntry]  // sorted array, not a dictionary (О-7)
+
+    public init(
+        verdict: ContainerVerdict, kind: SpreadsheetKind? = nil, mainPart: PartName? = nil,
+        conformance: Conformance? = nil, isSigned: Bool = false, isZip64: Bool = false,
+        extensionMatchesContent: Bool = true, diagnostics: [DiagnosticEntry] = []
+    ) {
+        self.verdict = verdict
+        self.kind = kind
+        self.mainPart = mainPart
+        self.conformance = conformance
+        self.isSigned = isSigned
+        self.isZip64 = isZip64
+        self.extensionMatchesContent = extensionMatchesContent
+        self.diagnostics = diagnostics
+    }
+}
+
+public struct DiagnosticEntry: Codable, Sendable, Hashable {
+    public let key, value: String
+
+    public init(key: String, value: String) {
+        self.key = key
+        self.value = value
+    }
+}
+
+public enum WriteScope: String, Codable, Sendable { case none, packageOnly, full }
+
+public enum WriteBlocker: String, Codable, Sendable, CaseIterable {
+    case extensionMismatch  // F-01 §9
+    case addIn  // .xlam: names and macros are used by other workbooks
+    case backslashNames  // APPNOTE 4.4.17.1 violated
+    case unaccountedBytes  // Excel opens only via repair (A-01, question 1)
+    case crcMismatchInSource  // ADR-0001: raw copy would carry the damage silently
+}
+
+public enum WriteConfirmation: String, Codable, Sendable { case signedPackage }
+
+public struct FormatPolicy: Codable, Sendable {
+    public let canAnalyze: Bool
+    public let writeScope: WriteScope  // by kind: xlsb → packageOnly, rejected → none
+    public let writeBlockers: [WriteBlocker]  // non-empty → no write at all
+    public let writeConfirmations: [WriteConfirmation]
+    private let rejection: ContainerVerdict?
+
+    public init(
+        verdict: ContainerVerdict, canAnalyze: Bool, writeScope: WriteScope,
+        writeBlockers: [WriteBlocker] = [], writeConfirmations: [WriteConfirmation] = []
+    ) {
+        self.canAnalyze = canAnalyze
+        self.writeScope = writeScope
+        self.writeBlockers = writeBlockers
+        self.writeConfirmations = writeConfirmations
+        rejection = verdict == .spreadsheet ? nil : verdict
+    }
+
+    /// The single-word verdict of F-01 §13 for UI, CLI exit codes and the corpus manifest.
+    public var displayVerdict: DisplayVerdict {
+        switch rejection {
+        case .encrypted: return .encrypted
+        case .legacyXls: return .legacyXls
+        case .notSpreadsheet: return .notSpreadsheet
+        case .corrupted: return .corrupted
+        case .unsupported: return .unsupported
+        case .spreadsheet, nil: break
+        }
+        if !writeBlockers.isEmpty { return .analysisOnly }
+        switch writeScope {
+        case .full: return .supported
+        case .packageOnly: return .packageOnly
+        case .none: return .analysisOnly
+        }
+    }
+}
+
+public enum DisplayVerdict: String, Codable, Sendable {
+    case supported, packageOnly, analysisOnly
+    case encrypted, legacyXls, notSpreadsheet, corrupted, unsupported
+}

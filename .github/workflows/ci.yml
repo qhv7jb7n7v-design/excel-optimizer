@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS arm64 — build, test, lint
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: swift --version
+      - name: Import allow-list (ADR-0004)
+        run: Tools/check-imports.sh
+      - name: swift format (ADR-0005)
+        run: Tools/format.sh --lint
+      - name: SwiftLint (ADR-0005)
+        run: Tools/lint.sh
+      - name: Build
+        run: swift build
+      - name: Test
+        run: Tools/test.sh
+
+  linux:
+    name: Linux — XLPackage and XLCore (ADR-0004)
+    runs-on: ubuntu-latest
+    # Same minor version as the default Xcode of the macOS runner (Xcode 26.x ships Swift 6.3).
+    container: swift:6.3
+    timeout-minutes: 30
+    steps:
+      - name: System libraries
+        run: apt-get update && apt-get install -y --no-install-recommends libxml2-dev zlib1g-dev pkg-config python3
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: swift --version
+      - name: Import allow-list (ADR-0004)
+        run: Tools/check-imports.sh
+      - name: Build
+        run: swift build --target XLCore
+      - name: Test
+        run: swift test --filter "XLPackageTests|XLCoreTests"
+
+  fixtures:
+    name: Python reference checks of the fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check
+        run: |
+          set -e
+          for t in f01:F-01 a01:A-01 a02:A-02 a03:A-03; do
+            python3 -B "Tools/fixtures/check_${t%:*}.py" "Tests/Fixtures/${t#*:}"
+          done
+
+  ooxml-schema:
+    name: Open XML SDK (placeholder until 0.2)
+    runs-on: ubuntu-latest
+    if: false
+    steps:
+      # TODO(0.2): Tools/OOXMLValidate (.NET, DocumentFormat.OpenXml 3.5), rule "no new errors compared
+      # with the source" (ADR-0005). Appears together with the first operation that writes files.
+      - run: echo "not implemented"

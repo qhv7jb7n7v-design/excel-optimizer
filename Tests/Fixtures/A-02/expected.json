@@ -1,0 +1,491 @@
+{
+ "../A-01/pos_lo_rich.xlsx": {
+  "checks": {
+   "sheets.*.chartCount": [
+    1,
+    0
+   ],
+   "sheets.*.name": [
+    "Data",
+    "Hidden"
+   ],
+   "sheets.*.state.value": [
+    "visible",
+    "hidden"
+   ],
+   "sheets.0.comments.notes.value": 1,
+   "sheets.0.tables.*.name.value": [
+    "T1"
+   ]
+  },
+  "findings": [
+   "hiddenSheets"
+  ]
+ },
+ "../A-01/pos_openpyxl_rich.xlsx": {
+  "checks": {
+   "sheets.*.chartCount": [
+    1,
+    0
+   ],
+   "sheets.*.name": [
+    "Data",
+    "Hidden"
+   ],
+   "sheets.*.state.value": [
+    "visible",
+    "hidden"
+   ],
+   "sheets.0.comments.notes.value": 1,
+   "sheets.0.tables.*.name.value": [
+    "T1"
+   ]
+  },
+  "findings": [
+   "hiddenSheets"
+  ]
+ },
+ "neg_all_sheets_hidden.xlsx": {
+  "checks": {
+   "sheets.#": 2
+  },
+  "findings": [
+   "hiddenSheets",
+   "noVisibleSheet",
+   "veryHiddenSheets"
+  ]
+ },
+ "neg_corrupted_cfb.xls": {
+  "checks": {
+   "notApplicable": "corrupted"
+  },
+  "findings": [
+   "formatRejected"
+  ]
+ },
+ "neg_duplicate_sheet_names.xlsx": {
+  "checks": {
+   "sheets.#": 2
+  },
+  "findings": [
+   "duplicateSheetName"
+  ]
+ },
+ "neg_sheet_rid_broken.xlsx": {
+  "checks": {
+   "sheets.#": 3,
+   "sheets.*.kind": [
+    "worksheet",
+    null,
+    null
+   ],
+   "sheets.*.part": [
+    "/xl/worksheets/sheet1.xml",
+    null,
+    null
+   ],
+   "sheets.0.dimension.value": "A1:B2",
+   "styles.value.cellXfs": 1
+  },
+  "findings": [
+   "sheetPartMissing",
+   "sheetRelationshipUnexpected",
+   "sheetRelationshipUnlisted"
+  ]
+ },
+ "neg_vba_not_cfb.xlsm": {
+  "checks": {
+   "sheets.#": 1,
+   "styles": {
+    "unavailable": "malformed"
+   },
+   "vba.hasCfbSignature": false
+  },
+  "findings": [
+   "partUnreadable",
+   "vbaPresentAffectsNames",
+   "vbaProjectNotCfb"
+  ]
+ },
+ "pos_charts.xlsx": {
+  "checks": {
+   "sheets.*.chartCount": [
+    2,
+    1
+   ],
+   "sheets.*.kind": [
+    "worksheet",
+    "chartsheet"
+   ]
+  },
+  "findings": []
+ },
+ "pos_comments_threaded.xlsx": {
+  "checks": {
+   "personCount.value": 1,
+   "sheets.0.comments": {
+    "legacyComments": {
+     "value": 2
+    },
+    "notes": {
+     "value": 1
+    },
+    "replies": {
+     "value": 1
+    },
+    "threads": {
+     "value": 1
+    }
+   },
+   "sheets.1.comments": null
+  },
+  "findings": []
+ },
+ "pos_defined_names.xlsx": {
+  "checks": {
+   "definedNames.value": {
+    "builtIn": 2,
+    "duplicates": 1,
+    "hidden": 1,
+    "local": 5,
+    "textContainsRefError": 2,
+    "total": 10
+   }
+  },
+  "findings": [
+   "definedNamesWithRefError",
+   "duplicateDefinedName",
+   "hiddenDefinedNames",
+   "localSheetIdOutOfRange"
+  ]
+ },
+ "pos_external_links.xlsx": {
+  "checks": {
+   "externalLinks.*.kind.value": [
+    "externalBook",
+    "dde"
+   ],
+   "externalLinks.*.listedInWorkbook": [
+    true,
+    true
+   ],
+   "externalLinks.0.target.value": "sha256:e60c0bf165bbca57",
+   "externalLinks.1.target": {
+    "absent": true
+   }
+  },
+  "findings": [
+   "externalLinksPresent"
+  ]
+ },
+ "pos_large_dimension.xlsx": {
+  "checks": {
+   "sheets.0.codeName.value": "BigCode",
+   "sheets.0.dimension.value": "A1:XFD1048576"
+  },
+  "findings": [
+   "largeDimension"
+  ],
+  "maxInflated": {
+   "/xl/worksheets/sheet1.xml": 65536
+  }
+ },
+ "pos_minimal.xlsx": {
+  "checks": {
+   "connectionCount.value": 0,
+   "definedNames.value.total": 0,
+   "externalLinks.#": 0,
+   "isPackageLevelOnly": false,
+   "pivotCaches.#": 0,
+   "sharedStrings": {
+    "absent": true
+   },
+   "sheetOrderKnown": true,
+   "sheets.#": 1,
+   "sheets.*.name": [
+    "Sheet1"
+   ],
+   "sheets.*.state.value": [
+    "visible"
+   ],
+   "sheets.0.codeName": {
+    "absent": true
+   },
+   "sheets.0.dimension.value": "A1:B2",
+   "sheets.0.kind": "worksheet",
+   "styles.value.cellStylesBuiltIn": 1,
+   "styles.value.cellStylesCustom": 0,
+   "styles.value.cellXfs": 1,
+   "styles.value.declaredCountMismatches": [],
+   "styles.value.fills": 2,
+   "vba": null,
+   "workbookCodeName": {
+    "absent": true
+   }
+  },
+  "findings": []
+ },
+ "pos_sheet_kinds.xlsm": {
+  "checks": {
+   "sheets.*.kind": [
+    "worksheet",
+    "chartsheet",
+    "dialogsheet",
+    "macrosheet",
+    "intlMacrosheet"
+   ],
+   "sheets.0.codeName.value": "Sheet1Code",
+   "sheets.1.codeName": {
+    "absent": true
+   },
+   "sheets.3.codeName.value": "MacroCode",
+   "sheets.3.dimension.value": "A1:A3",
+   "vba.dialogSheetCount": 1,
+   "vba.hasCfbSignature": true,
+   "vba.isSigned": true,
+   "vba.macroSheetCount": 2,
+   "vba.part": "/xl/vbaProject.bin",
+   "vba.uncompressedSize": 1024,
+   "workbookCodeName.value": "ThisWorkbook"
+  },
+  "findings": [
+   "dialogSheetsPresent",
+   "macroSheetsPresent",
+   "vbaPresentAffectsNames"
+  ]
+ },
+ "pos_sheet_states.xlsx": {
+  "checks": {
+   "sheets.*.index": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "sheets.*.name": [
+    "Beta",
+    "Alpha",
+    "Gamma",
+    "Delta"
+   ],
+   "sheets.*.part": [
+    "/xl/worksheets/sheet3.xml",
+    "/xl/worksheets/sheet1.xml",
+    "/xl/worksheets/sheet4.xml",
+    "/xl/worksheets/sheet2.xml"
+   ],
+   "sheets.*.sheetId.value": [
+    7,
+    9,
+    2,
+    4
+   ],
+   "sheets.*.state.value": [
+    "hidden",
+    "visible",
+    "veryHidden",
+    "visible"
+   ],
+   "sheets.3.dimension": {
+    "absent": true
+   }
+  },
+  "findings": [
+   "hiddenSheets",
+   "veryHiddenSheets"
+  ]
+ },
+ "pos_slicers_timeline.xlsx": {
+  "checks": {
+   "pivotCaches.0.sourceType.value": "external",
+   "pivotCaches.0.usedByPivotTables": 0,
+   "sheets.0.slicerCount.value": 2,
+   "sheets.0.timelineCount.value": 3,
+   "slicerCacheCount": 1,
+   "timelineCacheCount": 1
+  },
+  "findings": []
+ },
+ "pos_strict.xlsx": {
+  "checks": {
+   "definedNames.value.total": 1,
+   "sheets.*.name": [
+    "A",
+    "B"
+   ],
+   "sheets.*.state.value": [
+    "visible",
+    "hidden"
+   ],
+   "sheets.0.tables.*.name.value": [
+    "T1"
+   ],
+   "styles.value.cellXfs": 2,
+   "styles.value.numFmts": 1
+  },
+  "findings": [
+   "hiddenSheets"
+  ],
+  "sameAs": "twin_strict_transitional.xlsx"
+ },
+ "pos_styles_counts.xlsx": {
+  "checks": {
+   "styles.value": {
+    "borders": 5,
+    "cellStyleXfs": 6,
+    "cellStylesBuiltIn": 2,
+    "cellStylesCustom": 3,
+    "cellXfs": 7,
+    "declaredCountMismatches": [
+     "cellXfs"
+    ],
+    "dxfs": 9,
+    "fills": 4,
+    "fonts": 3,
+    "numFmts": 0,
+    "tableStylesCustom": 2
+   }
+  },
+  "findings": [
+   "styleCountMismatch"
+  ]
+ },
+ "pos_tables_pivot.xlsx": {
+  "checks": {
+   "pivotCaches.#": 2,
+   "pivotCaches.*.cacheId.value": [
+    12,
+    13
+   ],
+   "pivotCaches.*.usedByPivotTables": [
+    1,
+    0
+   ],
+   "pivotCaches.0.recordCount.value": 3,
+   "pivotCaches.0.recordsPart": "/xl/pivotCache/pivotCacheRecords1.xml",
+   "pivotCaches.0.refreshOnLoad.value": true,
+   "pivotCaches.0.sourceType.value": "worksheet",
+   "pivotCaches.1.recordsPart": null,
+   "pivotCaches.1.saveData.value": false,
+   "sheets.0.tables.*.name.value": [
+    "T1",
+    "T2"
+   ],
+   "sheets.0.tables.*.ref.value": [
+    "A1:A4",
+    "C1:C4"
+   ],
+   "sheets.0.tables.0.tableType": {
+    "absent": true
+   },
+   "sheets.0.tables.1.tableType.value": "queryTable",
+   "sheets.1.pivotTables.*.name.value": [
+    "PT1"
+   ],
+   "sheets.1.pivotTables.0.cacheId.value": 12
+  },
+  "findings": [
+   "pivotCacheWithoutPivotTable"
+  ]
+ },
+ "pos_vba_in_xlsx.xlsx": {
+  "checks": {
+   "vba.hasCfbSignature": true
+  },
+  "findings": [
+   "vbaInNonMacroWorkbook"
+  ]
+ },
+ "pos_xlsb_bundle_extra_bytes.xlsb": {
+  "checks": {
+   "sheetOrderKnown": true,
+   "sheets.*.name": [
+    "Sheet1",
+    "Sheet2"
+   ],
+   "sheets.*.sheetId.value": [
+    1,
+    2
+   ],
+   "sheets.*.state.value": [
+    "visible",
+    "hidden"
+   ]
+  },
+  "findings": [
+   "hiddenSheets"
+  ]
+ },
+ "pos_xlsb_structure.xlsb": {
+  "checks": {
+   "definedNames": {
+    "unavailable": "binaryPart"
+   },
+   "externalLinks.0.kind": {
+    "unavailable": "binaryPart"
+   },
+   "externalLinks.0.listedInWorkbook": {
+    "unavailable": "binaryPart"
+   },
+   "externalLinks.0.target.value": "sha256:2ebb3d5f039c9c01",
+   "isPackageLevelOnly": true,
+   "pivotCaches.#": 1,
+   "pivotCaches.0.usedByPivotTables": 1,
+   "sheetOrderKnown": true,
+   "sheets.*.kind": [
+    "worksheet",
+    "worksheet",
+    "worksheet"
+   ],
+   "sheets.*.name": [
+    "Данные",
+    "Скрытый",
+    "Very hidden xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   ],
+   "sheets.*.sheetId.value": [
+    3,
+    1,
+    2
+   ],
+   "sheets.*.state.value": [
+    "visible",
+    "hidden",
+    "veryHidden"
+   ],
+   "sheets.0.codeName": {
+    "unavailable": "binaryPart"
+   },
+   "sheets.0.comments.legacyComments": {
+    "unavailable": "binaryPart"
+   },
+   "sheets.0.dimension": {
+    "unavailable": "binaryPart"
+   },
+   "sheets.0.pivotTables.0.cacheId": {
+    "unavailable": "binaryPart"
+   },
+   "sheets.0.slicerCount": {
+    "unavailable": "binaryPart"
+   },
+   "sheets.0.tables.#": 1,
+   "sheets.0.tables.0.name": {
+    "unavailable": "binaryPart"
+   },
+   "sheets.0.timelineCount.value": 1,
+   "sheets.1.slicerCount.value": 0,
+   "styles": {
+    "unavailable": "binaryPart"
+   },
+   "vba.hasCfbSignature": true,
+   "vba.isSigned": false,
+   "workbookCodeName": {
+    "unavailable": "binaryPart"
+   }
+  },
+  "findings": [
+   "externalLinksPresent",
+   "hiddenSheets",
+   "veryHiddenSheets"
+  ]
+ }
+}

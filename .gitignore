@@ -1,0 +1,26 @@
+# build
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/
+
+# python, macOS
+__pycache__/
+*.pyc
+.DS_Store
+
+# Excel lock files
+~$*
+
+# tools downloaded by scripts
+Tools/.cache/
+
+# corpus and anything that may carry real books: never in the repository
+corpus/
+Corpus/
+**/corpus/
+private/
+*.redaction-key
+.redaction-key
+profile_all.json
+manifest.json

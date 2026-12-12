@@ -1,0 +1,51 @@
+import Foundation
+
+public enum ModuleStatus: Codable, Sendable, Hashable {
+    case completed
+    case skipped(LocalizedText)  // reserved: module disabled by settings (not used in 0.1)
+    case failed(LocalizedText)
+}
+
+public struct ModuleResult: Sendable {
+    public let module: ModuleID
+    public let schemaVersion: Int
+    public let status: ModuleStatus
+    public let report: (any AnalyzerReport)?  // nil unless completed
+    public let findings: [Finding]
+
+    public init(
+        module: ModuleID, schemaVersion: Int, status: ModuleStatus, report: (any AnalyzerReport)?,
+        findings: [Finding]
+    ) {
+        self.module = module
+        self.schemaVersion = schemaVersion
+        self.status = status
+        self.report = report
+        self.findings = findings
+    }
+}
+
+public struct WorkbookSnapshot: Sendable {
+    public let format: FormatInfo
+    public let policy: FormatPolicy
+    public let preflightFindings: [Finding]
+    public let modules: [ModuleResult]  // sorted by ModuleID
+
+    public init(format: FormatInfo, policy: FormatPolicy, preflightFindings: [Finding], modules: [ModuleResult]) {
+        self.format = format
+        self.policy = policy
+        self.preflightFindings = preflightFindings
+        self.modules = modules.sorted { $0.module < $1.module }
+    }
+}
+
+public enum ReportExport {
+    public static let reportFormatVersion = 1
+
+    public static func makeEncoder(_ redaction: Redaction) -> JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
+        encoder.userInfo[.redaction] = redaction
+        return encoder
+    }
+}

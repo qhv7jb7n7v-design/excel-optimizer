@@ -1,0 +1,514 @@
+{
+ "neg_broken_refs.xlsx": {
+  "external": [],
+  "findings": [
+   "brokenImageReference",
+   "unreadableImageHeader",
+   "unreferencedImageRelationship"
+  ],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.png": {
+    "format": "png",
+    "pixels": [
+     32,
+     32
+    ],
+    "ppi": null,
+    "sha256": "eef144d685cefeb857f4522cac723df922cb82e92b39fa513285622ff1969ee5",
+    "usages": []
+   },
+   "/xl/media/image2.png": {
+    "format": "png",
+    "pixels": null,
+    "ppi": null,
+    "sha256": "30188ad79779aa1ccbd6d9c05106cbc6a42919a5b8c54e28d70eb7ca23388a6a",
+    "usages": [
+     "picture:shapeTransform"
+    ]
+   }
+  }
+ },
+ "neg_corrupted_cfb.xls": {
+  "external": [],
+  "findings": [
+   "formatRejected"
+  ],
+  "groups": [],
+  "images": {}
+ },
+ "neg_image_bomb.xlsx": {
+  "external": [],
+  "findings": [
+   "hugePixelCount"
+  ],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.png": {
+    "format": "png",
+    "pixels": [
+     100000,
+     100000
+    ],
+    "ppi": null,
+    "sha256": "9a6de5f13906c4c90e8cc509d9dfde0d13e27201f1ca36850a11687c7bd9e61f",
+    "usages": [
+     "picture:shapeTransform"
+    ]
+   }
+  },
+  "maxPeakMB": 50
+ },
+ "neg_same_pixels_diff_bytes.xlsx": {
+  "external": [],
+  "findings": [],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.png": {
+    "format": "png",
+    "pixels": [
+     64,
+     64
+    ],
+    "ppi": 96.0,
+    "sha256": "da19be659d261a306aa0a582ca16908cc6b86585aa208255db0ce0e3878cc66e",
+    "usages": [
+     "picture:shapeTransform"
+    ]
+   },
+   "/xl/media/image2.png": {
+    "format": "png",
+    "pixels": [
+     64,
+     64
+    ],
+    "ppi": 96.0,
+    "sha256": "994dd083685097a8036cfc543f7a5574d5d92b00b9d31efb47a2d228190fe739",
+    "usages": [
+     "picture:shapeTransform"
+    ]
+   }
+  }
+ },
+ "pos_background_headerfooter.xlsx": {
+  "external": [],
+  "findings": [],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.png": {
+    "format": "png",
+    "pixels": [
+     120,
+     80
+    ],
+    "ppi": null,
+    "sha256": "1e9059be673d3a8bd7a81c8b7b360a2a85c8c98325f9dca3e7fa8b892235efd7",
+    "usages": [
+     "sheetBackground:unknown"
+    ]
+   },
+   "/xl/media/image2.png": {
+    "format": "png",
+    "pixels": [
+     100,
+     40
+    ],
+    "ppi": null,
+    "sha256": "4f4c70d0e0bc91ee31a329cfe4cd5db86dccc71569560e886d7aed7054477823",
+    "usages": [
+     "headerFooter:unknown"
+    ]
+   }
+  }
+ },
+ "pos_basic_png_jpeg.xlsx": {
+  "external": [],
+  "findings": [],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.png": {
+    "dpi": [
+     96.0,
+     96.0
+    ],
+    "format": "png",
+    "owner": "sheet:Sheet1",
+    "pixels": [
+     200,
+     100
+    ],
+    "ppi": 96.0,
+    "sha256": "f7139050cf2e50d3425e1794aa03fc047e93c7fb443a16a0106916923ce619e0",
+    "usages": [
+     "picture:anchorExtent"
+    ]
+   },
+   "/xl/media/image2.jpeg": {
+    "dpi": [
+     72,
+     72
+    ],
+    "format": "jpeg",
+    "owner": "sheet:Sheet1",
+    "pixels": [
+     300,
+     150
+    ],
+    "ppi": 96.0,
+    "sha256": "444c8d8cb0dee1e3297a2b85af80b4f0416ddf9222ecc1e9a2c156e7b9e6f556",
+    "usages": [
+     "picture:shapeTransform"
+    ]
+   }
+  }
+ },
+ "pos_chart_and_shape_fill.xlsx": {
+  "external": [],
+  "findings": [],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.png": {
+    "format": "png",
+    "pixels": [
+     96,
+     96
+    ],
+    "ppi": 96.0,
+    "sha256": "f0fe2a8e4582cc08c52530ab6acdd76f56bfb6c8c8274926462bf60b9cc23768",
+    "usages": [
+     "shapeFill:shapeTransform"
+    ]
+   },
+   "/xl/media/image2.jpeg": {
+    "format": "jpeg",
+    "pixels": [
+     160,
+     80
+    ],
+    "ppi": null,
+    "sha256": "0f0b0de38d46501972b09444d0bdb083aaa7ba70c905c6660ab760a0faf99695",
+    "usages": [
+     "chartFill:unknown"
+    ]
+   }
+  }
+ },
+ "pos_exact_duplicates.xlsx": {
+  "external": [],
+  "findings": [
+   "exactDuplicates"
+  ],
+  "groups": [
+   [
+    "/xl/media/image1.png",
+    "/xl/media/image2.png"
+   ]
+  ],
+  "images": {
+   "/docProps/thumbnail.png": {
+    "format": "png",
+    "pixels": [
+     64,
+     64
+    ],
+    "ppi": null,
+    "role": "thumbnail",
+    "sha256": "e400adabf99bdd2a655c71f9f0c5b58a734c17ec4c399d15d00864a592febb3b",
+    "usages": [
+     "thumbnail:unknown"
+    ]
+   },
+   "/xl/media/image1.png": {
+    "format": "png",
+    "owner": "shared",
+    "pixels": [
+     64,
+     64
+    ],
+    "ppi": 96.0,
+    "sha256": "e400adabf99bdd2a655c71f9f0c5b58a734c17ec4c399d15d00864a592febb3b",
+    "usages": [
+     "picture:shapeTransform",
+     "picture:shapeTransform"
+    ]
+   },
+   "/xl/media/image2.png": {
+    "format": "png",
+    "owner": "sheet:Sheet2",
+    "pixels": [
+     64,
+     64
+    ],
+    "ppi": 96.0,
+    "sha256": "e400adabf99bdd2a655c71f9f0c5b58a734c17ec4c399d15d00864a592febb3b",
+    "usages": [
+     "picture:shapeTransform"
+    ]
+   }
+  },
+  "svgPair": false
+ },
+ "pos_external_link.xlsx": {
+  "external": [
+   "a41a9253ad1406d7046e030cde1c273b0617a50758cc0fd7c8988331ec6c3671",
+   "cb88493d1877983670d7c67d0ddfd1dda75dac2e62f772eec36b7303b2e3cd8c"
+  ],
+  "externalKinds": [
+   "picture",
+   "picture"
+  ],
+  "findings": [
+   "externalImage",
+   "externalImage"
+  ],
+  "groups": [],
+  "images": {}
+ },
+ "pos_format_mismatch.xlsx": {
+  "external": [],
+  "findings": [
+   "formatMismatch"
+  ],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.png": {
+    "contentFormat": "png",
+    "format": "jpeg",
+    "pixels": [
+     64,
+     64
+    ],
+    "ppi": 96.0,
+    "sha256": "6a6a91c2cb7e79aa9ee0a71014eeb669e8daa3fdde3015341aa4d7ac3be9d699",
+    "usages": [
+     "picture:shapeTransform"
+    ]
+   }
+  }
+ },
+ "pos_in_cell_picture.xlsx": {
+  "external": [],
+  "findings": [],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.png": {
+    "format": "png",
+    "owner": "workbook",
+    "pixels": [
+     200,
+     200
+    ],
+    "ppi": null,
+    "sha256": "2bc1a38da7a3cd324f5e63ac02985067d21a857848b78343d3b3adf06cef4946",
+    "usages": [
+     "inCellPicture:unknown"
+    ]
+   }
+  }
+ },
+ "pos_ole_preview_emf.xlsx": {
+  "external": [],
+  "findings": [],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.emf": {
+    "format": "emf",
+    "pixels": null,
+    "ppi": null,
+    "sha256": "b824e19cade23f6537c03944b0d78830267dc685812fea69cf8c90b60a62cf6a",
+    "usages": [
+     "olePreview:unknown",
+     "vmlShape:unknown"
+    ],
+    "vectorFrameMM": null
+   }
+  }
+ },
+ "pos_orphan_same_bytes.xlsx": {
+  "external": [],
+  "findings": [
+   "sameBytesAsOrphan"
+  ],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.png": {
+    "format": "png",
+    "pixels": [
+     64,
+     64
+    ],
+    "ppi": 96.0,
+    "sameBytesAs": null,
+    "sha256": "59b899ca8fd20eca7ee254dd617bc8a9372b21f4491ff84f0dfbd56ea0059599",
+    "usages": [
+     "picture:shapeTransform"
+    ]
+   },
+   "/xl/media/image2.png": {
+    "format": "png",
+    "owner": "orphan",
+    "pixels": [
+     64,
+     64
+    ],
+    "ppi": null,
+    "sameBytesAs": "/xl/media/image1.png",
+    "sha256": "59b899ca8fd20eca7ee254dd617bc8a9372b21f4491ff84f0dfbd56ea0059599",
+    "usages": []
+   }
+  }
+ },
+ "pos_oversized_cropped.xlsx": {
+  "external": [],
+  "findings": [
+   "oversizedResolution"
+  ],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.png": {
+    "format": "png",
+    "pixels": [
+     4000,
+     3000
+    ],
+    "ppi": 4064.0,
+    "sha256": "8fa792af77e70db7130f11cf1016e14deb3026bec07d8a0e21707c97d024be53",
+    "usages": [
+     "picture:shapeTransform"
+    ]
+   },
+   "/xl/media/image2.png": {
+    "format": "png",
+    "pixels": [
+     4000,
+     3000
+    ],
+    "ppi": null,
+    "sha256": "ad1a46993e7b8a26248ad4bd61021b28f83e338f22e9e4ddf5ff962fa95a810e",
+    "usages": [
+     "picture:unknown"
+    ]
+   }
+  }
+ },
+ "pos_strict.xlsx": {
+  "external": [],
+  "findings": [],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.png": {
+    "dpi": [
+     96.0,
+     96.0
+    ],
+    "format": "png",
+    "owner": "sheet:Sheet1",
+    "pixels": [
+     200,
+     100
+    ],
+    "ppi": 96.0,
+    "sha256": "f7139050cf2e50d3425e1794aa03fc047e93c7fb443a16a0106916923ce619e0",
+    "usages": [
+     "picture:anchorExtent"
+    ]
+   },
+   "/xl/media/image2.jpeg": {
+    "dpi": [
+     72,
+     72
+    ],
+    "format": "jpeg",
+    "owner": "sheet:Sheet1",
+    "pixels": [
+     300,
+     150
+    ],
+    "ppi": 96.0,
+    "sha256": "444c8d8cb0dee1e3297a2b85af80b4f0416ddf9222ecc1e9a2c156e7b9e6f556",
+    "usages": [
+     "picture:shapeTransform"
+    ]
+   }
+  },
+  "sameAs": "pos_basic_png_jpeg.xlsx"
+ },
+ "pos_svg_fallback.xlsx": {
+  "external": [],
+  "findings": [],
+  "groups": [],
+  "images": {
+   "/xl/media/image1.png": {
+    "format": "png",
+    "pixels": [
+     48,
+     48
+    ],
+    "ppi": 96.0,
+    "sha256": "02cbd7c768e5cc4fcd98e17aff0c2f3b678b6f1d97c05e6ab4e2906cbf66c13c",
+    "usages": [
+     "svgFallback:shapeTransform"
+    ]
+   },
+   "/xl/media/image2.svg": {
+    "format": "svg",
+    "pixels": null,
+    "ppi": null,
+    "sha256": "575a6367342ea292754bd78ccb7328261e2192b8d8b0bee2a9939c2080bb670d",
+    "usages": [
+     "svgPrimary:shapeTransform"
+    ]
+   }
+  }
+ },
+ "pos_xlsb_media.xlsb": {
+  "external": [],
+  "findings": [
+   "exactDuplicates"
+  ],
+  "groups": [
+   [
+    "/xl/media/image1.png",
+    "/xl/media/image2.png"
+   ]
+  ],
+  "images": {
+   "/xl/media/image1.png": {
+    "format": "png",
+    "pixels": [
+     200,
+     100
+    ],
+    "ppi": 96.0,
+    "sha256": "b5c50e18a970b8c6da5efc249a5c0c660204e27e637014b5a194572a0feb8544",
+    "usages": [
+     "picture:shapeTransform"
+    ]
+   },
+   "/xl/media/image2.png": {
+    "format": "png",
+    "pixels": [
+     200,
+     100
+    ],
+    "ppi": 96.0,
+    "sha256": "b5c50e18a970b8c6da5efc249a5c0c660204e27e637014b5a194572a0feb8544",
+    "usages": [
+     "picture:shapeTransform"
+    ]
+   },
+   "/xl/media/image3.png": {
+    "format": "png",
+    "pixels": [
+     120,
+     80
+    ],
+    "ppi": null,
+    "sha256": "1e9059be673d3a8bd7a81c8b7b360a2a85c8c98325f9dca3e7fa8b892235efd7",
+    "usages": [
+     "other:unknown:byRelationship"
+    ]
+   }
+  }
+ }
+}

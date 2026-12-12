@@ -1,0 +1,47 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+var products: [Product] = [
+    .library(name: "XLPackage", targets: ["XLPackage"]),
+    .library(name: "XLCore", targets: ["XLCore"]),
+]
+
+var targets: [Target] = [
+    .systemLibrary(name: "CXML", pkgConfig: "libxml-2.0", providers: [.apt(["libxml2-dev"])]),
+    .systemLibrary(name: "CZlib", pkgConfig: "zlib", providers: [.apt(["zlib1g-dev"])]),
+    .target(name: "XLPackage", dependencies: ["CXML", "CZlib"]),
+    .target(
+        name: "XLCore",
+        dependencies: ["XLPackage", .product(name: "Crypto", package: "swift-crypto")]
+    ),
+    .testTarget(name: "XLPackageTests", dependencies: ["XLPackage"]),
+    .testTarget(
+        name: "XLCoreTests",
+        dependencies: ["XLCore", .product(name: "Crypto", package: "swift-crypto")]
+    ),
+]
+
+// ADR-0004: XLPackage and XLCore build on macOS and Linux, everything else is macOS only.
+#if os(macOS)
+    products += [
+        .library(name: "XLModules", targets: ["XLModules"]),
+        .executable(name: "xlopt", targets: ["xlopt"]),
+    ]
+    targets += [
+        .target(name: "XLModules", dependencies: ["XLCore", "XLPackage"]),
+        .executableTarget(name: "xlopt", dependencies: ["XLCore", "XLModules"]),
+        .testTarget(name: "XLModulesTests", dependencies: ["XLModules"]),
+        .testTarget(name: "XLoptTests", dependencies: ["xlopt"]),
+    ]
+#endif
+
+let package = Package(
+    name: "excel-optimizer",
+    platforms: [.macOS(.v15)],
+    products: products,
+    dependencies: [
+        .package(url: "https://github.com/apple/swift-crypto.git", from: "5.2.0")
+    ],
+    targets: targets,
+    swiftLanguageModes: [.v6]
+)

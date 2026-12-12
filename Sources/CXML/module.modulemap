@@ -1,0 +1,5 @@
+module CXML {
+    header "shim.h"
+    link "xml2"
+    export *
+}

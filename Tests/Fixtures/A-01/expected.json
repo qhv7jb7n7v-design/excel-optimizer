@@ -1,0 +1,241 @@
+{
+ "neg_corrupted_cfb.xls": {
+  "findings": [
+   "formatRejected"
+  ],
+  "formatVerdict": "corrupted"
+ },
+ "neg_overlapping_entries.xlsx": {
+  "bypassFormatGate": true,
+  "findings": [
+   "overlap",
+   "unaccountedBytes"
+  ],
+  "formatVerdict": "corrupted"
+ },
+ "pos_big_workbook.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/xl/workbook.xml": "workbook"
+  },
+  "findings": [],
+  "sheetNamesFromWorkbook": true
+ },
+ "pos_broken_relationship.xlsx": {
+  "balanced": true,
+  "findings": [
+   "brokenRelationship"
+  ]
+ },
+ "pos_excel_extra_rels.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/docProps/core.xml": "metadata",
+   "/xl/model/item.data": "dataModel",
+   "/xl/namedSheetViews/namedSheetView1.xml": "sheets",
+   "/xl/richData/rdrichvalue.xml": "workbook",
+   "/xl/theme/themeOverride1.xml": "drawings",
+   "/xl/webextensions/taskpanes.xml": "workbook",
+   "/xl/webextensions/webextension1.xml": "workbook",
+   "/xl/worksheets/binaryIndex1.bin": "sheets"
+  },
+  "findings": [],
+  "sheetOwns": {
+   "First": [
+    "/xl/namedSheetViews/namedSheetView1.xml",
+    "/xl/worksheets/binaryIndex1.bin"
+   ]
+  }
+ },
+ "pos_gap_between_entries.xlsx": {
+  "balanced": true,
+  "findings": [
+   "unaccountedBytes"
+  ],
+  "unaccounted": 1000
+ },
+ "pos_hyperlink_fragment.xlsx": {
+  "balanced": true,
+  "findings": [],
+  "sheetOwns": {
+   "First": [
+    "/xl/drawings/drawing1.xml"
+   ]
+  }
+ },
+ "pos_lo_rich.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/xl/drawings/vmlDrawing1.vml": "drawings",
+   "/xl/sharedStrings.xml": "sharedStrings"
+  },
+  "findings": [],
+  "shared": [
+   "/xl/media/image1.png"
+  ]
+ },
+ "pos_minimal.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/xl/workbook.xml": "workbook",
+   "/xl/worksheets/sheet1.xml": "sheets"
+  },
+  "findings": []
+ },
+ "pos_no_content_type.xlsx": {
+  "balanced": true,
+  "findings": [
+   "noContentType"
+  ]
+ },
+ "pos_openpyxl_rich.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/xl/drawings/commentsDrawing1.vml": "drawings",
+   "/xl/media/image1.png": "media",
+   "/xl/media/image2.png": "media"
+  },
+  "findings": []
+ },
+ "pos_orphan_media.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/xl/media/image9.png": "media"
+  },
+  "findings": [
+   "orphanPart"
+  ],
+  "orphans": [
+   "/xl/media/image9.png"
+  ]
+ },
+ "pos_pivot_cache.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/xl/pivotCache/pivotCacheRecords1.xml": "pivot",
+   "/xl/pivotTables/pivotTable1.xml": "pivot"
+  },
+  "findings": [],
+  "sheetNotOwns": {
+   "First": [
+    "/xl/pivotCache/pivotCacheDefinition1.xml",
+    "/xl/pivotCache/pivotCacheRecords1.xml"
+   ]
+  },
+  "sheetOwns": {
+   "First": [
+    "/xl/pivotTables/pivotTable1.xml"
+   ]
+  }
+ },
+ "pos_shared_image.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/xl/drawings/drawing1.xml": "drawings",
+   "/xl/media/image1.png": "media"
+  },
+  "findings": [],
+  "shared": [
+   "/xl/media/image1.png"
+  ],
+  "sheetNotOwns": {
+   "First": [
+    "/xl/media/image1.png"
+   ],
+   "Second": [
+    "/xl/media/image1.png"
+   ]
+  },
+  "sheetOwns": {
+   "First": [
+    "/xl/drawings/drawing1.xml"
+   ],
+   "Second": [
+    "/xl/drawings/drawing2.xml"
+   ]
+  }
+ },
+ "pos_signed.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/_xmlsignatures/origin.sigs": "signatures",
+   "/_xmlsignatures/sig1.xml": "signatures"
+  },
+  "findings": []
+ },
+ "pos_strict.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/xl/worksheets/sheet1.xml": "sheets"
+  },
+  "findings": []
+ },
+ "pos_thumbnail_printer.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/docProps/core.xml": "metadata",
+   "/docProps/thumbnail.jpeg": "metadata",
+   "/xl/printerSettings/printerSettings1.bin": "printerSettings"
+  },
+  "findings": [],
+  "sheetOwns": {
+   "First": [
+    "/xl/printerSettings/printerSettings1.bin"
+   ]
+  }
+ },
+ "pos_trailing_bytes.xlsx": {
+  "balanced": true,
+  "findings": [
+   "unaccountedBytes"
+  ],
+  "unaccounted": 777
+ },
+ "pos_unknown_part.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/xl/vendor/data.bin": "unknown"
+  },
+  "findings": []
+ },
+ "pos_vba_customxml.xlsm": {
+  "balanced": true,
+  "categories": {
+   "/customXml/item1.xml": "customXml",
+   "/customXml/itemProps1.xml": "customXml",
+   "/xl/vbaProject.bin": "vba"
+  },
+  "findings": []
+ },
+ "pos_xlsb_parts.xlsb": {
+  "balanced": true,
+  "categories": {
+   "/xl/sharedStrings.bin": "sharedStrings",
+   "/xl/styles.bin": "styles",
+   "/xl/worksheets/sheet1.bin": "sheets"
+  },
+  "findings": [
+   "sheetNamesUnavailable"
+  ],
+  "sheetNamesFromWorkbook": false
+ },
+ "pos_xlsb_sheet_names.xlsb": {
+  "balanced": true,
+  "findings": [],
+  "sheetNames": {
+   "/xl/worksheets/sheet1.bin": "Итоги"
+  },
+  "sheetNamesFromWorkbook": true
+ },
+ "pos_xml_maps.xlsx": {
+  "balanced": true,
+  "categories": {
+   "/xl/xmlMaps.xml": "workbook"
+  },
+  "findings": []
+ },
+ "pos_zip64.xlsx": {
+  "balanced": true,
+  "findings": []
+ }
+}
