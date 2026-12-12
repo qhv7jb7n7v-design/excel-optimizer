@@ -15,6 +15,8 @@ var targets: [Target] = [
         dependencies: ["XLPackage", .product(name: "Crypto", package: "swift-crypto")]
     ),
     .testTarget(name: "XLPackageTests", dependencies: ["XLPackage", "CXML", "CZlib"]),
+    // design 1.4, 5.6: public API only, run in release with XLOPT_BENCH_FILE and XLOPT_BENCH_PART
+    .testTarget(name: "XLPackageBenchmarks", dependencies: ["XLPackage"]),
     .testTarget(
         name: "XLCoreTests",
         dependencies: ["XLCore", "CXML", .product(name: "Crypto", package: "swift-crypto")]

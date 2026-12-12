@@ -39,6 +39,8 @@ public struct XMLReader: Sendable {
             if let document = context.pointee.myDoc { xmlFreeDoc(document) }
             xmlFreeParserCtxt(context)
             state.context = nil
+            // the callbacks reach the state without retaining it
+            withExtendedLifetime(state) {}
         }
         xmlCtxtUseOptions(context, Int32(XML_PARSE_NONET.rawValue))
         state.context = context

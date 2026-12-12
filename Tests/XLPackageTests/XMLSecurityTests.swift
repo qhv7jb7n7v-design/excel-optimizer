@@ -1,0 +1,253 @@
+import CXML
+import Foundation
+import Testing
+
+@testable import XLPackage
+
+/// Collects everything an analyzer could see: all text and all attribute values of the vocabulary.
+final class TextCollector: XMLEventHandler {
+    var seen = ""
+    var events = 0
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        events += 1
+        if let id = Names.vocabulary.id(of: XMLName(nil, "r")), let value = element.attribute(id) { seen += value }
+        return .collectText
+    }
+
+    func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
+        seen += value
+        return .proceed
+    }
+}
+
+private func failure(
+    _ bytes: [UInt8], _ handler: some XMLEventHandler = TextCollector(), limits: ReadLimits = ReadLimits()
+) -> PartReadError? {
+    do {
+        _ = try XMLReader(vocabulary: Names.vocabulary, limits: limits).parse(
+            MemoryByteSource(bytes), handler: handler)
+        return nil
+    } catch {
+        return error
+    }
+}
+
+private func temporaryCanary(_ text: String) throws -> URL {
+    let url = FileManager.default.temporaryDirectory.appending(path: "xlopt-canary-\(UUID().uuidString)")
+    try Data(text.utf8).write(to: url)
+    return url
+}
+
+private let marker = "CANARY-7f3a91"
+
+private func laughs(_ body: String) -> String {
+    var dtd = "<!ENTITY l0 \"lol\">"
+    for level in 1...9 {
+        dtd += "<!ENTITY l\(level) \"" + String(repeating: "&l\(level - 1);", count: 10) + "\">"
+    }
+    return "<!DOCTYPE a [\(dtd)]>\(body)"
+}
+
+@Suite struct XMLSecurityTests {
+    @Test func externalFileIsNotDisclosed() throws {
+        let canary = try temporaryCanary(marker)
+        defer { try? FileManager.default.removeItem(at: canary) }
+        for target in [canary.absoluteString, canary.path(percentEncoded: false), "file:///etc/passwd"] {
+            for body in ["<a>&e;</a>", "<a r=\"&e;\"/>"] {
+                let collector = TextCollector()
+                let xml = "<!DOCTYPE a [<!ENTITY e SYSTEM \"\(target)\">]>\(body)"
+                #expect(failure(Array(xml.utf8), collector) == .dtdForbidden)
+                #expect(collector.seen == "" && collector.events == 0)
+            }
+        }
+    }
+
+    @Test func parameterEntityAndExternalSubsetAreNotLoaded() throws {
+        let canary = try temporaryCanary("<!ENTITY e \"\(marker)\">")
+        defer { try? FileManager.default.removeItem(at: canary) }
+        for xml in [
+            "<!DOCTYPE a [<!ENTITY % p SYSTEM \"\(canary.absoluteString)\"> %p;]><a>&e;</a>",
+            "<!DOCTYPE a SYSTEM \"\(canary.absoluteString)\"><a>&e;</a>",
+        ] {
+            let collector = TextCollector()
+            #expect(failure(Array(xml.utf8), collector) == .dtdForbidden)
+            #expect(!collector.seen.contains(marker))
+        }
+    }
+
+    @Test func noNetworkAccess() throws {
+        let listener = try #require(LoopbackListener())
+        defer { listener.stop() }
+        let url = "http://127.0.0.1:\(listener.port)/x"
+        for xml in [
+            "<!DOCTYPE a [<!ENTITY e SYSTEM \"\(url)\">]><a>&e;</a>",
+            "<!DOCTYPE a SYSTEM \"\(url)\"><a/>",
+            "<!DOCTYPE a [<!ENTITY % p SYSTEM \"\(url)\"> %p;]><a/>",
+            "<!DOCTYPE a [<!ENTITY l \"lol\"><!ENTITY m \"&l;&l;&l;\">]><a r=\"&m;\">&m;</a>",
+        ] {
+            #expect(failure(Array(xml.utf8)) == .dtdForbidden)
+        }
+        #expect(!listener.wasContacted)
+    }
+
+    @Test(arguments: ["<a>&l9;</a>", "<a r=\"&l9;\"/>"])
+    func billionLaughsIsNotExpanded(body: String) {
+        let collector = TextCollector()
+        let started = Date()
+        #expect(failure(Array(laughs(body).utf8), collector) == .dtdForbidden)
+        #expect(Date().timeIntervalSince(started) < 1)
+        #expect(collector.seen == "")
+    }
+
+    @Test(arguments: [true, false])
+    func utf16(little: Bool) throws {
+        func encode(_ text: String) -> [UInt8] {
+            (little ? [0xFF, 0xFE] : [0xFE, 0xFF])
+                + Array(text.data(using: little ? .utf16LittleEndian : .utf16BigEndian) ?? Data())
+        }
+        let collector = TextCollector()
+        let summary = try XMLReader(vocabulary: Names.vocabulary, limits: ReadLimits()).parse(
+            MemoryByteSource(
+                encode("<?xml version=\"1.0\" encoding=\"utf-16\"?><DataMashup xmlns=\"urn:x\">я</DataMashup>")),
+            handler: collector)
+        #expect(summary.rootName?.localName == "DataMashup" && collector.events == 1 && collector.seen == "я")
+        #expect(failure(encode("<!DOCTYPE a [<!ENTITY e \"x\">]><a>&e;</a>")) == .dtdForbidden)
+    }
+
+    static let broken: [[UInt8]] = {
+        let texts = [
+            "<a><b></a>", "<a><b>", "<a x=\"1", "<a>", "<a></a><b/>", "<a>&e;</a>", "<p:a/>", "   ", "",
+        ]
+        var cases: [[UInt8]] = texts.map { Array($0.utf8) }
+        let badUTF8: [UInt8] = [0xC3, 0x28]
+        cases.append(Array("<a>".utf8) + badUTF8 + Array("</a>".utf8))
+        cases.append(Array("<a r=\"".utf8) + badUTF8 + Array("\"/>".utf8))
+        cases.append(Array("<a>".utf8) + [0x00] + Array("</a>".utf8))
+        return cases
+    }()
+
+    @Test(arguments: broken)
+    func brokenXMLFailsWithoutCrash(bytes: [UInt8]) {
+        guard case .xml = failure(bytes) else {
+            Issue.record("expected an XML error, got \(String(describing: failure(bytes)))")
+            return
+        }
+    }
+
+    @Test func errorCarriesPosition() {
+        guard case .xml(let line, let column, let offset) = failure(Array("<a>\n<b></a>".utf8)) else {
+            Issue.record("expected an XML error")
+            return
+        }
+        #expect(line == 2 && column > 1 && offset > 4)
+    }
+
+    @Test func textLimitIsExact() {
+        func text(_ count: Int) -> [UInt8] {
+            Array("<a>".utf8) + [UInt8](repeating: 0x78, count: count) + Array("</a>".utf8)
+        }
+        let collector = TextCollector()
+        #expect(failure(text(1 << 20), collector) == nil)
+        #expect(collector.seen.utf8.count == 1 << 20)
+        #expect(failure(text(1 << 20 | 1)) == .limitExceeded(.text))
+        // split across elements of one collected subtree
+        let half = String(repeating: "x", count: 1 << 19)
+        #expect(failure(Array("<a><b>\(half)</b><b>\(half)x</b></a>".utf8)) == .limitExceeded(.text))
+    }
+
+    @Test func hugeTextThatNobodyCollectsIsAccepted() throws {
+        let xml = Array("<a>".utf8) + [UInt8](repeating: 0x78, count: 20_000_000) + Array("</a>".utf8)
+        let summary = try parse(MemoryByteSource(xml))
+        #expect(summary.bytesConsumed == Int64(xml.count))
+    }
+
+    /// libxml2 refuses a single token of about 10 MB itself.
+    @Test func hugeAttributeIsRejected() {
+        let xml =
+            Array("<a r=\"".utf8) + [UInt8](repeating: 0x78, count: 20_000_000) + Array("\"/>".utf8)
+        guard case .xml = failure(xml) else {
+            Issue.record("expected an XML error")
+            return
+        }
+    }
+
+    /// The error of the source comes before the error of the XML (ADR-0003, rule 7).
+    @Test(arguments: [UInt16(0), 8], [false, true])
+    func crcMismatchIsNotTakenForBrokenXML(method: UInt16, breaksEarly: Bool) throws {
+        let body = String(repeating: "<c r=\"A1\"/>", count: 50_000)
+        var xml = Array("<a>\(body)</a>".utf8)
+        // either the XML itself is fine, or it breaks in the first chunk of a part of many chunks
+        if breaksEarly { xml[3] = UInt8(ascii: "<") }
+        var entry = ZipBuilder.Entry("a.xml", xml, method: method)
+        entry.crc = 1
+        let stream = try package(ZipBuilder([entry])).stream(PartName(rawValue: "/a.xml"))
+        #expect(throws: PartReadError.crcMismatch) { try parse(stream) }
+    }
+
+    @Test func limitsOfTheSourcePassThrough() throws {
+        var limits = ReadLimits()
+        limits.ratioCheckAfterBytes = 1 << 16
+        limits.maxCompressionRatio = 2
+        let xml = Array(("<a>" + String(repeating: "<c/>", count: 100_000) + "</a>").utf8)
+        let package = try package(ZipBuilder([ZipBuilder.Entry("a.xml", xml, method: 8)]), limits: limits)
+        let stream = try package.stream(PartName(rawValue: "/a.xml"))
+        #expect(throws: PartReadError.limitExceeded(.ratio)) { try parse(stream) }
+    }
+}
+
+/// Proof that the checks above are not empty: with a dangerous flag the canary is read and the listener
+/// sees a connection. Serialized: the global entity loader is swapped for the duration of a control.
+@Suite(.serialized) struct XMLSecurityControls {
+    /// Parses with libxml2 directly (DOM, tests only) and returns the text of the document.
+    private func text(of xml: String, flags: Int32) -> String {
+        Array(xml.utf8CString).withUnsafeBufferPointer { buffer in
+            guard let document = xmlReadMemory(buffer.baseAddress, Int32(buffer.count - 1), nil, nil, flags)
+            else { return "" }
+            defer { xmlFreeDoc(document) }
+            // a caller-owned buffer: the global `xmlFree` is not usable under strict concurrency
+            let content = xmlBufferCreate()
+            defer { xmlBufferFree(content) }
+            guard xmlNodeBufGetContent(content, xmlDocGetRootElement(document)) == 0,
+                let bytes = xmlBufferContent(content)
+            else { return "" }
+            return String(cString: bytes)
+        }
+    }
+
+    /// Entities substituted and the loader of the package taken out.
+    private func unsafeText(_ xml: String) -> String {
+        LibXML2.ensureInitialized
+        let refusing = xmlGetExternalEntityLoader()
+        xmlSetExternalEntityLoader { url, _, context in
+            guard let url else { return nil }
+            return xmlNewInputFromFile(context, url)
+        }
+        defer { xmlSetExternalEntityLoader(refusing) }
+        return text(of: xml, flags: Int32(XML_PARSE_NOENT.rawValue))
+    }
+
+    @Test func canaryIsReadableWithNOENT() throws {
+        let canary = try temporaryCanary("CONTROL-55")
+        defer { try? FileManager.default.removeItem(at: canary) }
+        let text = unsafeText("<!DOCTYPE a [<!ENTITY e SYSTEM \"\(canary.absoluteString)\">]><a>&e;</a>")
+        #expect(text.contains("CONTROL-55"))
+    }
+
+    @Test func listenerSeesAConnectionWithNOENT() throws {
+        let listener = try #require(LoopbackListener())
+        defer { listener.stop() }
+        _ = unsafeText("<!DOCTYPE a [<!ENTITY e SYSTEM \"http://127.0.0.1:\(listener.port)/x\">]><a>&e;</a>")
+        #expect(listener.wasContacted)
+    }
+
+    @Test func theRefusingLoaderBlocksEvenNOENT() throws {
+        LibXML2.ensureInitialized
+        let canary = try temporaryCanary("CONTROL-77")
+        defer { try? FileManager.default.removeItem(at: canary) }
+        let xml = "<!DOCTYPE a [<!ENTITY e SYSTEM \"\(canary.absoluteString)\">]><a>&e;</a>"
+        let flags = Int32(XML_PARSE_NOENT.rawValue | XML_PARSE_NOERROR.rawValue)
+        let text = text(of: xml, flags: flags)
+        #expect(!text.contains("CONTROL-77"))
+    }
+}
