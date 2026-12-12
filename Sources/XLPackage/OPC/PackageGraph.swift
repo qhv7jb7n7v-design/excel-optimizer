@@ -1,0 +1,83 @@
+public struct UnreadablePart: Sendable, Equatable {
+    public let part: PartName
+    public let error: PartReadError
+}
+
+/// Content types, relationships, reachability and orphans of one package (F-03).
+/// Never Encodable: it holds external addresses in clear.
+public struct PackageGraph: Sendable {
+    public let contentTypes: ContentTypes
+    public let relationships: [Relationship]  // sorted by (source, id), the package root first
+    public let unreadableRelationshipParts: [UnreadablePart]
+    public let duplicateRelationshipIds: [Relationship]  // second and later occurrences
+    public let orphans: [PartName]  // sorted
+    public let partsWithoutContentType: [PartName]  // sorted
+
+    private let bySource: [PartName?: [Relationship]]
+    private let byTarget: [PartName: [Relationship]]
+    private let reachable: Set<String>  // ASCII-lower-cased part names
+
+    init(
+        contentTypes: ContentTypes, inFileOrder: [Relationship], unreadable: [UnreadablePart],
+        reachable: Set<String>, parts: [PartName]
+    ) {
+        self.contentTypes = contentTypes
+        self.reachable = reachable
+        unreadableRelationshipParts = unreadable.sorted { $0.part < $1.part }
+        // the position keeps repeated ids in file order
+        relationships = inFileOrder.enumerated()
+            .sorted { lhs, rhs in
+                let left = (lhs.element.source?.rawValue ?? "", lhs.element.id, lhs.offset)
+                return left < (rhs.element.source?.rawValue ?? "", rhs.element.id, rhs.offset)
+            }
+            .map(\.element)
+
+        var bySource: [PartName?: [Relationship]] = [:]
+        var byTarget: [PartName: [Relationship]] = [:]
+        var duplicates: [Relationship] = []
+        var previous: Relationship?
+        for relationship in relationships {
+            bySource[relationship.source, default: []].append(relationship)
+            if case .part(let target) = relationship.target { byTarget[target, default: []].append(relationship) }
+            if let previous, previous.source == relationship.source,
+                previous.id.utf8.elementsEqual(relationship.id.utf8)
+            {
+                duplicates.append(relationship)
+            }
+            previous = relationship
+        }
+        self.bySource = bySource
+        self.byTarget = byTarget
+        duplicateRelationshipIds = duplicates
+        orphans = parts.filter { !reachable.contains(PackageIndex.key($0.rawValue)) }
+        partsWithoutContentType = parts.filter {
+            PackageIndex.key($0.rawValue) != PackageIndex.key(PartName.contentTypes.rawValue)
+                && contentTypes.contentType(of: $0) == nil
+        }
+    }
+
+    public func relationships(from source: PartName?) -> [Relationship] {
+        bySource[source] ?? []
+    }
+
+    /// nil also if the id is repeated: which relationship is meant is not guessed.
+    public func relationship(from source: PartName?, id: String) -> Relationship? {
+        let found = relationships(from: source).filter { $0.id.utf8.elementsEqual(id.utf8) }
+        return found.count == 1 ? found.first : nil
+    }
+
+    public func incoming(to part: PartName) -> [Relationship] {
+        byTarget[part] ?? []
+    }
+
+    /// `[Content_Types].xml`, `/_rels/.rels` and the `.rels` of a reachable part are reachable.
+    public func isReachable(_ part: PartName) -> Bool {
+        reachable.contains(PackageIndex.key(part.rawValue))
+    }
+
+    public var brokenRelationships: [Relationship] {
+        relationships.filter {
+            if case .missingPart = $0.target { true } else { false }
+        }
+    }
+}

@@ -34,6 +34,9 @@ extension PartName {
         return PartName(rawValue: "\(directory)/_rels/\(name).rels")
     }
 
+    /// The key of OPC part name equivalence: ASCII letters in lower case.
+    public var asciiLowercased: String { PackageIndex.key(rawValue) }
+
     /// nil = not a relationship part.
     public var relationshipsSource: RelationshipsSource? {
         var segments = rawValue.split(separator: "/", omittingEmptySubsequences: false).map(String.init)

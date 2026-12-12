@@ -14,8 +14,3 @@ public protocol ReadOnlyPackage: Sendable {
     func stream(_ part: PartName) throws(PartReadError) -> PartStream
     func prefix(_ part: PartName, upTo bytes: Int64) throws(PartReadError) -> PartStream
 }
-
-/// Content types, normalized relationships, reachability, orphans. Filled in by F-03 (task 1.4).
-public struct PackageGraph: Sendable {
-    public init() {}
-}

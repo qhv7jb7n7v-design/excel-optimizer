@@ -1,5 +1,65 @@
-/// Reads the metadata parts of a package (F-03).
+/// Reads the metadata parts of a package and builds its graph (F-03).
 public enum PackageGraphBuilder {
+    /// Real packages hold a few megabytes of relationships. The bound keeps a package of many huge `.rels`
+    /// parts from filling memory: this many times `maxMetadataPartBytes` in all.
+    private static let relationshipBytesFactor: Int64 = 8
+
+    /// Breadth-first from `/_rels/.rels`; every reachable `.rels` is read whole. A part that cannot be read
+    /// does not stop the walk: it is listed and its source gets no outgoing relationships (R-11).
+    public static func build(_ package: ZipPackage, contentTypes: ContentTypes, limits: ReadLimits) -> PackageGraph {
+        let index = package.index
+        var relationships: [Relationship] = []
+        var unreadable: [UnreadablePart] = []
+        var reached: Set<String> = []
+        var (allowance, overflow) = limits.maxMetadataPartBytes.multipliedReportingOverflow(
+            by: relationshipBytesFactor)
+        if overflow { allowance = .max }
+
+        var queue: [PartName?] = [nil]  // nil = the package root
+        var next = 0
+        var visited: Set<String> = []
+        while next < queue.count {
+            let source = queue[next]
+            next += 1
+            let name = source?.relationshipsPart ?? .rootRelationships
+            guard let entry = index.entry(for: name), let part = entry.part else { continue }
+            do throws(PartReadError) {
+                guard entry.uncompressedSize <= allowance else { throw PartReadError.limitExceeded(.total) }
+                allowance -= entry.uncompressedSize
+                for relationship in try readRelationships(package, part: part, limits: limits) {
+                    relationships.append(relationship)
+                    guard case .part(let target) = relationship.target,
+                        visited.insert(PackageIndex.key(target.rawValue)).inserted
+                    else { continue }
+                    reached.insert(PackageIndex.key(target.rawValue))
+                    queue.append(target)
+                }
+            } catch {
+                unreadable.append(UnreadablePart(part: part, error: error))
+            }
+        }
+
+        let parts = index.parts
+        // a relationship part is live if and only if its source part is
+        var live = reached
+        for part in parts {
+            switch part.relationshipsSource {
+            case .packageRoot: live.insert(PackageIndex.key(part.rawValue))
+            case .part(let source):
+                if reached.contains(PackageIndex.key(source.rawValue)) {
+                    live.insert(PackageIndex.key(part.rawValue))
+                } else {
+                    live.remove(PackageIndex.key(part.rawValue))
+                }
+            case nil: break
+            }
+        }
+        live.insert(PackageIndex.key(PartName.contentTypes.rawValue))
+        return PackageGraph(
+            contentTypes: contentTypes, inFileOrder: relationships, unreadable: unreadable, reachable: live,
+            parts: parts)
+    }
+
     public static func readContentTypes(
         _ package: ZipPackage, limits: ReadLimits
     ) throws(PartReadError) -> ContentTypes {
