@@ -4,17 +4,22 @@ import CXML
 public struct XMLReader: Sendable {
     private let vocabulary: XMLVocabulary
     private let limits: ReadLimits
+    private let stopsOnCancellation: Bool
 
-    public init(vocabulary: XMLVocabulary, limits: ReadLimits) {
+    /// `stopsOnCancellation` false: a short metadata part is always read to its end. A cancelled task
+    /// would otherwise get half of it and judge the file by that half.
+    public init(vocabulary: XMLVocabulary, limits: ReadLimits, stopsOnCancellation: Bool = true) {
         LibXML2.ensureInitialized
         self.vocabulary = vocabulary
         self.limits = limits
+        self.stopsOnCancellation = stopsOnCancellation
     }
 
     public func parse(
         _ source: some ByteSource, handler: some XMLEventHandler
     ) throws(PartReadError) -> XMLParseSummary {
         let state = SAXState(handler: handler, textLimit: limits.maxTextAccumulationBytes)
+        state.stopsOnCancellation = stopsOnCancellation
         var sax = SAXState.callbacks()
         let capacity = max(limits.xmlChunkBytes, 4)
         var chunk = [UInt8](repeating: 0, count: capacity)
@@ -57,7 +62,7 @@ public struct XMLReader: Sendable {
             }
             try state.check(status: status, source: source, buffer: &chunk)
             if state.stopped || terminate { break }
-            if Task.isCancelled {
+            if stopsOnCancellation, Task.isCancelled {
                 cancelled = true
                 break
             }

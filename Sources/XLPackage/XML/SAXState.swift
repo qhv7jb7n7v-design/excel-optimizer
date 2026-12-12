@@ -19,6 +19,7 @@ final class SAXState {
     private static let noNamespace = -1
 
     var context: xmlParserCtxtPtr?
+    var stopsOnCancellation = true
     @exclusivity(unchecked) private(set) var stopped = false
     private(set) var rootName: XMLName?
     private(set) var rootConformance: Conformance?
@@ -143,7 +144,7 @@ final class SAXState {
         var outcome: Result<Void, PartReadError> = .success(())
         buffer.withUnsafeMutableBytes { bytes in
             do throws(PartReadError) {
-                while !Task.isCancelled, try source.read(into: bytes) > 0 {}
+                while !(stopsOnCancellation && Task.isCancelled), try source.read(into: bytes) > 0 {}
             } catch {
                 outcome = .failure(error)
             }

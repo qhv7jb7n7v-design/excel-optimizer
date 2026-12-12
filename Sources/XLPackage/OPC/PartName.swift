@@ -1,0 +1,77 @@
+/// Normalized OPC part name; mapping to ZIP entry names (percent-encoding) is F-03's job.
+public struct PartName: RawRepresentable, Hashable, Comparable, Codable, Sendable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static func < (lhs: PartName, rhs: PartName) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+}
+
+/// Whose relationships a `.rels` part holds.
+public enum RelationshipsSource: Sendable, Hashable {
+    case packageRoot
+    case part(PartName)
+}
+
+extension PartName {
+    /// The name of a ZIP entry as a part name: "\" → "/", leading "/".
+    public init(zipEntryName: String) {
+        self.init(rawValue: "/" + zipEntryName.replacing("\\", with: "/"))
+    }
+
+    public static let contentTypes = PartName(rawValue: "/[Content_Types].xml")
+    public static let rootRelationships = PartName(rawValue: "/_rels/.rels")
+
+    /// `dir(P)/_rels/name(P).rels`.
+    public var relationshipsPart: PartName {
+        let slash = rawValue.lastIndex(of: "/")
+        let directory = slash.map { String(rawValue[..<$0]) } ?? ""
+        let name = slash.map { String(rawValue[rawValue.index(after: $0)...]) } ?? rawValue
+        return PartName(rawValue: "\(directory)/_rels/\(name).rels")
+    }
+
+    /// nil = not a relationship part.
+    public var relationshipsSource: RelationshipsSource? {
+        var segments = rawValue.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard segments.count >= 3, let file = segments.popLast(), let folder = segments.popLast(),
+            PackageIndex.key(folder) == "_rels", PackageIndex.key(file).hasSuffix(".rels")
+        else { return nil }
+        let name = String(file.unicodeScalars.dropLast(5))
+        if name.isEmpty { return segments == [""] ? .packageRoot : nil }
+        return .part(PartName(rawValue: (segments + [name]).joined(separator: "/")))
+    }
+
+    /// OPC extension: the text after the last "." of the last segment, lower-cased ("/_rels/.rels" → "rels").
+    public var opcExtension: String {
+        let last = rawValue.split(separator: "/", omittingEmptySubsequences: false).last ?? ""
+        guard let dot = last.unicodeScalars.lastIndex(of: ".") else { return "" }
+        return String(last.unicodeScalars[last.unicodeScalars.index(after: dot)...]).lowercased()
+    }
+
+    /// The merge of the reference prototypes, `posixpath.normpath(join(dir(source), target))`: a target that
+    /// starts with "/" is absolute, ".." never leaves the root. `source` nil is the package root.
+    public static func resolve(target: String, from source: PartName?) -> PartName {
+        var path = target
+        if !target.hasPrefix("/") {
+            let base = source.map(\.rawValue) ?? "/"
+            let slash = base.lastIndex(of: "/")
+            path = (slash.map { String(base[..<$0]) } ?? "") + "/" + target
+        }
+        var segments: [Substring] = []
+        for segment in path.split(separator: "/") {
+            if segment == "." { continue }
+            if segment == ".." {
+                _ = segments.popLast()
+            } else {
+                segments.append(segment)
+            }
+        }
+        // exactly two leading slashes keep their meaning (a network path), so such a target names no part
+        let root = path.hasPrefix("//") && !path.hasPrefix("///") ? "//" : "/"
+        return PartName(rawValue: root + segments.joined(separator: "/"))
+    }
+}
