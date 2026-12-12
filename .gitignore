@@ -24,3 +24,6 @@ private/
 .redaction-key
 profile_all.json
 manifest.json
+
+# Ревью безопасности держим вне публичного репозитория
+docs/reviews/
