@@ -136,6 +136,19 @@ private func laughs(_ body: String) -> String {
         #expect(failure(Array(manyNamespaces(4_097).utf8)) == .limitExceeded(.namespaces))
     }
 
+    /// Reaching the end of a prefix while looking for the reason does not replace the XML error.
+    @Test func prefixKeepsXMLError() throws {
+        let xml = Array(("<a><b></a>" + String(repeating: " ", count: 200_000)).utf8)
+        let package = try package(ZipBuilder([ZipBuilder.Entry("a.xml", xml, method: 8)]))
+        let stream = try package.prefix(PartName(rawValue: "/a.xml"), upTo: 1_024)
+        do {
+            _ = try parse(stream)
+            Issue.record("expected an XML error")
+        } catch PartReadError.xml(let line, let column, _) {
+            #expect(line == 1 && column == 11)
+        }
+    }
+
     @Test(arguments: [true, false])
     func utf16(little: Bool) throws {
         func encode(_ text: String) -> [UInt8] {

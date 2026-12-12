@@ -210,4 +210,69 @@ private func actual(_ key: String, _ sheets: SheetDirectory) -> JSONValue? {
             context.sheets.entries.map(\.part?.rawValue) == ["/xl/worksheets/sheet1.xml", "/xl/worksheets/sheet2.xml"])
         #expect(context.sheets.entries.allSatisfy { $0.name == .unavailable(.limitExceeded) && $0.index == nil })
     }
+
+    /// A damaged sheet list longer than the prefix is reported as damaged, not as over a limit.
+    @Test func damagedSheetListLongerThanThePrefix() async throws {
+        let main = "http://schemas.openxmlformats.org/"
+        let workbook = "<workbook><sheets></workbook>" + String(repeating: " ", count: 4_096)
+        let archive = storedZip([
+            (
+                "[Content_Types].xml",
+                "<Types xmlns=\"\(main)package/2006/content-types\"><Override PartName=\"/xl/workbook.xml\" "
+                    + "ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>"
+                    + "</Types>"
+            ),
+            (
+                "_rels/.rels",
+                "<Relationships xmlns=\"\(main)package/2006/relationships\"><Relationship Id=\"r1\" "
+                    + "Type=\"\(main)officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>"
+                    + "</Relationships>"
+            ),
+            ("xl/workbook.xml", workbook),
+            (
+                "xl/_rels/workbook.xml.rels",
+                "<Relationships xmlns=\"\(main)package/2006/relationships\"><Relationship Id=\"r1\" "
+                    + "Type=\"\(main)officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                    + "</Relationships>"
+            ),
+        ])
+        let url = FileManager.default.temporaryDirectory.appending(path: "xlopt-\(UUID().uuidString).xlsx")
+        try Data(archive).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        var limits = ReadLimits()
+        limits.defaultPrefixBytes = 1_024
+        let context = try #require(await run(url, limits: limits).context)
+        #expect(context.sheets.source == .partNamesOnly)
+        #expect(context.sheets.entries.map(\.name) == [.unavailable(.malformed)])
+    }
+}
+
+/// A ZIP of stored entries, enough for a small package.
+private func storedZip(_ parts: [(name: String, text: String)]) -> [UInt8] {
+    func little(_ value: Int, _ width: Int) -> [UInt8] {
+        (0..<width).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
+    }
+    func crc(_ bytes: [UInt8]) -> Int {
+        let value = bytes.reduce(UInt32.max) { crc, byte in
+            (0..<8).reduce(crc ^ UInt32(byte)) { value, _ in (value >> 1) ^ (value & 1 == 1 ? 0xEDB8_8320 : 0) }
+        }
+        return Int(~value)
+    }
+    var out: [UInt8] = []
+    var central: [UInt8] = []
+    for part in parts {
+        let name = Array(part.name.utf8)
+        let data = Array(part.text.utf8)
+        // version, flags, method, time and date, CRC, two sizes, name and extra lengths
+        let fields =
+            little(20, 2) + little(0, 8) + little(crc(data), 4) + little(data.count, 4) + little(data.count, 4)
+            + little(name.count, 2) + little(0, 2)
+        central += little(0x0201_4b50, 4) + little(20, 2) + fields + little(0, 10) + little(out.count, 4) + name
+        out += little(0x0403_4b50, 4) + fields + name + data
+    }
+    let offset = out.count
+    out += central
+    out += little(0x0605_4b50, 4) + little(0, 4) + little(parts.count, 2) + little(parts.count, 2)
+    out += little(central.count, 4) + little(offset, 4) + little(0, 2)
+    return out
 }

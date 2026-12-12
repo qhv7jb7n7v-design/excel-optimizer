@@ -152,13 +152,14 @@ final class SAXState {
     }
 
     /// Damaged data often breaks the XML before the part ends. Reading on finds the real reason (CRC).
+    /// The end of a prefix is not such a reason: it is our own cut, and the XML error stands.
     private func drain(_ source: some ByteSource, buffer: inout [UInt8]) throws(PartReadError) {
         var outcome: Result<Void, PartReadError> = .success(())
         buffer.withUnsafeMutableBytes { bytes in
             do throws(PartReadError) {
                 while !(stopsOnCancellation && Task.isCancelled), try source.read(into: bytes) > 0 {}
             } catch {
-                outcome = .failure(error)
+                if error != .limitExceeded(.prefix) { outcome = .failure(error) }
             }
         }
         try outcome.get()
