@@ -31,6 +31,7 @@ final class SAXState {
     private let onText: (String, XMLNameID?, Int) -> XMLDirective
     private let textLimit: Int
     private let depthLimit: Int
+    private let unknownNamespaceLimit: Int
     @exclusivity(unchecked) private var failure: PartReadError?
 
     // Looked up for every element and attribute: the dynamic exclusivity checks are switched off. One task
@@ -38,7 +39,9 @@ final class SAXState {
     @exclusivity(unchecked) private var names: [Entry] = []
     @exclusivity(unchecked) private var namesByID: [Entry?] = []
     @exclusivity(unchecked) private var namespaces: [Namespace] = []
-    private var unknownNamespaces: UInt32 = 0
+    // Index in `namespaces` of every URI that is not known, after the known ones.
+    private var unknownNamespaces: [UnsafePointer<xmlChar>: Int] = [:]
+    private var knownCount = 0
 
     @exclusivity(unchecked) private var depth = 0  // of the next element
     @exclusivity(unchecked) private var skipDepth: Int?  // depth of the element whose subtree is skipped
@@ -52,6 +55,7 @@ final class SAXState {
         onText = { value, name, depth in handler.text(value, of: name, depth: depth) }
         textLimit = limits.maxTextAccumulationBytes
         depthLimit = limits.maxXMLDepth
+        unknownNamespaceLimit = limits.maxUnknownNamespaces
     }
 
     func intern(_ vocabulary: XMLVocabulary, dictionary: xmlDictPtr?) {
@@ -70,6 +74,7 @@ final class SAXState {
             namespaces.append(
                 Namespace(uri: uri, code: code, namespace: entry.namespace, conformance: entry.conformance))
         }
+        knownCount = namespaces.count
         namesByID = [Entry?](repeating: nil, count: vocabulary.names.count)
         for name in vocabulary.names {
             // unknown namespaces have no code here, so their names never match
@@ -87,16 +92,21 @@ final class SAXState {
     private func namespaceIndex(of uri: UnsafePointer<xmlChar>?) -> Int? {
         guard let uri else { return nil }
         var index = 0
-        while index < namespaces.count {
+        while index < knownCount {
             if namespaces[index].uri == uri { return index }
             index += 1
         }
         // libxml2 interns URIs, so a new pointer is a new URI
-        unknownNamespaces += 1
-        namespaces.append(
-            Namespace(
-                uri: uri, code: -1 - Int(unknownNamespaces), namespace: .other(unknownNamespaces), conformance: nil))
-        return index
+        if let found = unknownNamespaces[uri] { return found }
+        let number = UInt32(truncatingIfNeeded: unknownNamespaces.count + 1)
+        namespaces.append(Namespace(uri: uri, code: -1 - Int(number), namespace: .other(number), conformance: nil))
+        unknownNamespaces[uri] = namespaces.count - 1
+        // Past the limit the URI still gets its own entry, so that it cannot pass for "no namespace".
+        if unknownNamespaces.count > unknownNamespaceLimit {
+            fail(.limitExceeded(.namespaces))
+            stopParser()
+        }
+        return namespaces.count - 1
     }
 
     private func id(local: UnsafePointer<xmlChar>, code: Int) -> XMLNameID? {
@@ -179,6 +189,7 @@ final class SAXState {
         depth += 1
         guard skipDepth == nil else { return }
         let found = namespaceIndex(of: uri).map { namespaces[$0] }
+        guard failure == nil else { return }
         if current == 0 {
             rootName = XMLName(found?.namespace, String(cString: local))
             rootConformance = found?.conformance
@@ -210,6 +221,7 @@ final class SAXState {
             skipDepth = nil
         }
         let code = namespaceIndex(of: uri).map { namespaces[$0].code } ?? Self.noNamespace
+        guard failure == nil else { return }
         let name = id(local: local, code: code)
         if textDepth == depth {
             textDepth = nil

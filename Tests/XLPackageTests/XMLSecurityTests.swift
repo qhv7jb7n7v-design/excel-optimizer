@@ -39,6 +39,11 @@ private func temporaryCanary(_ text: String) throws -> URL {
     return url
 }
 
+/// One element per namespace URI, none of them known.
+private func manyNamespaces(_ count: Int) -> String {
+    "<a>" + (0..<count).map { "<b xmlns=\"urn:\($0)\"/>" }.joined() + "</a>"
+}
+
 private let marker = "CANARY-7f3a91"
 
 private func laughs(_ body: String) -> String {
@@ -115,6 +120,20 @@ private func laughs(_ body: String) -> String {
         let stream = try package.stream(PartName(rawValue: "/a.xml"))
         #expect(throws: PartReadError.limitExceeded(.depth)) { try parse(stream) }
         #expect(stream.produced <= 128 << 10)
+    }
+
+    /// Each new namespace URI costs the same, and their number is limited.
+    @Test func uniqueNamespacesAreLinear() throws {
+        let xml = Array(manyNamespaces(80_000).utf8)
+        var limits = ReadLimits()
+        limits.maxUnknownNamespaces = 100_000
+        let started = Date()
+        #expect(failure(xml, limits: limits) == nil)
+        #expect(Date().timeIntervalSince(started) < 5)
+
+        #expect(failure(xml) == .limitExceeded(.namespaces))
+        #expect(failure(Array(manyNamespaces(4_096).utf8)) == nil)
+        #expect(failure(Array(manyNamespaces(4_097).utf8)) == .limitExceeded(.namespaces))
     }
 
     @Test(arguments: [true, false])
