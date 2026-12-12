@@ -5,8 +5,8 @@
 Нативное приложение для macOS, которое анализирует и безопасно оптимизирует файлы Excel: делает их меньше, чище и
 надёжнее, не меняя того, что они делают. Исходный файл никогда не изменяется, данные не покидают Mac.
 
-**Статус:** 0.1 «Рентген» (только анализ) в разработке. Пока есть каркас: пакеты, общие типы, CI.
-Команды `xlopt` отвечают «не реализовано».
+**Статус:** 0.1 «Рентген» (только анализ) в разработке. Готов слой чтения: определение формата, ZIP, OPC-граф,
+потоковый XML, `preflight()`. Отчётов анализа ещё нет, команды `xlopt` отвечают «не реализовано».
 
 **Требования:** macOS 15+, Apple Silicon, Swift 6.2+ (Command Line Tools достаточно).
 
@@ -22,6 +22,29 @@ Tools/test.sh
 swift run xlopt --help
 ```
 
+### Тесты корпуса
+
+Корпуса настоящих книг лежат вне репозитория, в CI эти тесты пропускаются. Они читают все части каждой книги,
+разбирают XML и проверяют инварианты (баланс байтов, повторяемость, исходник не изменён). Печатаются только имена
+файлов и коды.
+
+```bash
+XLOPT_CORPUS_PRIVATE=<папка> XLOPT_CORPUS_PUBLIC=<папка> Tools/test.sh --filter CorpusTests
+```
+
+Сверка вердиктов с эталоном F-01: сначала получить его ответы по тем же файлам (имена файлов не должны повторяться),
+потом добавить переменную `XLOPT_F01_REFERENCE`.
+
+```bash
+find <папка> -type f -name '*.xls*' -print0 | xargs -0 python3 -I Tools/fixtures/f01_reference_detector.py > <файл>.jsonl
+```
+
+Скорость пути ZIP → inflate → SAX2 на одной части (release):
+
+```bash
+XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml Tools/test.sh -c release --filter XLPackageBenchmarks
+```
+
 Проверки, которые выполняет CI: `Tools/check-imports.sh`, `Tools/format.sh --lint`, `Tools/lint.sh`.
 Решения — `docs/adr/`, техкарты — `docs/techcards/`, фикстуры и их эталоны — `Tools/fixtures/README.md`.
 
@@ -33,8 +56,8 @@ swift run xlopt --help
 A native macOS app that analyzes and safely optimizes Excel files: smaller, cleaner and more reliable without
 changing what they do. The source file is never modified, and no data leaves your Mac.
 
-**Status:** 0.1 "X-ray" (analysis only) in development. So far there is a skeleton: packages, shared types, CI.
-The `xlopt` commands answer "not implemented".
+**Status:** 0.1 "X-ray" (analysis only) in development. The reading layer is ready: format detection, ZIP, the OPC
+graph, streaming XML and `preflight()`. There are no analysis reports yet; `xlopt` commands answer "not implemented".
 
 **Requirements:** macOS 15+, Apple Silicon, Swift 6.2+ (Command Line Tools are enough).
 

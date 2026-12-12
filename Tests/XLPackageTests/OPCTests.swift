@@ -119,7 +119,7 @@ func contentTypesXML(_ body: String) -> String {
             "<Default Extension=\"xml\" ContentType=\"a\"/><Default Extension=\"XML\" ContentType=\"b\"/>")
         try withPackage([("[Content_Types].xml", xml)]) { package in
             #expect(throws: PartReadError.self) {
-                try PackageGraphBuilder.readContentTypes(package, limits: ReadLimits())
+                _ = try PackageGraphBuilder.readContentTypes(package, limits: ReadLimits())
             }
         }
     }
@@ -150,7 +150,7 @@ func contentTypesXML(_ body: String) -> String {
     func incompleteRelationshipRefusesThePart(element: String) throws {
         try withPackage([("_rels/.rels", relationshipsXML([], extra: element))]) { package in
             #expect(throws: PartReadError.self) {
-                try PackageGraphBuilder.readRelationships(package, part: .rootRelationships, limits: ReadLimits())
+                _ = try PackageGraphBuilder.readRelationships(package, part: .rootRelationships, limits: ReadLimits())
             }
         }
     }
