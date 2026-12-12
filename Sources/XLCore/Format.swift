@@ -5,7 +5,6 @@ public enum ContainerVerdict: String, Codable, Sendable {
 }
 
 public enum SpreadsheetKind: String, Codable, Sendable { case xlsx, xlsm, xltx, xltm, xlam, xlsb }
-public enum Conformance: String, Codable, Sendable { case transitional, strict }
 
 public struct FormatInfo: Codable, Sendable {
     public let verdict: ContainerVerdict
