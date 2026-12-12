@@ -12,6 +12,7 @@ public struct ReadLimits: Codable, Sendable {
     public var defaultPrefixBytes: Int64 = 8 << 20
     public var maxTextAccumulationBytes = 1 << 20  // ADR-0003 rule 5
     public var xmlChunkBytes = 64 << 10
+    public var maxXMLDepth = 256  // libxml2 does not limit nesting in SAX mode
     public var maxConcurrentPartReads = 4  // min(4, cores) at runtime (A2-5)
 
     public init() {}

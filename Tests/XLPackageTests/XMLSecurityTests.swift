@@ -100,6 +100,23 @@ private func laughs(_ body: String) -> String {
         #expect(collector.seen == "")
     }
 
+    /// The nesting limit of the reader: libxml2 has none in SAX mode.
+    @Test func deepNestingIsRejected() throws {
+        func nested(_ levels: Int) -> [UInt8] {
+            Array((String(repeating: "<a>", count: levels) + String(repeating: "</a>", count: levels)).utf8)
+        }
+        #expect(failure(nested(256)) == nil)
+        #expect(failure(nested(257)) == .limitExceeded(.depth))
+        #expect(failure(nested(10_000)) == .limitExceeded(.depth))
+
+        // a small compressed file of a huge part is refused at its start
+        let bomb = Array(String(repeating: "<a>", count: 4_000_000).utf8)
+        let package = try package(ZipBuilder([ZipBuilder.Entry("a.xml", bomb, method: 8)]))
+        let stream = try package.stream(PartName(rawValue: "/a.xml"))
+        #expect(throws: PartReadError.limitExceeded(.depth)) { try parse(stream) }
+        #expect(stream.produced <= 128 << 10)
+    }
+
     @Test(arguments: [true, false])
     func utf16(little: Bool) throws {
         func encode(_ text: String) -> [UInt8] {

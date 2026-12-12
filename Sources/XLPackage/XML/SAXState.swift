@@ -30,6 +30,7 @@ final class SAXState {
     private let onEnd: (XMLNameID?, Int) -> XMLDirective
     private let onText: (String, XMLNameID?, Int) -> XMLDirective
     private let textLimit: Int
+    private let depthLimit: Int
     @exclusivity(unchecked) private var failure: PartReadError?
 
     // Looked up for every element and attribute: the dynamic exclusivity checks are switched off. One task
@@ -45,11 +46,12 @@ final class SAXState {
     private var textName: XMLNameID?
     private var textBytes: [UInt8] = []
 
-    init<Handler: XMLEventHandler>(handler: Handler, textLimit: Int) {
+    init<Handler: XMLEventHandler>(handler: Handler, limits: ReadLimits) {
         onStart = { element in handler.start(element) }
         onEnd = { name, depth in handler.end(name, depth: depth) }
         onText = { value, name, depth in handler.text(value, of: name, depth: depth) }
-        self.textLimit = textLimit
+        textLimit = limits.maxTextAccumulationBytes
+        depthLimit = limits.maxXMLDepth
     }
 
     func intern(_ vocabulary: XMLVocabulary, dictionary: xmlDictPtr?) {
@@ -169,6 +171,11 @@ final class SAXState {
     ) {
         guard !ignoresEvents else { return }
         let current = depth
+        guard current < depthLimit else {
+            fail(.limitExceeded(.depth))
+            stopParser()
+            return
+        }
         depth += 1
         guard skipDepth == nil else { return }
         let found = namespaceIndex(of: uri).map { namespaces[$0] }

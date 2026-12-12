@@ -18,7 +18,7 @@ public struct XMLReader: Sendable {
     public func parse(
         _ source: some ByteSource, handler: some XMLEventHandler
     ) throws(PartReadError) -> XMLParseSummary {
-        let state = SAXState(handler: handler, textLimit: limits.maxTextAccumulationBytes)
+        let state = SAXState(handler: handler, limits: limits)
         state.stopsOnCancellation = stopsOnCancellation
         var sax = SAXState.callbacks()
         let capacity = max(limits.xmlChunkBytes, 4)
