@@ -43,8 +43,9 @@ public enum ZipArchiveReader {
         guard centralOffset <= directoryEnd, centralSize <= directoryEnd - centralOffset else {
             throw ZipStructureError.corrupted(.centralDirectoryOutOfBounds)
         }
-        // entryCount and centralSize are within the limits here, so both fit an Int.
-        guard entryCount * CentralHeader.fixedLength <= centralSize else {
+        // centralSize is within the limits here, and entryCount * 46 is within it.
+        let (minimumSize, overflow) = entryCount.multipliedReportingOverflow(by: CentralHeader.fixedLength)
+        guard !overflow, minimumSize <= centralSize else {
             throw ZipStructureError.corrupted(.centralRecordInvalid)
         }
 
@@ -73,7 +74,8 @@ public enum ZipArchiveReader {
         field == zipSentinel32 || UInt64(field) == value
     }
 
-    /// The record whose comment ends exactly at the end of the file wins; otherwise the last one found.
+    /// The record whose comment ends exactly at the end of the file wins, and there must be only one such
+    /// record; with none, the last one found.
     private static func readEndRecord(
         _ file: ReadOnlyFile, fileSize: UInt64
     ) throws(ZipStructureError) -> EndRecord {
@@ -90,8 +92,9 @@ public enum ZipArchiveReader {
                 let commentLength = Int(tail[index + 20]) | Int(tail[index + 21]) << 8
                 let recordEnd = index + Int(EndRecord.fixedLength) + commentLength
                 if recordEnd == tail.count {
+                    // two records that both end the file: two readers could see two archives
+                    guard exact == nil else { throw ZipStructureError.corrupted(.ambiguousEndRecord) }
                     exact = index
-                    break
                 }
                 if recordEnd < tail.count, loose == nil { loose = index }
             }

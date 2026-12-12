@@ -66,7 +66,8 @@ public final class ReadOnlyFile: Sendable {
                 if code == EINTR { continue }
                 throw ZipStructureError.io(errno: code)
             }
-            guard count > 0 else { throw ZipStructureError.corrupted(.readOutOfBounds) }
+            // the range was checked against the size at open, so the file has shrunk: not damaged data
+            guard count > 0 else { throw ZipStructureError.io(errno: 0) }
             done += count
         }
     }

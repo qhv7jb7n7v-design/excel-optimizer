@@ -11,9 +11,9 @@ public enum ZipDefect: String, Sendable, Codable {
     case zip64ExtraMissing, zip64ExtraTruncated, invalidUTF8Name
     case localHeaderOutOfBounds, localHeaderSignature, localNameMismatch, localMethodMismatch
     case entryDataOutOfBounds, overlappingStructures, dataDescriptorMismatch
-    case duplicatePartName, arithmeticOverflow
+    case duplicatePartName, arithmeticOverflow, ambiguousEndRecord
     case truncatedRecord  // a fixed-layout record ends before its last field
-    case readOutOfBounds  // a read past the end of the file, or the file shrank while open
+    case readOutOfBounds  // a read past the end of the file
 }
 
 public enum ZipUnsupported: String, Sendable, Codable {

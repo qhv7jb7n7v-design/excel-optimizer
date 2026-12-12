@@ -168,3 +168,75 @@ func records(_ bytes: [UInt8], limits: ReadLimits = ReadLimits()) throws -> RawZ
         #expect(throws: ZipStructureError.corrupted(.zip64ExtraTruncated)) { try records(zip) }
     }
 }
+
+@Suite struct ZipAmbiguityTests {
+    @Test func twoExactEndRecords() throws {
+        var fake: [UInt8] = []
+        fake.le32(0x0605_4b50)
+        fake += [UInt8](repeating: 0, count: 18)
+        var builder = ZipBuilder([ZipBuilder.Entry("a.xml", Array("<a/>".utf8))])
+        builder.comment = fake
+        #expect(throws: ZipStructureError.corrupted(.ambiguousEndRecord)) { try records(builder.build()) }
+    }
+
+    /// CRC or a size of the local header differs from the central directory.
+    @Test(arguments: [14, 18, 22])
+    func localHeaderDisagrees(field: Int) throws {
+        var bytes = ZipBuilder([ZipBuilder.Entry("a.xml", Array("<a/>".utf8))]).build()
+        func mismatch(_ bytes: [UInt8]) throws -> Bool {
+            try withTemporaryFile(bytes) { url in
+                try ZipArchiveReader.read(try ReadOnlyFile(url: url), limits: ReadLimits()).hasLocalHeaderMismatch
+            }
+        }
+        #expect(try !mismatch(bytes))
+        bytes[field] ^= 1
+        #expect(try mismatch(bytes))
+    }
+
+    /// Limits may come from a configuration: huge ones are no reason to trap.
+    @Test func limitsAreClamped() throws {
+        var limits = ReadLimits()
+        limits.maxEntries = .max
+        limits.maxCentralDirectoryBytes = .max
+        limits.xmlChunkBytes = .max
+        var bytes = ZipBuilder([ZipBuilder.Entry("a.xml", Array("<a/>".utf8))]).build()
+        try withTemporaryFile(bytes) { url in
+            let file = try ReadOnlyFile(url: url)
+            let index = try ZipArchiveReader.read(file, limits: limits)
+            let package = ZipPackage(
+                file: file, index: index, limits: limits, budget: DecompressionBudget(limit: .max))
+            let summary = try XMLReader(vocabulary: XMLVocabulary([]), limits: limits)
+                .parse(try package.stream(PartName(rawValue: "/a.xml")), handler: Recorder())
+            #expect(summary.rootName?.localName == "a")
+        }
+
+        // an entry count whose directory size does not fit 64 bits
+        var builder = ZipBuilder([ZipBuilder.Entry("a.xml", [1])])
+        builder.zip64End = .recordAndLocator
+        bytes = builder.build()
+        let record = bytes.count - 22 - 20 - 56
+        var count: [UInt8] = []
+        count.le64(1 << 62)
+        for field in [24, 32] {
+            bytes.replaceSubrange((record + field)..<(record + field + 8), with: count)
+        }
+        #expect(throws: ZipStructureError.corrupted(.centralRecordInvalid)) {
+            try withTemporaryFile(bytes) { url in
+                try ZipArchiveReader.read(try ReadOnlyFile(url: url), limits: limits)
+            }
+        }
+    }
+
+    @Test func fileShrinksAfterIndex() throws {
+        let bytes = ZipBuilder([ZipBuilder.Entry("a.xml", Array("<a/>".utf8))]).build()
+        try withTemporaryFile(bytes) { url in
+            let file = try ReadOnlyFile(url: url)
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.truncate(atOffset: 10)
+            try handle.close()
+            #expect(throws: ZipStructureError.io(errno: 0)) {
+                try ZipArchiveReader.read(file, limits: ReadLimits())
+            }
+        }
+    }
+}

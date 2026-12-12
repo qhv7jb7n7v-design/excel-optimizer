@@ -21,7 +21,8 @@ public struct XMLReader: Sendable {
         let state = SAXState(handler: handler, limits: limits)
         state.stopsOnCancellation = stopsOnCancellation
         var sax = SAXState.callbacks()
-        let capacity = max(limits.xmlChunkBytes, 4)
+        // libxml2 takes an Int32 length; more than a few MiB per chunk has no use
+        let capacity = min(max(limits.xmlChunkBytes, 4), 16 << 20)
         var chunk = [UInt8](repeating: 0, count: capacity)
         var consumed: Int64 = 0
 

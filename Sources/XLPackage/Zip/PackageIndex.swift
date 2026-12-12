@@ -50,6 +50,8 @@ public struct PackageIndex: Sendable {
     public let unaccounted: [ByteRange]  // sorted: prefix, gaps, tail after EOCD comment
     public let isZip64: Bool  // EOCD64 or locator or any central 0x0001 extra (as the F-01 reference)
     public let hasBackslashNames: Bool
+    /// Without bit 3 a local header states CRC and sizes too, and here some differ from the directory.
+    public let hasLocalHeaderMismatch: Bool
 
     /// Raw header values for the writer of 0.2 (ADR-0001, property 1), parallel to `entries`.
     package let raw: RawZipArchive
@@ -58,7 +60,7 @@ public struct PackageIndex: Sendable {
 
     init(
         raw: RawZipArchive, entries: [ZipEntryInfo], physicalOrder: [Int], archiveRecords: [ArchiveRecord],
-        unaccounted: [ByteRange], hasBackslashNames: Bool, entryIndex: [String: Int]
+        unaccounted: [ByteRange], hasBackslashNames: Bool, hasLocalHeaderMismatch: Bool, entryIndex: [String: Int]
     ) {
         fileSize = Int64(raw.fileSize)
         self.raw = raw
@@ -69,6 +71,7 @@ public struct PackageIndex: Sendable {
         isZip64 =
             raw.zip64End != nil || raw.zip64Locator != nil || raw.entries.contains { $0.hasCentralZip64Extra }
         self.hasBackslashNames = hasBackslashNames
+        self.hasLocalHeaderMismatch = hasLocalHeaderMismatch
         self.entryIndex = entryIndex
     }
 

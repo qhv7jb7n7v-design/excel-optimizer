@@ -29,6 +29,9 @@ enum PreflightFindings {
                     "F-02", "unaccountedBytes", .warning,
                     [.byteCount(bytes), .integer(Int64(index.unaccounted.count))]))
         }
+        if index.hasLocalHeaderMismatch {
+            findings.append(finding("F-02", "localHeaderMismatch", .warning))
+        }
         if !damaged.isEmpty {
             findings.append(finding("F-02", "crcMismatch", .warning, subjects: damaged.map(ObjectRef.part)))
         }

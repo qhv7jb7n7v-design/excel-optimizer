@@ -24,7 +24,30 @@ enum ZipLayout {
         }
         return PackageIndex(
             raw: raw, entries: entries, physicalOrder: order, archiveRecords: records, unaccounted: unaccounted,
-            hasBackslashNames: hasBackslashNames, entryIndex: entryIndex)
+            hasBackslashNames: hasBackslashNames,
+            hasLocalHeaderMismatch: raw.entries.contains { !localHeaderAgrees($0) }, entryIndex: entryIndex)
+    }
+
+    /// With bit 3 the values are in the data descriptor and the local fields are not used (APPNOTE 4.4.4).
+    private static func localHeaderAgrees(_ entry: RawZipEntry) -> Bool {
+        let local = entry.local
+        guard local.flags & 0x8 == 0 else { return true }
+        var size = UInt64(local.uncompressedSize)
+        var compressed = UInt64(local.compressedSize)
+        if local.uncompressedSize == zipSentinel32 || local.compressedSize == zipSentinel32 {
+            guard let field = (try? ZipArchiveReader.zip64Field(in: local.extra)) ?? nil else { return false }
+            var reader = LittleEndianReader(field)
+            if local.uncompressedSize == zipSentinel32 {
+                guard let value = try? reader.u64() else { return false }
+                size = value
+            }
+            if local.compressedSize == zipSentinel32 {
+                guard let value = try? reader.u64() else { return false }
+                compressed = value
+            }
+        }
+        return local.crc32 == entry.central.crc32 && size == entry.uncompressedSize
+            && compressed == entry.compressedSize
     }
 
     private static func info(_ entry: RawZipEntry, part: PartName?) -> ZipEntryInfo {

@@ -175,7 +175,7 @@ public final class PartStream: ByteSource {
     }
 
     private func readStored(_ buffer: UnsafeMutableRawBufferPointer) throws(PartReadError) -> Int {
-        let count = Int(min(inputLeft, UInt64(buffer.count)))
+        let count = Int(min(inputLeft, UInt64(buffer.count), 1 << 30))  // crc32 takes a UInt32 length
         guard count > 0 else { return 0 }
         try load(UnsafeMutableRawBufferPointer(rebasing: buffer[..<count]))
         return count

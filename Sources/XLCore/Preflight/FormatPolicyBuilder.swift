@@ -10,6 +10,7 @@ enum FormatPolicyBuilder {
             case .addIn: kind == .xlam
             case .backslashNames: index?.hasBackslashNames == true
             case .unaccountedBytes: index?.unaccounted.isEmpty == false
+            case .localHeaderMismatch: index?.hasLocalHeaderMismatch == true
             case .crcMismatchInSource: !crcFailures.isEmpty
             }
         }
