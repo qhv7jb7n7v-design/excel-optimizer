@@ -149,6 +149,23 @@ private func laughs(_ body: String) -> String {
         }
     }
 
+    /// After an XML error only a bounded part of the rest is read.
+    @Test func drainIsBounded() throws {
+        var xml = [UInt8](repeating: 0x20, count: 96 << 20)
+        xml.replaceSubrange(0..<10, with: Array("<a><b></a>".utf8))
+        var entry = ZipBuilder.Entry("a.xml", xml, method: 8)
+        entry.crc = 1  // not reached: the error of the XML stands
+        let stream = try package(ZipBuilder([entry])).stream(PartName(rawValue: "/a.xml"))
+        do {
+            _ = try parse(stream)
+            Issue.record("expected an XML error")
+        } catch PartReadError.xml {
+            let drained = stream.produced - Int64(ReadLimits().xmlChunkBytes)
+            #expect(drained <= ReadLimits().maxBytesAfterXMLError)
+            #expect(!stream.isFinished)
+        }
+    }
+
     @Test(arguments: [true, false])
     func utf16(little: Bool) throws {
         func encode(_ text: String) -> [UInt8] {

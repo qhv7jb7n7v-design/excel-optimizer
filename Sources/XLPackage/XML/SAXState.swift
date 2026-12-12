@@ -51,6 +51,7 @@ final class SAXState {
     private let onEnd: (XMLNameID?, Int) -> XMLDirective
     private let onText: (String, XMLNameID?, Int) -> XMLDirective
     private let textLimit: Int
+    private let drainLimit: Int64
     private let depthLimit: Int
     private let unknownNamespaceLimit: Int
 
@@ -59,6 +60,7 @@ final class SAXState {
         onEnd = { name, depth in handler.end(name, depth: depth) }
         onText = { value, name, depth in handler.text(value, of: name, depth: depth) }
         textLimit = limits.maxTextAccumulationBytes
+        drainLimit = limits.maxBytesAfterXMLError
         depthLimit = limits.maxXMLDepth
         unknownNamespaceLimit = limits.maxUnknownNamespaces
         hot = .allocate(capacity: 1)
@@ -167,12 +169,19 @@ final class SAXState {
     }
 
     /// Damaged data often breaks the XML before the part ends. Reading on finds the real reason (CRC).
-    /// The end of a prefix is not such a reason: it is our own cut, and the XML error stands.
+    /// Reading stops after `drainLimit` bytes, so a broken start of a huge part does not cost all of it; the
+    /// XML error then stands, the CRC unchecked. The end of a prefix is not such a reason: it is our own cut, and the XML error stands.
     private func drain(_ source: some ByteSource, buffer: inout [UInt8]) throws(PartReadError) {
         var outcome: Result<Void, PartReadError> = .success(())
         buffer.withUnsafeMutableBytes { bytes in
             do throws(PartReadError) {
-                while !(stopsOnCancellation && Task.isCancelled), try source.read(into: bytes) > 0 {}
+                var left = drainLimit
+                while left > 0, !(stopsOnCancellation && Task.isCancelled) {
+                    let window = bytes[..<Int(min(Int64(bytes.count), left))]
+                    let count = try source.read(into: UnsafeMutableRawBufferPointer(rebasing: window))
+                    if count == 0 { break }
+                    left -= Int64(count)
+                }
             } catch {
                 if error != .limitExceeded(.prefix) { outcome = .failure(error) }
             }
