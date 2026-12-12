@@ -14,10 +14,10 @@ var targets: [Target] = [
         name: "XLCore",
         dependencies: ["XLPackage", .product(name: "Crypto", package: "swift-crypto")]
     ),
-    .testTarget(name: "XLPackageTests", dependencies: ["XLPackage"]),
+    .testTarget(name: "XLPackageTests", dependencies: ["XLPackage", "CXML", "CZlib"]),
     .testTarget(
         name: "XLCoreTests",
-        dependencies: ["XLCore", .product(name: "Crypto", package: "swift-crypto")]
+        dependencies: ["XLCore", "CXML", .product(name: "Crypto", package: "swift-crypto")]
     ),
 ]
 

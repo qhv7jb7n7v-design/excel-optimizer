@@ -1,0 +1,89 @@
+import Foundation
+
+#if canImport(Darwin)
+    import Darwin
+#elseif canImport(Glibc)
+    import Glibc
+#elseif canImport(Musl)
+    import Musl
+#endif
+
+public enum FileOpenError: Error, Sendable, Equatable {
+    case notFound, permissionDenied, notRegularFile
+    case io(errno: Int32)
+}
+
+/// Read-only positional access. The descriptor never changes and `pread` keeps no cursor,
+/// so reads from many tasks are safe.
+public final class ReadOnlyFile: Sendable {
+    public let size: Int64
+    let descriptor: Int32
+
+    public init(url: URL) throws(FileOpenError) {
+        // O_NONBLOCK: opening a FIFO without a writer must not hang; it has no effect on regular files.
+        let descriptor = url.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { return -1 }
+            return open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK)  // НФТ-1: never for writing
+        }
+        guard descriptor >= 0 else {
+            switch errno {
+            case ENOENT, ENOTDIR: throw FileOpenError.notFound
+            case EACCES, EPERM: throw FileOpenError.permissionDenied
+            case let code: throw FileOpenError.io(errno: code)
+            }
+        }
+        var status = stat()
+        guard fstat(descriptor, &status) == 0 else {
+            let code = errno
+            close(descriptor)
+            throw FileOpenError.io(errno: code)
+        }
+        guard status.st_mode & S_IFMT == S_IFREG else {
+            close(descriptor)
+            throw FileOpenError.notRegularFile
+        }
+        self.descriptor = descriptor
+        size = Int64(status.st_size)
+    }
+
+    deinit {
+        close(descriptor)
+    }
+
+    /// Fills the whole buffer or throws.
+    func read(at offset: UInt64, into buffer: UnsafeMutableRawBufferPointer) throws(ZipStructureError) {
+        let size = UInt64(max(size, 0))
+        guard offset <= size, UInt64(buffer.count) <= size - offset else {
+            throw ZipStructureError.corrupted(.readOutOfBounds)
+        }
+        guard let base = buffer.baseAddress else { return }
+        var done = 0
+        while done < buffer.count {
+            // Cannot overflow: offset + done < size <= Int64.max.
+            let count = pread(descriptor, base + done, buffer.count - done, off_t(offset) + off_t(done))
+            if count < 0 {
+                let code = errno
+                if code == EINTR { continue }
+                throw ZipStructureError.io(errno: code)
+            }
+            guard count > 0 else { throw ZipStructureError.corrupted(.readOutOfBounds) }
+            done += count
+        }
+    }
+
+    func bytes(at offset: UInt64, count: Int) throws(ZipStructureError) -> [UInt8] {
+        // Checked before the allocation: a length from a damaged header must not reserve memory.
+        guard count >= 0, Int64(count) <= size else { throw ZipStructureError.corrupted(.readOutOfBounds) }
+        var result = [UInt8](repeating: 0, count: count)
+        var failure: ZipStructureError?
+        result.withUnsafeMutableBytes { buffer in
+            do throws(ZipStructureError) {
+                try read(at: offset, into: buffer)
+            } catch {
+                failure = error
+            }
+        }
+        if let failure { throw failure }
+        return result
+    }
+}

@@ -15,7 +15,7 @@ extension PartReadError {
         switch self {
         case .missing: .partMissing
         case .limitExceeded: .limitExceeded
-        case .crcMismatch, .sizeMismatch, .inflate, .xml, .dtdForbidden: .malformed
+        case .crcMismatch, .sizeMismatch, .inflate, .xml, .dtdForbidden, .io: .malformed
         }
     }
 }

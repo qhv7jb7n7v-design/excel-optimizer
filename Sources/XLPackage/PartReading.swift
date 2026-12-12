@@ -13,6 +13,7 @@ public enum PartReadError: Error, Sendable, Equatable {
     case crcMismatch, sizeMismatch, inflate
     case xml(line: Int, column: Int, offset: Int64)
     case dtdForbidden
+    case io(errno: Int32)  // the disk failed, not the data (design 1.4, decision R-4)
 }
 
 /// Read-only access; no write API exists on this type (НФТ-3).
