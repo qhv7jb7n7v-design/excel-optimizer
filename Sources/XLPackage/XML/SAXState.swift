@@ -314,6 +314,11 @@ final class SAXState {
         // is inferred, so one source builds against both.
         sax.serror = { raw, error in
             guard let raw, let error, error.pointee.level.rawValue >= XML_ERR_ERROR.rawValue else { return }
+            // A namespace URI that is not a valid absolute URI leaves the document well formed, and Excel
+            // writes such URIs itself (Power Pivot, non-ASCII table names).
+            if error.pointee.code == XML_WAR_NS_URI.rawValue || error.pointee.code == XML_WAR_NS_URI_RELATIVE.rawValue {
+                return
+            }
             let state = SAXState.state(raw)
             state.fail(state.position(line: Int(error.pointee.line), column: Int(error.pointee.int2)))
         }

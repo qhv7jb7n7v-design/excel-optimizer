@@ -186,6 +186,15 @@ private func sheet(_ namespace: String, _ body: String) -> String {
         #expect(summary.bytesConsumed < 200)
     }
 
+    /// Power Pivot writes such URIs into customXml: libxml2 complains, the document is still well formed.
+    @Test(arguments: ["http://gemini/pivotcustomization/TableXML_Диапазон 1", "relative/uri", "with space"])
+    func oddNamespaceURIsAreAccepted(uri: String) throws {
+        let recorder = Recorder()
+        let summary = try parse("<a xmlns=\"\(uri)\"><b/></a>", recorder)
+        #expect(recorder.events == ["<? 0", "<? 1", ">?", ">?"])
+        #expect(summary.rootName?.localName == "a")
+    }
+
     @Test func namespaceResolution() {
         #expect(XMLNamespace.resolve(Names.strict) == (.spreadsheetML, .strict))
         #expect(
