@@ -18,9 +18,30 @@ final class SAXState {
 
     private static let noNamespace = -1
 
+    /// What the callbacks touch for every element and attribute. It lives behind a pointer: memory reached
+    /// that way has no dynamic exclusivity checks, which cost 30 % of the speed on class properties.
+    private struct Hot {
+        var stopped = false
+        var failure: PartReadError?
+        var names: [Entry] = []
+        var namesByID: [Entry?] = []
+        var namespaces: [Namespace] = []
+        var knownCount = 0
+        // Index in `namespaces` of every URI that is not known, after the known ones.
+        var unknownNamespaces: [UnsafePointer<xmlChar>: Int] = [:]
+        var depth = 0  // of the next element
+        var skipDepth: Int?  // depth of the element whose subtree is skipped
+        var textDepth: Int?  // depth of the element whose text is collected
+        var textName: XMLNameID?
+        var textBytes: [UInt8] = []
+    }
+
+    /// Allocated here, freed in `deinit`: lives exactly as long as the state.
+    private let hot: UnsafeMutablePointer<Hot>
+
     var context: xmlParserCtxtPtr?
     var stopsOnCancellation = true
-    @exclusivity(unchecked) private(set) var stopped = false
+    var stopped: Bool { hot.pointee.stopped }
     private(set) var rootName: XMLName?
     private(set) var rootConformance: Conformance?
 
@@ -32,22 +53,6 @@ final class SAXState {
     private let textLimit: Int
     private let depthLimit: Int
     private let unknownNamespaceLimit: Int
-    @exclusivity(unchecked) private var failure: PartReadError?
-
-    // Looked up for every element and attribute: the dynamic exclusivity checks are switched off. One task
-    // drives the parser, and no handler can re-enter it while a table is being changed.
-    @exclusivity(unchecked) private var names: [Entry] = []
-    @exclusivity(unchecked) private var namesByID: [Entry?] = []
-    @exclusivity(unchecked) private var namespaces: [Namespace] = []
-    // Index in `namespaces` of every URI that is not known, after the known ones.
-    private var unknownNamespaces: [UnsafePointer<xmlChar>: Int] = [:]
-    private var knownCount = 0
-
-    @exclusivity(unchecked) private var depth = 0  // of the next element
-    @exclusivity(unchecked) private var skipDepth: Int?  // depth of the element whose subtree is skipped
-    @exclusivity(unchecked) private var textDepth: Int?  // depth of the element whose text is collected
-    private var textName: XMLNameID?
-    private var textBytes: [UInt8] = []
 
     init<Handler: XMLEventHandler>(handler: Handler, limits: ReadLimits) {
         onStart = { element in handler.start(element) }
@@ -56,6 +61,13 @@ final class SAXState {
         textLimit = limits.maxTextAccumulationBytes
         depthLimit = limits.maxXMLDepth
         unknownNamespaceLimit = limits.maxUnknownNamespaces
+        hot = .allocate(capacity: 1)
+        hot.initialize(to: Hot())
+    }
+
+    deinit {
+        hot.deinitialize(count: 1)
+        hot.deallocate()
     }
 
     func intern(_ vocabulary: XMLVocabulary, dictionary: xmlDictPtr?) {
@@ -71,18 +83,18 @@ final class SAXState {
             guard let uri = lookup(entry.uri) else { continue }
             let code = codes[entry.namespace] ?? codes.count
             codes[entry.namespace] = code
-            namespaces.append(
+            hot.pointee.namespaces.append(
                 Namespace(uri: uri, code: code, namespace: entry.namespace, conformance: entry.conformance))
         }
-        knownCount = namespaces.count
-        namesByID = [Entry?](repeating: nil, count: vocabulary.names.count)
+        hot.pointee.knownCount = hot.pointee.namespaces.count
+        hot.pointee.namesByID = [Entry?](repeating: nil, count: vocabulary.names.count)
         for name in vocabulary.names {
             // unknown namespaces have no code here, so their names never match
             let code: Int? = name.namespace.map { codes[$0] } ?? Self.noNamespace
             guard let code, let id = vocabulary.id(of: name), let local = lookup(name.localName) else { continue }
             let entry = Entry(local: local, code: code, id: id)
-            names.append(entry)
-            namesByID[Int(id.rawValue)] = entry
+            hot.pointee.names.append(entry)
+            hot.pointee.namesByID[Int(id.rawValue)] = entry
         }
     }
 
@@ -92,27 +104,30 @@ final class SAXState {
     private func namespaceIndex(of uri: UnsafePointer<xmlChar>?) -> Int? {
         guard let uri else { return nil }
         var index = 0
-        while index < knownCount {
-            if namespaces[index].uri == uri { return index }
+        while index < hot.pointee.knownCount {
+            if hot.pointee.namespaces[index].uri == uri { return index }
             index += 1
         }
         // libxml2 interns URIs, so a new pointer is a new URI
-        if let found = unknownNamespaces[uri] { return found }
-        let number = UInt32(truncatingIfNeeded: unknownNamespaces.count + 1)
-        namespaces.append(Namespace(uri: uri, code: -1 - Int(number), namespace: .other(number), conformance: nil))
-        unknownNamespaces[uri] = namespaces.count - 1
+        if let found = hot.pointee.unknownNamespaces[uri] { return found }
+        let number = UInt32(truncatingIfNeeded: hot.pointee.unknownNamespaces.count + 1)
+        hot.pointee.namespaces.append(
+            Namespace(uri: uri, code: -1 - Int(number), namespace: .other(number), conformance: nil))
+        hot.pointee.unknownNamespaces[uri] = hot.pointee.namespaces.count - 1
         // Past the limit the URI still gets its own entry, so that it cannot pass for "no namespace".
-        if unknownNamespaces.count > unknownNamespaceLimit {
+        if hot.pointee.unknownNamespaces.count > unknownNamespaceLimit {
             fail(.limitExceeded(.namespaces))
             stopParser()
         }
-        return namespaces.count - 1
+        return hot.pointee.namespaces.count - 1
     }
 
     private func id(local: UnsafePointer<xmlChar>, code: Int) -> XMLNameID? {
         var index = 0
-        while index < names.count {
-            if names[index].local == local, names[index].code == code { return names[index].id }
+        while index < hot.pointee.names.count {
+            if hot.pointee.names[index].local == local, hot.pointee.names[index].code == code {
+                return hot.pointee.names[index].id
+            }
             index += 1
         }
         return nil
@@ -130,7 +145,7 @@ final class SAXState {
     }
 
     private func fail(_ error: PartReadError) {
-        if failure == nil { failure = error }
+        if hot.pointee.failure == nil { hot.pointee.failure = error }
     }
 
     private func stopParser() {
@@ -139,11 +154,11 @@ final class SAXState {
 
     /// Order of ADR-0003, rule 7: our own reasons, then the source, then libxml2.
     func check(status: Int32, source: some ByteSource, buffer: inout [UInt8]) throws(PartReadError) {
-        if let failure {
+        if let failure = hot.pointee.failure {
             if case .xml = failure { try drain(source, buffer: &buffer) }
             throw failure
         }
-        if stopped { return }
+        if hot.pointee.stopped { return }
         if status != 0 {
             let error = position()
             try drain(source, buffer: &buffer)
@@ -167,11 +182,11 @@ final class SAXState {
 
     // MARK: events
 
-    private var ignoresEvents: Bool { stopped || failure != nil }
+    private var ignoresEvents: Bool { hot.pointee.stopped || hot.pointee.failure != nil }
 
     private func apply(_ directive: XMLDirective) {
         if directive == .stop {
-            stopped = true
+            hot.pointee.stopped = true
             stopParser()
         }
     }
@@ -181,16 +196,16 @@ final class SAXState {
         attributes: UnsafeMutablePointer<UnsafePointer<xmlChar>?>?
     ) {
         guard !ignoresEvents else { return }
-        let current = depth
+        let current = hot.pointee.depth
         guard current < depthLimit else {
             fail(.limitExceeded(.depth))
             stopParser()
             return
         }
-        depth += 1
-        guard skipDepth == nil else { return }
-        let found = namespaceIndex(of: uri).map { namespaces[$0] }
-        guard failure == nil else { return }
+        hot.pointee.depth += 1
+        guard hot.pointee.skipDepth == nil else { return }
+        let found = namespaceIndex(of: uri).map { hot.pointee.namespaces[$0] }
+        guard hot.pointee.failure == nil else { return }
         if current == 0 {
             rootName = XMLName(found?.namespace, String(cString: local))
             rootConformance = found?.conformance
@@ -203,12 +218,12 @@ final class SAXState {
         let directive = onStart(element)
         switch directive {
         case .proceed: break
-        case .skipChildren: skipDepth = current
+        case .skipChildren: hot.pointee.skipDepth = current
         case .collectText:
-            if textDepth == nil {
-                textDepth = current
-                textName = name
-                textBytes.removeAll(keepingCapacity: true)
+            if hot.pointee.textDepth == nil {
+                hot.pointee.textDepth = current
+                hot.pointee.textName = name
+                hot.pointee.textBytes.removeAll(keepingCapacity: true)
             }
         case .stop: apply(directive)
         }
@@ -216,35 +231,35 @@ final class SAXState {
 
     private func endElement(local: UnsafePointer<xmlChar>, uri: UnsafePointer<xmlChar>?) {
         guard !ignoresEvents else { return }
-        depth -= 1
-        if let skipped = skipDepth {
-            guard depth == skipped else { return }
-            skipDepth = nil
+        hot.pointee.depth -= 1
+        if let skipped = hot.pointee.skipDepth {
+            guard hot.pointee.depth == skipped else { return }
+            hot.pointee.skipDepth = nil
         }
-        let code = namespaceIndex(of: uri).map { namespaces[$0].code } ?? Self.noNamespace
-        guard failure == nil else { return }
+        let code = namespaceIndex(of: uri).map { hot.pointee.namespaces[$0].code } ?? Self.noNamespace
+        guard hot.pointee.failure == nil else { return }
         let name = id(local: local, code: code)
-        if textDepth == depth {
-            textDepth = nil
-            guard let text = String(validating: textBytes, as: UTF8.self) else {
+        if hot.pointee.textDepth == hot.pointee.depth {
+            hot.pointee.textDepth = nil
+            guard let text = String(validating: hot.pointee.textBytes, as: UTF8.self) else {
                 fail(position())
                 stopParser()
                 return
             }
-            apply(onText(text, textName, depth))
-            if stopped { return }
+            apply(onText(text, hot.pointee.textName, hot.pointee.depth))
+            if hot.pointee.stopped { return }
         }
-        apply(onEnd(name, depth))
+        apply(onEnd(name, hot.pointee.depth))
     }
 
     private func characters(_ bytes: UnsafePointer<xmlChar>, count: Int) {
-        guard !ignoresEvents, textDepth != nil, skipDepth == nil, count > 0 else { return }
-        guard count <= textLimit - textBytes.count else {
+        guard !ignoresEvents, hot.pointee.textDepth != nil, hot.pointee.skipDepth == nil, count > 0 else { return }
+        guard count <= textLimit - hot.pointee.textBytes.count else {
             fail(.limitExceeded(.text))
             stopParser()
             return
         }
-        textBytes.append(contentsOf: UnsafeBufferPointer(start: bytes, count: count))
+        hot.pointee.textBytes.append(contentsOf: UnsafeBufferPointer(start: bytes, count: count))
     }
 
     /// SAX2 keeps "&" of an attribute value as "&#38;" while entities are not substituted. Every "&"
@@ -280,13 +295,16 @@ final class SAXState {
         _ id: XMLNameID, count: Int, attributes: UnsafeMutablePointer<UnsafePointer<xmlChar>?>
     ) -> Int? {
         let position = Int(id.rawValue)
-        guard position >= 0, position < namesByID.count, let wanted = namesByID[position] else { return nil }
+        guard position >= 0, position < hot.pointee.namesByID.count, let wanted = hot.pointee.namesByID[position] else {
+            return nil
+        }
         // five pointers per attribute: localname, prefix, URI, begin and end of the value
         var index = 0
         while index < count {
             if attributes[index * 5] == wanted.local {
                 let code =
-                    namespaceIndex(of: attributes[index * 5 + 2]).map { namespaces[$0].code } ?? Self.noNamespace
+                    namespaceIndex(of: attributes[index * 5 + 2]).map { hot.pointee.namespaces[$0].code }
+                    ?? Self.noNamespace
                 if code == wanted.code { return index }
             }
             index += 1
@@ -300,11 +318,6 @@ final class SAXState {
         Unmanaged<SAXState>.fromOpaque(raw).takeUnretainedValue()
     }
 
-    /// For the per-element callbacks: no retain and release. `parse` keeps the state alive.
-    private static func withState(_ raw: UnsafeMutableRawPointer, _ body: (SAXState) -> Void) {
-        Unmanaged<SAXState>.fromOpaque(raw)._withUnsafeGuaranteedRef(body)
-    }
-
     static func callbacks() -> xmlSAXHandler {
         var sax = xmlSAXHandler()
         sax.initialized = UInt32(XML_SAX2_MAGIC)
@@ -312,22 +325,21 @@ final class SAXState {
         sax.internalSubset = { raw, _, _, _ in
             guard let raw else { return }
             let state = SAXState.state(raw)
-            state.failure = .dtdForbidden
+            state.hot.pointee.failure = .dtdForbidden
             state.stopParser()
         }
         sax.startElementNs = { raw, local, _, uri, _, _, attributeCount, _, attributes in
             guard let raw, let local else { return }
-            SAXState.withState(raw) {
-                $0.startElement(local: local, uri: uri, attributeCount: Int(attributeCount), attributes: attributes)
-            }
+            SAXState.state(raw).startElement(
+                local: local, uri: uri, attributeCount: Int(attributeCount), attributes: attributes)
         }
         sax.endElementNs = { raw, local, _, uri in
             guard let raw, let local else { return }
-            SAXState.withState(raw) { $0.endElement(local: local, uri: uri) }
+            SAXState.state(raw).endElement(local: local, uri: uri)
         }
         sax.characters = { raw, bytes, length in
             guard let raw, let bytes else { return }
-            SAXState.withState(raw) { $0.characters(bytes, count: Int(length)) }
+            SAXState.state(raw).characters(bytes, count: Int(length))
         }
         sax.ignorableWhitespace = sax.characters
         sax.cdataBlock = sax.characters
@@ -372,19 +384,16 @@ public struct XMLStartElement: ~Copyable {
 
     /// Copies the value. A value that is not UTF-8 gives nil and fails the parse.
     public func attribute(_ name: XMLNameID) -> String? {
+        let state = state.takeUnretainedValue()
         guard let attributes,
-            let index = state._withUnsafeGuaranteedRef({
-                $0.attributeIndex(name, count: attributeCount, attributes: attributes)
-            }),
+            let index = state.attributeIndex(name, count: attributeCount, attributes: attributes),
             let begin = attributes[index * 5 + 3], let end = attributes[index * 5 + 4]
         else { return nil }
-        return state.takeUnretainedValue().decodeAttribute(begin, end)
+        return state.decodeAttribute(begin, end)
     }
 
     public func hasAttribute(_ name: XMLNameID) -> Bool {
         guard let attributes else { return false }
-        return state._withUnsafeGuaranteedRef {
-            $0.attributeIndex(name, count: attributeCount, attributes: attributes) != nil
-        }
+        return state.takeUnretainedValue().attributeIndex(name, count: attributeCount, attributes: attributes) != nil
     }
 }
