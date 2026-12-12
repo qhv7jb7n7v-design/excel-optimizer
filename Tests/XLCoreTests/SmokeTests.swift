@@ -63,7 +63,7 @@ private struct Probe: Codable {
         #expect(policy.displayVerdict == expected)
     }
 
-    @Test func preflightRejectsUntilImplemented() async {
+    @Test func preflightRejectsAMissingFile() async {
         struct SilentLog: CoreLog {
             func debug(_ message: @autoclosure () -> String) {}
             func warning(_ message: @autoclosure () -> String) {}
@@ -71,5 +71,7 @@ private struct Probe: Codable {
         let result = await preflight(URL(filePath: "/nonexistent.xlsx"), limits: ReadLimits(), log: SilentLog())
         #expect(result.context == nil)
         #expect(!result.policy.canAnalyze)
+        #expect(result.format.diagnostics.map(\.value) == ["io.notFound"])
+        #expect(result.findings.map(\.code.rawValue) == ["F-01.formatRejected"])
     }
 }

@@ -1,5 +1,3 @@
-import Foundation
-
 public struct AnalysisContext: Sendable {
     public let format: FormatInfo  // F-01
     public let policy: FormatPolicy  // F-01
@@ -108,24 +106,17 @@ public struct PreflightResult: Sendable {
     public let policy: FormatPolicy
     public let findings: [Finding]  // "F-01.*", "F-02.*", "F-03.*"
     public let context: AnalysisContext?  // nil when !policy.canAnalyze
+    /// The package Preflight opened, so that analyzers read the same file; nil together with `context`.
+    public let package: (any ReadOnlyPackage)?
 
-    public init(format: FormatInfo, policy: FormatPolicy, findings: [Finding], context: AnalysisContext?) {
+    public init(
+        format: FormatInfo, policy: FormatPolicy, findings: [Finding], context: AnalysisContext?,
+        package: (any ReadOnlyPackage)? = nil
+    ) {
+        self.package = package
         self.format = format
         self.policy = policy
         self.findings = findings
         self.context = context
     }
-}
-
-/// Not implemented until task 1.4: rejects every file without opening it.
-public func preflight(_ file: URL, limits: ReadLimits, log: any CoreLog) async -> PreflightResult {
-    let finding = Finding(
-        code: FindingCode(module: ModuleID(rawValue: "F-01"), name: "notImplemented"),
-        severity: .error,
-        message: LocalizedText(key: "finding.F-01.notImplemented"))
-    return PreflightResult(
-        format: FormatInfo(verdict: .unsupported),
-        policy: FormatPolicy(verdict: .unsupported, canAnalyze: false, writeScope: .none),
-        findings: [finding],
-        context: nil)
 }
