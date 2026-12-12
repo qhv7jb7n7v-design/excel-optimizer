@@ -1,10 +1,3 @@
-/// Streaming access to one part. Not Sendable: created and consumed inside one task (ADR-0003).
-/// The reader itself arrives with F-02 (task 1.4).
-public struct PartStream {}
-
-@available(*, unavailable)
-extension PartStream: Sendable {}
-
 public enum LimitKind: String, Codable, Sendable { case partSize, ratio, total, text, prefix }
 
 public enum PartReadError: Error, Sendable, Equatable {
