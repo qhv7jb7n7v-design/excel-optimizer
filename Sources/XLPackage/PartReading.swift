@@ -22,11 +22,6 @@ public protocol ReadOnlyPackage: Sendable {
     func prefix(_ part: PartName, upTo bytes: Int64) throws(PartReadError) -> PartStream
 }
 
-/// Entries, footprints, methods, CRC, zip64, unaccounted ranges. Filled in by F-02 (task 1.4).
-public struct PackageIndex: Sendable {
-    public init() {}
-}
-
 /// Content types, normalized relationships, reachability, orphans. Filled in by F-03 (task 1.4).
 public struct PackageGraph: Sendable {
     public init() {}

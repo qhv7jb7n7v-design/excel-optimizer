@@ -4,6 +4,11 @@ public enum ZipArchiveReader {
     /// The end record and a comment of the largest possible length.
     private static let endSearchLength: UInt64 = EndRecord.fixedLength + 0xFFFF
 
+    /// Central directory, local headers and layout.
+    public static func read(_ file: ReadOnlyFile, limits: ReadLimits) throws(ZipStructureError) -> PackageIndex {
+        try ZipLayout.index(try readRecords(file, limits: limits), file: file)
+    }
+
     static func readRecords(_ file: ReadOnlyFile, limits: ReadLimits) throws(ZipStructureError) -> RawZipArchive {
         let fileSize = UInt64(max(file.size, 0))
         let end = try readEndRecord(file, fileSize: fileSize)
