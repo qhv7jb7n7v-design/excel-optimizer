@@ -31,8 +31,7 @@ private struct ImagesRun {
         let part: PartName
         let kind: ImageSourceKind
         let relationships: [Relationship]
-        let imageIds: Set<String>
-        let allIds: Set<String>
+        let imageIds: [String]
         /// False for a sheet read only to tell which VML is its header and footer.
         let reportsReferences: Bool
 
@@ -46,7 +45,12 @@ private struct ImagesRun {
 
     private struct ExternalKey: Hashable {
         let source: PartName
-        let id: String
+        let id: [UInt8]
+
+        init(source: PartName, id: String) {
+            self.source = source
+            self.id = Array(id.utf8)
+        }
     }
 
     let package: any ReadOnlyPackage
@@ -56,7 +60,7 @@ private struct ImagesRun {
     private var findings: [Finding] = []
     private var images: [ImageInfo] = []
     private var indexOfImage: [PartName: Int] = [:]
-    private var external: [(key: ExternalKey, target: String, kinds: [ImageUsageKind])] = []
+    private var external: [(source: PartName, id: String, target: String, kinds: [ImageUsageKind])] = []
     private var indexOfExternal: [ExternalKey: Int] = [:]
     private var thumbnails: [PartName: (source: PartName, id: String)] = [:]
     private var linked: Set<PartName> = []
@@ -71,14 +75,14 @@ private struct ImagesRun {
         for unreadable in context.graph.unreadableRelationshipParts {
             findings.append(unparsed(unreadable.part))
         }
-        collectRelationships()
+        try collectRelationships()
         try await examineParts()
         for (part, origin) in thumbnails.sorted(by: { $0.key < $1.key }) {
             add(usage(.thumbnail, origin.source, origin.id), to: part)
         }
         try await collectUsages()
         for reference in external {
-            findings.append(relationshipFinding("externalImage", .info, reference.key.source, reference.key.id))
+            findings.append(relationshipFinding("externalImage", .info, reference.source, reference.id))
         }
         judgeResolution()
         let thumbnailOnly = Set(thumbnails.keys).subtracting(linked)
@@ -87,7 +91,7 @@ private struct ImagesRun {
 
         let externalImages = external.map {
             ExternalImageRef(
-                sourcePart: $0.key.source, relationshipId: $0.key.id,
+                sourcePart: $0.source, relationshipId: $0.id,
                 target: SensitiveText(value: $0.target, sensitivity: .address), kinds: $0.kinds)
         }
         return AnalyzerOutput(
@@ -97,8 +101,9 @@ private struct ImagesRun {
 
     // MARK: the set of pictures
 
-    private mutating func collectRelationships() {
+    private mutating func collectRelationships() throws {
         for relationship in context.graph.relationships {
+            try Task.checkCancellation()
             let isImage = Self.imageKinds.contains(relationship.kind)
             let isLive = relationship.source.map { context.graph.isReachable($0) } ?? true
             switch relationship.target {
@@ -107,7 +112,7 @@ private struct ImagesRun {
                 let key = ExternalKey(source: relationship.source ?? Self.root, id: relationship.id)
                 guard indexOfExternal[key] == nil else { continue }
                 indexOfExternal[key] = external.count
-                external.append((key, target, []))
+                external.append((relationship.source ?? Self.root, relationship.id, target, []))
             case .part(let target):
                 guard isLive else { continue }
                 if isImage {
@@ -163,7 +168,7 @@ private struct ImagesRun {
 
     // MARK: usages
 
-    private func sources() -> [Source] {
+    private func sources() throws -> [Source] {
         var bySource: [PartName: [Relationship]] = [:]
         for relationship in context.graph.relationships {
             guard let source = relationship.source else { continue }
@@ -174,11 +179,12 @@ private struct ImagesRun {
         {
             withPictures.insert(part)
         }
-        return bySource.keys.sorted().compactMap { part in
+        return try bySource.keys.sorted().compactMap { part in
+            try Task.checkCancellation()
             var seen: Set<[UInt8]> = []
             let relationships = (bySource[part] ?? []).filter { seen.insert(Array($0.id.utf8)).inserted }
             let kind = sourceKind(part)
-            let imageIds = Set(relationships.filter { Self.imageKinds.contains($0.kind) }.map(\.id))
+            let imageIds = relationships.filter { Self.imageKinds.contains($0.kind) }.map(\.id)
             let reports = !imageIds.isEmpty || kind == .drawing || kind == .chart || kind == .vml
             // decision D-14: a sheet is read for its pictures, or to find the header VML that has some
             let readsHeader =
@@ -191,8 +197,7 @@ private struct ImagesRun {
                 }
             guard reports || readsHeader else { return nil }
             return Source(
-                part: part, kind: kind, relationships: relationships, imageIds: imageIds,
-                allIds: Set(relationships.map(\.id)), reportsReferences: reports)
+                part: part, kind: kind, relationships: relationships, imageIds: imageIds, reportsReferences: reports)
         }
     }
 
@@ -209,7 +214,7 @@ private struct ImagesRun {
     }
 
     private mutating func collectUsages() async throws {
-        let all = sources()
+        let all = try sources()
         let package = self.package
         let limits = context.limits
         let factory = self.factory
@@ -238,16 +243,17 @@ private struct ImagesRun {
         var headerVML: Set<PartName> = []
         var binaryVML: Set<PartName> = []
         for (source, outcome) in scanned {
-            let ids: [String]
+            try Task.checkCancellation()
+            let ids: Set<[UInt8]>
             if case .scanned(let scan) = outcome { ids = scan.headerFooterIds } else { ids = [] }
             for relationship in source.relationships {
                 guard case .part(let target) = relationship.target else { continue }
-                if ids.contains(relationship.id) { headerVML.insert(target) }
+                if !ids.isEmpty, ids.contains(Array(relationship.id.utf8)) { headerVML.insert(target) }
                 if source.isBinary, relationship.kind == Self.vmlKind { binaryVML.insert(target) }
             }
         }
         for (source, outcome) in scanned where source.reportsReferences {
-            record(
+            try record(
                 source, outcome, isHeader: headerVML.contains(source.part),
                 isBinaryHeader: binaryVML.contains(source.part))
         }
@@ -256,7 +262,8 @@ private struct ImagesRun {
     private static func scan(
         _ source: Source, of package: any ReadOnlyPackage, limits: ReadLimits, findings factory: FindingFactory
     ) throws -> (Outcome, Finding?) {
-        let handler = ImageUsageScanner(kind: source.kind, imageIds: source.imageIds, allIds: source.allIds)
+        let handler = ImageUsageScanner(
+            kind: source.kind, imageIds: source.imageIds, allIds: source.relationships.map(\.id))
         do {
             let stream = try package.stream(source.part)
             _ = try readXML(stream, vocabulary: ImageUsageScanner.vocabulary, limits: limits, handler: handler)
@@ -277,13 +284,14 @@ private struct ImagesRun {
         return (.scanned(scan), nil)
     }
 
-    private mutating func record(_ source: Source, _ outcome: Outcome, isHeader: Bool, isBinaryHeader: Bool) {
+    private mutating func record(_ source: Source, _ outcome: Outcome, isHeader: Bool, isBinaryHeader: Bool) throws {
         var byId: [[UInt8]: Relationship] = [:]
         for relationship in source.relationships { byId[Array(relationship.id.utf8)] = relationship }
         var used: Set<[UInt8]> = []
 
         if case .scanned(let scan) = outcome {
             for reference in scan.references {
+                try Task.checkCancellation()
                 guard let relationship = byId[Array(reference.relationshipId.utf8)] else { continue }
                 var kind = reference.kind
                 if kind == .vmlShape,
@@ -305,8 +313,9 @@ private struct ImagesRun {
                     break
                 }
             }
-            for id in scan.brokenIds.sorted() {
-                findings.append(relationshipFinding("brokenImageReference", .warning, source.part, id))
+            for id in scan.brokenIds.sorted(by: { $0.lexicographicallyPrecedes($1) }) {
+                let spelled = String(decoding: id, as: UTF8.self)
+                findings.append(relationshipFinding("brokenImageReference", .warning, source.part, spelled))
             }
         }
 

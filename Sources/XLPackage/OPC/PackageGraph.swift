@@ -15,6 +15,7 @@ public struct PackageGraph: Sendable {
 
     private let bySource: [PartName?: [Relationship]]
     private let byTarget: [PartName: [Relationship]]
+    private let byId: [PartName?: [[UInt8]: Int]]  // position in the source's list; -1 if the id is repeated
     private let reachable: Set<String>  // ASCII-lower-cased part names
 
     init(
@@ -37,8 +38,12 @@ public struct PackageGraph: Sendable {
         var bySource: [PartName?: [Relationship]] = [:]
         var byTarget: [PartName: [Relationship]] = [:]
         var duplicates: [Relationship] = []
+        var byId: [PartName?: [[UInt8]: Int]] = [:]
         var previous: Relationship?
         for relationship in relationships {
+            let id = Array(relationship.id.utf8)
+            let position = byId[relationship.source]?[id] == nil ? bySource[relationship.source]?.count ?? 0 : -1
+            byId[relationship.source, default: [:]][id] = position
             bySource[relationship.source, default: []].append(relationship)
             if case .part(let target) = relationship.target { byTarget[target, default: []].append(relationship) }
             if let previous, previous.source == relationship.source,
@@ -50,6 +55,7 @@ public struct PackageGraph: Sendable {
         }
         self.bySource = bySource
         self.byTarget = byTarget
+        self.byId = byId
         duplicateRelationshipIds = duplicates
         orphans = parts.filter { !reachable.contains(PackageIndex.key($0.rawValue)) }
         partsWithoutContentType = parts.filter {
@@ -63,9 +69,10 @@ public struct PackageGraph: Sendable {
     }
 
     /// nil also if the id is repeated: which relationship is meant is not guessed.
+    /// Ids are compared by their bytes, never as Unicode strings. Constant time.
     public func relationship(from source: PartName?, id: String) -> Relationship? {
-        let found = relationships(from: source).filter { $0.id.utf8.elementsEqual(id.utf8) }
-        return found.count == 1 ? found.first : nil
+        guard let position = byId[source]?[Array(id.utf8)], position >= 0 else { return nil }
+        return relationships(from: source)[position]
     }
 
     public func incoming(to part: PartName) -> [Relationship] {

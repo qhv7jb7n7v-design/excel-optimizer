@@ -48,14 +48,17 @@ func smallWorkbook(workbook: String? = nil, sheet: String = "<a/>") -> [PackageP
     ]
 }
 
+private let crcTable: [UInt32] = (0..<256).map { index in
+    (0..<8).reduce(UInt32(index)) { value, _ in (value >> 1) ^ (value & 1 == 1 ? 0xEDB8_8320 : 0) }
+}
+
 func zip(_ parts: [PackagePart]) -> [UInt8] {
     func little(_ value: Int, _ width: Int) -> [UInt8] {
         (0..<width).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
     }
     func crc(_ bytes: [UInt8]) -> Int {
-        let value = bytes.reduce(UInt32.max) { crc, byte in
-            (0..<8).reduce(crc ^ UInt32(byte)) { value, _ in (value >> 1) ^ (value & 1 == 1 ? 0xEDB8_8320 : 0) }
-        }
+        var value = UInt32.max
+        for byte in bytes { value = (value >> 8) ^ crcTable[Int((value ^ UInt32(byte)) & 0xFF)] }
         return Int(~value)
     }
     var out: [UInt8] = []

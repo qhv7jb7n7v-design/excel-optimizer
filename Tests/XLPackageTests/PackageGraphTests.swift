@@ -102,6 +102,19 @@ private let graphFixtures = expectedRows.keys.sorted().filter { $0.hasPrefix("po
         #expect(graph.relationship(from: nil, id: decomposed)?.target == .part(PartName(rawValue: "/b.xml")))
     }
 
+    @Test func aRelationshipIsFoundByIdAmongThousands() throws {
+        let links = (0..<20_000).map { ("r\($0)", "image", "p\($0).xml") }
+        let graph = try built([("_rels/.rels", relationshipsXML(links + [("r7", "image", "again.xml")]))])
+        let start = ContinuousClock.now
+        for index in 0..<20_000 where index != 7 {
+            #expect(graph.relationship(from: nil, id: "r\(index)") != nil)
+        }
+        #expect(graph.relationship(from: nil, id: "r7") == nil)
+        #expect(graph.relationship(from: nil, id: "r20000") == nil)
+        #expect(graph.relationship(from: PartName(rawValue: "/none.xml"), id: "r1") == nil)
+        #expect(ContinuousClock.now - start < .seconds(5))
+    }
+
     /// Current behaviour, see `PartName`: a change of it is to be seen here.
     @Test func aPercentEncodedTargetIsNotDecoded() throws {
         let graph = try built([

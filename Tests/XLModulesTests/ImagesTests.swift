@@ -82,7 +82,7 @@ private let transform = "<a:xfrm><a:ext cx=\"914400\" cy=\"457200\"/></a:xfrm>"
 
     @Test func brokenIdsAreOnlyThoseThatNameAPicture() throws {
         let xml = picture(blip: "r:embed=\"r9\"") + picture(blip: "r:embed=\"\"") + "<xdr:x r:id=\"r8\"/>"
-        #expect(try scan(drawing(xml)).brokenIds == ["r9"])
+        #expect(try scan(drawing(xml)).brokenIds == [Array("r9".utf8)])
         #expect(try scan(drawing(picture(blip: "r:embed=\"c1\"")), all: ["c1"]).brokenIds.isEmpty)
     }
 
@@ -150,6 +150,17 @@ private let transform = "<a:xfrm><a:ext cx=\"914400\" cy=\"457200\"/></a:xfrm>"
         #expect(
             findingNames(output.findings, of: "A-03") == ["brokenImageReference", "externalImage", "unparsedSource"])
         #expect(output.report.externalImages.first?.kinds == [.other])
+    }
+
+    /// "é" composed and decomposed are canonically equal and are two different ids.
+    @Test(arguments: [("\u{E9}", "e\u{301}"), ("e\u{301}", "\u{E9}")])
+    func anIdSpelledWithOtherBytesIsBroken(named: String, held: String) async throws {
+        let output = try await report(
+            drawing: drawing(picture(blip: "r:embed=\"\(named)\"")),
+            relationships: link(held, "../media/none.png", external: false))
+        #expect(
+            findingNames(output.findings, of: "A-03")
+                == ["brokenImageReference", "unreferencedImageRelationship"])
     }
 
     @Test func externalTargetsAreNeverOpened() async throws {

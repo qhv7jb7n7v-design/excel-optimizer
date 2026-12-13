@@ -11,12 +11,14 @@ extension StructureRun {
         let pivotTables = Set(sheets.flatMap { $0.pivotTables.map(\.part) }).sorted()
         var users: [PartName: Int] = [:]
         for table in pivotTables {
+            try Task.checkCancellation()
             for cache in reads.targets(of: table, "pivotCacheDefinition") { users[cache, default: 0] += 1 }
         }
         // declared by the main part, then any cache only a pivot table reaches
         let parts = Set(mainTargets("pivotCacheDefinition") + users.keys).sorted()
         var cacheIds: [PartName: UInt32] = [:]
         for entry in workbook.pivotCaches {
+            try Task.checkCancellation()
             guard let part = entry.relationshipId.flatMap(mainPart(of:)) else { continue }
             cacheIds[part] = entry.cacheId
         }
@@ -62,7 +64,11 @@ extension StructureRun {
         let outcomes = try await reads.read(binary ? [] : parts) {
             try PartRootReaders.externalLink($0, limits: $1)
         }
-        let listed = Set(workbook.externalReferences.compactMap(mainPart(of:)))
+        let listed = Set(
+            try workbook.externalReferences.compactMap { id in
+                try Task.checkCancellation()
+                return mainPart(of: id)
+            })
         return parts.map { part in
             let outcome = outcomes[part] ?? .failed(.binaryPart)
             return ExternalLinkInfo(
@@ -85,7 +91,8 @@ extension StructureRun {
                 let (left, right) = (Array(lhs.0.id.utf8), Array(rhs.0.id.utf8))
                 return left.count != right.count ? left.count < right.count : left.lexicographicallyPrecedes(right)
             }
-        let chosen = external.first { $0.0.id == id } ?? standard ?? external.first
+        let named = id.flatMap { id in external.first { $0.0.id.utf8.elementsEqual(id.utf8) } }
+        let chosen = named ?? standard ?? external.first
         return chosen.map { .value(SensitiveText(value: $0.1, sensitivity: .address)) } ?? .absent
     }
 

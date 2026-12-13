@@ -20,7 +20,7 @@ extension StructureRun {
         warnings.contains(name) ? .warning : .info
     }
 
-    func findings(for report: WorkbookStructure) -> [Finding] {
+    func findings(for report: WorkbookStructure) throws -> [Finding] {
         var found: [Finding] = []
         let factory = FindingFactory(module: ModuleID(rawValue: "A-02"))
         func add(_ name: String, _ arguments: [TextArgument] = [], _ subjects: [ObjectRef] = []) {
@@ -39,7 +39,7 @@ extension StructureRun {
             addCounted("localSheetIdOutOfRange", workbook.localSheetIdsOutOfRange)
         }
         for cache in unusedCaches { add("pivotCacheWithoutPivotTable", [], [.part(cache)]) }
-        linkFindings(report, add: add, addCounted: addCounted)
+        try linkFindings(report, add: add, addCounted: addCounted)
         macroFindings(report, add: add, addCounted: addCounted)
 
         for (part, reason) in reads.unreadable.sorted(by: { $0.key < $1.key }) {
@@ -115,13 +115,14 @@ extension StructureRun {
         }
     }
 
-    private func linkFindings(_ report: WorkbookStructure, add: Add, addCounted: AddCounted) {
+    private func linkFindings(_ report: WorkbookStructure, add: Add, addCounted: AddCounted) throws {
         let links = report.externalLinks.map(\.part)
         addCounted("externalLinksPresent", links.count, links.map { .part($0) })
         guard unreadableWorkbook == nil else { return }
         let found = Set(links)
-        let danglingReference = workbook.externalReferences.contains { id in
-            mainPart(of: id).map { !found.contains($0) } ?? true
+        let danglingReference = try workbook.externalReferences.contains { id in
+            try Task.checkCancellation()
+            return mainPart(of: id).map { !found.contains($0) } ?? true
         }
         if danglingReference || report.externalLinks.contains(where: { $0.listedInWorkbook == .value(false) }) {
             add("externalReferenceMismatch", [], [])

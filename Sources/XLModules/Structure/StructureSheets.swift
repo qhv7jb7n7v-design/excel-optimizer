@@ -2,10 +2,11 @@
 extension StructureRun {
     /// `context.sheets` says which entry got a part; why one did not is found here again, as the reference
     /// does. An empty `r:id` is a missing relationship (design 1.6, D-4).
-    mutating func matchSheetRelationships() {
+    mutating func matchSheetRelationships() throws {
         guard let main else { return }
         var used: Set<[UInt8]> = []
         for (position, entry) in context.sheets.entries.enumerated() {
+            try Task.checkCancellation()
             let id = entry.relationshipId
             // a module sheet of VBA has no relationship and no part ([MS-XLSB] §2.4.316)
             if binary, id == nil, entry.state == .value(.veryHidden) { continue }
@@ -31,18 +32,33 @@ extension StructureRun {
 
     mutating func sheets() async throws -> [SheetInfo] {
         let entries = context.sheets.entries
-        func targets(_ part: PartName?, _ kinds: String...) -> [PartName] {
-            guard let part else { return [] }
-            return Set(kinds.flatMap { reads.targets(of: part, $0) }).sorted()
-        }
-        let tables = entries.map { targets($0.part, "table") }
-        let pivots = entries.map { targets($0.part, "pivotTable") }
-        let slicers = entries.map { targets($0.part, "ms:slicer") }
-        let timelines = entries.map { targets($0.part, "ms:timeline", "ms:Timeline") }
-        let legacy = entries.map { targets($0.part, "comments") }
-        let threaded = entries.map { targets($0.part, "ms:threadedComment") }
-        let charts = entries.map { entry in
-            Set(targets(entry.part, "drawing").flatMap { targets($0, "chart", "ms:chartEx") }).count
+        // Several entries can lead to one part (two relationships, one target). Its objects are listed once, under
+        // the first of them: otherwise the report grows as entries times objects.
+        var listed: Set<PartName> = []
+        var tables: [[PartName]] = []
+        var pivots: [[PartName]] = []
+        var slicers: [[PartName]] = []
+        var timelines: [[PartName]] = []
+        var legacy: [[PartName]] = []
+        var threaded: [[PartName]] = []
+        var charts: [Int] = []
+        for entry in entries {
+            try Task.checkCancellation()
+            let part = entry.part.flatMap { listed.insert($0).inserted ? $0 : nil }
+            func targets(_ kinds: String...) -> [PartName] {
+                guard let part else { return [] }
+                return Set(kinds.flatMap { reads.targets(of: part, $0) }).sorted()
+            }
+            tables.append(targets("table"))
+            pivots.append(targets("pivotTable"))
+            slicers.append(targets("ms:slicer"))
+            timelines.append(targets("ms:timeline", "ms:Timeline"))
+            legacy.append(targets("comments"))
+            threaded.append(targets("ms:threadedComment"))
+            let drawn = targets("drawing").flatMap {
+                reads.targets(of: $0, "chart") + reads.targets(of: $0, "ms:chartEx")
+            }
+            charts.append(Set(drawn).count)
         }
 
         let heads = try await readHeads(entries)
@@ -61,7 +77,8 @@ extension StructureRun {
             try ElementCounters.comments($0, limits: $1)
         }
 
-        return entries.enumerated().map { position, entry in
+        return try entries.enumerated().map { position, entry in
+            try Task.checkCancellation()
             let head = entry.part.flatMap { heads[$0] }
             let codeName: Observed<SensitiveText>
             let dimension: Observed<String>

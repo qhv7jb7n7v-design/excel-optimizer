@@ -16,8 +16,8 @@ struct ImageScan: Sendable {
 
     var references: [Reference] = []
     /// Ids that a picture names and the part's relationships do not have.
-    var brokenIds: Set<String> = []
-    var headerFooterIds: [String] = []  // of `legacyDrawingHF`
+    var brokenIds: Set<[UInt8]> = []
+    var headerFooterIds: Set<[UInt8]> = []  // of `legacyDrawingHF`
     /// The part names more pictures than the analyzer keeps.
     var isOverLimit = false
 }
@@ -133,14 +133,15 @@ final class ImageUsageScanner: XMLEventHandler {
 
     private struct Alternative {
         let depth: Int
-        var taken: Set<String> = []  // ids of the earlier branches
+        var taken: Set<[UInt8]> = []  // ids of the earlier branches
         var accepted: [Int] = []
         var branch: [Int] = []
     }
 
     private let kind: ImageSourceKind
-    private let imageIds: Set<String>
-    private let allIds: Set<String>
+    /// Ids of picture relationships: by their bytes, to the one spelling every reference shares.
+    private let imageIds: [[UInt8]: String]
+    private let allIds: Set<[UInt8]>
     private let attributeIDs: [(id: XMLNameID, isRelationship: Bool)]
     private var frames: [Frame] = []
     private var pending: [Pending] = []
@@ -148,10 +149,10 @@ final class ImageUsageScanner: XMLEventHandler {
     private var alternatives: [Alternative] = []
     private var scan = ImageScan()
 
-    init(kind: ImageSourceKind, imageIds: Set<String>, allIds: Set<String>) {
+    init(kind: ImageSourceKind, imageIds: some Sequence<String>, allIds: some Sequence<String>) {
         self.kind = kind
-        self.imageIds = imageIds
-        self.allIds = allIds
+        self.imageIds = Dictionary(imageIds.map { (Array($0.utf8), $0) }, uniquingKeysWith: { first, _ in first })
+        self.allIds = Set(allIds.map { Array($0.utf8) })
         var ids = Self.relationshipAttributes.compactMap { Self.vocabulary.id(of: $0) }.map { ($0, true) }
         if kind == .other, let id = Self.vocabulary.id(of: Self.plainImage) { ids.append((id, false)) }
         attributeIDs = ids
@@ -193,7 +194,7 @@ final class ImageUsageScanner: XMLEventHandler {
             guard let value = element.attribute(attribute.id), !value.isEmpty,
                 value.utf8.count <= Self.maxIdBytes
             else { continue }
-            if tag == .legacyDrawingHF, attribute.isRelationship { scan.headerFooterIds.append(value) }
+            if tag == .legacyDrawingHF, attribute.isRelationship { scan.headerFooterIds.insert(Array(value.utf8)) }
             refer(to: value, isRelationship: attribute.isRelationship, from: tag)
         }
         if scan.isOverLimit { return .stop }
@@ -253,15 +254,16 @@ final class ImageUsageScanner: XMLEventHandler {
     }
 
     private func refer(to id: String, isRelationship: Bool, from tag: Tag?) {
-        guard imageIds.contains(id) else {
+        let bytes = Array(id.utf8)
+        guard let id = imageIds[bytes] else {
             let namesPicture =
                 switch tag {
                 case .blip, .svgBlip, .imgLayer, .imagedata, .objectPr, .controlPr: true
                 case .picture: kind == .sheet
                 default: false
                 }
-            if isRelationship, namesPicture, !allIds.contains(id), scan.brokenIds.count < Self.maxBrokenIds {
-                scan.brokenIds.insert(id)
+            if isRelationship, namesPicture, !allIds.contains(bytes), scan.brokenIds.count < Self.maxBrokenIds {
+                scan.brokenIds.insert(bytes)
             }
             return
         }
@@ -328,9 +330,10 @@ final class ImageUsageScanner: XMLEventHandler {
         guard var current = alternatives.last else { return .proceed }
         if depth == current.depth + 1 {
             // one branch is over: the first branch that names an id wins (Choice before Fallback)
-            let fresh = current.branch.filter { !current.taken.contains(pending[$0].reference.relationshipId) }
+            let named = { (index: Int) in Array(self.pending[index].reference.relationshipId.utf8) }
+            let fresh = current.branch.filter { !current.taken.contains(named($0)) }
             current.accepted += fresh
-            current.taken.formUnion(current.branch.map { pending[$0].reference.relationshipId })
+            current.taken.formUnion(current.branch.map(named))
             current.branch = []
             alternatives[alternatives.count - 1] = current
         } else if depth == current.depth {

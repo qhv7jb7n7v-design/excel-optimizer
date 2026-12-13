@@ -10,7 +10,7 @@ public struct StructureAnalyzer: Analyzer {
     ) async throws -> AnalyzerOutput<WorkbookStructure> {
         var run = StructureRun(reads: StructureReads(package: package, context: context))
         let report = try await run.report()
-        return AnalyzerOutput(report: report, findings: run.findings(for: report))
+        return AnalyzerOutput(report: report, findings: try run.findings(for: report))
     }
 }
 
@@ -38,7 +38,7 @@ struct StructureRun {
 
     mutating func report() async throws -> WorkbookStructure {
         try await readWorkbook()
-        matchSheetRelationships()
+        try matchSheetRelationships()
         let sheets = try await sheets()
         let styles = try await styles()
         let pivotCaches = try await pivotCaches(sheets)
