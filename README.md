@@ -58,6 +58,22 @@ XLOPT_CORPUS_PRIVATE=<папка> XLOPT_CORPUS_PUBLIC=<папка> Tools/test.sh
 find <папка> -type f -name '*.xls*' -print0 | xargs -0 python3 -I Tools/fixtures/f01_reference_detector.py > <файл>.jsonl
 ```
 
+Анализаторы A-01…A-03 по корпусам: инварианты, повторяемость и сверка ключевых метрик с Python-эталонами. Сначала
+получить метрики эталонов по тем же папкам:
+
+```bash
+python3 -I Tools/fixtures/corpus_metrics.py <папка> >> <файл>.jsonl
+```
+
+```bash
+XLOPT_CORPUS_PRIVATE=<папка> XLOPT_CORPUS_PUBLIC=<папка> XLOPT_ANALYZER_REFERENCE=<файл>.jsonl Tools/test.sh --filter AnalyzerCorpus
+```
+
+Мутации байтов XML-частей фикстур идут в обычном прогоне выборочно; `XLOPT_MUTATION_FULL=1` берёт каждый байт.
+
+Скорость анализа и разбора ссылок на картинки (release): `XLModulesBenchmarks` с `XLOPT_BENCH_FILE` и
+`XLOPT_BENCH_PART`.
+
 Скорость пути ZIP → inflate → SAX2 на одной части (release):
 
 ```bash
