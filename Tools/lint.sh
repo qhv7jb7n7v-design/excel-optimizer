@@ -21,8 +21,8 @@ if [[ "$(xcode-select -p 2>/dev/null || true)" == "$clt" ]]; then export TOOLCHA
 
 "$dir/swiftlint" lint --strict --quiet --no-cache
 
-disables=$({ grep -rE "swiftlint:disable" Sources --include='*.swift' || true; } | wc -l | tr -d ' ')
-echo "swiftlint:disable comments in Sources: $disables"
+disables=$({ grep -rE "swiftlint:disable" Sources App/Sources --include='*.swift' || true; } | wc -l | tr -d ' ')
+echo "swiftlint:disable comments in Sources and App/Sources: $disables"
 
 Tools/check-report-types.sh
 

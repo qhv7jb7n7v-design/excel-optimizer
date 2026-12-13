@@ -31,6 +31,10 @@ jobs:
         run: swift build
       - name: Test
         run: Tools/test.sh
+      - name: Build the app (design 1.7)
+        run: Tools/build-app.sh
+      - name: Check signature and entitlements (НФТ-11)
+        run: Tools/check-app.sh
 
   linux:
     name: Linux — XLPackage and XLCore (ADR-0004)

@@ -1,6 +1,7 @@
 # Correctness rules only (ADR-0005, НФТ-12). Style belongs to swift format.
 included:
   - Sources
+  - App/Sources
 
 only_rules:
   - force_unwrapping

@@ -9,7 +9,8 @@
 потоковый XML, `preflight()`) и `xlopt analyze`: отчёт в Markdown (RU/EN) или JSON. Пока в нём только проверка
 формата и пакета; анализаторы структуры, веса и изображений — следующая задача. Остальные команды не реализованы.
 
-**Требования:** macOS 15+, Apple Silicon, Swift 6.2+ (Command Line Tools достаточно).
+**Требования:** macOS 15+, Apple Silicon, Swift 6.2+ (для ядра и `xlopt` достаточно Command Line Tools, для приложения
+нужен Xcode 16+).
 
 ```bash
 swift build
@@ -24,6 +25,20 @@ swift run xlopt analyze <книга.xlsx> --lang ru
 ```
 
 Все опции и коды выхода — `swift run xlopt analyze --help`. Файл только читается.
+
+### Приложение
+
+Пока это пустое окно: экраны появляются в задаче 1.7 (`docs/design/1.7-app-ui.md`). Проект — `App/`, экраны и view
+models — таргет `XLApp`. Release-сборка в `.build/xcode/Build/Products/Release/ExcelOptimizer.app`, подпись ad-hoc,
+App Sandbox и Hardened Runtime.
+
+```bash
+Tools/build-app.sh
+```
+
+```bash
+Tools/check-app.sh
+```
 
 ### Эталоны отчётов
 
@@ -81,7 +96,7 @@ XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml To
 ```
 
 Проверки, которые выполняет CI: `Tools/check-imports.sh`, `Tools/format.sh --lint`, `Tools/lint.sh` (вместе с ним —
-`Tools/check-report-types.sh` и `Tools/strings.py check`).
+`Tools/check-report-types.sh` и `Tools/strings.py check`), `Tools/build-app.sh`, `Tools/check-app.sh`.
 Решения — `docs/adr/`, техкарты — `docs/techcards/`, фикстуры и их эталоны — `Tools/fixtures/README.md`.
 
 **Лицензия:** [FSL-1.1-MIT](LICENSE) — код открыт, конкурирующее коммерческое использование запрещено; через два года
@@ -96,9 +111,11 @@ changing what they do. The source file is never modified, and no data leaves you
 or JSON report, so far covering the format and the package only; the analyzers of structure, weight and images come
 next. The other commands are not implemented.
 
-**Requirements:** macOS 15+, Apple Silicon, Swift 6.2+ (Command Line Tools are enough).
+**Requirements:** macOS 15+, Apple Silicon, Swift 6.2+. Command Line Tools are enough for the core and `xlopt`; the app
+needs Xcode 16+.
 
-Build with `swift build`, test with `Tools/test.sh`. Design documents in `docs/` are in Russian.
+Build with `swift build`, test with `Tools/test.sh`, build the app (an empty window so far)
+with `Tools/build-app.sh`. Design documents in `docs/` are in Russian.
 
 **License:** [FSL-1.1-MIT](LICENSE) — source available, competing commercial use is not allowed; each version becomes
 MIT two years after its release. Third-party components: [docs/licensing.md](docs/licensing.md).
