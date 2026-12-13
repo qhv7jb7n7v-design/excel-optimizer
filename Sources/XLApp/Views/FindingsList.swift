@@ -42,7 +42,8 @@ struct FindingRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: finding.severity.symbol)
                 .foregroundStyle(finding.severity.color)
-                .accessibilityLabel(text.shared("md.severity.\(finding.severity.rawValue)"))
+                // one finding, so the singular: the group titles are plural
+                .accessibilityLabel(text(finding.severity.spokenKey))
             VStack(alignment: .leading, spacing: 4) {
                 Text(finding.message)
                     .fixedSize(horizontal: false, vertical: true)
@@ -86,6 +87,14 @@ struct FindingDetails: View {
 }
 
 extension Severity {
+    var spokenKey: UIKey {
+        switch self {
+        case .error: .a11ySeverityError
+        case .warning: .a11ySeverityWarning
+        case .info: .a11ySeverityInfo
+        }
+    }
+
     var symbol: String {
         switch self {
         case .error: "xmark.octagon.fill"

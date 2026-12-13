@@ -67,6 +67,6 @@ struct ReportSectionContent: View {
                 }
             }
         }
-        .reportPage()
+        .reportPage(maxWidth: section.pageWidth)
     }
 }

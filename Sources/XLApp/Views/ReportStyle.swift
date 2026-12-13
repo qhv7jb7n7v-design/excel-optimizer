@@ -80,10 +80,25 @@ struct ReportSubheading: View {
     }
 }
 
+extension ReportScreen.Section {
+    /// How wide the page may grow. A page of text keeps a readable line; the tables of the module sections
+    /// take the whole window, or their last columns would be cut off in a wide one.
+    var pageWidth: CGFloat {
+        switch self {
+        case .overview, .findings: ReportPageWidth.text
+        case .weightMap, .structure, .images: .infinity
+        }
+    }
+}
+
+enum ReportPageWidth {
+    static let text: CGFloat = 760
+}
+
 extension View {
-    /// The margins of a page of the report and a line length that stays readable in a wide window.
-    func reportPage() -> some View {
-        frame(maxWidth: 760, alignment: .leading)
+    /// The margins of a page of the report and its largest width.
+    func reportPage(maxWidth: CGFloat = ReportPageWidth.text) -> some View {
+        frame(maxWidth: maxWidth, alignment: .leading)
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

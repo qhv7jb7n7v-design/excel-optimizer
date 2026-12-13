@@ -39,6 +39,14 @@ struct IntakeScreen: View {
             .focusedSceneValue(\.intakeOpen, IntakeOpenAction { isChoosing = true })
             // ⇧⌘E, the toolbar button and the save panel of the report
             .exportingReport(of: session)
+            // the end of an analysis is spoken: the screen changes with no action of the user
+            .onChange(of: announcement) { _, words in
+                if let words { Announcement.post(words) }
+            }
+    }
+
+    private var announcement: String? {
+        Announcement.words(for: session.state, openedFirstOf: session.openedFirstOf, localizer: localizer)
     }
 
     @ViewBuilder private var content: some View {

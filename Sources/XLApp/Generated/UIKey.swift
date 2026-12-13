@@ -3,6 +3,10 @@
 
 /// Keys of the interface texts (design 1.7 §4): a misspelled key does not compile.
 public enum UIKey: String, CaseIterable, Sendable {
+    case a11ySeverityError = "ui.a11y.severity.error"
+    case a11ySeverityInfo = "ui.a11y.severity.info"
+    case a11ySeverityWarning = "ui.a11y.severity.warning"
+    case a11yVerdict = "ui.a11y.verdict"
     case adviceCorrupted = "ui.advice.corrupted"
     case adviceEncrypted = "ui.advice.encrypted"
     case adviceLegacyXls = "ui.advice.legacyXls"

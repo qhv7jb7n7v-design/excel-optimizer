@@ -49,8 +49,13 @@ struct WeightMapChart: View {
         }
         .chartYScale(domain: categories.map(\.name))
         .chartYAxis {
-            AxisMarks(preset: .extended, position: .leading) { _ in
-                AxisValueLabel()
+            AxisMarks(preset: .extended, position: .leading) { value in
+                if let name = value.as(String.self) {
+                    // the label of a category starts at the middle of its band: half a row down centres it
+                    AxisValueLabel {
+                        Text(name).offset(y: Self.barHeight / 2)
+                    }
+                }
             }
         }
         .chartXAxis {

@@ -8,7 +8,7 @@ struct ReportRefusalContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            ReportVerdictHeader(verdict: screen.verdict)
+            ReportVerdictHeader(verdict: screen.verdict, text: text)
             if let advice = screen.verdict.advice {
                 Text(advice)
                     .font(.body)

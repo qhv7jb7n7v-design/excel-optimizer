@@ -8,7 +8,7 @@ struct ReportOverview: View {
 
     var body: some View {
         ReportHeading(text(.sectionOverview))
-        ReportVerdictHeader(verdict: screen.verdict)
+        ReportVerdictHeader(verdict: screen.verdict, text: text)
         ReportLimits(verdict: screen.verdict)
         ReportFileFacts(file: screen.file, text: text)
 
@@ -43,6 +43,12 @@ struct ReportOverview: View {
 /// Symbol and words: the colour only repeats them.
 struct ReportVerdictHeader: View {
     let verdict: VerdictPresentation
+    let text: ReportText
+
+    /// What VoiceOver reads: one heading, so the rotor finds the verdict.
+    var spokenTitle: String {
+        text.localizer.t(.a11yVerdict, [.literal(verdict.title)])
+    }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -53,6 +59,9 @@ struct ReportVerdictHeader: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.title2.weight(.semibold))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenTitle)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -73,6 +82,7 @@ struct ReportLimits: View {
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: "exclamationmark.circle")
                 .font(.headline)
+                .accessibilityAddTraits(.isHeader)
             ForEach(lines, id: \.self) { line in
                 Text(line)
                     .fixedSize(horizontal: false, vertical: true)

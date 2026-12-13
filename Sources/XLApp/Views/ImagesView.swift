@@ -50,11 +50,11 @@ struct ImageTable: View {
             TableColumn(text(.imagesFormat), value: \.format) { Text($0.format) }
                 .width(min: 40, ideal: 52)
             TableColumn(text(.imagesSize), value: \.footprint) { NumberCell($0.footprintText) }
-                .width(min: 40, ideal: 60)
+                .width(min: 40, ideal: 72)
             TableColumn(text(.imagesPixels), value: \.pixelSortKey) { NumberCell($0.pixels).help($0.pixels) }
                 .width(min: 40, ideal: 80)
             TableColumn(text(.imagesPpi), value: \.ppiSortKey) { NumberCell($0.ppiText).help($0.ppiText) }
-                .width(min: 40, ideal: 50)
+                .width(min: 40, ideal: 64)
             TableColumn(text(.imagesUsedIn), value: \.usedInLine) { row in
                 Text(row.usedInLine).truncationMode(.middle).help(row.usedInLine)
             }

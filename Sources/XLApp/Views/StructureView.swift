@@ -79,7 +79,7 @@ struct StructureSheetTable: View {
             TableColumn(text(.structureComments), value: \.commentSortKey) { NumberCell($0.commentText) }
                 .width(min: 30, ideal: 74)
             TableColumn(text(.weightPart), value: \.part) { Text($0.part).truncationMode(.middle).help($0.part) }
-                .width(min: 80, ideal: 100)
+                .width(min: 80, ideal: 190)
         }
         .reportTableHeight(rows: rows.count)
     }
