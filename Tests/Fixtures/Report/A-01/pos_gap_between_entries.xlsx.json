@@ -1,0 +1,81 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "pos_gap_between_entries.xlsx"
+    },
+    "sha256" : "1884205948a6b2b56b3da537a0d142b0b126ae4d3143ee98642ed4e4fc4b1c0d",
+    "size" : 2564
+  },
+  "findings" : [
+    {
+      "code" : "F-02.unaccountedBytes",
+      "message" : {
+        "arguments" : [
+          {
+            "byteCount" : {
+              "_0" : 1000
+            }
+          },
+          {
+            "integer" : {
+              "_0" : 1
+            }
+          }
+        ],
+        "key" : "finding.F-02.unaccountedBytes"
+      },
+      "severity" : "warning",
+      "subjects" : [
+
+      ]
+    }
+  ],
+  "format" : {
+    "conformance" : "transitional",
+    "diagnostics" : [
+      {
+        "key" : "contentType",
+        "value" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "kind" : "xlsx",
+    "mainPart" : "/xl/workbook.xml",
+    "verdict" : "spreadsheet"
+  },
+  "modules" : [
+
+  ],
+  "policy" : {
+    "canAnalyze" : true,
+    "writeBlockers" : [
+      "unaccountedBytes"
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "full"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 0,
+      "info" : 0,
+      "warning" : 1
+    },
+    "modules" : {
+      "completed" : 0,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "analysisOnly"
+  },
+  "xloptVersion" : "0.0.0-test"
+}

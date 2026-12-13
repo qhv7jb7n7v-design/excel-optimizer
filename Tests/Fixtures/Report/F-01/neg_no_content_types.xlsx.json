@@ -1,0 +1,79 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "neg_no_content_types.xlsx"
+    },
+    "sha256" : "375bce95eb4799bda6bc2a34cfa41314af11788aba0831e0050294fa8ce59a43",
+    "size" : 1193
+  },
+  "findings" : [
+    {
+      "code" : "F-01.formatRejected",
+      "message" : {
+        "arguments" : [
+          {
+            "literal" : {
+              "_0" : "corrupted"
+            }
+          },
+          {
+            "literal" : {
+              "_0" : "opc.contentTypesMissing"
+            }
+          }
+        ],
+        "key" : "finding.F-01.formatRejected"
+      },
+      "severity" : "error",
+      "subjects" : [
+
+      ]
+    }
+  ],
+  "format" : {
+    "diagnostics" : [
+      {
+        "key" : "reason",
+        "value" : "opc.contentTypesMissing"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "verdict" : "corrupted"
+  },
+  "modules" : [
+
+  ],
+  "policy" : {
+    "canAnalyze" : false,
+    "rejection" : "corrupted",
+    "writeBlockers" : [
+
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "none"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 1,
+      "info" : 0,
+      "warning" : 0
+    },
+    "modules" : {
+      "completed" : 0,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "corrupted"
+  },
+  "xloptVersion" : "0.0.0-test"
+}

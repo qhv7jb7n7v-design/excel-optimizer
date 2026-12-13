@@ -85,3 +85,29 @@ private let keys = [
         #expect(en.string("stub", [.sensitive(link)]) == "stub (<hidden>)")
     }
 }
+
+@Suite struct GoldenKeyTests {
+    /// Every text key of every golden report is in both catalogs; stubs make up their own.
+    @Test func everyKeyOfTheGoldenReportsHasWords() throws {
+        func keys(_ value: Any, textual: Bool) -> [String] {
+            if let list = value as? [Any] { return list.flatMap { keys($0, textual: false) } }
+            guard let object = value as? [String: Any] else { return [] }
+            let own = textual ? (object["key"] as? String).map { [$0] } ?? [] : []
+            return own
+                + object.flatMap { name, value in
+                    keys(value, textual: name == "message" || name == "statusMessage")
+                }
+        }
+        let root = Fixtures.url("Report")
+        let paths = try FileManager.default.subpathsOfDirectory(atPath: root.path).filter { $0.hasSuffix(".json") }
+        var found: Set<String> = []
+        for path in paths {
+            let data = try Data(contentsOf: root.appending(path: path))
+            found.formUnion(keys(try JSONSerialization.jsonObject(with: data), textual: false))
+        }
+        #expect(found.contains("finding.moduleFailed"))
+        for key in found.sorted() where !key.hasPrefix("stub.") {
+            #expect(ru.hasText(for: key) && en.hasText(for: key), "\(key)")
+        }
+    }
+}

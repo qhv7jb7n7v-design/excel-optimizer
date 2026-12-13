@@ -1,0 +1,60 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "twin_strict_transitional.xlsx"
+    },
+    "sha256" : "74bb543ed876c6c9d851edbc42299420caee167a1f9bb77d06c1b27451fbaf94",
+    "size" : 3117
+  },
+  "findings" : [
+
+  ],
+  "format" : {
+    "conformance" : "transitional",
+    "diagnostics" : [
+      {
+        "key" : "contentType",
+        "value" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "kind" : "xlsx",
+    "mainPart" : "/xl/workbook.xml",
+    "verdict" : "spreadsheet"
+  },
+  "modules" : [
+
+  ],
+  "policy" : {
+    "canAnalyze" : true,
+    "writeBlockers" : [
+
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "full"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 0,
+      "info" : 0,
+      "warning" : 0
+    },
+    "modules" : {
+      "completed" : 0,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "supported"
+  },
+  "xloptVersion" : "0.0.0-test"
+}

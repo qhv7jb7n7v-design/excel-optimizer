@@ -1,0 +1,87 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "neg_docx_main.xlsx"
+    },
+    "sha256" : "2771f7852e6687010f96939c82ddc2f5d704fec64b5502157c065033bdea2d58",
+    "size" : 1575
+  },
+  "findings" : [
+    {
+      "code" : "F-01.formatRejected",
+      "message" : {
+        "arguments" : [
+          {
+            "literal" : {
+              "_0" : "notSpreadsheet"
+            }
+          },
+          {
+            "literal" : {
+              "_0" : "opc.mainContentType"
+            }
+          }
+        ],
+        "key" : "finding.F-01.formatRejected"
+      },
+      "severity" : "error",
+      "subjects" : [
+
+      ]
+    }
+  ],
+  "format" : {
+    "diagnostics" : [
+      {
+        "key" : "contentType",
+        "value" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
+      },
+      {
+        "key" : "hint",
+        "value" : "otherOffice"
+      },
+      {
+        "key" : "reason",
+        "value" : "opc.mainContentType"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "verdict" : "notSpreadsheet"
+  },
+  "modules" : [
+
+  ],
+  "policy" : {
+    "canAnalyze" : false,
+    "rejection" : "notSpreadsheet",
+    "writeBlockers" : [
+
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "none"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 1,
+      "info" : 0,
+      "warning" : 0
+    },
+    "modules" : {
+      "completed" : 0,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "notSpreadsheet"
+  },
+  "xloptVersion" : "0.0.0-test"
+}

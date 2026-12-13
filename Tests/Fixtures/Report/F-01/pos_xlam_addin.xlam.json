@@ -1,0 +1,72 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "pos_xlam_addin.xlam"
+    },
+    "sha256" : "80f938b54394d0928d08956062fdc466edb27ad8b147bdfb039b34d09cfb0531",
+    "size" : 1758
+  },
+  "findings" : [
+    {
+      "code" : "F-01.addIn",
+      "message" : {
+        "arguments" : [
+
+        ],
+        "key" : "finding.F-01.addIn"
+      },
+      "severity" : "info",
+      "subjects" : [
+
+      ]
+    }
+  ],
+  "format" : {
+    "conformance" : "transitional",
+    "diagnostics" : [
+      {
+        "key" : "contentType",
+        "value" : "application/vnd.ms-excel.addin.macroEnabled.main+xml"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "kind" : "xlam",
+    "mainPart" : "/xl/workbook.xml",
+    "verdict" : "spreadsheet"
+  },
+  "modules" : [
+
+  ],
+  "policy" : {
+    "canAnalyze" : true,
+    "writeBlockers" : [
+      "addIn"
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "full"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 0,
+      "info" : 1,
+      "warning" : 0
+    },
+    "modules" : {
+      "completed" : 0,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "analysisOnly"
+  },
+  "xloptVersion" : "0.0.0-test"
+}

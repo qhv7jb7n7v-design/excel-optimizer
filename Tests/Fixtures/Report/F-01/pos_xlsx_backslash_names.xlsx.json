@@ -1,0 +1,72 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "pos_xlsx_backslash_names.xlsx"
+    },
+    "sha256" : "aaa0ddf984f8834c5ea84a953c737538167fe257ee25bab0ef4b1988655e47c7",
+    "size" : 1553
+  },
+  "findings" : [
+    {
+      "code" : "F-01.backslashNames",
+      "message" : {
+        "arguments" : [
+
+        ],
+        "key" : "finding.F-01.backslashNames"
+      },
+      "severity" : "warning",
+      "subjects" : [
+
+      ]
+    }
+  ],
+  "format" : {
+    "conformance" : "transitional",
+    "diagnostics" : [
+      {
+        "key" : "contentType",
+        "value" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "kind" : "xlsx",
+    "mainPart" : "/xl/workbook.xml",
+    "verdict" : "spreadsheet"
+  },
+  "modules" : [
+
+  ],
+  "policy" : {
+    "canAnalyze" : true,
+    "writeBlockers" : [
+      "backslashNames"
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "full"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 0,
+      "info" : 0,
+      "warning" : 1
+    },
+    "modules" : {
+      "completed" : 0,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "analysisOnly"
+  },
+  "xloptVersion" : "0.0.0-test"
+}

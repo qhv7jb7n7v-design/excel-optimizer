@@ -5,8 +5,9 @@
 Нативное приложение для macOS, которое анализирует и безопасно оптимизирует файлы Excel: делает их меньше, чище и
 надёжнее, не меняя того, что они делают. Исходный файл никогда не изменяется, данные не покидают Mac.
 
-**Статус:** 0.1 «Рентген» (только анализ) в разработке. Готов слой чтения: определение формата, ZIP, OPC-граф,
-потоковый XML, `preflight()`. Отчётов анализа ещё нет, команды `xlopt` отвечают «не реализовано».
+**Статус:** 0.1 «Рентген» (только анализ) в разработке. Готовы слой чтения (определение формата, ZIP, OPC-граф,
+потоковый XML, `preflight()`) и `xlopt analyze`: отчёт в Markdown (RU/EN) или JSON. Пока в нём только проверка
+формата и пакета; анализаторы структуры, веса и изображений — следующая задача. Остальные команды не реализованы.
 
 **Требования:** macOS 15+, Apple Silicon, Swift 6.2+ (Command Line Tools достаточно).
 
@@ -19,8 +20,26 @@ Tools/test.sh
 ```
 
 ```bash
-swift run xlopt --help
+swift run xlopt analyze <книга.xlsx> --lang ru
 ```
+
+Все опции и коды выхода — `swift run xlopt analyze --help`. Файл только читается.
+
+### Эталоны отчётов
+
+Отчёты по всем фикстурам лежат в `Tests/Fixtures/Report/` и сравниваются байт в байт на macOS и Linux. Правило
+обновления:
+
+1. Эталоны пишутся только локально; в CI (`CI=true`) тест с этой переменной падает.
+
+   ```bash
+   XLOPT_UPDATE_GOLDEN=1 Tools/test.sh
+   ```
+
+2. Обновление — отдельным коммитом с префиксом `golden:` и причиной; в ревью смотрится diff эталонов.
+3. Удаление, переименование или смена смысла поля — `schemaVersion` модуля +1 (для корня отчёта —
+   `reportFormatVersion` +1) в том же коммите. Новое поле версию не поднимает.
+4. Тексты отчёта — в `Localization/*.xcstrings`; после правки выполнить `python3 -I Tools/strings.py generate`.
 
 ### Тесты корпуса
 
@@ -45,7 +64,8 @@ find <папка> -type f -name '*.xls*' -print0 | xargs -0 python3 -I Tools/fix
 XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml Tools/test.sh -c release --filter XLPackageBenchmarks
 ```
 
-Проверки, которые выполняет CI: `Tools/check-imports.sh`, `Tools/format.sh --lint`, `Tools/lint.sh`.
+Проверки, которые выполняет CI: `Tools/check-imports.sh`, `Tools/format.sh --lint`, `Tools/lint.sh` (вместе с ним —
+`Tools/check-report-types.sh` и `Tools/strings.py check`).
 Решения — `docs/adr/`, техкарты — `docs/techcards/`, фикстуры и их эталоны — `Tools/fixtures/README.md`.
 
 **Лицензия:** [FSL-1.1-MIT](LICENSE) — код открыт, конкурирующее коммерческое использование запрещено; через два года
@@ -56,8 +76,9 @@ XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml To
 A native macOS app that analyzes and safely optimizes Excel files: smaller, cleaner and more reliable without
 changing what they do. The source file is never modified, and no data leaves your Mac.
 
-**Status:** 0.1 "X-ray" (analysis only) in development. The reading layer is ready: format detection, ZIP, the OPC
-graph, streaming XML and `preflight()`. There are no analysis reports yet; `xlopt` commands answer "not implemented".
+**Status:** 0.1 "X-ray" (analysis only) in development. The reading layer and `xlopt analyze` work: a Markdown (RU/EN)
+or JSON report, so far covering the format and the package only; the analyzers of structure, weight and images come
+next. The other commands are not implemented.
 
 **Requirements:** macOS 15+, Apple Silicon, Swift 6.2+ (Command Line Tools are enough).
 
