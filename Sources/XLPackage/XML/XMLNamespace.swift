@@ -4,6 +4,7 @@ public enum XMLNamespace: Hashable, Sendable {
     case spreadsheetML, officeRelationships, drawingML, spreadsheetDrawing, chart, picture
     case extendedProperties, customProperties, docPropsVTypes
     case contentTypes, packageRelationships, coreProperties, digitalSignature, markupCompatibility
+    case vml, vmlOffice, svg2016, drawing2010  // legacy VML and Microsoft extensions (A-03)
     case other(UInt32)  // interned id of an unknown URI, stable within one parse
 
     /// Conformance is nil for package, Microsoft and unknown namespaces. An unknown URI resolves to `.other(0)`;
@@ -43,6 +44,14 @@ public enum XMLNamespace: Hashable, Sendable {
             result.append((strict + second, namespace, .strict))
         }
         result += single.map { (transitional + $0.1, $0.0, nil) }
+        // full URIs, outside the Transitional prefix
+        let microsoft: [(XMLNamespace, String)] = [
+            (.vml, "urn:schemas-microsoft-com:vml"),
+            (.vmlOffice, "urn:schemas-microsoft-com:office:office"),
+            (.svg2016, "http://schemas.microsoft.com/office/drawing/2016/SVG/main"),
+            (.drawing2010, "http://schemas.microsoft.com/office/drawing/2010/main"),
+        ]
+        result += microsoft.map { ($0.1, $0.0, nil) }
         return result
     }()
 }
