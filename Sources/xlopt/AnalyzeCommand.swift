@@ -48,7 +48,7 @@ struct AnalyzeCommand {
         let data: Data
         switch options.format {
         case .md:
-            let renderer = MarkdownRenderer(language: messages.localizer.language)
+            let renderer = MarkdownRenderer(language: messages.localizer.language, sections: ReportSections.release01)
             data = Data(renderer.render(report, redaction: redaction).utf8)
         case .json:
             do {
