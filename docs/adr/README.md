@@ -11,7 +11,7 @@
 | [0005](0005-dev-tools.md) | Инструменты разработки | swift format (стиль) + SwiftLint (только правила корректности) + Open XML SDK по правилу «нет новых ошибок»; `Tools/test.sh` для Swift Testing на CLT | **принято**, 12.12.2026 | Implementation.md, раздел 1 |
 | 0006 | Обновления без подписи (Sparkle) | — | зарезервирован: по итогам spike 5 (до 0.5) | Implementation.md, п. 3.5 |
 | [0007](0007-core-protocols.md) | Протоколы и общие типы Core | `Analyzer` с отчётом и находками; `Finding`, `ObjectRef`, `LocalizedText`, `Observed`, `SensitiveText`; граф и справочник листов строит Core (Preflight); вердикт F-01 разделён на содержимое и права | **принято**, 12.12.2026 | ревью техкарт (вне репозитория) |
-| [0008](0008-core-protocols-amendments.md) | Дополнения к ADR-0007 | `PreflightResult.package`; `PartReadError.io` и отказ `io.io` в Preflight; `WriteBlocker.localHeaderMismatch`; лимит 200 000 связей на пакет | **предложено**, 13.12.2026 | ревью задачи 1.4 (вне репозитория) |
+| [0008](0008-core-protocols-amendments.md) | Дополнения к ADR-0007 | `PreflightResult.package`; `PartReadError.io` и отказ `io.io` в Preflight; `WriteBlocker.localHeaderMismatch`; лимит 200 000 связей на пакет | **принято**, 13.12.2026 | ревью задачи 1.4 (вне репозитория) |
 
 ## Вопросы владельцу
 
