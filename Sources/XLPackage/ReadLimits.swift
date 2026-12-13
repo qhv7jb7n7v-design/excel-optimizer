@@ -7,8 +7,9 @@ public struct ReadLimits: Codable, Sendable {
     public var maxMetadataPartBytes: Int64 = 8 << 20  // [Content_Types].xml, .rels
     public var maxRelationships = 200_000  // of the whole package: each one costs memory many times its bytes
     public var maxPartUncompressedBytes: Int64 = 4 << 30  // decompression only
-    public var maxCompressionRatio: Int64 = 1_000
-    public var ratioCheckAfterBytes: Int64 = 64 << 20
+    // ADR-0009: real parts above 1 MiB reach 100:1; smaller ones are bounded by their size alone
+    public var maxCompressionRatio: Int64 = 200
+    public var ratioCheckAfterBytes: Int64 = 1 << 20
     public var maxTotalUncompressedBytes: Int64 = 16 << 30  // per analysis
     public var defaultPrefixBytes: Int64 = 8 << 20
     public var maxTextAccumulationBytes = 1 << 20  // ADR-0003 rule 5

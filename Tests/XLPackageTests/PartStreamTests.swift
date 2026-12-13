@@ -101,6 +101,51 @@ private func part(_ name: String) -> PartName {
         #expect(throws: PartReadError.limitExceeded(.partSize)) { try package.stream(part("a.bin")) }
     }
 
+    /// Incompressible bytes followed by zeros: the share of the former sets the ratio.
+    static func mixed(total: Int, incompressible: Int) -> [UInt8] {
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        var data = [UInt8](repeating: 0, count: total)
+        for index in 0..<incompressible {
+            state ^= state << 13
+            state ^= state >> 7
+            state ^= state << 17
+            data[index] = UInt8(truncatingIfNeeded: state >> 32)
+        }
+        return data
+    }
+
+    @Test func ratioDefaults() {
+        #expect(ReadLimits().maxCompressionRatio == 200)
+        #expect(ReadLimits().ratioCheckAfterBytes == 1 << 20)
+    }
+
+    /// The ratio is not looked at up to 1 MiB, whatever it is; one byte more and it is (ADR-0009).
+    @Test(arguments: [(1 << 20, false), ((1 << 20) + 1, true)])
+    func ratioStartsAboveOneMebibyte(size: Int, refused: Bool) throws {
+        let zeros = [UInt8](repeating: 0, count: size)
+        let stream = try package(ZipBuilder([ZipBuilder.Entry("a.bin", zeros, method: 8)])).stream(part("a.bin"))
+        if refused {
+            #expect(throws: PartReadError.limitExceeded(.ratio)) { try drain(stream) }
+        } else {
+            #expect(try drain(stream).count == size)
+        }
+    }
+
+    /// About 180:1 passes and about 230:1 does not, with the default limits.
+    @Test(arguments: [(19_200, false), (14_200, true)])
+    func ratioBound(incompressible: Int, refused: Bool) throws {
+        let data = Self.mixed(total: 4 << 20, incompressible: incompressible)
+        let package = try package(ZipBuilder([ZipBuilder.Entry("a.bin", data, method: 8)]))
+        let ratio = Int64(data.count) / (try #require(package.index.entry(for: part("a.bin")))).compressedSize
+        let limit = ReadLimits().maxCompressionRatio
+        #expect(refused ? ratio > limit && ratio < 260 : ratio < limit && ratio > 150)
+        if refused {
+            #expect(throws: PartReadError.limitExceeded(.ratio)) { try drain(package.stream(part("a.bin"))) }
+        } else {
+            #expect(try drain(package.stream(part("a.bin"))) == data)
+        }
+    }
+
     @Test func ratioLimit() throws {
         var limits = ReadLimits()
         limits.ratioCheckAfterBytes = 1 << 20

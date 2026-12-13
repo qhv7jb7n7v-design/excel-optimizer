@@ -151,11 +151,14 @@ private func laughs(_ body: String) -> String {
 
     /// After an XML error only a bounded part of the rest is read.
     @Test func drainIsBounded() throws {
+        // spaces compress far past the ratio limit, which would end the drain before its own bound
+        var limits = ReadLimits()
+        limits.maxCompressionRatio = 2_000
         var xml = [UInt8](repeating: 0x20, count: 96 << 20)
         xml.replaceSubrange(0..<10, with: Array("<a><b></a>".utf8))
         var entry = ZipBuilder.Entry("a.xml", xml, method: 8)
         entry.crc = 1  // not reached: the error of the XML stands
-        let stream = try package(ZipBuilder([entry])).stream(PartName(rawValue: "/a.xml"))
+        let stream = try package(ZipBuilder([entry]), limits: limits).stream(PartName(rawValue: "/a.xml"))
         do {
             _ = try parse(stream)
             Issue.record("expected an XML error")
@@ -204,12 +207,16 @@ private func laughs(_ body: String) -> String {
         #expect(Date().timeIntervalSince(started) < 10)
     }
 
-    /// A repeated tag compresses less than the ratio limit: the part and total size limits stop such a bomb.
-    @Test func patternBombPassesTheRatioCheck() throws {
+    /// A repeated tag compresses about 700:1: the ratio limit stops it; below that limit the size limits would.
+    @Test func patternBombIsStoppedByTheRatio() throws {
         let data = Array(String(repeating: "<row/>", count: 11_000_000).utf8)
         let archive = ZipBuilder([ZipBuilder.Entry("a.xml", data, method: 8)])
         var limits = ReadLimits()
-        limits.ratioCheckAfterBytes = 1 << 20
+        let bomb = try package(archive, limits: limits).stream(PartName(rawValue: "/a.xml"))
+        #expect(throws: PartReadError.limitExceeded(.ratio)) { try drain(bomb) }
+        #expect(bomb.produced < Int64(data.count) / 2)
+
+        limits.maxCompressionRatio = 1_000
         let whole = try package(archive, limits: limits).stream(PartName(rawValue: "/a.xml"))
         try drain(whole)
         #expect(whole.isFinished && whole.produced == Int64(data.count))
