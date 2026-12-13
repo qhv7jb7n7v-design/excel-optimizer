@@ -42,15 +42,16 @@ func smallWorkbook(workbook: String? = nil, sheet: String = "<a/>") -> [PackageP
     ]
 }
 
+func crc32(_ bytes: [UInt8]) -> Int {
+    let value = bytes.reduce(UInt32.max) { crc, byte in
+        (0..<8).reduce(crc ^ UInt32(byte)) { value, _ in (value >> 1) ^ (value & 1 == 1 ? 0xEDB8_8320 : 0) }
+    }
+    return Int(~value)
+}
+
 func zip(_ parts: [PackagePart]) -> [UInt8] {
     func little(_ value: Int, _ width: Int) -> [UInt8] {
         (0..<width).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
-    }
-    func crc(_ bytes: [UInt8]) -> Int {
-        let value = bytes.reduce(UInt32.max) { crc, byte in
-            (0..<8).reduce(crc ^ UInt32(byte)) { value, _ in (value >> 1) ^ (value & 1 == 1 ? 0xEDB8_8320 : 0) }
-        }
-        return Int(~value)
     }
     var out: [UInt8] = []
     var central: [UInt8] = []
@@ -59,7 +60,7 @@ func zip(_ parts: [PackagePart]) -> [UInt8] {
         // version, flags, method, time and date, CRC, two sizes, name and extra lengths
         let fields =
             little(20, 2) + little(0, 2) + little(part.method, 2) + little(0, 4)
-            + little(part.crc.map(Int.init) ?? crc(part.data), 4) + little(part.data.count, 4)
+            + little(part.crc.map(Int.init) ?? crc32(part.data), 4) + little(part.data.count, 4)
             + little(part.declaredSize ?? part.data.count, 4) + little(name.count, 2) + little(0, 2)
         central += little(0x0201_4b50, 4) + little(20, 2) + fields + little(0, 10) + little(out.count, 4) + name
         out += little(0x0403_4b50, 4) + fields + name + part.data

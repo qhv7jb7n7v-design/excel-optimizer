@@ -32,6 +32,7 @@ private func run(_ fixture: String, failingEntry: String?) throws -> PreflightRe
         ("A-01/pos_shared_image.xlsx", "xl/_rels/workbook.xml.rels"),
         ("A-01/pos_shared_image.xlsx", "xl/worksheets/_rels/sheet1.xml.rels"),
         ("A-01/pos_shared_image.xlsx", "xl/workbook.xml"),
+        ("A-01/pos_shared_image.xlsx", "xl/worksheets/sheet1.xml"),  // read for its encoding only
     ])
     func aDiskFailureRefusesTheFile(fixture: String, entry: String) throws {
         #expect(try run(fixture, failingEntry: nil).context != nil)

@@ -9,7 +9,8 @@ private func detect(_ path: String) throws -> (FormatInfo, FormatPolicy) {
     let budget = DecompressionBudget(limit: limits.maxTotalUncompressedBytes)
     let detection = FormatDetector.detect(
         file: try ReadOnlyFile(url: url), fileExtension: url.pathExtension, limits: limits, budget: budget)
-    let policy = FormatPolicyBuilder.policy(for: detection.format, index: detection.package?.index, crcFailures: [])
+    let policy = FormatPolicyBuilder.policy(
+        for: detection.format, index: detection.package?.index, crcFailures: [], foreignEncoding: [])
     return (detection.format, policy)
 }
 

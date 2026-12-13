@@ -10,7 +10,8 @@ private let en = Localizer(language: .en)
 private let keys = [
     "finding.F-01.formatRejected", "finding.F-01.extensionMismatch", "finding.F-01.addIn",
     "finding.F-01.backslashNames", "finding.F-01.signedPackage", "finding.F-02.unaccountedBytes",
-    "finding.F-02.localHeaderMismatch", "finding.F-02.crcMismatch", "finding.F-03.relationshipPartUnreadable",
+    "finding.F-02.localHeaderMismatch", "finding.F-02.crcMismatch", "finding.F-02.nonStandardEncoding",
+    "finding.F-03.relationshipPartUnreadable",
     "finding.moduleFailed", "module.status.failed", "module.status.skipped",
 ]
 

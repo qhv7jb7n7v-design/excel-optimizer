@@ -50,6 +50,7 @@ public enum WriteBlocker: String, Codable, Sendable, CaseIterable {
     case unaccountedBytes  // Excel opens only via repair (A-01, question 1)
     case localHeaderMismatch  // a reader of local headers would see another archive
     case crcMismatchInSource  // ADR-0001: raw copy would carry the damage silently
+    case nonStandardEncoding  // ADR-0009: an XML part not in UTF-8 or UTF-16
 }
 
 public enum WriteConfirmation: String, Codable, Sendable { case signedPackage }

@@ -178,8 +178,8 @@ private func laughs(_ body: String) -> String {
         #expect(Date().timeIntervalSince(started) < 30)
     }
 
-    /// Present policy: any encoding iconv knows from the declaration is accepted; Excel writes UTF-8 and
-    /// UTF-16 only. Refusing the others is an open question of the review (M-5).
+    /// The reader accepts any encoding iconv knows from the declaration; Preflight then forbids writing
+    /// (ADR-0009, EncodingTests).
     @Test(arguments: ["ISO-8859-1", "windows-1251", "UTF-7"])
     func foreignEncodingPolicy(encoding: String) {
         let xml = "<?xml version=\"1.0\" encoding=\"\(encoding)\"?><a/>"

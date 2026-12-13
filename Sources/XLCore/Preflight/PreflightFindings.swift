@@ -11,7 +11,7 @@ enum PreflightFindings {
 
     static func accepted(
         _ format: FormatInfo, policy: FormatPolicy, index: PackageIndex, damaged: [PartName],
-        unreadableRelationshipParts: [PartName]
+        foreignEncoding: [PartName], unreadableRelationshipParts: [PartName]
     ) -> [Finding] {
         var findings: [Finding] = []
         if let kind = format.kind, !format.extensionMatchesContent {
@@ -34,6 +34,10 @@ enum PreflightFindings {
         }
         if !damaged.isEmpty {
             findings.append(finding("F-02", "crcMismatch", .warning, subjects: damaged.map(ObjectRef.part)))
+        }
+        if !foreignEncoding.isEmpty {
+            findings.append(
+                finding("F-02", "nonStandardEncoding", .warning, subjects: foreignEncoding.map(ObjectRef.part)))
         }
         if !unreadableRelationshipParts.isEmpty {
             findings.append(

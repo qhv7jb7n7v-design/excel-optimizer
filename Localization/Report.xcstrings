@@ -817,6 +817,22 @@
         }
       }
     },
+    "finding.F-02.nonStandardEncoding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some XML parts are not in UTF-8 or UTF-16. Analysis only."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть XML-содержимого записана не в UTF-8 и не в UTF-16. Доступен только анализ."
+          }
+        }
+      }
+    },
     "finding.F-02.unaccountedBytes": {
       "localizations": {
         "en": {
@@ -977,6 +993,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "локальные и центральные заголовки ZIP расходятся"
+          }
+        }
+      }
+    },
+    "md.blocker.nonStandardEncoding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a part uses a non-standard encoding"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "часть записана в нестандартной кодировке"
           }
         }
       }

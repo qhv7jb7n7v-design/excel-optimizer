@@ -41,9 +41,11 @@ func preflight(
     // a failing disk says nothing about the file: no partial answer about it is given
     let diskFailed = unreadable.contains { if case .io = $0.error { true } else { false } }
     let sheets: SheetDirectory
+    let foreignEncoding: [PartName]
     do throws(PartReadError) {
         guard !diskFailed else { throw PartReadError.io(errno: 0) }
         sheets = try SheetDirectoryBuilder.directory(package, format: format, graph: graph, limits: limits)
+        foreignEncoding = try EncodingCheck.foreignParts(package, contentTypes: contentTypes)
     } catch {
         return rejected(.rejected(.unsupported, reason: "io.io", isZip64: format.isZip64), log: log)
     }
@@ -54,21 +56,22 @@ func preflight(
         case .missing, .limitExceeded, .xml, .dtdForbidden, .io: false
         }
     }.map(\.part)
-    let policy = FormatPolicyBuilder.policy(for: format, index: package.index, crcFailures: damaged)
+    let policy = FormatPolicyBuilder.policy(
+        for: format, index: package.index, crcFailures: damaged, foreignEncoding: foreignEncoding)
     let context = AnalysisContext(
         format: format, policy: policy, index: package.index, graph: graph,
         ownership: OwnershipBuilder.ownership(graph, parts: package.index.parts),
         sheets: sheets,
         limits: limits, budget: budget, log: log)
     let findings = PreflightFindings.accepted(
-        format, policy: policy, index: package.index, damaged: damaged,
+        format, policy: policy, index: package.index, damaged: damaged, foreignEncoding: foreignEncoding,
         unreadableRelationshipParts: unreadable.map(\.part))
     log.debug("preflight: \(policy.displayVerdict.rawValue)")
     return PreflightResult(format: format, policy: policy, findings: findings, context: context, package: package)
 }
 
 private func rejected(_ format: FormatInfo, log: any CoreLog) -> PreflightResult {
-    let policy = FormatPolicyBuilder.policy(for: format, index: nil, crcFailures: [])
+    let policy = FormatPolicyBuilder.policy(for: format, index: nil, crcFailures: [], foreignEncoding: [])
     log.debug("preflight: \(policy.displayVerdict.rawValue)")
     return PreflightResult(
         format: format, policy: policy, findings: PreflightFindings.rejection(format, policy: policy),
