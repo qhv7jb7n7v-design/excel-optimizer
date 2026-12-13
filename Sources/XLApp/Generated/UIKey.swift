@@ -62,7 +62,6 @@ public enum UIKey: String, CaseIterable, Sendable {
     case overviewHeaviest = "ui.overview.heaviest"
     case overviewSigned = "ui.overview.signed"
     case overviewStrict = "ui.overview.strict"
-    case reportSectionPending = "ui.report.sectionPending"
     case sectionFindings = "ui.section.findings"
     case sectionImages = "ui.section.images"
     case sectionOverview = "ui.section.overview"

@@ -53,18 +53,17 @@ struct ReportSectionContent: View {
                 ReportOverview(screen: screen, text: text)
             case .findings:
                 FindingsList(groups: screen.findingGroups, text: text)
-            // 1.7 T9: each placeholder gives way to the view of the content of its module
             case .weightMap:
                 if let module = screen.weightMap {
-                    ReportModuleSection(module: module, text: text) { _ in ReportSectionPlaceholder(text: text) }
+                    ReportModuleSection(module: module, text: text) { WeightMapView(map: $0, text: text) }
                 }
             case .structure:
                 if let module = screen.structure {
-                    ReportModuleSection(module: module, text: text) { _ in ReportSectionPlaceholder(text: text) }
+                    ReportModuleSection(module: module, text: text) { StructureView(structure: $0, text: text) }
                 }
             case .images:
                 if let module = screen.images {
-                    ReportModuleSection(module: module, text: text) { _ in ReportSectionPlaceholder(text: text) }
+                    ReportModuleSection(module: module, text: text) { ImagesView(images: $0, text: text) }
                 }
             }
         }

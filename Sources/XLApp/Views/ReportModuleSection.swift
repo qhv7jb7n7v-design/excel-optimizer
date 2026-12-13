@@ -42,14 +42,3 @@ struct ReportModuleSection<Content: Sendable, Body: View>: View {
         .font(.headline)
     }
 }
-
-/// Stands where the tables of 1.7 T9 will be.
-struct ReportSectionPlaceholder: View {
-    let text: ReportText
-
-    var body: some View {
-        Text(text(.reportSectionPending))
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
