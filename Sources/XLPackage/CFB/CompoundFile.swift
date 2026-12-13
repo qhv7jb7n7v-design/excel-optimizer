@@ -1,5 +1,5 @@
 public enum CFBDefect: String, Sendable, Codable {
-    case sectorShift, fatBeyondFile, sectorBeyondFile, chainLoop, directoryTruncated, outOfBounds
+    case sectorShift, fatBeyondFile, sectorBeyondFile, chainLoop, directoryTruncated, directoryTree, outOfBounds
 }
 
 public enum CompoundFileError: Error, Sendable, Equatable {
@@ -15,6 +15,7 @@ public struct CompoundFile: Sendable {
     private static let headerFATEntries = 109
     private static let directoryEntrySize = 128
     private static let miniSectorSize = 64
+    private static let noEntry: UInt32 = 0xFFFF_FFFF
 
     private struct Stream: Sendable {
         let start: UInt32
@@ -26,12 +27,14 @@ public struct CompoundFile: Sendable {
     private let sectorCount: Int  // sectors that can exist in a file of this size
     private let fatSectors: [UInt32]
     private let maxStreamBytes: Int64
-    private var streams: [String: Stream] = [:]
+    private var streams: [String: Stream] = [:]  // the children of the root storage only
+    private var root = Stream(start: 0, size: 0)  // holds the mini stream
     private var miniCutoff: UInt64 = 0
     private var miniFATSectors: [UInt32] = []
     private var miniStreamSectors: [UInt32] = []
 
-    /// Upper-cased per [MS-CFB] §2.6.4 (simple case mapping).
+    /// The streams and storages directly in the root storage, upper-cased per [MS-CFB] §2.6.4 (simple case
+    /// mapping). What an embedded object holds in its own storage is not listed.
     public var streamNames: Set<String> { Set(streams.keys) }
 
     public static func open(
@@ -73,9 +76,7 @@ public struct CompoundFile: Sendable {
         result.miniCutoff = UInt64(le32(header, 56))
         let miniFATStart = le32(header, 60)
         if miniFATStart <= lastRegular { result.miniFATSectors = try result.existingChain(miniFATStart) }
-        if let root = result.streams["ROOT ENTRY"], root.size > 0 {
-            result.miniStreamSectors = try result.existingChain(root.start)
-        }
+        if result.root.size > 0 { result.miniStreamSectors = try result.existingChain(result.root.start) }
         return result
     }
 
@@ -125,20 +126,39 @@ public struct CompoundFile: Sendable {
         guard directory.count.isMultiple(of: Self.directoryEntrySize) else {
             throw CompoundFileError.corrupted(.directoryTruncated)
         }
-        for offset in stride(from: 0, to: directory.count, by: Self.directoryEntrySize) {
+        try readRootStorage(directory)
+    }
+
+    /// Walks the sibling tree under entry 0, the root storage ([MS-CFB] §2.6). Nested storages are not entered.
+    private mutating func readRootStorage(_ directory: [UInt8]) throws(CompoundFileError) {
+        let count = directory.count / Self.directoryEntrySize
+        guard count > 0, directory[66] == 5 else { throw CompoundFileError.corrupted(.directoryTree) }
+        root = Self.stream(directory, at: 0)
+        var visited: Set<UInt32> = [0]
+        var pending = [Self.le32(directory, 76)]
+        while let index = pending.popLast() {
+            guard index != Self.noEntry else { continue }
+            guard index < count, visited.insert(index).inserted else {
+                throw CompoundFileError.corrupted(.directoryTree)
+            }
+            let offset = Int(index) * Self.directoryEntrySize
+            pending.append(Self.le32(directory, offset + 68))
+            pending.append(Self.le32(directory, offset + 72))
             let nameLength = Int(Self.le16(directory, offset + 64))
             let type = directory[offset + 66]
-            guard nameLength >= 2, type == 1 || type == 2 || type == 5 else { continue }
+            guard nameLength >= 2, type == 1 || type == 2 else { continue }
             guard nameLength <= 64 else { throw CompoundFileError.corrupted(.outOfBounds) }
             var units: [UInt16] = []
             for position in stride(from: offset, to: offset + nameLength - 2, by: 2) {
                 units.append(Self.le16(directory, position))
             }
-            let start = Self.le32(directory, offset + 116)
-            let size =
-                UInt64(Self.le32(directory, offset + 120)) | UInt64(Self.le32(directory, offset + 124)) << 32
-            streams[Self.upperCased(String(decoding: units, as: UTF16.self))] = Stream(start: start, size: size)
+            streams[Self.upperCased(String(decoding: units, as: UTF16.self))] = Self.stream(directory, at: offset)
         }
+    }
+
+    private static func stream(_ directory: [UInt8], at offset: Int) -> Stream {
+        let size = UInt64(le32(directory, offset + 120)) | UInt64(le32(directory, offset + 124)) << 32
+        return Stream(start: le32(directory, offset + 116), size: size)
     }
 
     /// Each code point to upper case where that gives one code point.
