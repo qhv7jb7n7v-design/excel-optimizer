@@ -86,6 +86,32 @@ private let graphFixtures = expectedRows.keys.sorted().filter { $0.hasPrefix("po
         #expect(graph.partsWithoutContentType.map(\.rawValue).allSatisfy { $0.hasSuffix(".rels") })
     }
 
+    /// "é" composed, decomposed, composed: canonically equal, different ids.
+    @Test func idsAreComparedByTheirBytes() throws {
+        let (composed, decomposed) = ("\u{E9}", "e\u{301}")
+        let graph = try built([
+            (
+                "_rels/.rels",
+                relationshipsXML([
+                    (composed, "image", "a.xml"), (decomposed, "image", "b.xml"), (composed, "image", "c.xml"),
+                ])
+            ),
+            ("a.xml", "<a/>"), ("b.xml", "<a/>"), ("c.xml", "<a/>"),
+        ])
+        #expect(graph.duplicateRelationshipIds.map(\.target) == [.part(PartName(rawValue: "/c.xml"))])
+        #expect(graph.relationship(from: nil, id: decomposed)?.target == .part(PartName(rawValue: "/b.xml")))
+    }
+
+    /// Current behaviour, see `PartName`: a change of it is to be seen here.
+    @Test func aPercentEncodedTargetIsNotDecoded() throws {
+        let graph = try built([
+            ("_rels/.rels", relationshipsXML([("r", "image", "image%201.xml")])),
+            ("image 1.xml", "<a/>"),
+        ])
+        #expect(graph.brokenRelationships.map(\.target) == [.missingPart(PartName(rawValue: "/image%201.xml"))])
+        #expect(graph.orphans.map(\.rawValue) == ["/image 1.xml"])
+    }
+
     @Test func anUnreadableRelationshipPartIsListedAndTheWalkGoesOn() throws {
         let graph = try built([
             ("_rels/.rels", relationshipsXML([("r1", "image", "a.xml"), ("r2", "image", "b.xml")])),

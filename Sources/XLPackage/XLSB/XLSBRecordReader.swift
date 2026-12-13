@@ -6,7 +6,8 @@ public struct XLSBRecord: Sendable {
 /// The records of a binary part. [MS-XLSB] §2.1.4: the type takes 1 or 2 bytes and the size 1 to 4,
 /// seven data bits per byte, the high bit saying that another byte follows.
 ///
-/// A part that ends inside a record gives `sizeMismatch`; a record longer than `maxRecordBytes` gives
+/// A part that ends inside a record, or a type or size that goes on past its last allowed byte, gives
+/// `sizeMismatch`; a record longer than `maxRecordBytes` gives
 /// `limitExceeded(.partSize)`.
 public struct XLSBRecordReader: ~Copyable {
     private let source: any ByteSource
@@ -26,17 +27,20 @@ public struct XLSBRecordReader: ~Copyable {
         guard let first = try byte() else { return nil }
         var type = UInt16(first & 0x7F)
         if first & 0x80 != 0 {
-            type |= UInt16(try required() & 0x7F) << 7
+            let second = try required()
+            guard second & 0x80 == 0 else { throw PartReadError.sizeMismatch }
+            type |= UInt16(second) << 7
         }
         var size = 0
         for position in 0..<4 {
             let next = try required()
             size |= Int(next & 0x7F) << (7 * position)
             if next & 0x80 == 0 { break }
+            guard position < 3 else { throw PartReadError.sizeMismatch }
         }
         guard size <= maxRecordBytes else { throw PartReadError.limitExceeded(.partSize) }
         var payload: [UInt8] = []
-        payload.reserveCapacity(size)
+        payload.reserveCapacity(min(size, 64 << 10))  // the size is not yet backed by data
         while payload.count < size {
             guard try fill() else { throw PartReadError.sizeMismatch }
             let count = min(size - payload.count, end - start)

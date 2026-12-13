@@ -138,7 +138,8 @@ enum SheetDirectoryBuilder {
             default: .unavailable(.malformed)
             }
         return Listed(
-            name: name(strings.name ?? ""), sheetId: number(data, at: at - 4).map { .value($0) } ?? .absent,
+            name: strings.name.map(name) ?? .unavailable(.malformed),
+            sheetId: number(data, at: at - 4).map { .value($0) } ?? .absent,
             relationshipId: strings.relationshipId, state: state)
     }
 

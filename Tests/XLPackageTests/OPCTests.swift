@@ -82,6 +82,10 @@ func contentTypesXML(_ body: String) -> String {
         ("http://schemas.microsoft.com/office/2006/relationships/vbaProject", "ms:vbaProject"),
         ("http://schemas.microsoft.com/office/2011/relationships/timeline/", "ms:timeline"),
         (
+            "http://schemas.microsoft.com/office/2006/other/vbaProject",
+            "unknown:http://schemas.microsoft.com/office/2006/other/vbaProject"
+        ),
+        (
             "http://schemas.openxmlformats.org/officedocument/2006/relationships/worksheet",
             "unknown:http://schemas.openxmlformats.org/officedocument/2006/relationships/worksheet"
         ),

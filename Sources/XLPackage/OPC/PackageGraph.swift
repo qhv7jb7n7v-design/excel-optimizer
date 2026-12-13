@@ -24,11 +24,13 @@ public struct PackageGraph: Sendable {
         self.contentTypes = contentTypes
         self.reachable = reachable
         unreadableRelationshipParts = unreadable.sorted { $0.part < $1.part }
-        // the position keeps repeated ids in file order
+        // ids are ordered by their bytes, as they are compared; the position keeps repeated ids in file order
         relationships = inFileOrder.enumerated()
             .sorted { lhs, rhs in
-                let left = (lhs.element.source?.rawValue ?? "", lhs.element.id, lhs.offset)
-                return left < (rhs.element.source?.rawValue ?? "", rhs.element.id, rhs.offset)
+                let (left, right) = (lhs.element.source?.rawValue ?? "", rhs.element.source?.rawValue ?? "")
+                if left != right { return left < right }
+                if lhs.element.id.utf8.elementsEqual(rhs.element.id.utf8) { return lhs.offset < rhs.offset }
+                return lhs.element.id.utf8.lexicographicallyPrecedes(rhs.element.id.utf8)
             }
             .map(\.element)
 

@@ -58,8 +58,11 @@ public struct RelationshipKind: RawRepresentable, Hashable, Comparable, Codable,
             if rest.isEmpty || rest.contains(":") { break }
             return (prefix.short + rest, prefix.conformance)
         }
-        if uri.utf8.starts(with: microsoft.utf8), let last = uri.split(separator: "/").last {
-            return ("ms:" + last, nil)
+        if uri.utf8.starts(with: microsoft.utf8) {
+            let segments = uri.split(separator: "/")
+            if segments.count >= 2, segments[segments.count - 2] == "relationships", let last = segments.last {
+                return ("ms:" + last, nil)
+            }
         }
         return ("unknown:" + uri, nil)
     }

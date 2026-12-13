@@ -17,7 +17,8 @@ enum OwnershipBuilder {
         var queue: [PartName?] = [nil]
         var next = 0
         while next < queue.count {
-            for edge in edges[queue[next]] ?? [] where !edge.isSheet && !isSheet.contains(edge.target) {
+            // by the type of the relationship only, as the reference
+            for edge in edges[queue[next]] ?? [] where !edge.isSheet {
                 if workbook.insert(edge.target).inserted { queue.append(edge.target) }
             }
             next += 1

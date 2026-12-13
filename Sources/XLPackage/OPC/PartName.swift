@@ -1,4 +1,5 @@
-/// Normalized OPC part name; mapping to ZIP entry names (percent-encoding) is F-03's job.
+/// Normalized OPC part name. Percent-encoding is not decoded anywhere yet: a target spelled with `%XX` does
+/// not match an entry spelled without it. To be settled before orphan parts may be removed (PKG-002).
 public struct PartName: RawRepresentable, Hashable, Comparable, Codable, Sendable {
     public let rawValue: String
 
