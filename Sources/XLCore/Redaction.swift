@@ -21,6 +21,23 @@ public struct Redaction: Sendable {
         self.key = key
     }
 
+    /// A key of 32 random bytes that lives as long as this value: hashes of one export can't be matched
+    /// with those of another.
+    public static func random(profile: ExportProfile) -> Redaction {
+        Redaction(profile: profile, key: SymmetricKey(size: .bits256))
+    }
+
+    /// The text as this policy lets it leave the process: the value, or its keyed hash. JSON and Markdown
+    /// both go through here. Throws when the value has to be hidden and there is no key.
+    public func exported(_ text: SensitiveText) throws(RedactionError) -> String {
+        guard hides(text.sensitivity) else { return text.value }
+        guard let key else { throw RedactionError.missingKey }
+        let code = HMAC<SHA256>.authenticationCode(for: Data(text.value.utf8), using: key)
+        return code.prefix(8).map { byte in
+            (byte < 16 ? "0" : "") + String(byte, radix: 16)
+        }.joined()
+    }
+
     func hides(_ sensitivity: Sensitivity) -> Bool {
         switch profile {
         case .interface: false
@@ -28,6 +45,10 @@ public struct Redaction: Sendable {
         case .corpus: true
         }
     }
+}
+
+public enum RedactionError: Error, Sendable, Equatable {
+    case missingKey
 }
 
 extension CodingUserInfoKey {
@@ -64,13 +85,10 @@ public struct SensitiveText: Codable, Sendable, Hashable {
         guard let redaction = encoder.userInfo[.redaction] as? Redaction else {
             throw EncodingError.invalidValue("<sensitive>", context)
         }
-        guard redaction.hides(sensitivity) else { return value }
-        guard let key = redaction.key else {
+        do {
+            return try redaction.exported(self)
+        } catch {
             throw EncodingError.invalidValue("<sensitive>", context)
         }
-        let code = HMAC<SHA256>.authenticationCode(for: Data(value.utf8), using: key)
-        return code.prefix(8).map { byte in
-            (byte < 16 ? "0" : "") + String(byte, radix: 16)
-        }.joined()
     }
 }

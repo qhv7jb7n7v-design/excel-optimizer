@@ -57,6 +57,25 @@ public final class ReadOnlyFile: Sendable {
         close(descriptor)
     }
 
+    /// Hands the whole file out in chunks, from the descriptor already open: a hash of the report must
+    /// describe the file that was analyzed, not whatever has its name by now.
+    public func forEachChunk(
+        of chunkSize: Int = 1 << 20, _ body: (UnsafeRawBufferPointer) throws -> Void
+    ) throws {
+        let total = UInt64(max(size, 0))
+        var chunk = [UInt8](repeating: 0, count: max(chunkSize, 1))
+        var offset: UInt64 = 0
+        while offset < total {
+            let count = Int(min(UInt64(chunk.count), total - offset))
+            try chunk.withUnsafeMutableBytes { buffer in
+                let part = UnsafeMutableRawBufferPointer(rebasing: buffer[..<count])
+                try read(at: offset, into: part)
+                try body(UnsafeRawBufferPointer(part))
+            }
+            offset += UInt64(count)
+        }
+    }
+
     /// Fills the whole buffer or throws.
     func read(at offset: UInt64, into buffer: UnsafeMutableRawBufferPointer) throws(ZipStructureError) {
         let size = UInt64(max(size, 0))
