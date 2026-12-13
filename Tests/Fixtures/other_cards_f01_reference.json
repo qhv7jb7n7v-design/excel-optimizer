@@ -1,0 +1,250 @@
+{
+ "A-01/neg_corrupted_cfb.xls": {
+  "kind": null,
+  "verdict": "corrupted"
+ },
+ "A-01/neg_overlapping_entries.xlsx": {
+  "kind": null,
+  "verdict": "corrupted"
+ },
+ "A-01/pos_big_workbook.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_broken_relationship.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_excel_extra_rels.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_gap_between_entries.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_hyperlink_fragment.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_lo_rich.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_minimal.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_no_content_type.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_openpyxl_rich.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_orphan_media.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_pivot_cache.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_shared_image.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_signed.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_strict.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_thumbnail_printer.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_trailing_bytes.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_unknown_part.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_vba_customxml.xlsm": {
+  "kind": "xlsm",
+  "verdict": "supported"
+ },
+ "A-01/pos_xlsb_parts.xlsb": {
+  "kind": "xlsb",
+  "verdict": "package_only"
+ },
+ "A-01/pos_xlsb_sheet_names.xlsb": {
+  "kind": "xlsb",
+  "verdict": "package_only"
+ },
+ "A-01/pos_xml_maps.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-01/pos_zip64.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/neg_all_sheets_hidden.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/neg_corrupted_cfb.xls": {
+  "kind": null,
+  "verdict": "corrupted"
+ },
+ "A-02/neg_duplicate_sheet_names.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/neg_sheet_rid_broken.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/neg_vba_not_cfb.xlsm": {
+  "kind": "xlsm",
+  "verdict": "supported"
+ },
+ "A-02/pos_charts.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/pos_comments_threaded.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/pos_defined_names.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/pos_external_links.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/pos_large_dimension.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/pos_minimal.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/pos_sheet_kinds.xlsm": {
+  "kind": "xlsm",
+  "verdict": "supported"
+ },
+ "A-02/pos_sheet_states.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/pos_slicers_timeline.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/pos_strict.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/pos_styles_counts.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/pos_tables_pivot.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/pos_vba_in_xlsx.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-02/pos_xlsb_bundle_extra_bytes.xlsb": {
+  "kind": "xlsb",
+  "verdict": "package_only"
+ },
+ "A-02/pos_xlsb_structure.xlsb": {
+  "kind": "xlsb",
+  "verdict": "package_only"
+ },
+ "A-02/twin_strict_transitional.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/neg_broken_refs.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/neg_corrupted_cfb.xls": {
+  "kind": null,
+  "verdict": "corrupted"
+ },
+ "A-03/neg_image_bomb.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/neg_same_pixels_diff_bytes.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_background_headerfooter.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_basic_png_jpeg.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_chart_and_shape_fill.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_exact_duplicates.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_external_link.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_format_mismatch.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_in_cell_picture.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_ole_preview_emf.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_orphan_same_bytes.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_oversized_cropped.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_strict.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_svg_fallback.xlsx": {
+  "kind": "xlsx",
+  "verdict": "supported"
+ },
+ "A-03/pos_xlsb_media.xlsb": {
+  "kind": "xlsb",
+  "verdict": "package_only"
+ }
+}

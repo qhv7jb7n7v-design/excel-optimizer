@@ -55,6 +55,15 @@ private func values(_ info: FormatInfo) -> [String: String] {
         #expect(values(try classify(damaged))["reason"] == "cfb.directoryTree")
     }
 
+    /// Two mini sectors; the second one points back to the first.
+    @Test func aCycleInTheMiniFATIsDamage() throws {
+        let book = plainBook + [UInt8](repeating: 0, count: 100 - plainBook.count)
+        let container = CFBBuilder([.stream("Workbook", book)])
+        #expect(values(try classify(container))["filePass"] == "false")
+        let damaged = container.setting(container.miniFATOffset + 4, to: 0)
+        #expect(values(try classify(damaged))["reason"] == "cfb.chainLoop")
+    }
+
     @Test func aLinkBeyondTheDirectoryIsDamage() throws {
         let container = CFBBuilder([.stream("Workbook", plainBook)])
         let damaged = container.setting(container.field("Workbook", 68), to: 1_000)

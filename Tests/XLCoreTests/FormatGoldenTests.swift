@@ -61,6 +61,47 @@ private let containerVerdicts: [String: ContainerVerdict] = [
     "unsupported": .unsupported,
 ]
 
+/// Why each refused fixture is refused. The reference gives no reason codes, so they are fixed here: a
+/// fixture must not pass for another defect. nil = the verdict needs none.
+private let refusals: [String: String?] = [
+    "neg_bzip2_method.xlsx": "zip.compressionMethod",
+    "neg_cfb_fat_beyond_eof.xls": "cfb.sectorBeyondFile",
+    "neg_cfb_truncated_directory.xls": "cfb.directoryTruncated",
+    "neg_cfb_uppercase_book.xls": nil,
+    "neg_cfb_uppercase_workbook.xls": nil,
+    "neg_csv_as_xlsx.xlsx": "signature.unknown",
+    "neg_docx_main.xlsx": "opc.mainContentType",
+    "neg_duplicate_names_case.xlsx": "zip.duplicatePartName",
+    "neg_empty.xlsx": "file.empty",
+    "neg_html_as_xls.xls": "signature.unknown",
+    "neg_interleaved_pieces.xlsx": "zip.interleavedPieces",
+    "neg_lo_encrypted.xlsx": nil,
+    "neg_lo_xls_biff8.xls": nil,
+    "neg_lo_xls_encrypted.xls": nil,
+    "neg_main_part_missing.xlsx": "opc.mainPartMissing",
+    "neg_no_content_types.xlsx": "opc.contentTypesMissing",
+    "neg_no_root_rels.xlsx": "opc.rootRelationshipsMissing",
+    "neg_overlapping_entries.xlsx": "zip.localNameMismatch",
+    "neg_plain_zip.xlsx": "opc.contentTypesMissing",
+    "neg_random.xlsx": "signature.unknown",
+    "neg_spreadsheetml2003.xml": "signature.unknown",
+    "neg_truncated_zip.xlsx": "zip.endRecordNotFound",
+    "neg_zip_entry_encrypted.xlsx": "zip.encryptedEntry",
+]
+
+/// The blockers of the analyzed fixtures; every one not listed has none.
+private let blockers: [String: [WriteBlocker]] = [
+    "pos_xlam_addin.xlam": [.addIn],
+    "pos_xlsm_as_xlsx_ext.xlsx": [.extensionMismatch],
+    "pos_xlsx_backslash_names.xlsx": [.backslashNames],
+]
+
+/// A row of `other_cards_f01_reference.json`, the output of `f01_reference_detector.py`.
+private struct ReferenceRow: Decodable {
+    let verdict: String
+    let kind: String?
+}
+
 @Suite struct FormatGoldenTests {
     @Test func everyF01FixtureHasARow() throws {
         #expect(rows.count == 39)
@@ -73,6 +114,10 @@ private let containerVerdicts: [String: ContainerVerdict] = [
         let (format, policy) = try detect("F-01/\(name)")
         let row = try #require(rows[name])
         let values = Dictionary(uniqueKeysWithValues: format.diagnostics.map { ($0.key, $0.value) })
+
+        #expect(values["reason"] == refusals[name, default: nil])
+        #expect(policy.canAnalyze == (refusals[name] == nil))
+        if policy.canAnalyze { #expect(policy.writeBlockers == blockers[name, default: []]) }
 
         if row.verdict == "extension_mismatch" {
             #expect(policy.displayVerdict == .analysisOnly)
@@ -113,36 +158,34 @@ private let containerVerdicts: [String: ContainerVerdict] = [
         if let backslash = row.backslashNames { #expect(policy.writeBlockers.contains(.backslashNames) == backslash) }
     }
 
-    /// Fixtures of the other tech cards: the verdicts of `f01_reference_detector.py` (run once, 13.12.2026)
-    /// except where Swift is deliberately stricter.
+    /// Fixtures of the other tech cards against the saved answers of the reference, except where Swift is
+    /// deliberately stricter.
     @Test func fixturesOfTheOtherTechCards() throws {
-        let corrupted: Set = [
-            "A-01/neg_corrupted_cfb.xls", "A-01/neg_overlapping_entries.xlsx", "A-02/neg_corrupted_cfb.xls",
-            "A-03/neg_corrupted_cfb.xls",
-        ]
+        let data = try Data(contentsOf: Fixtures.url("other_cards_f01_reference.json"))
+        let reference = try JSONDecoder().decode([String: ReferenceRow].self, from: data)
         // the reference does not look at bytes outside the ZIP structures; the owner's decision on A-01 does
         let unaccounted: Set = ["A-01/pos_gap_between_entries.xlsx", "A-01/pos_trailing_bytes.xlsx"]
-        var checked = 0
-        for folder in ["A-01", "A-02", "A-03"] {
-            for url in try Fixtures.files(folder) {
-                let path = "\(folder)/\(url.lastPathComponent)"
-                let (format, policy) = try detect(path)
-                let expected: DisplayVerdict =
-                    if corrupted.contains(path) {
-                        .corrupted
-                    } else if unaccounted.contains(path) {
-                        .analysisOnly
-                    } else if url.pathExtension == "xlsb" {
-                        .packageOnly
-                    } else {
-                        .supported
-                    }
-                #expect(policy.displayVerdict == expected, "\(path)")
-                #expect(policy.writeBlockers.contains(.unaccountedBytes) == unaccounted.contains(path), "\(path)")
-                if expected != .corrupted { #expect(format.kind?.rawValue == url.pathExtension, "\(path)") }
-                checked += 1
-            }
+        let paths = try ["A-01", "A-02", "A-03"].flatMap { folder in
+            try Fixtures.files(folder).map { "\(folder)/\($0.lastPathComponent)" }
         }
-        #expect(checked == 62)
+        #expect(paths.sorted() == reference.keys.sorted())
+        for path in paths {
+            let (format, policy) = try detect(path)
+            let row = try #require(reference[path])
+            if unaccounted.contains(path) {
+                #expect(row.verdict == "supported", "\(path)")
+                #expect(policy.displayVerdict == .analysisOnly, "\(path)")
+                #expect(policy.writeBlockers == [.unaccountedBytes], "\(path)")
+            } else {
+                let expected = try #require(displayVerdicts[row.verdict] ?? containerVerdicts[row.verdict]?.display)
+                #expect(policy.displayVerdict == expected, "\(path)")
+                #expect(policy.writeBlockers == [], "\(path)")
+            }
+            #expect(format.kind?.rawValue == row.kind, "\(path)")
+        }
     }
+}
+
+extension ContainerVerdict {
+    fileprivate var display: DisplayVerdict? { DisplayVerdict(rawValue: rawValue) }
 }
