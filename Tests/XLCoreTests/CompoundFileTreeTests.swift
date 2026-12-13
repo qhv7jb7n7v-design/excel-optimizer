@@ -64,6 +64,63 @@ private func values(_ info: FormatInfo) -> [String: String] {
         #expect(values(try classify(damaged))["reason"] == "cfb.chainLoop")
     }
 
+    @Test func aSectorThatPointsToItselfIsDamage() throws {
+        let container = CFBBuilder([.stream("Workbook", plainBook)])
+        let damaged = container.setting(container.fatOffset(1), to: 1)  // the directory chain
+        #expect(values(try classify(damaged))["reason"] == "cfb.chainLoop")
+    }
+
+    /// The DIFAT chain is followed only as many times as the header says.
+    @Test func aDIFATThatPointsToItselfEnds() throws {
+        let container = CFBBuilder([.stream("Workbook", plainBook)])
+        let sectors = UInt32(container.bytes.count / 512 - 1)
+        let damaged = container.setting(68, to: 0).setting(72, to: sectors).setting(512 + 508, to: 0)
+        #expect(try classify(damaged).verdict == .legacyXls)
+    }
+
+    @Test func aDirectoryOverTheLimitIsDamage() throws {
+        let container = CFBBuilder((1...4).map { .stream("s\($0)") })  // five entries, two sectors
+        try withFile(container.bytes) { url in
+            let file = try ReadOnlyFile(url: url)
+            #expect(throws: CompoundFileError.corrupted(.outOfBounds)) {
+                try CompoundFile.open(file, maxStreamBytes: 512)
+            }
+        }
+    }
+
+    @Test func aNameLongerThanTheFieldIsDamage() throws {
+        let container = CFBBuilder([.stream("Workbook", plainBook)])
+        let typeByte = UInt32(2) << 16  // the length and the type share four bytes
+        let damaged = container.setting(container.field("Workbook", 64), to: typeByte | 66)
+        #expect(values(try classify(damaged))["reason"] == "cfb.outOfBounds")
+    }
+
+    @Test func version4WithSectorsOf4096Bytes() throws {
+        let info = try classify(CFBBuilder([.stream("Workbook", protectedBook)], sectorShift: 12))
+        #expect(values(info) == ["legacyFormat": "biff8", "filePass": "true"])
+    }
+
+    @Test func version3IgnoresTheHighHalfOfASize() throws {
+        let container = CFBBuilder([.stream("Workbook", protectedBook)])
+        let damaged = container.setting(container.field("Workbook", 124), to: 0xDEAD_BEEF)
+        #expect(values(try classify(damaged))["filePass"] == "true")
+    }
+
+    @Test func aProtectedBIFF5BookIsReported() throws {
+        let info = try classify(CFBBuilder([.stream("Book", protectedBook)]))
+        #expect(values(info) == ["legacyFormat": "biff5", "filePass": "true"])
+    }
+
+    /// The version is a diagnostic: an `EncryptionInfo` that cannot be read leaves the file encrypted.
+    @Test func anUnreadableEncryptionInfoStaysEncrypted() throws {
+        let container = CFBBuilder([.stream("EncryptionInfo", [4, 0, 4, 0]), .stream("EncryptedPackage")])
+        let damaged = container.setting(container.field("EncryptionInfo", 116), to: 1_000)
+        let info = try classify(damaged)
+        #expect(info.verdict == .encrypted)
+        #expect(values(info) == ["irmDataSpaces": "false"])
+        #expect(values(try classify(container))["encryptionInfoVersion"] == "4.4")
+    }
+
     @Test func aLinkBeyondTheDirectoryIsDamage() throws {
         let container = CFBBuilder([.stream("Workbook", plainBook)])
         let damaged = container.setting(container.field("Workbook", 68), to: 1_000)

@@ -133,7 +133,7 @@ public struct CompoundFile: Sendable {
     private mutating func readRootStorage(_ directory: [UInt8]) throws(CompoundFileError) {
         let count = directory.count / Self.directoryEntrySize
         guard count > 0, directory[66] == 5 else { throw CompoundFileError.corrupted(.directoryTree) }
-        root = Self.stream(directory, at: 0)
+        root = stream(directory, at: 0)
         var visited: Set<UInt32> = [0]
         var pending = [Self.le32(directory, 76)]
         while let index = pending.popLast() {
@@ -152,13 +152,16 @@ public struct CompoundFile: Sendable {
             for position in stride(from: offset, to: offset + nameLength - 2, by: 2) {
                 units.append(Self.le16(directory, position))
             }
-            streams[Self.upperCased(String(decoding: units, as: UTF16.self))] = Self.stream(directory, at: offset)
+            streams[Self.upperCased(String(decoding: units, as: UTF16.self))] = stream(directory, at: offset)
         }
     }
 
-    private static func stream(_ directory: [UInt8], at offset: Int) -> Stream {
-        let size = UInt64(le32(directory, offset + 120)) | UInt64(le32(directory, offset + 124)) << 32
-        return Stream(start: le32(directory, offset + 116), size: size)
+    /// With 512-byte sectors (version 3) only the low half of the size counts: some writers leave the high half
+    /// uninitialized ([MS-CFB] §2.6.3, not checked against the text).
+    private func stream(_ directory: [UInt8], at offset: Int) -> Stream {
+        let high = sectorSize == 512 ? 0 : UInt64(Self.le32(directory, offset + 124)) << 32
+        return Stream(
+            start: Self.le32(directory, offset + 116), size: UInt64(Self.le32(directory, offset + 120)) | high)
     }
 
     /// Each code point to upper case where that gives one code point.

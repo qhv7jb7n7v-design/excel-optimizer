@@ -9,8 +9,7 @@ enum CompoundFileClassifier {
                     DiagnosticEntry(key: "irmDataSpaces", value: String(names.contains("\u{6}DATASPACES")))
                 ]
                 // [MS-OFFCRYPTO]: major and minor version, 4.4 = Agile, x.2 = Standard
-                let version = try container.streamPrefix("EncryptionInfo", upTo: 4)
-                if version.count == 4 {
+                if let version = try optionalPrefix(of: "EncryptionInfo", in: container, upTo: 4), version.count == 4 {
                     let major = Int(version[0]) | Int(version[1]) << 8
                     let minor = Int(version[2]) | Int(version[3]) << 8
                     diagnostics.append(DiagnosticEntry(key: "encryptionInfoVersion", value: "\(major).\(minor)"))
@@ -20,11 +19,9 @@ enum CompoundFileClassifier {
             guard names.contains("WORKBOOK") || names.contains("BOOK") else {
                 return .rejected(.notSpreadsheet, hint: "otherCompoundFile")
             }
-            var encrypted = false
-            if names.contains("WORKBOOK") {
-                let stream = try container.streamPrefix("Workbook", upTo: Int(clamping: limits.maxMetadataPartBytes))
-                encrypted = BIFFRecords.hasFilePass(stream)
-            }
+            // FILEPASS follows the first BOF closely. BIFF5 ("Book") uses the same record id (not checked).
+            let book = names.contains("WORKBOOK") ? "Workbook" : "Book"
+            let encrypted = BIFFRecords.hasFilePass(try container.streamPrefix(book, upTo: 64 << 10))
             return FormatInfo(
                 verdict: .legacyXls,
                 diagnostics: [
@@ -36,6 +33,18 @@ enum CompoundFileClassifier {
             case .corrupted(let defect): return .rejected(.corrupted, reason: "cfb.\(defect.rawValue)")
             case .io: return .rejected(.unsupported, reason: "io.io")
             }
+        }
+    }
+
+    /// A diagnostic only: damage in this stream does not change the verdict, a failing disk does.
+    private static func optionalPrefix(
+        of name: String, in container: CompoundFile, upTo: Int
+    ) throws(CompoundFileError) -> [UInt8]? {
+        do throws(CompoundFileError) {
+            return try container.streamPrefix(name, upTo: upTo)
+        } catch {
+            if case .io = error { throw error }
+            return nil
         }
     }
 }
