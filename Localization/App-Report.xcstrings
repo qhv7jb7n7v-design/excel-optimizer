@@ -113,6 +113,22 @@
         }
       }
     },
+    "ui.findings.formatModule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File format"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат файла"
+          }
+        }
+      }
+    },
     "ui.findings.module": {
       "localizations": {
         "en": {
@@ -141,6 +157,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Объекты"
+          }
+        }
+      }
+    },
+    "ui.images.count": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pictures"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинок"
           }
         }
       }
@@ -257,6 +289,22 @@
         }
       }
     },
+    "ui.images.redundant": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra copies take"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лишние копии занимают"
+          }
+        }
+      }
+    },
     "ui.images.size": {
       "localizations": {
         "en": {
@@ -269,6 +317,230 @@
           "stringUnit": {
             "state": "translated",
             "value": "Размер"
+          }
+        }
+      }
+    },
+    "ui.images.totalSize": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total weight"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Общий вес"
+          }
+        }
+      }
+    },
+    "ui.images.usage.chartFill": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chart fill"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "заливка диаграммы"
+          }
+        }
+      }
+    },
+    "ui.images.usage.hdPhotoLayer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "HD Photo layer"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "слой HD Photo"
+          }
+        }
+      }
+    },
+    "ui.images.usage.headerFooter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "header or footer"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "колонтитул"
+          }
+        }
+      }
+    },
+    "ui.images.usage.inCellPicture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "picture in a cell"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "картинка в ячейке"
+          }
+        }
+      }
+    },
+    "ui.images.usage.olePreview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "embedded object preview"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "значок встроенного объекта"
+          }
+        }
+      }
+    },
+    "ui.images.usage.other": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "other"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "другое"
+          }
+        }
+      }
+    },
+    "ui.images.usage.picture": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "picture"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "рисунок"
+          }
+        }
+      }
+    },
+    "ui.images.usage.shapeFill": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "shape fill"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "заливка фигуры"
+          }
+        }
+      }
+    },
+    "ui.images.usage.sheetBackground": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sheet background"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "подложка листа"
+          }
+        }
+      }
+    },
+    "ui.images.usage.svgFallback": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SVG fallback"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "замена SVG"
+          }
+        }
+      }
+    },
+    "ui.images.usage.svgPrimary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SVG"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SVG"
+          }
+        }
+      }
+    },
+    "ui.images.usage.thumbnail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "thumbnail"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "миниатюра"
+          }
+        }
+      }
+    },
+    "ui.images.usage.vmlShape": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VML shape"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "фигура VML"
           }
         }
       }
@@ -481,6 +753,22 @@
         }
       }
     },
+    "ui.structure.listed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listed in the workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В списке книги"
+          }
+        }
+      }
+    },
     "ui.structure.macros": {
       "localizations": {
         "en": {
@@ -493,6 +781,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "Макросы"
+          }
+        }
+      }
+    },
+    "ui.structure.macros.dialogSheets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dialog sheets"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листы диалогов"
+          }
+        }
+      }
+    },
+    "ui.structure.macros.macroSheets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel 4.0 macro sheets"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листы макросов Excel 4.0"
+          }
+        }
+      }
+    },
+    "ui.structure.macros.present": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Has macros"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Есть макросы"
+          }
+        }
+      }
+    },
+    "ui.structure.macros.project": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VBA project"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект VBA"
+          }
+        }
+      }
+    },
+    "ui.structure.macros.signed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VBA project signed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект VBA подписан"
+          }
+        }
+      }
+    },
+    "ui.structure.macros.size": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VBA project size"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер проекта VBA"
           }
         }
       }
@@ -525,6 +909,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "Имена"
+          }
+        }
+      }
+    },
+    "ui.structure.names.builtIn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенные"
+          }
+        }
+      }
+    },
+    "ui.structure.names.duplicates": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Duplicates"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторяющиеся"
+          }
+        }
+      }
+    },
+    "ui.structure.names.hidden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытые"
+          }
+        }
+      }
+    },
+    "ui.structure.names.local": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local (sheet scope)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальные (для листа)"
+          }
+        }
+      }
+    },
+    "ui.structure.names.refErrors": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With #REF! in the formula"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С #REF! в формуле"
+          }
+        }
+      }
+    },
+    "ui.structure.names.total": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всего"
           }
         }
       }
@@ -605,6 +1085,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Таблицы"
+          }
+        }
+      }
+    },
+    "ui.structure.target": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Address"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адрес"
           }
         }
       }
@@ -797,6 +1293,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сжатый размер"
+          }
+        }
+      }
+    },
+    "ui.weight.orphan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не используется"
           }
         }
       }

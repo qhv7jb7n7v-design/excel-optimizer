@@ -1,0 +1,75 @@
+import XLCore
+import XLReport
+
+// What the report screen shows (design 1.7 §2, §3). Plain values: every string is in the language of the app
+// and safe to show, raw numbers stay for sorting. `ReportPresenter` builds them.
+
+public struct ReportScreen: Sendable {
+    public enum Section: String, Sendable, CaseIterable, Identifiable {
+        case overview, findings, weightMap, structure, images
+
+        public var id: String { rawValue }
+    }
+
+    public let verdict: VerdictPresentation
+    public let file: ReportFileSummary
+    /// Empty for a refused file: the explanation screen takes their place.
+    public let sections: [Section]
+    public let errorCount, warningCount, noteCount: Int
+    /// "Errors: 1, warnings: 0, notes: 2"
+    public let findingsSummary: String
+    /// Of Preflight and of all modules, the worst first; only the groups that have something.
+    public let findingGroups: [ReportFindingGroup]
+    /// The three heaviest categories, for the overview.
+    public let heaviest: [ReportCategoryRow]
+    public let weightMap: ReportModule<ReportWeightMap>?
+    public let structure: ReportModule<ReportStructure>?
+    public let images: ReportModule<ReportImages>?
+}
+
+public struct ReportFileSummary: Sendable, Equatable {
+    public let name: String  // for the title of the window
+    public let nameLine, sizeLine, sha256Line: String
+    public let typeLine: String?  // nil for a file that is not a workbook
+    public let strictNote, signedNote: String?
+}
+
+public struct ReportFindingRow: Sendable, Equatable, Identifiable {
+    public let id: Int
+    public let severity: Severity
+    public let message: String
+    // technical details, shown on disclosure
+    public let code: String
+    public let module: String
+    public let objects: [String]
+}
+
+public struct ReportFindingGroup: Sendable, Equatable, Identifiable {
+    public let severity: Severity
+    public let title: String
+    public let rows: [ReportFindingRow]
+
+    public var id: Severity { severity }
+}
+
+/// A module section: its status and findings, and the content when it completed.
+public struct ReportModule<Content: Sendable>: Sendable {
+    public enum Outcome: Sendable, Equatable {
+        case completed
+        case failed(String)  // the words to show
+        case skipped(String)
+    }
+
+    public let module: ModuleID
+    public let title: String
+    public let outcome: Outcome
+    public let findings: [ReportFindingRow]
+    public let content: Content?  // nil unless completed
+}
+
+/// A line "label: value".
+public struct ReportFact: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let label: String
+    public let value: String
+}

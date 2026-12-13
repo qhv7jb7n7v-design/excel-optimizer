@@ -1,0 +1,239 @@
+import Foundation
+import Testing
+import XLCore
+import XLModules
+import XLReport
+
+@testable import XLApp
+
+/// Every string of a value, at any depth. The ids are not shown: some of them are catalog keys.
+private func strings(of value: Any) -> [String] {
+    if let string = value as? String { return [string] }
+    return Mirror(reflecting: value).children.flatMap { child in
+        child.label == "id" ? [] : strings(of: child.value)
+    }
+}
+
+private let keyPrefixes = ["ui.", "md.", "finding.", "module."]
+
+private func expectWords(_ screen: ReportScreen, sourceLocation: SourceLocation = #_sourceLocation) {
+    let raw = strings(of: screen).filter { text in
+        keyPrefixes.contains { text.hasPrefix($0) } || text.contains("<hidden>")
+    }
+    #expect(raw == [], sourceLocation: sourceLocation)
+}
+
+private let verdicts: [DisplayVerdict] = [
+    .supported, .packageOnly, .analysisOnly, .encrypted, .legacyXls, .notSpreadsheet, .corrupted, .unsupported,
+]
+
+private func policy(_ verdict: DisplayVerdict) -> FormatPolicy {
+    let container: ContainerVerdict =
+        switch verdict {
+        case .supported, .packageOnly, .analysisOnly: .spreadsheet
+        case .encrypted: .encrypted
+        case .legacyXls: .legacyXls
+        case .notSpreadsheet: .notSpreadsheet
+        case .corrupted: .corrupted
+        case .unsupported: .unsupported
+        }
+    let refused = container != .spreadsheet
+    return FormatPolicy(
+        verdict: container, canAnalyze: !refused,
+        writeScope: refused ? .none : verdict == .packageOnly ? .packageOnly : .full,
+        writeBlockers: verdict == .analysisOnly ? [.addIn] : [])
+}
+
+private func result(
+    _ policy: FormatPolicy, modules: [ModuleResult] = [], findings: [Finding] = []
+) -> AnalysisResult {
+    AnalysisResult(
+        snapshot: WorkbookSnapshot(
+            format: FormatInfo(verdict: .corrupted), policy: policy, preflightFindings: findings, modules: modules),
+        file: FileFacts(name: SensitiveText(value: "book.xlsx", sensitivity: .userName), size: nil, sha256: nil))
+}
+
+private func analyzed(_ path: String, _ language: ReportLanguage) async throws -> ReportScreen {
+    let result = try await RunnerService().run(AnalysisFixtures.url(path)) { _ in }
+    return ReportPresenter(language: language).screen(result)
+}
+
+@Suite struct ReportPresenterTests {
+    @Test(arguments: verdicts, ReportLanguage.allCases)
+    func everyVerdictReadsAsWords(verdict: DisplayVerdict, language: ReportLanguage) {
+        let screen = ReportPresenter(language: language).screen(result(policy(verdict)))
+        let refused = ![.supported, .packageOnly, .analysisOnly].contains(verdict)
+
+        #expect(screen.verdict.verdict == verdict)
+        #expect(!screen.verdict.title.isEmpty)
+        #expect(!screen.verdict.symbol.isEmpty)
+        #expect(screen.verdict.isRefusal == refused)
+        #expect((screen.verdict.advice != nil) == refused)
+        #expect(screen.sections == (refused ? [] : [.overview, .findings]))
+        #expect((screen.verdict.tone == .good) == (verdict == .supported))
+        expectWords(screen)
+    }
+
+    @Test(arguments: ReportLanguage.allCases)
+    func verdictsHaveTitlesOfTheirOwn(language: ReportLanguage) {
+        let localizer = Localizer(language: language)
+        let titles = verdicts.map { VerdictPresentation(policy: policy($0), localizer: localizer).title }
+
+        #expect(Set(titles).count == verdicts.count)
+    }
+
+    @Test(arguments: ReportLanguage.allCases)
+    func everyWriteBlockerAndConfirmationReadsAsWords(language: ReportLanguage) {
+        let all = FormatPolicy(
+            verdict: .spreadsheet, canAnalyze: true, writeScope: .full, writeBlockers: WriteBlocker.allCases,
+            writeConfirmations: [.signedPackage])
+
+        let screen = ReportPresenter(language: language).screen(result(all))
+
+        #expect(screen.verdict.verdict == .analysisOnly)
+        #expect(Set(screen.verdict.blockers).count == WriteBlocker.allCases.count)
+        #expect(screen.verdict.blockersTitle != nil)
+        #expect(screen.verdict.confirmations.count == 1)
+        #expect(screen.file.signedNote != nil)
+        expectWords(screen)
+    }
+
+    @Test(arguments: ReportLanguage.allCases)
+    func aFailedAndASkippedModuleShowTheirStatusAndFindings(language: ReportLanguage) throws {
+        let failure = LocalizedText(
+            key: "finding.moduleFailed", arguments: [.literal("A-02"), .literal("Failure")])
+        let finding = Finding(
+            code: FindingCode(rawValue: "A-02.moduleFailed"), severity: .error, message: failure)
+        let modules = [
+            ModuleResult(
+                module: ModuleID(rawValue: "A-01"), schemaVersion: 1,
+                status: .skipped(LocalizedText(key: "module.status.skipped")), report: nil, findings: []),
+            ModuleResult(
+                module: ModuleID(rawValue: "A-02"), schemaVersion: 1, status: .failed(failure), report: nil,
+                findings: [finding]),
+        ]
+
+        let screen = ReportPresenter(language: language).screen(result(policy(.supported), modules: modules))
+
+        #expect(screen.sections == [.overview, .findings, .weightMap, .structure])
+        let skipped = try #require(screen.weightMap)
+        guard case .skipped(let why) = skipped.outcome else {
+            Issue.record("not skipped")
+            return
+        }
+        #expect(!why.isEmpty)
+        #expect(skipped.content == nil)
+        let failed = try #require(screen.structure)
+        guard case .failed(let words) = failed.outcome else {
+            Issue.record("not failed")
+            return
+        }
+        #expect(words.contains("A-02"))
+        #expect(failed.content == nil)
+        #expect(failed.findings.map(\.code) == ["A-02.moduleFailed"])
+        #expect(screen.errorCount == 1)
+        #expect(screen.findingGroups.map(\.severity) == [.error])
+        #expect(screen.heaviest == [])
+        expectWords(screen)
+    }
+
+    @Test(arguments: ReportLanguage.allCases)
+    func findingsAreGroupedTheWorstFirstAndTextFromTheFileStaysOnOneLine(language: ReportLanguage) {
+        let name = SensitiveText(value: "Total\n\u{202E}x", sensitivity: .userName)
+        let findings = [
+            Finding(
+                code: FindingCode(rawValue: "A-02.hiddenSheets"), severity: .info,
+                message: LocalizedText(key: "finding.A-02.hiddenSheets", arguments: [.integer(1)]),
+                subjects: [.sheet(.tabIndex(0))]),
+            Finding(
+                code: FindingCode(rawValue: "A-02.largeDimension"), severity: .warning,
+                message: LocalizedText(key: "finding.A-02.largeDimension", arguments: [.sensitive(name)])),
+        ]
+
+        let screen = ReportPresenter(language: language).screen(result(policy(.corrupted), findings: findings))
+
+        #expect(screen.findingGroups.map(\.severity) == [.warning, .info])
+        let warning = screen.findingGroups.first?.rows.first
+        #expect(warning?.message.contains("Total \u{FFFD}x") == true)
+        #expect(screen.findingGroups.last?.rows.first?.objects.count == 1)
+        #expect((screen.warningCount, screen.noteCount) == (1, 1))
+        expectWords(screen)
+    }
+
+    @Test(arguments: [
+        ("F-01/pos_xlsx_minimal.xlsx", DisplayVerdict.supported),
+        ("F-01/pos_xlsb_skeleton.xlsb", .packageOnly),
+        ("F-01/pos_xlam_addin.xlam", .analysisOnly),
+        ("F-01/pos_xlsx_backslash_names.xlsx", .analysisOnly),
+        ("F-01/neg_lo_encrypted.xlsx", .encrypted),
+        ("F-01/neg_lo_xls_biff8.xls", .legacyXls),
+        ("F-01/neg_random.xlsx", .notSpreadsheet),
+        ("F-01/neg_truncated_zip.xlsx", .corrupted),
+        ("F-01/neg_bzip2_method.xlsx", .unsupported),
+    ])
+    func filesOfEveryVerdictReadAsWords(path: String, verdict: DisplayVerdict) async throws {
+        for language in ReportLanguage.allCases {
+            let screen = try await analyzed(path, language)
+
+            #expect(screen.verdict.verdict == verdict)
+            expectWords(screen)
+        }
+    }
+
+    @Test(arguments: ["A-01", "A-02", "A-03"])
+    func everyFixtureOfTheModulesReadsAsWords(folder: String) async throws {
+        let directory = AnalysisFixtures.url(folder)
+        let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .filter { !$0.hasSuffix(".json") }
+        #expect(!files.isEmpty)
+        for file in files {
+            for language in ReportLanguage.allCases {
+                expectWords(try await analyzed("\(folder)/\(file)", language))
+            }
+        }
+    }
+
+    @Test func theWeightMapKeepsRawNumbersForSortingBesideTheWords() async throws {
+        let screen = try await analyzed("A-02/pos_charts.xlsx", .ru)
+
+        #expect(screen.sections == [.overview, .findings, .weightMap, .structure, .images])
+        let map = try #require(screen.weightMap?.content)
+        #expect(map.categories.map(\.footprint) == map.categories.map(\.footprint).sorted(by: >))
+        #expect(map.parts.map(\.footprint) == map.parts.map(\.footprint).sorted(by: >))
+        #expect(screen.heaviest == Array(map.categories.prefix(3)))
+        #expect(map.categories.first?.shareText.hasSuffix("%") == true)
+        #expect(map.sheets.isEmpty == false)
+    }
+
+    @Test func theStructureShowsTheSheetsAndTheCounts() async throws {
+        let screen = try await analyzed("A-02/pos_styles_counts.xlsx", .en)
+
+        let structure = try #require(screen.structure?.content)
+        #expect(structure.sheets.first?.position == 1)
+        #expect(!structure.sheets.isEmpty)
+        #expect(structure.names.count == 6)
+        #expect(structure.styles.count == 10)
+    }
+
+    @Test func theImagesShowTheDuplicates() async throws {
+        let screen = try await analyzed("A-03/pos_exact_duplicates.xlsx", .en)
+
+        let images = try #require(screen.images?.content)
+        #expect(!images.images.isEmpty)
+        #expect(images.images.allSatisfy { !$0.pixels.isEmpty && !$0.format.isEmpty })
+        #expect(images.duplicates.first?.parts.count ?? 0 >= 2)
+        #expect(images.facts.count == 3)
+    }
+}
+
+@Suite struct ReportSheetVisibilityTests {
+    @Test(arguments: ReportLanguage.allCases)
+    func hiddenSheetsSayTheyAreHidden(language: ReportLanguage) async throws {
+        let screen = try await analyzed("A-02/pos_sheet_states.xlsx", language)
+
+        let wording = ReportWording(Localizer(language: language))
+        let visibility = try #require(screen.structure?.content).sheets.map(\.visibility)
+        #expect(visibility.contains(wording.sheetState(.hidden)))
+        #expect(visibility.contains(wording.sheetState(.veryHidden)))
+    }
+}
