@@ -67,7 +67,7 @@ private func timed<A: Analyzer>(_ bytes: [UInt8], with analyzer: A) async throws
 @Suite(.serialized) struct AnalyzerLoadTests {
     @Test func manyReferencesOfTheWorkbookTakeLinearTime() async throws {
         let (_, time) = try await timed(referencingWorkbook(), with: StructureAnalyzer())
-        #expect(time < .seconds(10))
+        #expect(time < timeLimit(10))
     }
 
     @Test func manySheetsOfOnePartTakeLinearTime() async throws {
@@ -86,7 +86,7 @@ private func timed<A: Analyzer>(_ bytes: [UInt8], with analyzer: A) async throws
         // the objects of a part are listed under the first entry that leads to it
         #expect(report.sheets.first?.part != nil)
         #expect(report.sheets.dropFirst().allSatisfy { $0.tables.isEmpty })
-        #expect(time < .seconds(10))
+        #expect(time < timeLimit(10))
     }
 
     @Test func manyHeaderReferencesTakeLinearTime() async throws {
@@ -109,7 +109,7 @@ private func timed<A: Analyzer>(_ bytes: [UInt8], with analyzer: A) async throws
             ])
         let (report, time) = try await timed(zip(parts), with: ImagesAnalyzer())
         #expect(report.images.flatMap(\.usages).map(\.kind) == [.headerFooter])
-        #expect(time < .seconds(10))
+        #expect(time < timeLimit(10))
     }
 
     @Test func aCancelledAnalysisOfManyReferencesStops() async throws {
@@ -122,7 +122,7 @@ private func timed<A: Analyzer>(_ bytes: [UInt8], with analyzer: A) async throws
             let start = ContinuousClock.now
             task.cancel()
             await #expect(throws: CancellationError.self) { _ = try await task.value }
-            #expect(ContinuousClock.now - start < .seconds(1))
+            #expect(ContinuousClock.now - start < timeLimit(1))
         }
     }
 }

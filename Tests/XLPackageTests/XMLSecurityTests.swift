@@ -101,7 +101,7 @@ private func laughs(_ body: String) -> String {
         let collector = TextCollector()
         let started = Date()
         #expect(failure(Array(laughs(body).utf8), collector) == .dtdForbidden)
-        #expect(Date().timeIntervalSince(started) < 1)
+        #expect(Date().timeIntervalSince(started) < timeLimitSeconds(1))
         #expect(collector.seen == "")
     }
 
@@ -129,7 +129,7 @@ private func laughs(_ body: String) -> String {
         limits.maxUnknownNamespaces = 100_000
         let started = Date()
         #expect(failure(xml, limits: limits) == nil)
-        #expect(Date().timeIntervalSince(started) < 5)
+        #expect(Date().timeIntervalSince(started) < timeLimitSeconds(5))
 
         #expect(failure(xml) == .limitExceeded(.namespaces))
         #expect(failure(Array(manyNamespaces(4_096).utf8)) == nil)
@@ -175,7 +175,7 @@ private func laughs(_ body: String) -> String {
         let attributes = (0..<180_000).map { " a\($0)=\"1\"" }.joined()
         let started = Date()
         #expect(failure(Array("<a\(attributes)/>".utf8)) == nil)
-        #expect(Date().timeIntervalSince(started) < 30)
+        #expect(Date().timeIntervalSince(started) < timeLimitSeconds(30))
     }
 
     /// The reader accepts any encoding iconv knows from the declaration; Preflight then forbids writing
@@ -204,8 +204,7 @@ private func laughs(_ body: String) -> String {
         task.cancel()
         let errors = await task.value
         #expect(errors == [.limitExceeded(.namespaces), .limitExceeded(.depth)])
-        // a guard against quadratic behaviour (minutes), not a benchmark: CI runners took 14 s
-        #expect(Date().timeIntervalSince(started) < 30)
+        #expect(Date().timeIntervalSince(started) < timeLimitSeconds(10))
     }
 
     /// A repeated tag compresses about 700:1: the ratio limit stops it; below that limit the size limits would.

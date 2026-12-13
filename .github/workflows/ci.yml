@@ -31,6 +31,8 @@ jobs:
         run: swift build
       - name: Test
         run: Tools/test.sh
+        env:
+          XLOPT_TIME_SCALE: "4"  # shared runners are several times slower than a local Mac
       - name: Build the app (design 1.7)
         run: Tools/build-app.sh
       - name: Check signature and entitlements (НФТ-11)
@@ -54,6 +56,8 @@ jobs:
         run: swift build --target XLCore
       - name: Test
         run: swift test --filter "XLPackageTests|XLCoreTests"
+        env:
+          XLOPT_TIME_SCALE: "4"
 
   fixtures:
     name: Python reference checks of the fixtures

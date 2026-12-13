@@ -112,7 +112,7 @@ private let graphFixtures = expectedRows.keys.sorted().filter { $0.hasPrefix("po
         #expect(graph.relationship(from: nil, id: "r7") == nil)
         #expect(graph.relationship(from: nil, id: "r20000") == nil)
         #expect(graph.relationship(from: PartName(rawValue: "/none.xml"), id: "r1") == nil)
-        #expect(ContinuousClock.now - start < .seconds(5))
+        #expect(ContinuousClock.now - start < timeLimit(5))
     }
 
     /// Current behaviour, see `PartName`: a change of it is to be seen here.
