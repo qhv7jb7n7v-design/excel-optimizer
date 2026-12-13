@@ -93,7 +93,7 @@ public struct StructureSection: ModuleSection {
         }
         writer.table(["item", "count"], textColumns: 1, rows: rows)
         if !styles.declaredCountMismatches.isEmpty {
-            let names = styles.declaredCountMismatches.joined(separator: ", ")
+            let names = writer.wording.styleCollections(styles.declaredCountMismatches)
             writer.paragraph(writer.string("md.a02.styleMismatch", [.literal(names)]))
         }
     }

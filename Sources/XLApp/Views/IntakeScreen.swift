@@ -16,7 +16,9 @@ struct IntakeScreen: View {
             .frame(minWidth: WindowMetrics.minimumWidth, maxWidth: .infinity)
             .frame(minHeight: WindowMetrics.minimumHeight, maxHeight: .infinity)
             .safeAreaInset(edge: .top, spacing: 0) {
-                if let count = session.openedFirstOf {
+                if let notice = session.refused {
+                    IntakeBanner(text: IntakeText(localizer: localizer).notice(notice))
+                } else if let count = session.openedFirstOf {
                     IntakeBanner(text: IntakeText(localizer: localizer).openedFirst(of: count))
                 }
             }
@@ -46,7 +48,9 @@ struct IntakeScreen: View {
     }
 
     private var announcement: String? {
-        Announcement.words(for: session.state, openedFirstOf: session.openedFirstOf, localizer: localizer)
+        Announcement.words(
+            for: session.state, openedFirstOf: session.openedFirstOf, refused: session.refused,
+            localizer: localizer)
     }
 
     @ViewBuilder private var content: some View {
@@ -59,8 +63,10 @@ struct IntakeScreen: View {
             IntakeProgressView(localizer: localizer, progress: progress, cancel: session.cancel)
                 .navigationTitle(TextSafety.line(progress.fileName))
         case .report(let result):
+            // another file starts at the overview
             IntakeReport(result: result, language: session.language)
                 .equatable()
+                .id("\(result.file.name.value)\n\(result.file.sha256 ?? "")")
         }
     }
 

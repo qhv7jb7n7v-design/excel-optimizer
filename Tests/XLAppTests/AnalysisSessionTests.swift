@@ -260,6 +260,39 @@ private struct BrokenAnalyzer: Analyzer {
         #expect(session.isEmpty)
     }
 
+    @Test func aFolderOverAReportLeavesTheReport() async throws {
+        let session = AnalysisSession(
+            service: StubService { file, _ in stubResult(file.lastPathComponent) }, language: .en)
+        session.open([first])
+        await session.task?.value
+
+        session.open([AnalysisFixtures.url("F-01")])
+
+        #expect(session.result?.file.name.value == "first.xlsx")
+        #expect(session.refused == .folder)
+        session.open([second])
+        #expect(session.refused == nil)
+        await session.task?.value
+        #expect(session.result?.file.name.value == "second.xlsx")
+    }
+
+    @Test func aFolderOverARunningAnalysisDoesNotStopIt() async throws {
+        let latch = Latch()
+        let service = StubService { file, _ in
+            await latch.wait()
+            return stubResult(file.lastPathComponent)
+        }
+        let session = AnalysisSession(service: service, language: .en)
+        session.open([first])
+
+        session.open([AnalysisFixtures.url("F-01")])
+        #expect(session.refused == .folder)
+        await latch.open()
+        await session.task?.value
+
+        #expect(session.result?.file.name.value == "first.xlsx")
+    }
+
     @Test func aURLThatIsNotAFileIsRefused() throws {
         let session = AnalysisSession(language: .en)
 

@@ -4,7 +4,10 @@ import XLReport
 /// What VoiceOver says when an analysis ends (design 1.7 §2).
 enum Announcement {
     /// Nil while there is nothing to report: an empty window or a running analysis.
-    static func words(for state: AnalysisSession.State, openedFirstOf: Int?, localizer: Localizer) -> String? {
+    static func words(
+        for state: AnalysisSession.State, openedFirstOf: Int?, refused: IntakeNotice? = nil, localizer: Localizer
+    ) -> String? {
+        if let refused { return IntakeText(localizer: localizer).notice(refused) }
         switch state {
         case .empty, .analyzing:
             return nil

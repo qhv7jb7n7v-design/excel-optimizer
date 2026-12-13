@@ -137,4 +137,89 @@ private func hashes(_ report: String) -> Set<Substring> {
         #expect(name.utf8.count <= 255)
         #expect(name.hasSuffix(".report.md"))
     }
+
+    /// A temporary folder with a workbook under `name` in it.
+    private func workbook(_ name: String) throws -> (folder: URL, source: URL) {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let source = folder.appending(path: name)
+        try FileManager.default.copyItem(at: AnalysisFixtures.url(linked), to: source)
+        return (folder, source)
+    }
+
+    @MainActor private func report(of file: URL) async -> AnalysisSession {
+        let session = AnalysisSession(language: .en)
+        session.open([file])
+        await session.task?.value
+        return session
+    }
+
+    @MainActor @Test(arguments: [("data.json", ExportKind.json), ("notes.md", .markdown)])
+    func aLinkDoesNotHideTheExtensionOfTheSource(name: String, kind: ExportKind) async throws {
+        let (folder, source) = try workbook(name)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let link = folder.appending(path: "book.xlsx")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: source)
+        let session = await report(of: link)
+
+        let error = #expect(throws: ExportError.sourceExtension) { try session.export(kind) }
+
+        let localizer = Localizer(language: .en)
+        let words = ReportWriter.failureText(try #require(error), localizer: localizer)
+        #expect(words.contains(localizer.string("ui.export.sourceExtension")))
+        #expect(!words.contains("ui."))
+    }
+
+    @MainActor @Test(arguments: [false, true])
+    func aTargetThatIsTheSourceIsNotWritten(isHardLink: Bool) async throws {
+        let (folder, source) = try workbook("book.xlsx")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let before = try Data(contentsOf: source)
+        let target = folder.appending(path: "book.json")
+        if isHardLink {
+            try FileManager.default.linkItem(at: source, to: target)
+        } else {
+            try FileManager.default.createSymbolicLink(at: target, withDestinationURL: source)
+        }
+        let session = await report(of: source)
+        let file = try session.export(.json)
+
+        let error = #expect(throws: ExportError.protectedTarget) { try ReportWriter.write(file, to: target) }
+
+        let words = ReportWriter.failureText(try #require(error), localizer: Localizer(language: .ru))
+        #expect(!words.contains("ui."))
+        #expect(try Data(contentsOf: source) == before)
+        #expect(throws: ExportError.protectedTarget) { try ReportWriter.write(file, to: source) }
+        #expect(try Data(contentsOf: source) == before)
+    }
+
+    /// The source was saved anew after the analysis, so it is another file on the disk now.
+    @MainActor @Test func aLinkToAWorkbookIsNotWritten() async throws {
+        let (folder, source) = try workbook("book.xlsx")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = await report(of: source)
+        let file = try session.export(.json)
+        let saved = Data("saved again".utf8)
+        try saved.write(to: source, options: .atomic)
+        let target = folder.appending(path: "book.json")
+        try FileManager.default.createSymbolicLink(at: target, withDestinationURL: source)
+
+        #expect(throws: ExportError.protectedTarget) { try ReportWriter.write(file, to: target) }
+
+        #expect(try Data(contentsOf: source) == saved)
+    }
+
+    @MainActor @Test(arguments: ExportKind.allCases)
+    func anOrdinaryTargetGetsTheBytesOfTheReport(kind: ExportKind) async throws {
+        let (folder, source) = try workbook("book.xlsx")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = await report(of: source)
+        let file = try session.export(kind)
+        let target = folder.appending(path: file.defaultName)
+
+        try ReportWriter.write(file, to: target)
+        try ReportWriter.write(file, to: target)  // the panel asked to replace
+
+        #expect(try Data(contentsOf: target) == file.data)
+    }
 }

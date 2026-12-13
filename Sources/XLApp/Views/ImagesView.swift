@@ -15,7 +15,7 @@ struct ImagesView: View {
                 if images.images.isEmpty {
                     Text(text.shared("md.a03.none"))
                 } else {
-                    ImageTable(rows: images.images, text: text)
+                    AppKitBacked { ImageTable(rows: images.images, text: text) }
                 }
             }
             VStack(alignment: .leading, spacing: 8) {

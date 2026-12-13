@@ -39,6 +39,23 @@ public struct ReportWording: Sendable {
         }
     }
 
+    /// "Excel workbook (.xlsx), Transitional OOXML, digitally signed"; nil for what is not a workbook.
+    public func fileType(_ format: FormatInfo) -> String? {
+        guard let kind = format.kind else { return nil }
+        var type = [localizer.string("md.kind.\(kind.rawValue)")]
+        // the parts of .xlsb are binary: the XML conformance class says nothing to the reader
+        if let conformance = format.conformance, kind != .xlsb {
+            type.append(localizer.string("md.conformance.\(conformance.rawValue)"))
+        }
+        if format.isSigned { type.append(localizer.string("md.file.signed")) }
+        return type.joined(separator: ", ")
+    }
+
+    /// The collections of the style table by their names for people.
+    public func styleCollections(_ names: [String]) -> String {
+        localizer.styleCollections(names)
+    }
+
     public func yesNo(_ value: Bool) -> String {
         localizer.string(value ? "md.yes" : "md.no")
     }

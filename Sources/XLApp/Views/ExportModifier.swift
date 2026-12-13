@@ -1,11 +1,12 @@
+import AppKit
 import SwiftUI
 import XLReport
 
 /// The toolbar button, the focused action of the menu and the save panel of one window.
 struct ReportExporting: ViewModifier {
     let session: AnalysisSession
-    /// The report the panel is open for, made before the panel.
-    @State private var pending: ReportFile?
+    /// The open save panel.
+    @State private var panel: NSSavePanel?
     @State private var failure: String?
 
     private var localizer: Localizer { Localizer(language: session.language) }
@@ -33,37 +34,46 @@ struct ReportExporting: ViewModifier {
                     }
                 }
             }
-            // on a view of its own: a file panel modifier replaces another one on the same view
-            .background {
-                Color.clear
-                    .fileExporter(
-                        isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
-                        document: pending.map(ExportDocument.init), contentType: pending?.kind.contentType ?? .json,
-                        defaultFilename: pending?.defaultName
-                    ) { outcome in
-                        // a cancelled panel does not come here
-                        if case .failure(let error) = outcome { fail(error.localizedDescription) }
-                    }
-            }
             // another file is on the way: the panel of the old report goes
-            .onChange(of: hasReport) { pending = nil }
+            .onChange(of: hasReport) { panel?.cancel(nil) }
             .alert(
                 failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
             ) {}
     }
 
     private func start(_ kind: ExportKind) {
+        guard panel == nil else { return }
         do {
-            pending = try session.export(kind)
-        } catch ExportError.sourceExtension {
-            fail(localizer.t(.exportSourceExtension))
+            save(try session.export(kind))
         } catch {
-            fail(error.localizedDescription)
+            fail(error)
         }
     }
 
-    private func fail(_ reason: String) {
-        failure = localizer.t(.exportFailed, [.literal(reason)])
+    /// The panel only names the target; `ReportWriter` checks it and writes.
+    private func save(_ report: ReportFile) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = report.defaultName
+        panel.allowedContentTypes = [report.kind.contentType]
+        self.panel = panel
+        let done: (NSApplication.ModalResponse) -> Void = { response in
+            self.panel = nil
+            guard response == .OK, let target = panel.url else { return }
+            do {
+                try ReportWriter.write(report, to: target)
+            } catch {
+                fail(error)
+            }
+        }
+        if let window = NSApp.keyWindow {
+            panel.beginSheetModal(for: window, completionHandler: done)
+        } else {
+            panel.begin(completionHandler: done)
+        }
+    }
+
+    private func fail(_ error: any Error) {
+        failure = ReportWriter.failureText(error, localizer: localizer)
     }
 }
 

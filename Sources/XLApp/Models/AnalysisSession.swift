@@ -26,6 +26,10 @@ public final class AnalysisSession {
     public private(set) var state: State = .empty
     /// Set when several files came at once and only the first one was opened: how many came.
     public private(set) var openedFirstOf: Int?
+    /// Something that is not a file came over a report or a running analysis, which stay.
+    public private(set) var refused: IntakeNotice?
+    /// Which file the report on the screen is of.
+    @ObservationIgnored private(set) var source: SourceMark?
     /// The language of the screen and of the Markdown export.
     public let language: ReportLanguage
 
@@ -54,18 +58,18 @@ public final class AnalysisSession {
     /// analysis, no bookmark is made.
     public func open(_ urls: [URL]) {
         guard let file = urls.first else { return }
-        supersede()
         guard file.isFileURL else {
-            state = .notice(.notAFile)
+            refuse(.notAFile)
             return
         }
         let release = access(file)
         let values = try? file.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
         if values?.isDirectory == true {
             release()
-            state = .notice(.folder)
+            refuse(.folder)
             return
         }
+        supersede()
         // a file that cannot be looked at goes on: Preflight says why as a finding
         openedFirstOf = urls.count > 1 ? urls.count : nil
         start(file, size: values?.fileSize.map(Int64.init), release: release)
@@ -82,14 +86,27 @@ public final class AnalysisSession {
         }
     }
 
+    /// A missed drop does not take the report or the analysis away.
+    private func refuse(_ notice: IntakeNotice) {
+        switch state {
+        case .analyzing, .report:
+            refused = notice
+        case .empty, .notice:
+            supersede()
+            state = .notice(notice)
+        }
+    }
+
     private func supersede() {
         task?.cancel()
         generation += 1
         openedFirstOf = nil
+        refused = nil
     }
 
     private func start(_ file: URL, size: Int64?, release: @escaping @Sendable () -> Void) {
         let run = generation
+        let mark = SourceMark(file)
         state = .analyzing(
             AnalysisProgress(fileName: file.lastPathComponent, fileSize: size, modules: service.modules))
         // the callback comes from the tasks of the modules; the stream brings the events to the main actor
@@ -109,7 +126,7 @@ public final class AnalysisSession {
             release()
             continuation.finish()
             await reader.value
-            self?.finish(outcome, of: run)
+            self?.finish(outcome, of: run, source: mark)
         }
     }
 
@@ -119,8 +136,9 @@ public final class AnalysisSession {
         state = .analyzing(progress)
     }
 
-    private func finish(_ outcome: State, of run: Int) {
+    private func finish(_ outcome: State, of run: Int, source mark: SourceMark) {
         guard run == generation else { return }
+        source = mark
         state = outcome
     }
 

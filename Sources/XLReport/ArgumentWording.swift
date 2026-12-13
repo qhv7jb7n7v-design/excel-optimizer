@@ -1,0 +1,56 @@
+import XLCore
+import XLModules
+
+// The core puts codes into the arguments of a finding, and the JSON report keeps them. Here they become words
+// before they go into a text (НФТ-8).
+
+extension Localizer {
+    func worded(_ text: LocalizedText) -> [TextArgument] {
+        var arguments = text.arguments
+        /// Replaces a code at `index`; `words` gives nil for a code it doesn't know, which then stays.
+        func word(_ index: Int, _ words: (String) -> String?) {
+            guard arguments.indices.contains(index), case .literal(let code) = arguments[index],
+                let replacement = words(code)
+            else { return }
+            arguments[index] = .literal(replacement)
+        }
+        func named(_ prefix: String) -> (String) -> String? {
+            { code in hasText(for: prefix + code) ? string(prefix + code) : nil }
+        }
+
+        switch text.key {
+        case "finding.F-01.formatRejected":
+            // a failure of the disk is not a property of the file
+            if arguments.indices.contains(1), case .literal(let reason) = arguments[1], reason.hasPrefix("io.") {
+                word(0) { _ in string("md.rejection.io") }
+            } else {
+                word(0, named("md.rejection."))
+            }
+        case "finding.F-01.extensionMismatch":
+            word(0, named("md.kind."))
+        case "finding.A-02.partUnreadable", "finding.A-03.partUnreadable":
+            word(1, named("md.reason."))
+        case "finding.A-02.styleCountMismatch":
+            word(0) { styleCollections($0.split(separator: ", ").map(String.init)) }
+        case "finding.A-03.formatMismatch":
+            for index in 1...2 {
+                word(index) { code in ImageFormat(rawValue: code).map(ReportWording(self).imageFormat) }
+            }
+        case "finding.moduleFailed":
+            word(0) { code in
+                let section = ["A-01": "weightMap", "A-02": "structure", "A-03": "images"][code]
+                return section.map { string("ui.section.\($0)") }
+            }
+        default:
+            break
+        }
+        return arguments
+    }
+
+    func styleCollections(_ names: [String]) -> String {
+        let words = names.map { name in
+            hasText(for: "md.a02.style.\(name)") ? string("md.a02.style.\(name)") : name
+        }
+        return words.joined(separator: ", ")
+    }
+}

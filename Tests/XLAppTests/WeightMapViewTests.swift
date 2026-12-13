@@ -4,7 +4,7 @@ import XLReport
 
 @testable import XLApp
 
-@MainActor @Suite struct WeightMapViewTests {
+@MainActor @Suite(.serialized) struct WeightMapViewTests {
     @Test(arguments: ReportLanguage.allCases)
     func theWeightMapDrawsAndKeepsThePartsOfTheSheets(language: ReportLanguage) async throws {
         let result = try await RunnerService().run(AnalysisFixtures.url("A-01/pos_openpyxl_rich.xlsx")) { _ in }
@@ -15,9 +15,7 @@ import XLReport
         #expect(!sheet.parts.isEmpty)
         #expect(sheet.parts.allSatisfy { part in map.parts.contains { $0.part == part } })
 
-        let renderer = ImageRenderer(
-            content: WeightMapView(map: map, text: ReportText(language: language))
-                .frame(width: WindowMetrics.minimumWidth))
-        #expect((renderer.cgImage?.height ?? 0) > 0)
+        let view = WeightMapView(map: map, text: ReportText(language: language))
+        #expect((rendered(view.frame(width: WindowMetrics.minimumWidth))?.height ?? 0) > 0)
     }
 }

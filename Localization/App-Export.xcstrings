@@ -33,6 +33,22 @@
         }
       }
     },
+    "ui.export.protectedTarget": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The chosen path leads to the opened file itself, or through a link to another file. Choose another place or name."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбранный путь ведёт к самому открытому файлу или по ссылке к другому файлу. Выберите другое место или имя."
+          }
+        }
+      }
+    },
     "ui.export.sourceExtension": {
       "localizations": {
         "en": {

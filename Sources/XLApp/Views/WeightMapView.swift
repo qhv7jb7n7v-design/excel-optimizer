@@ -13,12 +13,12 @@ struct WeightMapView: View {
             VStack(alignment: .leading, spacing: 8) {
                 ReportSubheading(text(.weightChart))
                 WeightMapChart(categories: map.categories, text: text)
-                WeightCategoryTable(rows: map.categories, text: text)
+                AppKitBacked { WeightCategoryTable(rows: map.categories, text: text) }
             }
             if !map.sheets.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     ReportSubheading(text(.weightSheets))
-                    WeightSheetTable(rows: map.sheets, text: text)
+                    AppKitBacked { WeightSheetTable(rows: map.sheets, text: text) }
                     DisclosureGroup(text(.weightSheetParts)) {
                         WeightSheetParts(rows: map.sheets)
                     }
@@ -26,7 +26,7 @@ struct WeightMapView: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 ReportSubheading(text(.weightParts))
-                WeightPartTable(rows: map.parts, text: text)
+                AppKitBacked { WeightPartTable(rows: map.parts, text: text) }
             }
             Text(map.unaccountedLine)
         }

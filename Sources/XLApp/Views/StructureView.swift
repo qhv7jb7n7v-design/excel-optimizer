@@ -17,7 +17,7 @@ struct StructureView: View {
                 if structure.sheets.isEmpty {
                     Text(text.shared("md.a02.noSheets"))
                 } else {
-                    StructureSheetTable(rows: structure.sheets, text: text)
+                    AppKitBacked { StructureSheetTable(rows: structure.sheets, text: text) }
                 }
             }
             block(.structureNames) {

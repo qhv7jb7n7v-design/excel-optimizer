@@ -53,7 +53,7 @@ public enum WriteBlocker: String, Codable, Sendable, CaseIterable {
     case nonStandardEncoding  // ADR-0009: an XML part not in UTF-8 or UTF-16
 }
 
-public enum WriteConfirmation: String, Codable, Sendable { case signedPackage }
+public enum WriteConfirmation: String, Codable, Sendable, CaseIterable { case signedPackage }
 
 public struct FormatPolicy: Codable, Sendable {
     public let canAnalyze: Bool

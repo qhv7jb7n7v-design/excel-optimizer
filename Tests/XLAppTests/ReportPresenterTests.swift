@@ -86,14 +86,14 @@ private func analyzed(_ path: String, _ language: ReportLanguage) async throws -
     func everyWriteBlockerAndConfirmationReadsAsWords(language: ReportLanguage) {
         let all = FormatPolicy(
             verdict: .spreadsheet, canAnalyze: true, writeScope: .full, writeBlockers: WriteBlocker.allCases,
-            writeConfirmations: [.signedPackage])
+            writeConfirmations: WriteConfirmation.allCases)
 
         let screen = ReportPresenter(language: language).screen(result(all))
 
         #expect(screen.verdict.verdict == .analysisOnly)
         #expect(Set(screen.verdict.blockers).count == WriteBlocker.allCases.count)
         #expect(screen.verdict.blockersTitle != nil)
-        #expect(screen.verdict.confirmations.count == 1)
+        #expect(Set(screen.verdict.confirmations).count == WriteConfirmation.allCases.count)
         #expect(screen.file.signedNote != nil)
         expectWords(screen)
     }
@@ -128,7 +128,9 @@ private func analyzed(_ path: String, _ language: ReportLanguage) async throws -
             Issue.record("not failed")
             return
         }
-        #expect(words.contains("A-02"))
+        // the name of the module, neither its code nor the name of the error type
+        #expect(words.contains(Localizer(language: language).string("ui.section.structure")))
+        #expect(!words.contains("A-02") && !words.contains("Failure"))
         #expect(failed.content == nil)
         #expect(failed.findings.map(\.code) == ["A-02.moduleFailed"])
         #expect(screen.errorCount == 1)
@@ -223,6 +225,45 @@ private func analyzed(_ path: String, _ language: ReportLanguage) async throws -
         #expect(images.images.allSatisfy { !$0.pixels.isEmpty && !$0.format.isEmpty })
         #expect(images.duplicates.first?.parts.count ?? 0 >= 2)
         #expect(images.facts.count == 3)
+    }
+}
+
+/// The core keeps codes in the arguments of findings (the JSON report has them); the screen and the Markdown
+/// report never show them.
+@Suite struct ReportArgumentWordingTests {
+    @Test(
+        arguments: [
+            ("finding.F-01.formatRejected", ["notSpreadsheet", "signature.unknown"]),
+            ("finding.F-01.formatRejected", ["unsupported", "io.io"]),
+            ("finding.F-01.extensionMismatch", ["xlsm"]),
+            ("finding.A-02.partUnreadable", ["p", "binaryPart"]),
+            ("finding.A-02.styleCountMismatch", ["cellXfs, numFmts, cellStyles, tableStyles"]),
+            ("finding.A-03.formatMismatch", ["p", "jpegXR", "jpeg"]),
+            ("finding.moduleFailed", ["A-03", "DecodingError"]),
+        ], ReportLanguage.allCases)
+    func noCodeReachesTheText(finding: (key: String, codes: [String]), language: ReportLanguage) {
+        let words = Localizer(language: language).string(finding.key, finding.codes.map { .literal($0) })
+
+        for code in [
+            "notSpreadsheet", "signature.", "io.io", "xlsm,", "binaryPart", "cellXfs", "numFmts", "cellStyles",
+            "tableStyles", "jpegXR", "jpeg", "A-03", "DecodingError", "finding.", "md.",
+        ] {
+            #expect(!words.contains(code))
+        }
+    }
+
+    @Test(arguments: ReportLanguage.allCases)
+    func theTypeOfTheFileReadsAsWords(language: ReportLanguage) throws {
+        let wording = ReportWording(Localizer(language: language))
+        for kind in [SpreadsheetKind.xlsx, .xlsm, .xltx, .xltm, .xlam, .xlsb] {
+            for conformance in [Conformance.transitional, .strict] {
+                let line = try #require(
+                    wording.fileType(FormatInfo(verdict: .spreadsheet, kind: kind, conformance: conformance)))
+
+                #expect(line.contains("(.\(kind.rawValue))"))
+                #expect(!line.contains("md.") && !line.contains("transitional"))
+            }
+        }
     }
 }
 

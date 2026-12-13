@@ -40,11 +40,8 @@ public struct MarkdownRenderer: Sendable {
             "- " + text("md.file.size", [.literal(size)]),
             "- " + text("md.file.sha256", [.literal(report.file.sha256 ?? unknown)]),
         ]
-        if let kind = report.format.kind {
-            var type = [kind.rawValue]
-            if let conformance = report.format.conformance { type.append(conformance.rawValue) }
-            if report.format.isSigned { type.append(localizer.string("md.file.signed")) }
-            lines.append("- " + text("md.file.type", [.literal(type.joined(separator: ", "))]))
+        if let type = ReportWording(localizer).fileType(report.format) {
+            lines.append("- " + text("md.file.type", [.literal(type)]))
         }
         lines.append("- " + text("md.file.version", [.literal(report.xloptVersion)]))
         return lines + [""]

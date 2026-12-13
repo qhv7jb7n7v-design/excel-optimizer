@@ -4,14 +4,14 @@ import XLReport
 
 @testable import XLApp
 
-@MainActor @Suite struct StructureImagesViewTests {
+@MainActor @Suite(.serialized) struct StructureImagesViewTests {
     private func screen(_ path: String, _ language: ReportLanguage) async throws -> ReportScreen {
         let result = try await RunnerService().run(AnalysisFixtures.url(path)) { _ in }
         return ReportPresenter(language: language).screen(result)
     }
 
     private func height(_ view: some View) -> Int {
-        ImageRenderer(content: view.frame(width: WindowMetrics.minimumWidth)).cgImage?.height ?? 0
+        rendered(view.frame(width: WindowMetrics.minimumWidth))?.height ?? 0
     }
 
     @Test(arguments: ReportLanguage.allCases)

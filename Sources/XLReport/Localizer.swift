@@ -33,7 +33,7 @@ public struct Localizer: Sendable {
     /// An unknown key, or a string that asks for an argument that is not there, gives the key and the
     /// arguments: the report comes out in any case.
     public func text(_ text: LocalizedText, redaction: Redaction) -> String {
-        let arguments = text.arguments.map { format($0, redaction) }
+        let arguments = worded(text).map { format($0, redaction) }
         let template: String? =
             switch table[text.key] {
             case .text(let value): value
@@ -76,7 +76,7 @@ public struct Localizer: Sendable {
         let units = language == .ru ? ["Б", "КБ", "МБ", "ГБ", "ТБ"] : ["B", "KB", "MB", "GB", "TB"]
         let magnitude = bytes.magnitude
         let sign = bytes < 0 ? "-" : ""
-        if magnitude < 1_000 { return "\(sign)\(magnitude) \(units[0])" }
+        if magnitude < 1_000 { return "\(sign)\(magnitude)\u{A0}\(units[0])" }
         var unit = 1
         var divisor: UInt64 = 1_000
         // tenths of the unit, rounded half up; 999 950 bytes are "1.0 MB", not "1000.0 KB"
@@ -87,7 +87,7 @@ public struct Localizer: Sendable {
         }
         let value = tenths()
         let point = language == .ru ? "," : "."
-        return "\(sign)\(value / 10)\(point)\(value % 10) \(units[unit])"
+        return "\(sign)\(value / 10)\(point)\(value % 10)\u{A0}\(units[unit])"
     }
 
     /// CLDR plural category by the first integer argument.

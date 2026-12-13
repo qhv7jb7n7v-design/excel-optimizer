@@ -742,13 +742,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The content is %1$@, but the file extension says otherwise. No optimized copy can be saved until the file is renamed."
+            "value": "The file holds: %1$@, but its extension says otherwise. No optimized copy can be saved until the file is renamed."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "По содержимому это %1$@, а расширение другое. Пока файл не переименован, оптимизированную копию сохранить нельзя."
+            "value": "Содержимое файла — %1$@, а расширение другое. Пока файл не переименован, оптимизированную копию сохранить нельзя."
           }
         }
       }
@@ -758,13 +758,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file is not analyzed: %1$@ (%2$@)."
+            "value": "The file is not analyzed: %1$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Файл не анализируется: %1$@ (%2$@)."
+            "value": "Файл не анализируется: %1$@."
           }
         }
       }
@@ -906,13 +906,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Module %1$@ stopped with an error (%2$@). Its results are missing."
+            "value": "The module “%1$@” stopped with an error. Its results are missing."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Модуль %1$@ остановился с ошибкой (%2$@). Его результатов нет."
+            "value": "Модуль «%1$@» остановился с ошибкой. Его результатов нет."
           }
         }
       }
@@ -1077,6 +1077,38 @@
         }
       }
     },
+    "md.conformance.strict": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Strict OOXML"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "строгий OOXML (Strict)"
+          }
+        }
+      }
+    },
+    "md.conformance.transitional": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transitional OOXML"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "переходный OOXML (Transitional)"
+          }
+        }
+      }
+    },
     "md.file.name": {
       "localizations": {
         "en": {
@@ -1189,6 +1221,102 @@
         }
       }
     },
+    "md.kind.xlam": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel add-in (.xlam)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "надстройка Excel (.xlam)"
+          }
+        }
+      }
+    },
+    "md.kind.xlsb": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "binary Excel workbook (.xlsb)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "двоичная книга Excel (.xlsb)"
+          }
+        }
+      }
+    },
+    "md.kind.xlsm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macro-enabled Excel workbook (.xlsm)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "книга Excel с макросами (.xlsm)"
+          }
+        }
+      }
+    },
+    "md.kind.xlsx": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel workbook (.xlsx)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "книга Excel (.xlsx)"
+          }
+        }
+      }
+    },
+    "md.kind.xltm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macro-enabled Excel template (.xltm)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "шаблон Excel с макросами (.xltm)"
+          }
+        }
+      }
+    },
+    "md.kind.xltx": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel template (.xltx)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "шаблон Excel (.xltx)"
+          }
+        }
+      }
+    },
     "md.module.completed": {
       "localizations": {
         "en": {
@@ -1217,6 +1345,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "Модули не запускались."
+          }
+        }
+      }
+    },
+    "md.rejection.corrupted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the file is damaged"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файл повреждён"
+          }
+        }
+      }
+    },
+    "md.rejection.encrypted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the file is encrypted or protected with a password"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файл зашифрован или защищён паролем"
+          }
+        }
+      }
+    },
+    "md.rejection.io": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the file could not be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файл не удалось прочитать"
+          }
+        }
+      }
+    },
+    "md.rejection.legacyXls": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "it is a file of the old .xls format"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "это файл старого формата .xls"
+          }
+        }
+      }
+    },
+    "md.rejection.notSpreadsheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "it is not an Excel workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "это не книга Excel"
+          }
+        }
+      }
+    },
+    "md.rejection.unsupported": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "such a file is not supported"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "такой файл не поддерживается"
           }
         }
       }
@@ -1610,13 +1834,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Failed: %1$@"
+            "value": "Failed: the module did not finish."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ошибка: %1$@"
+            "value": "Ошибка: модуль не завершил работу."
           }
         }
       }

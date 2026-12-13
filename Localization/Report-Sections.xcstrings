@@ -305,6 +305,22 @@
         }
       }
     },
+    "md.a02.style.cellStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cell styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили ячеек"
+          }
+        }
+      }
+    },
     "md.a02.style.cellStylesBuiltIn": {
       "localizations": {
         "en": {
@@ -413,6 +429,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Числовые форматы"
+          }
+        }
+      }
+    },
+    "md.a02.style.tableStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Table styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили таблиц"
           }
         }
       }

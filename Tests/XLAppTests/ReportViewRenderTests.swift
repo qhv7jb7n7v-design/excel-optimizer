@@ -7,7 +7,7 @@ import XLReport
 @testable import XLApp
 
 // Design 1.7 §6: no pixel references; every verdict in both languages and both themes renders with a size.
-// `ImageRenderer` does not draw a split view or a scroll view, so the pages are drawn without them.
+// `ImageRenderer` does not draw a split view, a scroll view or a table, so the pages are drawn without them.
 
 private let files = [
     "F-01/pos_xlsx_minimal.xlsx", "F-01/pos_xlsb_skeleton.xlsb", "F-01/pos_xlam_addin.xlam",
@@ -17,14 +17,12 @@ private let files = [
 
 @MainActor private func expectDrawn(_ view: some View, sourceLocation: SourceLocation = #_sourceLocation) {
     for scheme in [ColorScheme.light, .dark] {
-        let renderer = ImageRenderer(
-            content: view.frame(width: WindowMetrics.minimumWidth).environment(\.colorScheme, scheme))
-        let image = renderer.cgImage
+        let image = rendered(view.frame(width: WindowMetrics.minimumWidth), scheme)
         #expect((image?.width ?? 0) > 0 && (image?.height ?? 0) > 0, sourceLocation: sourceLocation)
     }
 }
 
-@MainActor @Suite struct ReportViewRenderTests {
+@MainActor @Suite(.serialized) struct ReportViewRenderTests {
     @Test(arguments: files, ReportLanguage.allCases)
     func everyVerdictDraws(path: String, language: ReportLanguage) async throws {
         let result = try await RunnerService().run(AnalysisFixtures.url(path)) { _ in }
@@ -38,7 +36,6 @@ private let files = [
                 expectDrawn(ReportSectionContent(screen: screen, section: section, text: text))
             }
         }
-        expectDrawn(ReportView(screen: screen, language: language).frame(height: WindowMetrics.minimumHeight))
     }
 
     @Test(arguments: ReportLanguage.allCases)

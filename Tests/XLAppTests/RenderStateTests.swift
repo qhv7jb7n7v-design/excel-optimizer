@@ -11,10 +11,8 @@ import XLReport
 // scroll views, split views nor tables, so the pages are drawn without them.
 
 @MainActor private func pixels(_ view: some View, _ scheme: ColorScheme) -> Data? {
-    let renderer = ImageRenderer(
-        content: view.frame(width: WindowMetrics.minimumWidth).environment(\.colorScheme, scheme))
-    renderer.scale = 1
-    guard let image = renderer.cgImage, image.width > 0, image.height > 0 else { return nil }
+    guard let image = rendered(view.frame(width: WindowMetrics.minimumWidth), scheme), image.width > 0, image.height > 0
+    else { return nil }
     return image.dataProvider?.data as Data?
 }
 
@@ -47,7 +45,7 @@ private let reportFiles = [
     "A-01/pos_openpyxl_rich.xlsx", "A-02/pos_external_links.xlsx", "A-03/pos_exact_duplicates.xlsx",
 ]
 
-@MainActor @Suite struct RenderStateTests {
+@MainActor @Suite(.serialized) struct RenderStateTests {
     @Test(arguments: ReportLanguage.allCases)
     func theEmptyWindowAndItsNotices(language: ReportLanguage) {
         let localizer = Localizer(language: language)

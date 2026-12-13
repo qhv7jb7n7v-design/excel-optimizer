@@ -19,6 +19,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case details = "ui.details"
     case exportButton = "ui.export.button"
     case exportFailed = "ui.export.failed"
+    case exportProtectedTarget = "ui.export.protectedTarget"
     case exportSourceExtension = "ui.export.sourceExtension"
     case findingsCode = "ui.findings.code"
     case findingsFormatModule = "ui.findings.formatModule"

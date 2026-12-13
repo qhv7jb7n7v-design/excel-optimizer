@@ -115,7 +115,7 @@ extension ReportPresenter {
                 return ReportFact(id: key, label: localizer.string(key), value: localizer.integer(Int64(value)))
             }
             if !styles.declaredCountMismatches.isEmpty {
-                let mismatched = safe(styles.declaredCountMismatches.joined(separator: ", "))
+                let mismatched = wording.styleCollections(styles.declaredCountMismatches)
                 stylesNote = localizer.string("md.a02.styleMismatch", [.literal(mismatched)])
             }
         } else {

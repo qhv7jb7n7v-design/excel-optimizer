@@ -79,11 +79,8 @@ public struct ReportPresenter: Sendable {
         let unknown = localizer.string("md.unknown")
         let name = safe(result.file.name)
         var typeLine: String?
-        if let kind = format.kind {
-            var type = [kind.rawValue]
-            if let conformance = format.conformance { type.append(conformance.rawValue) }
-            if format.isSigned { type.append(localizer.string("md.file.signed")) }
-            typeLine = localizer.string("md.file.type", [.literal(type.joined(separator: ", "))])
+        if let type = wording.fileType(format) {
+            typeLine = localizer.string("md.file.type", [.literal(type)])
         }
         let signed = result.snapshot.policy.writeConfirmations.contains(.signedPackage)
         return ReportFileSummary(
@@ -114,7 +111,7 @@ public struct ReportPresenter: Sendable {
         let outcome: ReportModule<Content>.Outcome =
             switch result.status {
             case .completed: .completed
-            case .failed(let message): .failed(localizer.string("module.status.failed", [.literal(words(message))]))
+            case .failed(let message): .failed(words(message))
             case .skipped(let message): .skipped(words(message))
             }
         return ReportModule(
