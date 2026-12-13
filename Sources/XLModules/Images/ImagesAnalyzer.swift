@@ -2,21 +2,27 @@
 /// which are larger than their place needs. Reads only; external targets are never opened.
 public struct ImagesAnalyzer: Analyzer {
     public let id = ModuleID(rawValue: "A-03")
+    private let maxReferences: Kept  // of all parts together
 
-    public init() {}
+    public init() {
+        self.init(maxReferences: KeptLimits.allImageReferences)
+    }
+
+    init(maxReferences: Kept) {
+        self.maxReferences = maxReferences
+    }
 
     public func analyze(
         _ package: any ReadOnlyPackage, context: AnalysisContext
     ) async throws -> AnalyzerOutput<ImagesReport> {
-        var run = ImagesRun(package: package, context: context, factory: FindingFactory(module: id))
+        var run = ImagesRun(
+            package: package, context: context, factory: FindingFactory(module: id), maxReferences: maxReferences)
         return try await run.output()
     }
 }
 
 /// The state of one analysis.
 private struct ImagesRun {
-    /// References of all parts together: more is not a workbook (design 1.6 T6).
-    private static let maxReferencesTotal = 500_000
     private static let imageKinds: Set<RelationshipKind> = [
         RelationshipKind(rawValue: "image"), RelationshipKind(rawValue: "ms:hdphoto"),
     ]
@@ -56,6 +62,7 @@ private struct ImagesRun {
     let package: any ReadOnlyPackage
     let context: AnalysisContext
     let factory: FindingFactory
+    let maxReferences: Kept
 
     private var findings: [Finding] = []
     private var images: [ImageInfo] = []
@@ -65,7 +72,8 @@ private struct ImagesRun {
     private var thumbnails: [PartName: (source: PartName, id: String)] = [:]
     private var linked: Set<PartName> = []
 
-    init(package: any ReadOnlyPackage, context: AnalysisContext, factory: FindingFactory) {
+    init(package: any ReadOnlyPackage, context: AnalysisContext, factory: FindingFactory, maxReferences: Kept) {
+        self.maxReferences = maxReferences
         self.package = package
         self.context = context
         self.factory = factory
@@ -220,23 +228,32 @@ private struct ImagesRun {
         let factory = self.factory
         let width = max(limits.maxConcurrentPartReads, 1)
         var scanned: [(source: Source, outcome: Outcome)] = []
-        var total = 0
+        var total = Kept()
+        var isFull = false
 
-        // in batches, so that the total limit cuts at the same part on every run
+        // in batches: what is over the total limit is dropped before more is read
         var start = 0
         while start < all.count {
             let batch = Array(all[start..<min(start + width, all.count)])
             start += batch.count
-            let isFull = total >= Self.maxReferencesTotal
+            let wasFull = isFull
             let results = try await forEachPart(batch, width: width) { source -> (Outcome, Finding?) in
                 if source.isBinary { return (.notRead, nil) }
-                if isFull { return (.notRead, factory.partUnreadable(source.part, reason: .limitExceeded)) }
+                if wasFull { return (.notRead, factory.partUnreadable(source.part, reason: .limitExceeded)) }
                 return try Self.scan(source, of: package, limits: limits, findings: factory)
             }
             for (source, result) in zip(batch, results) {
-                if case .scanned(let scan) = result.0 { total += scan.references.count }
-                if let finding = result.1 { findings.append(finding) }
-                scanned.append((source, result.0))
+                var (outcome, finding) = result
+                if case .scanned(let scan) = outcome {
+                    total.add(scan.kept)
+                    isFull = isFull || total.exceeds(maxReferences)
+                }
+                // the cut is at one part, whatever the width of the batch: all after it are not read
+                if isFull, !source.isBinary {
+                    (outcome, finding) = (.notRead, factory.partUnreadable(source.part, reason: .limitExceeded))
+                }
+                if let finding { findings.append(finding) }
+                scanned.append((source, outcome))
             }
         }
 

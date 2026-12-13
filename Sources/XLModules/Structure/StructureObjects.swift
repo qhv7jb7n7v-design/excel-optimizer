@@ -48,9 +48,12 @@ extension StructureRun {
     private mutating func unfiltered(_ caches: [PartName]) async throws -> [PartName] {
         let filters = mainTargets("ms:slicerCache", "ms:timelineCache", "ms:TimelineCache")
         guard !caches.isEmpty, !filters.isEmpty else { return caches }
-        let outcomes = try await reads.read(caches + filters) {
-            try ElementCounters.pivotCacheIds($0, limits: $1)
-        }
+        let outcomes = try await reads.read(
+            caches + filters,
+            ceiling: StructureReads.Ceiling(limit: KeptLimits.allPivotCacheIds) { ids in
+                Kept(items: ids.count, bytes: ids.reduce(0) { $0 + $1.utf8.count })
+            }
+        ) { try ElementCounters.pivotCacheIds($0, limits: $1) }
         if filters.contains(where: { outcomes[$0]?.value == nil }) { return [] }
         let filtered = Set(filters.flatMap { outcomes[$0]?.value ?? [] })
         return caches.filter { cache in

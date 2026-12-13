@@ -42,10 +42,18 @@ enum WorkbookScanner {
         cacheId, relationshipId,
     ])
 
-    /// `sheetCount` bounds `localSheetId`, an index into `<sheets>` (ECMA-376 Part 1 §18.2.5). Only counters
-    /// are kept of the defined names: a workbook may hold more than a hundred thousand of them.
-    static func scan(_ source: some ByteSource, sheetCount: Int, limits: ReadLimits) throws -> Scanned<Content> {
+    /// `sheetCount` bounds `localSheetId`, an index into `<sheets>` (ECMA-376 Part 1 §18.2.5). Of the defined
+    /// names the report has counters only, but each distinct name is held to find repeats, up to `maxNames`:
+    /// a workbook may hold more than a hundred thousand of them.
+    static func scan(
+        _ source: some ByteSource, sheetCount: Int, limits: ReadLimits,
+        maxList: Kept = KeptLimits.workbookList, maxNames: Kept = KeptLimits.definedNames
+    ) throws -> Scanned<Content> {
         var content = Content()
+        var caches = Kept()
+        var references = Kept()
+        var held = Kept()
+        var isOverLimit = false
         var open: Definition?
         var seen: Set<NameKey> = []
 
@@ -65,6 +73,9 @@ enum WorkbookScanner {
             let folded = definition.name.folding(options: .caseInsensitive, locale: nil)
             if !seen.insert(NameKey(localSheetId: definition.localSheetId, folded: Array(folded.utf8))).inserted {
                 totals.duplicates += 1
+            } else {
+                held.add(Kept(items: 1, bytes: folded.utf8.count + (definition.localSheetId?.utf8.count ?? 0)))
+                if held.exceeds(maxNames) { isOverLimit = true }
             }
             content.definedNames = totals
         }
@@ -75,13 +86,21 @@ enum WorkbookScanner {
                 if found == names[sheets] { return .skipChildren }
                 if found == names[workbookPr] { content.codeName = names.attribute(codeName, of: element) }
             } else if depth == 2 {
+                if isOverLimit { return .stop }
                 if found == names[pivotCache] {
+                    let id = names.attribute(relationshipId, of: element)
+                    caches.add(id ?? "")
+                    if caches.exceeds(maxList) { return .stop }
                     content.pivotCaches.append(
                         PivotCacheEntry(
                             cacheId: names.attribute(cacheId, of: element).flatMap(XMLValues.uint32),
-                            relationshipId: names.attribute(relationshipId, of: element)))
+                            relationshipId: id))
                 } else if found == names[externalReference] {
-                    if let id = names.attribute(relationshipId, of: element) { content.externalReferences.append(id) }
+                    if let id = names.attribute(relationshipId, of: element) {
+                        references.add(id)
+                        if references.exceeds(maxList) { return .stop }
+                        content.externalReferences.append(id)
+                    }
                 } else if found == names[definedName] {
                     open = Definition(
                         name: names.attribute(name, of: element) ?? "",
@@ -96,7 +115,9 @@ enum WorkbookScanner {
             open = nil
         }
         let summary = try readXML(source, vocabulary: names.vocabulary, limits: limits, handler: handler)
+        if isOverLimit || caches.exceeds(maxList) || references.exceeds(maxList) {
+            throw PartReadError.limitExceeded(.items)
+        }
         return Scanned(value: content, conformance: summary.rootConformance)
     }
-
 }

@@ -70,12 +70,18 @@ extension StructureRun {
         }
         let itemParts = (slicers + timelines).flatMap { $0 }.filter { !Self.isBinary($0) }
         let itemReads = try await reads.read(itemParts) { try ElementCounters.slicersAndTimelines($0, limits: $1) }
-        let threadReads = try await reads.read(threaded.flatMap { $0 }) {
-            try ElementCounters.threads($0, limits: $1)
-        }
-        let commentReads = try await reads.read(legacy.flatMap { $0 }.filter { !Self.isBinary($0) }) {
-            try ElementCounters.comments($0, limits: $1)
-        }
+        let threadReads = try await reads.read(
+            threaded.flatMap { $0 },
+            ceiling: StructureReads.Ceiling(limit: KeptLimits.allCellRefs) { threads in
+                Kept(items: threads.rootRefs.count, bytes: threads.rootRefs.reduce(0) { $0 + $1.utf8.count })
+            }
+        ) { try ElementCounters.threads($0, limits: $1) }
+        let commentReads = try await reads.read(
+            legacy.flatMap { $0 }.filter { !Self.isBinary($0) },
+            ceiling: StructureReads.Ceiling(limit: KeptLimits.allCellRefs) { refs in
+                Kept(items: refs.count, bytes: refs.reduce(0) { $0 + $1.utf8.count })
+            }
+        ) { try ElementCounters.comments($0, limits: $1) }
 
         return try entries.enumerated().map { position, entry in
             try Task.checkCancellation()

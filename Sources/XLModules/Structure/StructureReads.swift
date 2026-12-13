@@ -47,29 +47,53 @@ struct StructureReads {
         return Set(found).sorted()
     }
 
+    /// What the values of one call to `read` may hold together.
+    struct Ceiling<Value>: Sendable {
+        let limit: Kept
+        let cost: @Sendable (Value) -> Kept
+    }
+
     /// Reads parts side by side (design 1.6 §1.2). A part that cannot be read gives the reason, not an error:
-    /// only cancellation and broken invariants are thrown.
+    /// only cancellation and broken invariants are thrown. With a `ceiling`, the first part by name that goes
+    /// over it and every later one are `limitExceeded`, whatever the number of parts read at once.
     mutating func read<Value: Sendable>(
-        _ parts: [PartName], prefix: Int64? = nil,
+        _ parts: [PartName], prefix: Int64? = nil, ceiling: Ceiling<Value>? = nil,
         with scan: @escaping @Sendable (PartStream, ReadLimits) throws -> Scanned<Value>
     ) async throws -> [PartName: PartOutcome<Value>] {
         let ordered = Set(parts).sorted()
         let package = package
         let limits = context.limits
-        let results = try await forEachPart(ordered, width: limits.maxConcurrentPartReads) { part in
-            do {
-                let stream = try prefix.map { try package.prefix(part, upTo: $0) } ?? package.stream(part)
-                let scanned = try scan(stream, limits)
-                return (PartOutcome.read(scanned.value), scanned.conformance)
-            } catch let error as PartReadError {
-                return (PartOutcome<Value>.failed(error.unavailableReason), Conformance?.none)
-            }
-        }
         var outcomes: [PartName: PartOutcome<Value>] = [:]
-        for (part, result) in zip(ordered, results) {
-            if let reason = result.0.failure { unreadable[part] = reason }
-            note(result.1, of: part)
-            outcomes[part] = result.0
+        var held = Kept()
+        var isFull = false
+        // in batches when there is a ceiling: what is over it is dropped before more is read
+        let step = ceiling == nil ? max(ordered.count, 1) : max(limits.maxConcurrentPartReads, 1)
+        for start in stride(from: 0, to: ordered.count, by: step) {
+            let batch = Array(ordered[start..<min(start + step, ordered.count)])
+            let wasFull = isFull
+            let results = try await forEachPart(batch, width: limits.maxConcurrentPartReads) { part in
+                if wasFull { return (PartOutcome<Value>.failed(.limitExceeded), Conformance?.none) }
+                do {
+                    let stream = try prefix.map { try package.prefix(part, upTo: $0) } ?? package.stream(part)
+                    let scanned = try scan(stream, limits)
+                    return (PartOutcome.read(scanned.value), scanned.conformance)
+                } catch let error as PartReadError {
+                    return (PartOutcome<Value>.failed(error.unavailableReason), Conformance?.none)
+                }
+            }
+            for (part, result) in zip(batch, results) {
+                var (outcome, conformance) = result
+                if let ceiling {
+                    if let value = outcome.value {
+                        held.add(ceiling.cost(value))
+                        isFull = isFull || held.exceeds(ceiling.limit)
+                    }
+                    if isFull { (outcome, conformance) = (.failed(.limitExceeded), nil) }
+                }
+                if let reason = outcome.failure { unreadable[part] = reason }
+                note(conformance, of: part)
+                outcomes[part] = outcome
+            }
         }
         return outcomes
     }

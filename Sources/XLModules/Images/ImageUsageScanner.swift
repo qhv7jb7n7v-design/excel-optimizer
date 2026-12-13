@@ -20,6 +20,13 @@ struct ImageScan: Sendable {
     var headerFooterIds: Set<[UInt8]> = []  // of `legacyDrawingHF`
     /// The part names more pictures than the analyzer keeps.
     var isOverLimit = false
+
+    /// What the scan holds; a reference shares the text of its relationship.
+    var kept: Kept {
+        Kept(
+            items: references.count + brokenIds.count + headerFooterIds.count,
+            bytes: brokenIds.reduce(0) { $0 + $1.count } + headerFooterIds.reduce(0) { $0 + $1.count })
+    }
 }
 
 /// One generic pass over any part that refers to pictures: only attributes are looked at. A reference
@@ -194,7 +201,10 @@ final class ImageUsageScanner: XMLEventHandler {
             guard let value = element.attribute(attribute.id), !value.isEmpty,
                 value.utf8.count <= Self.maxIdBytes
             else { continue }
-            if tag == .legacyDrawingHF, attribute.isRelationship { scan.headerFooterIds.insert(Array(value.utf8)) }
+            if tag == .legacyDrawingHF, attribute.isRelationship {
+                scan.headerFooterIds.insert(Array(value.utf8))
+                if scan.headerFooterIds.count > KeptLimits.headerFooterIds.items { scan.isOverLimit = true }
+            }
             refer(to: value, isRelationship: attribute.isRelationship, from: tag)
         }
         if scan.isOverLimit { return .stop }

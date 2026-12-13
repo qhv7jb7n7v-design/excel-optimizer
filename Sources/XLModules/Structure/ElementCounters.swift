@@ -1,9 +1,33 @@
-/// Whole-part counts of small parts; nothing but counters and the `ref` of each comment is kept.
+/// Whole-part counts of small parts; nothing but counters, the `ref` of each comment and the `pivotCacheId`s
+/// is kept, and those up to a limit.
 enum ElementCounters {
     struct Threads: Sendable {
         var threads = 0
         var replies = 0
         var rootRefs: [String] = []
+    }
+
+    /// The strings of one part, up to `limit`.
+    private struct Collected {
+        let limit: Kept
+        var values: [String] = []
+        private var kept = Kept()
+
+        init(_ limit: Kept) {
+            self.limit = limit
+        }
+
+        var isOverLimit: Bool { kept.exceeds(limit) }
+
+        mutating func add(_ value: String) {
+            kept.add(value)
+            if !isOverLimit { values.append(value) }
+        }
+
+        func result() throws(PartReadError) -> [String] {
+            if isOverLimit { throw PartReadError.limitExceeded(.items) }
+            return values
+        }
     }
 
     private static let comment = XMLName(.spreadsheetML, "comment")
@@ -20,26 +44,34 @@ enum ElementCounters {
     ])
 
     /// One entry per `<comment>`: its `ref`.
-    static func comments(_ source: some ByteSource, limits: ReadLimits) throws -> Scanned<[String]> {
-        var refs: [String] = []
+    static func comments(
+        _ source: some ByteSource, limits: ReadLimits, maxRefs: Kept = KeptLimits.cellRefs
+    ) throws -> Scanned<[String]> {
+        var refs = Collected(maxRefs)
         let conformance = try read(source, limits: limits) { _, element in
-            if element.name == names[comment] { refs.append(names.attribute(ref, of: element) ?? "") }
+            if element.name == names[comment] { refs.add(names.attribute(ref, of: element) ?? "") }
+            return refs.isOverLimit ? .stop : .proceed
         }
-        return Scanned(value: refs, conformance: conformance)
+        return Scanned(value: try refs.result(), conformance: conformance)
     }
 
     /// `threadedComment` elements: with `parentId` a reply, without it the root of a thread.
-    static func threads(_ source: some ByteSource, limits: ReadLimits) throws -> Scanned<Threads> {
+    static func threads(
+        _ source: some ByteSource, limits: ReadLimits, maxRefs: Kept = KeptLimits.cellRefs
+    ) throws -> Scanned<Threads> {
         var result = Threads()
-        let conformance = try read(source, limits: limits) { depth, element in
-            guard element.name == names[threadedComment] else { return }
+        var roots = Collected(maxRefs)
+        let conformance = try read(source, limits: limits) { _, element in
+            guard element.name == names[threadedComment] else { return .proceed }
             if names.has(parentId, in: element) {
                 result.replies += 1
             } else {
                 result.threads += 1
-                result.rootRefs.append(names.attribute(ref, of: element) ?? "")
+                roots.add(names.attribute(ref, of: element) ?? "")
             }
+            return roots.isOverLimit ? .stop : .proceed
         }
+        result.rootRefs = try roots.result()
         return Scanned(value: result, conformance: conformance)
     }
 
@@ -47,6 +79,7 @@ enum ElementCounters {
         var total = 0
         let conformance = try read(source, limits: limits) { _, element in
             if element.name == names[connection] { total += 1 }
+            return .proceed
         }
         return Scanned(value: total, conformance: conformance)
     }
@@ -61,12 +94,15 @@ enum ElementCounters {
     }
 
     /// Every `pivotCacheId` of a pivot cache, a slicer cache or a timeline cache ([MS-XLSX]).
-    static func pivotCacheIds(_ source: some ByteSource, limits: ReadLimits) throws -> Scanned<[String]> {
-        var ids: [String] = []
+    static func pivotCacheIds(
+        _ source: some ByteSource, limits: ReadLimits, maxIds: Kept = KeptLimits.pivotCacheIds
+    ) throws -> Scanned<[String]> {
+        var ids = Collected(maxIds)
         let conformance = try read(source, limits: limits) { _, element in
-            if let value = names.attribute(pivotCacheId, of: element) { ids.append(value) }
+            if let value = names.attribute(pivotCacheId, of: element) { ids.add(value) }
+            return ids.isOverLimit ? .stop : .proceed
         }
-        return Scanned(value: ids, conformance: conformance)
+        return Scanned(value: try ids.result(), conformance: conformance)
     }
 
     /// Children of the root with one of the names.
@@ -77,18 +113,16 @@ enum ElementCounters {
         var total = 0
         let conformance = try read(source, limits: limits) { depth, element in
             if depth == 1, let name = element.name, ids.contains(name) { total += 1 }
+            return .proceed
         }
         return Scanned(value: total, conformance: conformance)
     }
 
     private static func read(
         _ source: some ByteSource, limits: ReadLimits,
-        visit: @escaping (Int, borrowing XMLStartElement) -> Void
+        visit: @escaping (Int, borrowing XMLStartElement) -> XMLDirective
     ) throws -> Conformance? {
-        let handler = ElementStream(vocabulary: names.vocabulary) { depth, element in
-            visit(depth, element)
-            return .proceed
-        }
+        let handler = ElementStream(vocabulary: names.vocabulary, onStart: visit)
         return try readXML(source, vocabulary: names.vocabulary, limits: limits, handler: handler).rootConformance
     }
 }
