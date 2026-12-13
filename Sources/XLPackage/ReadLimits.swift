@@ -5,6 +5,7 @@ public struct ReadLimits: Codable, Sendable {
     public var maxEntries = 100_000
     public var maxCentralDirectoryBytes: Int64 = 8 << 20
     public var maxMetadataPartBytes: Int64 = 8 << 20  // [Content_Types].xml, .rels
+    public var maxRelationships = 200_000  // of the whole package: each one costs memory many times its bytes
     public var maxPartUncompressedBytes: Int64 = 4 << 30  // decompression only
     public var maxCompressionRatio: Int64 = 1_000
     public var ratioCheckAfterBytes: Int64 = 64 << 20

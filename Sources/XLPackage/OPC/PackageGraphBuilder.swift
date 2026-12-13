@@ -1,7 +1,7 @@
 /// Reads the metadata parts of a package and builds its graph (F-03).
 public enum PackageGraphBuilder {
-    /// Real packages hold a few megabytes of relationships. The bound keeps a package of many huge `.rels`
-    /// parts from filling memory: this many times `maxMetadataPartBytes` in all.
+    /// Real packages hold a few megabytes of relationships. All `.rels` together may take this many times
+    /// `maxMetadataPartBytes`; their number is bounded separately, by `ReadLimits.maxRelationships`.
     private static let relationshipBytesFactor: Int64 = 8
 
     /// Breadth-first from `/_rels/.rels`; every reachable `.rels` is read whole. A part that cannot be read
@@ -26,7 +26,12 @@ public enum PackageGraphBuilder {
             do throws(PartReadError) {
                 guard entry.uncompressedSize <= allowance else { throw PartReadError.limitExceeded(.total) }
                 allowance -= entry.uncompressedSize
-                for relationship in try readRelationships(package, part: part, limits: limits) {
+                let found = try readRelationships(package, part: part, limits: limits)
+                // the part is taken whole or not at all
+                guard found.count <= limits.maxRelationships - relationships.count else {
+                    throw PartReadError.limitExceeded(.total)
+                }
+                for relationship in found {
                     relationships.append(relationship)
                     guard case .part(let target) = relationship.target,
                         visited.insert(PackageIndex.key(target.rawValue)).inserted

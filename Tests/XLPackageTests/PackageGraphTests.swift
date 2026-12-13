@@ -113,4 +113,24 @@ private let graphFixtures = expectedRows.keys.sorted().filter { $0.hasPrefix("po
         #expect(graph.unreadableRelationshipParts.map(\.error) == [.limitExceeded(.total)])
         #expect(!graph.orphans.isEmpty)
     }
+
+    /// The limit is on the whole package; the part that crosses it gets no relationships, the walk goes on.
+    @Test func theNumberOfRelationshipsIsBounded() throws {
+        let parts = [
+            ("_rels/.rels", relationshipsXML([("r1", "image", "a.xml"), ("r2", "image", "b.xml")])),
+            ("a.xml", "<a/>"), ("_rels/a.xml.rels", relationshipsXML([("r", "image", "c.xml")])),
+            ("b.xml", "<a/>"), ("_rels/b.xml.rels", relationshipsXML([("r", "image", "d.xml")])),
+            ("c.xml", "<a/>"), ("d.xml", "<a/>"),
+        ]
+        var limits = ReadLimits()
+        limits.maxRelationships = 3
+        let graph = try built(parts, limits: limits)
+        #expect(graph.relationships.count == 3)
+        #expect(graph.unreadableRelationshipParts.map(\.part.rawValue) == ["/_rels/b.xml.rels"])
+        #expect(graph.unreadableRelationshipParts.map(\.error) == [.limitExceeded(.total)])
+        #expect(graph.isReachable(PartName(rawValue: "/c.xml")))
+
+        limits.maxRelationships = 4
+        #expect(try built(parts, limits: limits).unreadableRelationshipParts.isEmpty)
+    }
 }
