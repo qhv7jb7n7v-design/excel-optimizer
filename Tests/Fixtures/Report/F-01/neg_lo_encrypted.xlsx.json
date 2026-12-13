@@ -17,14 +17,12 @@
       "message" : {
         "arguments" : [
           {
-            "literal" : {
-              "_0" : "encrypted"
-            }
+            "kind" : "literal",
+            "token" : "encrypted"
           },
           {
-            "literal" : {
-              "_0" : "encrypted"
-            }
+            "kind" : "literal",
+            "token" : "encrypted"
           }
         ],
         "key" : "finding.F-01.formatRejected"

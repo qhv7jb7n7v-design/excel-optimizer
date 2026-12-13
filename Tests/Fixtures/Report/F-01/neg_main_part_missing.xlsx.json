@@ -17,14 +17,12 @@
       "message" : {
         "arguments" : [
           {
-            "literal" : {
-              "_0" : "corrupted"
-            }
+            "kind" : "literal",
+            "token" : "corrupted"
           },
           {
-            "literal" : {
-              "_0" : "opc.mainPartMissing"
-            }
+            "kind" : "literal",
+            "token" : "opc.mainPartMissing"
           }
         ],
         "key" : "finding.F-01.formatRejected"

@@ -33,6 +33,37 @@ public enum PartOwner: Codable, Sendable, Hashable {
     case unreachable  // orphan
 }
 
+/// JSON: `{"kind": <case name>}`, plus `"sheet"` for `sheet` (ADR-0008).
+extension PartOwner {
+    private enum Kind: String, Codable { case workbook, sheet, sharedBetweenSheets, unreachable }
+    private enum CodingKeys: String, CodingKey { case kind, sheet }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(Kind.self, forKey: .kind) {
+        case .workbook: self = .workbook
+        case .sheet: self = .sheet(try container.decode(PartName.self, forKey: .sheet))
+        case .sharedBetweenSheets: self = .sharedBetweenSheets
+        case .unreachable: self = .unreachable
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .workbook:
+            try container.encode(Kind.workbook, forKey: .kind)
+        case .sheet(let part):
+            try container.encode(Kind.sheet, forKey: .kind)
+            try container.encode(part, forKey: .sheet)
+        case .sharedBetweenSheets:
+            try container.encode(Kind.sharedBetweenSheets, forKey: .kind)
+        case .unreachable:
+            try container.encode(Kind.unreachable, forKey: .kind)
+        }
+    }
+}
+
 public struct PartOwnership: Sendable {
     private let owners: [PartName: PartOwner]
 

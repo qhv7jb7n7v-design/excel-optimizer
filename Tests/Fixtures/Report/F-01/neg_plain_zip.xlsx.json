@@ -17,14 +17,12 @@
       "message" : {
         "arguments" : [
           {
-            "literal" : {
-              "_0" : "notSpreadsheet"
-            }
+            "kind" : "literal",
+            "token" : "notSpreadsheet"
           },
           {
-            "literal" : {
-              "_0" : "opc.contentTypesMissing"
-            }
+            "kind" : "literal",
+            "token" : "opc.contentTypesMissing"
           }
         ],
         "key" : "finding.F-01.formatRejected"

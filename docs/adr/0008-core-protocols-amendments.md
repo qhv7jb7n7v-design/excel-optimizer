@@ -3,7 +3,7 @@
 - **Статус:** **предложено** (13.12.2026), утверждает владелец
 - **Роль:** разработчик ядра · задача графика 1.4
 - **Основание:** дизайн [1.4](../design/1.4-format-layer.md) (решения Р-3, Р-4, раздел «Журнал реализации»), два ревью задачи 1.4 (вне репозитория)
-- **Касается:** `PreflightResult`, `PartReadError`, `WriteBlocker`, `LimitKind`, `ReadLimits`, поведение `preflight`. ADR-0007 не заменяется: всё, что здесь не названо, остаётся в силе.
+- **Касается:** `PreflightResult`, `PartReadError`, `WriteBlocker`, `LimitKind`, `ReadLimits`, поведение `preflight`, JSON-форма enum с ассоциированными значениями. ADR-0007 не заменяется: всё, что здесь не названо, остаётся в силе.
 
 ## Контекст
 
@@ -57,6 +57,36 @@ public var maxRelationships = 200_000   // во всём пакете
 
 - `LimitKind` — ещё два случая: `depth`, `namespaces`.
 - `ReadLimits` — ещё `maxXMLDepth = 256`, `maxUnknownNamespaces = 4_096`, `maxBytesAfterXMLError = 64 МиБ`.
+
+### 7. JSON-форма enum с ассоциированными значениями (уточняет пп. 2, 4 и 8)
+
+Синтезированный `Codable` давал `{"part":{"_0":"/xl/…"}}`: имя `_0` ничего не говорит и зависит от того, есть ли у значения метка в Swift. У каждого такого типа — своя реализация: объект с дискриминатором `kind` (имя случая) и именованными полями.
+
+| Тип | `kind` | Поля |
+|---|---|---|
+| `TextArgument` | `integer` | `value` |
+| | `byteCount` | `bytes` |
+| | `part` | `part` |
+| | `sensitive` | `text` — объект `SensitiveText` (`value`, `sensitivity`), редактирование прежнее |
+| | `literal` | `token` |
+| `ObjectRef` | `part` | `part` |
+| | `relationship` | `source`, `id` |
+| | `sheet` | `sheet` — объект `SheetKey` |
+| | `imageUsage` | `source`, `relationshipId` |
+| `SheetKey` | `part` | `part` |
+| | `tabIndex` | `tabIndex` |
+| `PartOwner` | `workbook`, `sharedBetweenSheets`, `unreachable` | — |
+| | `sheet` | `sheet` — имя части листа |
+
+```json
+{"kind":"part","part":"/xl/worksheets/sheet1.xml"}
+{"kind":"sheet","sheet":{"kind":"tabIndex","tabIndex":2}}
+```
+
+- Неизвестный `kind` при декодировании — `DecodingError.dataCorrupted`, а не пропуск и не значение по умолчанию.
+- Новый enum с ассоциированными значениями, попадающий в отчёт, получает ту же форму. Тест ищет `"_0"` во всех эталонах отчётов.
+- `Observed` (ADR-0007, п. 3) и `status` / `statusMessage` модуля (дизайн 1.5, п. 2.2) не меняются: у них уже своя явная форма.
+- `reportFormatVersion` остаётся `1`: ни один выпуск прежнюю форму не отдавал.
 
 ## Последствия
 

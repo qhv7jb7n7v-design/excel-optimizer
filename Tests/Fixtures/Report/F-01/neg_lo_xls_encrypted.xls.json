@@ -17,14 +17,12 @@
       "message" : {
         "arguments" : [
           {
-            "literal" : {
-              "_0" : "legacyXls"
-            }
+            "kind" : "literal",
+            "token" : "legacyXls"
           },
           {
-            "literal" : {
-              "_0" : "legacyXls"
-            }
+            "kind" : "literal",
+            "token" : "legacyXls"
           }
         ],
         "key" : "finding.F-01.formatRejected"

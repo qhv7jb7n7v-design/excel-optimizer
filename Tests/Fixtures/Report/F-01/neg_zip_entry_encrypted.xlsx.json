@@ -17,14 +17,12 @@
       "message" : {
         "arguments" : [
           {
-            "literal" : {
-              "_0" : "unsupported"
-            }
+            "kind" : "literal",
+            "token" : "unsupported"
           },
           {
-            "literal" : {
-              "_0" : "zip.encryptedEntry"
-            }
+            "kind" : "literal",
+            "token" : "zip.encryptedEntry"
           }
         ],
         "key" : "finding.F-01.formatRejected"

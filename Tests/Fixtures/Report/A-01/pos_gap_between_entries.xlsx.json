@@ -17,14 +17,12 @@
       "message" : {
         "arguments" : [
           {
-            "byteCount" : {
-              "_0" : 1000
-            }
+            "bytes" : 1000,
+            "kind" : "byteCount"
           },
           {
-            "integer" : {
-              "_0" : 1
-            }
+            "kind" : "integer",
+            "value" : 1
           }
         ],
         "key" : "finding.F-02.unaccountedBytes"

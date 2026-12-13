@@ -37,19 +37,17 @@
           "message" : {
             "arguments" : [
               {
-                "sensitive" : {
-                  "_0" : {
-                    "sensitivity" : "userName",
-                    "value" : "Зарплата Иванова"
-                  }
+                "kind" : "sensitive",
+                "text" : {
+                  "sensitivity" : "userName",
+                  "value" : "Зарплата Иванова"
                 }
               },
               {
-                "sensitive" : {
-                  "_0" : {
-                    "sensitivity" : "address",
-                    "value" : "48683e2ecfcc3771"
-                  }
+                "kind" : "sensitive",
+                "text" : {
+                  "sensitivity" : "address",
+                  "value" : "48683e2ecfcc3771"
                 }
               }
             ],
@@ -71,9 +69,8 @@
           "severity" : "info",
           "subjects" : [
             {
-              "part" : {
-                "_0" : "/xl/worksheets/sheet1.xml"
-              }
+              "kind" : "part",
+              "part" : "/xl/worksheets/sheet1.xml"
             }
           ]
         }
@@ -111,14 +108,12 @@
           "message" : {
             "arguments" : [
               {
-                "literal" : {
-                  "_0" : "X-02"
-                }
+                "kind" : "literal",
+                "token" : "X-02"
               },
               {
-                "literal" : {
-                  "_0" : "BrokenInvariant"
-                }
+                "kind" : "literal",
+                "token" : "BrokenInvariant"
               }
             ],
             "key" : "finding.moduleFailed"
@@ -136,9 +131,8 @@
       "statusMessage" : {
         "arguments" : [
           {
-            "literal" : {
-              "_0" : "BrokenInvariant"
-            }
+            "kind" : "literal",
+            "token" : "BrokenInvariant"
           }
         ],
         "key" : "module.status.failed"

@@ -30,3 +30,41 @@ public enum TextArgument: Codable, Sendable, Hashable {
     case sensitive(SensitiveText)  // sheet, table, name, address: redacted per export policy
     case literal(String)  // fixed technical token only, e.g. "ZIP64"
 }
+
+/// JSON: `{"kind": <case name>, <one named field>}` (ADR-0008).
+extension TextArgument {
+    private enum Kind: String, Codable { case integer, byteCount, part, sensitive, literal }
+    private enum CodingKeys: String, CodingKey { case kind, value, bytes, part, text, token }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(Kind.self, forKey: .kind) {
+        case .integer: self = .integer(try container.decode(Int64.self, forKey: .value))
+        case .byteCount: self = .byteCount(try container.decode(Int64.self, forKey: .bytes))
+        case .part: self = .part(try container.decode(PartName.self, forKey: .part))
+        case .sensitive: self = .sensitive(try container.decode(SensitiveText.self, forKey: .text))
+        case .literal: self = .literal(try container.decode(String.self, forKey: .token))
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .integer(let value):
+            try container.encode(Kind.integer, forKey: .kind)
+            try container.encode(value, forKey: .value)
+        case .byteCount(let bytes):
+            try container.encode(Kind.byteCount, forKey: .kind)
+            try container.encode(bytes, forKey: .bytes)
+        case .part(let part):
+            try container.encode(Kind.part, forKey: .kind)
+            try container.encode(part, forKey: .part)
+        case .sensitive(let text):
+            try container.encode(Kind.sensitive, forKey: .kind)
+            try container.encode(text, forKey: .text)
+        case .literal(let token):
+            try container.encode(Kind.literal, forKey: .kind)
+            try container.encode(token, forKey: .token)
+        }
+    }
+}

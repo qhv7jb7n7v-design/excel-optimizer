@@ -17,14 +17,12 @@
       "message" : {
         "arguments" : [
           {
-            "literal" : {
-              "_0" : "corrupted"
-            }
+            "kind" : "literal",
+            "token" : "corrupted"
           },
           {
-            "literal" : {
-              "_0" : "file.empty"
-            }
+            "kind" : "literal",
+            "token" : "file.empty"
           }
         ],
         "key" : "finding.F-01.formatRejected"

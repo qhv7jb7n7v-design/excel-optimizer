@@ -17,14 +17,12 @@
       "message" : {
         "arguments" : [
           {
-            "literal" : {
-              "_0" : "corrupted"
-            }
+            "kind" : "literal",
+            "token" : "corrupted"
           },
           {
-            "literal" : {
-              "_0" : "cfb.sectorBeyondFile"
-            }
+            "kind" : "literal",
+            "token" : "cfb.sectorBeyondFile"
           }
         ],
         "key" : "finding.F-01.formatRejected"

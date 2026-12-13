@@ -12,6 +12,32 @@ public enum SheetKey: Codable, Sendable, Hashable, Comparable {
     }
 }
 
+/// JSON: `{"kind": "part", "part": …}` or `{"kind": "tabIndex", "tabIndex": …}` (ADR-0008).
+extension SheetKey {
+    private enum Kind: String, Codable { case part, tabIndex }
+    private enum CodingKeys: String, CodingKey { case kind, part, tabIndex }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(Kind.self, forKey: .kind) {
+        case .part: self = .part(try container.decode(PartName.self, forKey: .part))
+        case .tabIndex: self = .tabIndex(try container.decode(Int.self, forKey: .tabIndex))
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .part(let part):
+            try container.encode(Kind.part, forKey: .kind)
+            try container.encode(part, forKey: .part)
+        case .tabIndex(let index):
+            try container.encode(Kind.tabIndex, forKey: .kind)
+            try container.encode(index, forKey: .tabIndex)
+        }
+    }
+}
+
 /// Minimal set for 0.1 findings. Extended for optimizers only via ADR.
 public enum ObjectRef: Codable, Sendable, Hashable, Comparable {
     case part(PartName)
@@ -42,6 +68,50 @@ public enum ObjectRef: Codable, Sendable, Hashable, Comparable {
         case .relationship: 1
         case .sheet: 2
         case .imageUsage: 3
+        }
+    }
+}
+
+/// JSON: `{"kind": <case name>, <named fields>}` (ADR-0008).
+extension ObjectRef {
+    private enum Kind: String, Codable { case part, relationship, sheet, imageUsage }
+    private enum CodingKeys: String, CodingKey { case kind, part, source, id, sheet, relationshipId }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        switch try container.decode(Kind.self, forKey: .kind) {
+        case .part:
+            self = .part(try container.decode(PartName.self, forKey: .part))
+        case .relationship:
+            self = .relationship(
+                source: try container.decode(PartName.self, forKey: .source),
+                id: try container.decode(String.self, forKey: .id))
+        case .sheet:
+            self = .sheet(try container.decode(SheetKey.self, forKey: .sheet))
+        case .imageUsage:
+            self = .imageUsage(
+                source: try container.decode(PartName.self, forKey: .source),
+                relationshipId: try container.decode(String.self, forKey: .relationshipId))
+        }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .part(let part):
+            try container.encode(Kind.part, forKey: .kind)
+            try container.encode(part, forKey: .part)
+        case .relationship(let source, let id):
+            try container.encode(Kind.relationship, forKey: .kind)
+            try container.encode(source, forKey: .source)
+            try container.encode(id, forKey: .id)
+        case .sheet(let sheet):
+            try container.encode(Kind.sheet, forKey: .kind)
+            try container.encode(sheet, forKey: .sheet)
+        case .imageUsage(let source, let relationshipId):
+            try container.encode(Kind.imageUsage, forKey: .kind)
+            try container.encode(source, forKey: .source)
+            try container.encode(relationshipId, forKey: .relationshipId)
         }
     }
 }

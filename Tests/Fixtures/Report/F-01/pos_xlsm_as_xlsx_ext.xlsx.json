@@ -17,9 +17,8 @@
       "message" : {
         "arguments" : [
           {
-            "literal" : {
-              "_0" : "xlsm"
-            }
+            "kind" : "literal",
+            "token" : "xlsm"
           }
         ],
         "key" : "finding.F-01.extensionMismatch"
