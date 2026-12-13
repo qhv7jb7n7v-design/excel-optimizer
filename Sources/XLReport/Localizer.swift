@@ -2,6 +2,13 @@
 
 public enum ReportLanguage: String, Sendable, CaseIterable {
     case ru, en
+
+    /// The language of the app: the first of `Bundle.preferredLocalizations`. Russian or else English
+    /// (design 1.7 §4).
+    public init(preferred localizations: [String]) {
+        let primary = localizations.first?.lowercased().prefix { $0 != "-" && $0 != "_" }
+        self = primary == "ru" ? .ru : .en
+    }
 }
 
 /// Turns a `LocalizedText` into words (design 1.5 §3). Core never does it (ADR-0004).

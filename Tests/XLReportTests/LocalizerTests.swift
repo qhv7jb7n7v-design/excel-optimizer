@@ -60,6 +60,15 @@ private let keys = [
         #expect(en.byteCount(bytes) == expected)
     }
 
+    @Test(
+        arguments: [
+            (["ru"], .ru), (["ru-RU", "en"], .ru), (["ru_RU"], .ru), (["RU"], .ru), (["en"], .en),
+            (["de", "ru"], .en), (["rue"], .en), ([], .en),
+        ] as [([String], ReportLanguage)])
+    func theLanguageOfTheApp(preferred: [String], expected: ReportLanguage) {
+        #expect(ReportLanguage(preferred: preferred) == expected)
+    }
+
     @Test func numbersAndUnitsFollowTheLanguage() {
         #expect(ru.byteCount(12_345_678) == "12,3 МБ")
         #expect(ru.integer(1_234_567) == "1\u{A0}234\u{A0}567")
