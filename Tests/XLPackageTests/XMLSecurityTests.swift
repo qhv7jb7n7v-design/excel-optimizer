@@ -204,7 +204,8 @@ private func laughs(_ body: String) -> String {
         task.cancel()
         let errors = await task.value
         #expect(errors == [.limitExceeded(.namespaces), .limitExceeded(.depth)])
-        #expect(Date().timeIntervalSince(started) < 10)
+        // a guard against quadratic behaviour (minutes), not a benchmark: CI runners took 14 s
+        #expect(Date().timeIntervalSince(started) < 30)
     }
 
     /// A repeated tag compresses about 700:1: the ratio limit stops it; below that limit the size limits would.
