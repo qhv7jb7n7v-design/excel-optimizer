@@ -62,6 +62,11 @@ struct Names: Sendable {
         return element.attribute(id)
     }
 
+    /// An attribute that goes to the report as free text, cut to the report's limit.
+    func text(_ name: XMLName, of element: borrowing XMLStartElement) -> String? {
+        attribute(name, of: element).map(XMLValues.clipped)
+    }
+
     func has(_ name: XMLName, in element: borrowing XMLStartElement) -> Bool {
         guard let id = vocabulary.id(of: name) else { return false }
         return element.hasAttribute(id)

@@ -147,7 +147,7 @@ private struct ImagesRun {
         let strays = try await forEachPart(unlisted, width: width) { part -> PartName? in
             let type = context.graph.contentTypes.contentType(of: part)
             if type?.lowercased().hasPrefix("image/") == true { return part }
-            let format = ImageSignature.format(of: ImagePartReader.head(part, of: package))
+            let format = ImageSignature.format(of: try ImagePartReader.head(part, of: package))
             return format == .unknown || format == .svg ? nil : part
         }
 
@@ -164,7 +164,7 @@ private struct ImagesRun {
             indexOfImage[part] = images.count
             images.append(
                 ImageInfo(
-                    part: part, contentType: type, formatBySignature: facts.formatBySignature,
+                    part: part, contentType: type.map(XMLValues.clipped), formatBySignature: facts.formatBySignature,
                     formatByContentType: facts.formatByContentType, compressedSize: entry.compressedSize,
                     uncompressedSize: entry.uncompressedSize, footprint: entry.footprint, sha256: facts.sha256,
                     pixelSize: facts.pixelSize, vectorFrameMM: facts.vectorFrameMM, dpi: facts.dpi,

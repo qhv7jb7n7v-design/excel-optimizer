@@ -37,13 +37,14 @@ enum ImagePartReader {
     }
 
     /// The first bytes only, to tell whether an orphan without an image content type is a picture.
-    static func head(_ part: PartName, of package: any ReadOnlyPackage) -> [UInt8] {
+    /// Empty if the part cannot be read. Throws only `CancellationError`.
+    static func head(_ part: PartName, of package: any ReadOnlyPackage) throws -> [UInt8] {
         var chunk = [UInt8](repeating: 0, count: chunkBytes)
         do {
             let stream = try package.prefix(part, upTo: Int64(chunkBytes))
             let count = try chunk.withUnsafeMutableBytes { try stream.read(into: $0) }
             return Array(chunk[..<count])
-        } catch {
+        } catch is PartReadError {
             return []
         }
     }

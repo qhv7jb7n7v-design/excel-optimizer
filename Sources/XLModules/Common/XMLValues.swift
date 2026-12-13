@@ -9,6 +9,16 @@ enum XMLValues {
         }
     }
 
+    static let maxTextBytes = 1_024  // longer than any name Excel accepts
+
+    /// A free string of the file as the report keeps it: a longer one is cut between characters and ends in "…".
+    static func clipped(_ text: String) -> String {
+        guard text.utf8.count > maxTextBytes else { return text }
+        var end = text.utf8.index(text.utf8.startIndex, offsetBy: maxTextBytes)
+        while end.samePosition(in: text.unicodeScalars) == nil { end = text.utf8.index(before: end) }
+        return String(text.unicodeScalars[..<end]) + "…"
+    }
+
     /// Digits only, as the references read numbers: no sign, no spaces.
     static func uint32(_ text: String) -> UInt32? {
         isDigits(text[...]) ? UInt32(text) : nil

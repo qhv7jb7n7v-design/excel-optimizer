@@ -20,6 +20,13 @@ enum ImageHeader {
         size.width > maxSide || size.height > maxSide || size.width * size.height > maxPixels
     }
 
+    /// A JPEG whose `SOF` gives no height: a `DNL` marker after the first scan does (ITU-T T.81 §B.2.5). The file
+    /// is correct, and the height is not looked for.
+    static func isHeightDeferred(_ format: ImageFormat, _ bytes: [UInt8]) -> Bool {
+        guard format == .jpeg, let frame = jpeg(Reader(bytes: bytes)) else { return false }
+        return frame.height == 0 && frame.width > 0
+    }
+
     static func measure(_ format: ImageFormat, _ bytes: [UInt8]) -> Measurement? {
         let reader = Reader(bytes: bytes)
         let result: Raw? =
@@ -87,7 +94,7 @@ enum ImageHeader {
             if reader.matches("pHYs", at: offset + 4) {
                 guard let x = reader.unsigned(offset + 8, 4, bigEndian: true),
                     let y = reader.unsigned(offset + 12, 4, bigEndian: true), let unit = reader.byte(offset + 16)
-                else { return nil }
+                else { break }  // cut by the end of the prefix: the size is known, the density is not
                 if unit == 1 { result.dpi = dpi(x, y, scale: 0.0254) }
             }
             offset += 12 + length
@@ -169,8 +176,8 @@ enum ImageHeader {
             guard entry <= reader.count - 12, let tag = reader.unsigned(entry, 2, bigEndian: bigEndian),
                 let type = reader.unsigned(entry + 2, 2, bigEndian: bigEndian)
             else { return nil }
-            // SHORT or LONG, stored in the value field itself
-            guard type == 3 || type == 4,
+            // one SHORT or LONG, stored in the value field itself; with a greater count the field is an offset
+            guard type == 3 || type == 4, reader.unsigned(entry + 4, 4, bigEndian: bigEndian) == 1,
                 let value = reader.unsigned(entry + 8, type == 3 ? 2 : 4, bigEndian: bigEndian)
             else { continue }
             if tag == 256 { width = value }

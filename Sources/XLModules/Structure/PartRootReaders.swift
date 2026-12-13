@@ -46,10 +46,10 @@ enum PartRootReaders {
         var result = Table()
         let conformance = try read(source, limits: limits) { element in
             result = Table(
-                name: names.attribute(name, of: element),
-                displayName: names.attribute(displayName, of: element),
-                ref: names.attribute(ref, of: element),
-                tableType: names.attribute(tableType, of: element))
+                name: names.text(name, of: element),
+                displayName: names.text(displayName, of: element),
+                ref: names.text(ref, of: element),
+                tableType: names.text(tableType, of: element))
         }
         return Scanned(value: result, conformance: conformance)
     }
@@ -58,7 +58,7 @@ enum PartRootReaders {
         var result = PivotTable()
         let conformance = try read(source, limits: limits) { element in
             result = PivotTable(
-                name: names.attribute(name, of: element), cacheId: names.attribute(cacheId, of: element))
+                name: names.text(name, of: element), cacheId: names.text(cacheId, of: element))
         }
         return Scanned(value: result, conformance: conformance)
     }
@@ -66,11 +66,11 @@ enum PartRootReaders {
     static func pivotCache(_ source: some ByteSource, limits: ReadLimits) throws -> Scanned<PivotCache> {
         var result = PivotCache()
         let conformance = try read(source, limits: limits) { element in
-            result.recordCount = names.attribute(recordCount, of: element)
-            result.refreshOnLoad = names.attribute(refreshOnLoad, of: element)
-            result.saveData = names.attribute(saveData, of: element)
+            result.recordCount = names.text(recordCount, of: element)
+            result.refreshOnLoad = names.text(refreshOnLoad, of: element)
+            result.saveData = names.text(saveData, of: element)
         } child: { element in
-            if element.name == names[cacheSource] { result.sourceType = names.attribute(type, of: element) }
+            if element.name == names[cacheSource] { result.sourceType = names.text(type, of: element) }
         }
         return Scanned(value: result, conformance: conformance)
     }
@@ -86,7 +86,7 @@ enum PartRootReaders {
             } else if element.name == names[oleLink] {
                 result.kind = .ole
             }
-            result.relationshipId = names.attribute(relationshipId, of: element)
+            result.relationshipId = names.text(relationshipId, of: element)
         }
         return Scanned(value: result, conformance: conformance)
     }
@@ -95,8 +95,8 @@ enum PartRootReaders {
         var result = SharedStrings()
         let conformance = try read(source, limits: limits) { element in
             result = SharedStrings(
-                count: names.attribute(count, of: element),
-                uniqueCount: names.attribute(uniqueCount, of: element))
+                count: names.text(count, of: element),
+                uniqueCount: names.text(uniqueCount, of: element))
         }
         return Scanned(value: result, conformance: conformance)
     }

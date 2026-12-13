@@ -47,7 +47,9 @@ extension ImagePartFacts {
         case .png, .jpeg, .gif, .bmp, .tiff:
             guard let measured = ImageHeader.measure(format, content.prefix) else {
                 facts.pixelSize = .unavailable(.malformed)
-                facts.findings.append(finding("unreadableImageHeader", .warning))
+                if !ImageHeader.isHeightDeferred(format, content.prefix) {
+                    facts.findings.append(finding("unreadableImageHeader", .warning))
+                }
                 break
             }
             facts.pixelSize = .value(measured.pixelSize)

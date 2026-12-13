@@ -84,7 +84,7 @@ enum WorkbookScanner {
             guard let found = element.name else { return .proceed }
             if depth == 1 {
                 if found == names[sheets] { return .skipChildren }
-                if found == names[workbookPr] { content.codeName = names.attribute(codeName, of: element) }
+                if found == names[workbookPr] { content.codeName = names.text(codeName, of: element) }
             } else if depth == 2 {
                 if isOverLimit { return .stop }
                 if found == names[pivotCache] {

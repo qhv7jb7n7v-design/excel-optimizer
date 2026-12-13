@@ -17,10 +17,14 @@ private struct SilentLog: CoreLog {
     func warning(_ message: @autoclosure () -> String) {}
 }
 
-/// Differences from the references that are expected: file name → metric → reason. A new difference is
-/// looked into, not added here without a reason.
+/// Differences from the references that are expected: SHA-256 of the file → metric → reason. A new difference
+/// is looked into, not added here without a reason. Never a file name: the names of the private corpus are
+/// confidential, and this file is public.
 private let allowed: [String: [String: String]] = [
-    "forcepoint107.xlsx": ["analyzed": "Preflight rejects a data-descriptor bit without a descriptor (D-3)"]
+    // public corpus: forcepoint107.xlsx
+    "d8d18753dead72c625d6369fb10d15aa820a7d69f453d811da9e3afb43f43708": [
+        "analyzed": "Preflight rejects a data-descriptor bit without a descriptor (D-3)"
+    ]
 ]
 
 /// Orphans of the public corpus no rule of the category table covers (journal of 1.6, T0).
@@ -39,6 +43,10 @@ private func files(in root: String) -> [URL] {
         .filter { !skipped.contains($0.pathExtension.lowercased()) && !$0.lastPathComponent.hasPrefix(".") }
         .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
         .sorted { $0.path < $1.path }
+}
+
+private func contentDigest(_ url: URL) throws -> String {
+    SHA256.hash(data: try Data(contentsOf: url)).map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
 }
 
 private func reference() throws -> [String: JSONValue] {
@@ -305,8 +313,9 @@ private func describe(_ value: JSONValue) -> String {
                         (value == .null) != (theirs == .null)
                         ? [("analyzed", "\(module): \(describe(value)) != \(describe(theirs))")]
                         : differences(value, theirs, at: module)
+                    let digest = different.isEmpty ? "" : try contentDigest(url)
                     for (metric, text) in different {
-                        if let reason = allowed[name]?[metric] {
+                        if let reason = allowed[digest]?[metric] {
                             accepted.append("\(name): \(metric) — \(reason)")
                         } else {
                             failures.append("\(name): \(metric) \(text)")

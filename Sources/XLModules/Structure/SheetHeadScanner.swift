@@ -18,9 +18,9 @@ enum SheetHeadScanner {
         let handler = ElementStream(vocabulary: names.vocabulary) { depth, element in
             guard depth == 1 else { return .proceed }
             if element.name == names[sheetPr] {
-                head.codeName = names.attribute(codeName, of: element)
+                head.codeName = names.text(codeName, of: element)
             } else if element.name == names[dimension] {
-                head.dimension = names.attribute(ref, of: element)
+                head.dimension = names.text(ref, of: element)
             } else {
                 return .stop
             }
