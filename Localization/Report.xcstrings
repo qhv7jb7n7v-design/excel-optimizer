@@ -1,0 +1,234 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "finding.F-01.addIn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is an add-in (.xlam): other workbooks use its names and macros. Analysis only."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это надстройка (.xlam): её именами и макросами пользуются другие книги. Доступен только анализ."
+          }
+        }
+      }
+    },
+    "finding.F-01.backslashNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entry names in the archive use a backslash, against the ZIP specification. Analysis only."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена записей в архиве содержат обратную косую черту вопреки спецификации ZIP. Доступен только анализ."
+          }
+        }
+      }
+    },
+    "finding.F-01.extensionMismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The content is %1$@, but the file extension says otherwise. Writing is disabled until the file is renamed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Содержимое файла — %1$@, а расширение другое. Пока файл не переименован, запись отключена."
+          }
+        }
+      }
+    },
+    "finding.F-01.formatRejected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is not analyzed: %1$@ (%2$@)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл не анализируется: %1$@ (%2$@)."
+          }
+        }
+      }
+    },
+    "finding.F-01.signedPackage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook is digitally signed: the signature of a changed copy would be invalid."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книга подписана цифровой подписью: в изменённой копии подпись станет недействительной."
+          }
+        }
+      }
+    },
+    "finding.F-02.crcMismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some parts are damaged: the checksum or size does not match. Analysis only."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть содержимого повреждена: не сходится контрольная сумма или размер. Доступен только анализ."
+          }
+        }
+      }
+    },
+    "finding.F-02.localHeaderMismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local and central ZIP headers disagree: different programs may read this file differently. Analysis only."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Локальные и центральные заголовки ZIP расходятся: разные программы могут читать файл по-разному. Доступен только анализ."
+          }
+        }
+      }
+    },
+    "finding.F-02.unaccountedBytes": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The archive holds %1$@ outside its parts (%2$lld fragment). Analysis only."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The archive holds %1$@ outside its parts (%2$lld fragments). Analysis only."
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "В архиве %1$@ вне частей (%2$lld фрагмента). Доступен только анализ."
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "В архиве %1$@ вне частей (%2$lld фрагментов). Доступен только анализ."
+                }
+              },
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "В архиве %1$@ вне частей (%2$lld фрагмент). Доступен только анализ."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "В архиве %1$@ вне частей (%2$lld фрагмента). Доступен только анализ."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "finding.F-03.relationshipPartUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some relationship parts can't be read, so links between parts are incomplete."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть файлов связей не читается, поэтому связи между частями известны не полностью."
+          }
+        }
+      }
+    },
+    "finding.moduleFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Module %1$@ stopped with an error (%2$@). Its results are missing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Модуль %1$@ остановился с ошибкой (%2$@). Его результатов нет."
+          }
+        }
+      }
+    },
+    "module.status.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Failed: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка: %1$@"
+          }
+        }
+      }
+    },
+    "module.status.skipped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропущен"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

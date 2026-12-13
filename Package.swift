@@ -27,12 +27,16 @@ var targets: [Target] = [
 #if os(macOS)
     products += [
         .library(name: "XLModules", targets: ["XLModules"]),
+        .library(name: "XLReport", targets: ["XLReport"]),
         .executable(name: "xlopt", targets: ["xlopt"]),
     ]
     targets += [
         .target(name: "XLModules", dependencies: ["XLCore", "XLPackage"]),
-        .executableTarget(name: "xlopt", dependencies: ["XLCore", "XLModules"]),
+        // texts and Markdown, shared by the CLI and the app (design 1.5 §1)
+        .target(name: "XLReport", dependencies: ["XLCore", "XLModules"]),
+        .executableTarget(name: "xlopt", dependencies: ["XLCore", "XLModules", "XLReport"]),
         .testTarget(name: "XLModulesTests", dependencies: ["XLModules"]),
+        .testTarget(name: "XLReportTests", dependencies: ["XLReport"]),
         .testTarget(name: "XLoptTests", dependencies: ["xlopt"]),
     ]
 #endif

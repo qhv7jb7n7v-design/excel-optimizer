@@ -1,0 +1,38 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "cli.notImplemented": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xlopt %1$@: not implemented"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xlopt %1$@: не реализовано"
+          }
+        }
+      }
+    },
+    "cli.usage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage: xlopt <command>\nCommands: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование: xlopt <команда>\nКоманды: %1$@"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

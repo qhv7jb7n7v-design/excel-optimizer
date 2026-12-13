@@ -25,3 +25,5 @@ disables=$({ grep -rE "swiftlint:disable" Sources --include='*.swift' || true; }
 echo "swiftlint:disable comments in Sources: $disables"
 
 Tools/check-report-types.sh
+
+python3 -I Tools/strings.py check
