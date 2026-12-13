@@ -125,6 +125,39 @@ private func replacing(_ parts: [PackagePart], _ added: [PackagePart]) -> [Packa
         }
     }
 
+    @Test func aDefinedNameOverTheTextLimitMakesTheWorkbookUnreadable() async throws {
+        let sheets = "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"r1\"/></sheets>"
+        let long = String(repeating: "A", count: ReadLimits().maxTextAccumulationBytes + 1)
+        for (names, isRead) in [
+            ("<definedName name=\"x\">\(long)</definedName>", false), ("<definedName name=\"x\"/>", true),
+        ] {
+            let body = sheets + "<definedNames>\(names)</definedNames>"
+            let parts = replacing(smallWorkbook(), [PackagePart("xl/workbook.xml", workbookXML(body))])
+            try await open(parts) { context, package in
+                let output = try await StructureAnalyzer().analyze(package, context: context)
+                if isRead {
+                    #expect(
+                        output.report.definedNames
+                            == .value(
+                                DefinedNameCounts(
+                                    total: 1, builtIn: 0, hidden: 0, local: 0, textContainsRefError: 0, duplicates: 0))
+                    )
+                } else {
+                    #expect(output.report.definedNames == .unavailable(.limitExceeded))
+                    #expect(findingNames(output.findings, of: "A-02").contains("partUnreadable"))
+                }
+            }
+        }
+    }
+
+    @Test func longFreeStringsAreCutBetweenCharacters() {
+        let text = String(repeating: "я", count: 1_000)
+        let cut = XMLValues.clipped(text)
+        #expect(cut == String(repeating: "я", count: 512) + "…")
+        #expect(XMLValues.clipped("A" + text).utf8.count == 1_023 + "…".utf8.count)
+        #expect(XMLValues.clipped("name") == "name")
+    }
+
     private func sheet(_ body: String) -> String {
         "<worksheet xmlns=\"\(spreadsheet)\" xmlns:r=\"\(office.dropLast())\">\(body)</worksheet>"
     }

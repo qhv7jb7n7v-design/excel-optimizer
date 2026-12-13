@@ -163,6 +163,52 @@ private let transform = "<a:xfrm><a:ext cx=\"914400\" cy=\"457200\"/></a:xfrm>"
                 == ["brokenImageReference", "unreferencedImageRelationship"])
     }
 
+    /// An external picture of a part nothing leads to is not listed: the graph holds reachable sources only.
+    @Test func anExternalPictureOfAnOrphanIsNotListed() async throws {
+        let parts =
+            smallWorkbook() + [
+                PackagePart("xl/drawings/lost.xml", "<a/>"),
+                PackagePart(
+                    "xl/drawings/_rels/lost.xml.rels",
+                    "<Relationships xmlns=\"\(main)package/2006/relationships\">"
+                        + link("r1", "http://e.invalid/a.png", external: true) + "</Relationships>"),
+            ]
+        let output = try await withFile(zip(parts), extension: "xlsx") { url in
+            try #require(try await analyze(url, with: ImagesAnalyzer()).output)
+        }
+        #expect(output.report.externalImages.isEmpty)
+        #expect(!findingNames(output.findings, of: "A-03").contains("externalImage"))
+    }
+
+    @Test func nestedAndThreeBranchAlternateContent() throws {
+        let one = picture(spPr: transform)
+        let two = picture(blip: "r:embed=\"r2\"")
+        let three =
+            "<mc:AlternateContent><mc:Choice Requires=\"x\">\(one)</mc:Choice>"
+            + "<mc:Choice Requires=\"y\">\(one)\(two)</mc:Choice><mc:Fallback>\(two)</mc:Fallback>"
+            + "</mc:AlternateContent>"
+        #expect(try scan(drawing(three)).references.map(\.relationshipId) == ["r1", "r2"])
+        let onlyChoice =
+            "<mc:AlternateContent><mc:Choice Requires=\"x\">\(one)</mc:Choice>"
+            + "<mc:Fallback><xdr:sp/></mc:Fallback></mc:AlternateContent>"
+        #expect(try scan(drawing(onlyChoice)).references.map(\.relationshipId) == ["r1"])
+    }
+
+    @Test func anSVGBlipOutsideABlipMarksNothing() throws {
+        let namespace = "xmlns:s=\"http://schemas.microsoft.com/office/drawing/2016/SVG/main\""
+        let xml = "<xdr:sp \(namespace)><s:svgBlip r:embed=\"r2\"/></xdr:sp>" + picture()
+        let references = try scan(drawing(xml)).references
+        #expect(references.map(\.kind).last == .picture)
+        #expect(!references.map(\.kind).contains(.svgFallback))
+    }
+
+    /// A namespace that only looks like a Strict form of a Microsoft one is unknown.
+    @Test func strictLookingMicrosoftNamespacesAreNotRecognised() throws {
+        let namespace = "xmlns:p=\"http://purl.oclc.org/ooxml/drawingml/2010/main\""
+        let xml = "<xdr:sp \(namespace)><p:imgLayer r:embed=\"r9\"/></xdr:sp>"
+        #expect(try scan(drawing(xml)).brokenIds.isEmpty)
+    }
+
     @Test func externalTargetsAreNeverOpened() async throws {
         let listener = socket(AF_INET, SOCK_STREAM, 0)
         defer { close(listener) }

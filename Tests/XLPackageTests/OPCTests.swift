@@ -90,6 +90,20 @@ func contentTypesXML(_ body: String) -> String {
             "unknown:http://schemas.openxmlformats.org/officedocument/2006/relationships/worksheet"
         ),
         ("urn:x", "unknown:urn:x"),
+        // near the nested Microsoft types, and none of them
+        (
+            "http://schemas.microsoft.com/office/2007/relationships/ui/extensibility/",
+            "unknown:http://schemas.microsoft.com/office/2007/relationships/ui/extensibility/"
+        ),
+        (
+            "http://schemas.microsoft.com/office/2007/relationships/UI/Extensibility",
+            "unknown:http://schemas.microsoft.com/office/2007/relationships/UI/Extensibility"
+        ),
+        (
+            "http://schemas.microsoft.com/office/2007/relationships/ui/x/extensibility",
+            "unknown:http://schemas.microsoft.com/office/2007/relationships/ui/x/extensibility"
+        ),
+        ("http://schemas.microsoft.com/office/2007/relationships/ui%2Fextensibility", "ms:ui%2Fextensibility"),
         ("http://schemas.microsoft.com/office/2006/relationships/ui/userCustomization", "ms:userCustomization"),
         ("http://schemas.microsoft.com/office/2007/relationships/ui/extensibility", "ms:extensibility"),
         ("http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlStartup", "ms:xlStartup"),
