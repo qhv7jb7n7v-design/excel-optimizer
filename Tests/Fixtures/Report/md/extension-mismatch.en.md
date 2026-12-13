@@ -12,7 +12,7 @@
 
 **Analysis only: no optimized copy can be made.**
 
-Writing is disabled because:
+An optimized copy cannot be saved because:
 
 - the extension does not match the content
 
@@ -25,7 +25,7 @@ Writing is disabled because:
 
 ### Warnings
 
-- `F-01.extensionMismatch` — The content is xlsm, but the file extension says otherwise. Writing is disabled until the file is renamed.
+- `F-01.extensionMismatch` — The content is xlsm, but the file extension says otherwise. No optimized copy can be saved until the file is renamed.
 
 ## Modules
 

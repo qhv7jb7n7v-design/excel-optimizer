@@ -12,7 +12,7 @@
 
 **Analysis only: no optimized copy can be made.**
 
-Writing is disabled because:
+An optimized copy cannot be saved because:
 
 - the archive holds bytes outside its parts
 

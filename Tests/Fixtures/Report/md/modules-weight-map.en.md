@@ -12,7 +12,7 @@
 
 **Analysis only: no optimized copy can be made.**
 
-Writing is disabled because:
+An optimized copy cannot be saved because:
 
 - the archive holds bytes outside its parts
 
@@ -69,7 +69,7 @@ Completed
 
 #### Sheets
 
-| Sheet | Kind | Visibility | Range | Tables | Pivot tables | Charts |
+| Sheet | Kind | Visibility | Range | Tables | PivotTables | Charts |
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | Sheet1 | worksheet | visible | — | 0 | 0 | 0 |
 

@@ -66,7 +66,7 @@ Completed
 
 #### Sheets
 
-| Sheet | Kind | Visibility | Range | Tables | Pivot tables | Charts |
+| Sheet | Kind | Visibility | Range | Tables | PivotTables | Charts |
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | S | worksheet | visible | A1 | 0 | 0 | 0 |
 

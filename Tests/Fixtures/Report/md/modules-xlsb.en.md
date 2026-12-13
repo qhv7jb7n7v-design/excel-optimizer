@@ -10,7 +10,7 @@
 
 ## Verdict
 
-**Package operations only: the sheets of this format are not changed.**
+**Package-level operations only: sheets in this format are not changed.**
 
 ## Summary
 
@@ -32,7 +32,7 @@ Completed
 | Category | Weight | Share of file | Compressed | Uncompressed | Parts |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Package structure | 2.2 KB | 53% | 1.4 KB | 3.9 KB | 6 |
-| Pivot tables | 730 B | 17.3% | 192 B | 296 B | 4 |
+| PivotTables | 730 B | 17.3% | 192 B | 296 B | 4 |
 | Sheets | 396 B | 9.4% | 24 B | 18 B | 3 |
 | Workbook | 213 B | 5.1% | 107 B | 304 B | 1 |
 | External links | 149 B | 3.5% | 5 B | 16 B | 1 |
@@ -51,10 +51,10 @@ Completed
 | /\[Content\_Types\].xml | Package structure | 399 B | 786 B |
 | /xl/externalLinks/\_rels/externalLink1.bin.rels | Package structure | 378 B | 487 B |
 | /xl/pivotTables/\_rels/pivotTable1.bin.rels | Package structure | 344 B | 326 B |
-| /xl/timelines/timeline1.xml | Pivot tables | 305 B | 248 B |
+| /xl/timelines/timeline1.xml | PivotTables | 305 B | 248 B |
 | /\_rels/.rels | Package structure | 276 B | 296 B |
 | /xl/workbook.bin | Workbook | 213 B | 304 B |
-| /xl/pivotCache/pivotCacheDefinition1.bin | Pivot tables | 159 B | 16 B |
+| /xl/pivotCache/pivotCacheDefinition1.bin | PivotTables | 159 B | 16 B |
 | /xl/externalLinks/externalLink1.bin | External links | 149 B | 16 B |
 
 #### Sheets by weight
@@ -92,7 +92,7 @@ Package level only (.xlsb): the contents of the sheets are not read.
 
 #### Sheets
 
-| Sheet | Kind | Visibility | Range | Tables | Pivot tables | Charts |
+| Sheet | Kind | Visibility | Range | Tables | PivotTables | Charts |
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | Данные | worksheet | visible | no data (binary .xlsb part) | 1 | 1 | 0 |
 | Скрытый | worksheet | hidden | no data (binary .xlsb part) | 0 | 0 | 0 |
@@ -125,7 +125,7 @@ no data (binary .xlsb part)
   - Objects: /xl/externalLinks/externalLink1.bin
 - `A-02.hiddenSheets` — Hidden sheets: 1.
   - Objects: /xl/worksheets/sheet2.bin
-- `A-02.veryHiddenSheets` — “Very hidden” sheets (not shown in Excel's Unhide list): 1.
+- `A-02.veryHiddenSheets` — “Very hidden” sheets (not listed by Excel’s Unhide command): 1.
   - Objects: /xl/worksheets/sheet3.bin
 
 ### A-03

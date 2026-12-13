@@ -68,7 +68,7 @@ Completed
 
 #### Sheets
 
-| Sheet | Kind | Visibility | Range | Tables | Pivot tables | Charts |
+| Sheet | Kind | Visibility | Range | Tables | PivotTables | Charts |
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | Beta | worksheet | hidden | A1 | 0 | 0 | 0 |
 | Alpha | worksheet | visible | A1 | 0 | 0 | 0 |
@@ -95,7 +95,7 @@ The file has no styles part.
 
 - `A-02.hiddenSheets` — Hidden sheets: 1.
   - Objects: /xl/worksheets/sheet3.xml
-- `A-02.veryHiddenSheets` — “Very hidden” sheets (not shown in Excel's Unhide list): 1.
+- `A-02.veryHiddenSheets` — “Very hidden” sheets (not listed by Excel’s Unhide command): 1.
   - Objects: /xl/worksheets/sheet4.xml
 
 ### A-03

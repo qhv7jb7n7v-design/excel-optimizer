@@ -12,7 +12,7 @@
 
 **Analysis only: no optimized copy can be made.**
 
-Writing is disabled because:
+An optimized copy cannot be saved because:
 
 - the extension does not match the content
 - the file is an add-in
@@ -22,7 +22,7 @@ Writing is disabled because:
 - a part of the source file is damaged
 - a part uses a non-standard encoding
 
-Writing needs your confirmation:
+Saving an optimized copy will need your confirmation:
 
 - the signature of the copy will be invalid
 

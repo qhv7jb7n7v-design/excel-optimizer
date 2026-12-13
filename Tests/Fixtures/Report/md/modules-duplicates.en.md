@@ -71,7 +71,7 @@ Completed
 
 #### Sheets
 
-| Sheet | Kind | Visibility | Range | Tables | Pivot tables | Charts |
+| Sheet | Kind | Visibility | Range | Tables | PivotTables | Charts |
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | Sheet1 | worksheet | visible | — | 0 | 0 | 0 |
 | Sheet2 | worksheet | visible | — | 0 | 0 | 0 |
@@ -110,11 +110,11 @@ Images: 3, weight: 594 B
 
 #### Exact duplicates
 
-Redundant bytes in all groups: 196 B
+Extra copies in all groups take: 196 B
 
-- 196 B redundant: /xl/media/image1.png; /xl/media/image2.png
+- Extra copies take 196 B: /xl/media/image1.png; /xl/media/image2.png
 
 #### Notes
 
-- `A-03.exactDuplicates` — Copies of one picture: 2; the extra ones take 196 B.
+- `A-03.exactDuplicates` — Copies of one image: 2; the extra ones take 196 B.
   - Objects: /xl/media/image1.png; /xl/media/image2.png
