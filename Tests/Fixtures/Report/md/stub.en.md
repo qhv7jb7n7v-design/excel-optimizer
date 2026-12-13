@@ -20,6 +20,7 @@ Writing is disabled because:
 - the archive holds bytes outside its parts
 - local and central ZIP headers disagree
 - a part of the source file is damaged
+- a part uses a non-standard encoding
 
 Writing needs your confirmation:
 
