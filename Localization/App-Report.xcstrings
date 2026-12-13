@@ -609,6 +609,22 @@
         }
       }
     },
+    "ui.report.sectionPending": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The tables of this section will appear in the next build."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Таблицы этого раздела появятся в следующей сборке."
+          }
+        }
+      }
+    },
     "ui.section.findings": {
       "localizations": {
         "en": {

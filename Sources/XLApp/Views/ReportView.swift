@@ -1,0 +1,73 @@
+import SwiftUI
+import XLReport
+
+/// The report of one file (design 1.7 §2): sections in a sidebar, or an explanation for a refused file.
+public struct ReportView: View {
+    private let screen: ReportScreen
+    private let text: ReportText
+    @State private var selection: ReportScreen.Section? = .overview
+
+    public init(screen: ReportScreen, language: ReportLanguage) {
+        self.screen = screen
+        text = ReportText(language: language)
+    }
+
+    public var body: some View {
+        content
+            .navigationTitle(screen.file.name)
+    }
+
+    @ViewBuilder private var content: some View {
+        if screen.verdict.isRefusal {
+            ScrollView {
+                ReportRefusalContent(screen: screen, text: text)
+            }
+        } else {
+            NavigationSplitView {
+                List(screen.sections, selection: $selection) { section in
+                    Label(text(section.titleKey), systemImage: section.symbol)
+                        .tag(section)
+                }
+                .navigationSplitViewColumnWidth(min: 160, ideal: 190, max: 280)
+            } detail: {
+                let section = selection ?? .overview
+                ScrollView {
+                    ReportSectionContent(screen: screen, section: section, text: text)
+                }
+                .id(section)  // every section starts at its top
+            }
+        }
+    }
+}
+
+/// What the detail column shows, without the scrolling around it: the render tests draw this.
+struct ReportSectionContent: View {
+    let screen: ReportScreen
+    let section: ReportScreen.Section
+    let text: ReportText
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            switch section {
+            case .overview:
+                ReportOverview(screen: screen, text: text)
+            case .findings:
+                FindingsList(groups: screen.findingGroups, text: text)
+            // 1.7 T9: each placeholder gives way to the view of the content of its module
+            case .weightMap:
+                if let module = screen.weightMap {
+                    ReportModuleSection(module: module, text: text) { _ in ReportSectionPlaceholder(text: text) }
+                }
+            case .structure:
+                if let module = screen.structure {
+                    ReportModuleSection(module: module, text: text) { _ in ReportSectionPlaceholder(text: text) }
+                }
+            case .images:
+                if let module = screen.images {
+                    ReportModuleSection(module: module, text: text) { _ in ReportSectionPlaceholder(text: text) }
+                }
+            }
+        }
+        .reportPage()
+    }
+}
