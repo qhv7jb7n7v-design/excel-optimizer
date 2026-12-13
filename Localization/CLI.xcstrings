@@ -108,7 +108,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "прервано, отчёт не выдан"
+            "value": "прервано, отчёт не создан"
           }
         }
       }
@@ -150,7 +150,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the key file can't be read: %1$@"
+            "value": "the key file cannot be read: %1$@"
           }
         },
         "ru": {
@@ -390,13 +390,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usage: xlopt analyze <file> [options]\n\nThe file is only read. The report goes to standard output or to --out.\n\n  --format md|json    report format (md)\n  --lang ru|en        language of the report and the messages (from the locale)\n  --out <path>        write the report to a file; never the analyzed one\n  --corpus            hash addresses and names with a permanent key (needs --format json)\n  --key-file <path>   the key of --corpus: a file of exactly 32 bytes\n  --verbose           stages and durations on standard error\n  -h, --help          this help\n\nExit codes: 0 report made; 2 the file is rejected; 3 a module failed; 64 wrong arguments;\n70 internal error; 73 the report was not written; 130 interrupted."
+            "value": "Usage: xlopt analyze <file> [options]\n\nThe file is only read. The report goes to standard output or to --out.\n\n  --format md|json    report format (default: md)\n  --lang ru|en        language of report and messages (default: from locale)\n  --out <path>        write the report to a file; never the analyzed one\n  --corpus            hash addresses and names with a permanent key\n                      (needs --format json)\n  --key-file <path>   the key of --corpus: a file of exactly 32 bytes\n  --verbose           stages and durations on standard error\n  -h, --help          this help\n\nExit codes: 0 report made; 2 the file is rejected; 3 a module failed;\n64 wrong arguments; 70 internal error;\n73 the report was not written; 130 interrupted."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Использование: xlopt analyze <файл> [опции]\n\nФайл только читается. Отчёт выводится в стандартный вывод или в --out.\n\n  --format md|json    формат отчёта (md)\n  --lang ru|en        язык отчёта и сообщений (по локали)\n  --out <путь>        записать отчёт в файл; анализируемый файл — никогда\n  --corpus            хешировать адреса и имена постоянным ключом (нужен --format json)\n  --key-file <путь>   ключ для --corpus: файл ровно из 32 байт\n  --verbose           этапы и длительности в поток ошибок\n  -h, --help          эта справка\n\nКоды выхода: 0 отчёт выдан; 2 файл отклонён; 3 модуль завершился с ошибкой; 64 неверные аргументы;\n70 внутренняя ошибка; 73 отчёт не записан; 130 прервано."
+            "value": "Использование: xlopt analyze <файл> [опции]\n\nФайл только читается. Отчёт выводится в стандартный вывод или в --out.\n\n  --format md|json    формат отчёта (по умолчанию md)\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --out <путь>        записать отчёт в файл; анализируемый файл — никогда\n  --corpus            хешировать адреса и имена постоянным ключом\n                      (нужен --format json)\n  --key-file <путь>   ключ для --corpus: файл ровно из 32 байт\n  --verbose           этапы и длительности в поток ошибок\n  -h, --help          эта справка\n\nКоды возврата: 0 отчёт создан; 2 файл отклонён;\n3 модуль завершился с ошибкой; 64 неверные аргументы; 70 внутренняя ошибка;\n73 отчёт не записан; 130 прервано."
           }
         }
       }
@@ -422,13 +422,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "preflight: %1$@, %2$lld ms"
+            "value": "format check: %1$@, %2$lld ms"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "предварительная проверка: %1$@, %2$lld мс"
+            "value": "проверка формата: %1$@, %2$lld мс"
           }
         }
       }

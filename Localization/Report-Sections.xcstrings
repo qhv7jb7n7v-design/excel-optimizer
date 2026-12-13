@@ -358,7 +358,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Conditional formats (dxf)"
+            "value": "Differential formats (dxf)"
           }
         },
         "ru": {
@@ -438,13 +438,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The declared count differs from the real one: %1$@"
+            "value": "The declared number of items differs from the actual one: %1$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Объявленное количество расходится с фактическим: %1$@"
+            "value": "Заявленное число элементов не совпадает с фактическим: %1$@"
           }
         }
       }
@@ -476,7 +476,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Подпись VBA-проекта: %1$@"
+            "value": "Проект VBA подписан: %1$@"
           }
         }
       }
@@ -518,13 +518,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ redundant: %2$@"
+            "value": "Extra copies take %1$@: %2$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ лишних: %2$@"
+            "value": "Лишние копии занимают %1$@: %2$@"
           }
         }
       }
@@ -566,13 +566,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Redundant bytes in all groups: %1$@"
+            "value": "Extra copies in all groups take: %1$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лишние байты во всех группах: %1$@"
+            "value": "Лишние копии во всех группах занимают: %1$@"
           }
         }
       }
@@ -774,7 +774,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pivot tables"
+            "value": "PivotTables"
           }
         },
         "ru": {
@@ -1004,7 +1004,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Диаграмм"
+            "value": "Диаграммы"
           }
         }
       }
@@ -1116,7 +1116,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Частей"
+            "value": "Части"
           }
         }
       }
@@ -1126,13 +1126,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pivot tables"
+            "value": "PivotTables"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сводных"
+            "value": "Сводные"
           }
         }
       }
@@ -1244,7 +1244,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Таблиц"
+            "value": "Таблицы"
           }
         }
       }

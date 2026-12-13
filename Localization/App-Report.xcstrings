@@ -76,7 +76,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Откройте файл в Excel, дайте восстановить книгу и сохраните копию."
+            "value": "Откройте файл в Excel, согласитесь на восстановление книги и сохраните копию."
           }
         }
       }
@@ -134,13 +134,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check that the file is accessible. The findings say what is wrong."
+            "value": "Check that you can access the file. The findings show the cause."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверьте доступ к файлу. Что не так, сказано в находках."
+            "value": "Проверьте доступ к файлу. Причина указана в находках."
           }
         }
       }
@@ -230,13 +230,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pictures"
+            "value": "Total images"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Картинок"
+            "value": "Всего картинок"
           }
         }
       }
@@ -294,13 +294,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The address is not loaded."
+            "value": "The app does not open these addresses."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Адрес не загружается."
+            "value": "Приложение не обращается по этим адресам."
           }
         }
       }
@@ -374,13 +374,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Size"
+            "value": "Weight"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Размер"
+            "value": "Вес"
           }
         }
       }
@@ -508,7 +508,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "рисунок"
+            "value": "картинка на листе"
           }
         }
       }
@@ -556,7 +556,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "замена SVG"
+            "value": "растровая замена SVG"
           }
         }
       }
@@ -700,7 +700,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Изображения"
+            "value": "Картинки"
           }
         }
       }
@@ -780,7 +780,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Примечания"
+            "value": "Комментарии"
           }
         }
       }
@@ -1372,7 +1372,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сжатый размер"
+            "value": "Сжатый"
           }
         }
       }
@@ -1516,7 +1516,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Без сжатия"
+            "value": "Несжатый"
           }
         }
       }

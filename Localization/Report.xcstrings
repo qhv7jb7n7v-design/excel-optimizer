@@ -6,7 +6,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A link from %1$@ points to a part that is not in the file."
+            "value": "A relationship from %1$@ points to a part that is not in the file."
           }
         },
         "ru": {
@@ -156,7 +156,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Связи с другими книгами и источниками: %1$lld."
+            "value": "Связи с другими книгами или источниками: %1$lld."
           }
         }
       }
@@ -294,13 +294,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Many differential formats (used by conditional formatting): %1$lld."
+            "value": "Many differential formats (dxf, used by conditional formatting): %1$lld."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Много разностных форматов (для условного форматирования): %1$lld."
+            "value": "Много дифференциальных форматов (dxf, их использует условное форматирование): %1$lld."
           }
         }
       }
@@ -358,13 +358,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A pivot cache has no pivot table that uses it."
+            "value": "A PivotTable cache is not used by any PivotTable."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Есть кэш сводной таблицы, который не использует ни одна сводная."
+            "value": "Есть кэш сводной таблицы, который не использует ни одна сводная таблица."
           }
         }
       }
@@ -390,7 +390,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The link of sheet “%1$@” points to something other than a sheet, or repeats another sheet's link."
+            "value": "The relationship of sheet “%1$@” points to something other than a sheet, or repeats another sheet’s relationship."
           }
         },
         "ru": {
@@ -428,7 +428,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Заявленное число элементов в таблице стилей не сходится с фактическим: %1$@."
+            "value": "Заявленное число элементов в таблице стилей не совпадает с фактическим: %1$@."
           }
         }
       }
@@ -444,7 +444,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В файле есть проект VBA, хотя его тип не допускает макросы."
+            "value": "В файле есть проект VBA, хотя его тип не допускает макросов."
           }
         }
       }
@@ -476,7 +476,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проект VBA имеет неожиданный формат."
+            "value": "У проекта VBA неожиданный формат."
           }
         }
       }
@@ -486,13 +486,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "“Very hidden” sheets (not shown in Excel's Unhide list): %1$lld."
+            "value": "“Very hidden” sheets (not listed by Excel’s Unhide command): %1$lld."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "«Очень скрытые» листы (их нет в окне «Показать» Excel): %1$lld."
+            "value": "«Очень скрытые» листы (их нет в списке команды «Показать» в Excel): %1$lld."
           }
         }
       }
@@ -502,7 +502,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ refers to a picture that is not there."
+            "value": "%1$@ refers to an image that is not there."
           }
         },
         "ru": {
@@ -518,7 +518,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copies of one picture: %1$lld; the extra ones take %2$@."
+            "value": "Copies of one image: %1$lld; the extra ones take %2$@."
           }
         },
         "ru": {
@@ -534,13 +534,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ takes a picture from outside the file."
+            "value": "%1$@ links to an image outside the file."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ берёт картинку не из файла, а извне."
+            "value": "%1$@ ссылается на картинку вне файла."
           }
         }
       }
@@ -550,7 +550,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The picture %1$@ is %2$@ by content, but declared as %3$@."
+            "value": "The image %1$@ is %2$@ by content, but declared as %3$@."
           }
         },
         "ru": {
@@ -582,7 +582,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The picture %1$@ exceeds the analysis limit and was not read."
+            "value": "The image %1$@ exceeds the analysis limit and was not read."
           }
         },
         "ru": {
@@ -630,7 +630,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The unused picture %1$@ is a byte-for-byte copy of %2$@."
+            "value": "The unused image %1$@ is a byte-for-byte copy of %2$@."
           }
         },
         "ru": {
@@ -646,13 +646,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The picture %1$@ is stored without image compression."
+            "value": "The image %1$@ is stored without image compression."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Картинка %1$@ хранится без сжатия изображения."
+            "value": "Картинка %1$@ хранится без сжатия."
           }
         }
       }
@@ -662,13 +662,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The part %1$@ could not be parsed: the use of its pictures is judged by its links only."
+            "value": "The part %1$@ could not be parsed: the use of its images is judged by its relationships only."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Часть %1$@ не разбирается: использование картинок определено только по её связям."
+            "value": "Часть %1$@ не удалось разобрать: использование картинок определено только по её связям."
           }
         }
       }
@@ -678,7 +678,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The size of the picture %1$@ could not be read."
+            "value": "The size of the image %1$@ could not be read."
           }
         },
         "ru": {
@@ -694,7 +694,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$@ is linked to a picture that it does not show."
+            "value": "%1$@ has a relationship to an image it does not show."
           }
         },
         "ru": {
@@ -742,13 +742,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The content is %1$@, but the file extension says otherwise. Writing is disabled until the file is renamed."
+            "value": "The content is %1$@, but the file extension says otherwise. No optimized copy can be saved until the file is renamed."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Содержимое файла — %1$@, а расширение другое. Пока файл не переименован, запись отключена."
+            "value": "По содержимому это %1$@, а расширение другое. Пока файл не переименован, оптимизированную копию сохранить нельзя."
           }
         }
       }
@@ -780,7 +780,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Книга подписана цифровой подписью: в изменённой копии подпись станет недействительной."
+            "value": "У книги есть цифровая подпись: в изменённой копии она станет недействительной."
           }
         }
       }
@@ -796,7 +796,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Часть содержимого повреждена: не сходится контрольная сумма или размер. Доступен только анализ."
+            "value": "Некоторые части файла повреждены: не сходится контрольная сумма или размер. Доступен только анализ."
           }
         }
       }
@@ -828,7 +828,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Часть XML-содержимого записана не в UTF-8 и не в UTF-16. Доступен только анализ."
+            "value": "Некоторые XML-части записаны не в UTF-8 и не в UTF-16. Доступен только анализ."
           }
         }
       }
@@ -890,13 +890,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Some relationship parts can't be read, so links between parts are incomplete."
+            "value": "Some relationship parts cannot be read, so the relationships between parts are incomplete."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Часть файлов связей не читается, поэтому связи между частями известны не полностью."
+            "value": "Некоторые файлы связей не читаются, поэтому связи между частями известны не полностью."
           }
         }
       }
@@ -1034,13 +1034,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Writing is disabled because:"
+            "value": "An optimized copy cannot be saved because:"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Запись отключена, потому что:"
+            "value": "Оптимизированную копию сохранить нельзя, потому что:"
           }
         }
       }
@@ -1066,13 +1066,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Writing needs your confirmation:"
+            "value": "Saving an optimized copy will need your confirmation:"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Для записи нужно подтверждение:"
+            "value": "Для сохранения оптимизированной копии понадобится подтверждение:"
           }
         }
       }
@@ -1360,7 +1360,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "изображение %1$@ части %2$@"
+            "value": "картинка %1$@ части %2$@"
           }
         }
       }
@@ -1562,13 +1562,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Package operations only: the sheets of this format are not changed."
+            "value": "Package-level operations only: sheets in this format are not changed."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Только операции с пакетом: листы этого формата не изменяются."
+            "value": "Доступны только операции на уровне пакета: листы в этом формате не изменяются."
           }
         }
       }
@@ -1594,7 +1594,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rejected: the file can't be read by this version."
+            "value": "Rejected: this version cannot read the file."
           }
         },
         "ru": {
