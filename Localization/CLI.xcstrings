@@ -1,18 +1,370 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "cli.notImplemented": {
+    "cli.error.badFormat": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "xlopt %1$@: not implemented"
+            "value": "--format takes md or json"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "xlopt %1$@: не реализовано"
+            "value": "--format принимает md или json"
+          }
+        }
+      }
+    },
+    "cli.error.badLanguage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--lang takes ru or en"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--lang принимает ru или en"
+          }
+        }
+      }
+    },
+    "cli.error.corpusNeedsJSON": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--corpus needs --format json"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "для --corpus нужен --format json"
+          }
+        }
+      }
+    },
+    "cli.error.corpusNeedsKey": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--corpus needs --key-file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "для --corpus нужен --key-file"
+          }
+        }
+      }
+    },
+    "cli.error.encoding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "internal error: the report could not be encoded"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "внутренняя ошибка: отчёт не удалось закодировать"
+          }
+        }
+      }
+    },
+    "cli.error.extraArgument": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unexpected argument: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лишний аргумент: %1$@"
+          }
+        }
+      }
+    },
+    "cli.error.interrupted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "interrupted, no report"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "прервано, отчёт не выдан"
+          }
+        }
+      }
+    },
+    "cli.error.keyMissing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no key file: %1$@. Create it once: head -c 32 /dev/urandom > <path>; chmod 600 <path>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нет файла ключа: %1$@. Создайте его один раз: head -c 32 /dev/urandom > <путь>; chmod 600 <путь>"
+          }
+        }
+      }
+    },
+    "cli.error.keySize": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the key file must hold exactly 32 bytes: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в файле ключа должно быть ровно 32 байта: %1$@"
+          }
+        }
+      }
+    },
+    "cli.error.keyUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the key file can't be read: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файл ключа не читается: %1$@"
+          }
+        }
+      }
+    },
+    "cli.error.keyWithoutCorpus": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--key-file is used with --corpus only"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--key-file используется только с --corpus"
+          }
+        }
+      }
+    },
+    "cli.error.missingFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no file given"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не указан файл"
+          }
+        }
+      }
+    },
+    "cli.error.missingValue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "option %1$@ needs a value"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "опции %1$@ нужно значение"
+          }
+        }
+      }
+    },
+    "cli.error.noCommand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no command given"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не указана команда"
+          }
+        }
+      }
+    },
+    "cli.error.outIsInput": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--out is the analyzed file, it is never written"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--out указывает на анализируемый файл, он не изменяется"
+          }
+        }
+      }
+    },
+    "cli.error.outIsKey": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--out is the key file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--out указывает на файл ключа"
+          }
+        }
+      }
+    },
+    "cli.error.outNotFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--out is not a file: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--out указывает не на файл: %1$@"
+          }
+        }
+      }
+    },
+    "cli.error.repeatedOption": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "option given twice: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "опция указана дважды: %1$@"
+          }
+        }
+      }
+    },
+    "cli.error.unexpectedValue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "option %1$@ takes no value"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "опция %1$@ не принимает значение"
+          }
+        }
+      }
+    },
+    "cli.error.unknownCommand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unknown command: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "неизвестная команда: %1$@"
+          }
+        }
+      }
+    },
+    "cli.error.unknownOption": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unknown option: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "неизвестная опция: %1$@"
+          }
+        }
+      }
+    },
+    "cli.error.writeFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the report was not written: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "отчёт не записан: %1$@"
+          }
+        }
+      }
+    },
+    "cli.notImplemented": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: not implemented"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: не реализовано"
           }
         }
       }
@@ -22,13 +374,93 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usage: xlopt <command>\nCommands: %1$@"
+            "value": "Usage: xlopt <command> [options]\n\nCommands:\n  analyze <file>    report on a workbook; the file is only read\n  optimize          not implemented yet\n  validate          not implemented yet\n  anonymize         not implemented yet\n\nOptions:\n  -h, --help        this help\n  --version         the version of xlopt\n\nOptions of a command: xlopt analyze --help"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Использование: xlopt <команда>\nКоманды: %1$@"
+            "value": "Использование: xlopt <команда> [опции]\n\nКоманды:\n  analyze <файл>    отчёт о книге; файл только читается\n  optimize          пока не реализовано\n  validate          пока не реализовано\n  anonymize         пока не реализовано\n\nОпции:\n  -h, --help        эта справка\n  --version         версия xlopt\n\nОпции команды: xlopt analyze --help"
+          }
+        }
+      }
+    },
+    "cli.usage.analyze": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage: xlopt analyze <file> [options]\n\nThe file is only read. The report goes to standard output or to --out.\n\n  --format md|json    report format (md)\n  --lang ru|en        language of the report and the messages (from the locale)\n  --out <path>        write the report to a file; never the analyzed one\n  --corpus            hash addresses and names with a permanent key (needs --format json)\n  --key-file <path>   the key of --corpus: a file of exactly 32 bytes\n  --verbose           stages and durations on standard error\n  -h, --help          this help\n\nExit codes: 0 report made; 2 the file is rejected; 3 a module failed; 64 wrong arguments;\n70 internal error; 73 the report was not written; 130 interrupted."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование: xlopt analyze <файл> [опции]\n\nФайл только читается. Отчёт выводится в стандартный вывод или в --out.\n\n  --format md|json    формат отчёта (md)\n  --lang ru|en        язык отчёта и сообщений (по локали)\n  --out <путь>        записать отчёт в файл; анализируемый файл — никогда\n  --corpus            хешировать адреса и имена постоянным ключом (нужен --format json)\n  --key-file <путь>   ключ для --corpus: файл ровно из 32 байт\n  --verbose           этапы и длительности в поток ошибок\n  -h, --help          эта справка\n\nКоды выхода: 0 отчёт выдан; 2 файл отклонён; 3 модуль завершился с ошибкой; 64 неверные аргументы;\n70 внутренняя ошибка; 73 отчёт не записан; 130 прервано."
+          }
+        }
+      }
+    },
+    "cli.verbose.module": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "module %1$@ finished, %2$lld ms"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "модуль %1$@ завершён, %2$lld мс"
+          }
+        }
+      }
+    },
+    "cli.verbose.preflight": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "preflight: %1$@, %2$lld ms"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "предварительная проверка: %1$@, %2$lld мс"
+          }
+        }
+      }
+    },
+    "cli.verbose.total": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "done in %1$lld ms"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "готово за %1$lld мс"
+          }
+        }
+      }
+    },
+    "cli.warning.keyPermissions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "warning: the key file is open to others, run: chmod 600 %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "предупреждение: файл ключа доступен другим, выполните: chmod 600 %1$@"
           }
         }
       }

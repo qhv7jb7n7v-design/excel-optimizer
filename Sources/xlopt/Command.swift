@@ -1,48 +1,102 @@
-/// Command line surface of `xlopt`. The commands themselves arrive with the following tasks.
+import Foundation
+import XLReport
+
 enum Command: String, CaseIterable {
     case analyze, optimize, validate, anonymize
 }
 
-enum Language {
-    case russian, english
-
+extension ReportLanguage {
     /// Follows the usual POSIX precedence: LC_ALL, LC_MESSAGES, LANG.
     init(environment: [String: String]) {
         let locale = ["LC_ALL", "LC_MESSAGES", "LANG"].compactMap { environment[$0] }.first { !$0.isEmpty }
-        self = locale?.hasPrefix("ru") == true ? .russian : .english
+        self = locale?.hasPrefix("ru") == true ? .ru : .en
     }
 }
 
+/// What the process prints and how it ends.
 struct Outcome: Equatable {
-    let exitCode: Int32
-    let message: String
+    var exitCode: Int32
+    var output = Data()  // standard output: the report or the help
+    var errors: [String] = []  // standard error
+}
+
+enum ExitCode {
+    static let success: Int32 = 0
+    static let rejected: Int32 = 2
+    static let moduleFailed: Int32 = 3
+    static let usage: Int32 = 64  // EX_USAGE
+    static let notImplemented: Int32 = 69  // EX_UNAVAILABLE
+    static let software: Int32 = 70  // EX_SOFTWARE
+    static let cannotCreate: Int32 = 73  // EX_CANTCREAT
+    static let interrupted: Int32 = 130
+}
+
+let xloptVersion = "0.1.0-dev"
+
+/// The words of the CLI in one language, and the errors made of them.
+struct Messages: Sendable {
+    let localizer: Localizer
+
+    init(_ language: ReportLanguage) {
+        localizer = Localizer(language: language)
+    }
+
+    /// Values go in as one line without control characters: an argument must not drive the terminal.
+    func text(_ key: String, _ values: [String] = []) -> String {
+        localizer.string(key, values.map { .literal(TextSafety.line($0)) })
+    }
+
+    func error(_ key: String, _ values: [String] = []) -> String {
+        "xlopt: " + text(key, values)
+    }
+
+    func usageError(_ error: UsageError, help: String = "cli.usage") -> Outcome {
+        Outcome(exitCode: ExitCode.usage, errors: [self.error(error.key, error.values), text(help)])
+    }
+
+    func help(_ key: String) -> Outcome {
+        Outcome(exitCode: ExitCode.success, output: Data((text(key) + "\n").utf8))
+    }
 }
 
 enum CommandLineInterface {
-    static let usageError: Int32 = 64  // EX_USAGE
-    static let notImplemented: Int32 = 69  // EX_UNAVAILABLE
-
-    static func run(arguments: [String], language: Language) -> Outcome {
-        let names = Command.allCases.map(\.rawValue).joined(separator: " | ")
-        let usage =
-            switch language {
-            case .russian: "Использование: xlopt <команда>\nКоманды: \(names)"
-            case .english: "Usage: xlopt <command>\nCommands: \(names)"
-            }
+    /// Runs one invocation. `diagnostics` receives the lines of `--verbose` and warnings as they happen;
+    /// cancelling the task gives exit code 130 and no report.
+    static func run(
+        arguments: [String], environment: [String: String],
+        diagnostics: @escaping @Sendable (String) -> Void = { _ in }
+    ) async -> Outcome {
+        let language = ArgumentParser.language(of: arguments) ?? ReportLanguage(environment: environment)
+        let messages = Messages(language)
         guard let first = arguments.first else {
-            return Outcome(exitCode: usageError, message: usage)
+            return messages.usageError(UsageError("cli.error.noCommand"))
         }
-        if first == "--help" || first == "-h" {
-            return Outcome(exitCode: 0, message: usage)
+        if first == "--help" || first == "-h" || first == "--version" {
+            if let extra = arguments.dropFirst().first {
+                return messages.usageError(UsageError("cli.error.extraArgument", extra))
+            }
+            if first == "--version" {
+                return Outcome(exitCode: ExitCode.success, output: Data("xlopt \(xloptVersion)\n".utf8))
+            }
+            return messages.help("cli.usage")
         }
         guard let command = Command(rawValue: first) else {
-            return Outcome(exitCode: usageError, message: usage)
+            let key = first.hasPrefix("-") ? "cli.error.unknownOption" : "cli.error.unknownCommand"
+            return messages.usageError(UsageError(key, first))
         }
-        let message =
-            switch language {
-            case .russian: "xlopt \(command.rawValue): не реализовано"
-            case .english: "xlopt \(command.rawValue): not implemented"
+        guard command == .analyze else {
+            return Outcome(
+                exitCode: ExitCode.notImplemented,
+                errors: [messages.error("cli.notImplemented", [command.rawValue])])
+        }
+        do throws(UsageError) {
+            switch try ArgumentParser.analyze(Array(arguments.dropFirst())) {
+            case .help: return messages.help("cli.usage.analyze")
+            case .run(let options):
+                return await AnalyzeCommand(options: options, messages: messages, diagnostics: diagnostics).run()
             }
-        return Outcome(exitCode: notImplemented, message: message)
+        } catch {
+            return messages.usageError(error, help: "cli.usage.analyze")
+        }
     }
 }
