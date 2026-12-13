@@ -5,6 +5,19 @@ import Testing
 
 // Groups of design 5.4; M5 (XML entities) lives with the XML tests. Everything is deterministic.
 
+/// SplitMix64.
+private struct SeededGenerator: RandomNumberGenerator {
+    var seed: UInt64
+
+    mutating func next() -> UInt64 {
+        seed &+= 0x9E37_79B9_7F4A_7C15
+        var value = seed
+        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+        return value ^ (value >> 31)
+    }
+}
+
 /// ZIP64 archive with full extra fields, data descriptors and two compression methods.
 private func syntheticZip64() -> [UInt8] {
     let data = Array(String(repeating: "<row><c/></row>", count: 40).utf8)
@@ -21,11 +34,27 @@ private func syntheticZip64() -> [UInt8] {
     return builder.build()
 }
 
+/// The other two descriptor layouts, and ZIP64 sizes in a local header only.
+private func syntheticDescriptors() -> [UInt8] {
+    let data = Array(String(repeating: "<row><c/></row>", count: 40).utf8)
+    var first = ZipBuilder.Entry("a.xml", data, method: 8)
+    first.descriptor = .signed32
+    var second = ZipBuilder.Entry("b.xml", data, method: 8)
+    second.zip64 = .full
+    second.descriptor = .unsigned64
+    var third = ZipBuilder.Entry("c.xml", data)
+    third.zip64 = .localOnly
+    var builder = ZipBuilder([first, second, third])
+    builder.zip64End = .recordAndLocator
+    return builder.build()
+}
+
 private func bases() throws -> [(name: String, bytes: [UInt8])] {
     [
         ("zip64", [UInt8](try Data(contentsOf: Fixtures.url("F-01/pos_xlsx_zip64.xlsx")))),
         ("minimal", [UInt8](try Data(contentsOf: Fixtures.url("F-01/pos_xlsx_minimal.xlsx")))),
         ("synthetic", syntheticZip64()),
+        ("descriptors", syntheticDescriptors()),
     ]
 }
 
@@ -41,6 +70,31 @@ private func bases() throws -> [(name: String, bytes: [UInt8])] {
             }
             // a truncated archive has lost the end of its end record
             #expect(accepted == [], "\(name)")
+        }
+    }
+
+    /// M1 and M2 on every F-01 fixture: cut and damaged copies, the same ones on every run.
+    @Test func randomDamageOfTheFixtures() throws {
+        let runner = MutationRunner()
+        defer { runner.remove() }
+        var random = SeededGenerator(seed: 0x7A31)
+        for url in try Fixtures.files("F-01") {
+            let bytes = [UInt8](try Data(contentsOf: url))
+            guard !bytes.isEmpty else { continue }
+            for variant in 0..<200 {
+                var mutated = bytes
+                if variant.isMultiple(of: 2) {
+                    mutated.removeLast(Int.random(in: 1...bytes.count, using: &random))
+                } else {
+                    for _ in 0..<Int.random(in: 1...4, using: &random) {
+                        mutated[Int.random(in: 0..<bytes.count, using: &random)] = .random(in: 0...255, using: &random)
+                    }
+                }
+                // reaching an outcome means no trap; an accepted archive still adds up
+                if case .opened(_, let balanced) = try runner.run(mutated) {
+                    #expect(balanced, "\(url.lastPathComponent) variant \(variant)")
+                }
+            }
         }
     }
 

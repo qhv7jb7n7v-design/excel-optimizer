@@ -166,6 +166,59 @@ private func laughs(_ body: String) -> String {
         }
     }
 
+    /// libxml2 2.9.13 compares attributes of one tag pairwise (quadratic, one call, no cancellation).
+    /// This records the present bound for a 2 MB tag.
+    @Test func manyAttributesBound() {
+        let attributes = (0..<180_000).map { " a\($0)=\"1\"" }.joined()
+        let started = Date()
+        #expect(failure(Array("<a\(attributes)/>".utf8)) == nil)
+        #expect(Date().timeIntervalSince(started) < 30)
+    }
+
+    /// Present policy: any encoding iconv knows from the declaration is accepted; Excel writes UTF-8 and
+    /// UTF-16 only. Refusing the others is an open question of the review (M-5).
+    @Test(arguments: ["ISO-8859-1", "windows-1251", "UTF-7"])
+    func foreignEncodingPolicy(encoding: String) {
+        let xml = "<?xml version=\"1.0\" encoding=\"\(encoding)\"?><a/>"
+        #expect(failure(Array(xml.utf8)) == nil)
+    }
+
+    /// A reader that ignores cancellation is still bounded by the limits.
+    @Test func stopsOnCancellationFalseIsBounded() async {
+        let task = Task { () -> [PartReadError?] in
+            while !Task.isCancelled { await Task.yield() }
+            let reader = XMLReader(vocabulary: Names.vocabulary, limits: ReadLimits(), stopsOnCancellation: false)
+            return [manyNamespaces(200_000), String(repeating: "<a>", count: 1_000_000)].map { xml -> PartReadError? in
+                do throws(PartReadError) {
+                    _ = try reader.parse(MemoryByteSource(Array(xml.utf8)), handler: TextCollector())
+                    return nil
+                } catch {
+                    return error
+                }
+            }
+        }
+        let started = Date()
+        task.cancel()
+        let errors = await task.value
+        #expect(errors == [.limitExceeded(.namespaces), .limitExceeded(.depth)])
+        #expect(Date().timeIntervalSince(started) < 10)
+    }
+
+    /// A repeated tag compresses less than the ratio limit: the part and total size limits stop such a bomb.
+    @Test func patternBombPassesTheRatioCheck() throws {
+        let data = Array(String(repeating: "<row/>", count: 11_000_000).utf8)
+        let archive = ZipBuilder([ZipBuilder.Entry("a.xml", data, method: 8)])
+        var limits = ReadLimits()
+        limits.ratioCheckAfterBytes = 1 << 20
+        let whole = try package(archive, limits: limits).stream(PartName(rawValue: "/a.xml"))
+        try drain(whole)
+        #expect(whole.isFinished && whole.produced == Int64(data.count))
+
+        limits.maxTotalUncompressedBytes = 32 << 20
+        let budgeted = try package(archive, limits: limits).stream(PartName(rawValue: "/a.xml"))
+        #expect(throws: PartReadError.limitExceeded(.total)) { try drain(budgeted) }
+    }
+
     @Test(arguments: [true, false])
     func utf16(little: Bool) throws {
         func encode(_ text: String) -> [UInt8] {
