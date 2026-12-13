@@ -16,10 +16,16 @@ public func preflight(_ file: URL, limits: ReadLimits, log: any CoreLog) async -
             }
         return rejected(.rejected(.unsupported, reason: "io.\(reason)"), log: log)
     }
+    return preflight(handle, fileExtension: file.pathExtension, limits: limits, log: log)
+}
 
+/// The steps after the file is open; tests hand in a file with a failing disk.
+func preflight(
+    _ handle: ReadOnlyFile, fileExtension: String, limits: ReadLimits, log: any CoreLog
+) -> PreflightResult {
     let budget = DecompressionBudget(limit: limits.maxTotalUncompressedBytes)
     let detection = FormatDetector.detect(
-        file: handle, fileExtension: file.pathExtension, limits: limits, budget: budget)
+        file: handle, fileExtension: fileExtension, limits: limits, budget: budget)
     let format = detection.format
     guard format.verdict == .spreadsheet, let package = detection.package,
         let contentTypes = detection.contentTypes
@@ -27,6 +33,15 @@ public func preflight(_ file: URL, limits: ReadLimits, log: any CoreLog) async -
 
     let graph = PackageGraphBuilder.build(package, contentTypes: contentTypes, limits: limits)
     let unreadable = graph.unreadableRelationshipParts
+    // a failing disk says nothing about the file: no partial answer about it is given
+    let diskFailed = unreadable.contains { if case .io = $0.error { true } else { false } }
+    let sheets: SheetDirectory
+    do throws(PartReadError) {
+        guard !diskFailed else { throw PartReadError.io(errno: 0) }
+        sheets = try SheetDirectoryBuilder.directory(package, format: format, graph: graph, limits: limits)
+    } catch {
+        return rejected(.rejected(.unsupported, reason: "io.io", isZip64: format.isZip64), log: log)
+    }
     // damaged data, not merely bad XML: a raw copy would carry it on (ADR-0001)
     let damaged = unreadable.filter {
         switch $0.error {
@@ -38,7 +53,7 @@ public func preflight(_ file: URL, limits: ReadLimits, log: any CoreLog) async -
     let context = AnalysisContext(
         format: format, policy: policy, index: package.index, graph: graph,
         ownership: OwnershipBuilder.ownership(graph, parts: package.index.parts),
-        sheets: SheetDirectoryBuilder.directory(package, format: format, graph: graph, limits: limits),
+        sheets: sheets,
         limits: limits, budget: budget, log: log)
     let findings = PreflightFindings.accepted(
         format, policy: policy, index: package.index, damaged: damaged,

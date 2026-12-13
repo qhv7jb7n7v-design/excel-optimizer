@@ -18,8 +18,14 @@ public enum FileOpenError: Error, Sendable, Equatable {
 public final class ReadOnlyFile: Sendable {
     public let size: Int64
     let descriptor: Int32
+    private let failingRange: Range<UInt64>?
 
-    public init(url: URL) throws(FileOpenError) {
+    public convenience init(url: URL) throws(FileOpenError) {
+        try self.init(url: url, failingRange: nil)
+    }
+
+    /// `failingRange` is for tests: a read that touches these bytes fails as a bad sector would.
+    init(url: URL, failingRange: Range<UInt64>?) throws(FileOpenError) {
         // O_NONBLOCK: opening a FIFO without a writer must not hang; it has no effect on regular files.
         let descriptor = url.withUnsafeFileSystemRepresentation { path -> Int32 in
             guard let path else { return -1 }
@@ -43,6 +49,7 @@ public final class ReadOnlyFile: Sendable {
             throw FileOpenError.notRegularFile
         }
         self.descriptor = descriptor
+        self.failingRange = failingRange
         size = Int64(status.st_size)
     }
 
@@ -57,6 +64,9 @@ public final class ReadOnlyFile: Sendable {
             throw ZipStructureError.corrupted(.readOutOfBounds)
         }
         guard let base = buffer.baseAddress else { return }
+        if let failingRange, failingRange.overlaps(offset..<offset + UInt64(buffer.count)) {
+            throw ZipStructureError.io(errno: EIO)
+        }
         var done = 0
         while done < buffer.count {
             // Cannot overflow: offset + done < size <= Int64.max.

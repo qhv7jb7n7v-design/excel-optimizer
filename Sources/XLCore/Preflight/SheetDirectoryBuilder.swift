@@ -8,9 +8,10 @@ enum SheetDirectoryBuilder {
         let state: Observed<SheetState>
     }
 
+    /// Throws only `io`: any other failure of the sheet list leaves the sheets listed by their parts.
     static func directory(
         _ package: ZipPackage, format: FormatInfo, graph: PackageGraph, limits: ReadLimits
-    ) -> SheetDirectory {
+    ) throws(PartReadError) -> SheetDirectory {
         guard let mainPart = format.mainPart else {
             return SheetDirectory(source: .partNamesOnly, orderKnown: false, entries: [])
         }
@@ -22,6 +23,7 @@ enum SheetDirectoryBuilder {
                 source: binary ? .bundleSh : .workbookXML, orderKnown: true,
                 entries: entries(listed, graph: graph, mainPart: mainPart))
         } catch {
+            if case .io = error { throw error }
             return SheetDirectory(
                 source: .partNamesOnly, orderKnown: false,
                 entries: fallback(graph, mainPart: mainPart, reason: error.unavailableReason))
