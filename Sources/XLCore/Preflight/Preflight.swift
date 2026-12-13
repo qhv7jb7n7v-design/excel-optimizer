@@ -7,16 +7,21 @@ public func preflight(_ file: URL, limits: ReadLimits, log: any CoreLog) async -
     do throws(FileOpenError) {
         handle = try ReadOnlyFile(url: file)
     } catch {
-        let reason =
-            switch error {
-            case .notFound: "notFound"
-            case .permissionDenied: "permissionDenied"
-            case .notRegularFile: "notRegularFile"
-            case .io: "io"
-            }
-        return rejected(.rejected(.unsupported, reason: "io.\(reason)"), log: log)
+        return rejected(error, log: log)
     }
     return preflight(handle, fileExtension: file.pathExtension, limits: limits, log: log)
+}
+
+/// The answer about a file that did not open.
+func rejected(_ error: FileOpenError, log: any CoreLog) -> PreflightResult {
+    let reason =
+        switch error {
+        case .notFound: "notFound"
+        case .permissionDenied: "permissionDenied"
+        case .notRegularFile: "notRegularFile"
+        case .io: "io"
+        }
+    return rejected(.rejected(.unsupported, reason: "io.\(reason)"), log: log)
 }
 
 /// The steps after the file is open; tests hand in a file with a failing disk.
