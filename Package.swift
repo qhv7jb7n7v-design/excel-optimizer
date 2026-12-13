@@ -28,6 +28,7 @@ var targets: [Target] = [
     products += [
         .library(name: "XLModules", targets: ["XLModules"]),
         .library(name: "XLReport", targets: ["XLReport"]),
+        .library(name: "XLApp", targets: ["XLApp"]),
         .executable(name: "xlopt", targets: ["xlopt"]),
     ]
     targets += [
@@ -47,6 +48,13 @@ var targets: [Target] = [
         .testTarget(
             name: "XLReportTests", dependencies: ["XLReport", .product(name: "Crypto", package: "swift-crypto")]),
         .testTarget(name: "XLoptTests", dependencies: ["xlopt", "XLReport"]),
+        // screens and view models of the app; the bundle itself is App/ (design 1.7 §1)
+        .target(name: "XLApp", dependencies: ["XLCore", "XLModules", "XLReport"]),
+        .testTarget(
+            name: "XLAppTests",
+            dependencies: [
+                "XLApp", "XLCore", "XLModules", "XLReport", .product(name: "Crypto", package: "swift-crypto"),
+            ]),
     ]
 #endif
 

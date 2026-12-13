@@ -3,6 +3,9 @@
 .swiftpm/
 DerivedData/
 *.xcodeproj/
+# the only project kept: the thin one of the app (design 1.7)
+!App/ExcelOptimizer.xcodeproj/
+xcuserdata/
 
 # python, macOS
 __pycache__/

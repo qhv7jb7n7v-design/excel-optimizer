@@ -1,0 +1,20 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleDisplayName" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Excel Optimizer" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Excel Optimizer" } }
+      }
+    },
+    "NSHumanReadableCopyright" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copyright 2026 Stepan Popov. License: FSL-1.1-MIT." } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "© Stepan Popov, 2026. Лицензия FSL-1.1-MIT." } }
+      }
+    }
+  },
+  "version" : "1.0"
+}
