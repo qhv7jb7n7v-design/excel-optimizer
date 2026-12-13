@@ -93,7 +93,7 @@ private func actual(_ key: String, _ sheets: SheetDirectory) -> JSONValue? {
 
 @Suite struct PreflightGoldenTests {
     @Test func theExpectationsAreRead() {
-        #expect(analyzedWeightRows.count == 22)
+        #expect(analyzedWeightRows.count == 23)
         #expect(analyzedStructureRows.count == 21)
     }
 

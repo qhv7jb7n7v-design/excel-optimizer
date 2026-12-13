@@ -1,4 +1,13 @@
 {
+ "../A-02/pos_xlsb_structure.xlsb": {
+  "balanced": true,
+  "categories": {
+   "/xl/timelines/timeline1.xml": "pivot"
+  },
+  "findings": [
+   "noContentType"
+  ]
+ },
  "neg_corrupted_cfb.xls": {
   "findings": [
    "formatRejected"

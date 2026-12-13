@@ -334,31 +334,36 @@ private func laughs(_ body: String) -> String {
         }
     }
 
-    /// Entities substituted and the loader of the package taken out.
-    private func unsafeText(_ xml: String) -> String {
-        LibXML2.ensureInitialized
-        let refusing = xmlGetExternalEntityLoader()
-        xmlSetExternalEntityLoader { url, _, context in
-            guard let url else { return nil }
-            return xmlNewInputFromFile(context, url)
+    // The positive controls need `xmlNewInputFromFile`, which the Linux module map of libxml2
+    // does not export (parserInternals.h); they run on macOS, the refusing loader test runs everywhere.
+    #if canImport(Darwin)
+        /// Entities substituted and the loader of the package taken out.
+        private func unsafeText(_ xml: String) -> String {
+            LibXML2.ensureInitialized
+            let refusing = xmlGetExternalEntityLoader()
+            xmlSetExternalEntityLoader { url, _, context in
+                guard let url else { return nil }
+                return xmlNewInputFromFile(context, url)
+            }
+            defer { xmlSetExternalEntityLoader(refusing) }
+            return text(of: xml, flags: Int32(XML_PARSE_NOENT.rawValue))
         }
-        defer { xmlSetExternalEntityLoader(refusing) }
-        return text(of: xml, flags: Int32(XML_PARSE_NOENT.rawValue))
-    }
 
-    @Test func canaryIsReadableWithNOENT() throws {
-        let canary = try temporaryCanary("CONTROL-55")
-        defer { try? FileManager.default.removeItem(at: canary) }
-        let text = unsafeText("<!DOCTYPE a [<!ENTITY e SYSTEM \"\(canary.absoluteString)\">]><a>&e;</a>")
-        #expect(text.contains("CONTROL-55"))
-    }
+        @Test func canaryIsReadableWithNOENT() throws {
+            let canary = try temporaryCanary("CONTROL-55")
+            defer { try? FileManager.default.removeItem(at: canary) }
+            let text = unsafeText("<!DOCTYPE a [<!ENTITY e SYSTEM \"\(canary.absoluteString)\">]><a>&e;</a>")
+            #expect(text.contains("CONTROL-55"))
+        }
 
-    @Test func listenerSeesAConnectionWithNOENT() throws {
-        let listener = try #require(LoopbackListener())
-        defer { listener.stop() }
-        _ = unsafeText("<!DOCTYPE a [<!ENTITY e SYSTEM \"http://127.0.0.1:\(listener.port)/x\">]><a>&e;</a>")
-        #expect(listener.wasContacted)
-    }
+        @Test func listenerSeesAConnectionWithNOENT() throws {
+            let listener = try #require(LoopbackListener())
+            defer { listener.stop() }
+            _ = unsafeText("<!DOCTYPE a [<!ENTITY e SYSTEM \"http://127.0.0.1:\(listener.port)/x\">]><a>&e;</a>")
+            #expect(listener.wasContacted)
+        }
+
+    #endif
 
     @Test func theRefusingLoaderBlocksEvenNOENT() throws {
         LibXML2.ensureInitialized

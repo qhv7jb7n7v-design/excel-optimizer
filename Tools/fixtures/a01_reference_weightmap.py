@@ -22,7 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import f01_reference_detector as f01  # noqa: E402
 import sheet_directory  # noqa: E402
 
-CATEGORY_TABLE_VERSION = 3  # 2: private corpus (dataModel, rich data ...); 3: public corpus (xmlMaps)
+# 2: private corpus (dataModel, rich data ...); 3: public corpus (xmlMaps); 4: Timeline* of .xlsb, customProperty
+CATEGORY_TABLE_VERSION = 4
 
 REL_PREFIXES = {  # normalized relationship type namespaces (Transitional / Strict / package / Microsoft)
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/": "",
@@ -54,6 +55,7 @@ CATEGORY_BY_REL = {
     "table": "tables", "queryTable": "tables", "tableSingleCells": "tables",
     "pivotTable": "pivot", "pivotCacheDefinition": "pivot", "pivotCacheRecords": "pivot",
     "ms:slicer": "pivot", "ms:slicerCache": "pivot", "ms:timeline": "pivot", "ms:timelineCache": "pivot",
+    "ms:Timeline": "pivot", "ms:TimelineCache": "pivot",  # spelling of [MS-XLSB] 2.1.7.53-54
     "externalLink": "externalLinks",
     "ms:vbaProject": "vba", "ms:vbaProjectSignature": "vba", "ms:vbaProjectSignatureAgile": "vba",
     "ms:vbaProjectSignatureV3": "vba", "ms:wsSortMap": "workbook",
@@ -67,6 +69,7 @@ CATEGORY_BY_REL = {
     # added after the corpus check (12.12.2026)
     "ms:namedSheetView": "sheets", "ms:xlBinaryIndex": "sheets",  # sheet views; .xlsb-style index of a sheet
     "themeOverride": "drawings",  # chart colour theme
+    "customProperty": "sheets",  # custom properties of a sheet (ECMA-376 Part 1 18.3.1.23)
     "powerPivotData": "dataModel",  # Power Pivot / Data Model (xl/model/item.data)
     "ms:webextension": "workbook", "ms:webextensiontaskpanes": "workbook", "ms:userCustomization": "workbook",
     "ms:rdRichValue": "workbook", "ms:rdRichValueStructure": "workbook", "ms:rdRichValueTypes": "workbook",
@@ -86,7 +89,7 @@ CATEGORY_BY_CT = [  # (content-type substring, category) — fallback for parts 
     ("custom-properties", "metadata"), ("printerSettings", "printerSettings"),
     ("relationships+xml", "packageStructure"), ("digital-signature", "signatures"),
     ("model+data", "dataModel"), ("namedsheetviews", "sheets"), ("binIndexWs", "sheets"),
-    ("themeOverride", "drawings"),
+    ("themeOverride", "drawings"), ("spreadsheetml.customProperty", "sheets"),
 ]
 
 SHEET_RELS = {"worksheet", "chartsheet", "dialogsheet", "ms:xlMacrosheet", "ms:xlIntlMacrosheet"}
