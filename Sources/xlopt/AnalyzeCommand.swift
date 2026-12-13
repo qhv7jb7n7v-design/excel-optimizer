@@ -8,8 +8,8 @@ struct AnalyzeCommand {
     let options: AnalyzeOptions
     let messages: Messages
     let diagnostics: @Sendable (String) -> Void
-    /// Tasks 1.6 add A-01…A-03 here; tests hand in stubs.
-    var analyzers: [any Analyzer] = []
+    /// Tests hand in stubs.
+    var analyzers: [any Analyzer] = ModuleCatalog.release01
 
     func run() async -> Outcome {
         var keyFile: KeyFile?

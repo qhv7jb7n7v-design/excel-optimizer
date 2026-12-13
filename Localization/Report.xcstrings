@@ -1,6 +1,710 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "finding.A-01.brokenRelationship": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A link from %1$@ points to a part that is not in the file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связь из %1$@ ведёт к части, которой нет в файле."
+          }
+        }
+      }
+    },
+    "finding.A-01.noContentType": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part %1$@ has no content type."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У части %1$@ не указан тип содержимого."
+          }
+        }
+      }
+    },
+    "finding.A-01.orphanPart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing in the workbook refers to the part %1$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На часть %1$@ не ссылается ничего в книге."
+          }
+        }
+      }
+    },
+    "finding.A-01.overrideWithoutPart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list of content types names %1$@, but the file has no such part."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В списке типов содержимого есть %1$@, но такой части в файле нет."
+          }
+        }
+      }
+    },
+    "finding.A-01.sheetNamesUnavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet names could not be read: sheets are listed by their part names."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена листов прочитать не удалось: листы перечислены по именам частей."
+          }
+        }
+      }
+    },
+    "finding.A-02.definedNamesWithRefError": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defined names with #REF! in their formula: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена с #REF! в формуле: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-02.dialogSheetsPresent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dialog sheets: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листы диалогов: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-02.duplicateDefinedName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defined names repeated in the same scope: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена, повторяющиеся в одной области: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-02.duplicateSheetName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Several sheets have the same name."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У нескольких листов одно и то же имя."
+          }
+        }
+      }
+    },
+    "finding.A-02.externalLinksPresent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to other workbooks or sources: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связи с другими книгами и источниками: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-02.externalReferenceMismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list of external links in the workbook does not match the links in the file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список внешних связей книги не совпадает со связями в файле."
+          }
+        }
+      }
+    },
+    "finding.A-02.hiddenDefinedNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden defined names: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытые имена: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-02.hiddenSheets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden sheets: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытые листы: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-02.largeDimension": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The used range of sheet “%1$@” reaches the last row or column."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используемый диапазон листа «%1$@» доходит до последней строки или столбца."
+          }
+        }
+      }
+    },
+    "finding.A-02.localSheetIdOutOfRange": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defined names bound to a sheet that does not exist: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена, привязанные к несуществующему листу: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-02.macroSheetsPresent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel 4.0 macro sheets: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листы макросов Excel 4.0: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-02.manyCellFormats": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Many cell formats: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Много форматов ячеек: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-02.manyCustomCellStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Many custom cell styles: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Много пользовательских стилей ячеек: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-02.manyDxfs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Many differential formats (used by conditional formatting): %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Много разностных форматов (для условного форматирования): %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-02.mixedConformance": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file mixes the Strict and Transitional variants of the format."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле смешаны варианты формата Strict и Transitional."
+          }
+        }
+      }
+    },
+    "finding.A-02.noVisibleSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook has no visible sheet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге нет ни одного видимого листа."
+          }
+        }
+      }
+    },
+    "finding.A-02.partUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part %1$@ could not be read (%2$@): the information from it is missing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть %1$@ не читается (%2$@): сведений из неё нет."
+          }
+        }
+      }
+    },
+    "finding.A-02.pivotCacheWithoutPivotTable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A pivot cache has no pivot table that uses it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Есть кэш сводной таблицы, который не использует ни одна сводная."
+          }
+        }
+      }
+    },
+    "finding.A-02.sheetPartMissing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@” is in the list of sheets, but its content is not in the file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@» есть в списке листов, но его содержимого в файле нет."
+          }
+        }
+      }
+    },
+    "finding.A-02.sheetRelationshipUnexpected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link of sheet “%1$@” points to something other than a sheet, or repeats another sheet's link."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связь листа «%1$@» ведёт не к листу или повторяет связь другого листа."
+          }
+        }
+      }
+    },
+    "finding.A-02.sheetRelationshipUnlisted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file holds a sheet that is not in the list of sheets."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле есть лист, которого нет в списке листов."
+          }
+        }
+      }
+    },
+    "finding.A-02.styleCountMismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The style table declares a different number of items than it holds: %1$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заявленное число элементов в таблице стилей не сходится с фактическим: %1$@."
+          }
+        }
+      }
+    },
+    "finding.A-02.vbaInNonMacroWorkbook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file holds a VBA project, although its type does not allow macros."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле есть проект VBA, хотя его тип не допускает макросы."
+          }
+        }
+      }
+    },
+    "finding.A-02.vbaPresentAffectsNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook has VBA: macros may use names, sheets and ranges that look unused."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге есть VBA: макросы могут использовать имена, листы и диапазоны, которые выглядят неиспользуемыми."
+          }
+        }
+      }
+    },
+    "finding.A-02.vbaProjectNotCfb": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The VBA project does not have the expected format."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проект VBA имеет неожиданный формат."
+          }
+        }
+      }
+    },
+    "finding.A-02.veryHiddenSheets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“Very hidden” sheets (not shown in Excel's Unhide list): %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«Очень скрытые» листы (их нет в окне «Показать» Excel): %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-03.brokenImageReference": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ refers to a picture that is not there."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ ссылается на картинку, которой нет."
+          }
+        }
+      }
+    },
+    "finding.A-03.exactDuplicates": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copies of one picture: %1$lld; the extra ones take %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одна и та же картинка хранится несколько раз (копий: %1$lld), лишние занимают %2$@."
+          }
+        }
+      }
+    },
+    "finding.A-03.externalImage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ takes a picture from outside the file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ берёт картинку не из файла, а извне."
+          }
+        }
+      }
+    },
+    "finding.A-03.formatMismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The picture %1$@ is %2$@ by content, but declared as %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинка %1$@ по содержимому — %2$@, а объявлена как %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-03.hugePixelCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The header of %1$@ declares an extremely large number of pixels."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В заголовке картинки %1$@ заявлено чрезмерно большое число пикселей."
+          }
+        }
+      }
+    },
+    "finding.A-03.imageTooLarge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The picture %1$@ exceeds the analysis limit and was not read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинка %1$@ превышает лимит анализа и не прочитана."
+          }
+        }
+      }
+    },
+    "finding.A-03.oversizedResolution": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The resolution of %1$@ is far higher than its size on the sheet needs."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешение картинки %1$@ намного выше, чем нужно для её размера на листе."
+          }
+        }
+      }
+    },
+    "finding.A-03.partUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part %1$@ could not be read (%2$@): the information from it is missing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть %1$@ не читается (%2$@): сведений из неё нет."
+          }
+        }
+      }
+    },
+    "finding.A-03.sameBytesAsOrphan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The unused picture %1$@ is a byte-for-byte copy of %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемая картинка %1$@ — побайтовая копия %2$@."
+          }
+        }
+      }
+    },
+    "finding.A-03.uncompressedBitmap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The picture %1$@ is stored without image compression."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинка %1$@ хранится без сжатия изображения."
+          }
+        }
+      }
+    },
+    "finding.A-03.unparsedSource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part %1$@ could not be parsed: the use of its pictures is judged by its links only."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть %1$@ не разбирается: использование картинок определено только по её связям."
+          }
+        }
+      }
+    },
+    "finding.A-03.unreadableImageHeader": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The size of the picture %1$@ could not be read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер картинки %1$@ прочитать не удалось."
+          }
+        }
+      }
+    },
+    "finding.A-03.unreferencedImageRelationship": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is linked to a picture that it does not show."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У части %1$@ есть связь с картинкой, которую она не показывает."
+          }
+        }
+      }
+    },
     "finding.F-01.addIn": {
       "localizations": {
         "en": {

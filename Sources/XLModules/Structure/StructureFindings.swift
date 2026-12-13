@@ -64,8 +64,10 @@ extension StructureRun {
     }
 
     private func sheetFindings(_ report: WorkbookStructure, add: Add, addCounted: AddCounted) {
+        // the text always asks for the sheet: its name, else its part, else "?"
         func nameArgument(_ sheet: SheetInfo) -> [TextArgument] {
-            if case .value(let name) = sheet.name { [.sensitive(name)] } else { [] }
+            if case .value(let name) = sheet.name { return [.sensitive(name)] }
+            return [sheet.part.map { .part($0) } ?? .literal("?")]
         }
         for (name, position) in sheetNotes {
             add(name, nameArgument(report.sheets[position]), subject(position).map { [$0] } ?? [])
@@ -100,7 +102,7 @@ extension StructureRun {
         guard case .value(let styles) = report.styles else { return }
         let subjects = mainTargets("styles").prefix(1).map { ObjectRef.part($0) }
         if !styles.declaredCountMismatches.isEmpty {
-            add("styleCountMismatch", styles.declaredCountMismatches.map { .literal($0) }, subjects)
+            add("styleCountMismatch", [.literal(styles.declaredCountMismatches.joined(separator: ", "))], subjects)
         }
         if styles.cellXfs > SignalThresholds.manyCellFormats {
             addCounted("manyCellFormats", styles.cellXfs, subjects)
