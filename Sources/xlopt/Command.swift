@@ -31,8 +31,6 @@ enum ExitCode {
     static let interrupted: Int32 = 130
 }
 
-let xloptVersion = "0.1.0-dev"
-
 /// The words of the CLI in one language, and the errors made of them.
 struct Messages: Sendable {
     let localizer: Localizer

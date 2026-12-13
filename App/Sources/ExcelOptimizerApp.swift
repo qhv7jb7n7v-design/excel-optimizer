@@ -9,6 +9,7 @@ struct ExcelOptimizerApp: App {
         }
         .commands {
             IntakeCommands()
+            ExportCommands()
         }
     }
 }

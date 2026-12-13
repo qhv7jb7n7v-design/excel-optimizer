@@ -37,6 +37,8 @@ struct IntakeScreen: View {
             // a file from Finder or the Dock comes to this window, not to a new one
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             .focusedSceneValue(\.intakeOpen, IntakeOpenAction { isChoosing = true })
+            // ⇧⌘E, the toolbar button and the save panel of the report
+            .exportingReport(of: session)
     }
 
     @ViewBuilder private var content: some View {

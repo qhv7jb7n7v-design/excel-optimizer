@@ -33,6 +33,22 @@
         }
       }
     },
+    "ui.export.sourceExtension": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The opened file has the extension of this format, so the report could replace it. Choose the other format or rename the file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У открытого файла расширение этого формата, и отчёт мог бы его заменить. Выберите другой формат или переименуйте файл."
+          }
+        }
+      }
+    },
     "ui.menu.exportJSON": {
       "localizations": {
         "en": {

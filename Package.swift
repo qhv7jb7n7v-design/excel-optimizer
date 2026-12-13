@@ -54,6 +54,8 @@ var targets: [Target] = [
             name: "XLAppTests",
             dependencies: [
                 "XLApp", "XLCore", "XLModules", "XLReport", .product(name: "Crypto", package: "swift-crypto"),
+                // the export of the app is compared with what `xlopt analyze` writes
+                "xlopt",
             ]),
     ]
 #endif

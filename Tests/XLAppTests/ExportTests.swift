@@ -1,0 +1,140 @@
+import Crypto
+import Foundation
+import Testing
+import UniformTypeIdentifiers
+import XLCore
+import XLModules
+import XLReport
+
+@testable import XLApp
+@testable import xlopt
+
+private let linked = "A-02/pos_external_links.xlsx"
+private let plain = "A-01/pos_minimal.xlsx"
+
+private func analyzed(_ url: URL) async throws -> AnalysisResult {
+    try await RunnerService().run(url) { _ in }
+}
+
+private func text(_ file: ReportFile) -> String {
+    String(decoding: file.data, as: UTF8.self)
+}
+
+/// What `xlopt analyze` writes to standard output.
+private func cli(_ fixture: String, _ kind: ExportKind, _ language: ReportLanguage) async -> String {
+    let arguments = [
+        "analyze", AnalysisFixtures.url(fixture).path, "--format", kind.fileExtension, "--lang", language.rawValue,
+    ]
+    let outcome = await CommandLineInterface.run(arguments: arguments, environment: [:])
+    return String(decoding: outcome.output, as: UTF8.self)
+}
+
+/// Hashes are 16 hex digits and nothing else in quotes or back ticks is.
+private func withoutHashes(_ report: String) -> String {
+    report.replacing(/\b[0-9a-f]{16}\b/, with: "<hash>")
+}
+
+private func hashes(_ report: String) -> Set<Substring> {
+    Set(report.matches(of: /\b[0-9a-f]{16}\b/).map(\.output))
+}
+
+@Suite struct ExportTests {
+    /// No address, no hash: the bytes are those of the CLI, whatever the key.
+    @Test(arguments: ExportKind.allCases, ReportLanguage.allCases)
+    func sameBytesAsTheCommandLine(kind: ExportKind, language: ReportLanguage) async throws {
+        let result = try await analyzed(AnalysisFixtures.url(plain))
+        let exported = try ReportExporter.file(result, as: kind, language: language)
+        #expect(await cli(plain, kind, language) == text(exported))
+    }
+
+    /// With addresses only the hashes differ, since the CLI draws a key of its own.
+    @Test(arguments: ExportKind.allCases, ReportLanguage.allCases)
+    func onlyTheHashesDifferFromTheCommandLine(kind: ExportKind, language: ReportLanguage) async throws {
+        let result = try await analyzed(AnalysisFixtures.url(linked))
+        let exported = text(try ReportExporter.file(result, as: kind, language: language))
+        let written = await cli(linked, kind, language)
+        #expect(!hashes(exported).isEmpty)
+        #expect(withoutHashes(written) == withoutHashes(exported))
+    }
+
+    @Test(arguments: ExportKind.allCases)
+    func aFixedKeyGivesFixedBytes(kind: ExportKind) async throws {
+        let result = try await analyzed(AnalysisFixtures.url(linked))
+        let redaction = Redaction(profile: .userJSON, key: SymmetricKey(data: Data(repeating: 7, count: 32)))
+        let first = try ReportExporter.file(result, as: kind, language: .ru, redaction: redaction)
+        let second = try ReportExporter.file(result, as: kind, language: .ru, redaction: redaction)
+        #expect(first.data == second.data)
+    }
+
+    @MainActor @Test(arguments: ExportKind.allCases)
+    func everyExportHasANewKey(kind: ExportKind) async throws {
+        let session = AnalysisSession(language: .en)
+        session.open([AnalysisFixtures.url(linked)])
+        await session.task?.value
+        let first = hashes(text(try session.export(kind)))
+        let second = hashes(text(try session.export(kind)))
+        #expect(!first.isEmpty)
+        #expect(first.count == second.count)
+        #expect(first.isDisjoint(with: second))
+    }
+
+    @MainActor @Test func thereIsNothingToExportWithoutAReport() {
+        let session = AnalysisSession(language: .en)
+        #expect(throws: ExportError.noReport) { try session.export(.json) }
+    }
+
+    @MainActor @Test func theSourceStaysByteForByte() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appending(path: "book.xlsx")
+        try FileManager.default.copyItem(at: AnalysisFixtures.url(linked), to: source)
+        let before = try Data(contentsOf: source)
+        let modified = try source.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+
+        let session = AnalysisSession(language: .ru)
+        session.open([source])
+        await session.task?.value
+        for kind in ExportKind.allCases {
+            #expect(try session.export(kind).defaultName == "book.report.\(kind.fileExtension)")
+        }
+
+        #expect(try Data(contentsOf: source) == before)
+        let after = try URL(filePath: source.path).resourceValues(forKeys: [.contentModificationDateKey])
+        #expect(after.contentModificationDate == modified)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["book.xlsx"])
+    }
+
+    /// The panel ends a name with an extension of its format, so only a source that has one could be chosen.
+    @Test(arguments: [("data.json", ExportKind.json), ("DATA.JSON", .json), ("a.md", .markdown)])
+    func aSourceThePanelCouldNameIsRefused(name: String, kind: ExportKind) {
+        #expect(throws: ExportError.sourceExtension) {
+            try ReportExporter.file(stubResult(name), as: kind, language: .en)
+        }
+    }
+
+    @Test(arguments: ExportKind.allCases)
+    func thePanelAddsTheExtensionOfTheFormat(kind: ExportKind) throws {
+        let type = kind.contentType
+        #expect(type.preferredFilenameExtension == kind.fileExtension)
+        let allowed = type.tags[.filenameExtension] ?? []
+        #expect(Set(allowed.map { $0.lowercased() }).subtracting(kind.panelExtensions) == [])
+        for source in ["xlsx", "xlsm", "xlsb", "xltx", "xltm", "xlam", "xls"] {
+            #expect(!allowed.contains(source))
+        }
+    }
+
+    @Test(arguments: [
+        ("book.xlsx", "book.report.json"), ("a.b.xlsm", "a.b.report.json"), ("noext", "noext.report.json"),
+        (".hidden.xlsx", "hidden.report.json"), (".xlsx", "xlsx.report.json"), ("...", "report.json"),
+    ])
+    func defaultNames(source: String, name: String) {
+        #expect(ReportExporter.defaultName(for: source, .json) == name)
+    }
+
+    @Test func aLongNameIsCutToFit() {
+        let name = ReportExporter.defaultName(for: String(repeating: "ж", count: 125) + ".xlsx", .markdown)
+        #expect(name.utf8.count <= 255)
+        #expect(name.hasSuffix(".report.md"))
+    }
+}
