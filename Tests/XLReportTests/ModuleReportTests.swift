@@ -62,9 +62,12 @@ private func report(of url: URL) async throws -> AnalysisReport {
         arguments: [
             ("A-02/pos_sheet_states.xlsx", "modules-sheet-states"),
             ("A-03/pos_exact_duplicates.xlsx", "modules-duplicates"),
+            ("A-02/pos_external_links.xlsx", "modules-external-links"),
+            ("A-02/pos_xlsb_structure.xlsb", "modules-xlsb"),
+            ("A-01/pos_gap_between_entries.xlsx", "modules-weight-map"),
         ], ReportLanguage.allCases)
     func golden(fixture: (path: String, name: String), language: ReportLanguage) async throws {
-        let text = MarkdownRenderer(language: language).render(
+        let text = MarkdownRenderer(language: language, sections: ReportSections.release01).render(
             try await report(of: Fixtures.url(fixture.path)), redaction: testRedaction(.userJSON))
         try expectGolden(text, "md/\(fixture.name).\(language.rawValue).md")
     }

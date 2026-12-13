@@ -27,11 +27,69 @@ No findings.
 
 Completed
 
+#### Weight by category
+
+| Category | Weight | Share of file | Compressed | Uncompressed | Parts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sheets | 1.3 KB | 48.6% | 795 B | 1.2 KB | 4 |
+| Package structure | 990 B | 37.3% | 650 B | 2.0 KB | 3 |
+| Workbook | 351 B | 13.2% | 245 B | 467 B | 1 |
+| ZIP records | 22 B | 0.8% | 0 B | 0 B | 0 |
+
+#### Heaviest parts
+
+| Part | Category | Weight | Uncompressed |
+| --- | --- | ---: | ---: |
+| /\[Content\_Types\].xml | Package structure | 385 B | 966 B |
+| /xl/workbook.xml | Workbook | 351 B | 467 B |
+| /xl/\_rels/workbook.xml.rels | Package structure | 330 B | 720 B |
+| /xl/worksheets/sheet1.xml | Sheets | 326 B | 306 B |
+| /xl/worksheets/sheet3.xml | Sheets | 326 B | 306 B |
+| /xl/worksheets/sheet4.xml | Sheets | 326 B | 306 B |
+| /xl/worksheets/sheet2.xml | Sheets | 313 B | 285 B |
+| /\_rels/.rels | Package structure | 275 B | 296 B |
+
+#### Sheets by weight
+
+| Sheet | Weight | Uncompressed |
+| --- | ---: | ---: |
+| Beta | 326 B | 306 B |
+| Alpha | 326 B | 306 B |
+| Gamma | 326 B | 306 B |
+| Delta | 313 B | 285 B |
+
+Unaccounted bytes: 0 B
+
 No findings.
 
 ### A-02
 
 Completed
+
+#### Sheets
+
+| Sheet | Kind | Visibility | Range | Tables | Pivot tables | Charts |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| Beta | worksheet | hidden | A1 | 0 | 0 | 0 |
+| Alpha | worksheet | visible | A1 | 0 | 0 | 0 |
+| Gamma | worksheet | very hidden | A1 | 0 | 0 | 0 |
+| Delta | worksheet | visible | — | 0 | 0 | 0 |
+
+#### Defined names
+
+Total: 0, hidden: 0, local: 0
+
+#### Macros
+
+- Macros: no
+
+#### External links
+
+No external links.
+
+#### Styles
+
+The file has no styles part.
 
 #### Notes
 
@@ -43,5 +101,7 @@ Completed
 ### A-03
 
 Completed
+
+No images.
 
 No findings.
