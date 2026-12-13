@@ -36,7 +36,8 @@ var targets: [Target] = [
         .target(name: "XLReport", dependencies: ["XLCore", "XLModules"]),
         .executableTarget(name: "xlopt", dependencies: ["XLCore", "XLModules", "XLReport"]),
         .testTarget(name: "XLModulesTests", dependencies: ["XLModules"]),
-        .testTarget(name: "XLReportTests", dependencies: ["XLReport"]),
+        .testTarget(
+            name: "XLReportTests", dependencies: ["XLReport", .product(name: "Crypto", package: "swift-crypto")]),
         .testTarget(name: "XLoptTests", dependencies: ["xlopt"]),
     ]
 #endif

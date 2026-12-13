@@ -1,0 +1,148 @@
+/// The part of the Markdown report that only one module knows how to write. A module without a section
+/// shows its status and findings; the sections of A-01…A-03 come with task 1.6.
+public protocol ModuleSection: Sendable {
+    var module: ModuleID { get }
+    /// Lines of Markdown. Every value from the file goes through `TextSafety.markdown`, every sensitive one
+    /// through `redaction` first.
+    func lines(for report: any AnalyzerReport, localizer: Localizer, redaction: Redaction) -> [String]
+}
+
+public struct MarkdownRenderer: Sendable {
+    private let localizer: Localizer
+    private let sections: [ModuleID: any ModuleSection]
+
+    public init(language: ReportLanguage, sections: [any ModuleSection] = []) {
+        localizer = Localizer(language: language)
+        self.sections = Dictionary(sections.map { ($0.module, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// A Markdown report is an export: with the in-memory profile, which hides nothing, the addresses are
+    /// hashed all the same.
+    public func render(_ report: AnalysisReport, redaction: Redaction) -> String {
+        let redaction = redaction.profile == .interface ? Redaction.random(profile: .userJSON) : redaction
+        var lines = ["# " + text("md.title"), ""]
+        lines += file(report, redaction)
+        lines += verdict(report)
+        lines += summary(report.summary)
+        lines += ["## " + text("md.section.findings"), ""]
+        lines += findings(report.findings, level: "###", redaction)
+        lines += modules(report.modules, redaction)
+        return lines.joined(separator: "\n")
+    }
+
+    private func file(_ report: AnalysisReport, _ redaction: Redaction) -> [String] {
+        let unknown = localizer.string("md.unknown")
+        let name = (try? redaction.exported(report.file.name)) ?? "<hidden>"
+        let size = report.file.size.map(localizer.byteCount) ?? unknown
+        var lines = [
+            "## " + text("md.section.file"), "",
+            "- " + text("md.file.name", [.literal(name)]),
+            "- " + text("md.file.size", [.literal(size)]),
+            "- " + text("md.file.sha256", [.literal(report.file.sha256 ?? unknown)]),
+        ]
+        if let kind = report.format.kind {
+            var type = [kind.rawValue]
+            if let conformance = report.format.conformance { type.append(conformance.rawValue) }
+            if report.format.isSigned { type.append(localizer.string("md.file.signed")) }
+            lines.append("- " + text("md.file.type", [.literal(type.joined(separator: ", "))]))
+        }
+        lines.append("- " + text("md.file.version", [.literal(report.xloptVersion)]))
+        return lines + [""]
+    }
+
+    private func verdict(_ report: AnalysisReport) -> [String] {
+        var lines = [
+            "## " + text("md.section.verdict"), "",
+            "**" + text("md.verdict.\(report.summary.verdict.rawValue)") + "**", "",
+        ]
+        if !report.policy.writeBlockers.isEmpty {
+            lines += [text("md.blockers"), ""]
+            lines += report.policy.writeBlockers.map { "- " + text("md.blocker.\($0.rawValue)") }
+            lines.append("")
+        }
+        if !report.policy.writeConfirmations.isEmpty {
+            lines += [text("md.confirmations"), ""]
+            lines += report.policy.writeConfirmations.map { "- " + text("md.confirmation.\($0.rawValue)") }
+            lines.append("")
+        }
+        return lines
+    }
+
+    private func summary(_ summary: ReportSummary) -> [String] {
+        let found = summary.findings
+        let ran = summary.modules
+        return [
+            "## " + text("md.section.summary"), "",
+            "- "
+                + text(
+                    "md.summary.findings",
+                    [.integer(Int64(found.error)), .integer(Int64(found.warning)), .integer(Int64(found.info))]),
+            "- "
+                + text(
+                    "md.summary.modules",
+                    [.integer(Int64(ran.completed)), .integer(Int64(ran.failed)), .integer(Int64(ran.skipped))]),
+            "",
+        ]
+    }
+
+    private func modules(_ modules: [ModuleEntry], _ redaction: Redaction) -> [String] {
+        var lines = ["## " + text("md.section.modules"), ""]
+        if modules.isEmpty { return lines + [text("md.modules.none"), ""] }
+        for entry in modules {
+            lines += ["### " + TextSafety.markdown(entry.module.rawValue), ""]
+            switch entry.status {
+            case .completed: lines.append(text("md.module.completed"))
+            case .failed(let message), .skipped(let message):
+                lines.append(TextSafety.markdown(localizer.text(message, redaction: redaction)))
+            }
+            lines.append("")
+            if let report = entry.report, let section = sections[entry.module] {
+                lines += section.lines(for: report, localizer: localizer, redaction: redaction)
+                lines.append("")
+            }
+            lines += findings(entry.findings, level: "####", redaction)
+        }
+        return lines
+    }
+
+    /// Grouped by severity, the worst first; inside a group the order of the report.
+    private func findings(_ findings: [Finding], level: String, _ redaction: Redaction) -> [String] {
+        if findings.isEmpty { return [text("md.findings.none"), ""] }
+        var lines: [String] = []
+        for severity in [Severity.error, .warning, .info] {
+            let group = findings.filter { $0.severity == severity }
+            if group.isEmpty { continue }
+            lines += ["\(level) " + text("md.severity.\(severity.rawValue)"), ""]
+            for finding in group {
+                let message = TextSafety.markdown(localizer.text(finding.message, redaction: redaction))
+                let code = TextSafety.line(finding.code.rawValue).replacing("`", with: "'")
+                lines.append("- `\(code)` — \(message)")
+                if !finding.subjects.isEmpty {
+                    let subjects = finding.subjects.map { describe($0) }.joined(separator: "; ")
+                    lines.append("  - " + text("md.subjects", [.literal(subjects)]))
+                }
+            }
+            lines.append("")
+        }
+        return lines
+    }
+
+    /// Plain text; the line it goes into is escaped as a whole.
+    private func describe(_ subject: ObjectRef) -> String {
+        switch subject {
+        case .part(let part), .sheet(.part(let part)):
+            part.rawValue
+        case .sheet(.tabIndex(let index)):
+            localizer.string("md.subject.tab", [.integer(Int64(index) + 1)])
+        case .relationship(let source, let id):
+            localizer.string("md.subject.relationship", [.literal(id), .part(source)])
+        case .imageUsage(let source, let id):
+            localizer.string("md.subject.image", [.literal(id), .part(source)])
+        }
+    }
+
+    /// Our words with values in them, ready to stand in a Markdown line.
+    private func text(_ key: String, _ arguments: [TextArgument] = []) -> String {
+        TextSafety.markdown(localizer.string(key, arguments))
+    }
+}
