@@ -1361,6 +1361,54 @@
         }
       }
     },
+    "ui.weight.share": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share of file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Доля файла"
+          }
+        }
+      }
+    },
+    "ui.weight.sheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист"
+          }
+        }
+      }
+    },
+    "ui.weight.sheetParts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parts of the sheets"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Части листов"
+          }
+        }
+      }
+    },
     "ui.weight.sheets": {
       "localizations": {
         "en": {

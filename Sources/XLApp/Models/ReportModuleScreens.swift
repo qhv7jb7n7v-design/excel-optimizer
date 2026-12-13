@@ -26,6 +26,7 @@ public struct ReportSheetWeightRow: Sendable, Equatable, Identifiable {
     public let name: String  // the part name when the sheet name can't be read
     public let footprint, uncompressedSize: Int64
     public let footprintText, uncompressedText: String
+    public let parts: [String]  // the parts only this sheet leads to
 }
 
 public struct ReportWeightMap: Sendable {

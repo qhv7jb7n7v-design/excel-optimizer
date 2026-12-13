@@ -32,7 +32,8 @@ extension ReportPresenter {
             return ReportSheetWeightRow(
                 id: sheet.part.rawValue, name: name, footprint: sheet.footprint,
                 uncompressedSize: sheet.uncompressedSize, footprintText: localizer.byteCount(sheet.footprint),
-                uncompressedText: localizer.byteCount(sheet.uncompressedSize))
+                uncompressedText: localizer.byteCount(sheet.uncompressedSize),
+                parts: sheet.ownedParts.map { safe($0.rawValue) })
         }
         return ReportWeightMap(
             categories: categories, parts: parts, sheets: sheets, unaccountedBytes: digest.unaccountedBytes,
