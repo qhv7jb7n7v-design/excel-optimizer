@@ -62,7 +62,8 @@ extension ReportPresenter {
                 tableCount: sheet.tableCount, pivotTableCount: sheet.pivotTableCount, chartCount: sheet.chartCount,
                 commentCount: comments.count,
                 commentText: comments.count.map { localizer.integer(Int64($0)) }
-                    ?? comments.reason.map(wording.noData) ?? Self.absent)
+                    ?? comments.reason.map(wording.noData) ?? Self.absent,
+                part: sheet.part.map { safe($0.rawValue) } ?? Self.absent)
         }
 
         var nameFacts: [ReportFact] = []

@@ -89,6 +89,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case structureNamesRefErrors = "ui.structure.names.refErrors"
     case structureNamesTotal = "ui.structure.names.total"
     case structurePivotTables = "ui.structure.pivotTables"
+    case structurePosition = "ui.structure.position"
     case structureRange = "ui.structure.range"
     case structureSheets = "ui.structure.sheets"
     case structureStyles = "ui.structure.styles"

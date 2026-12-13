@@ -44,6 +44,7 @@ public struct ReportSheetRow: Sendable, Equatable, Identifiable {
     public let tableCount, pivotTableCount, chartCount: Int
     public let commentCount: Int?  // notes and threads; nil when unreadable
     public let commentText: String
+    public let part: String  // "—" when the sheet has no part
 }
 
 public struct ReportExternalLinkRow: Sendable, Equatable, Identifiable {

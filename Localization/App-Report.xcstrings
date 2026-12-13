@@ -1041,6 +1041,22 @@
         }
       }
     },
+    "ui.structure.position": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "№"
+          }
+        }
+      }
+    },
     "ui.structure.range": {
       "localizations": {
         "en": {
