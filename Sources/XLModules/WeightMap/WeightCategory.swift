@@ -20,16 +20,7 @@ enum CategoryTable {
 
     /// nil = the type says nothing about the category.
     static func category(of relationship: RelationshipKind) -> WeightCategory? {
-        byRelationship[key(relationship)]
-    }
-
-    /// Microsoft types are matched by their last segment (techcard A-01). `RelationshipKind` does that only for
-    /// ".../relationships/<type>" and leaves a deeper URI, as ".../relationships/ui/userCustomization", unknown.
-    private static func key(_ relationship: RelationshipKind) -> String {
-        let office = "unknown:http://schemas.microsoft.com/office/"
-        guard relationship.rawValue.hasPrefix(office), let last = relationship.rawValue.split(separator: "/").last
-        else { return relationship.rawValue }
-        return "ms:" + last
+        byRelationship[relationship.rawValue]
     }
 
     /// The fallback for a part without a known incoming relationship: the first substring that occurs.

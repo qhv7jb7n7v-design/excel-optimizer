@@ -1,8 +1,4 @@
 /// Whole-part counts of small parts; nothing but counters and the `ref` of each comment is kept.
-///
-/// The reader resolves no local names in the Microsoft namespaces of slicers, timelines, threaded comments
-/// and persons, so their items are told apart by shape: a child of the root in such a namespace that carries
-/// the attribute the schema requires of an item ([MS-XLSX]). `extLst`, the other child there, has none.
 enum ElementCounters {
     struct Threads: Sendable {
         var threads = 0
@@ -11,13 +7,17 @@ enum ElementCounters {
     }
 
     private static let comment = XMLName(.spreadsheetML, "comment")
+    private static let threadedComment = XMLName(.threadedComments, "threadedComment")
+    private static let person = XMLName(.threadedComments, "person")
+    private static let slicer = XMLName(.spreadsheetML2009, "slicer")
+    private static let timeline = XMLName(.spreadsheetML2010, "timeline")
     private static let connection = XMLName(.spreadsheetML, "connection")
     private static let ref = XMLName(nil, "ref")
     private static let parentId = XMLName(nil, "parentId")
-    private static let id = XMLName(nil, "id")
-    private static let name = XMLName(nil, "name")
     private static let pivotCacheId = XMLName(nil, "pivotCacheId")
-    private static let names = Names([comment, connection, ref, parentId, id, name, pivotCacheId])
+    private static let names = Names([
+        comment, threadedComment, person, slicer, timeline, connection, ref, parentId, pivotCacheId,
+    ])
 
     /// One entry per `<comment>`: its `ref`.
     static func comments(_ source: some ByteSource, limits: ReadLimits) throws -> Scanned<[String]> {
@@ -32,7 +32,7 @@ enum ElementCounters {
     static func threads(_ source: some ByteSource, limits: ReadLimits) throws -> Scanned<Threads> {
         var result = Threads()
         let conformance = try read(source, limits: limits) { depth, element in
-            guard isItem(depth, element, with: id) else { return }
+            guard element.name == names[threadedComment] else { return }
             if names.has(parentId, in: element) {
                 result.replies += 1
             } else {
@@ -52,12 +52,12 @@ enum ElementCounters {
     }
 
     /// Slicers or timelines of one part; a part holds several.
-    static func namedItems(_ source: some ByteSource, limits: ReadLimits) throws -> Scanned<Int> {
-        try items(source, with: name, limits: limits)
+    static func slicersAndTimelines(_ source: some ByteSource, limits: ReadLimits) throws -> Scanned<Int> {
+        try count([slicer, timeline], in: source, limits: limits)
     }
 
     static func persons(_ source: some ByteSource, limits: ReadLimits) throws -> Scanned<Int> {
-        try items(source, with: id, limits: limits)
+        try count([person], in: source, limits: limits)
     }
 
     /// Every `pivotCacheId` of a pivot cache, a slicer cache or a timeline cache ([MS-XLSX]).
@@ -69,19 +69,16 @@ enum ElementCounters {
         return Scanned(value: ids, conformance: conformance)
     }
 
-    private static func items(
-        _ source: some ByteSource, with required: XMLName, limits: ReadLimits
+    /// Children of the root with one of the names.
+    private static func count(
+        _ items: [XMLName], in source: some ByteSource, limits: ReadLimits
     ) throws -> Scanned<Int> {
+        let ids = items.compactMap { names[$0] }
         var total = 0
         let conformance = try read(source, limits: limits) { depth, element in
-            if isItem(depth, element, with: required) { total += 1 }
+            if depth == 1, let name = element.name, ids.contains(name) { total += 1 }
         }
         return Scanned(value: total, conformance: conformance)
-    }
-
-    private static func isItem(_ depth: Int, _ element: borrowing XMLStartElement, with required: XMLName) -> Bool {
-        guard depth == 1, case .other = element.namespace else { return false }
-        return names.has(required, in: element)
     }
 
     private static func read(

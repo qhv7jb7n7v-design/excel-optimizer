@@ -90,6 +90,13 @@ func contentTypesXML(_ body: String) -> String {
             "unknown:http://schemas.openxmlformats.org/officedocument/2006/relationships/worksheet"
         ),
         ("urn:x", "unknown:urn:x"),
+        ("http://schemas.microsoft.com/office/2006/relationships/ui/userCustomization", "ms:userCustomization"),
+        ("http://schemas.microsoft.com/office/2007/relationships/ui/extensibility", "ms:extensibility"),
+        ("http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlStartup", "ms:xlStartup"),
+        (
+            "http://schemas.microsoft.com/office/2006/relationships/ui/vbaProject",
+            "unknown:http://schemas.microsoft.com/office/2006/relationships/ui/vbaProject"
+        ),
     ])
     func normalizedType(uri: String, expected: String) {
         #expect(RelationshipKind(typeURI: uri).rawValue == expected)

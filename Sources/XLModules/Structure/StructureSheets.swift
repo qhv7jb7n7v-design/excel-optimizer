@@ -53,7 +53,7 @@ extension StructureRun {
             try PartRootReaders.pivotTable($0, limits: $1)
         }
         let itemParts = (slicers + timelines).flatMap { $0 }.filter { !Self.isBinary($0) }
-        let itemReads = try await reads.read(itemParts) { try ElementCounters.namedItems($0, limits: $1) }
+        let itemReads = try await reads.read(itemParts) { try ElementCounters.slicersAndTimelines($0, limits: $1) }
         let threadReads = try await reads.read(threaded.flatMap { $0 }) {
             try ElementCounters.threads($0, limits: $1)
         }

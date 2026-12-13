@@ -319,10 +319,11 @@ def read_root(pkg, part, child=False):
     return out
 
 
-def collect(pkg, part, *elements):
-    """All elements with the given local names: [(local, attributes)]."""
+def collect(pkg, part, *elements, only_ns=None):
+    """All elements with the given local names: [(local, attributes)]; only_ns drops other namespaces."""
     out = []
-    pkg.stream(part, lambda d, ns, local, a: out.append((local, a)) if local in elements else None)
+    pkg.stream(part, lambda d, ns, local, a: out.append((local, a))
+               if local in elements and only_ns in (None, ns) else None)
     return out
 
 
@@ -541,7 +542,7 @@ def analyze(path, show_targets=False):
         if binary and part.lower().endswith(".bin"):
             connections = BINARY
         else:
-            found, error = pkg.guarded(part, lambda: collect(pkg, part, "connection"))
+            found, error = pkg.guarded(part, lambda: collect(pkg, part, "connection", only_ns=MAIN))
             connections = error or {"value": len(found)}
     shared = ABSENT
     for part in pkg.targets(main, "sharedStrings")[:1]:

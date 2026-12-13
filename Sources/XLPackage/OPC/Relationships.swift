@@ -46,6 +46,17 @@ public struct RelationshipKind: RawRepresentable, Hashable, Comparable, Codable,
         )
     ]
     private static let microsoft = "http://schemas.microsoft.com/office/"
+    /// Microsoft types whose path goes on below "relationships/". Only whole URIs are listed: taking the last
+    /// segment of any Microsoft URI would let an unrelated type pose as a known one.
+    private static let nested: [(path: String, kind: String)] = [
+        ("2006/relationships/ui/userCustomization", "ms:userCustomization"),  // [MS-CUSTOMUI] 2.1.1
+        // not verified against a specification
+        ("2006/relationships/ui/extensibility", "ms:extensibility"),
+        ("2007/relationships/ui/extensibility", "ms:extensibility"),
+        // seen in real files, not verified against a specification
+        ("2006/relationships/xlExternalLinkPath/xlPathMissing", "ms:xlPathMissing"),
+        ("2006/relationships/xlExternalLinkPath/xlStartup", "ms:xlStartup"),
+    ]
 
     /// Byte comparison: `String` equality would accept canonically equivalent spellings.
     static func normalize(_ uri: String) -> (kind: String, conformance: Conformance?) {
@@ -59,6 +70,10 @@ public struct RelationshipKind: RawRepresentable, Hashable, Comparable, Codable,
             return (prefix.short + rest, prefix.conformance)
         }
         if uri.utf8.starts(with: microsoft.utf8) {
+            let path = uri.utf8.dropFirst(microsoft.utf8.count)
+            for entry in nested where path.elementsEqual(entry.path.utf8) {
+                return (entry.kind, nil)
+            }
             let segments = uri.split(separator: "/")
             if segments.count >= 2, segments[segments.count - 2] == "relationships", let last = segments.last {
                 return ("ms:" + last, nil)
