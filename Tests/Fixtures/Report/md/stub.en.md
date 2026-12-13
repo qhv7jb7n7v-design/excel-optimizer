@@ -3,9 +3,9 @@
 ## File
 
 - Name: a\|b\*c\`d\<script\>e f�\[31mg�h\_i\[j\](k)\#.xlsm
-- Size: 12.3 MB
+- Size: 12.3 MB
 - SHA-256: not determined
-- Type: xlsm, transitional, digitally signed
+- Type: macro-enabled Excel workbook (.xlsm), Transitional OOXML, digitally signed
 - Report by xlopt 0.0.0-test
 
 ## Verdict
@@ -52,6 +52,6 @@ Completed
 
 ### X-02
 
-Failed: Broken
+Failed: the module did not finish.
 
 No findings.

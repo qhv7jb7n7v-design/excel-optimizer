@@ -3,7 +3,7 @@
 ## Файл
 
 - Имя: neg\_random.xlsx
-- Размер: 4,1 КБ
+- Размер: 4,1 КБ
 - SHA-256: d1c1f0c95cacefe8343f4d2d9c78c62dd2fab4fba8c317687348be59a5da8531
 - Отчёт создан xlopt 0.0.0-test
 
@@ -20,7 +20,7 @@
 
 ### Ошибки
 
-- `F-01.formatRejected` — Файл не анализируется: notSpreadsheet (signature.unknown).
+- `F-01.formatRejected` — Файл не анализируется: это не книга Excel.
 
 ## Модули
 

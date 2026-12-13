@@ -3,9 +3,9 @@
 ## File
 
 - Name: pos\_external\_links.xlsx
-- Size: 2.7 KB
+- Size: 2.7 KB
 - SHA-256: fd8e55049c5b5e66164c99514c712a5e71ac0e44ea878f0be334229614032ad2
-- Type: xlsx, transitional
+- Type: Excel workbook (.xlsx), Transitional OOXML
 - Report by xlopt 0.0.0-test
 
 ## Verdict
@@ -31,32 +31,32 @@ Completed
 
 | Category | Weight | Share of file | Compressed | Uncompressed | Parts |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Package structure | 1.4 KB | 51.3% | 875 B | 2.0 KB | 4 |
-| External links | 642 B | 23.8% | 354 B | 529 B | 2 |
-| Sheets | 326 B | 12.1% | 202 B | 306 B | 1 |
-| Workbook | 321 B | 11.9% | 215 B | 384 B | 1 |
-| ZIP records | 22 B | 0.8% | 0 B | 0 B | 0 |
+| Package structure | 1.4 KB | 51.3% | 875 B | 2.0 KB | 4 |
+| External links | 642 B | 23.8% | 354 B | 529 B | 2 |
+| Sheets | 326 B | 12.1% | 202 B | 306 B | 1 |
+| Workbook | 321 B | 11.9% | 215 B | 384 B | 1 |
+| ZIP records | 22 B | 0.8% | 0 B | 0 B | 0 |
 
 #### Heaviest parts
 
 | Part | Category | Weight | Uncompressed |
 | --- | --- | ---: | ---: |
-| /xl/externalLinks/\_rels/externalLink1.xml.rels | Package structure | 394 B | 510 B |
-| /\[Content\_Types\].xml | Package structure | 370 B | 558 B |
-| /xl/\_rels/workbook.xml.rels | Package structure | 342 B | 605 B |
-| /xl/externalLinks/externalLink2.xml | External links | 326 B | 273 B |
-| /xl/worksheets/sheet1.xml | Sheets | 326 B | 306 B |
-| /xl/workbook.xml | Workbook | 321 B | 384 B |
-| /xl/externalLinks/externalLink1.xml | External links | 316 B | 256 B |
-| /\_rels/.rels | Package structure | 275 B | 296 B |
+| /xl/externalLinks/\_rels/externalLink1.xml.rels | Package structure | 394 B | 510 B |
+| /\[Content\_Types\].xml | Package structure | 370 B | 558 B |
+| /xl/\_rels/workbook.xml.rels | Package structure | 342 B | 605 B |
+| /xl/externalLinks/externalLink2.xml | External links | 326 B | 273 B |
+| /xl/worksheets/sheet1.xml | Sheets | 326 B | 306 B |
+| /xl/workbook.xml | Workbook | 321 B | 384 B |
+| /xl/externalLinks/externalLink1.xml | External links | 316 B | 256 B |
+| /\_rels/.rels | Package structure | 275 B | 296 B |
 
 #### Sheets by weight
 
 | Sheet | Weight | Uncompressed |
 | --- | ---: | ---: |
-| S | 326 B | 306 B |
+| S | 326 B | 306 B |
 
-Unaccounted bytes: 0 B
+Unaccounted bytes: 0 B
 
 No findings.
 

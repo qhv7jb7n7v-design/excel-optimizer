@@ -3,9 +3,9 @@
 ## File
 
 - Name: pos\_trailing\_bytes.xlsx
-- Size: 2.3 KB
+- Size: 2.3 KB
 - SHA-256: d1d38994e4044525886e371aa12e20de98e41657d3c4fe3a5fd00d113e1b3f2a
-- Type: xlsx, transitional
+- Type: Excel workbook (.xlsx), Transitional OOXML
 - Report by xlopt 0.0.0-test
 
 ## Verdict
@@ -25,7 +25,7 @@ An optimized copy cannot be saved because:
 
 ### Warnings
 
-- `F-02.unaccountedBytes` — The archive holds 777 B outside its parts (1 fragment). Analysis only.
+- `F-02.unaccountedBytes` — The archive holds 777 B outside its parts (1 fragment). Analysis only.
 
 ## Modules
 
