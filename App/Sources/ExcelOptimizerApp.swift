@@ -7,5 +7,8 @@ struct ExcelOptimizerApp: App {
         WindowGroup {
             RootView()
         }
+        .commands {
+            IntakeCommands()
+        }
     }
 }

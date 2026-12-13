@@ -1,0 +1,83 @@
+import SwiftUI
+import XLReport
+
+/// The drop zone on the whole window, with the button for the open panel (design 1.7 §2).
+struct IntakeEmptyView: View {
+    let localizer: Localizer
+    let notice: IntakeNotice?
+    var isTargeted = false
+    let choose: () -> Void
+    let dismiss: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            if let notice {
+                Label(IntakeText(localizer: localizer).notice(notice), systemImage: "exclamationmark.triangle")
+                    .multilineTextAlignment(.center)
+            }
+            Image(systemName: "tablecells")
+                .font(.system(size: 48))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(localizer.t(.intakeDropPrompt))
+                .font(.title2)
+            Button(localizer.t(.intakeChooseFile), action: choose)
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(style: StrokeStyle(lineWidth: isTargeted ? 3 : 1, dash: [8, 6]))
+                .foregroundStyle(isTargeted ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.tertiary))
+        }
+        .padding(24)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(localizer.t(.intakeZoneLabel))
+        .onExitCommand(perform: dismiss)  // Esc closes a notice
+    }
+}
+
+/// A running analysis: the file, the stage and Cancel (Esc). No percentage (design 1.5 §5).
+struct IntakeProgressView: View {
+    let localizer: Localizer
+    let progress: AnalysisProgress
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text(TextSafety.line(progress.fileName))
+                .font(.headline)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .multilineTextAlignment(.center)
+            if let size = progress.fileSize {
+                Text(localizer.byteCount(size))
+                    .foregroundStyle(.secondary)
+            }
+            ProgressView()
+                .progressViewStyle(.linear)
+                .frame(maxWidth: 280)
+                .accessibilityHidden(true)
+            Text(IntakeText(localizer: localizer).stage(progress.stage))
+                .foregroundStyle(.secondary)
+            Button(localizer.t(.analyzeCancel), role: .cancel, action: cancel)
+                .keyboardShortcut(.cancelAction)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// A line above the content, such as "Opened the first of 3 files."
+struct IntakeBanner: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "info.circle")
+            .frame(maxWidth: .infinity)
+            .padding(8)
+            .background(.bar)
+    }
+}

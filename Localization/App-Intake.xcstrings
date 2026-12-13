@@ -65,6 +65,22 @@
         }
       }
     },
+    "ui.intake.analysisFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The analysis did not finish. Try the file again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Анализ не завершился. Откройте файл ещё раз."
+          }
+        }
+      }
+    },
     "ui.intake.chooseFile": {
       "localizations": {
         "en": {
@@ -109,6 +125,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Папку проанализировать нельзя. Выберите файл."
+          }
+        }
+      }
+    },
+    "ui.intake.notAFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only a file can be analyzed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проанализировать можно только файл."
           }
         }
       }

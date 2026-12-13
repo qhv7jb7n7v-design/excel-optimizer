@@ -8,6 +8,27 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Excel Optimizer" } }
       }
     },
+    "Excel Add-In" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Excel Add-In" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Надстройка Excel" } }
+      }
+    },
+    "Excel Template" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Excel Template" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Шаблон Excel" } }
+      }
+    },
+    "Excel Workbook" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Excel Workbook" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Книга Excel" } }
+      }
+    },
     "NSHumanReadableCopyright" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -1,0 +1,62 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import XLReport
+
+/// A window: takes a file by drop, the open panel or the system, shows the analysis and then the report
+/// (design 1.7 §2).
+struct IntakeScreen: View {
+    @State private var session = AnalysisSession(language: Localizer.app.language)
+    @State private var isChoosing = false
+    @State private var isTargeted = false
+
+    private var localizer: Localizer { Localizer(language: session.language) }
+
+    var body: some View {
+        content
+            .frame(minWidth: WindowMetrics.minimumWidth, maxWidth: .infinity)
+            .frame(minHeight: WindowMetrics.minimumHeight, maxHeight: .infinity)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let count = session.openedFirstOf {
+                    IntakeBanner(text: IntakeText(localizer: localizer).openedFirst(of: count))
+                }
+            }
+            // the whole window takes files, also during an analysis and over a report
+            .dropDestination(for: URL.self) { urls, _ in
+                session.open(urls)
+                return !urls.isEmpty
+            } isTargeted: {
+                isTargeted = $0
+            }
+            // any data: Preflight tells the type, not the extension
+            .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.data]) { choice in
+                // a failure of the panel leaves the window as it was
+                if case .success(let file) = choice { session.open([file]) }
+            }
+            // SwiftUI calls this once, with the first of the files the system opens together: no "first of N" here
+            .onOpenURL { session.open([$0]) }
+            // a file from Finder or the Dock comes to this window, not to a new one
+            .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
+            .focusedSceneValue(\.intakeOpen, IntakeOpenAction { isChoosing = true })
+    }
+
+    @ViewBuilder private var content: some View {
+        switch session.state {
+        case .empty:
+            empty(nil)
+        case .notice(let notice):
+            empty(notice)
+        case .analyzing(let progress):
+            IntakeProgressView(localizer: localizer, progress: progress, cancel: session.cancel)
+                .navigationTitle(TextSafety.line(progress.fileName))
+        case .report(let result):
+            IntakeReport(result: result, language: session.language)
+                .equatable()
+        }
+    }
+
+    private func empty(_ notice: IntakeNotice?) -> some View {
+        IntakeEmptyView(
+            localizer: localizer, notice: notice, isTargeted: isTargeted,
+            choose: { isChoosing = true }, dismiss: session.cancel)
+    }
+}

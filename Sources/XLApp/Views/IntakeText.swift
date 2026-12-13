@@ -1,0 +1,50 @@
+import Foundation
+import XLCore
+import XLReport
+
+extension Localizer {
+    /// The text of an interface key (design 1.7 §4).
+    func t(_ key: UIKey, _ arguments: [TextArgument] = []) -> String {
+        string(key.rawValue, arguments)
+    }
+
+    /// The language of the app, from what the bundle offers and the system prefers.
+    static var app: Localizer {
+        Localizer(language: ReportLanguage(preferred: Bundle.main.preferredLocalizations))
+    }
+}
+
+/// The words of the intake and analysis screens.
+struct IntakeText {
+    let localizer: Localizer
+
+    func notice(_ notice: IntakeNotice) -> String {
+        switch notice {
+        case .folder: localizer.t(.intakeFolder)
+        case .notAFile: localizer.t(.intakeNotAFile)
+        case .analysisFailed: localizer.t(.intakeAnalysisFailed)
+        }
+    }
+
+    func openedFirst(of count: Int) -> String {
+        localizer.t(.intakeOpenedFirst, [.integer(Int64(count))])
+    }
+
+    func stage(_ stage: AnalysisProgress.Stage) -> String {
+        switch stage {
+        case .checkingFormat: localizer.t(.analyzePreflight)
+        case .module(let id, let number, let total):
+            localizer.t(.analyzeModule, [.integer(Int64(number)), .integer(Int64(total)), .literal(name(of: id))])
+        case .finishing: localizer.t(.analyzeFinished)
+        }
+    }
+
+    private func name(of module: ModuleID) -> String {
+        switch module.rawValue {
+        case "A-01": localizer.t(.moduleWeightMap)
+        case "A-02": localizer.t(.moduleStructure)
+        case "A-03": localizer.t(.moduleImages)
+        default: module.rawValue
+        }
+    }
+}
