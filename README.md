@@ -2,15 +2,136 @@
 
 **RU** · [EN](#english)
 
-Нативное приложение для macOS, которое анализирует и безопасно оптимизирует файлы Excel: делает их меньше, чище и
-надёжнее, не меняя того, что они делают. Исходный файл никогда не изменяется, данные не покидают Mac.
+Приложение для macOS, которое анализирует файлы Excel, а в следующих версиях будет безопасно их уменьшать, не меняя
+того, что они делают. Исходный файл только читается и никогда не изменяется, данные не покидают Mac.
 
-**Статус:** 0.1 «Рентген» (только анализ) в разработке. Готовы слой чтения (определение формата, ZIP, OPC-граф,
-потоковый XML, `preflight()`) и `xlopt analyze`: отчёт в Markdown (RU/EN) или JSON. Пока в нём только проверка
-формата и пакета; анализаторы структуры, веса и изображений — следующая задача. Остальные команды не реализованы.
+## Что умеет версия 0.1 «Рентген»
 
-**Требования:** macOS 15+, Apple Silicon, Swift 6.2+ (для ядра и `xlopt` достаточно Command Line Tools, для приложения
-нужен Xcode 16+).
+Только анализ — оптимизации в 0.1 нет. Откройте книгу, и приложение покажет:
+
+- **проверку формата:** можно ли работать с файлом, и если нет — почему (повреждён, зашифрован, старый .xls и т. п.);
+- **карту веса:** из чего состоит файл и что в нём занимает больше всего места;
+- **структуру:** листы (в том числе скрытые и очень скрытые), таблицы, сводные таблицы, диаграммы, примечания, имена,
+  макросы, внешние связи;
+- **картинки:** формат, размер, разрешение, точные дубликаты и внешние картинки;
+- **находки** — ошибки, предупреждения и замечания простым языком.
+
+Отчёт можно сохранить в Markdown (на языке интерфейса) или JSON. То же самое делает командная строка `xlopt`.
+
+| Формат | Что доступно в 0.1 |
+| --- | --- |
+| .xlsx, .xlsm, .xltx, .xltm | полный анализ, в том числе Strict Open XML |
+| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается |
+| .xlam | анализ |
+| .xls (Excel 97–2003) | отказ с советом сохранить как .xlsx |
+| зашифрованные и защищённые паролем | отказ с советом снять пароль в Excel |
+
+## Системные требования
+
+- macOS 15 Sequoia или новее;
+- Mac с процессором Apple (M1 и новее). Mac с процессором Intel не поддерживаются.
+
+## Установка
+
+Версии публикуются на странице [Releases](https://github.com/qhv7jb7n7v-design/excel-optimizer/releases). Файлы
+версии:
+
+| Файл | Что внутри |
+| --- | --- |
+| `ExcelOptimizer-<версия>-macos-arm64.zip` | приложение `ExcelOptimizer.app` |
+| `xlopt-<версия>-macos-arm64.zip` | командная строка `xlopt`, `LICENSE`, `NOTICE` |
+| `SHA256SUMS` | контрольные суммы двух архивов |
+
+1. Скачайте архив и распакуйте его (двойной щелчок в Finder).
+2. Перенесите `ExcelOptimizer.app` в папку «Программы».
+
+### Первый запуск
+
+Приложение не подписано сертификатом Apple и не прошло нотаризацию: проект бесплатный, а подпись Apple платная. Оно
+подписано локально (ad hoc), работает в песочнице App Sandbox и с Hardened Runtime. Поэтому при первом запуске macOS
+предупредит, что не может проверить приложение, и не откроет его. Так бывает с любым приложением вне App Store без
+подписи Apple.
+
+На macOS 15 и новее:
+
+1. Дважды щёлкните `ExcelOptimizer.app`. В предупреждении нажмите «Готово» — **не** «Переместить в корзину».
+2. Откройте «Системные настройки → Конфиденциальность и безопасность» и прокрутите до раздела «Безопасность».
+3. Рядом с сообщением об Excel Optimizer нажмите «Всё равно открыть» и подтвердите паролем или Touch ID.
+4. В следующем окне снова нажмите «Всё равно открыть». Дальше приложение запускается как обычно.
+
+Щелчок правой кнопкой → «Открыть» на macOS 15 и новее больше не обходит эту проверку — нужен путь через Системные
+настройки.
+
+### Командная строка `xlopt`
+
+Распакуйте `xlopt-<версия>-macos-arm64.zip`. Если архив скачан браузером, у файла есть атрибут карантина, и macOS не
+даст его запустить. Снимите атрибут (или разрешите запуск в «Конфиденциальность и безопасность», как выше):
+
+```bash
+xattr -d com.apple.quarantine xlopt
+```
+
+Дальше можно запускать `./xlopt` из этой папки или положить его в папку из `PATH`:
+
+```bash
+sudo install -m 755 xlopt /usr/local/bin/xlopt
+```
+
+### Проверка контрольной суммы
+
+Положите `SHA256SUMS` рядом со скачанными архивами и выполните в этой папке:
+
+```bash
+shasum -a 256 -c SHA256SUMS --ignore-missing
+```
+
+Для каждого архива должно быть `OK`. Safari может сам распаковать скачанный архив и удалить его; тогда скачайте архив
+ещё раз, например командой `curl -LO <адрес файла со страницы Releases>`.
+
+## Как пользоваться
+
+**Приложение.** Перетащите файл Excel в окно или нажмите «Выбрать файл…» (⌘O). Можно также открыть книгу в Finder
+через «Открыть в программе → Excel Optimizer». Анализ можно отменить клавишей Esc. Каждое окно показывает свой файл,
+новое окно — ⌘N. Сохранить отчёт: «Файл → Экспорт отчёта → Markdown…» (⇧⌘E) или «JSON…».
+
+**Командная строка.**
+
+```bash
+xlopt analyze Книга.xlsx --lang ru
+```
+
+```bash
+xlopt analyze Книга.xlsx --format json --out Книга.report.json
+```
+
+Все опции и коды возврата — `xlopt analyze --help`. Код 0 — отчёт готов, 2 — файл отклонён (отчёт всё равно
+выводится), 64 — неверные аргументы. Команды `optimize`, `validate` и `anonymize` в 0.1 не реализованы.
+
+## Приватность
+
+- Файлы не покидают Mac: у приложения нет доступа к сети, телеметрии и журналов нет.
+- Исходный файл открывается только для чтения. Приложение не может сохранить отчёт поверх анализируемой книги.
+- **Сохранённый отчёт (Markdown или JSON) содержит имя файла, имена листов, таблиц и сводных таблиц, кодовые имена
+  VBA и SHA-256 книги.** Путь к файлу и значения ячеек в отчёт не попадают. Адреса внешних связей и внешних картинок
+  заменены хешами, ключ для них новый при каждом сохранении. Прежде чем отправлять отчёт другим, проверьте, не
+  раскрывают ли сами имена листов лишнего.
+
+## Сообщить о проблеме
+
+[Issues](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues): версия macOS, версия Excel Optimizer, что
+сделали и что увидели. Не прикладывайте конфиденциальные книги и отчёты по ним — опишите структуру словами или
+приложите JSON-отчёт, если имена в нём можно показывать.
+
+## Лицензия
+
+[FSL-1.1-MIT](LICENSE) — исходный код открыт, конкурирующее коммерческое использование запрещено; через два года
+после выпуска каждая версия переходит под лицензию MIT. Сторонние компоненты и тестовые данные — [NOTICE](NOTICE) и
+[docs/licensing.md](docs/licensing.md).
+
+## Разработка
+
+Требования: macOS 15+, Apple Silicon, Swift 6.2+ (для ядра и `xlopt` достаточно Command Line Tools, для приложения
+нужен Xcode 16+). Документы проекта в `docs/` — на русском.
 
 ```bash
 swift build
@@ -24,13 +145,8 @@ Tools/test.sh
 swift run xlopt analyze <книга.xlsx> --lang ru
 ```
 
-Все опции и коды выхода — `swift run xlopt analyze --help`. Файл только читается.
-
-### Приложение
-
-Пока это пустое окно: экраны появляются в задаче 1.7 (`docs/design/1.7-app-ui.md`). Проект — `App/`, экраны и view
-models — таргет `XLApp`. Release-сборка в `.build/xcode/Build/Products/Release/ExcelOptimizer.app`, подпись ad-hoc,
-App Sandbox и Hardened Runtime.
+Приложение: проект `App/`, экраны и view models — таргет `XLApp`. Release-сборка — в
+`.build/xcode/Build/Products/Release/ExcelOptimizer.app`, подпись ad hoc, App Sandbox и Hardened Runtime.
 
 ```bash
 Tools/build-app.sh
@@ -38,6 +154,16 @@ Tools/build-app.sh
 
 ```bash
 Tools/check-app.sh
+```
+
+Файлы версии (`.build/dist/<версия>/`: два архива и `SHA256SUMS`) собирает `Tools/package-release.sh`. Перед
+выпуском — с `--release`: дерево без изменений, версия `xlopt` (`Sources/XLReport/Version.swift`) и приложения
+(`MARKETING_VERSION`) совпадают. Скрипт распаковывает готовые архивы и проверяет их снова. В CI те же файлы
+собираются на macOS 26 и запускаются на macOS 15 (задание `macos15`): сверка `xlopt analyze` с эталонами по всем
+фикстурам и запуск приложения.
+
+```bash
+Tools/package-release.sh --release
 ```
 
 ### Эталоны отчётов
@@ -139,23 +265,135 @@ XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml To
 `Tools/check-report-types.sh` и `Tools/strings.py check`), `Tools/build-app.sh`, `Tools/check-app.sh`.
 Решения — `docs/adr/`, техкарты — `docs/techcards/`, фикстуры и их эталоны — `Tools/fixtures/README.md`.
 
-**Лицензия:** [FSL-1.1-MIT](LICENSE) — код открыт, конкурирующее коммерческое использование запрещено; через два года
-каждая версия переходит в MIT. Сторонние компоненты — [docs/licensing.md](docs/licensing.md).
-
 ## English
 
-A native macOS app that analyzes and safely optimizes Excel files: smaller, cleaner and more reliable without
-changing what they do. The source file is never modified, and no data leaves your Mac.
+A macOS app that analyzes Excel files and, in later versions, will safely make them smaller without changing what they
+do. The source file is only read and never modified, and no data leaves your Mac.
 
-**Status:** 0.1 "X-ray" (analysis only) in development. The reading layer and `xlopt analyze` work: a Markdown (RU/EN)
-or JSON report, so far covering the format and the package only; the analyzers of structure, weight and images come
-next. The other commands are not implemented.
+### What version 0.1 "X-ray" does
 
-**Requirements:** macOS 15+, Apple Silicon, Swift 6.2+. Command Line Tools are enough for the core and `xlopt`; the app
-needs Xcode 16+.
+Analysis only — there is no optimization in 0.1. Open a workbook and the app shows:
 
-Build with `swift build`, test with `Tools/test.sh`, build the app (an empty window so far)
-with `Tools/build-app.sh`. Design documents in `docs/` are in Russian.
+- **format check:** whether the file can be worked with, and if not, why (damaged, encrypted, old .xls and so on);
+- **weight map:** what the file consists of and what takes the most space;
+- **structure:** sheets (hidden and very hidden too), tables, PivotTables, charts, notes and comments, defined names,
+  macros, external links;
+- **images:** format, size, resolution, exact duplicates and external images;
+- **findings** — errors, warnings and notes in plain words.
 
-**License:** [FSL-1.1-MIT](LICENSE) — source available, competing commercial use is not allowed; each version becomes
-MIT two years after its release. Third-party components: [docs/licensing.md](docs/licensing.md).
+The report can be saved as Markdown (in the interface language) or JSON. The `xlopt` command line does the same.
+
+| Format | In 0.1 |
+| --- | --- |
+| .xlsx, .xlsm, .xltx, .xltm | full analysis, Strict Open XML included |
+| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure |
+| .xlam | analysis |
+| .xls (Excel 97–2003) | rejected, with advice to save as .xlsx |
+| encrypted and password-protected | rejected, with advice to remove the password in Excel |
+
+### Requirements
+
+- macOS 15 Sequoia or later;
+- a Mac with Apple silicon (M1 or later). Intel Macs are not supported.
+
+### Installation
+
+Versions are published on the [Releases](https://github.com/qhv7jb7n7v-design/excel-optimizer/releases) page:
+
+| File | Contents |
+| --- | --- |
+| `ExcelOptimizer-<version>-macos-arm64.zip` | the app, `ExcelOptimizer.app` |
+| `xlopt-<version>-macos-arm64.zip` | the `xlopt` command line, `LICENSE`, `NOTICE` |
+| `SHA256SUMS` | checksums of the two archives |
+
+1. Download the archive and unpack it (double-click in Finder).
+2. Move `ExcelOptimizer.app` to the Applications folder.
+
+#### First launch
+
+The app is not signed with an Apple certificate and not notarized: the project is free, and Apple signing is paid. It
+is signed locally (ad hoc) and runs in the App Sandbox with the Hardened Runtime. So on first launch macOS warns that
+it cannot verify the app and does not open it. This happens with any app outside the App Store without Apple signing.
+
+On macOS 15 and later:
+
+1. Double-click `ExcelOptimizer.app`. In the warning, click “Done” — **not** “Move to Trash”.
+2. Open System Settings → Privacy & Security and scroll to the Security section.
+3. Next to the message about Excel Optimizer, click “Open Anyway” and confirm with your password or Touch ID.
+4. In the next window, click “Open Anyway” again. From then on the app opens as usual.
+
+Control-click → Open no longer bypasses this check on macOS 15 and later: use System Settings.
+
+#### The `xlopt` command line
+
+Unpack `xlopt-<version>-macos-arm64.zip`. If a browser downloaded the archive, the file carries the quarantine
+attribute and macOS will not run it. Remove the attribute (or allow it in Privacy & Security, as above):
+
+```bash
+xattr -d com.apple.quarantine xlopt
+```
+
+Then run `./xlopt` from that folder, or put it in a folder on your `PATH`:
+
+```bash
+sudo install -m 755 xlopt /usr/local/bin/xlopt
+```
+
+#### Checking the checksum
+
+Put `SHA256SUMS` next to the downloaded archives and run in that folder:
+
+```bash
+shasum -a 256 -c SHA256SUMS --ignore-missing
+```
+
+Each archive should say `OK`. Safari may unpack a downloaded archive and delete it; then download it again, for
+example with `curl -LO <file address from the Releases page>`.
+
+### How to use
+
+**The app.** Drag an Excel file into the window or click “Choose File…” (⌘O). You can also use Open With → Excel
+Optimizer in Finder. Esc cancels the analysis. Each window shows its own file; ⌘N opens a new one. To save the
+report: File → Export Report → Markdown… (⇧⌘E) or JSON….
+
+**The command line.**
+
+```bash
+xlopt analyze Book.xlsx --lang en
+```
+
+```bash
+xlopt analyze Book.xlsx --format json --out Book.report.json
+```
+
+All options and exit codes: `xlopt analyze --help`. Exit code 0 — the report is made, 2 — the file is rejected (the
+report is still printed), 64 — wrong arguments. The `optimize`, `validate` and `anonymize` commands are not
+implemented in 0.1.
+
+### Privacy
+
+- Files never leave your Mac: the app has no network access, no telemetry and no logs.
+- The source file is opened read-only. The app cannot save a report over the workbook it analyzes.
+- **A saved report (Markdown or JSON) contains the file name, the names of sheets, tables and PivotTables, VBA code
+  names and the SHA-256 of the workbook.** The file path and cell values are not included. Addresses of external
+  links and external images are replaced with hashes under a new key on each save. Before sharing a report, check
+  that the sheet names themselves do not reveal too much.
+
+### Reporting a problem
+
+[Issues](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues): your macOS version, the Excel Optimizer
+version, what you did and what you saw. Do not attach confidential workbooks or their reports — describe the
+structure in words, or attach the JSON report if the names in it can be shown.
+
+### License
+
+[FSL-1.1-MIT](LICENSE) — source available, competing commercial use is not allowed; each version becomes MIT two
+years after its release. Third-party components and test data: [NOTICE](NOTICE) and
+[docs/licensing.md](docs/licensing.md).
+
+### Development
+
+Requirements: macOS 15+, Apple silicon, Swift 6.2+. Command Line Tools are enough for the core and `xlopt`; the app
+needs Xcode 16+. Build with `swift build`, test with `Tools/test.sh`, build the app with `Tools/build-app.sh` and the
+release files with `Tools/package-release.sh --release`. Design documents in `docs/` are in Russian; the Russian
+section above lists the development commands in full.
