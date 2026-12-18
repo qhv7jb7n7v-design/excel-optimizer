@@ -55,7 +55,7 @@ import Testing
                 stream.avail_in = uInt(inp.count)
                 stream.next_out = outp.baseAddress?.assumingMemoryBound(to: Bytef.self)
                 stream.avail_out = uInt(outp.count)
-                status = zlib.inflate(&stream, Z_FINISH)
+                status = CZlib.inflate(&stream, Z_FINISH)
                 produced = outp.count - Int(stream.avail_out)
             }
         }
