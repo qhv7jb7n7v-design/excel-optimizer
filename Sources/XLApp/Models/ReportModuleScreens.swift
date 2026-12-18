@@ -73,6 +73,11 @@ public struct ReportImageRow: Sendable, Equatable, Identifiable {
     public let ppi: Double?
     public let ppiText: String
     public let usedIn: [String]
+    public let usedInPlaces: [ReportImagePlace]  // the same places, the path apart from the kind
+}
+
+public struct ReportImagePlace: Sendable, Equatable {
+    public let path, kind: String
 }
 
 public struct ReportDuplicateRow: Sendable, Equatable, Identifiable {

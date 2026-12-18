@@ -23,12 +23,7 @@ struct IntakeScreen: View {
                 }
             }
             // the whole window takes files, also during an analysis and over a report
-            .dropDestination(for: URL.self) { urls, _ in
-                session.open(urls)
-                return !urls.isEmpty
-            } isTargeted: {
-                isTargeted = $0
-            }
+            .acceptsDroppedFiles(isTargeted: $isTargeted) { session.open($0) }
             // any data: Preflight tells the type, not the extension
             .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.data]) { choice in
                 // a failure of the panel leaves the window as it was

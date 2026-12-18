@@ -22,13 +22,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The report was not saved: %1$@"
+            "value": "The report was not saved. %1$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Отчёт не сохранён: %1$@"
+            "value": "Отчёт не сохранён. %1$@"
           }
         }
       }

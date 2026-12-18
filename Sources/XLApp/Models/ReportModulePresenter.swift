@@ -132,9 +132,15 @@ extension ReportPresenter {
             let pixels: PixelSize? = if case .value(let size) = image.pixelSize { size } else { nil }
             let ppi: Fixed1? = if case .value(let value) = image.effectivePPI { value } else { nil }
             var places: [String] = []
+            var placeParts: [ReportImagePlace] = []
             for usage in image.usages {
-                let place = "\(safe(usage.sourcePart.rawValue)) (\(usageName(usage.kind)))"
-                if !places.contains(place) { places.append(place) }
+                let path = safe(usage.sourcePart.rawValue)
+                let kind = usageName(usage.kind)
+                let place = "\(path) (\(kind))"
+                if !places.contains(place) {
+                    places.append(place)
+                    placeParts.append(ReportImagePlace(path: path, kind: kind))
+                }
             }
             return ReportImageRow(
                 id: image.part.rawValue, part: safe(image.part.rawValue),
@@ -145,7 +151,7 @@ extension ReportPresenter {
                     "\(localizer.integer(Int64(size.width))) × \(localizer.integer(Int64(size.height)))"
                 },
                 ppi: ppi.map { Double($0.tenths) / 10 }, ppiText: wording.observed(image.effectivePPI, wording.decimal),
-                usedIn: places)
+                usedIn: places, usedInPlaces: placeParts)
         }
         let duplicates = digest.duplicateGroups.enumerated().map { offset, group in
             ReportDuplicateRow(

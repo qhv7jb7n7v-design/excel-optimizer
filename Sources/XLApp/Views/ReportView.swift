@@ -21,7 +21,11 @@ public struct ReportView: View {
         if screen.verdict.isRefusal {
             ScrollView {
                 ReportRefusalContent(screen: screen, text: text)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .contentShape(Rectangle())
+                    .passesDroppedFiles()
             }
+            .passesDroppedFiles()
         } else {
             NavigationSplitView {
                 List(screen.sections, selection: $selection) { section in

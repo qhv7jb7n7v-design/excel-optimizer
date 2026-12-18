@@ -47,18 +47,19 @@ struct ImageTable: View {
         Table(rows.sorted(using: order), sortOrder: $order) {
             TableColumn(text(.imagesPart), value: \.part) { Text($0.part).truncationMode(.middle).help($0.part) }
                 .width(min: 120, ideal: 180)
-            TableColumn(text(.imagesFormat), value: \.format) { Text($0.format) }
-                .width(min: 40, ideal: 52)
+            TableColumn(text(.imagesFormat), value: \.format) { Text($0.format).lineLimit(1) }
+                .width(min: 52, ideal: 60)
             TableColumn(text(.imagesSize), value: \.footprint) { NumberCell($0.footprintText) }
-                .width(min: 40, ideal: 72)
+                .width(min: 64, ideal: 76)
             TableColumn(text(.imagesPixels), value: \.pixelSortKey) { NumberCell($0.pixels).help($0.pixels) }
-                .width(min: 40, ideal: 80)
+                .width(min: 90, ideal: 100)
             TableColumn(text(.imagesPpi), value: \.ppiSortKey) { NumberCell($0.ppiText).help($0.ppiText) }
-                .width(min: 40, ideal: 64)
+                .width(min: 56, ideal: 64)
             TableColumn(text(.imagesUsedIn), value: \.usedInLine) { row in
-                Text(row.usedInLine).truncationMode(.middle).help(row.usedInLine)
+                // the file name and the explanation stay whole, the full path is the tooltip
+                Text(row.usedInShortLine).lineLimit(1).truncationMode(.middle).help(row.usedInLine)
             }
-            .width(min: 100, ideal: 170)
+            .width(min: 170, ideal: 230)
         }
         .reportTableHeight(rows: rows.count)
     }
@@ -112,4 +113,9 @@ extension ReportImageRow {
     var pixelSortKey: Int64 { pixelCount ?? -1 }
     var ppiSortKey: Double { ppi ?? -1 }
     var usedInLine: String { usedIn.joined(separator: "; ") }
+    /// "drawing1.xml (image on sheet)": the last component of every path, then the kind.
+    var usedInShortLine: String {
+        usedInPlaces.map { "\($0.path.split(separator: "/").last.map(String.init) ?? $0.path) (\($0.kind))" }
+            .joined(separator: "; ")
+    }
 }

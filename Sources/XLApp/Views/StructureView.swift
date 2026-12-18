@@ -61,25 +61,25 @@ struct StructureSheetTable: View {
             TableColumn(text(.structurePosition), value: \.id) { row in
                 NumberCell(row.position.map { text.localizer.integer(Int64($0)) } ?? "—")
             }
-            .width(min: 24, ideal: 28)
+            .width(min: 28, ideal: 32)
             TableColumn(text(.structureName), value: \.name) { Text($0.name).help($0.name) }
-                .width(min: 80, ideal: 100)
-            TableColumn(text(.structureKind), value: \.kind) { Text($0.kind) }
-                .width(min: 30, ideal: 60)
-            TableColumn(text(.structureVisibility), value: \.visibility) { Text($0.visibility) }
-                .width(min: 30, ideal: 70)
+                .width(min: 80, ideal: 120)
+            TableColumn(text(.structureKind), value: \.kind) { Text($0.kind).lineLimit(1) }
+                .width(min: 84, ideal: 96)
+            TableColumn(text(.structureVisibility), value: \.visibility) { Text($0.visibility).lineLimit(1) }
+                .width(min: 104, ideal: 116)
             TableColumn(text(.structureRange), value: \.range) { Text($0.range).help($0.range) }
-                .width(min: 30, ideal: 60)
+                .width(min: 50, ideal: 70)
             TableColumn(text(.structureTables), value: \.tableCount) { count($0.tableCount) }
-                .width(min: 30, ideal: 68)
+                .width(min: 48, ideal: 68)
             TableColumn(text(.structurePivotTables), value: \.pivotTableCount) { count($0.pivotTableCount) }
-                .width(min: 30, ideal: 68)
+                .width(min: 48, ideal: 68)
             TableColumn(text(.structureCharts), value: \.chartCount) { count($0.chartCount) }
-                .width(min: 30, ideal: 80)
+                .width(min: 48, ideal: 80)
             TableColumn(text(.structureComments), value: \.commentSortKey) { NumberCell($0.commentText) }
-                .width(min: 30, ideal: 74)
+                .width(min: 48, ideal: 74)
             TableColumn(text(.weightPart), value: \.part) { Text($0.part).truncationMode(.middle).help($0.part) }
-                .width(min: 80, ideal: 190)
+                .width(min: 60, ideal: 190)
         }
         .reportTableHeight(rows: rows.count)
     }

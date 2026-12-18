@@ -39,6 +39,15 @@ struct IntakeText {
         }
     }
 
+    /// How full the bar is: the finished modules, and the whole bar once only the result is awaited.
+    static func fraction(of stage: AnalysisProgress.Stage) -> Double {
+        switch stage {
+        case .checkingFormat: 0
+        case .module(_, let number, let total): total > 0 ? Double(number - 1) / Double(total) : 0
+        case .finishing: 1
+        }
+    }
+
     private func name(of module: ModuleID) -> String {
         switch module.rawValue {
         case "A-01": localizer.t(.moduleWeightMap)

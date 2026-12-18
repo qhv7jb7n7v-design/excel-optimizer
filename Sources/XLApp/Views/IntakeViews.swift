@@ -35,7 +35,18 @@ struct IntakeEmptyView: View {
         .padding(24)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(localizer.t(.intakeZoneLabel))
-        .onExitCommand(perform: dismiss)  // Esc closes a notice
+        .onExitCommand(perform: dismiss)  // Esc closes a notice when the view has the focus
+        .background {
+            // and when nothing has it: the shortcut of the key window needs no focus
+            if notice != nil {
+                Button("", action: dismiss)
+                    .keyboardShortcut(.cancelAction)
+                    .opacity(0)
+                    .frame(width: 0, height: 0)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 }
 
@@ -56,7 +67,7 @@ struct IntakeProgressView: View {
                 Text(localizer.byteCount(size))
                     .foregroundStyle(.secondary)
             }
-            ProgressView()
+            ProgressView(value: IntakeText.fraction(of: progress.stage))
                 .progressViewStyle(.linear)
                 .frame(maxWidth: 280)
                 .accessibilityHidden(true)
