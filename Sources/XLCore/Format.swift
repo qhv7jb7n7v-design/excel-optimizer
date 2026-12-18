@@ -53,7 +53,16 @@ public enum WriteBlocker: String, Codable, Sendable, CaseIterable {
     case nonStandardEncoding  // ADR-0009: an XML part not in UTF-8 or UTF-16
 }
 
-public enum WriteConfirmation: String, Codable, Sendable, CaseIterable { case signedPackage }
+public enum WriteConfirmation: String, Codable, Sendable, CaseIterable, Comparable {
+    case signedPackage  // the signature of the copy becomes invalid (П-4)
+    case iterativeCalculation  // PKG-003: iterations on or unknown, recalculation order may matter
+    case printerSettingsReset  // META-001: print settings of the sheets return to defaults
+
+    /// By raw value: plans and reports list confirmations in one stable order.
+    public static func < (lhs: WriteConfirmation, rhs: WriteConfirmation) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+}
 
 public struct FormatPolicy: Codable, Sendable {
     public let canAnalyze: Bool

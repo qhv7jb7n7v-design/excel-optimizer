@@ -1,33 +1,90 @@
-// The shape from Plan.md, unused in 0.1 and to be revised by an ADR at the start of 0.2.
-// The supporting types below are placeholders that only make it compile.
+// Optimizer and opportunity, ADR-0010 §1 (replaces the stub of Plan.md kept in 0.1).
 
-public enum RiskLevel: String, Codable, Sendable { case low, medium, high }
+public enum RiskLevel: String, Codable, Sendable, Comparable {
+    case low, medium, high
 
-public struct OpportunityCategory: RawRepresentable, Hashable, Codable, Sendable {
+    public static func < (lhs: RiskLevel, rhs: RiskLevel) -> Bool {
+        lhs.order < rhs.order
+    }
+
+    private var order: Int {
+        switch self {
+        case .low: 0
+        case .medium: 1
+        case .high: 2
+        }
+    }
+}
+
+/// A rough figure shown before the dry-run (PKG-001: 24 % of the file, "approximate").
+public struct SizeEstimate: Codable, Sendable, Hashable {
+    public let bytes: Int64
+    public let confidence: Fixed1
+
+    public init(bytes: Int64, confidence: Fixed1) {
+        self.bytes = bytes
+        self.confidence = confidence
+    }
+}
+
+/// "PKG-001", "PKG-003", "META-001.thumbnail", "META-001.printerSettings".
+public struct OpportunityID: RawRepresentable, Codable, Sendable, Hashable, Comparable {
     public let rawValue: String
 
     public init(rawValue: String) {
         self.rawValue = rawValue
     }
+
+    public static func < (lhs: OpportunityID, rhs: OpportunityID) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+
+    /// The module part of the id: "META-001.thumbnail" → "META-001".
+    public var module: ModuleID {
+        ModuleID(rawValue: rawValue.split(separator: ".", maxSplits: 1).first.map(String.init) ?? rawValue)
+    }
 }
 
-public struct SizeEstimate: Codable, Sendable, Hashable {
-    public let bytes: Int64
-    public let confidence: Fixed1
-}
-
-public struct ValidationCheck: Codable, Sendable, Hashable {
-    public let id: String
-}
-
-public struct OptimizationOpportunity: Codable, Identifiable, Sendable {
-    public let id: String  // STYLE-001
-    public let category: OpportunityCategory
-    public let title, description: LocalizedText
-    public let affected: Set<ObjectRef>  // to compute overlaps
+/// One change a module offers. Texts come from `op.<id>.*` keys; the check is the common L1.
+public struct OptimizationOpportunity: Codable, Sendable, Hashable, Identifiable {
+    public let id: OpportunityID
+    public let module: ModuleID
     public let risk: RiskLevel
-    public let estimate: SizeEstimate
-    public let dependsOn, conflictsWith: [String]
-    public let requiresConfirmation: Bool
-    public let validation: [ValidationCheck]
+    /// Its own confirmations (`iterativeCalculation`, `printerSettingsReset`); policy ones are added by the plan.
+    public let confirmations: [WriteConfirmation]
+    /// LOW → true; MEDIUM and HIGH → false (НФТ-5).
+    public let selectedByDefault: Bool
+    public let heuristic: SizeEstimate?
+    public let changeSet: ChangeSet
+
+    public init(
+        id: OpportunityID, module: ModuleID? = nil, risk: RiskLevel, confirmations: [WriteConfirmation] = [],
+        heuristic: SizeEstimate? = nil, changeSet: ChangeSet
+    ) {
+        self.id = id
+        self.module = module ?? id.module
+        self.risk = risk
+        self.confirmations = Array(Set(confirmations)).sorted()
+        selectedByDefault = risk == .low
+        self.heuristic = heuristic
+        self.changeSet = changeSet
+    }
+}
+
+/// Detection only: no compression, no output (НФТ-3 for this stage).
+public protocol Optimizer: Sendable {
+    var id: ModuleID { get }
+    /// Cheap: reads what it needs through `package` (SAX2, limits of 0.1).
+    func propose(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> OptimizerOutput
+}
+
+public struct OptimizerOutput: Sendable {
+    public let opportunities: [OptimizationOpportunity]
+    /// "PKG-001.partSkipped", "META-001.printerSettingsPresent", …
+    public let findings: [Finding]
+
+    public init(opportunities: [OptimizationOpportunity] = [], findings: [Finding] = []) {
+        self.opportunities = opportunities
+        self.findings = findings
+    }
 }

@@ -66,11 +66,79 @@ private func expectUnknownKind<Value: Decodable>(_ type: Value.Type, sourceLocat
         try expectRoundTrip(PartOwner.unreachable, #"{"kind":"unreachable"}"#)
     }
 
+    @Test func partAction() throws {
+        try expectRoundTrip(PartAction.delete, #"{"kind":"delete"}"#)
+        try expectRoundTrip(PartAction.recompressIfSmaller, #"{"kind":"recompressIfSmaller"}"#)
+        try expectRoundTrip(
+            PartAction.edit([XMLEdit(selector: .relationship(id: "rId3"), removal: .element, expectedMatches: 1)]),
+            #"{"edits":[{"expectedMatches":1,"removal":{"kind":"element"},"selector":{"id":"rId3","kind":"relationship"}}],"kind":"edit"}"#
+        )
+    }
+
+    @Test func elementSelector() throws {
+        try expectRoundTrip(ElementSelector.relationship(id: "rId1"), #"{"id":"rId1","kind":"relationship"}"#)
+        try expectRoundTrip(
+            ElementSelector.contentTypeOverride(part: part),
+            #"{"kind":"contentTypeOverride","part":"/xl/worksheets/sheet1.xml"}"#)
+        try expectRoundTrip(
+            ElementSelector.pageSetup(relationshipIds: ["rId1", "rId2"]),
+            #"{"kind":"pageSetup","relationshipIds":["rId1","rId2"]}"#)
+    }
+
+    @Test func removal() throws {
+        try expectRoundTrip(Removal.element, #"{"kind":"element"}"#)
+        try expectRoundTrip(
+            Removal.attribute(XMLName(.officeRelationships, "id")),
+            #"{"kind":"attribute","localName":"id","namespace":"officeRelationships"}"#)
+        try expectRoundTrip(Removal.attribute(XMLName(nil, "ref")), #"{"kind":"attribute","localName":"ref"}"#)
+        for namespace in XMLNamespace.named {
+            try expectRoundTrip(
+                Removal.attribute(XMLName(namespace, "a")),
+                #"{"kind":"attribute","localName":"a","namespace":"\#(namespace.token ?? "")"}"#)
+        }
+        #expect(throws: EncodingError.self) { try encoded(Removal.attribute(XMLName(.other(3), "a"))) }
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(
+                Removal.self, from: Data(#"{"kind":"attribute","localName":"a","namespace":"nonsense"}"#.utf8))
+        }
+    }
+
+    @Test func changeSetAndOpportunity() throws {
+        let changeSet = ChangeSet([
+            PartChange(part: part, action: .edit([XMLEdit(selector: .pageSetup(relationshipIds: ["rId1"]), removal: .attribute(XMLName(.officeRelationships, "id")), expectedMatches: 1)])),
+            PartChange(part: drawing, action: .recompressIfSmaller),
+        ])
+        #expect(changeSet.changes.map(\.part) == [drawing, part])
+        #expect(changeSet.scope == .full)
+        let opportunity = OptimizationOpportunity(
+            id: OpportunityID(rawValue: "META-001.printerSettings"), risk: .medium,
+            confirmations: [.printerSettingsReset], changeSet: changeSet)
+        let json = try encoded(opportunity)
+        #expect(!json.contains(#""_0""#))
+        #expect(json.contains(#""id":"META-001.printerSettings""#))
+        #expect(json.contains(#""module":"META-001""#))
+        #expect(json.contains(#""selectedByDefault":false"#))
+        #expect(try JSONDecoder().decode(OptimizationOpportunity.self, from: Data(json.utf8)) == opportunity)
+        // a declared scope that the changes do not give is refused
+        let lying = try encoded(changeSet).replacingOccurrences(of: #""scope":"full""#, with: #""scope":"packageOnly""#)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(ChangeSet.self, from: Data(lying.utf8)) }
+    }
+
+    @Test func planErrorsAndConfirmations() throws {
+        #expect(WriteConfirmation.allCases.map(\.rawValue) == ["signedPackage", "iterativeCalculation", "printerSettingsReset"])
+        try expectRoundTrip(
+            PlanConflict(part: part, opportunities: [OpportunityID(rawValue: "B"), OpportunityID(rawValue: "A")], reason: .sameSelector),
+            #"{"opportunities":["A","B"],"part":"/xl/worksheets/sheet1.xml","reason":"sameSelector"}"#)
+    }
+
     @Test func anUnknownKindIsRejected() {
         expectUnknownKind(TextArgument.self)
         expectUnknownKind(SheetKey.self)
         expectUnknownKind(ObjectRef.self)
         expectUnknownKind(PartOwner.self)
+        expectUnknownKind(PartAction.self)
+        expectUnknownKind(ElementSelector.self)
+        expectUnknownKind(Removal.self)
     }
 
     /// `"_0"` is what a synthesized `Codable` writes for an unlabelled associated value.
