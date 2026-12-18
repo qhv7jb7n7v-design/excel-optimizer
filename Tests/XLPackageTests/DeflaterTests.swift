@@ -1,7 +1,6 @@
 import CZlib
 import Crypto
 import Testing
-import zlib
 
 @testable import XLPackage
 
