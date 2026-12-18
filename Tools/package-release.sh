@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Builds the release files (task 1.10, P-02): the app in a zip, xlopt in a zip, SHA256SUMS.
+# Ad-hoc signature with Hardened Runtime, no notarization (distribution without Apple signing, see CLAUDE.md).
+#
+# Usage: Tools/package-release.sh [--release] [--out <dir>]
+#   --release   the release itself: clean working tree and the same version, without a suffix, in xlopt and the app
+#   --out       output folder (default: .build/dist/<version>); it is emptied first
+# Without --release (CI): a dirty tree and an xlopt version like 0.2.0-dev are allowed.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+release=0
+out=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --release) release=1 ;;
+        --out)
+            out=${2:?--out needs a folder}
+            shift
+            ;;
+        *)
+            echo "package-release: unknown argument $1" >&2
+            exit 64
+            ;;
+    esac
+    shift
+done
+
+die() {
+    echo "package-release: $1" >&2
+    exit 1
+}
+
+# One version for the CLI and the app: Sources/XLReport/Version.swift and MARKETING_VERSION of the project.
+cli_version=$(sed -nE 's/^public let xloptVersion = "([^"]+)"$/\1/p' Sources/XLReport/Version.swift)
+[[ -n "$cli_version" ]] || die "no xloptVersion in Sources/XLReport/Version.swift"
+app_versions=$(sed -nE 's/^[[:space:]]*MARKETING_VERSION = ([^;]+);$/\1/p' App/ExcelOptimizer.xcodeproj/project.pbxproj | sort -u)
+[[ $(wc -l <<<"$app_versions") -eq 1 && -n "$app_versions" ]] || die "MARKETING_VERSION differs between configurations"
+version=$app_versions
+if [[ $release -eq 1 ]]; then
+    [[ "$cli_version" == "$version" ]] || die "xlopt $cli_version, app $version: they must be equal for a release"
+    [[ -z "$(git status --porcelain)" ]] || die "the working tree is not clean"
+else
+    [[ "$cli_version" == "$version" || "$cli_version" == "$version-"* ]] || die "xlopt $cli_version, app $version"
+fi
+commit=$(git rev-parse --short=12 HEAD)
+out=${out:-.build/dist/$version}
+app_zip="ExcelOptimizer-$version-macos-arm64.zip"
+cli_zip="xlopt-$version-macos-arm64.zip"
+
+echo "package-release: version $version (xlopt $cli_version), commit $commit"
+
+# 1. xlopt, release, arm64 only, ad hoc with Hardened Runtime.
+swift build -c release --arch arm64 --product xlopt
+xlopt=$(swift build -c release --arch arm64 --show-bin-path)/xlopt
+[[ "$(lipo -archs "$xlopt")" == "arm64" ]] || die "xlopt is not arm64 only"
+
+# 2. The app (Tools/build-app.sh: Release, ad hoc, Sandbox, Hardened Runtime) and its checks.
+Tools/build-app.sh
+app=.build/xcode/Build/Products/Release/ExcelOptimizer.app
+Tools/check-app.sh "$app"
+built_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+[[ "$built_version" == "$version" ]] || die "the built app says $built_version"
+
+# 3. The files. ditto keeps the bundle as it is (symlinks, modes, signature); --norsrc: no AppleDouble files.
+rm -rf "$out"
+mkdir -p "$out"
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+
+ditto --norsrc -c -k --keepParent "$app" "$out/$app_zip"
+
+mkdir "$stage/cli"
+cp "$xlopt" "$stage/cli/xlopt"
+codesign --force --sign - --options runtime --identifier io.github.excel-optimizer.xlopt "$stage/cli/xlopt"
+cp LICENSE NOTICE "$stage/cli/"
+(cd "$stage/cli" && ditto --norsrc -c -k . "$OLDPWD/$out/$cli_zip")
+
+(cd "$out" && shasum -a 256 "$app_zip" "$cli_zip" >SHA256SUMS)
+
+# 4. Unpack what was written and check it again, as a user gets it.
+mkdir "$stage/check"
+(cd "$out" && shasum -a 256 -c SHA256SUMS)
+ditto -x -k "$out/$app_zip" "$stage/check"
+ditto -x -k "$out/$cli_zip" "$stage/check/cli"
+Tools/check-app.sh "$stage/check/ExcelOptimizer.app"
+codesign --verify --strict "$stage/check/cli/xlopt" || die "the signature of xlopt does not verify"
+codesign -dv "$stage/check/cli/xlopt" 2>&1 | grep -q 'flags=0x[0-9a-f]*(.*runtime' || die "xlopt has no Hardened Runtime"
+reported=$("$stage/check/cli/xlopt" --version)
+[[ "$reported" == "xlopt $cli_version" ]] || die "xlopt --version says: $reported"
+
+echo "package-release: $out"
+(cd "$out" && cat SHA256SUMS)

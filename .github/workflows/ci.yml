@@ -16,7 +16,7 @@ jobs:
   macos:
     name: macOS arm64 — build, test, lint
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 40  # with the release build of xlopt and the release files
     steps:
       - uses: actions/checkout@v7
       - name: Toolchain
@@ -37,6 +37,103 @@ jobs:
         run: Tools/build-app.sh
       - name: Check signature and entitlements (НФТ-11)
         run: Tools/check-app.sh
+      - name: Release files (task 1.10)
+        run: Tools/package-release.sh --out dist
+      - name: Keep the release files for macOS 15
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  macos15:
+    # НФТ-7, В-1 of the 0.1 review: the minimum macOS runs what macos-26 built, as a user gets it.
+    # No toolchain is used here, so the image's Xcode does not matter. Queue time on scarce macOS runners
+    # does not count against timeout-minutes; the limit covers the run itself (≈ 5 min).
+    name: macOS 15 — run the release files
+    needs: macos
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+          path: dist
+      - name: System
+        run: sw_vers && uname -m
+      - name: Unpack and verify the files
+        run: |
+          set -euo pipefail
+          (cd dist && shasum -a 256 -c SHA256SUMS)
+          mkdir -p unpacked/cli
+          ditto -x -k dist/ExcelOptimizer-*-macos-arm64.zip unpacked
+          ditto -x -k dist/xlopt-*-macos-arm64.zip unpacked/cli
+          Tools/check-app.sh unpacked/ExcelOptimizer.app
+          codesign --verify --strict unpacked/cli/xlopt
+          unpacked/cli/xlopt --version
+      - name: xlopt analyze over the fixtures, compared with the goldens
+        run: |
+          set -euo pipefail
+          python3 -I - "$PWD/unpacked/cli/xlopt" <<'PY'
+          import json, pathlib, subprocess, sys
+
+          xlopt = sys.argv[1]
+          accepted = {"supported", "analysisOnly", "packageOnly"}
+
+          def normalized(node):
+              # The CLI hashes addresses with a new random key on each run (ADR-0007): their values are not compared.
+              if isinstance(node, dict):
+                  if node.get("sensitivity") == "address":
+                      return {**node, "value": "<hashed>"}
+                  return {key: normalized(value) for key, value in node.items() if key != "xloptVersion"}
+              if isinstance(node, list):
+                  return [normalized(item) for item in node]
+              return node
+
+          checked, failed = 0, []
+          for golden in sorted(pathlib.Path("Tests/Fixtures/Report/full").glob("*/*.json")):
+              fixture = pathlib.Path("Tests/Fixtures") / golden.parent.name / golden.name.removesuffix(".json")
+              run = subprocess.run([xlopt, "analyze", str(fixture), "--format", "json"], capture_output=True, timeout=120)
+              try:
+                  report = json.loads(run.stdout)
+              except ValueError:
+                  failed.append(f"{fixture}: exit {run.returncode}, no JSON")
+                  continue
+              expected_exit = 0 if report["summary"]["verdict"] in accepted else 2
+              if run.returncode != expected_exit:
+                  failed.append(f"{fixture}: exit {run.returncode}, expected {expected_exit}")
+              if normalized(report) != normalized(json.load(golden.open())):
+                  failed.append(f"{fixture}: the report differs from {golden}")
+              for lang in ("ru", "en"):
+                  md = subprocess.run([xlopt, "analyze", str(fixture), "--lang", lang], capture_output=True, timeout=120)
+                  if md.returncode != run.returncode or not md.stdout.strip():
+                      failed.append(f"{fixture}: Markdown {lang}, exit {md.returncode}")
+              checked += 1
+          print(f"checked {checked} fixtures, {len(failed)} failed")
+          print("\n".join(failed))
+          sys.exit(1 if failed or checked < 100 else 0)
+          PY
+      - name: Launch the app, then open a workbook in it
+        run: |
+          set -euo pipefail
+          app="$PWD/unpacked/ExcelOptimizer.app"
+          binary="$app/Contents/MacOS/ExcelOptimizer"
+          alive() { pgrep -f "^$binary" >/dev/null; }
+          touch launch.stamp
+          open -n "$app"
+          for _ in $(seq 30); do alive && break; sleep 1; done
+          alive || { echo "the app did not start"; exit 1; }
+          sleep 10
+          alive || { echo "the app exited within 10 s"; exit 1; }
+          open -a "$app" "$PWD/Tests/Fixtures/A-01/pos_lo_rich.xlsx"
+          sleep 10
+          alive || { echo "the app exited after opening a workbook"; exit 1; }
+          pkill -f "^$binary"
+          crashes=$(find ~/Library/Logs/DiagnosticReports -name 'ExcelOptimizer*' -newer launch.stamp 2>/dev/null || true)
+          [[ -z "$crashes" ]] || { echo "crash reports: $crashes"; exit 1; }
+          echo "the app ran 20 s and opened a workbook"
 
   linux:
     name: Linux — XLPackage and XLCore (ADR-0004)
