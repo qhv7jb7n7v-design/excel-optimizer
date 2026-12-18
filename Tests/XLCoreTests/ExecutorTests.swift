@@ -273,7 +273,7 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
         let other = try space.copy(weak, as: "other.xlsx")
         var hooks = Executor.Hooks()
         // another program saves the workbook while we validate: the path now leads to another file
-        hooks.beforeCommit = { _ = try? FileManager.default.replaceItemAt(source, withItemAt: other) }
+        hooks.beforeCommit = { try? FileCommit.replace(source, with: other) }
 
         let error = await failure(
             source, result, plan: plan, to: .sibling(space.url("out.xlsx"), overwrite: false), hooks: hooks)

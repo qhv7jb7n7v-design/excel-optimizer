@@ -159,3 +159,65 @@ package final class OutputFile: PositionalByteSink {
         #endif
     }
 }
+
+/// The commit of Execution: the temporary file takes the target's name in one step (design 2.2, 4.1, step 8;
+/// ADR-0001). Both are on one volume; the target is the old file or the whole result, never a part of it.
+package enum FileCommit {
+    /// `rename(2)` over the target: replaces an existing file atomically (or creates the name).
+    package static func replace(_ target: URL, with temporary: URL) throws(OutputFileError) {
+        let result = withPaths(temporary, target) { from, to in rename(from, to) }
+        guard result == 0 else { throw .io(errno: errno) }
+    }
+
+    /// Takes a name that must not exist: `.exists` if it does, checked by the kernel in the same step as the move.
+    /// Darwin — `renamex_np(RENAME_EXCL)`; elsewhere, and on volumes that refuse it, `link(2)` + `unlink(2)`.
+    package static func moveExclusive(_ temporary: URL, to target: URL) throws(OutputFileError) {
+        #if canImport(Darwin)
+            let renamed = withPaths(temporary, target) { from, to in renamex_np(from, to, UInt32(RENAME_EXCL)) }
+            if renamed == 0 { return }
+            let code = errno
+            if code == EEXIST { throw .exists }
+            guard code == ENOTSUP || code == EINVAL else { throw .io(errno: code) }
+        #endif
+        let linked = withPaths(temporary, target) { from, to in link(from, to) }
+        guard linked == 0 else {
+            let code = errno
+            throw code == EEXIST ? .exists : .io(errno: code)
+        }
+        // the result is in place; a leftover temporary name is only clutter
+        _ = temporary.withUnsafeFileSystemRepresentation { path in path.map { unlink($0) } }
+    }
+
+    /// The rename is durable once the folder is. Best effort: the result is already in place.
+    package static func synchronizeFolder(_ folder: URL) {
+        let descriptor = folder.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { return -1 }
+            return open(path, O_RDONLY | O_CLOEXEC)
+        }
+        guard descriptor >= 0 else { return }
+        #if canImport(Darwin)
+            if fcntl(descriptor, F_FULLFSYNC) != 0 { _ = fsync(descriptor) }
+            _ = Darwin.close(descriptor)
+        #elseif canImport(Glibc)
+            _ = fsync(descriptor)
+            _ = Glibc.close(descriptor)
+        #else
+            _ = fsync(descriptor)
+            _ = Musl.close(descriptor)
+        #endif
+    }
+
+    private static func withPaths(
+        _ first: URL, _ second: URL, _ body: (UnsafePointer<CChar>, UnsafePointer<CChar>) -> Int32
+    ) -> Int32 {
+        first.withUnsafeFileSystemRepresentation { from in
+            second.withUnsafeFileSystemRepresentation { to in
+                guard let from, let to else {
+                    errno = ENAMETOOLONG
+                    return -1
+                }
+                return body(from, to)
+            }
+        }
+    }
+}

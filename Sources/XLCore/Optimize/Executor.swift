@@ -251,7 +251,7 @@ public enum Executor {
         try checkTarget(target, source: request.source, sourceAtOpen: sourceAtOpen, overwrite: overwrite)
         try temporary.commit(to: target, overwrite: overwrite)
         committed = true
-        synchronizeFolder(folder)
+        FileCommit.synchronizeFolder(folder)
         progress.report(.committing, done: 1, total: 1)
         let done = clock.now
 
@@ -392,13 +392,6 @@ public enum Executor {
         }
         return POSIXErrorCode.EIO.rawValue
     }
-
-    /// The rename is durable only once the folder is (ADR-0001). Best effort: the result is already in place.
-    private static func synchronizeFolder(_ folder: URL) {
-        guard let handle = try? FileHandle(forReadingFrom: folder) else { return }
-        try? handle.synchronize()
-        try? handle.close()
-    }
 }
 
 /// At most ten reports a second.
@@ -433,6 +426,11 @@ struct TemporaryFile {
             let name = ".\(target.lastPathComponent).\(unique)"
             return TemporaryFile(url: target.deletingLastPathComponent().appending(path: name), folder: nil)
         case .replacementDirectory:
+            #if !canImport(Darwin)
+                // the App is macOS only; elsewhere the folder of the target is on its volume for certain
+                let name = ".\(target.lastPathComponent).\(unique)"
+                return TemporaryFile(url: target.deletingLastPathComponent().appending(path: name), folder: nil)
+            #endif
             let folder: URL
             do {
                 folder = try FileManager.default.url(
@@ -453,37 +451,35 @@ struct TemporaryFile {
         if let folder { try? FileManager.default.removeItem(at: folder) }
     }
 
-    /// Atomic: the target is the old file or the whole result, never a part of it.
+    /// Atomic (`FileCommit`, POSIX): the target is the old file or the whole result, never a part of it.
+    /// An existing target is replaced by `rename(2)` (only with `overwrite`); a new name is taken exclusively,
+    /// so a file that appeared after the check is never replaced without `overwrite`.
     func commit(to target: URL, overwrite: Bool) throws(ExecutionError) {
-        let manager = FileManager.default
-        let exists = (try? manager.attributesOfItem(atPath: target.path)) != nil
-        if exists {
-            guard overwrite else { throw .targetExists }
-            do {
-                _ = try manager.replaceItemAt(target, withItemAt: url)
+        let exists = (try? FileManager.default.attributesOfItem(atPath: target.path)) != nil
+        if exists, !overwrite { throw .targetExists }
+        var outcome: OutputFileError?
+        if !exists {
+            do throws(OutputFileError) {
+                try FileCommit.moveExclusive(url, to: target)
+                return
             } catch {
-                throw .io(errno: Executor.posixCode(error))
+                outcome = error
             }
-            return
+            // the name appeared after the check: replaced only with `overwrite`
+            guard outcome == .exists, overwrite else { throw Self.map(outcome) }
         }
-        // a hard link fails with EEXIST if the name appeared meanwhile: the existence check and the commit are
-        // one step; volumes without hard links fall back to a move
-        do {
-            try manager.linkItem(at: url, to: target)
-            try? manager.removeItem(at: url)
-            return
+        do throws(OutputFileError) {
+            try FileCommit.replace(target, with: url)
         } catch {
-            let code = Executor.posixCode(error)
-            if code == POSIXErrorCode.EEXIST.rawValue {
-                if overwrite { return try commit(to: target, overwrite: true) }
-                throw .targetExists
-            }
+            throw Self.map(error)
         }
-        do {
-            try manager.moveItem(at: url, to: target)
-        } catch {
-            let code = Executor.posixCode(error)
-            throw code == POSIXErrorCode.EEXIST.rawValue ? .targetExists : .io(errno: code)
+    }
+
+    private static func map(_ error: OutputFileError?) -> ExecutionError {
+        switch error {
+        case .exists?: .targetExists
+        case .io(let code)?: .io(errno: code)
+        case nil: .io(errno: POSIXErrorCode.EIO.rawValue)
         }
     }
 }
