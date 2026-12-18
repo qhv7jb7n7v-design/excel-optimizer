@@ -31,7 +31,8 @@ public enum InvalidOpportunityReason: String, Codable, Sendable, Hashable {
     case nonPositiveMatches  // `expectedMatches` < 1
     case emptySelector  // empty relationship id or empty id list
     case selectorOutsidePart  // a relationship selector outside a `.rels` part, and so on
-    case removalNotAllowed  // only `pageSetup` may lose an attribute: a `Relationship` or `Override` without one is invalid
+    /// Only `pageSetup` may lose an attribute: a `Relationship` or `Override` without one is invalid.
+    case removalNotAllowed
     case mediumWithoutConfirmation  // MEDIUM only with the user's confirmation (НФТ-5)
 }
 
@@ -246,7 +247,8 @@ public struct Planner: Sendable {
     }
 
     private static func validate(
-        _ selector: ElementSelector, _ removal: Removal, in part: PartName, _ invalid: (InvalidOpportunityReason) -> PlanError
+        _ selector: ElementSelector, _ removal: Removal, in part: PartName,
+        _ invalid: (InvalidOpportunityReason) -> PlanError
     ) throws(PlanError) {
         let isAttribute = if case .attribute = removal { true } else { false }
         switch selector {

@@ -34,7 +34,9 @@ private func opportunity(
 /// The three tech cards of 0.2 as change sets (design 2.2 §2.1, table).
 private let pkg001 = opportunity(
     "PKG-001",
-    [sheet1, contentTypes, workbookRels, calcChain, thumbnail].map { PartChange(part: $0, action: .recompressIfSmaller) })
+    [sheet1, contentTypes, workbookRels, calcChain, thumbnail].map {
+        PartChange(part: $0, action: .recompressIfSmaller)
+    })
 private let pkg003 = opportunity(
     "PKG-003",
     [
@@ -101,7 +103,10 @@ private func planned(_ plan: ExecutionPlan, _ part: PartName) -> PlannedChange? 
         let editor = opportunity(
             "X-EDIT", [PartChange(part: sheet1, action: .edit([edit(.pageSetup(relationshipIds: ["rId1"]))]))])
         let deleter = opportunity("X-DELETE", [PartChange(part: sheet1, action: .delete)])
-        #expect(throws: PlanError.conflict(PlanConflict(part: sheet1, opportunities: [editor.id, deleter.id], reason: .deleteAndEdit))) {
+        #expect(
+            throws: PlanError.conflict(
+                PlanConflict(part: sheet1, opportunities: [editor.id, deleter.id], reason: .deleteAndEdit))
+        ) {
             try Planner(policy: policy(), opportunities: [editor, deleter]).plan(selection: [editor.id, deleter.id])
         }
     }
@@ -117,34 +122,52 @@ private func planned(_ plan: ExecutionPlan, _ part: PartName) -> PlannedChange? 
                     part: contentTypes,
                     action: .edit([edit(.contentTypeOverride(part: PartName(rawValue: "/XL/calcChain.xml")))]))
             ])
-        #expect(throws: PlanError.conflict(PlanConflict(part: contentTypes, opportunities: [first.id, second.id], reason: .sameSelector))) {
+        #expect(
+            throws: PlanError.conflict(
+                PlanConflict(part: contentTypes, opportunities: [first.id, second.id], reason: .sameSelector))
+        ) {
             try Planner(policy: policy(), opportunities: [first, second]).plan(selection: [first.id, second.id])
         }
     }
 
     @Test func anElementCutAroundACutAttributeConflicts() {
         let attribute = opportunity(
-            "A", [PartChange(part: sheet1, action: .edit([edit(.pageSetup(relationshipIds: ["rId1"]), .attribute(rId))]))])
+            "A",
+            [PartChange(part: sheet1, action: .edit([edit(.pageSetup(relationshipIds: ["rId1"]), .attribute(rId))]))])
         let element = opportunity(
             "B", [PartChange(part: sheet1, action: .edit([edit(.pageSetup(relationshipIds: ["rId2", "rId1"]))]))])
-        #expect(throws: PlanError.conflict(PlanConflict(part: sheet1, opportunities: [attribute.id, element.id], reason: .overlappingSelectors))) {
-            try Planner(policy: policy(), opportunities: [attribute, element]).plan(selection: [attribute.id, element.id])
+        #expect(
+            throws: PlanError.conflict(
+                PlanConflict(part: sheet1, opportunities: [attribute.id, element.id], reason: .overlappingSelectors))
+        ) {
+            try Planner(policy: policy(), opportunities: [attribute, element]).plan(selection: [
+                attribute.id, element.id,
+            ])
         }
     }
 
     @Test func aPartDeletedTwiceConflicts() {
         let first = opportunity("A", [PartChange(part: thumbnail, action: .delete)])
-        let second = opportunity("B", [PartChange(part: PartName(rawValue: "/docProps/THUMBNAIL.jpeg"), action: .delete)])
-        #expect(throws: PlanError.conflict(PlanConflict(part: PartName(rawValue: "/docProps/THUMBNAIL.jpeg"), opportunities: [first.id, second.id], reason: .deletedTwice))) {
+        let second = opportunity(
+            "B", [PartChange(part: PartName(rawValue: "/docProps/THUMBNAIL.jpeg"), action: .delete)])
+        #expect(
+            throws: PlanError.conflict(
+                PlanConflict(
+                    part: PartName(rawValue: "/docProps/THUMBNAIL.jpeg"), opportunities: [first.id, second.id],
+                    reason: .deletedTwice))
+        ) {
             try Planner(policy: policy(), opportunities: [first, second]).plan(selection: [first.id, second.id])
         }
     }
 
     @Test func differentElementsOfOnePartDoNotConflict() throws {
         let first = opportunity("A", [PartChange(part: workbookRels, action: .edit([edit(.relationship(id: "rId1"))]))])
-        let second = opportunity("B", [PartChange(part: workbookRels, action: .edit([edit(.relationship(id: "RID1"))]))])
+        let second = opportunity(
+            "B", [PartChange(part: workbookRels, action: .edit([edit(.relationship(id: "RID1"))]))])
         let plan = try Planner(policy: policy(), opportunities: [first, second]).plan(selection: [first.id, second.id])
-        #expect(planned(plan, workbookRels)?.action == .edit([edit(.relationship(id: "RID1")), edit(.relationship(id: "rId1"))]))
+        #expect(
+            planned(plan, workbookRels)?.action
+                == .edit([edit(.relationship(id: "RID1")), edit(.relationship(id: "rId1"))]))
     }
 
     // MARK: order
@@ -187,7 +210,9 @@ private func planned(_ plan: ExecutionPlan, _ part: PartName) -> PlannedChange? 
             [
                 PartChange(
                     part: contentTypes,
-                    action: .edit([edit(.contentTypeOverride(part: printer1)), edit(.contentTypeOverride(part: calcChain))]))
+                    action: .edit([
+                        edit(.contentTypeOverride(part: printer1)), edit(.contentTypeOverride(part: calcChain)),
+                    ]))
             ])
         let plan = try Planner(policy: policy(), opportunities: [forward]).plan(selection: [forward.id])
         #expect(
@@ -247,7 +272,8 @@ private func planned(_ plan: ExecutionPlan, _ part: PartName) -> PlannedChange? 
     }
 
     @Test func highIsNeverPlanned() throws {
-        let high = opportunity("X", risk: .high, confirmations: [.printerSettingsReset], [PartChange(part: thumbnail, action: .delete)])
+        let high = opportunity(
+            "X", risk: .high, confirmations: [.printerSettingsReset], [PartChange(part: thumbnail, action: .delete)])
         #expect(!high.selectedByDefault)
         let planner = try Planner(policy: policy(), opportunities: [high])
         #expect(planner.defaultSelection.isEmpty)
@@ -257,7 +283,8 @@ private func planned(_ plan: ExecutionPlan, _ part: PartName) -> PlannedChange? 
     // MARK: blockers and scope
 
     @Test func blockersStopThePlan() throws {
-        let planner = try Planner(policy: policy(blockers: [.crcMismatchInSource, .unaccountedBytes]), opportunities: all)
+        let planner = try Planner(
+            policy: policy(blockers: [.crcMismatchInSource, .unaccountedBytes]), opportunities: all)
         #expect(throws: PlanError.blocked([.crcMismatchInSource, .unaccountedBytes])) {
             try planner.plan(selection: ids("PKG-001"))
         }
@@ -309,17 +336,34 @@ private func planned(_ plan: ExecutionPlan, _ part: PartName) -> PlannedChange? 
 
     @Test(arguments: [
         ([PartChange](), InvalidOpportunityReason.emptyChangeSet),
-        ([PartChange(part: thumbnail, action: .delete), PartChange(part: PartName(rawValue: "/DOCPROPS/thumbnail.jpeg"), action: .recompressIfSmaller)], .duplicatePart),
+        (
+            [
+                PartChange(part: thumbnail, action: .delete),
+                PartChange(part: PartName(rawValue: "/DOCPROPS/thumbnail.jpeg"), action: .recompressIfSmaller),
+            ], .duplicatePart
+        ),
         ([PartChange(part: contentTypes, action: .delete)], .protectedPart),
         ([PartChange(part: .rootRelationships, action: .delete)], .protectedPart),
         ([PartChange(part: workbookRels, action: .edit([]))], .emptyEdit),
-        ([PartChange(part: workbookRels, action: .edit([edit(.relationship(id: "rId1"), matches: 0)]))], .nonPositiveMatches),
+        (
+            [PartChange(part: workbookRels, action: .edit([edit(.relationship(id: "rId1"), matches: 0)]))],
+            .nonPositiveMatches
+        ),
         ([PartChange(part: workbookRels, action: .edit([edit(.relationship(id: ""))]))], .emptySelector),
         ([PartChange(part: sheet1, action: .edit([edit(.pageSetup(relationshipIds: []))]))], .emptySelector),
         ([PartChange(part: sheet1, action: .edit([edit(.relationship(id: "rId1"))]))], .selectorOutsidePart),
-        ([PartChange(part: workbookRels, action: .edit([edit(.contentTypeOverride(part: calcChain))]))], .selectorOutsidePart),
-        ([PartChange(part: sheet1Rels, action: .edit([edit(.pageSetup(relationshipIds: ["rId1"]))]))], .selectorOutsidePart),
-        ([PartChange(part: workbookRels, action: .edit([edit(.relationship(id: "rId1"), .attribute(rId))]))], .removalNotAllowed),
+        (
+            [PartChange(part: workbookRels, action: .edit([edit(.contentTypeOverride(part: calcChain))]))],
+            .selectorOutsidePart
+        ),
+        (
+            [PartChange(part: sheet1Rels, action: .edit([edit(.pageSetup(relationshipIds: ["rId1"]))]))],
+            .selectorOutsidePart
+        ),
+        (
+            [PartChange(part: workbookRels, action: .edit([edit(.relationship(id: "rId1"), .attribute(rId))]))],
+            .removalNotAllowed
+        ),
     ])
     func malformedOpportunitiesAreRejected(changes: [PartChange], reason: InvalidOpportunityReason) {
         let bad = opportunity("X", changes)

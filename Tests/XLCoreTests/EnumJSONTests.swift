@@ -105,7 +105,13 @@ private func expectUnknownKind<Value: Decodable>(_ type: Value.Type, sourceLocat
 
     @Test func changeSetAndOpportunity() throws {
         let changeSet = ChangeSet([
-            PartChange(part: part, action: .edit([XMLEdit(selector: .pageSetup(relationshipIds: ["rId1"]), removal: .attribute(XMLName(.officeRelationships, "id")), expectedMatches: 1)])),
+            PartChange(
+                part: part,
+                action: .edit([
+                    XMLEdit(
+                        selector: .pageSetup(relationshipIds: ["rId1"]),
+                        removal: .attribute(XMLName(.officeRelationships, "id")), expectedMatches: 1)
+                ])),
             PartChange(part: drawing, action: .recompressIfSmaller),
         ])
         #expect(changeSet.changes.map(\.part) == [drawing, part])
@@ -125,9 +131,14 @@ private func expectUnknownKind<Value: Decodable>(_ type: Value.Type, sourceLocat
     }
 
     @Test func planErrorsAndConfirmations() throws {
-        #expect(WriteConfirmation.allCases.map(\.rawValue) == ["signedPackage", "iterativeCalculation", "printerSettingsReset"])
+        #expect(
+            WriteConfirmation.allCases.map(\.rawValue) == [
+                "signedPackage", "iterativeCalculation", "printerSettingsReset",
+            ])
         try expectRoundTrip(
-            PlanConflict(part: part, opportunities: [OpportunityID(rawValue: "B"), OpportunityID(rawValue: "A")], reason: .sameSelector),
+            PlanConflict(
+                part: part, opportunities: [OpportunityID(rawValue: "B"), OpportunityID(rawValue: "A")],
+                reason: .sameSelector),
             #"{"opportunities":["A","B"],"part":"/xl/worksheets/sheet1.xml","reason":"sameSelector"}"#)
     }
 
