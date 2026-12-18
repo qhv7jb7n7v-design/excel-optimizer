@@ -1,6 +1,6 @@
 # ADR-0010 — ChangeSet, Optimizer, Execution и L1
 
-- **Статус:** **предложено** (18.12.2026), утверждает владелец вместе с дизайном [2.2](../design/2.2-write-path.md)
+- **Статус:** **принято** владельцем 18.12.2026 вместе с дизайном [2.2](../design/2.2-write-path.md) (Р-1…Р-7 — вариант А)
 - **Роль:** архитектор · задача графика 2.2 (реализация — 2.3–2.5)
 - **Основание:** ADR-0007, «Последствия» (`Optimizer`, `ChangeSet`, `ValidationCheck` — отдельный ADR в начале 0.2); ADR-0008, п. 5 (нечитаемые `.rels` — «вместе с Р-11»); ADR-0009, п. 2 (CRC части за лимитом сжатия — «до Execution»); техкарты [PKG-001](../techcards/PKG-001.md), [PKG-003](../techcards/PKG-003.md), [META-001](../techcards/META-001.md) (П-1…П-4, 18.12.2026)
 - **Касается:** `XLCore` (публичные `Optimizer`, `OptimizationOpportunity`, `ChangeSet`, `WriteBlocker`, `WriteConfirmation`, `L1Check`/`L1Report`, `ExecutionError`, `OptimizationSession`), `XLPackage` (package-уровень: `ZipWriter`, `Deflater`, `XMLSplice` — без публичного API), `XLModules` (оптимизаторы), JSON-экспорт. ADR-0007/0008/0009 не заменяются: всё, что здесь не названо, остаётся в силе.
