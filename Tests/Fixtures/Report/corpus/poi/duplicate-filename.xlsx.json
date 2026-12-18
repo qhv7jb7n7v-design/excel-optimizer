@@ -1,0 +1,77 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "duplicate-filename.xlsx"
+    },
+    "sha256" : "5aa65f91139a76cdd4d80e71e1483aa13e6d35ea1dd97017d61ff3d4849c7ba7",
+    "size" : 10721
+  },
+  "findings" : [
+    {
+      "code" : "F-01.formatRejected",
+      "message" : {
+        "arguments" : [
+          {
+            "kind" : "literal",
+            "token" : "corrupted"
+          },
+          {
+            "kind" : "literal",
+            "token" : "zip.duplicatePartName"
+          }
+        ],
+        "key" : "finding.F-01.formatRejected"
+      },
+      "severity" : "error",
+      "subjects" : [
+
+      ]
+    }
+  ],
+  "format" : {
+    "diagnostics" : [
+      {
+        "key" : "reason",
+        "value" : "zip.duplicatePartName"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "verdict" : "corrupted"
+  },
+  "modules" : [
+
+  ],
+  "policy" : {
+    "canAnalyze" : false,
+    "rejection" : "corrupted",
+    "writeBlockers" : [
+
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "none"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 1,
+      "info" : 0,
+      "warning" : 0
+    },
+    "modules" : {
+      "completed" : 0,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "corrupted"
+  },
+  "xloptVersion" : "0.0.0-test"
+}

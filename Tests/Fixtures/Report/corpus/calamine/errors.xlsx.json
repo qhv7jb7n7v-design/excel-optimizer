@@ -1,0 +1,518 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "errors.xlsx"
+    },
+    "sha256" : "8d2b17a3170a47647f18798dc3dbe7504aaeb256f9b73485c69d103b0e0021f8",
+    "size" : 9540
+  },
+  "findings" : [
+
+  ],
+  "format" : {
+    "conformance" : "transitional",
+    "diagnostics" : [
+      {
+        "key" : "contentType",
+        "value" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "kind" : "xlsx",
+    "mainPart" : "/xl/workbook.xml",
+    "verdict" : "spreadsheet"
+  },
+  "modules" : [
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-01",
+      "report" : {
+        "categories" : [
+          {
+            "category" : "sheets",
+            "compressedSize" : 1115,
+            "footprint" : 1487,
+            "partCount" : 3,
+            "uncompressedSize" : 2028
+          },
+          {
+            "category" : "sharedStrings",
+            "compressedSize" : 124,
+            "footprint" : 240,
+            "partCount" : 1,
+            "uncompressedSize" : 129
+          },
+          {
+            "category" : "styles",
+            "compressedSize" : 2089,
+            "footprint" : 2305,
+            "partCount" : 2,
+            "uncompressedSize" : 7864
+          },
+          {
+            "category" : "calcChain",
+            "compressedSize" : 161,
+            "footprint" : 269,
+            "partCount" : 1,
+            "uncompressedSize" : 229
+          },
+          {
+            "category" : "externalLinks",
+            "compressedSize" : 243,
+            "footprint" : 387,
+            "partCount" : 1,
+            "uncompressedSize" : 391
+          },
+          {
+            "category" : "metadata",
+            "compressedSize" : 736,
+            "footprint" : 1482,
+            "partCount" : 2,
+            "uncompressedSize" : 1464
+          },
+          {
+            "category" : "workbook",
+            "compressedSize" : 372,
+            "footprint" : 478,
+            "partCount" : 1,
+            "uncompressedSize" : 698
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 1162,
+            "footprint" : 2870,
+            "partCount" : 4,
+            "uncompressedSize" : 3887
+          },
+          {
+            "category" : "zipOverhead",
+            "compressedSize" : 0,
+            "footprint" : 22,
+            "partCount" : 0,
+            "uncompressedSize" : 0
+          }
+        ],
+        "categoryTableVersion" : 4,
+        "fileSize" : 9540,
+        "parts" : [
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 400,
+            "compressionMethod" : 8,
+            "contentType" : "application/xml",
+            "footprint" : 990,
+            "isOrphan" : false,
+            "name" : "/[Content_Types].xml",
+            "uncompressedSize" : 1717
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 245,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-package.relationships+xml",
+            "footprint" : 805,
+            "isOrphan" : false,
+            "name" : "/_rels/.rels",
+            "uncompressedSize" : 588
+          },
+          {
+            "category" : "metadata",
+            "compressedSize" : 418,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.extended-properties+xml",
+            "footprint" : 790,
+            "isOrphan" : false,
+            "name" : "/docProps/app.xml",
+            "relationship" : "extended-properties",
+            "uncompressedSize" : 863
+          },
+          {
+            "category" : "metadata",
+            "compressedSize" : 318,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-package.core-properties+xml",
+            "footprint" : 692,
+            "isOrphan" : false,
+            "name" : "/docProps/core.xml",
+            "relationship" : "pkg:metadata/core-properties",
+            "uncompressedSize" : 601
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 303,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-package.relationships+xml",
+            "footprint" : 695,
+            "isOrphan" : false,
+            "name" : "/xl/_rels/workbook.xml.rels",
+            "uncompressedSize" : 1267
+          },
+          {
+            "category" : "calcChain",
+            "compressedSize" : 161,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml",
+            "footprint" : 269,
+            "isOrphan" : false,
+            "name" : "/xl/calcChain.xml",
+            "relationship" : "calcChain",
+            "uncompressedSize" : 229
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 214,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-package.relationships+xml",
+            "footprint" : 380,
+            "isOrphan" : false,
+            "name" : "/xl/externalLinks/_rels/externalLink1.xml.rels",
+            "uncompressedSize" : 315
+          },
+          {
+            "category" : "externalLinks",
+            "compressedSize" : 243,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.spreadsheetml.externalLink+xml",
+            "footprint" : 387,
+            "isOrphan" : false,
+            "name" : "/xl/externalLinks/externalLink1.xml",
+            "relationship" : "externalLink",
+            "uncompressedSize" : 391
+          },
+          {
+            "category" : "sharedStrings",
+            "compressedSize" : 124,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml",
+            "footprint" : 240,
+            "isOrphan" : false,
+            "name" : "/xl/sharedStrings.xml",
+            "relationship" : "sharedStrings",
+            "uncompressedSize" : 129
+          },
+          {
+            "category" : "styles",
+            "compressedSize" : 419,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml",
+            "footprint" : 521,
+            "isOrphan" : false,
+            "name" : "/xl/styles.xml",
+            "relationship" : "styles",
+            "uncompressedSize" : 868
+          },
+          {
+            "category" : "styles",
+            "compressedSize" : 1670,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.theme+xml",
+            "footprint" : 1784,
+            "isOrphan" : false,
+            "name" : "/xl/theme/theme1.xml",
+            "relationship" : "theme",
+            "uncompressedSize" : 6996
+          },
+          {
+            "category" : "workbook",
+            "compressedSize" : 372,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+            "footprint" : 478,
+            "isOrphan" : false,
+            "name" : "/xl/workbook.xml",
+            "relationship" : "officeDocument",
+            "uncompressedSize" : 698
+          },
+          {
+            "category" : "sheets",
+            "compressedSize" : 537,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml",
+            "footprint" : 661,
+            "isOrphan" : false,
+            "name" : "/xl/worksheets/sheet1.xml",
+            "relationship" : "worksheet",
+            "uncompressedSize" : 1114
+          },
+          {
+            "category" : "sheets",
+            "compressedSize" : 289,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml",
+            "footprint" : 413,
+            "isOrphan" : false,
+            "name" : "/xl/worksheets/sheet2.xml",
+            "relationship" : "worksheet",
+            "uncompressedSize" : 457
+          },
+          {
+            "category" : "sheets",
+            "compressedSize" : 289,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml",
+            "footprint" : 413,
+            "isOrphan" : false,
+            "name" : "/xl/worksheets/sheet3.xml",
+            "relationship" : "worksheet",
+            "uncompressedSize" : 457
+          }
+        ],
+        "sharedBetweenSheets" : [
+
+        ],
+        "sheets" : [
+          {
+            "footprint" : 661,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Feuil1"
+            },
+            "ownedParts" : [
+              "/xl/worksheets/sheet1.xml"
+            ],
+            "part" : "/xl/worksheets/sheet1.xml",
+            "uncompressedSize" : 1114
+          },
+          {
+            "footprint" : 413,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Feuil2"
+            },
+            "ownedParts" : [
+              "/xl/worksheets/sheet2.xml"
+            ],
+            "part" : "/xl/worksheets/sheet2.xml",
+            "uncompressedSize" : 457
+          },
+          {
+            "footprint" : 413,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Feuil3"
+            },
+            "ownedParts" : [
+              "/xl/worksheets/sheet3.xml"
+            ],
+            "part" : "/xl/worksheets/sheet3.xml",
+            "uncompressedSize" : 457
+          }
+        ],
+        "unaccounted" : [
+
+        ],
+        "zipStructureBytes" : {
+          "archiveRecords" : 22,
+          "perPartHeaders" : 3516
+        }
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
+          "code" : "A-02.externalLinksPresent",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "integer",
+                "value" : 1
+              }
+            ],
+            "key" : "finding.A-02.externalLinksPresent"
+          },
+          "severity" : "info",
+          "subjects" : [
+            {
+              "kind" : "part",
+              "part" : "/xl/externalLinks/externalLink1.xml"
+            }
+          ]
+        }
+      ],
+      "module" : "A-02",
+      "report" : {
+        "connectionCount" : 0,
+        "definedNames" : {
+          "builtIn" : 0,
+          "duplicates" : 0,
+          "hidden" : 0,
+          "local" : 0,
+          "textContainsRefError" : 0,
+          "total" : 0
+        },
+        "externalLinks" : [
+          {
+            "kind" : "externalBook",
+            "listedInWorkbook" : true,
+            "part" : "/xl/externalLinks/externalLink1.xml",
+            "target" : {
+              "sensitivity" : "address",
+              "value" : "6101cc942cbfd8d2"
+            }
+          }
+        ],
+        "isPackageLevelOnly" : false,
+        "macros" : {
+          "dialogSheetCount" : 0,
+          "hasMacros" : false,
+          "macroSheetCount" : 0
+        },
+        "personCount" : 0,
+        "pivotCaches" : [
+
+        ],
+        "sharedStrings" : {
+          "count" : null,
+          "uniqueCount" : null
+        },
+        "sheetOrderKnown" : true,
+        "sheets" : [
+          {
+            "chartCount" : 0,
+            "codeName" : null,
+            "dimension" : "A1:A20",
+            "index" : 0,
+            "kind" : "worksheet",
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Feuil1"
+            },
+            "part" : "/xl/worksheets/sheet1.xml",
+            "pivotTables" : [
+
+            ],
+            "sheetId" : 1,
+            "slicerCount" : 0,
+            "state" : "visible",
+            "tables" : [
+
+            ],
+            "timelineCount" : 0
+          },
+          {
+            "chartCount" : 0,
+            "codeName" : null,
+            "dimension" : "A1",
+            "index" : 1,
+            "kind" : "worksheet",
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Feuil2"
+            },
+            "part" : "/xl/worksheets/sheet2.xml",
+            "pivotTables" : [
+
+            ],
+            "sheetId" : 2,
+            "slicerCount" : 0,
+            "state" : "visible",
+            "tables" : [
+
+            ],
+            "timelineCount" : 0
+          },
+          {
+            "chartCount" : 0,
+            "codeName" : null,
+            "dimension" : "A1",
+            "index" : 2,
+            "kind" : "worksheet",
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Feuil3"
+            },
+            "part" : "/xl/worksheets/sheet3.xml",
+            "pivotTables" : [
+
+            ],
+            "sheetId" : 3,
+            "slicerCount" : 0,
+            "state" : "visible",
+            "tables" : [
+
+            ],
+            "timelineCount" : 0
+          }
+        ],
+        "slicerCacheCount" : 0,
+        "styles" : {
+          "borders" : 1,
+          "cellStyleXfs" : 1,
+          "cellStylesBuiltIn" : 1,
+          "cellStylesCustom" : 0,
+          "cellXfs" : 1,
+          "declaredCountMismatches" : [
+
+          ],
+          "dxfs" : 0,
+          "fills" : 2,
+          "fonts" : 1,
+          "numFmts" : 0,
+          "tableStylesCustom" : 0
+        },
+        "timelineCacheCount" : 0,
+        "workbookCodeName" : null
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-03",
+      "report" : {
+        "duplicateGroups" : [
+
+        ],
+        "externalImages" : [
+
+        ],
+        "images" : [
+
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    }
+  ],
+  "policy" : {
+    "canAnalyze" : true,
+    "writeBlockers" : [
+
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "full"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 0,
+      "info" : 1,
+      "warning" : 0
+    },
+    "modules" : {
+      "completed" : 3,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "supported"
+  },
+  "xloptVersion" : "0.0.0-test"
+}
