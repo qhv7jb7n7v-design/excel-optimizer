@@ -90,6 +90,8 @@ python3 -I Tools/fixtures/make_large.py --size-mb 100 --out corpus/synthetic/lar
 python3 -I Tools/corpus.py bench corpus/synthetic/large-100mb.xlsx corpus/synthetic/large-500mb.xlsx
 ```
 
+Сверка карты веса A-01 (ворота 0.1, ручная сверка на 10 книгах): `python3 -I Tools/corpus.py weightcheck` — байты частей по собственному разбору записей ZIP и `zipinfo -l` против `xlopt analyze --format json`; `--gate gate-0.1` — по всем ZIP-книгам набора.
+
 Провал: сигнал, код 70 или тайм-аут (120 с) на любом процессе; код 3; исходник изменился (SHA-256, mtime) или в его
 папке появился файл; код выхода не совпал с вердиктом эталона F-01 (известные случаи — `KNOWN_EXIT`); SHA-256 не
 совпал с манифестом или `gates.json`; в Markdown остался ключ текста; упал любой из Swift-наборов; в `summary.md`

@@ -7,6 +7,8 @@ Run as `python3 -I Tools/corpus.py <command> ...` (stdlib only, no third-party p
   run       analyze every book with the real `xlopt` process, check the invariants, write corpus/runs/<run>/
   diff      compare a run with the accepted snapshot, by meaning (section 3.3)
   accept    make a run the accepted snapshot corpus/snapshots/current/
+  bench     median time and peak RSS of xlopt analyze on big books
+  weightcheck  the A-01 weight map against the ZIP records and `zipinfo -l` on ten books (section 5)
 
 The corpora live outside the repository (`corpus/` next to the repository folder, see corpus/README.md). The private
 one is confidential: nothing this tool prints or writes into summary.md names a sheet or quotes a value. Private
@@ -893,6 +895,303 @@ def bench_command(args):
     return 1 if failed else 0
 
 
+# MARK: weightcheck (T7)
+
+# Design 1.8, section 5: an independent check of the A-01 weight map. The bytes are counted here from the ZIP records
+# themselves (own walk of the central directory, cross-checked with `zipfile` and the system `zipinfo -l`), the parts
+# are sorted into categories by path only (WEIGHT_PATHS), and both are compared with `xlopt analyze --format json`.
+# A-01 sorts by relationship type, not by path, so a path category may differ: such parts are counted and printed as
+# «moved by relationship», which explains the difference of the category sums. Bytes of a part never differ.
+
+# (corpus, file, why). Ten books of gate-0.1 that differ in what drives the weight (design 1.8, section 5; T7 brief).
+WEIGHT_SET = [
+    ("private", "c029.xlsx", "61 sheets, 100 pivot tables, pictures, external links"),
+    ("private", "c028.xlsx", "largest private book (79 MB), one huge sheet"),
+    ("private", "c031.xlsm", "macros, 600+ external links, heavy sheets"),
+    ("private", "c071.xlsb", "binary workbook with pivot tables"),
+    ("private", "c043.xlsx", "63 pictures and 184 embedded objects"),
+    ("private", "c007.xlsx", "third-party writer (openpyxl), pivot cache"),
+    ("private", "c059.xlsx", "small book, 10 parts"),
+    ("public", "poi/SimpleStrict.xlsx", "Strict OOXML"),
+    ("public", "poi/58325_db.xlsx", "embedded OLE objects, largest public book"),
+    ("public", "lo/xlsx/tdf82984_zip64XLSXImport.xlsx", "LibreOffice writer, ZIP version 45"),
+]
+
+# Path rules, first match wins: (prefix of the lower-case path without the leading slash, category). Deliberately
+# simple — it is the second opinion, not a copy of the A-01 relationship table.
+WEIGHT_PATHS = [
+    ("xl/worksheets/", "sheets"), ("xl/chartsheets/", "sheets"), ("xl/dialogsheets/", "sheets"),
+    ("xl/macrosheets/", "sheets"), ("xl/namedsheetviews/", "sheets"),
+    ("xl/sharedstrings.", "sharedStrings"), ("xl/styles.", "styles"), ("xl/theme/", "styles"),
+    ("xl/calcchain.", "calcChain"), ("xl/media/", "media"),
+    ("xl/drawings/", "drawings"), ("xl/charts/", "drawings"), ("xl/diagrams/", "drawings"),
+    ("xl/comments", "comments"), ("xl/threadedcomments/", "comments"), ("xl/persons/", "comments"),
+    ("xl/tables/", "tables"), ("xl/querytables/", "tables"),
+    ("xl/pivottables/", "pivot"), ("xl/pivotcache/", "pivot"), ("xl/slicers/", "pivot"),
+    ("xl/slicercaches/", "pivot"), ("xl/timelines/", "pivot"), ("xl/timelinecaches/", "pivot"),
+    ("xl/externallinks/", "externalLinks"), ("xl/vbaproject", "vba"),
+    ("xl/embeddings/", "embeddings"), ("xl/activex/", "embeddings"), ("xl/ctrlprops/", "embeddings"),
+    ("customxml/", "customXml"), ("xl/model/", "dataModel"), ("docprops/", "metadata"),
+    ("xl/printersettings/", "printerSettings"), ("_xmlsignatures/", "signatures"),
+    ("xl/workbook.", "workbook"), ("xl/connections.", "workbook"), ("xl/metadata.", "workbook"),
+    ("xl/volatiledependencies.", "workbook"), ("xl/revisions/", "workbook"), ("xl/xmlmaps.", "workbook"),
+    ("xl/richdata/", "workbook"), ("xl/webextensions/", "workbook"), ("xl/usernames.", "workbook"),
+]
+
+
+def path_category(name):
+    lower = name.lstrip("/").lower()
+    if lower == "[content_types].xml" or lower.endswith(".rels"):
+        return "packageStructure"
+    for prefix, category in WEIGHT_PATHS:
+        if lower.startswith(prefix):
+            return category
+    return "unknown"
+
+
+def _u16(data, at):
+    return int.from_bytes(data[at:at + 2], "little")
+
+
+def _u32(data, at):
+    return int.from_bytes(data[at:at + 4], "little")
+
+
+def _u64(data, at):
+    return int.from_bytes(data[at:at + 8], "little")
+
+
+def zip_bytes(path):
+    """Footprint of every ZIP entry (local header + data + data descriptor + central record) and of the archive
+    records, from the file's own bytes. Returns {"size", "entries": [(name, footprint, compressed)], "records", "gaps",
+    "zipfile": problems of the cross-check with the stdlib reader}."""
+    import zipfile
+
+    size = os.path.getsize(path)
+    with open(path, "rb") as handle:
+        data = handle.read()
+    eocd = data.rfind(b"PK\x05\x06", max(0, size - 65557))
+    if eocd < 0:
+        raise ValueError("no end of central directory record")
+    records = [(eocd, 22 + _u16(data, eocd + 20))]
+    count, cd_size, cd_offset = _u16(data, eocd + 10), _u32(data, eocd + 12), _u32(data, eocd + 16)
+    locator = eocd - 20
+    if locator >= 0 and data[locator:locator + 4] == b"PK\x06\x07":
+        records.append((locator, 20))
+        zip64 = _u64(data, locator + 8)
+        if data[zip64:zip64 + 4] == b"PK\x06\x06":
+            records.append((zip64, 12 + _u64(data, zip64 + 4)))
+            count, cd_size, cd_offset = _u64(data, zip64 + 32), _u64(data, zip64 + 40), _u64(data, zip64 + 48)
+
+    with zipfile.ZipFile(path) as archive:
+        infos = archive.infolist()
+    problems = []
+    if len(infos) != count:
+        problems.append(f"zipfile lists {len(infos)} entries, the end record says {count}")
+    entries, spans, at = [], [], cd_offset
+    for index in range(count):
+        if data[at:at + 4] != b"PK\x01\x02":
+            raise ValueError(f"central record {index} has no signature")
+        flags, name_length, extra_length, comment_length = (_u16(data, at + 8), _u16(data, at + 28),
+                                                            _u16(data, at + 30), _u16(data, at + 32))
+        central = 46 + name_length + extra_length + comment_length
+        info = infos[index] if index < len(infos) else None
+        if info is None:
+            raise ValueError(f"central record {index} is not in zipfile's list")
+        local = info.header_offset
+        if data[local:local + 4] != b"PK\x03\x04":
+            raise ValueError(f"local header of entry {index} has no signature")
+        local_extra = data[local + 30 + _u16(data, local + 26):local + 30 + _u16(data, local + 26) + _u16(data, local + 28)]
+        header = 30 + _u16(data, local + 26) + _u16(data, local + 28)
+        descriptor = 0
+        if flags & 0x08:
+            end = local + header + info.compress_size
+            wide = _has_zip64_field(local_extra)
+            descriptor = (20 if wide else 12) + (4 if data[end:end + 4] == b"PK\x07\x08" else 0)
+        spans.append((local, header + info.compress_size + descriptor))
+        spans.append((at, central))
+        entries.append((info.filename, header + info.compress_size + descriptor + central, info.compress_size))
+        at += central
+    if at - cd_offset != cd_size:
+        problems.append(f"central directory walk {at - cd_offset} bytes, the end record says {cd_size}")
+
+    spans += records
+    spans.sort()
+    covered, gaps, cursor = 0, 0, 0
+    for start, length in spans:
+        if start < cursor:
+            raise ValueError("ZIP records overlap")
+        gaps += start - cursor
+        covered += length
+        cursor = start + length
+    gaps += size - cursor
+    return {"size": size, "entries": entries, "records": sum(length for _, length in records), "gaps": gaps,
+            "problems": problems}
+
+
+def _has_zip64_field(extra):
+    at = 0
+    while at + 4 <= len(extra):
+        tag, length = _u16(extra, at), _u16(extra, at + 2)
+        if tag == 0x0001:
+            return True
+        at += 4 + length
+    return False
+
+
+def zipinfo_listing(path):
+    """Compressed sizes of the entries by the system `zipinfo -l` (Info-ZIP), in central directory order, and its
+    total line. None when zipinfo is not there."""
+    tool = shutil.which("zipinfo")
+    if tool is None:
+        return None
+    output = subprocess.run([tool, "-l", path], capture_output=True, check=False).stdout.decode("utf-8", "replace")
+    sizes, total = [], None
+    for line in output.splitlines():
+        fields = line.split(None, 9)
+        if len(fields) == 10 and fields[0][:1] in "-dl?" and fields[5].isdigit() and fields[3].isdigit():
+            sizes.append(int(fields[5]))
+        match = re.match(r"\s*([\d,]+) files?, ([\d,]+) bytes uncompressed, ([\d,]+) bytes compressed", line)
+        if match:
+            total = int(match.group(3).replace(",", ""))
+    return {"sizes": sizes, "total": total}
+
+
+def weight_map(binary, path):
+    """A-01 report of `xlopt analyze --format json` (user profile: part names in clear; the report stays in memory)."""
+    completed = subprocess.run([binary, "analyze", path, "--format", "json"], capture_output=True, check=False)
+    if completed.returncode != 0:
+        raise ValueError(f"xlopt exit {completed.returncode}")
+    report = json.loads(completed.stdout)
+    for module in report.get("modules", []):
+        if module.get("module") == "A-01" and module.get("report"):
+            return module["report"]
+    raise ValueError("no A-01 report in the JSON")
+
+
+def check_weight(binary, corpus, file, path):
+    """Lines to print and the number of unexplained differences for one book."""
+    label = file
+    a01 = weight_map(binary, path)
+    zb = zip_bytes(path)
+    listing = zipinfo_listing(path)
+    lines, bad = [], 0
+
+    def fail(text):
+        nonlocal bad
+        bad += 1
+        lines.append("  DIFF " + text)
+
+    categories = {c["category"]: c for c in a01["categories"]}
+    total = sum(c["footprint"] for c in a01["categories"])
+    independent = sum(f for _, f, _ in zb["entries"]) + zb["records"] + zb["gaps"]
+    lines.append(f"{label}: file {zb['size']} B (stat); A-01 Σ categories {total}; independent Σ {independent}; "
+                 f"{len(zb['entries'])} entries")
+    if not (zb["size"] == total == independent == a01["fileSize"]):
+        fail(f"file size {zb['size']}, A-01 fileSize {a01['fileSize']}, Σ A-01 {total}, Σ independent {independent}")
+    for problem in zb["problems"]:
+        fail(problem)
+
+    compressed = sum(c for _, _, c in zb["entries"])
+    a01_compressed = sum(c["compressedSize"] for c in a01["categories"])
+    if listing is None:
+        lines.append("  zipinfo: not found, skipped")
+    else:
+        if listing["sizes"] != [c for _, _, c in zb["entries"]]:
+            fail(f"zipinfo -l lists {len(listing['sizes'])} sizes that differ from the central directory")
+        lines.append(f"  compressed data: zipinfo {listing['total']}, central directory {compressed}, A-01 {a01_compressed}")
+        if not (listing["total"] == compressed == a01_compressed):
+            fail("compressed totals differ")
+
+    parts = {p["name"].lstrip("/"): p for p in a01["parts"]}
+    names = {name for name, _, _ in zb["entries"]}
+    names = {name for name in names if not (name.endswith("/") and name not in parts)}
+    if set(parts) != names:
+        fail(f"{len(names - set(parts))} ZIP entries are not A-01 parts, {len(set(parts) - names)} A-01 parts are not entries")
+    by_path, by_a01, moved = {}, {}, {}
+    wrong, folders = 0, (0, 0)
+    for name, footprint, size in zb["entries"]:
+        if name.endswith("/") and size == 0 and name not in parts:
+            # A folder entry is not an OPC part (ECMA-376 Part 2, 6.2.2: parts are named by their ZIP items; a folder
+            # item names no part): A-01 adds its bytes to zipOverhead. Counted here, apart from the path table.
+            folders = (folders[0] + 1, folders[1] + footprint)
+            continue
+        part = parts.get(name)
+        guess = path_category(name)
+        by_path[guess] = by_path.get(guess, 0) + footprint
+        if part is None:
+            continue
+        if part["footprint"] != footprint:
+            wrong += 1
+        by_a01[part["category"]] = by_a01.get(part["category"], 0) + footprint
+        if part["category"] != guess:
+            key = (guess, part["category"])
+            count, size = moved.get(key, (0, 0))
+            moved[key] = (count + 1, size + footprint)
+    if wrong:
+        fail(f"{wrong} parts have a different footprint in A-01")
+    by_a01["zipOverhead"] = by_path["zipOverhead"] = zb["records"] + folders[1]
+    if folders[0]:
+        lines.append(f"  folder entries: {folders[0]}, {folders[1]} B — not parts, A-01 counts them in zipOverhead")
+    by_a01["unaccounted"] = by_path["unaccounted"] = zb["gaps"]
+
+    lines.append(f"  {'category':<16} {'A-01':>12} {'independent':>12} {'by path':>12}  parts  share")
+    for name in sorted(set(categories) | set(by_path) | set(by_a01), key=lambda c: -categories.get(c, {}).get("footprint", 0)):
+        mine = categories.get(name, {}).get("footprint", 0)
+        if not (mine or by_a01.get(name) or by_path.get(name)):
+            continue
+        share = f"{100 * mine / total:5.1f} %" if total else ""
+        lines.append(f"  {name:<16} {mine:>12} {by_a01.get(name, 0):>12} {by_path.get(name, 0):>12}  "
+                     f"{categories.get(name, {}).get('partCount', 0):>5}  {share}")
+        if mine != by_a01.get(name, 0):
+            fail(f"{name}: A-01 {mine}, the same parts counted independently {by_a01.get(name, 0)}")
+    explained = dict(by_path)
+    for (guess, actual), (count, size) in sorted(moved.items()):
+        lines.append(f"  moved by relationship: {count} part(s), {size} B — path says {guess}, A-01 says {actual}")
+        explained[guess] = explained.get(guess, 0) - size
+        explained[actual] = explained.get(actual, 0) + size
+    for name in set(explained) | set(by_a01):
+        if explained.get(name, 0) != by_a01.get(name, 0):
+            fail(f"{name}: path sum after the moves {explained.get(name, 0)} ≠ {by_a01.get(name, 0)}")
+    top = sorted(a01["parts"], key=lambda p: -p["footprint"])[:3]
+    shown = ", ".join(f"{p['name'] if corpus == 'public' else p['category']} {p['footprint']} B" for p in top)
+    lines.append(f"  top-3 parts: {shown}")
+    lines.append(f"  {'OK: 0 unexplained differences' if not bad else f'FAILED: {bad} unexplained difference(s)'}")
+    return lines, bad
+
+
+def weightcheck_command(args):
+    binary = args.xlopt or os.path.join(REPO, ".build", "release", "xlopt")
+    if not os.access(binary, os.X_OK):
+        sys.exit(f"weightcheck: {binary} is not executable; run `swift build -c release --product xlopt`")
+    if args.files:
+        books = [("public", os.path.basename(f), f) for f in args.files]
+    elif args.gate:
+        with open(os.path.join(args.corpus_dir, "gates.json"), encoding="utf-8") as handle:
+            books = [(e["corpus"], e["file"], os.path.join(args.corpus_dir, e["corpus"], e["file"]))
+                     for e in json.load(handle)[args.gate]]
+    else:
+        books = [(corpus, file, os.path.join(args.corpus_dir, corpus, file)) for corpus, file, _ in WEIGHT_SET]
+        for corpus, file, why in WEIGHT_SET:
+            print(f"# {file}: {why}")
+    failed, checked, skipped = 0, 0, 0
+    for corpus, file, path in books:
+        try:
+            lines, bad = check_weight(binary, corpus, file, path)
+        except (ValueError, OSError, json.JSONDecodeError) as error:
+            import zipfile
+            if args.gate and (isinstance(error, zipfile.BadZipFile) or "xlopt exit 2" in str(error) or "end of central" in str(error)):
+                skipped += 1
+                print(f"{file}: skipped ({type(error).__name__}: not a readable ZIP or rejected by xlopt)")
+                continue
+            lines, bad = [f"{file}: ERROR {type(error).__name__}: {error}"], 1
+        checked += 1
+        failed += 1 if bad else 0
+        print("\n".join(lines))
+    print(f"weightcheck: {checked} books, {failed} with unexplained differences" + (f", {skipped} skipped" if skipped else ""))
+    return 1 if failed else 0
+
+
 # MARK: command line
 
 
@@ -932,6 +1231,13 @@ def build_parser():
     accept.set_defaults(handler=accept_command)
     accept.add_argument("run", help="run folder name under corpus/runs/ or a path")
     accept.add_argument("--force", action="store_true", help="accept a run that has failures")
+
+    weight = commands.add_parser("weightcheck", help="check the A-01 weight map against the ZIP records and zipinfo -l "
+                                 "(default: 10 books of section 5)")
+    weight.set_defaults(handler=weightcheck_command)
+    weight.add_argument("files", nargs="*", help="other books to check instead of the ten (paths)")
+    weight.add_argument("--gate", help=f"check every ZIP book of a gate set instead, for example {GATE}")
+    weight.add_argument("--xlopt", help="the binary (default: .build/release/xlopt)")
     return parser
 
 
