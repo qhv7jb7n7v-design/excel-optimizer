@@ -35,7 +35,7 @@
   "policy" : {
     "canAnalyze" : true,
     "writeBlockers" : [
-
+      "partWithoutContentType"
     ],
     "writeConfirmations" : [
 
@@ -54,7 +54,7 @@
       "failed" : 0,
       "skipped" : 0
     },
-    "verdict" : "supported"
+    "verdict" : "analysisOnly"
   },
   "xloptVersion" : "0.0.0-test"
 }

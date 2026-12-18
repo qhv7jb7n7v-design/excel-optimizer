@@ -30,4 +30,29 @@ public final class ZipPackage: ReadOnlyPackage {
             part: name, file: file, entry: index.entries[position], dataOffset: index.raw.entries[position].dataOffset,
             limits: limits, budget: budget, prefixLimit: prefixLimit)
     }
+
+    /// Reads one entry to its end and checks CRC-32 and size; the output is thrown away (ADR-0010, §5).
+    /// Unlike `stream`, the compression ratio is not limited: nothing is kept, so a bomb costs only time.
+    /// The limit of a part (4 GiB) and `budget` still apply. Directory entries have nothing to check.
+    public func verify(entryAt position: Int, budget: DecompressionBudget) throws(PartReadError) {
+        guard index.entries.indices.contains(position), let name = index.entries[position].part else { return }
+        var unbounded = limits
+        unbounded.maxCompressionRatio = .max
+        unbounded.ratioCheckAfterBytes = .max
+        let stream = try PartStream(
+            part: name, file: file, entry: index.entries[position], dataOffset: index.raw.entries[position].dataOffset,
+            limits: unbounded, budget: budget, prefixLimit: nil)
+        var chunk = [UInt8](repeating: 0, count: 1 << 20)
+        while true {
+            var outcome: Result<Int, PartReadError> = .success(0)
+            chunk.withUnsafeMutableBytes { buffer in
+                do throws(PartReadError) {
+                    outcome = .success(try stream.read(into: buffer))
+                } catch {
+                    outcome = .failure(error)
+                }
+            }
+            if try outcome.get() == 0 { return }
+        }
+    }
 }

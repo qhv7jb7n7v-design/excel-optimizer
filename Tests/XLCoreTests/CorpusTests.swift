@@ -152,10 +152,14 @@ private func check(_ url: URL, rows: [ReferenceRow], totals: inout Totals) async
         return
     }
     // rules the reference does not have: unaccounted bytes (owner, A-01), CRC with a data descriptor (R-5),
-    // a data descriptor that flag bit 3 promises but that is not there (design 4.2, rule 6)
+    // a data descriptor that flag bit 3 promises but that is not there (design 4.2, rule 6),
+    // parts without a content type, broken or unreadable relationships (design 2.2, П-1 and Р-3)
     let stricter =
         result.policy.writeBlockers.contains(.unaccountedBytes)
         || result.policy.writeBlockers.contains(.crcMismatchInSource)
+        || result.policy.writeBlockers.contains(.partWithoutContentType)
+        || result.policy.writeBlockers.contains(.brokenRelationship)
+        || result.policy.writeBlockers.contains(.unreadableRelationships)
         || result.format.diagnostics.contains { $0.value == "zip.dataDescriptorMismatch" }
     for difference in found {
         if stricter, difference.hasPrefix("verdict") {

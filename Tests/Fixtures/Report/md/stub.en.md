@@ -20,6 +20,9 @@ An optimized copy cannot be saved because:
 - the archive holds bytes outside its parts
 - local and central ZIP headers disagree
 - a part of the source file is damaged
+- a part has no content type
+- a relationship points to a part that is not in the file
+- a relationships part cannot be read
 - a part uses a non-standard encoding
 
 Saving an optimized copy will need your confirmation:

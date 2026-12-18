@@ -10,7 +10,11 @@
 
 ## Verdict
 
-**Package-level operations only: sheets in this format are not changed.**
+**Analysis only: no optimized copy can be made.**
+
+An optimized copy cannot be saved because:
+
+- a part has no content type
 
 ## Summary
 

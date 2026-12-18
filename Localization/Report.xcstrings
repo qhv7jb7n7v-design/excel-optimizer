@@ -949,6 +949,22 @@
         }
       }
     },
+    "md.blocker.brokenRelationship": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a relationship points to a part that is not in the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "связь ведёт к части, которой нет в файле"
+          }
+        }
+      }
+    },
     "md.blocker.crcMismatchInSource": {
       "localizations": {
         "en": {
@@ -1013,6 +1029,22 @@
         }
       }
     },
+    "md.blocker.partWithoutContentType": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a part has no content type"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "у части нет типа содержимого"
+          }
+        }
+      }
+    },
     "md.blocker.unaccountedBytes": {
       "localizations": {
         "en": {
@@ -1029,6 +1061,22 @@
         }
       }
     },
+    "md.blocker.unreadableRelationships": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a relationships part cannot be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "часть со связями не читается"
+          }
+        }
+      }
+    },
     "md.blockers": {
       "localizations": {
         "en": {
@@ -1041,6 +1089,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Оптимизированную копию сохранить нельзя, потому что:"
+          }
+        }
+      }
+    },
+    "md.confirmation.iterativeCalculation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iterative calculation is on or unknown: the order of recalculation may matter"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "включён или неизвестен итеративный расчёт: порядок пересчёта может иметь значение"
+          }
+        }
+      }
+    },
+    "md.confirmation.printerSettingsReset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the print settings of the sheets return to their defaults"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "параметры печати листов вернутся к значениям по умолчанию"
           }
         }
       }

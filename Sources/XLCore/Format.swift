@@ -50,6 +50,9 @@ public enum WriteBlocker: String, Codable, Sendable, CaseIterable {
     case unaccountedBytes  // Excel opens only via repair (A-01, question 1)
     case localHeaderMismatch  // a reader of local headers would see another archive
     case crcMismatchInSource  // ADR-0001: raw copy would carry the damage silently
+    case partWithoutContentType  // PKG-001, П-1: Excel opens such a book only via repair
+    case brokenRelationship  // PKG-001, П-1: an internal relationship to a part that is not there
+    case unreadableRelationships  // design 2.2, Р-3: a `.rels` part that cannot be read
     case nonStandardEncoding  // ADR-0009: an XML part not in UTF-8 or UTF-16
 }
 

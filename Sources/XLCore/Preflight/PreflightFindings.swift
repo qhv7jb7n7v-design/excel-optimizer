@@ -33,7 +33,7 @@ enum PreflightFindings {
             findings.append(finding("F-02", "localHeaderMismatch", .warning))
         }
         if !damaged.isEmpty {
-            findings.append(finding("F-02", "crcMismatch", .warning, subjects: damaged.map(ObjectRef.part)))
+            findings.append(crcMismatch(damaged))
         }
         if !foreignEncoding.isEmpty {
             findings.append(
@@ -46,6 +46,11 @@ enum PreflightFindings {
                     subjects: unreadableRelationshipParts.map(ObjectRef.part)))
         }
         return findings
+    }
+
+    /// Also what `SourceIntegrity` reports for the parts Preflight did not read.
+    static func crcMismatch(_ parts: [PartName]) -> Finding {
+        finding("F-02", "crcMismatch", .warning, subjects: parts.map(ObjectRef.part))
     }
 
     private static func finding(

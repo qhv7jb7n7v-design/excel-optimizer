@@ -57,7 +57,8 @@ func preflight(
         }
     }.map(\.part)
     let policy = FormatPolicyBuilder.policy(
-        for: format, index: package.index, crcFailures: damaged, foreignEncoding: foreignEncoding)
+        for: format, index: package.index, crcFailures: damaged, foreignEncoding: foreignEncoding,
+        opc: OPCViolations(graph))
     let context = AnalysisContext(
         format: format, policy: policy, index: package.index, graph: graph,
         ownership: OwnershipBuilder.ownership(graph, parts: package.index.parts),

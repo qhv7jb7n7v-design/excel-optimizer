@@ -30,7 +30,7 @@ enum Damage: CaseIterable {
 
 @Suite struct PreflightDamageTests {
     /// Damaged data in a metadata part reaches the policy: a raw copy would carry it on (ADR-0001).
-    /// Bad XML is listed but blocks nothing (design 1.4, R-11).
+    /// Bad XML blocks the write too since design 2.2, R-3: its relationships are unknown (`unreadableRelationships`).
     @Test(arguments: Damage.allCases)
     func aDamagedRelationshipPart(damage: Damage) async throws {
         var parts = smallWorkbook()
@@ -40,9 +40,11 @@ enum Damage: CaseIterable {
         }
         let part = ObjectRef.part(PartName(rawValue: "/xl/_rels/workbook.xml.rels"))
         let blocked = damage != .badXML
+        let blockers: [WriteBlocker] =
+            blocked ? [.crcMismatchInSource, .unreadableRelationships] : [.unreadableRelationships]
         #expect(result.context != nil)
-        #expect(result.policy.displayVerdict == (blocked ? .analysisOnly : .supported))
-        #expect(result.policy.writeBlockers == (blocked ? [.crcMismatchInSource] : []))
+        #expect(result.policy.displayVerdict == .analysisOnly)
+        #expect(result.policy.writeBlockers == blockers)
         let codes = result.findings.map(\.code.rawValue)
         #expect(codes == (blocked ? ["F-02.crcMismatch"] : []) + ["F-03.relationshipPartUnreadable"])
         #expect(result.findings.allSatisfy { $0.subjects == [part] })
