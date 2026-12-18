@@ -8,9 +8,12 @@ struct IntakeReport: View, Equatable {
     let result: AnalysisResult
     let language: ReportLanguage
 
+    /// Without a hash (the file did not open, or the disk failed half way) the name and size do not tell
+    /// two files apart, so such reports are never equal: the screen is built again, not kept from another file.
     nonisolated static func == (left: Self, right: Self) -> Bool {
-        left.language == right.language && left.result.file.name.value == right.result.file.name.value
-            && left.result.file.size == right.result.file.size && left.result.file.sha256 == right.result.file.sha256
+        guard let leftHash = left.result.file.sha256, let rightHash = right.result.file.sha256 else { return false }
+        return left.language == right.language && left.result.file.name.value == right.result.file.name.value
+            && left.result.file.size == right.result.file.size && leftHash == rightHash
     }
 
     var body: some View {
