@@ -13,7 +13,7 @@ Dev-инструменты, в поставку не входят. Фиксту�
 | [A-03 — Изображения](../../docs/techcards/A-03.md) | 1.1 | **утверждено 12.12.2026** |
 | [PKG-001 — Пересжатие пакета](../../docs/techcards/PKG-001.md) | 2.1 | на утверждение |
 | [PKG-003 — Удаление calcChain](../../docs/techcards/PKG-003.md) | 2.1 | на утверждение |
-| [META-001 — Миниатюра, printerSettings, docProps](../../docs/techcards/META-001.md) | 2.1 | на утверждение |
+| [META-001 — Миниатюра и настройки принтера](../../docs/techcards/META-001.md) | 2.1 | на утверждение |
 
 Шаблон новой техкарты: [techcards/_template.md](../../docs/techcards/_template.md).
 
@@ -33,7 +33,7 @@ python3 Tools/fixtures/check_a03.py Tests/Fixtures/A-03                 # 17/17
 python3 Tools/fixtures/make_a02_fixtures.py Tests/Fixtures/A-02        # после A-01 (берёт оттуда 2 книги в проверку); только stdlib
 python3 Tools/fixtures/check_a02.py Tests/Fixtures/A-02                 # 22/22
 python3 -I Tools/fixtures/make_pkg_fixtures.py Tests/Fixtures          # PKG-001, PKG-003, META-001; только stdlib
-python3 -I Tools/fixtures/check_pkg.py Tests/Fixtures                  # 36/36: план, запись с raw-копией, L1
+python3 -I Tools/fixtures/check_pkg.py Tests/Fixtures                  # 43/43: план, запись с raw-копией, L1
 # эталон операций 0.2 на одной книге (результат — новый файл, исходник не меняется):
 # python3 -I Tools/fixtures/pkg_reference.py <книга> --ops PKG-003,META-001,PKG-001 --out <результат>
 ```
