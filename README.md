@@ -55,6 +55,8 @@ Tools/check-app.sh
 3. Удаление, переименование или смена смысла поля — `schemaVersion` модуля +1 (для корня отчёта —
    `reportFormatVersion` +1) в том же коммите. Новое поле версию не поднимает.
 4. Тексты отчёта — в `Localization/*.xcstrings`; после правки выполнить `python3 -I Tools/strings.py generate`.
+5. `Tests/Fixtures/Report/full/<набор>/<фикстура>.json` — полный отчёт `release01` (профиль `userJSON`, тестовый ключ) по каждой фикстуре F-01…A-03; тест `ReportFullGoldenTests` (`XLModulesTests`, только macOS). `XLOPT_UPDATE_GOLDEN=1` печатает список реально изменённых эталонов (`golden updated: …`); если изменилось больше 20 — в сообщении коммита `golden:` одна общая причина.
+6. `Tests/Corpus/public/` — 24 открытые книги calamine, ClosedXML и Apache POI (MIT / Apache-2.0, без изменений, лицензии и `SOURCES.md` рядом, `NOTICE` в корне); `PublicCorpusGoldenTests` сверяет их отчёты с `Tests/Fixtures/Report/corpus/`, рендерит MD RU/EN и проверяет, что книга не изменилась. Новые книги — только синтетические тестовые файлы проектов с разрешающей лицензией, запись в `docs/licensing.md`.
 
 ### Тесты корпуса
 

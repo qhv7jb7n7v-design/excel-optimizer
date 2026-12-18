@@ -22,6 +22,9 @@ Tools/.cache/
 corpus/
 Corpus/
 **/corpus/
+# open test workbooks with licenses (design 1.8, Q-1) and their report goldens are tracked
+!Tests/Corpus/
+!Tests/Fixtures/Report/corpus/
 private/
 *.redaction-key
 .redaction-key
