@@ -1,0 +1,87 @@
+{
+ "neg_docprops.xlsx": {
+  "note": "core.xml, app.xml and custom.xml are never removed (META-001 §7)",
+  "offered": false
+ },
+ "neg_thumbnail_missing.xlsx": {
+  "notOffered": [
+   "targetMissing:docProps/thumbnail.jpeg"
+  ],
+  "offered": false
+ },
+ "neg_thumbnail_shared.xlsx": {
+  "notOffered": [
+   "sharedTarget:docProps/thumbnail.jpeg"
+  ],
+  "offered": false
+ },
+ "pos_printer_settings.xlsb": {
+  "confirmations": [],
+  "delete": [],
+  "offered": true,
+  "overrides": [],
+  "printerSettingsReportOnly": [
+   "xl/printerSettings/printerSettings1.bin"
+  ],
+  "risk": "LOW"
+ },
+ "pos_printer_settings.xlsx": {
+  "confirmations": [],
+  "delete": [],
+  "offered": true,
+  "overrides": [],
+  "printerSettingsReportOnly": [
+   "xl/printerSettings/printerSettings1.bin"
+  ],
+  "risk": "LOW"
+ },
+ "pos_thumbnail.xlsb": {
+  "confirmations": [],
+  "delete": [
+   "docProps/thumbnail.jpeg"
+  ],
+  "offered": true,
+  "overrides": [],
+  "risk": "LOW"
+ },
+ "pos_thumbnail.xlsx": {
+  "confirmations": [],
+  "delete": [
+   "docProps/thumbnail.jpeg"
+  ],
+  "offered": true,
+  "overrides": [],
+  "risk": "LOW"
+ },
+ "pos_thumbnail_override.xlsx": {
+  "confirmations": [],
+  "delete": [
+   "docProps/thumbnail.wmf"
+  ],
+  "offered": true,
+  "overrides": [
+   "docprops/thumbnail.wmf"
+  ],
+  "risk": "LOW"
+ },
+ "pos_thumbnail_signed.xlsx": {
+  "confirmations": [
+   "signedPackage"
+  ],
+  "delete": [
+   "docProps/thumbnail.jpeg"
+  ],
+  "offered": true,
+  "overrides": [],
+  "risk": "LOW"
+ },
+ "pos_thumbnail_strict.xlsx": {
+  "confirmations": [],
+  "delete": [
+   "docProps/thumbnail.jpeg"
+  ],
+  "offered": true,
+  "overrides": [],
+  "risk": "LOW"
+ }
+}

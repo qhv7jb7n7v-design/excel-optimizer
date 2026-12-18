@@ -1,0 +1,150 @@
+{
+ "neg_dangling_calcchain.xlsx": {
+  "notOffered": [
+   "targetMissing:xl/calcChain.xml"
+  ],
+  "offered": false
+ },
+ "neg_iterate.xlsb": {
+  "confirmations": [
+   "iterativeCalculation"
+  ],
+  "delete": [
+   "xl/calcChain.bin"
+  ],
+  "findings": [
+   "iterativeCalculation"
+  ],
+  "overrides": [
+   "xl/calcchain.bin"
+  ],
+  "risk": "MEDIUM"
+ },
+ "neg_iterate.xlsx": {
+  "confirmations": [
+   "iterativeCalculation"
+  ],
+  "delete": [
+   "xl/calcChain.xml"
+  ],
+  "findings": [
+   "iterativeCalculation"
+  ],
+  "overrides": [
+   "xl/calcchain.xml"
+  ],
+  "risk": "MEDIUM"
+ },
+ "neg_no_calcchain.xlsx": {
+  "offered": false
+ },
+ "neg_orphan_calcchain.xlsx": {
+  "note": "no relationship: an orphan, not PKG-003 (PKG-002)",
+  "offered": false
+ },
+ "neg_shared_target.xlsx": {
+  "notOffered": [
+   "sharedTarget:xl/calcChain.xml"
+  ],
+  "offered": false
+ },
+ "pos_calcchain.xlsb": {
+  "confirmations": [],
+  "delete": [
+   "xl/calcChain.bin"
+  ],
+  "findings": [],
+  "overrides": [
+   "xl/calcchain.bin"
+  ],
+  "risk": "LOW"
+ },
+ "pos_calcchain.xlsx": {
+  "confirmations": [],
+  "delete": [
+   "xl/calcChain.xml"
+  ],
+  "findings": [],
+  "overrides": [
+   "xl/calcchain.xml"
+  ],
+  "risk": "LOW"
+ },
+ "pos_calcchain_fullcalc.xlsx": {
+  "confirmations": [],
+  "delete": [
+   "xl/calcChain.xml"
+  ],
+  "findings": [],
+  "overrides": [
+   "xl/calcchain.xml"
+  ],
+  "risk": "LOW"
+ },
+ "pos_calcchain_manual.xlsx": {
+  "confirmations": [],
+  "delete": [
+   "xl/calcChain.xml"
+  ],
+  "findings": [],
+  "overrides": [
+   "xl/calcchain.xml"
+  ],
+  "risk": "LOW"
+ },
+ "pos_calcchain_no_override.xlsx": {
+  "confirmations": [],
+  "delete": [
+   "xl/calcChain.xml"
+  ],
+  "findings": [],
+  "overrides": [],
+  "risk": "LOW"
+ },
+ "pos_calcchain_rels_layout.xlsx": {
+  "confirmations": [],
+  "delete": [
+   "xl/calcChain.xml"
+  ],
+  "findings": [],
+  "overrides": [
+   "xl/calcchain.xml"
+  ],
+  "risk": "LOW"
+ },
+ "pos_calcchain_signed.xlsx": {
+  "confirmations": [
+   "signedPackage"
+  ],
+  "delete": [
+   "xl/calcChain.xml"
+  ],
+  "findings": [],
+  "overrides": [
+   "xl/calcchain.xml"
+  ],
+  "risk": "LOW"
+ },
+ "pos_calcchain_strict.xlsx": {
+  "confirmations": [],
+  "delete": [
+   "xl/calcChain.xml"
+  ],
+  "findings": [],
+  "overrides": [
+   "xl/calcchain.xml"
+  ],
+  "risk": "LOW"
+ },
+ "pos_calcchain_vba.xlsm": {
+  "confirmations": [],
+  "delete": [
+   "xl/calcChain.xml"
+  ],
+  "findings": [],
+  "overrides": [
+   "xl/calcchain.xml"
+  ],
+  "risk": "LOW"
+ }
+}

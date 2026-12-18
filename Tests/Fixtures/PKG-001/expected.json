@@ -1,0 +1,146 @@
+{
+ "excel_dangling_printer_settings.xlsx": {
+  "decision": "П-1",
+  "note": "pageSetup r:id -> relationship -> printerSettings part that is not in the file",
+  "sourceViolations": {
+   "brokenRelationships": [
+    [
+     "xl/worksheets/_rels/sheet1.xml.rels",
+     "rId1"
+    ]
+   ],
+   "withoutContentType": []
+  }
+ },
+ "excel_image_without_content_type.xlsx": {
+  "decision": "П-1",
+  "note": "picture on the sheet, but [Content_Types].xml has no Default for png",
+  "sourceViolations": {
+   "brokenRelationships": [],
+   "withoutContentType": [
+    "xl/media/image1.png"
+   ]
+  }
+ },
+ "neg_crc_mismatch.xlsx": {
+  "skipped": {
+   "xl/worksheets/sheet1.xml": "crcMismatchInSource"
+  },
+  "writeBlockers": [
+   "crcMismatchInSource"
+  ]
+ },
+ "neg_nothing_to_gain.xlsx": {
+  "confirmations": [],
+  "keep": [
+   "xl/empty.xml",
+   "xl/media/image1.png",
+   "xl/one.xml"
+  ],
+  "note": "empty, 1-byte and incompressible parts: libdeflate-9 gives 5, 6 and 4101 bytes - not smaller; stored parts are never touched (ADR-0002, rule 4); other parts depend on the codec and are not asserted",
+  "skipped": {
+   "xl/stored.xml": "stored"
+  }
+ },
+ "pos_data_descriptor.xlsx": {
+  "confirmations": [],
+  "note": "replaced entries are written without a data descriptor",
+  "replace": [
+   "[Content_Types].xml",
+   "_rels/.rels",
+   "docProps/app.xml",
+   "docProps/core.xml",
+   "xl/_rels/workbook.xml.rels",
+   "xl/workbook.xml",
+   "xl/worksheets/sheet1.xml"
+  ],
+  "skipped": {}
+ },
+ "pos_signed.xlsx": {
+  "confirmations": [
+   "signedPackage"
+  ],
+  "replace": [
+   "[Content_Types].xml",
+   "_rels/.rels",
+   "_xmlsignatures/_rels/origin.sigs.rels",
+   "_xmlsignatures/sig1.xml",
+   "docProps/app.xml",
+   "docProps/core.xml",
+   "xl/_rels/workbook.xml.rels",
+   "xl/workbook.xml",
+   "xl/worksheets/sheet1.xml"
+  ],
+  "skipped": {
+   "_xmlsignatures/origin.sigs": "stored"
+  }
+ },
+ "pos_strict.xlsx": {
+  "confirmations": [],
+  "replace": [
+   "[Content_Types].xml",
+   "_rels/.rels",
+   "docProps/app.xml",
+   "docProps/core.xml",
+   "xl/_rels/workbook.xml.rels",
+   "xl/workbook.xml",
+   "xl/worksheets/sheet1.xml"
+  ],
+  "skipped": {}
+ },
+ "pos_vba.xlsm": {
+  "confirmations": [],
+  "note": "vbaProject.bin is recompressed like any part; its unpacked bytes stay the same",
+  "replace": [
+   "[Content_Types].xml",
+   "_rels/.rels",
+   "docProps/app.xml",
+   "docProps/core.xml",
+   "xl/_rels/workbook.xml.rels",
+   "xl/vbaProject.bin",
+   "xl/workbook.xml",
+   "xl/worksheets/sheet1.xml"
+  ],
+  "skipped": {}
+ },
+ "pos_weak_deflate.xlsx": {
+  "confirmations": [],
+  "replace": [
+   "[Content_Types].xml",
+   "_rels/.rels",
+   "docProps/app.xml",
+   "docProps/core.xml",
+   "xl/_rels/workbook.xml.rels",
+   "xl/workbook.xml",
+   "xl/worksheets/sheet1.xml"
+  ],
+  "skipped": {}
+ },
+ "pos_xlsb.xlsb": {
+  "confirmations": [],
+  "replace": [
+   "[Content_Types].xml",
+   "_rels/.rels",
+   "docProps/app.xml",
+   "docProps/core.xml",
+   "xl/_rels/workbook.bin.rels",
+   "xl/workbook.bin",
+   "xl/worksheets/sheet1.bin"
+  ],
+  "skipped": {}
+ },
+ "pos_zip64_extra.xlsx": {
+  "confirmations": [],
+  "note": "ZIP64 extra kept in the local header (ADR-0001, rule 2)",
+  "replace": [
+   "[Content_Types].xml",
+   "_rels/.rels",
+   "docProps/app.xml",
+   "docProps/core.xml",
+   "xl/_rels/workbook.xml.rels",
+   "xl/workbook.xml",
+   "xl/worksheets/sheet1.xml"
+  ],
+  "skipped": {}
+ }
+}
