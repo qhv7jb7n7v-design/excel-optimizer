@@ -194,6 +194,420 @@ def gate_command(args):
     return 1 if warnings else 0
 
 
+# MARK: run (T2)
+
+TIMEOUT = 120  # seconds per process (design 1.8, section 4)
+REJECTING = {"encrypted", "legacy_xls", "not_spreadsheet", "corrupted", "unsupported"}  # F-01 verdicts that end in exit 2
+RUNS = (("json", ["--format", "json"], ".json"), ("ru", ["--format", "md", "--lang", "ru"], ".ru.md"),
+        ("en", ["--format", "md", "--lang", "en"], ".en.md"))
+
+# Books whose exit code differs from the F-01 reference for a known reason: SHA-256 of the file -> reason. A new
+# difference is looked into, not added without a reason (same rule as `allowed` of AnalyzerCorpusTests).
+KNOWN_EXIT = {
+    "d8d18753dead72c625d6369fb10d15aa820a7d69f453d811da9e3afb43f43708":
+        "Preflight rejects a data-descriptor bit without a descriptor (D-3)",
+}
+
+
+def git_commit():
+    def git(*arguments):
+        return subprocess.run(["git", "-C", REPO, *arguments], capture_output=True, text=True).stdout.strip()
+
+    commit = git("rev-parse", "--short", "HEAD") or "nogit"
+    return commit + ("+" if git("status", "--porcelain", "--", "Sources", "Package.swift") else "")
+
+
+def spawn(argv, stdout_path, timeout):
+    """Runs one process; returns exit code, signal, seconds, peak RSS (bytes) and whether it timed out. A fresh
+    wait4 per child gives its own rusage, which /usr/bin/time -l would give too, without parsing its text."""
+    import threading
+
+    with open(stdout_path, "wb") as out, tempfile.TemporaryFile() as err:
+        started = time.perf_counter()
+        process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+        expired = []
+
+        def expire():
+            expired.append(True)
+            process.kill()
+
+        timer = threading.Timer(timeout, expire)
+        timer.start()
+        _, status, usage = os.wait4(process.pid, 0)
+        timer.cancel()
+        process.returncode = 0
+        seconds = time.perf_counter() - started
+        err.seek(0)
+        errors = err.read(4096).decode("utf-8", "replace")
+    code = os.waitstatus_to_exitcode(status)
+    return {"exit": code if code >= 0 else None, "signal": -code if code < 0 else None, "seconds": round(seconds, 3),
+            "rss": usage.ru_maxrss, "timeout": bool(expired), "stderr": len(errors)}
+
+
+def f01_expectations(corpus_dir, targets, scratch):
+    """F-01 reference verdicts, by position: the detector answers in the order of its arguments."""
+    if not targets:
+        return []
+    paths = [os.path.join(corpus_dir, corpus, file) for corpus, file in targets]
+    answer = subprocess.run([sys.executable, "-I", os.path.join(TOOLS, "fixtures", "f01_reference_detector.py"), *paths],
+                            capture_output=True, text=True)
+    lines = [json.loads(line) for line in answer.stdout.splitlines() if line.strip()]
+    if answer.returncode != 0 or len(lines) != len(paths):
+        sys.exit("run: the F-01 reference did not answer every book")
+    with open(os.path.join(scratch, "f01.jsonl"), "w", encoding="utf-8") as handle:
+        for line in lines:
+            handle.write(json.dumps(line, ensure_ascii=False) + "\n")
+    return [line["verdict"] for line in lines]
+
+
+def string_keys():
+    """Every key of the report catalogs: a key in a Markdown report is a text that was not found."""
+    with open(os.path.join(REPO, "Sources", "XLReport", "Generated", "Strings.swift"), encoding="utf-8") as handle:
+        return set(re.findall(r'^\s+"([A-Za-z0-9_.\-]+)": \.', handle.read(), re.M)), handle.name
+
+
+WORD = re.compile(r"[^\W_]{4,}")
+
+
+def words(text):
+    return {word for word in WORD.findall(text.lower()) if not word.isdigit()}
+
+
+def check_book(entry, corpus_dir, binary, report_dir, keep_markdown, key_file, timeout, keys):
+    """One book: fingerprint, three `xlopt analyze` processes, fingerprint again. Returns the result row and the
+    words of the Markdown reports (for the leak check)."""
+    corpus, file = entry["corpus"], entry["file"]
+    path = os.path.join(corpus_dir, corpus, file)
+    folder = os.path.dirname(path)
+
+    def fingerprint():
+        status = os.stat(path)
+        return {"sha256": sha256_of(path), "mtime_ns": status.st_mtime_ns, "size": status.st_size,
+                "folder": sorted(os.listdir(folder))}
+
+    before = fingerprint()
+    problems, runs, texts = [], {}, ""
+    if entry.get("sha256") and before["sha256"] != entry["sha256"]:
+        problems.append("sha256-differs-from-manifest")
+    for name, options, suffix in RUNS:
+        target = os.path.join(report_dir, corpus, file + suffix)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        argv = [binary, "analyze", path, *options]
+        if name == "json":
+            argv += ["--corpus", "--key-file", key_file]
+        result = spawn(argv, target, timeout)
+        runs[name] = result
+        if result["timeout"]:
+            problems.append(f"timeout-{name}")
+        elif result["signal"] is not None:
+            problems.append(f"signal-{result['signal']}-{name}")
+        elif result["exit"] not in (0, 2, 3):
+            problems.append(f"exit-{result['exit']}-{name}")
+        elif result["exit"] == 3:
+            problems.append(f"module-failed-{name}")
+        size = os.path.getsize(target)
+        result["bytes"] = size
+        if name != "json" and result["exit"] in (0, 3):
+            with open(target, encoding="utf-8", errors="replace") as handle:
+                text = handle.read()
+            texts += text
+            if size == 0:
+                problems.append(f"empty-{name}")
+            if any(key in text for key in keys):
+                problems.append(f"unresolved-text-key-{name}")
+        if name != "json" and not (keep_markdown or result["exit"] not in (0, 3)):
+            os.remove(target)
+    after = fingerprint()
+    if after["sha256"] != before["sha256"]:
+        problems.append("source-changed")
+    if after["mtime_ns"] != before["mtime_ns"] or after["size"] != before["size"]:
+        problems.append("source-touched")
+    if after["folder"] != before["folder"]:
+        problems.append("folder-changed")
+    codes = {run["exit"] for run in runs.values() if run["exit"] is not None}
+    if len(codes) > 1:
+        problems.append("exit-codes-differ")
+
+    # what the report says: verdict, module statuses and the finding codes, numbers only
+    summary = None
+    if runs["json"]["exit"] in (0, 3):
+        try:
+            with open(os.path.join(report_dir, corpus, file + ".json"), encoding="utf-8") as handle:
+                report = json.load(handle)
+            summary = {"verdict": report["summary"]["verdict"], "modules": report["summary"]["modules"],
+                       "findings": report["summary"]["findings"]}
+            if report["export"]["profile"] != "corpus":
+                problems.append("report-profile-not-corpus")
+        except (ValueError, KeyError, OSError):
+            problems.append("report-is-not-json")
+    row = {"corpus": corpus, "file": file, "gate": bool(entry.get("gate")), "size": before["size"],
+           "exit": runs["json"]["exit"], "runs": runs, "report": summary, "problems": problems,
+           "known": KNOWN_EXIT.get(before["sha256"])}
+    return row, words(texts)
+
+
+def select(args, manifests):
+    """The books of this run, in the order of the manifests: corpus, file, manifest SHA-256, gate flag."""
+    gate = {}
+    if args.gate:
+        with open(os.path.join(args.corpus_dir, "gates.json"), encoding="utf-8") as handle:
+            sets = json.load(handle)
+        if args.gate not in sets:
+            sys.exit(f"run: gates.json has no set {args.gate}")
+        gate = {(row["corpus"], row["file"]): row["sha256"] for row in sets[args.gate]}
+    corpora = [name for name in args.corpora.split(",") if name]
+    entries = []
+    for corpus in corpora:
+        if corpus not in CORPORA:
+            sys.exit(f"run: unknown corpus {corpus}")
+        for file in sorted(manifests[corpus]):
+            row = manifests[corpus][file]
+            in_gate = (corpus, file) in gate
+            if args.only_gate and not in_gate:
+                continue
+            if args.files and not any(part in file for part in args.files):
+                continue
+            entries.append({"corpus": corpus, "file": file, "gate": in_gate,
+                            "sha256": gate.get((corpus, file), row["sha256"])})
+    for key in gate:  # the set must still be on disk and complete
+        if key[0] in corpora and not any((e["corpus"], e["file"]) == key for e in entries) and not args.files:
+            sys.exit(f"run: {key[0]}/{key[1]} of {args.gate} is not in the manifest")
+    return entries
+
+
+def run_swift(args, run_dir, scratch, metrics_files):
+    """The three Swift corpus suites: ZIP+XML (XLPackageTests), Preflight+F-01 (XLCoreTests), analyzers."""
+    environment = dict(os.environ)
+    environment["XLOPT_CORPUS_PRIVATE"] = os.path.join(args.corpus_dir, "private")
+    environment["XLOPT_CORPUS_PUBLIC"] = os.path.join(args.corpus_dir, "public")
+    environment["XLOPT_F01_REFERENCE"] = os.path.join(scratch, "f01-all.jsonl")
+    environment["XLOPT_ANALYZER_REFERENCE"] = metrics_files
+    results = []
+    for name, filter_ in (("corpus-tests", "CorpusTests"), ("analyzer-corpus", "AnalyzerCorpus")):
+        started = time.perf_counter()
+        log = os.path.join(run_dir, f"swift-{name}.log")
+        with open(log, "wb") as handle:
+            code = subprocess.run([os.path.join(TOOLS, "test.sh"), "--filter", filter_], cwd=REPO, env=environment,
+                                  stdout=handle, stderr=subprocess.STDOUT).returncode
+        with open(log, encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+        totals = re.findall(r"Test run with (\d+) tests? in (\d+) suites? (passed|failed)", text)
+        results.append({"suite": name, "filter": filter_, "exit": code, "seconds": round(time.perf_counter() - started, 1),
+                        "tests": sum(int(t[0]) for t in totals), "failed_runs": sum(1 for t in totals if t[2] == "failed")})
+    return results
+
+
+def reference_files(args, entries, scratch):
+    """Reference jsonl files for the Swift suites, over the whole folders as the README does."""
+    f01 = os.path.join(scratch, "f01-all.jsonl")
+    metrics = os.path.join(scratch, "metrics.jsonl")
+    with open(f01, "w", encoding="utf-8") as out:
+        for corpus in CORPORA:
+            folder = os.path.join(args.corpus_dir, corpus)
+            found = sorted(os.path.join(root, name) for root, _, names in os.walk(folder) for name in names
+                           if os.path.splitext(name)[1].lower() not in {".json", ".md", ".png", ".mpl", ""}
+                           and not name.startswith("."))
+            if found:
+                out.write(subprocess.run([sys.executable, "-I", os.path.join(TOOLS, "fixtures", "f01_reference_detector.py"),
+                                          *found], capture_output=True, text=True).stdout)
+    with open(metrics, "w", encoding="utf-8") as out:
+        for corpus in CORPORA:
+            out.write(subprocess.run([sys.executable, "-I", os.path.join(TOOLS, "fixtures", "corpus_metrics.py"),
+                                      os.path.join(args.corpus_dir, corpus)], capture_output=True, text=True).stdout)
+    return metrics
+
+
+def megabytes(value):
+    return f"{value / (1 << 20):.0f}"
+
+
+def summarize(run, rows, leak, snapshot_note):
+    """summary.md: criterion | required | actual | status, for the gate set and for the whole corpus."""
+
+    def name(row):
+        return row["file"] if row["corpus"] == "public" else os.path.splitext(row["file"])[0]
+
+    def table(subset):
+        count = len(subset)
+        slow = max((max(r["seconds"] for r in row["runs"].values()) for row in subset), default=0)
+        peak = max((max(r["rss"] for r in row["runs"].values()) for row in subset), default=0)
+
+        def bad(prefix):
+            return [row for row in subset if any(p.startswith(prefix) for p in row["problems"])]
+
+        crashes = [row for row in subset if any(p.startswith(("signal", "timeout", "exit-")) for p in row["problems"])]
+        failed = bad("module-failed")
+        changed = [row for row in subset if any(p in ("source-changed", "source-touched", "folder-changed")
+                                                for p in row["problems"])]
+        verdicts = [row for row in subset if any(p in ("exit-differs-from-F-01", "sha256-differs-from-manifest")
+                                                 for p in row["problems"])]
+        texts = [row for row in subset if any(p.startswith(("empty-", "unresolved-text-key", "report-")) for p in row["problems"])]
+        lines = ["| Критерий | Требуется | Факт | Статус |", "| --- | --- | --- | --- |"]
+
+        def line(criterion, required, actual, ok):
+            lines.append(f"| {criterion} | {required} | {actual} | {'✅' if ok else '❌'} |")
+
+        line("Книг обработано", "все", count, count > 0)
+        line("Падения (сигнал, код 70, тайм-аут)", "0", len(crashes), not crashes)
+        line("Модуль `failed` (код 3)", "0", len(failed), not failed)
+        line("Исходник не изменён (SHA-256, mtime, папка)", "0 изменений", len(changed), not changed)
+        line("Код выхода = вердикт F-01 и SHA-256 = манифест", "0 расхождений", len(verdicts), not verdicts)
+        line("Отчёты: JSON разбирается, MD RU/EN не пусты, без ключей текста", "0 нарушений", len(texts), not texts)
+        line("Самый долгий процесс", f"≤ {run['timeout']} с", f"{slow:.2f} с", slow < run["timeout"])
+        line("Пик RSS", "информативно", f"{megabytes(peak)} МБ", True)
+        return lines, crashes + failed + changed + verdicts + texts
+
+    gate_rows = [row for row in rows if row["gate"]]
+    out = [f"# Прогон корпуса {run['name']}", "",
+           f"Коммит `{run['commit']}`, xlopt `{run['xlopt']}`, {run['started']}, длительность {run['minutes']:.1f} мин.",
+           f"Итог: **{'ВОРОТА ПРОЙДЕНЫ ПО ПРОГОНУ' if run['ok'] else 'ЕСТЬ ПРОВАЛЫ'}**", ""]
+    if gate_rows:
+        lines, _ = table(gate_rows)
+        out += [f"## Набор {run['gate']} ({len(gate_rows)} книг)", "", *lines, ""]
+    lines, _ = table(rows)
+    out += [f"## Весь прогон ({len(rows)} книг)", "", *lines, ""]
+
+    codes = {}
+    for row in rows:
+        for run_name in ("json", "ru", "en"):
+            result = row["runs"][run_name]
+            key = "тайм-аут" if result["timeout"] else f"сигнал {result['signal']}" if result["signal"] else str(result["exit"])
+            codes[(run_name, key)] = codes.get((run_name, key), 0) + 1
+    out += ["## Коды выхода (процессов)", "", "| Код | json | ru | en |", "| --- | --- | --- | --- |"]
+    for key in sorted({key for _, key in codes}):
+        out.append(f"| {key} | " + " | ".join(str(codes.get((n, key), 0)) for n in ("json", "ru", "en")) + " |")
+    out.append("")
+
+    def top(title, measure, unit):
+        ranked = sorted(rows, key=lambda row: -max(measure(r) for r in row["runs"].values()))[:5]
+        return [f"**{title}:** " + ", ".join(f"{name(row)} — {max(measure(r) for r in row['runs'].values()):{unit}}"
+                                             for row in ranked), ""]
+
+    out += ["## Время и память", ""]
+    out += top("5 самых долгих, с", lambda r: r["seconds"], ".2f")
+    out += top("5 с наибольшим пиком RSS, МБ", lambda r: r["rss"] / (1 << 20), ".0f")
+
+    failures = [(row, row["problems"]) for row in rows if row["problems"] and not row["known"]]
+    known = [row for row in rows if row["problems"] and row["known"]]
+    out += ["## Провалы", ""]
+    if failures:
+        out += [f"- {name(row)}: {', '.join(problems)}" for row, problems in failures]
+    else:
+        out.append("Нет.")
+    if known:
+        out += ["", "Известные расхождения (причина записана в `KNOWN_EXIT`):", ""]
+        out += [f"- {name(row)}: {row['known']}" for row in known]
+    out.append("")
+
+    out += ["## Swift-наборы", "", "| Набор | Фильтр | Код | Тестов | Секунд |", "| --- | --- | --- | --- | --- |"]
+    for suite in run["swift"]:
+        out.append(f"| {suite['suite']} | {suite['filter']} | {suite['exit']} | {suite['tests']} | {suite['seconds']} |")
+    if not run["swift"]:
+        out.append("| не запускались | | | | |")
+    out += ["", "## Снимок", "", snapshot_note, "", "## Утечки", "", leak, ""]
+    return "\n".join(out)
+
+
+def leaked_words(vocabulary, private_manifest, text, own=frozenset()):
+    """Words of the private books' reports that a text must not contain: not a word of a public report, not a word
+    of the report catalogs, not a book name. Only the number of them is ever printed."""
+    allowed = vocabulary["public"] | words(open(string_keys()[1], encoding="utf-8").read())
+    allowed |= {os.path.splitext(file)[0].lower() for file in private_manifest} | {"xlsx", "xlsm", "xlsb"} | set(own)
+    return (vocabulary["private"] - allowed) & words(text)
+
+
+def run_command(args):
+    started_at = time.perf_counter()
+    manifests = {corpus: load_manifest(args.corpus_dir, corpus) for corpus in CORPORA}
+    entries = select(args, manifests)
+    if not entries:
+        sys.exit("run: no books selected")
+    key_file = os.path.join(args.corpus_dir, "private", ".redaction-key")
+    if not os.path.isfile(key_file):
+        sys.exit(f"run: no key file {key_file}. Create it once: head -c 32 /dev/urandom > <path>; chmod 600 <path>")
+
+    binary = args.xlopt
+    if not binary:
+        if not args.no_build:
+            build = subprocess.run(["swift", "build", "-c", "release", "--product", "xlopt"], cwd=REPO,
+                                   capture_output=True, text=True)
+            if build.returncode != 0:
+                sys.exit("run: `swift build -c release --product xlopt` failed:\n" + build.stderr[-2000:])
+        binary = os.path.join(REPO, ".build", "release", "xlopt")
+    if not os.access(binary, os.X_OK):
+        sys.exit(f"run: {binary} is not executable")
+    version = subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.strip().removeprefix("xlopt ") or "?"
+
+    today = datetime.date.today().isoformat()
+    name = args.name or f"{today}_{git_commit()}"
+    run_dir = os.path.join(args.corpus_dir, "runs", name)
+    suffix = 1
+    while os.path.exists(run_dir):
+        suffix += 1
+        run_dir = os.path.join(args.corpus_dir, "runs", f"{name}_{suffix}")
+    os.makedirs(os.path.join(run_dir, "reports"))
+    name = os.path.basename(run_dir)
+    print(f"run {name}: {len(entries)} books, xlopt {version}", flush=True)
+
+    keys, _ = string_keys()
+    scratch = tempfile.mkdtemp(prefix="xlopt-corpus-")
+    rows, vocabulary = [], {"private": set(), "public": set()}
+    try:
+        expectations = [] if args.skip_reference else f01_expectations(
+            args.corpus_dir, [(e["corpus"], e["file"]) for e in entries], scratch)
+        for index, entry in enumerate(entries):
+            row, found = check_book(entry, args.corpus_dir, binary, os.path.join(run_dir, "reports"),
+                                    bool(entry["gate"]), key_file, args.timeout, keys)
+            vocabulary[entry["corpus"]] |= found
+            if expectations:
+                should_reject = expectations[index] in REJECTING
+                if row["exit"] in (0, 2, 3) and (row["exit"] == 2) != should_reject and not row["known"]:
+                    row["problems"].append("exit-differs-from-F-01")
+                row["f01"] = expectations[index]
+            rows.append(row)
+            if row["problems"] and not row["known"]:
+                print(f"  FAIL {entry['corpus']}/{entry['file'] if entry['corpus'] == 'public' else os.path.splitext(entry['file'])[0]}: "
+                      f"{', '.join(row['problems'])}", flush=True)
+            elif (index + 1) % 50 == 0:
+                print(f"  {index + 1}/{len(entries)}", flush=True)
+
+        swift = []
+        if not args.skip_swift:
+            print("Swift corpus suites…", flush=True)
+            swift = run_swift(args, run_dir, scratch, reference_files(args, entries, scratch))
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+    with open(os.path.join(run_dir, "results.jsonl"), "w", encoding="utf-8") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+
+    failed = [row for row in rows if row["problems"] and not row["known"]]
+    swift_failed = [suite for suite in swift if suite["exit"] != 0]
+    note = snapshot_note(args, run_dir)
+    run = {"name": name, "commit": git_commit(), "xlopt": version, "gate": args.gate, "swift": swift,
+           "started": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), "timeout": args.timeout,
+           "minutes": (time.perf_counter() - started_at) / 60, "ok": not failed and not swift_failed}
+
+    # leak check: no word of a private book's Markdown that is not a template word may stand in summary.md
+    # `own` are the words of this tool's own text: the template of summary.md, the run and the public book names
+    own = words(summarize(dict(run, swift=[{"suite": "-", "filter": "-", "exit": 0, "tests": 0, "seconds": 0}]), [],
+                          note, "")) | words(name) | words(" ".join(manifests["public"]))
+    text = summarize(run, rows, "", note)
+    leaked = leaked_words(vocabulary, manifests["private"], text, own)
+    run["ok"] = run["ok"] and not leaked
+    text = summarize(run, rows, f"Слов приватных книг в этом файле: {len(leaked)}." + (" ❌" if leaked else ""), note)
+    atomic_write(os.path.join(run_dir, "summary.md"), text)
+    print(f"{'OK' if run['ok'] else 'FAILED'}: {len(rows)} books, {len(failed)} failures, "
+          f"{len(swift_failed)} Swift suites failed, {run['minutes']:.1f} min -> {run_dir}")
+    return 0 if run["ok"] else 1
+
+
+def snapshot_note(args, run_dir):
+    return "Снимка нет: сначала `corpus.py accept <прогон>`."
+
+
+
 # MARK: command line
 
 
@@ -202,6 +616,19 @@ def build_parser():
     parser.add_argument("--corpus-dir", default=CORPUS, help="folder with private/ public/ gates.json (default: corpus/)")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("gate", help=f"build the gate set {GATE} (25 + 25) in gates.json").set_defaults(run=gate_command)
+
+    run = commands.add_parser("run", help="analyze every book with the real xlopt process and write corpus/runs/<run>/")
+    run.set_defaults(run=run_command)
+    run.add_argument("--gate", help=f"gate set to check and report separately, for example {GATE}")
+    run.add_argument("--only-gate", action="store_true", help="run only the books of --gate")
+    run.add_argument("--corpora", default="private,public", help="comma separated: private, public")
+    run.add_argument("--files", nargs="+", help="only books whose path contains one of these parts")
+    run.add_argument("--xlopt", help="the binary to run (default: swift build -c release, then .build/release/xlopt)")
+    run.add_argument("--no-build", action="store_true", help="use the existing release build")
+    run.add_argument("--skip-swift", action="store_true", help="do not run the Swift corpus suites")
+    run.add_argument("--skip-reference", action="store_true", help="do not compare exit codes with the F-01 reference")
+    run.add_argument("--timeout", type=int, default=TIMEOUT, help="seconds per process")
+    run.add_argument("--name", help="run folder name (default: <date>_<commit>)")
     return parser
 
 
