@@ -42,7 +42,8 @@ var targets: [Target] = [
             name: "xlopt",
             dependencies: ["XLCore", "XLModules", "XLReport", .product(name: "Crypto", package: "swift-crypto")]),
         .testTarget(
-            name: "XLModulesTests", dependencies: ["XLModules", .product(name: "Crypto", package: "swift-crypto")]),
+            name: "XLModulesTests",
+            dependencies: ["XLModules", "XLReport", .product(name: "Crypto", package: "swift-crypto")]),
         // design 1.6, 6: public API only, run in release with XLOPT_BENCH_FILE
         .testTarget(name: "XLModulesBenchmarks", dependencies: ["XLModules"]),
         .testTarget(
