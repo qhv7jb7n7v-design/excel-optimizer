@@ -598,13 +598,255 @@ def run_command(args):
     run["ok"] = run["ok"] and not leaked
     text = summarize(run, rows, f"Слов приватных книг в этом файле: {len(leaked)}." + (" ❌" if leaked else ""), note)
     atomic_write(os.path.join(run_dir, "summary.md"), text)
+    atomic_write(os.path.join(run_dir, "run.json"), json.dumps(
+        {key: run[key] for key in ("name", "commit", "xlopt", "gate", "started", "ok")} | {"books": len(rows)},
+        indent=1, sort_keys=True) + "\n")
     print(f"{'OK' if run['ok'] else 'FAILED'}: {len(rows)} books, {len(failed)} failures, "
           f"{len(swift_failed)} Swift suites failed, {run['minutes']:.1f} min -> {run_dir}")
     return 0 if run["ok"] else 1
 
 
+# MARK: diff and accept (T5)
+
+SNAPSHOT = "snapshots/current"
+STYLE_KEYS = ("numFmts", "fonts", "fills", "borders", "cellStyleXfs", "cellXfs", "dxfs", "cellStylesBuiltIn",
+              "cellStylesCustom", "tableStylesCustom")
+NAME_KEYS = ("total", "local", "hidden", "textContainsRefError")
+
+
+def numbers_of(module, report):
+    """The key numbers of a module, those of corpus_metrics.py: a path -> an integer. Strings are never taken."""
+    result = {}
+
+    def number(path, value):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            result[path] = value
+
+    def count(path, items):
+        if isinstance(items, list):
+            result[path] = len(items)
+
+    if module == "A-01":
+        number("fileSize", report.get("fileSize"))
+        for category in report.get("categories", []):
+            number(f"footprint.{category.get('category')}", category.get("footprint"))
+            number(f"partCount.{category.get('category')}", category.get("partCount"))
+    elif module == "A-02":
+        sheets = report.get("sheets") or []
+        result["sheets"] = len(sheets)
+        for state in ("hidden", "veryHidden"):
+            result[state] = sum(1 for sheet in sheets if sheet.get("state") == state)
+        result["tables"] = sum(len(sheet.get("tables") or []) for sheet in sheets)
+        result["pivotTables"] = sum(len(sheet.get("pivotTables") or []) for sheet in sheets)
+        count("pivotCaches", report.get("pivotCaches"))
+        count("externalLinks", report.get("externalLinks"))
+        number("connections", report.get("connectionCount"))
+        for key in ("slicerCount", "timelineCount"):
+            result[key] = sum(sheet.get(key) or 0 for sheet in sheets if isinstance(sheet.get(key), int))
+        for key in STYLE_KEYS:
+            number(f"styles.{key}", (report.get("styles") or {}).get(key))
+        for key in NAME_KEYS:
+            number(f"names.{key}", (report.get("definedNames") or {}).get(key))
+    elif module == "A-03":
+        count("images", report.get("images"))
+        count("duplicateGroups", report.get("duplicateGroups"))
+        count("externalImages", report.get("externalImages"))
+    return result
+
+
+def flatten(value, path="", out=None):
+    """Every scalar of a JSON value under its path (list items by position). Only the paths are ever printed."""
+    out = {} if out is None else out
+    if isinstance(value, dict):
+        for key in value:
+            flatten(value[key], f"{path}.{key}" if path else key, out)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            flatten(item, f"{path}[{index}]", out)
+    else:
+        out[path] = value
+    return out
+
+
+def meaning(report):
+    """What a report says, for the comparison by meaning (design 1.8, 3.3)."""
+    modules = report.get("modules", [])
+    codes, bodies = {}, {}
+    for module in modules:
+        for finding in module.get("findings", []):
+            codes[finding.get("code")] = codes.get(finding.get("code"), 0) + 1
+            body = json.dumps(finding, sort_keys=True)
+            bodies[body] = bodies.get(body, 0) + 1
+    for finding in report.get("findings", []):
+        codes[finding.get("code")] = codes.get(finding.get("code"), 0) + 1
+        body = json.dumps(finding, sort_keys=True)
+        bodies[body] = bodies.get(body, 0) + 1
+    return {"verdict": (report.get("summary") or {}).get("verdict"),
+            "format": (report.get("format") or {}).get("verdict"),
+            "status": {m.get("module"): m.get("status") for m in modules},
+            "codes": codes, "bodies": bodies,
+            "numbers": {m.get("module"): numbers_of(m.get("module"), m.get("report") or {}) for m in modules},
+            "flat": {m.get("module"): flatten(m.get("report") or {}) for m in modules},
+            "format_flat": flatten({k: v for k, v in (report.get("format") or {}).items()})}
+
+
+def describe_difference(old, new):
+    """One line for one book: what changed, in words of codes and numbers; empty when nothing did."""
+    parts = []
+    if old["verdict"] != new["verdict"] or old["format"] != new["format"]:
+        parts.append(f"verdict {old['verdict']}/{old['format']} → {new['verdict']}/{new['format']}")
+    for module in sorted(set(old["status"]) | set(new["status"])):
+        if old["status"].get(module) != new["status"].get(module):
+            parts.append(f"{module} status {old['status'].get(module)} → {new['status'].get(module)}")
+    gone = {c: old["codes"][c] - new["codes"].get(c, 0) for c in old["codes"] if old["codes"][c] > new["codes"].get(c, 0)}
+    came = {c: new["codes"][c] - old["codes"].get(c, 0) for c in new["codes"] if new["codes"][c] > old["codes"].get(c, 0)}
+    if gone or came:
+        parts.append("codes " + " ".join([f"+{c}×{n}" for c, n in sorted(came.items())]
+                                         + [f"−{c}×{n}" for c, n in sorted(gone.items())]))
+    elif old["bodies"] != new["bodies"]:
+        changed = sum(abs(old["bodies"].get(b, 0) - new["bodies"].get(b, 0)) for b in set(old["bodies"]) | set(new["bodies"])) // 2
+        parts.append(f"{changed} findings with other arguments or order")
+    for module in sorted(set(old["numbers"]) | set(new["numbers"])):
+        before, after = old["numbers"].get(module, {}), new["numbers"].get(module, {})
+        moved = [f"{key} {before.get(key)}→{after.get(key)}" for key in sorted(set(before) | set(after))
+                 if before.get(key) != after.get(key)]
+        if moved:
+            parts.append(f"{module} " + ", ".join(moved))
+    for module in sorted(set(old["flat"]) | set(new["flat"])):
+        before, after = old["flat"].get(module, {}), new["flat"].get(module, {})
+        differing = sum(1 for key in set(before) | set(after) if before.get(key) != after.get(key))
+        key_numbers = sum(1 for key in set(old["numbers"].get(module, {})) | set(new["numbers"].get(module, {}))
+                          if old["numbers"].get(module, {}).get(key) != new["numbers"].get(module, {}).get(key))
+        if differing and not key_numbers:
+            parts.append(f"{module}: {differing} fields changed")
+    before, after = old["format_flat"], new["format_flat"]
+    differing = sum(1 for key in set(before) | set(after) if before.get(key) != after.get(key))
+    if differing and old["format"] == new["format"]:
+        parts.append(f"format: {differing} fields changed")
+    return "; ".join(parts)
+
+
+def book_name(corpus, file):
+    return file if corpus == "public" else os.path.splitext(file)[0]
+
+
+def load_results(folder):
+    rows = {}
+    path = os.path.join(folder, "results.jsonl")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                row = json.loads(line)
+                rows[(row["corpus"], row["file"])] = row
+    return rows
+
+
+def resolve_run(args, name):
+    for candidate in (name, os.path.join(args.corpus_dir, "runs", name)):
+        if os.path.isdir(os.path.join(candidate, "reports")):
+            return os.path.abspath(candidate)
+    sys.exit(f"no run {name}: expected a folder with reports/ (a name under {os.path.join(args.corpus_dir, 'runs')} or a path)")
+
+
+def compare_runs(run_dir, snapshot_dir):
+    """The differences between a run and a snapshot: lines by book, timing marks, books on one side only."""
+    new_rows, old_rows = load_results(run_dir), load_results(snapshot_dir)
+    lines, marks, compared = [], [], 0
+    for key in sorted(set(new_rows) | set(old_rows)):
+        corpus, file = key
+        label = book_name(corpus, file)
+        if key not in old_rows:
+            lines.append(f"{label}: new book, not in the snapshot")
+            continue
+        if key not in new_rows:
+            lines.append(f"{label}: in the snapshot, not in the run")
+            continue
+        reports = []
+        for folder in (snapshot_dir, run_dir):
+            path = os.path.join(folder, "reports", corpus, file + ".json")
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    reports.append(meaning(json.load(handle)))
+            except (OSError, ValueError):
+                reports.append(None)
+        if reports[0] is None or reports[1] is None:
+            if reports[0] is not reports[1]:
+                lines.append(f"{label}: a report is missing or not JSON on one side")
+            continue
+        compared += 1
+        text = describe_difference(*reports)
+        if text:
+            lines.append(f"{label}: {text}")
+        slow_old = max(r["seconds"] for r in old_rows[key]["runs"].values())
+        slow_new = max(r["seconds"] for r in new_rows[key]["runs"].values())
+        if slow_new > slow_old * 1.1 and slow_new - slow_old > 0.2:
+            marks.append(f"{label}: time {slow_old:.2f} → {slow_new:.2f} s")
+        rss_old = max(r["rss"] for r in old_rows[key]["runs"].values())
+        rss_new = max(r["rss"] for r in new_rows[key]["runs"].values())
+        if rss_new > rss_old * 1.1 and rss_new - rss_old > (16 << 20):
+            marks.append(f"{label}: peak RSS {megabytes(rss_old)} → {megabytes(rss_new)} MB")
+    return {"lines": lines, "marks": marks, "compared": compared}
+
+
 def snapshot_note(args, run_dir):
-    return "Снимка нет: сначала `corpus.py accept <прогон>`."
+    snapshot = os.path.join(args.corpus_dir, SNAPSHOT)
+    if not os.path.isdir(snapshot):
+        return "Снимка нет: сначала `corpus.py accept <прогон>`."
+    result = compare_runs(run_dir, snapshot)
+    out = [f"Сравнение со снимком `{SNAPSHOT}`: сверено {result['compared']} отчётов, "
+           f"отличается {len(result['lines'])}, пометок скорости и памяти {len(result['marks'])} (информативно)."]
+    out += [f"- {line}" for line in result["lines"][:30]]
+    if len(result["lines"]) > 30:
+        out.append(f"- … и ещё {len(result['lines']) - 30}")
+    out += [f"- {line}" for line in result["marks"][:10]]
+    return "\n".join(out)
+
+
+def diff_command(args):
+    run_dir = resolve_run(args, args.run)
+    snapshot = os.path.abspath(args.snapshot) if args.snapshot else os.path.join(args.corpus_dir, SNAPSHOT)
+    if not os.path.isdir(snapshot):
+        sys.exit(f"diff: no snapshot {snapshot}; accept a run first")
+    result = compare_runs(run_dir, snapshot)
+    for line in result["lines"]:
+        print(line)
+    for line in result["marks"]:
+        print("mark:", line)
+    print(f"{result['compared']} reports compared, {len(result['lines'])} differ, {len(result['marks'])} speed or memory marks")
+    return 1 if result["lines"] else 0
+
+
+def accept_command(args):
+    run_dir = resolve_run(args, args.run)
+    meta_path = os.path.join(run_dir, "run.json")
+    if os.path.exists(meta_path):
+        with open(meta_path, encoding="utf-8") as handle:
+            meta = json.load(handle)
+        if not meta.get("ok") and not args.force:
+            sys.exit("accept: this run has failures (see summary.md); fix them or accept it with --force")
+    elif not args.force:
+        sys.exit("accept: the run has no run.json; --force to accept it anyway")
+    current = os.path.join(args.corpus_dir, SNAPSHOT)
+    if os.path.isdir(current):
+        result = compare_runs(run_dir, current)
+        for line in result["lines"][:50]:
+            print(line)
+        print(f"against the current snapshot: {result['compared']} reports compared, {len(result['lines'])} differ")
+    staging = current + ".new"
+    shutil.rmtree(staging, ignore_errors=True)
+    os.makedirs(staging)
+    shutil.copytree(os.path.join(run_dir, "reports"), os.path.join(staging, "reports"),
+                    ignore=shutil.ignore_patterns("*.md"))
+    for name in ("results.jsonl", "run.json", "summary.md"):
+        if os.path.exists(os.path.join(run_dir, name)):
+            shutil.copy2(os.path.join(run_dir, name), staging)
+    if os.path.isdir(current):
+        older = os.path.join(args.corpus_dir, "snapshots", "previous")
+        shutil.rmtree(older, ignore_errors=True)
+        os.replace(current, older)
+    os.replace(staging, current)
+    print(f"snapshot {SNAPSHOT} is now the run {os.path.basename(run_dir)} ({args.corpus_dir})")
+    return 0
 
 
 
@@ -615,10 +857,10 @@ def build_parser():
     parser = argparse.ArgumentParser(prog="corpus.py", description=__doc__.split("\n\n")[0])
     parser.add_argument("--corpus-dir", default=CORPUS, help="folder with private/ public/ gates.json (default: corpus/)")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("gate", help=f"build the gate set {GATE} (25 + 25) in gates.json").set_defaults(run=gate_command)
+    commands.add_parser("gate", help=f"build the gate set {GATE} (25 + 25) in gates.json").set_defaults(handler=gate_command)
 
     run = commands.add_parser("run", help="analyze every book with the real xlopt process and write corpus/runs/<run>/")
-    run.set_defaults(run=run_command)
+    run.set_defaults(handler=run_command)
     run.add_argument("--gate", help=f"gate set to check and report separately, for example {GATE}")
     run.add_argument("--only-gate", action="store_true", help="run only the books of --gate")
     run.add_argument("--corpora", default="private,public", help="comma separated: private, public")
@@ -629,12 +871,22 @@ def build_parser():
     run.add_argument("--skip-reference", action="store_true", help="do not compare exit codes with the F-01 reference")
     run.add_argument("--timeout", type=int, default=TIMEOUT, help="seconds per process")
     run.add_argument("--name", help="run folder name (default: <date>_<commit>)")
+
+    diff = commands.add_parser("diff", help="compare a run with the accepted snapshot, by meaning")
+    diff.set_defaults(handler=diff_command)
+    diff.add_argument("run", help="run folder name under corpus/runs/ or a path")
+    diff.add_argument("snapshot", nargs="?", help=f"snapshot folder (default: corpus/{SNAPSHOT})")
+
+    accept = commands.add_parser("accept", help=f"make a run the accepted snapshot corpus/{SNAPSHOT}")
+    accept.set_defaults(handler=accept_command)
+    accept.add_argument("run", help="run folder name under corpus/runs/ or a path")
+    accept.add_argument("--force", action="store_true", help="accept a run that has failures")
     return parser
 
 
 def main(argv):
     args = build_parser().parse_args(argv)
-    return args.run(args)
+    return args.handler(args)
 
 
 if __name__ == "__main__":
