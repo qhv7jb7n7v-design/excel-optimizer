@@ -35,7 +35,7 @@ final class PartTransformer {
     /// Jobs whose source fits the buffer, in physical order: the ones the window may start early.
     private let buffered: [PartJob]
     private var cursor = 0
-    private var inFlight: [Int: (job: PartJob, task: Task<CompressedPart, any Error>)] = [:]
+    private var inFlight: [Int: (job: PartJob, task: Task<Result<CompressedPart, ExecutionError>, Never>)] = [:]
     private let package: ZipPackage
     private let xmlLimits: ReadLimits
     private let window: Int
@@ -102,10 +102,10 @@ final class PartTransformer {
         }
         let task = running.task
         let part = try await withTaskCancellationHandler {
-            try await task.value
+            await task.value
         } onCancel: {
             task.cancel()
-        }
+        }.get()
         fill()
         return .compressed(part.bytes, crc32: part.crc32, uncompressedSize: part.uncompressedSize)
     }
@@ -124,9 +124,7 @@ final class PartTransformer {
             }
             let package = package
             let limits = xmlLimits
-            let task = Task { () throws -> CompressedPart in
-                try Self.compress(job, package: package, limits: limits)
-            }
+            let task = PartCompression.start(job, package: package, limits: limits)
             inFlight[job.entry] = (job, task)
             cursor += 1
         }
@@ -268,6 +266,24 @@ final class PartTransformer {
         case .matchCount: .plan(.spliceFailed(part: part, .matchCount))
         case .overlap: .plan(.spliceFailed(part: part, .overlappingRanges))
         case .cancelled: .cancelled
+        }
+    }
+}
+
+/// Starts one buffered job off the writer's task. A `Result` and no typed throws inside the closure: the
+/// region-based isolation checker of Swift 6.3 cannot check a throwing closure of a non-Sendable class here.
+enum PartCompression {
+    static func start(_ job: PartJob, package: ZipPackage, limits: ReadLimits)
+        -> Task<Result<CompressedPart, ExecutionError>, Never>
+    {
+        Task { @Sendable in run(job, package: package, limits: limits) }
+    }
+
+    static func run(_ job: PartJob, package: ZipPackage, limits: ReadLimits) -> Result<CompressedPart, ExecutionError> {
+        do throws(ExecutionError) {
+            return .success(try PartTransformer.compress(job, package: package, limits: limits))
+        } catch {
+            return .failure(error)
         }
     }
 }
