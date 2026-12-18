@@ -9,12 +9,18 @@ var products: [Product] = [
 var targets: [Target] = [
     .systemLibrary(name: "CXML", pkgConfig: "libxml-2.0", providers: [.apt(["libxml2-dev"])]),
     .systemLibrary(name: "CZlib", pkgConfig: "zlib", providers: [.apt(["zlib1g-dev"])]),
-    .target(name: "XLPackage", dependencies: ["CXML", "CZlib"]),
+    // vendored libdeflate (ADR-0002, design 2.2 §3.2): compressor only, no unsafeFlags
+    .target(
+        name: "CLibdeflate", exclude: ["COPYING", "VERSION"], sources: ["lib"],
+        publicHeadersPath: "include", cSettings: [.define("NDEBUG")]),
+    .target(name: "XLPackage", dependencies: ["CXML", "CZlib", "CLibdeflate"]),
     .target(
         name: "XLCore",
         dependencies: ["XLPackage", .product(name: "Crypto", package: "swift-crypto")]
     ),
-    .testTarget(name: "XLPackageTests", dependencies: ["XLPackage", "CXML", "CZlib"]),
+    .testTarget(
+        name: "XLPackageTests",
+        dependencies: ["XLPackage", "CXML", "CZlib", .product(name: "Crypto", package: "swift-crypto")]),
     // design 1.4, 5.6: public API only, run in release with XLOPT_BENCH_FILE and XLOPT_BENCH_PART
     .testTarget(name: "XLPackageBenchmarks", dependencies: ["XLPackage"]),
     .testTarget(

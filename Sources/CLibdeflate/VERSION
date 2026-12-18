@@ -1,0 +1,5 @@
+libdeflate v1.27
+commit d168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3
+source https://github.com/ebiggers/libdeflate (tag v1.27, MIT, see COPYING)
+sha256 of `git archive --format=tar.gz v1.27` cab4ec6cd4d4ff155292608332fc9d0cb9a0efe5572bb27731e0df5248187ce8
+files: compressor, utils and CPU features only; no decompressor, gzip/zlib wrappers, adler32, crc32 (design 2.2, 3.2). Files are unmodified.

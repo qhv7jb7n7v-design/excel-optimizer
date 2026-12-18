@@ -6,6 +6,8 @@ Third-party software (details: docs/licensing.md):
 
 - swift-crypto (https://github.com/apple/swift-crypto), Apache License 2.0
 - swift-asn1 (https://github.com/apple/swift-asn1), Apache License 2.0, transitive
+- libdeflate 1.27 (https://github.com/ebiggers/libdeflate), MIT License, Copyright 2016 Eric Biggers;
+  vendored in Sources/CLibdeflate (compressor only), full text in Sources/CLibdeflate/COPYING
 
 Test data, not part of any release (Tests/Corpus/public/, details: docs/licensing.md and
 Tests/Corpus/public/SOURCES.md). The files are unmodified and stay under the licenses of their projects:
