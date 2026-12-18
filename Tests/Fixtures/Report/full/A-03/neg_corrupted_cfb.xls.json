@@ -1,0 +1,77 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "neg_corrupted_cfb.xls"
+    },
+    "sha256" : "8aa3fef89b6df3fca5190791a6b32d8b11e75b9fbadba3e08bd01cf904e164ca",
+    "size" : 1081
+  },
+  "findings" : [
+    {
+      "code" : "F-01.formatRejected",
+      "message" : {
+        "arguments" : [
+          {
+            "kind" : "literal",
+            "token" : "corrupted"
+          },
+          {
+            "kind" : "literal",
+            "token" : "cfb.directoryTruncated"
+          }
+        ],
+        "key" : "finding.F-01.formatRejected"
+      },
+      "severity" : "error",
+      "subjects" : [
+
+      ]
+    }
+  ],
+  "format" : {
+    "diagnostics" : [
+      {
+        "key" : "reason",
+        "value" : "cfb.directoryTruncated"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "verdict" : "corrupted"
+  },
+  "modules" : [
+
+  ],
+  "policy" : {
+    "canAnalyze" : false,
+    "rejection" : "corrupted",
+    "writeBlockers" : [
+
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "none"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 1,
+      "info" : 0,
+      "warning" : 0
+    },
+    "modules" : {
+      "completed" : 0,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "corrupted"
+  },
+  "xloptVersion" : "0.0.0-test"
+}

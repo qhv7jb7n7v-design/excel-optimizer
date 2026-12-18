@@ -1,0 +1,77 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "neg_bzip2_method.xlsx"
+    },
+    "sha256" : "da28c0f607acb0da96a9637a908dda8f7e0185f2d774e75e0f2880ae18b1f6e0",
+    "size" : 1825
+  },
+  "findings" : [
+    {
+      "code" : "F-01.formatRejected",
+      "message" : {
+        "arguments" : [
+          {
+            "kind" : "literal",
+            "token" : "unsupported"
+          },
+          {
+            "kind" : "literal",
+            "token" : "zip.compressionMethod"
+          }
+        ],
+        "key" : "finding.F-01.formatRejected"
+      },
+      "severity" : "error",
+      "subjects" : [
+
+      ]
+    }
+  ],
+  "format" : {
+    "diagnostics" : [
+      {
+        "key" : "reason",
+        "value" : "zip.compressionMethod"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "verdict" : "unsupported"
+  },
+  "modules" : [
+
+  ],
+  "policy" : {
+    "canAnalyze" : false,
+    "rejection" : "unsupported",
+    "writeBlockers" : [
+
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "none"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 1,
+      "info" : 0,
+      "warning" : 0
+    },
+    "modules" : {
+      "completed" : 0,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "unsupported"
+  },
+  "xloptVersion" : "0.0.0-test"
+}

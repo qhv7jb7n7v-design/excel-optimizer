@@ -1,0 +1,214 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "pos_xlsb_skeleton.xlsb"
+    },
+    "sha256" : "aeb46ccc41c0ea84e39cc4efbe0009360177442510220a743f52f1112c94db7a",
+    "size" : 772
+  },
+  "findings" : [
+
+  ],
+  "format" : {
+    "conformance" : "transitional",
+    "diagnostics" : [
+      {
+        "key" : "contentType",
+        "value" : "application/vnd.ms-excel.sheet.binary.macroEnabled.main"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "kind" : "xlsb",
+    "mainPart" : "/xl/workbook.bin",
+    "verdict" : "spreadsheet"
+  },
+  "modules" : [
+    {
+      "findings" : [
+        {
+          "code" : "A-01.sheetNamesUnavailable",
+          "message" : {
+            "arguments" : [
+
+            ],
+            "key" : "finding.A-01.sheetNamesUnavailable"
+          },
+          "severity" : "info",
+          "subjects" : [
+
+          ]
+        }
+      ],
+      "module" : "A-01",
+      "report" : {
+        "categories" : [
+          {
+            "category" : "workbook",
+            "compressedSize" : 5,
+            "footprint" : 111,
+            "partCount" : 1,
+            "uncompressedSize" : 3
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 427,
+            "footprint" : 639,
+            "partCount" : 2,
+            "uncompressedSize" : 795
+          },
+          {
+            "category" : "zipOverhead",
+            "compressedSize" : 0,
+            "footprint" : 22,
+            "partCount" : 0,
+            "uncompressedSize" : 0
+          }
+        ],
+        "categoryTableVersion" : 4,
+        "fileSize" : 772,
+        "parts" : [
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 248,
+            "compressionMethod" : 8,
+            "contentType" : "application/xml",
+            "footprint" : 362,
+            "isOrphan" : false,
+            "name" : "/[Content_Types].xml",
+            "uncompressedSize" : 499
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 179,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-package.relationships+xml",
+            "footprint" : 277,
+            "isOrphan" : false,
+            "name" : "/_rels/.rels",
+            "uncompressedSize" : 296
+          },
+          {
+            "category" : "workbook",
+            "compressedSize" : 5,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.ms-excel.sheet.binary.macroEnabled.main",
+            "footprint" : 111,
+            "isOrphan" : false,
+            "name" : "/xl/workbook.bin",
+            "relationship" : "officeDocument",
+            "uncompressedSize" : 3
+          }
+        ],
+        "sharedBetweenSheets" : [
+
+        ],
+        "sheets" : [
+
+        ],
+        "unaccounted" : [
+
+        ],
+        "zipStructureBytes" : {
+          "archiveRecords" : 22,
+          "perPartHeaders" : 318
+        }
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-02",
+      "report" : {
+        "connectionCount" : 0,
+        "definedNames" : {
+          "unavailable" : "binaryPart"
+        },
+        "externalLinks" : [
+
+        ],
+        "isPackageLevelOnly" : true,
+        "macros" : {
+          "dialogSheetCount" : 0,
+          "hasMacros" : false,
+          "macroSheetCount" : 0
+        },
+        "personCount" : 0,
+        "pivotCaches" : [
+
+        ],
+        "sharedStrings" : null,
+        "sheetOrderKnown" : false,
+        "sheets" : [
+
+        ],
+        "slicerCacheCount" : 0,
+        "styles" : {
+          "unavailable" : "binaryPart"
+        },
+        "timelineCacheCount" : 0,
+        "workbookCodeName" : {
+          "unavailable" : "binaryPart"
+        }
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-03",
+      "report" : {
+        "duplicateGroups" : [
+
+        ],
+        "externalImages" : [
+
+        ],
+        "images" : [
+
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    }
+  ],
+  "policy" : {
+    "canAnalyze" : true,
+    "writeBlockers" : [
+
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "packageOnly"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 0,
+      "info" : 1,
+      "warning" : 0
+    },
+    "modules" : {
+      "completed" : 3,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "packageOnly"
+  },
+  "xloptVersion" : "0.0.0-test"
+}

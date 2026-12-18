@@ -1,0 +1,81 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "neg_cfb_uppercase_book.xls"
+    },
+    "sha256" : "a651884d2012c2c54deb806de85e49257cf755900f3e5bff5786598f02d23438",
+    "size" : 5632
+  },
+  "findings" : [
+    {
+      "code" : "F-01.formatRejected",
+      "message" : {
+        "arguments" : [
+          {
+            "kind" : "literal",
+            "token" : "legacyXls"
+          },
+          {
+            "kind" : "literal",
+            "token" : "legacyXls"
+          }
+        ],
+        "key" : "finding.F-01.formatRejected"
+      },
+      "severity" : "error",
+      "subjects" : [
+
+      ]
+    }
+  ],
+  "format" : {
+    "diagnostics" : [
+      {
+        "key" : "filePass",
+        "value" : "false"
+      },
+      {
+        "key" : "legacyFormat",
+        "value" : "biff5"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "verdict" : "legacyXls"
+  },
+  "modules" : [
+
+  ],
+  "policy" : {
+    "canAnalyze" : false,
+    "rejection" : "legacyXls",
+    "writeBlockers" : [
+
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "none"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 1,
+      "info" : 0,
+      "warning" : 0
+    },
+    "modules" : {
+      "completed" : 0,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "legacyXls"
+  },
+  "xloptVersion" : "0.0.0-test"
+}

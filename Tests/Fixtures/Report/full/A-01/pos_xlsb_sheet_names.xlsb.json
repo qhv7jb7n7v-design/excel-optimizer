@@ -1,0 +1,266 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "pos_xlsb_sheet_names.xlsb"
+    },
+    "sha256" : "2db6ee0defef8f12eaefc83c4ca465c608b8cc4da615e6d998cacc373e81c0ef",
+    "size" : 1261
+  },
+  "findings" : [
+
+  ],
+  "format" : {
+    "conformance" : "transitional",
+    "diagnostics" : [
+      {
+        "key" : "contentType",
+        "value" : "application/vnd.ms-excel.sheet.binary.macroEnabled.main"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "kind" : "xlsb",
+    "mainPart" : "/xl/workbook.bin",
+    "verdict" : "spreadsheet"
+  },
+  "modules" : [
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-01",
+      "report" : {
+        "categories" : [
+          {
+            "category" : "sheets",
+            "compressedSize" : 8,
+            "footprint" : 132,
+            "partCount" : 1,
+            "uncompressedSize" : 6
+          },
+          {
+            "category" : "workbook",
+            "compressedSize" : 45,
+            "footprint" : 151,
+            "partCount" : 1,
+            "uncompressedSize" : 49
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 616,
+            "footprint" : 956,
+            "partCount" : 3,
+            "uncompressedSize" : 1093
+          },
+          {
+            "category" : "zipOverhead",
+            "compressedSize" : 0,
+            "footprint" : 22,
+            "partCount" : 0,
+            "uncompressedSize" : 0
+          }
+        ],
+        "categoryTableVersion" : 4,
+        "fileSize" : 1261,
+        "parts" : [
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 254,
+            "compressionMethod" : 8,
+            "contentType" : "application/xml",
+            "footprint" : 368,
+            "isOrphan" : false,
+            "name" : "/[Content_Types].xml",
+            "uncompressedSize" : 500
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 178,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-package.relationships+xml",
+            "footprint" : 276,
+            "isOrphan" : false,
+            "name" : "/_rels/.rels",
+            "uncompressedSize" : 296
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 184,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-package.relationships+xml",
+            "footprint" : 312,
+            "isOrphan" : false,
+            "name" : "/xl/_rels/workbook.bin.rels",
+            "uncompressedSize" : 297
+          },
+          {
+            "category" : "workbook",
+            "compressedSize" : 45,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.ms-excel.sheet.binary.macroEnabled.main",
+            "footprint" : 151,
+            "isOrphan" : false,
+            "name" : "/xl/workbook.bin",
+            "relationship" : "officeDocument",
+            "uncompressedSize" : 49
+          },
+          {
+            "category" : "sheets",
+            "compressedSize" : 8,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.ms-excel.worksheet",
+            "footprint" : 132,
+            "isOrphan" : false,
+            "name" : "/xl/worksheets/sheet1.bin",
+            "relationship" : "worksheet",
+            "uncompressedSize" : 6
+          }
+        ],
+        "sharedBetweenSheets" : [
+
+        ],
+        "sheets" : [
+          {
+            "footprint" : 132,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Итоги"
+            },
+            "ownedParts" : [
+              "/xl/worksheets/sheet1.bin"
+            ],
+            "part" : "/xl/worksheets/sheet1.bin",
+            "uncompressedSize" : 6
+          }
+        ],
+        "unaccounted" : [
+
+        ],
+        "zipStructureBytes" : {
+          "archiveRecords" : 22,
+          "perPartHeaders" : 570
+        }
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-02",
+      "report" : {
+        "connectionCount" : 0,
+        "definedNames" : {
+          "unavailable" : "binaryPart"
+        },
+        "externalLinks" : [
+
+        ],
+        "isPackageLevelOnly" : true,
+        "macros" : {
+          "dialogSheetCount" : 0,
+          "hasMacros" : false,
+          "macroSheetCount" : 0
+        },
+        "personCount" : 0,
+        "pivotCaches" : [
+
+        ],
+        "sharedStrings" : null,
+        "sheetOrderKnown" : true,
+        "sheets" : [
+          {
+            "chartCount" : 0,
+            "codeName" : {
+              "unavailable" : "binaryPart"
+            },
+            "dimension" : {
+              "unavailable" : "binaryPart"
+            },
+            "index" : 0,
+            "kind" : "worksheet",
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Итоги"
+            },
+            "part" : "/xl/worksheets/sheet1.bin",
+            "pivotTables" : [
+
+            ],
+            "sheetId" : 1,
+            "slicerCount" : 0,
+            "state" : "visible",
+            "tables" : [
+
+            ],
+            "timelineCount" : 0
+          }
+        ],
+        "slicerCacheCount" : 0,
+        "styles" : {
+          "unavailable" : "binaryPart"
+        },
+        "timelineCacheCount" : 0,
+        "workbookCodeName" : {
+          "unavailable" : "binaryPart"
+        }
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-03",
+      "report" : {
+        "duplicateGroups" : [
+
+        ],
+        "externalImages" : [
+
+        ],
+        "images" : [
+
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    }
+  ],
+  "policy" : {
+    "canAnalyze" : true,
+    "writeBlockers" : [
+
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "packageOnly"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 0,
+      "info" : 0,
+      "warning" : 0
+    },
+    "modules" : {
+      "completed" : 3,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "packageOnly"
+  },
+  "xloptVersion" : "0.0.0-test"
+}

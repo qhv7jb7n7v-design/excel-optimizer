@@ -1,0 +1,377 @@
+{
+  "export" : {
+    "keyID" : null,
+    "profile" : "userJSON"
+  },
+  "file" : {
+    "name" : {
+      "sensitivity" : "userName",
+      "value" : "pos_ole_preview_emf.xlsx"
+    },
+    "sha256" : "7fc35971d164e21000284bb53b46e60d818b5ecc9bca29d683d617c740315e0e",
+    "size" : 3072
+  },
+  "findings" : [
+
+  ],
+  "format" : {
+    "conformance" : "transitional",
+    "diagnostics" : [
+      {
+        "key" : "contentType",
+        "value" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+      }
+    ],
+    "extensionMatchesContent" : true,
+    "isSigned" : false,
+    "isZip64" : false,
+    "kind" : "xlsx",
+    "mainPart" : "/xl/workbook.xml",
+    "verdict" : "spreadsheet"
+  },
+  "modules" : [
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-01",
+      "report" : {
+        "categories" : [
+          {
+            "category" : "sheets",
+            "compressedSize" : 319,
+            "footprint" : 443,
+            "partCount" : 1,
+            "uncompressedSize" : 679
+          },
+          {
+            "category" : "media",
+            "compressedSize" : 61,
+            "footprint" : 175,
+            "partCount" : 1,
+            "uncompressedSize" : 108
+          },
+          {
+            "category" : "drawings",
+            "compressedSize" : 115,
+            "footprint" : 245,
+            "partCount" : 1,
+            "uncompressedSize" : 167
+          },
+          {
+            "category" : "embeddings",
+            "compressedSize" : 15,
+            "footprint" : 147,
+            "partCount" : 1,
+            "uncompressedSize" : 512
+          },
+          {
+            "category" : "workbook",
+            "compressedSize" : 188,
+            "footprint" : 294,
+            "partCount" : 1,
+            "uncompressedSize" : 284
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 1108,
+            "footprint" : 1746,
+            "partCount" : 5,
+            "uncompressedSize" : 2581
+          },
+          {
+            "category" : "zipOverhead",
+            "compressedSize" : 0,
+            "footprint" : 22,
+            "partCount" : 0,
+            "uncompressedSize" : 0
+          }
+        ],
+        "categoryTableVersion" : 4,
+        "fileSize" : 3072,
+        "parts" : [
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 337,
+            "compressionMethod" : 8,
+            "contentType" : "application/xml",
+            "footprint" : 451,
+            "isOrphan" : false,
+            "name" : "/[Content_Types].xml",
+            "uncompressedSize" : 1110
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 177,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-package.relationships+xml",
+            "footprint" : 275,
+            "isOrphan" : false,
+            "name" : "/_rels/.rels",
+            "uncompressedSize" : 296
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 181,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-package.relationships+xml",
+            "footprint" : 309,
+            "isOrphan" : false,
+            "name" : "/xl/_rels/workbook.xml.rels",
+            "uncompressedSize" : 297
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 178,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-package.relationships+xml",
+            "footprint" : 330,
+            "isOrphan" : false,
+            "name" : "/xl/drawings/_rels/vmlDrawing1.vml.rels",
+            "uncompressedSize" : 291
+          },
+          {
+            "category" : "drawings",
+            "compressedSize" : 115,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.vmlDrawing",
+            "footprint" : 245,
+            "isOrphan" : false,
+            "name" : "/xl/drawings/vmlDrawing1.vml",
+            "relationship" : "vmlDrawing",
+            "uncompressedSize" : 167
+          },
+          {
+            "category" : "embeddings",
+            "compressedSize" : 15,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.oleObject",
+            "footprint" : 147,
+            "isOrphan" : false,
+            "name" : "/xl/embeddings/oleObject1.bin",
+            "relationship" : "oleObject",
+            "uncompressedSize" : 512
+          },
+          {
+            "category" : "media",
+            "compressedSize" : 61,
+            "compressionMethod" : 8,
+            "contentType" : "image/x-emf",
+            "footprint" : 175,
+            "isOrphan" : false,
+            "name" : "/xl/media/image1.emf",
+            "relationship" : "image",
+            "uncompressedSize" : 108
+          },
+          {
+            "category" : "workbook",
+            "compressedSize" : 188,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+            "footprint" : 294,
+            "isOrphan" : false,
+            "name" : "/xl/workbook.xml",
+            "relationship" : "officeDocument",
+            "uncompressedSize" : 284
+          },
+          {
+            "category" : "packageStructure",
+            "compressedSize" : 235,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-package.relationships+xml",
+            "footprint" : 381,
+            "isOrphan" : false,
+            "name" : "/xl/worksheets/_rels/sheet1.xml.rels",
+            "uncompressedSize" : 587
+          },
+          {
+            "category" : "sheets",
+            "compressedSize" : 319,
+            "compressionMethod" : 8,
+            "contentType" : "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml",
+            "footprint" : 443,
+            "isOrphan" : false,
+            "name" : "/xl/worksheets/sheet1.xml",
+            "relationship" : "worksheet",
+            "uncompressedSize" : 679
+          }
+        ],
+        "sharedBetweenSheets" : [
+
+        ],
+        "sheets" : [
+          {
+            "footprint" : 1721,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Sheet1"
+            },
+            "ownedParts" : [
+              "/xl/drawings/_rels/vmlDrawing1.vml.rels",
+              "/xl/drawings/vmlDrawing1.vml",
+              "/xl/embeddings/oleObject1.bin",
+              "/xl/media/image1.emf",
+              "/xl/worksheets/_rels/sheet1.xml.rels",
+              "/xl/worksheets/sheet1.xml"
+            ],
+            "part" : "/xl/worksheets/sheet1.xml",
+            "uncompressedSize" : 2344
+          }
+        ],
+        "unaccounted" : [
+
+        ],
+        "zipStructureBytes" : {
+          "archiveRecords" : 22,
+          "perPartHeaders" : 1244
+        }
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-02",
+      "report" : {
+        "connectionCount" : 0,
+        "definedNames" : {
+          "builtIn" : 0,
+          "duplicates" : 0,
+          "hidden" : 0,
+          "local" : 0,
+          "textContainsRefError" : 0,
+          "total" : 0
+        },
+        "externalLinks" : [
+
+        ],
+        "isPackageLevelOnly" : false,
+        "macros" : {
+          "dialogSheetCount" : 0,
+          "hasMacros" : false,
+          "macroSheetCount" : 0
+        },
+        "personCount" : 0,
+        "pivotCaches" : [
+
+        ],
+        "sharedStrings" : null,
+        "sheetOrderKnown" : true,
+        "sheets" : [
+          {
+            "chartCount" : 0,
+            "codeName" : null,
+            "dimension" : null,
+            "index" : 0,
+            "kind" : "worksheet",
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Sheet1"
+            },
+            "part" : "/xl/worksheets/sheet1.xml",
+            "pivotTables" : [
+
+            ],
+            "sheetId" : 1,
+            "slicerCount" : 0,
+            "state" : "visible",
+            "tables" : [
+
+            ],
+            "timelineCount" : 0
+          }
+        ],
+        "slicerCacheCount" : 0,
+        "styles" : null,
+        "timelineCacheCount" : 0,
+        "workbookCodeName" : null
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-03",
+      "report" : {
+        "duplicateGroups" : [
+
+        ],
+        "externalImages" : [
+
+        ],
+        "images" : [
+          {
+            "compressedSize" : 61,
+            "contentType" : "image/x-emf",
+            "effectivePPI" : null,
+            "footprint" : 175,
+            "formatByContentType" : "emf",
+            "formatBySignature" : "emf",
+            "isOrphan" : false,
+            "owner" : {
+              "kind" : "sheet",
+              "sheet" : "/xl/worksheets/sheet1.xml"
+            },
+            "part" : "/xl/media/image1.emf",
+            "pixelSize" : null,
+            "sha256" : "b824e19cade23f6537c03944b0d78830267dc685812fea69cf8c90b60a62cf6a",
+            "uncompressedSize" : 108,
+            "usages" : [
+              {
+                "countedByRelationshipOnly" : false,
+                "kind" : "vmlShape",
+                "relationshipId" : "rId1",
+                "sizeSource" : "unknown",
+                "sourcePart" : "/xl/drawings/vmlDrawing1.vml"
+              },
+              {
+                "countedByRelationshipOnly" : false,
+                "kind" : "olePreview",
+                "relationshipId" : "rId1",
+                "sizeSource" : "unknown",
+                "sourcePart" : "/xl/worksheets/sheet1.xml"
+              }
+            ],
+            "vectorFrameMM" : {
+              "unavailable" : "notInThisVersion"
+            }
+          }
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    }
+  ],
+  "policy" : {
+    "canAnalyze" : true,
+    "writeBlockers" : [
+
+    ],
+    "writeConfirmations" : [
+
+    ],
+    "writeScope" : "full"
+  },
+  "reportFormatVersion" : 1,
+  "summary" : {
+    "findings" : {
+      "error" : 0,
+      "info" : 0,
+      "warning" : 0
+    },
+    "modules" : {
+      "completed" : 3,
+      "failed" : 0,
+      "skipped" : 0
+    },
+    "verdict" : "supported"
+  },
+  "xloptVersion" : "0.0.0-test"
+}
