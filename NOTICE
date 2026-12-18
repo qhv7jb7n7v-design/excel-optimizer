@@ -6,3 +6,19 @@ Third-party software (details: docs/licensing.md):
 
 - swift-crypto (https://github.com/apple/swift-crypto), Apache License 2.0
 - swift-asn1 (https://github.com/apple/swift-asn1), Apache License 2.0, transitive
+
+Test data, not part of any release (Tests/Corpus/public/, details: docs/licensing.md and
+Tests/Corpus/public/SOURCES.md). The files are unmodified and stay under the licenses of their projects:
+
+- calamine (https://github.com/tafia/calamine), MIT License, Copyright (c) 2016 Johann Tuffe;
+  see Tests/Corpus/public/calamine/LICENSE-MIT.md
+- ClosedXML (https://github.com/ClosedXML/ClosedXML), MIT License, Copyright (c) 2016 ClosedXML;
+  see Tests/Corpus/public/closedxml/LICENSE
+- Apache POI (https://poi.apache.org/), Apache License 2.0;
+  see Tests/Corpus/public/poi/LICENSE and Tests/Corpus/public/poi/NOTICE
+
+Apache POI
+Copyright 2003-2026 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (https://www.apache.org/).
