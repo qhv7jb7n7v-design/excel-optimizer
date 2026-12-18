@@ -850,6 +850,49 @@ def accept_command(args):
 
 
 
+# MARK: bench (T6)
+
+BASELINE = "runs/baseline.json"
+
+
+def bench_command(args):
+    """`xlopt analyze` over big books, several times each: the median time and peak RSS, into runs/baseline.json
+    (information for 0.1: the blocking threshold of -10 % regression starts with 1.0, NFT-9)."""
+    import statistics
+
+    binary = args.xlopt or os.path.join(REPO, ".build", "release", "xlopt")
+    if not os.access(binary, os.X_OK):
+        sys.exit(f"bench: {binary} is not executable; run `swift build -c release --product xlopt`")
+    path = os.path.join(args.corpus_dir, BASELINE)
+    baseline = {}
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as handle:
+            baseline = json.load(handle)
+    scratch = tempfile.mkdtemp(prefix="xlopt-bench-")
+    failed = False
+    try:
+        for file in args.files:
+            name = os.path.basename(file)
+            for kind, options in (("md", ["--format", "md", "--lang", "en"]),):
+                results = [spawn([binary, "analyze", file, *options], os.path.join(scratch, "out"), args.timeout)
+                           for _ in range(args.repeat)]
+                bad = [r for r in results if r["timeout"] or r["exit"] != 0]
+                seconds = statistics.median(r["seconds"] for r in results)
+                rss = statistics.median(r["rss"] for r in results)
+                entry = {"bytes": os.path.getsize(file), "median_seconds": round(seconds, 2), "median_rss_mb": round(rss / (1 << 20)),
+                         "runs": args.repeat, "seconds": [r["seconds"] for r in results], "xlopt": args.label or "",
+                         "bad_runs": len(bad)}
+                baseline[f"{name}:{kind}"] = entry
+                within = seconds <= 60 and rss <= (1536 << 20) and not bad
+                failed = failed or not within
+                print(f"{name} ({entry['bytes'] >> 20} MB): median {seconds:.2f} s, peak RSS {rss / (1 << 20):.0f} MB, "
+                      f"times {entry['seconds']}, bad runs {len(bad)} — {'within' if within else 'OVER'} 60 s / 1.5 GB")
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    atomic_write(path, json.dumps(baseline, indent=1, sort_keys=True) + "\n")
+    return 1 if failed else 0
+
+
 # MARK: command line
 
 
@@ -871,6 +914,14 @@ def build_parser():
     run.add_argument("--skip-reference", action="store_true", help="do not compare exit codes with the F-01 reference")
     run.add_argument("--timeout", type=int, default=TIMEOUT, help="seconds per process")
     run.add_argument("--name", help="run folder name (default: <date>_<commit>)")
+
+    bench = commands.add_parser("bench", help="median time and peak RSS of xlopt analyze on big books -> runs/baseline.json")
+    bench.set_defaults(handler=bench_command)
+    bench.add_argument("files", nargs="+", help="the books, for example corpus/synthetic/large-100mb.xlsx")
+    bench.add_argument("--repeat", type=int, default=3, help="runs per book (default 3)")
+    bench.add_argument("--xlopt", help="the binary (default: .build/release/xlopt)")
+    bench.add_argument("--timeout", type=int, default=600, help="seconds per run")
+    bench.add_argument("--label", help="a note kept in the baseline, for example the commit")
 
     diff = commands.add_parser("diff", help="compare a run with the accepted snapshot, by meaning")
     diff.set_defaults(handler=diff_command)

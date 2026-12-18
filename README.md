@@ -80,6 +80,14 @@ python3 -I Tools/corpus.py diff <прогон>      # имя папки в corpu
 python3 -I Tools/corpus.py accept <прогон>    # после просмотра diff; прогон с провалами — только с --force
 ```
 
+Большие книги (НФТ-9, информативно для 0.1): синтетика 100 и 500 МБ делается детерминированно, замер — медиана трёх
+запусков `xlopt analyze`, результат — `corpus/runs/baseline.json`; цель — ≤ 60 с и ≤ 1,5 ГБ памяти.
+
+```bash
+python3 -I Tools/fixtures/make_large.py --size-mb 100 --out corpus/synthetic/large-100mb.xlsx
+python3 -I Tools/corpus.py bench corpus/synthetic/large-100mb.xlsx corpus/synthetic/large-500mb.xlsx
+```
+
 Провал: сигнал, код 70 или тайм-аут (120 с) на любом процессе; код 3; исходник изменился (SHA-256, mtime) или в его
 папке появился файл; код выхода не совпал с вердиктом эталона F-01 (известные случаи — `KNOWN_EXIT`); SHA-256 не
 совпал с манифестом или `gates.json`; в Markdown остался ключ текста; упал любой из Swift-наборов; в `summary.md`
