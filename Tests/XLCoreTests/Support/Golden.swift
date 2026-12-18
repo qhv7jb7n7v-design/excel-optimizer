@@ -11,7 +11,11 @@ func expectGolden(_ data: Data, _ path: String, sourceLocation: SourceLocation =
             return
         }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: url)
+        // Only a file that really differs is rewritten and listed (design 1.8, 3.4.1).
+        if (try? Data(contentsOf: url)) != data {
+            try data.write(to: url)
+            print("golden updated: Report/\(path)")
+        }
     }
     let expected = try Data(contentsOf: url)
     #expect(
