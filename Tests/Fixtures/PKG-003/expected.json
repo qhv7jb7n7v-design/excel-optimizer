@@ -3,7 +3,11 @@
   "notOffered": [
    "targetMissing:xl/calcChain.xml"
   ],
-  "offered": false
+  "note": "П-1 = A: analysis only",
+  "offered": false,
+  "writeBlockers": [
+   "brokenRelationship"
+  ]
  },
  "neg_iterate.xlsb": {
   "confirmations": [

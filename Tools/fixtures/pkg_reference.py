@@ -2,7 +2,8 @@
 """Reference for techcards PKG-001 (recompression), PKG-003 (calcChain), META-001 (thumbnail, printerSettings).
 
 Dev tool only, stdlib only (python3 -I). Three steps, each usable on its own:
-  plan(path, ops)          -> what each operation would delete, edit and recompress, with risk and confirmations
+  plan(path, ops, declined) -> what each operation would delete, edit and recompress, with risk and confirmations;
+                               `declined` holds confirmations the user refused (e.g. "printerSettingsReset")
   apply(path, plan)        -> bytes of the result: untouched entries are copied raw (local header + data + descriptor)
   verify(path, out, plan)  -> list of L1 errors (empty = passed)
 
@@ -10,7 +11,12 @@ Codec: the product compresses with libdeflate-9 (zlib-6 above 256 MiB, ADR-0002)
 reference uses raw zlib-9 as a proxy. Decisions "replace if strictly smaller" can differ from libdeflate only on
 borderline parts; fixtures are built so that the outcome does not depend on the codec.
 
-Usage: python3 -I pkg_reference.py <book> [--ops PKG-001,PKG-003,META-001] [--out result.xlsx]
+Owner decisions 18.12.2026: П-1 = A (parts without a content type and relationships to missing parts block
+writing), П-2 = B (printerSettings in .xlsx/.xlsm are deleted with pageSetup/@r:id, MEDIUM; .xlsb - report only),
+П-3 = A (docProps untouched), П-4 = A (a signed package always needs confirmation).
+
+Usage: python3 -I pkg_reference.py <book> [--ops PKG-001,PKG-003,META-001] [--decline printerSettingsReset]
+                                          [--out result.xlsx]
 """
 import hashlib
 import json
@@ -34,6 +40,7 @@ RT_SIG_ORIGIN = PKG_RT + "digital-signature/origin"
 RT_DOC = {RT_T + "officeDocument", RT_S + "officeDocument"}
 RT_CALC = {RT_T + "calcChain", RT_S + "calcChain"}
 RT_PRINTER = {RT_T + "printerSettings", RT_S + "printerSettings"}
+NS_REL = {RT_T[:-1], RT_S[:-1]}                 # namespace of r:id attributes (Transitional, Strict)
 CT_XLSB = "application/vnd.ms-excel.sheet.binary.macroEnabled.main"
 NS_MAIN = {"http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main"}
 ALL_OPS = ("PKG-003", "META-001", "PKG-001")   # fixed order in Core: deletions first, recompression last
@@ -241,6 +248,7 @@ class Package:
         self.zip = read_zip(self.raw)
         self.by_name = {e.name: e for e in self.zip["entries"]}
         self.parts = {n for n, e in self.by_name.items() if not e.is_dir}
+        self.parts_ci = {n.lower(): n for n in self.parts}  # OPC: part names compare case-insensitively
         self.rels = []        # (rels part, source part, id, type, target part or None, external)
         for n in sorted(self.parts):
             if n.endswith(".rels") and (n.startswith("_rels/") or "/_rels/" in n):
@@ -276,13 +284,13 @@ class Package:
         return self.main is not None and self.content_type(self.main) == CT_XLSB
 
     def inbound(self, part):
-        return [r for r in self.rels if r[4] == part and not r[5]]
+        return [r for r in self.rels if not r[5] and r[4] is not None and r[4].lower() == part.lower()]
 
     def without_content_type(self):
         return sorted(p for p in self.parts if p != "[Content_Types].xml" and self.content_type(p) is None)
 
     def broken(self):
-        return sorted((r[0], r[2]) for r in self.rels if not r[5] and r[4] not in self.parts)
+        return sorted((r[0], r[2]) for r in self.rels if not r[5] and (r[4] or "").lower() not in self.parts_ci)
 
 
 # ---------------------------------------------------------------- per-operation detection
@@ -331,9 +339,11 @@ def deletion_candidates(pkg, rtypes, source):
         if r[3] not in rtypes or r[1] != source or r[5]:
             continue
         target = r[4]
-        if target not in pkg.parts:
+        if target.lower() not in pkg.parts_ci:
             notes.append(("targetMissing", target))
-        elif len({(x[0], x[2]) for x in pkg.inbound(target)}) > 1:
+            continue
+        target = pkg.parts_ci[target.lower()]
+        if len({(x[0], x[2]) for x in pkg.inbound(target)}) > 1:
             notes.append(("sharedTarget", target))
         elif rels_name(target) in pkg.parts:
             notes.append(("targetHasRelationships", target))
@@ -342,7 +352,60 @@ def deletion_candidates(pkg, rtypes, source):
     return found, notes
 
 
-def plan(path, ops=ALL_OPS):
+def page_setup_refs(pkg, sheet):
+    """r:id values per element of an XML sheet: [(element local name, attribute value)] for r-namespace ids."""
+    refs = []
+    for ns, local, a in parse_xml(pkg.read(sheet)):
+        for k, v in a.items():
+            ans, _, alocal = k.rpartition(" ")
+            if ans in NS_REL:
+                refs.append((local if ns in NS_MAIN else f"{{{ns}}}{local}", alocal, v))
+    return refs
+
+
+def printer_candidates(pkg):
+    """П-2 = B: printerSettings parts deletable with their relationship and pageSetup/@r:id of the source sheet.
+
+    Returns (items, report) where items are (target, rel) and report maps part -> reason it stays.
+    """
+    items, report, notes = [], {}, []
+    refs_cache = {}
+    for r in pkg.rels:
+        if r[3] not in RT_PRINTER or r[5]:
+            continue
+        target, source = r[4], r[1]
+        if target.lower() not in pkg.parts_ci:
+            notes.append(("targetMissing", target))        # also a П-1 write blocker (brokenRelationship)
+            continue
+        target = pkg.parts_ci[target.lower()]
+        ctype = pkg.content_type(source) or ""
+        if pkg.is_xlsb() or not ctype.endswith("+xml"):
+            report[target] = "binarySheet"                 # BrtPageSetup / BrtCsPageSetup: level B, report only
+            continue
+        if len({(x[0], x[2]) for x in pkg.inbound(target)}) > 1:
+            report[target] = "sharedTarget"
+            continue
+        if rels_name(target) in pkg.parts:
+            report[target] = "targetHasRelationships"
+            continue
+        if source not in refs_cache:
+            try:
+                refs_cache[source] = page_setup_refs(pkg, source)
+            except (ValueError, zlib.error, expat.ExpatError, KeyError):
+                refs_cache[source] = None           # damaged sheet: the book is blocked anyway (crcMismatchInSource)
+        if refs_cache[source] is None:
+            report[target] = "unreadableSheet"
+            continue
+        uses = [(el, at) for el, at, v in refs_cache[source] if v == r[2]]
+        if any(el != "pageSetup" or at != "id" for el, at in uses):
+            report[target] = "referencedOutsidePageSetup"
+            continue
+        if target not in [f[0] for f in items]:
+            items.append((target, r))
+    return items, report, notes
+
+
+def plan(path, ops=ALL_OPS, declined=()):
     pkg = Package(path)
     result = {"file": path.rsplit("/", 1)[-1], "sha256": hashlib.sha256(pkg.raw).hexdigest(),
               "kind": "xlsb" if pkg.is_xlsb() else "xml", "strict": pkg.strict,
@@ -356,8 +419,13 @@ def plan(path, ops=ALL_OPS):
             except (ValueError, zlib.error):
                 result["writeBlockers"] = ["crcMismatchInSource"]
                 break
+    # П-1 = A (18.12.2026): Excel opens such books only with repair - the copy would look broken by us
+    if result["sourceViolations"]["withoutContentType"]:
+        result["writeBlockers"].append("partWithoutContentType")
+    if result["sourceViolations"]["brokenRelationships"]:
+        result["writeBlockers"].append("brokenRelationship")
     confirmations = ["signedPackage"] if pkg.signed else []
-    deleted, rel_removals, override_removals = set(), {}, set()
+    deleted, rel_removals, override_removals, page_setup = set(), {}, set(), {}
 
     def take(op, items):
         for target, r in items:
@@ -390,21 +458,36 @@ def plan(path, ops=ALL_OPS):
         items, notes = deletion_candidates(pkg, {RT_THUMBNAIL}, "")
         op["findings"] += [f"{c}:{t}" for c, t in notes]
         take(op, items)
-        printers = sorted({r[4] for r in pkg.rels if r[3] in RT_PRINTER and not r[5] and r[4] in pkg.parts})
-        if printers:   # П-2, option A (recommended): report only, the sheet XML / BIFF12 keeps its r:id
-            op["printerSettingsReportOnly"] = {"parts": printers,
-                                               "bytes": sum(footprint(pkg, p) for p in printers)}
-        if op["delete"] or printers or op["findings"]:
-            result["operations"]["META-001"] = op if (op["delete"] or printers) else {"notOffered": op["findings"]}
+        # П-2 = B: printerSettings - MEDIUM, own confirmation; declined or not deletable -> finding only
+        items, report, notes = printer_candidates(pkg)
+        op["findings"] += [f"{c}:{t}" for c, t in notes]
+        if items and "printerSettingsReset" in declined:
+            report.update({t: "declined" for t, _ in items})
+            items = []
+        if items:
+            ps = {"risk": "MEDIUM", "confirmations": list(confirmations) + ["printerSettingsReset"], "delete": [],
+                  "bytes": 0}
+            take(ps, items)
+            for target, r in items:
+                page_setup.setdefault(r[1], set()).add(r[2])
+            ps["pageSetup"] = {k: sorted(v) for k, v in sorted(page_setup.items())}
+            op["printerSettings"] = ps
+        if report:
+            op["printerSettingsReportOnly"] = {"parts": sorted(report), "reasons": dict(sorted(report.items())),
+                                               "bytes": sum(footprint(pkg, p) for p in report)}
+        if op["delete"] or items or report or op["findings"]:
+            result["operations"]["META-001"] = op if (op["delete"] or items or report) \
+                else {"notOffered": op["findings"]}
 
     # edits of [Content_Types].xml and .rels caused by deletions (part of the deleting operation)
     result["edits"] = {"relationships": {k: sorted(v) for k, v in sorted(rel_removals.items())},
-                       "overrides": sorted(override_removals)}
+                       "overrides": sorted(override_removals),
+                       "pageSetup": {k: sorted(v) for k, v in sorted(page_setup.items())}}
 
     if "PKG-001" in ops:
         op = {"risk": "LOW", "confirmations": list(confirmations), "replace": [], "keep": [], "bytes": 0,
               "skipped": {}}
-        edited = set(rel_removals) | ({"[Content_Types].xml"} if override_removals else set())
+        edited = set(rel_removals) | set(page_setup) | ({"[Content_Types].xml"} if override_removals else set())
         for e in pkg.zip["entries"]:
             if e.is_dir or e.name in deleted or e.name in edited:
                 continue
@@ -455,11 +538,51 @@ def splice_out(text, element, attr, values):
     return out
 
 
+PAGE_SETUP_TAG = re.compile(rb"<(?:[\w.-]+:)?pageSetup\b[^>]*>", re.S)
+
+
+def rel_prefixes(text):
+    """Prefixes bound to the relationships namespace anywhere in the part (r, rel, ...)."""
+    out = set()
+    for m in re.finditer(rb"xmlns:([\w.-]+)\s*=\s*([\"'])(.*?)\2", text, re.S):
+        if m.group(3).decode() in NS_REL:
+            out.add(m.group(1))
+    return out
+
+
+def cut_page_setup_rid(text, ids):
+    """Remove the r:id attribute (with its leading whitespace) from pageSetup start tags whose value is in `ids`.
+
+    Byte splice inside the start tag only: other attributes, their order and quotes, the rest of the sheet stay.
+    """
+    prefixes = rel_prefixes(text)
+    removed = []
+
+    def sub(m):
+        tag = m.group(0)
+
+        def drop(a):
+            if a.group(1) in prefixes and a.group(3).decode() in ids:
+                removed.append(a.group(3).decode())
+                return b""
+            return a.group(0)
+        return re.sub(rb"\s+([\w.-]+):id\s*=\s*([\"'])(.*?)\2", drop, tag, flags=re.S)
+    out = PAGE_SETUP_TAG.sub(sub, text)
+    if sorted(set(removed)) != sorted(ids):
+        raise ValueError(f"pageSetup: expected {sorted(ids)}, removed {sorted(removed)}")
+    return out
+
+
+def all_deleted(p):
+    deleted = set()
+    for op in p["operations"].values():
+        deleted |= set(op.get("delete", [])) | set(op.get("printerSettings", {}).get("delete", []))
+    return deleted
+
+
 def apply(path, p):
     pkg = Package(path)
-    deleted = set()
-    for name, op in p["operations"].items():
-        deleted |= set(op.get("delete", []))
+    deleted = all_deleted(p)
     new_data = {}
 
     def put(name, data):
@@ -468,6 +591,8 @@ def apply(path, p):
 
     for rels, ids in p["edits"]["relationships"].items():
         put(rels, splice_out(pkg.read(rels, MAX_META_PART), "Relationship", "Id", set(ids)))
+    for sheet, ids in p["edits"]["pageSetup"].items():
+        put(sheet, cut_page_setup_rid(pkg.read(sheet), set(ids)))
     if p["edits"]["overrides"]:
         put("[Content_Types].xml", splice_out(pkg.read("[Content_Types].xml", MAX_META_PART), "Override",
                                               "PartName", set(p["edits"]["overrides"])))
@@ -496,15 +621,14 @@ def verify(path, out_bytes, p, out_path=None):
         dst = Package(tmp)
     except Exception as e:                                       # noqa: BLE001
         return errs + [f"result unreadable: {e!r}"]
-    deleted = set()
-    for op in p["operations"].values():
-        deleted |= set(op.get("delete", []))
+    deleted = all_deleted(p)
     if set(dst.by_name) != set(src.by_name) - deleted:
         errs.append(f"entry set: {sorted(set(dst.by_name) ^ (set(src.by_name) - deleted))}")
     order = [e.name for e in src.zip["entries"] if e.name not in deleted]
     if [e.name for e in dst.zip["entries"]] != order:
         errs.append("central directory order changed")
-    edited = set(p["edits"]["relationships"]) | ({"[Content_Types].xml"} if p["edits"]["overrides"] else set())
+    edited = set(p["edits"]["relationships"]) | set(p["edits"]["pageSetup"]) \
+        | ({"[Content_Types].xml"} if p["edits"]["overrides"] else set())
     replaced = set(p["operations"].get("PKG-001", {}).get("replace", []))
     for name, d in dst.by_name.items():
         s = src.by_name[name]
@@ -530,6 +654,27 @@ def verify(path, out_bytes, p, out_path=None):
         b = [x for x in dst.rels if x[0] == rels]
         if a != b:
             errs.append(f"relationships differ: {rels}")
+    # edited sheets (П-2 = B): parsed model = source minus pageSetup/@r:id with the removed ids;
+    # bytes outside pageSetup start tags are equal
+    for sheet, ids in p["edits"]["pageSetup"].items():
+        a, b = src.read(sheet), dst.read(sheet)
+        ma, mb = parse_xml(a), parse_xml(b)
+
+        def strip(items):
+            out = []
+            for ns, local, attrs in items:
+                if local == "pageSetup" and ns in NS_MAIN:
+                    attrs = {k: v for k, v in attrs.items()
+                             if not (k.rpartition(" ")[0] in NS_REL and k.endswith(" id") and v in ids)}
+                out.append((ns, local, attrs))
+            return out
+        if strip(ma) != mb:
+            errs.append(f"sheet model differs beyond pageSetup/@r:id: {sheet}")
+        if PAGE_SETUP_TAG.sub(b"", a) != PAGE_SETUP_TAG.sub(b"", b):
+            errs.append(f"sheet bytes differ outside pageSetup: {sheet}")
+        left = [v for _, _, v in page_setup_refs(dst, sheet) if v in ids]
+        if left:
+            errs.append(f"removed relationship still referenced in {sheet}: {left}")
     want = {k: v for k, v in src.overrides.items() if k not in p["edits"]["overrides"]}
     if dst.overrides != want or dst.defaults != src.defaults:
         errs.append("content types differ")
@@ -547,7 +692,12 @@ def verify(path, out_bytes, p, out_path=None):
 def main(argv):
     ops = ALL_OPS
     out = None
+    declined = ()
     args = list(argv)
+    if "--decline" in args:
+        i = args.index("--decline")
+        declined = tuple(args[i + 1].split(","))
+        del args[i:i + 2]
     if "--ops" in args:
         i = args.index("--ops")
         ops = tuple(args[i + 1].split(","))
@@ -556,7 +706,7 @@ def main(argv):
         i = args.index("--out")
         out = args[i + 1]
         del args[i:i + 2]
-    p = plan(args[0], ops)
+    p = plan(args[0], ops, declined)
     print(json.dumps(p, ensure_ascii=False, indent=1))
     if out:
         data = apply(args[0], p)

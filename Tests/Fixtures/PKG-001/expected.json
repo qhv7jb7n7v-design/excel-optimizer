@@ -1,7 +1,7 @@
 {
  "excel_dangling_printer_settings.xlsx": {
-  "decision": "П-1",
-  "note": "pageSetup r:id -> relationship -> printerSettings part that is not in the file",
+  "decision": "П-1 = A",
+  "note": "pageSetup r:id -> relationship -> printerSettings part that is not in the file; Excel for Mac 18.12.2026: opens only with repair -> analysis only",
   "sourceViolations": {
    "brokenRelationships": [
     [
@@ -10,17 +10,23 @@
     ]
    ],
    "withoutContentType": []
-  }
+  },
+  "writeBlockers": [
+   "brokenRelationship"
+  ]
  },
  "excel_image_without_content_type.xlsx": {
-  "decision": "П-1",
-  "note": "picture on the sheet, but [Content_Types].xml has no Default for png",
+  "decision": "П-1 = A",
+  "note": "picture on the sheet, but [Content_Types].xml has no Default for png; Excel for Mac 18.12.2026: opens only with repair -> analysis only",
   "sourceViolations": {
    "brokenRelationships": [],
    "withoutContentType": [
     "xl/media/image1.png"
    ]
-  }
+  },
+  "writeBlockers": [
+   "partWithoutContentType"
+  ]
  },
  "neg_crc_mismatch.xlsx": {
   "skipped": {

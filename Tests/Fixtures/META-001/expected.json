@@ -3,11 +3,47 @@
   "note": "core.xml, app.xml and custom.xml are never removed (META-001 §7)",
   "offered": false
  },
+ "neg_printer_settings.xlsb": {
+  "confirmations": [],
+  "delete": [],
+  "note": "BrtPageSetup keeps szRelID in the binary sheet: .xlsb is report only (META-001 §2.2)",
+  "offered": true,
+  "overrides": [],
+  "printerSettingsReportOnly": {
+   "xl/printerSettings/printerSettings1.bin": "binarySheet"
+  },
+  "risk": "LOW"
+ },
+ "neg_printer_settings_referenced.xlsx": {
+  "confirmations": [],
+  "delete": [],
+  "note": "the relationship id is used outside pageSetup/@r:id: cutting the attribute is not enough",
+  "offered": true,
+  "overrides": [],
+  "printerSettingsReportOnly": {
+   "xl/printerSettings/printerSettings1.bin": "referencedOutsidePageSetup"
+  },
+  "risk": "LOW"
+ },
+ "neg_printer_settings_shared.xlsx": {
+  "confirmations": [],
+  "delete": [],
+  "offered": true,
+  "overrides": [],
+  "printerSettingsReportOnly": {
+   "xl/printerSettings/printerSettings1.bin": "sharedTarget"
+  },
+  "risk": "LOW"
+ },
  "neg_thumbnail_missing.xlsx": {
   "notOffered": [
    "targetMissing:docProps/thumbnail.jpeg"
   ],
-  "offered": false
+  "note": "П-1 = A: the broken relationship also blocks writing (brokenRelationship)",
+  "offered": false,
+  "writeBlockers": [
+   "brokenRelationship"
+  ]
  },
  "neg_thumbnail_shared.xlsx": {
   "notOffered": [
@@ -15,25 +51,92 @@
   ],
   "offered": false
  },
- "pos_printer_settings.xlsb": {
-  "confirmations": [],
-  "delete": [],
-  "offered": true,
-  "overrides": [],
-  "printerSettingsReportOnly": [
-   "xl/printerSettings/printerSettings1.bin"
-  ],
-  "risk": "LOW"
- },
  "pos_printer_settings.xlsx": {
   "confirmations": [],
   "delete": [],
+  "note": "the sheet .rels becomes an empty <Relationships/> and stays in the package",
   "offered": true,
-  "overrides": [],
-  "printerSettingsReportOnly": [
-   "xl/printerSettings/printerSettings1.bin"
+  "overrides": [
+   "xl/printersettings/printersettings1.bin"
   ],
-  "risk": "LOW"
+  "printerSettings": {
+   "confirmations": [
+    "printerSettingsReset"
+   ],
+   "delete": [
+    "xl/printerSettings/printerSettings1.bin"
+   ],
+   "pageSetup": {
+    "xl/worksheets/sheet1.xml": [
+     "rId1"
+    ]
+   },
+   "risk": "MEDIUM"
+  },
+  "risk": "LOW",
+  "whenDeclined": {
+   "xl/printerSettings/printerSettings1.bin": "declined"
+  }
+ },
+ "pos_printer_settings_layout.xlsx": {
+  "confirmations": [],
+  "delete": [],
+  "note": "only rel:id is cut from both pageSetup start tags; hyperlink rId2 and every other byte stay",
+  "offered": true,
+  "overrides": [
+   "xl/printersettings/printersettings1.bin",
+   "xl/printersettings/printersettings2.bin"
+  ],
+  "printerSettings": {
+   "confirmations": [
+    "printerSettingsReset"
+   ],
+   "delete": [
+    "xl/printerSettings/printerSettings1.bin",
+    "xl/printerSettings/printerSettings2.bin"
+   ],
+   "pageSetup": {
+    "xl/worksheets/sheet1.xml": [
+     "rId1",
+     "rId3"
+    ]
+   },
+   "risk": "MEDIUM"
+  },
+  "risk": "LOW",
+  "whenDeclined": {
+   "xl/printerSettings/printerSettings1.bin": "declined",
+   "xl/printerSettings/printerSettings2.bin": "declined"
+  }
+ },
+ "pos_printer_settings_signed.xlsx": {
+  "confirmations": [
+   "signedPackage"
+  ],
+  "delete": [],
+  "offered": true,
+  "overrides": [
+   "xl/printersettings/printersettings1.bin"
+  ],
+  "printerSettings": {
+   "confirmations": [
+    "signedPackage",
+    "printerSettingsReset"
+   ],
+   "delete": [
+    "xl/printerSettings/printerSettings1.bin"
+   ],
+   "pageSetup": {
+    "xl/worksheets/sheet1.xml": [
+     "rId1"
+    ]
+   },
+   "risk": "MEDIUM"
+  },
+  "risk": "LOW",
+  "whenDeclined": {
+   "xl/printerSettings/printerSettings1.bin": "declined"
+  }
  },
  "pos_thumbnail.xlsb": {
   "confirmations": [],

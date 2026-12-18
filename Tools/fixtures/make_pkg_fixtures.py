@@ -278,7 +278,9 @@ def pkg001():
     write(f, "excel_image_without_content_type.xlsx", ent, level=6)
     e["excel_image_without_content_type.xlsx"] = {
         "sourceViolations": {"withoutContentType": ["xl/media/image1.png"], "brokenRelationships": []},
-        "decision": "П-1", "note": "picture on the sheet, but [Content_Types].xml has no Default for png"}
+        "writeBlockers": ["partWithoutContentType"],
+        "decision": "П-1 = A", "note": "picture on the sheet, but [Content_Types].xml has no Default for png; "
+                                      "Excel for Mac 18.12.2026: opens only with repair -> analysis only"}
 
     ent = book(rows=50, extra_sheet_rels=[("rId1", RT_T + "printerSettings", "../printerSettings/printerSettings1.bin")],
                sheet_tail='<pageSetup paperSize="9" orientation="portrait" r:id="rId1"/>',
@@ -287,7 +289,9 @@ def pkg001():
     e["excel_dangling_printer_settings.xlsx"] = {
         "sourceViolations": {"withoutContentType": [],
                              "brokenRelationships": [["xl/worksheets/_rels/sheet1.xml.rels", "rId1"]]},
-        "decision": "П-1", "note": "pageSetup r:id -> relationship -> printerSettings part that is not in the file"}
+        "writeBlockers": ["brokenRelationship"],
+        "decision": "П-1 = A", "note": "pageSetup r:id -> relationship -> printerSettings part that is not in the file; "
+                                      "Excel for Mac 18.12.2026: opens only with repair -> analysis only"}
     return f, e
 
 
@@ -355,7 +359,8 @@ def pkg003():
     e["neg_no_calcchain.xlsx"] = {"offered": False}
     ent = [x for x in book(calc=True, rows=20) if x[0] != "xl/calcChain.xml"]
     write(f, "neg_dangling_calcchain.xlsx", ent)
-    e["neg_dangling_calcchain.xlsx"] = {"offered": False, "notOffered": ["targetMissing:xl/calcChain.xml"]}
+    e["neg_dangling_calcchain.xlsx"] = {"offered": False, "notOffered": ["targetMissing:xl/calcChain.xml"],
+                                        "writeBlockers": ["brokenRelationship"], "note": "П-1 = A: analysis only"}
     ent = book(rows=20, extra_ct={"xl/calcChain.xml": CT_CALC},
                extra=[("xl/calcChain.xml", XML + f'<calcChain xmlns="{NS_T}"><c r="A1" i="1"/></calcChain>')])
     write(f, "neg_orphan_calcchain.xlsx", ent)
@@ -372,14 +377,21 @@ def meta001():
                  defaults={"jpeg": "image/jpeg"},
                  extra=[("docProps/thumbnail.jpeg", b"\xff\xd8\xff\xe0" + bytes(200) + b"\xff\xd9")])
 
-    def rec(name, delete=(), overrides=(), conf=(), printers=None, offered=True, not_offered=()):
+    def rec(name, delete=(), overrides=(), conf=(), printers=None, report=None, declined=None, offered=True,
+            not_offered=(), note=None):
         r = {"offered": offered}
         if offered:
             r.update(delete=list(delete), overrides=list(overrides), confirmations=list(conf), risk="LOW")
-        if printers:
-            r["printerSettingsReportOnly"] = printers
+        if printers:                  # П-2 = B: deleted with pageSetup/@r:id after confirmation
+            r["printerSettings"] = printers
+        if report:                    # finding only, part -> reason
+            r["printerSettingsReportOnly"] = report
+        if declined:                  # the same book when the user refuses printerSettingsReset
+            r["whenDeclined"] = declined
         if not_offered:
             r["notOffered"] = list(not_offered)
+        if note:
+            r["note"] = note
         e[name] = r
 
     write(f, "pos_thumbnail.xlsx", book(rows=5, **thumb))
@@ -406,16 +418,61 @@ def meta001():
     rec("neg_thumbnail_shared.xlsx", offered=False, not_offered=["sharedTarget:docProps/thumbnail.jpeg"])
     ent = book(rows=5, extra_root=thumb["extra_root"], defaults=thumb["defaults"])
     write(f, "neg_thumbnail_missing.xlsx", ent)
-    rec("neg_thumbnail_missing.xlsx", offered=False, not_offered=["targetMissing:docProps/thumbnail.jpeg"])
+    rec("neg_thumbnail_missing.xlsx", offered=False, not_offered=["targetMissing:docProps/thumbnail.jpeg"],
+        note="П-1 = A: the broken relationship also blocks writing (brokenRelationship)")
+    e["neg_thumbnail_missing.xlsx"]["writeBlockers"] = ["brokenRelationship"]
 
+    p1, p2 = "xl/printerSettings/printerSettings1.bin", "xl/printerSettings/printerSettings2.bin"
+    sh = "xl/worksheets/sheet1.xml"
+    devmode = b"P\0r\0i\0n\0t\0e\0r\0" + bytes(1200)
     pr = dict(extra_sheet_rels=[("rId1", RT_T + "printerSettings", "../printerSettings/printerSettings1.bin")],
-              sheet_tail='<pageSetup paperSize="9" orientation="portrait" r:id="rId1"/>',
-              extra_ct={"xl/printerSettings/printerSettings1.bin": CT_PRINTER},
-              extra=[("xl/printerSettings/printerSettings1.bin", b"P\0r\0i\0n\0t\0e\0r\0" + bytes(1200))])
+              sheet_tail='<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
+                         '<pageSetup paperSize="9" orientation="portrait" r:id="rId1"/>',
+              extra_ct={p1: CT_PRINTER}, extra=[(p1, devmode)])
+    ps1 = {"delete": [p1], "risk": "MEDIUM", "confirmations": ["printerSettingsReset"], "pageSetup": {sh: ["rId1"]}}
     write(f, "pos_printer_settings.xlsx", book(rows=5, **pr))
-    rec("pos_printer_settings.xlsx", printers=["xl/printerSettings/printerSettings1.bin"])
-    write(f, "pos_printer_settings.xlsb", book("xlsb", rows=5, **pr))
-    rec("pos_printer_settings.xlsb", printers=["xl/printerSettings/printerSettings1.bin"])
+    rec("pos_printer_settings.xlsx", overrides=[p1.lower()], printers=ps1, declined={p1: "declined"},
+        note="the sheet .rels becomes an empty <Relationships/> and stays in the package")
+    write(f, "pos_printer_settings_signed.xlsx", book(rows=5, **signed(**pr)), stored=("_xmlsignatures/origin.sigs",))
+    rec("pos_printer_settings_signed.xlsx", overrides=[p1.lower()], conf=["signedPackage"],
+        printers={**ps1, "confirmations": ["signedPackage", "printerSettingsReset"]}, declined={p1: "declined"})
+    write(f, "neg_printer_settings.xlsb", book("xlsb", rows=5, **pr))
+    rec("neg_printer_settings.xlsb", report={p1: "binarySheet"},
+        note="BrtPageSetup keeps szRelID in the binary sheet: .xlsb is report only (META-001 §2.2)")
+
+    # sheet layout the splice must survive: CRLF, prefix "rel" instead of "r", single quotes, r:id between other
+    # attributes, unknown attribute under mc:Ignorable, a custom view with its own printerSettings, external link kept
+    lay = book(rows=5, extra_sheet_rels=[
+        ("rId1", RT_T + "printerSettings", "../printerSettings/printerSettings1.bin"),
+        ("rId2", RT_T + "hyperlink", "https://example.com/"),
+        ("rId3", RT_T + "printerSettings", "../printerSettings/printerSettings2.bin")],
+        extra_ct={p1: CT_PRINTER, p2: CT_PRINTER}, extra=[(p1, devmode), (p2, devmode[::-1])])
+    lay = [(n, d.replace('Target="https://example.com/"', 'Target="https://example.com/" TargetMode="External"'))
+           if n == "xl/worksheets/_rels/sheet1.xml.rels" else (n, d) for n, d in lay]
+    sheet = (XML.replace("\n", "\r\n") + f'<worksheet xmlns="{NS_T}" xmlns:rel="{NSR_T}" '
+             'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x14ac="urn:example:x14ac" '
+             'mc:Ignorable="x14ac">\r\n  <sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>\r\n'
+             '  <hyperlinks><hyperlink ref="A1" rel:id="rId2"/></hyperlinks>\r\n'
+             "  <customSheetViews><customSheetView guid='{00000000-0000-0000-0000-000000000001}'>"
+             "<pageSetup orientation='landscape' rel:id='rId3'/></customSheetView></customSheetViews>\r\n"
+             '  <pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>\r\n'
+             "  <pageSetup paperSize='9'\r\n    rel:id = 'rId1' scale='85' x14ac:hint=\"keep\" orientation='portrait'/>"
+             '\r\n</worksheet>\r\n')
+    lay = [(n, sheet) if n == sh else (n, d) for n, d in lay]
+    write(f, "pos_printer_settings_layout.xlsx", lay)
+    rec("pos_printer_settings_layout.xlsx", overrides=[p1.lower(), p2.lower()],
+        printers={**ps1, "delete": [p1, p2], "pageSetup": {sh: ["rId1", "rId3"]}},
+        declined={p1: "declined", p2: "declined"},
+        note="only rel:id is cut from both pageSetup start tags; hyperlink rId2 and every other byte stay")
+
+    sh_pr = dict(pr, extra_sheet_rels=pr["extra_sheet_rels"] + [
+        ("rId2", RT_T + "printerSettings", "../printerSettings/printerSettings1.bin")])
+    write(f, "neg_printer_settings_shared.xlsx", book(rows=5, **sh_pr))
+    rec("neg_printer_settings_shared.xlsx", report={p1: "sharedTarget"})
+    ref_pr = dict(pr, sheet_tail=pr["sheet_tail"] + '<legacyDrawingHF r:id="rId1"/>')
+    write(f, "neg_printer_settings_referenced.xlsx", book(rows=5, **ref_pr))
+    rec("neg_printer_settings_referenced.xlsx", report={p1: "referencedOutsidePageSetup"},
+        note="the relationship id is used outside pageSetup/@r:id: cutting the attribute is not enough")
 
     custom = (XML + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" '
               'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
