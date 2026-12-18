@@ -1,5 +1,7 @@
 import CZlib
 
+@testable import XLPackage
+
 /// Builds ZIP archives in memory, including deliberately inconsistent ones.
 /// Every field defaults to the consistent value; tests override what they break.
 struct ZipBuilder {
@@ -10,8 +12,9 @@ struct ZipBuilder {
         var is64: Bool { self == .signed64 || self == .unsigned64 }
     }
 
-    /// Which headers carry the sizes in a ZIP64 extra field.
-    enum Zip64Mode { case none, localOnly, full }
+    /// Which headers carry the sizes in a ZIP64 extra field; `sizesOnly`: both headers carry the sizes, the
+    /// directory keeps a 32-bit offset.
+    enum Zip64Mode { case none, localOnly, sizesOnly, full }
 
     struct Entry {
         var name: [UInt8]
@@ -47,6 +50,8 @@ struct ZipBuilder {
     var zip64End: Zip64End = .none
     var comment: [UInt8] = []
     var trailing: [UInt8] = []
+    /// Directory order as indices into `entries`; nil: the physical order.
+    var centralOrder: [Int]?
 
     init(_ entries: [Entry] = []) {
         self.entries = entries
@@ -54,8 +59,9 @@ struct ZipBuilder {
 
     func build() -> [UInt8] {
         var out: [UInt8] = []
-        var central: [UInt8] = []
+        var records: [[UInt8]] = []
         for entry in entries {
+            var central: [UInt8] = []
             out += entry.gapBefore
             let offset = entry.declaredOffset ?? UInt64(out.count)
             let compressed = entry.stored ?? (entry.method == 8 ? deflate(entry.data) : entry.data)
@@ -105,15 +111,17 @@ struct ZipBuilder {
             var csize32 = UInt32(truncatingIfNeeded: compressed.count)
             var size32 = UInt32(truncatingIfNeeded: size)
             var offset32 = UInt32(truncatingIfNeeded: offset)
-            if entry.zip64 == .full {
+            if entry.zip64 == .full || entry.zip64 == .sizesOnly {
                 var field: [UInt8] = []
                 field.le64(size)
                 field.le64(UInt64(compressed.count))
-                field.le64(offset)
+                if entry.zip64 == .full {
+                    field.le64(offset)
+                    offset32 = .max
+                }
                 centralExtra = extraField(1, field) + centralExtra
                 csize32 = .max
                 size32 = .max
-                offset32 = .max
             }
             central.le32(0x0201_4b50)
             central.le16(20)
@@ -132,7 +140,9 @@ struct ZipBuilder {
             central.le32(0)  // external attributes
             central.le32(offset32)
             central += entry.name + centralExtra + entry.comment
+            records.append(central)
         }
+        let central = (centralOrder ?? Array(records.indices)).flatMap { records[$0] }
 
         let centralOffset = UInt64(out.count)
         out += central
@@ -169,6 +179,37 @@ struct ZipBuilder {
         out.le16(UInt16(comment.count))
         out += comment + trailing
         return out
+    }
+}
+
+/// A sink in memory that can be rewritten and cut, as the output file can. `base` pretends that the archive
+/// starts that far into the sink (offsets above 4 GiB without the bytes).
+final class PositionalMemorySink: PositionalByteSink {
+    private(set) var bytes: [UInt8] = []
+    let base: Int64
+
+    init(base: Int64 = 0) {
+        self.base = base
+    }
+
+    var bytesWritten: Int64 { base + Int64(bytes.count) }
+
+    func write(_ chunk: UnsafeRawBufferPointer) throws {
+        bytes.append(contentsOf: chunk)
+    }
+
+    func overwrite(_ chunk: [UInt8], at offset: Int64) throws {
+        let start = Int(offset - base)
+        bytes.replaceSubrange(start..<start + chunk.count, with: chunk)
+    }
+
+    func truncate(to length: Int64) throws {
+        let count = Int(length - base)
+        if count < bytes.count {
+            bytes.removeSubrange(count...)
+        } else {
+            bytes += [UInt8](repeating: 0, count: count - bytes.count)
+        }
     }
 }
 
