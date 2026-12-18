@@ -1,0 +1,645 @@
+import Crypto
+
+public enum L1ValidationError: Error, Sendable, Equatable {
+    case cancelled
+}
+
+/// L1 of a written result, before the commit (design 2.2, section 5.2; V-01, V-02). Reads both files and writes
+/// nothing. Every check runs even after another one failed, so that the report names all of them; whatever
+/// cannot be proven is a failure (fail closed).
+///
+/// Byte comparisons (L1-4) go through one sequential pass over each file with a SHA-256 per entry range,
+/// the same pass that hashes the source for L1-8: `ReadOnlyFile` gives Core no positional reads.
+public enum L1Validator {
+    /// - Parameters:
+    ///   - result: the temporary file, opened read-only after `fsync`.
+    ///   - source: Preflight of the source; its package is the one the result was written from.
+    ///   - sourceSHA256: what `SourceIntegrity` computed before the write (lower-case hex).
+    ///   - plan: the plan the result was written by.
+    public static func validate(
+        result: ReadOnlyFile, source: PreflightResult, sourceSHA256: String, plan: ExecutionPlan
+    ) throws(L1ValidationError) -> L1Report {
+        let clock = ContinuousClock()
+        let started = clock.now
+        let run = L1Run(result: result, source: source, sourceSHA256: sourceSHA256, plan: plan)
+        try run.run()
+        let elapsed = (clock.now - started).components
+        let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+        return L1Report(failures: run.failures, partsChecked: run.partsChecked, duration: Fixed1(rounding: seconds))
+    }
+}
+
+// MARK: - The run
+
+private final class L1Run {
+    private let result: ReadOnlyFile
+    private let source: PreflightResult
+    private let sourceSHA256: String
+    private let plan: ExecutionPlan
+    /// One action per part, by the OPC key of its name.
+    private let actions: [String: PartAction]
+
+    private(set) var failures: [L1Failure] = []
+    private(set) var partsChecked = 0
+
+    init(result: ReadOnlyFile, source: PreflightResult, sourceSHA256: String, plan: ExecutionPlan) {
+        self.result = result
+        self.source = source
+        self.sourceSHA256 = sourceSHA256
+        self.plan = plan
+        var actions: [String: PartAction] = [:]
+        for change in plan.changes { actions[change.part.asciiLowercased] = change.action }
+        self.actions = actions
+    }
+
+    private func fail(_ check: L1Check, _ reason: L1Reason, _ subjects: [ObjectRef] = []) {
+        failures.append(L1Failure(check, reason, subjects: subjects))
+    }
+
+    private func checkCancellation() throws(L1ValidationError) {
+        if Task.isCancelled { throw .cancelled }
+    }
+
+    func run() throws(L1ValidationError) {
+        guard let sourcePackage = source.package as? ZipPackage, let context = source.context else {
+            fail(.packageReadable, .sourceUnavailable)
+            fail(.sourceUnchanged, .sourceUnavailable)
+            return
+        }
+        let limits = context.limits
+        // fresh budgets: what analysis spent says nothing about this check
+        let sourceReader = ZipPackage(
+            file: sourcePackage.file, index: sourcePackage.index, limits: limits,
+            budget: DecompressionBudget(limit: limits.maxTotalUncompressedBytes))
+
+        // L1-1: the archive
+        let index: PackageIndex
+        do throws(ZipStructureError) {
+            index = try ZipArchiveReader.read(result, limits: limits)
+        } catch {
+            if case .io = error { fail(.packageReadable, .ioError) } else { fail(.packageReadable, .zipStructure) }
+            try compareBytes([], sourceFile: sourcePackage.file)
+            return
+        }
+        if !index.unaccounted.isEmpty { fail(.packageReadable, .unaccountedBytes) }
+        if index.hasLocalHeaderMismatch { fail(.packageReadable, .localHeaderMismatch) }
+        let resultReader = ZipPackage(
+            file: result, index: index, limits: limits,
+            budget: DecompressionBudget(limit: limits.maxTotalUncompressedBytes))
+        let extensionOfKind = source.format.kind?.rawValue ?? "xlsx"
+        let resultPreflight = preflight(result, fileExtension: extensionOfKind, limits: limits, log: context.log)
+        checkFormat(resultPreflight)
+        try checkCancellation()
+
+        // L1-3, then every entry by its kind
+        let pairs = checkEntrySet(source: sourcePackage.index, result: index)
+        var comparisons: [Comparison] = []
+        for (sourcePosition, resultPosition) in pairs {
+            try checkCancellation()
+            let sourceEntry = sourcePackage.index.raw.entries[sourcePosition]
+            let resultEntry = index.raw.entries[resultPosition]
+            let name = sourcePackage.index.entries[sourcePosition].entryName
+            let subject = ObjectRef.part(
+                sourcePackage.index.entries[sourcePosition].part ?? PartName(zipEntryName: name))
+            let action = sourcePackage.index.entries[sourcePosition].part.flatMap { actions[$0.asciiLowercased] }
+            switch action {
+            case nil, .delete?:
+                comparisons.append(untouched(sourceEntry, resultEntry, subject: subject))
+            case .recompressIfSmaller?:
+                // kept as it was: not smaller, or PKG-001 found nothing to gain
+                if resultEntry.compressedSize == sourceEntry.compressedSize,
+                    resultEntry.central.flags == sourceEntry.central.flags
+                {
+                    comparisons.append(untouched(sourceEntry, resultEntry, subject: subject))
+                } else {
+                    checkRecompressed(sourceEntry, resultEntry, subject: subject)
+                }
+            case .edit(let edits)?:
+                checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
+                if let sourcePart = sourcePackage.index.entries[sourcePosition].part,
+                    let resultPart = index.entries[resultPosition].part
+                {
+                    try checkEdited(
+                        sourcePart, resultPart, edits: edits, sourceReader: sourceReader, resultReader: resultReader,
+                        limits: limits, subject: subject)
+                }
+            }
+        }
+
+        try checkCRC(resultReader, index: index)
+        checkOPC(resultPreflight, sourceGraph: context.graph)
+        try compareBytes(comparisons, sourceFile: sourcePackage.file)
+    }
+
+    // MARK: L1-1
+
+    private func checkFormat(_ preflight: PreflightResult) {
+        let format = preflight.format
+        guard format.verdict == .spreadsheet, preflight.context != nil else {
+            fail(.packageReadable, .notASpreadsheet)
+            return
+        }
+        if format.kind != source.format.kind { fail(.packageReadable, .kindChanged) }
+        if format.conformance != source.format.conformance { fail(.packageReadable, .conformanceChanged) }
+        if format.mainPart?.asciiLowercased != source.format.mainPart?.asciiLowercased {
+            fail(.packageReadable, .mainPartChanged)
+        }
+        if !Set(preflight.policy.writeBlockers).subtracting(source.policy.writeBlockers).isEmpty {
+            fail(.packageReadable, .newWriteBlocker)
+        }
+    }
+
+    // MARK: L1-3
+
+    /// Pairs of positions (source, result) of the entries present in both, in result order.
+    private func checkEntrySet(source: PackageIndex, result: PackageIndex) -> [(Int, Int)] {
+        let deleted = Set(plan.changes.filter { $0.action == .delete }.map(\.part.asciiLowercased))
+        let kept = source.entries.indices.filter { position in
+            source.entries[position].part.map { !deleted.contains($0.asciiLowercased) } ?? true
+        }
+        var sourceByName: [[UInt8]: Int] = [:]
+        for position in kept { sourceByName[source.raw.entries[position].central.name] = position }
+        var resultByName: [[UInt8]: Int] = [:]
+        for position in result.entries.indices { resultByName[result.raw.entries[position].central.name] = position }
+
+        func subject(_ index: PackageIndex, _ position: Int) -> ObjectRef {
+            .part(index.entries[position].part ?? PartName(zipEntryName: index.entries[position].entryName))
+        }
+        let missing = kept.filter { resultByName[source.raw.entries[$0].central.name] == nil }
+        let unexpected = result.entries.indices.filter { sourceByName[result.raw.entries[$0].central.name] == nil }
+        if !missing.isEmpty { fail(.entrySet, .missingEntry, missing.map { subject(source, $0) }) }
+        if !unexpected.isEmpty { fail(.entrySet, .unexpectedEntry, unexpected.map { subject(result, $0) }) }
+        if missing.isEmpty, unexpected.isEmpty {
+            let keptSet = Set(kept)
+            if kept.map({ source.raw.entries[$0].central.name }) != result.raw.entries.map(\.central.name) {
+                fail(.entrySet, .centralOrderChanged)
+            }
+            let sourcePhysical = source.physicalOrder.filter { keptSet.contains($0) }
+                .map { source.raw.entries[$0].central.name }
+            if sourcePhysical != result.physicalOrder.map({ result.raw.entries[$0].central.name }) {
+                fail(.entrySet, .physicalOrderChanged)
+            }
+        }
+        return result.entries.indices.compactMap { position in
+            sourceByName[result.raw.entries[position].central.name].map { ($0, position) }
+        }
+    }
+
+    // MARK: L1-4
+
+    private struct Comparison {
+        let subject: ObjectRef
+        let source: Range<UInt64>
+        let result: Range<UInt64>
+    }
+
+    /// Checks the directory record now; the local header, data and descriptor go to the byte pass.
+    private func untouched(_ source: RawZipEntry, _ result: RawZipEntry, subject: ObjectRef) -> Comparison {
+        var expected = source.central
+        var actual = result.central
+        expected.localOffset = 0
+        actual.localOffset = 0
+        // a ZIP64 extra may appear or change for the offset alone (design 2.2, 3.1)
+        expected.extra = Self.withoutZip64(expected.extra)
+        actual.extra = Self.withoutZip64(actual.extra)
+        if expected != actual || source.compressedSize != result.compressedSize
+            || source.uncompressedSize != result.uncompressedSize
+        {
+            fail(.untouchedBytes, .centralRecordDiffers, [subject])
+        }
+        return Comparison(
+            subject: subject, source: source.localOffset..<source.endOffset,
+            result: result.localOffset..<result.endOffset)
+    }
+
+    /// One pass over the result, then one over the source (closest to the commit): range digests for L1-4,
+    /// the digest of the whole source for L1-8.
+    private func compareBytes(_ comparisons: [Comparison], sourceFile: ReadOnlyFile) throws(L1ValidationError) {
+        let sameLength = comparisons.filter { $0.source.count == $0.result.count }
+        for comparison in comparisons where comparison.source.count != comparison.result.count {
+            fail(.untouchedBytes, .bytesDiffer, [comparison.subject])
+        }
+        let resultDigests = try Self.digests(of: result, ranges: sameLength.map(\.result), whole: false)
+        let sourceDigests = try Self.digests(of: sourceFile, ranges: sameLength.map(\.source), whole: true)
+        if let sourceDigests, let whole = sourceDigests.whole {
+            if Self.hex(whole) != sourceSHA256.lowercased() { fail(.sourceUnchanged, .digestDiffers) }
+        } else {
+            fail(.sourceUnchanged, .ioError)
+        }
+        guard let sourceDigests, let resultDigests else {
+            if !sameLength.isEmpty { fail(.untouchedBytes, .ioError) }
+            return
+        }
+        for (position, comparison) in sameLength.enumerated()
+        where sourceDigests.ranges[position] != resultDigests.ranges[position] {
+            fail(.untouchedBytes, .bytesDiffer, [comparison.subject])
+        }
+    }
+
+    private struct CancelledPass: Error {}
+
+    /// nil if the disk failed. Ranges may come in any order; digests are returned in the same order.
+    private static func digests(
+        of file: ReadOnlyFile, ranges: [Range<UInt64>], whole: Bool
+    ) throws(L1ValidationError) -> (ranges: [SHA256Digest], whole: SHA256Digest?)? {
+        let order = ranges.indices.sorted { ranges[$0].lowerBound < ranges[$1].lowerBound }
+        var hashers = [SHA256](repeating: SHA256(), count: ranges.count)
+        var all = SHA256()
+        var first = 0  // in `order`: the first range not yet passed
+        var offset: UInt64 = 0
+        do {
+            try file.forEachChunk { chunk in
+                if Task.isCancelled { throw CancelledPass() }
+                if whole { all.update(bufferPointer: chunk) }
+                let end = offset + UInt64(chunk.count)
+                var next = first
+                while next < order.count, ranges[order[next]].lowerBound < end {
+                    let range = ranges[order[next]]
+                    let lower = max(range.lowerBound, offset)
+                    let upper = min(range.upperBound, end)
+                    if lower < upper {
+                        hashers[order[next]].update(
+                            bufferPointer: UnsafeRawBufferPointer(
+                                rebasing: chunk[Int(lower - offset)..<Int(upper - offset)]))
+                    }
+                    next += 1
+                }
+                while first < order.count, ranges[order[first]].upperBound <= end { first += 1 }
+                offset = end
+            }
+        } catch is CancelledPass {
+            throw .cancelled
+        } catch {
+            return nil
+        }
+        // a range past the end of the file was not hashed whole: it cannot equal anything
+        guard ranges.allSatisfy({ $0.upperBound <= offset }) else { return nil }
+        return (hashers.map { $0.finalize() }, whole ? all.finalize() : nil)
+    }
+
+    private static func hex(_ digest: SHA256Digest) -> String {
+        digest.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+    }
+
+    // MARK: L1-5
+
+    private func checkRecompressed(_ source: RawZipEntry, _ result: RawZipEntry, subject: ObjectRef) {
+        if result.central.crc32 != source.central.crc32 || result.uncompressedSize != source.uncompressedSize {
+            fail(.recompressedParts, .contentChanged, [subject])
+        }
+        if result.compressedSize >= source.compressedSize { fail(.recompressedParts, .notSmaller, [subject]) }
+        checkReplacedHeaders(source, result, method: source.central.method, check: .recompressedParts, subject: subject)
+    }
+
+    /// A replaced entry (recompressed or edited): no descriptor, bit 3 clear; every other field is the source's
+    /// except CRC, sizes, offset and the values (not the form) of a ZIP64 extra (design 2.2, 3.1).
+    private func checkReplacedHeaders(
+        _ source: RawZipEntry, _ result: RawZipEntry, method: UInt16, check: L1Check, subject: ObjectRef
+    ) {
+        if result.descriptor != nil || result.central.flags & 0x8 != 0 || result.local.flags & 0x8 != 0 {
+            fail(check, .dataDescriptorKept, [subject])
+        }
+        var expectedLocal = source.local
+        var actualLocal = result.local
+        // bit 3 is reported above as `dataDescriptorKept`, not twice
+        expectedLocal.flags &= ~0x8
+        actualLocal.flags &= ~0x8
+        expectedLocal.method = method
+        for header in [\LocalHeader.crc32, \.compressedSize, \.uncompressedSize] {
+            expectedLocal[keyPath: header] = 0
+            actualLocal[keyPath: header] = 0
+        }
+        expectedLocal.extra = Self.withoutZip64(expectedLocal.extra)
+        actualLocal.extra = Self.withoutZip64(actualLocal.extra)
+        var expectedCentral = source.central
+        var actualCentral = result.central
+        expectedCentral.flags &= ~0x8
+        actualCentral.flags &= ~0x8
+        expectedCentral.method = method
+        for header in [\CentralHeader.crc32, \.compressedSize, \.uncompressedSize, \.localOffset] {
+            expectedCentral[keyPath: header] = 0
+            actualCentral[keyPath: header] = 0
+        }
+        expectedCentral.extra = Self.withoutZip64(expectedCentral.extra)
+        actualCentral.extra = Self.withoutZip64(actualCentral.extra)
+        // the local header keeps its length: it is written before the data (design 2.2, 3.1)
+        if expectedLocal != actualLocal || source.local.extra.count != result.local.extra.count
+            || expectedCentral != actualCentral
+        {
+            fail(check, .headerFieldsDiffer, [subject])
+        }
+    }
+
+    /// The extra field without its ZIP64 block (0x0001); a malformed field is returned as it is.
+    private static func withoutZip64(_ extra: [UInt8]) -> [UInt8] {
+        var kept: [UInt8] = []
+        var position = 0
+        while position < extra.count {
+            guard extra.count - position >= 4 else { return extra }
+            let id = UInt16(extra[position]) | UInt16(extra[position + 1]) << 8
+            let length = Int(UInt16(extra[position + 2]) | UInt16(extra[position + 3]) << 8)
+            guard extra.count - position - 4 >= length else { return extra }
+            if id != 0x0001 { kept += extra[position..<(position + 4 + length)] }
+            position += 4 + length
+        }
+        return kept
+    }
+
+    // MARK: L1-6
+
+    private func checkEdited(
+        _ sourcePart: PartName, _ resultPart: PartName, edits: [XMLEdit], sourceReader: ZipPackage,
+        resultReader: ZipPackage, limits: ReadLimits, subject: ObjectRef
+    ) throws(L1ValidationError) {
+        let spliceEdits = edits.map(\.spliceEdit)
+
+        // (b) the bytes are the source's without the cuts
+        let ranges: [SpliceRange]?
+        if let stream = try? sourceReader.stream(sourcePart) {
+            do throws(SpliceError) {
+                ranges = try XMLSplice.locate(spliceEdits, in: stream, limits: limits)
+            } catch {
+                if error == .cancelled { throw .cancelled }
+                ranges = nil
+            }
+        } else {
+            ranges = nil
+        }
+        guard let ranges, let expected = try? sourceReader.stream(sourcePart) else {
+            fail(.editedParts, .sourceUnreadable, [subject])
+            return
+        }
+        if let actual = try? resultReader.stream(resultPart) {
+            switch Self.compare(SplicedSource(expected, ranges: ranges), actual) {
+            case .same: break
+            case .different: fail(.editedParts, .bytesDiffer, [subject])
+            case .expectedFailed: fail(.editedParts, .sourceUnreadable, [subject])
+            case .actualFailed: fail(.editedParts, .resultUnreadable, [subject])
+            }
+        } else {
+            fail(.editedParts, .resultUnreadable, [subject])
+        }
+
+        // (c) no selector matches any more
+        if let actual = try? resultReader.stream(resultPart) {
+            let none = spliceEdits.map { SpliceEdit(selector: $0.selector, removal: $0.removal, expectedMatches: 0) }
+            do throws(SpliceError) {
+                _ = try XMLSplice.locate(none, in: actual, limits: limits)
+            } catch {
+                switch error {
+                case .cancelled: throw .cancelled
+                case .matchCount: fail(.editedParts, .selectorStillMatches, [subject])
+                case .read(.xml), .read(.dtdForbidden), .unsupportedEncoding:
+                    fail(.editedParts, .malformedXML, [subject])
+                case .read: fail(.editedParts, .resultUnreadable, [subject])
+                case .desync, .overlap: fail(.editedParts, .lexerDesync, [subject])
+                }
+            }
+        } else {
+            fail(.editedParts, .resultUnreadable, [subject])
+        }
+
+        // (a), (d): it parses; its model is the source's minus what was removed; same root
+        let expectedModel: XMLModel
+        switch XMLModel.read(sourcePart, from: sourceReader, limits: limits) {
+        case .success(let model): expectedModel = model
+        case .failure:
+            fail(.editedParts, .sourceUnreadable, [subject])
+            return
+        }
+        let actualModel: XMLModel
+        switch XMLModel.read(resultPart, from: resultReader, limits: limits) {
+        case .success(let model): actualModel = model
+        case .failure(.xml), .failure(.dtdForbidden):
+            fail(.editedParts, .malformedXML, [subject])
+            return
+        case .failure:
+            fail(.editedParts, .resultUnreadable, [subject])
+            return
+        }
+        if expectedModel.root != actualModel.root || expectedModel.conformance != actualModel.conformance {
+            fail(.editedParts, .rootChanged, [subject])
+        }
+
+        var removedRelationships = Set<[UInt8]>()
+        var removedOverrides = Set<String>()
+        var pageSetupIds = Set<[UInt8]>()
+        for edit in edits {
+            switch edit.selector {
+            case .relationship(let id): removedRelationships.insert(Array(id.utf8))
+            case .contentTypeOverride(let part): removedOverrides.insert(part.asciiLowercased)
+            case .pageSetup(let ids): pageSetupIds.formUnion(ids.map { Array($0.utf8) })
+            }
+        }
+        if sourcePart.relationshipsSource != nil {
+            let expected = expectedModel.relationships.filter { element in
+                !(element.first.flatMap { $0 }.map(removedRelationships.contains) ?? false)
+            }
+            if expected != actualModel.relationships { fail(.editedParts, .modelDiffers, [subject]) }
+        } else if sourcePart.asciiLowercased == PartName.contentTypes.asciiLowercased {
+            let expected = expectedModel.overrides.filter { element in
+                let name = element.first.flatMap { $0 }.map { PartName(rawValue: String(decoding: $0, as: UTF8.self)) }
+                return !(name.map { removedOverrides.contains($0.asciiLowercased) } ?? false)
+            }
+            if expected != actualModel.overrides || expectedModel.defaults != actualModel.defaults {
+                fail(.editedParts, .modelDiffers, [subject])
+            }
+        } else {
+            // a sheet: no reference may name a relationship the plan removed (META-001, 11.5)
+            var removed = pageSetupIds
+            if case .edit(let relationshipEdits)? = actions[sourcePart.relationshipsPart.asciiLowercased] {
+                for edit in relationshipEdits {
+                    if case .relationship(let id) = edit.selector { removed.insert(Array(id.utf8)) }
+                }
+            }
+            if !actualModel.references.isDisjoint(with: removed) {
+                fail(.editedParts, .removedIdReferenced, [subject])
+            }
+        }
+    }
+
+    private enum Agreement { case same, different, expectedFailed, actualFailed }
+
+    /// Streams both sources and compares them chunk by chunk.
+    private static func compare(_ expected: some ByteSource, _ actual: some ByteSource) -> Agreement {
+        let size = 64 << 10
+        var left = [UInt8](repeating: 0, count: size)
+        var right = [UInt8](repeating: 0, count: size)
+        while true {
+            guard let count = try? pull(expected, into: &left, count: size) else { return .expectedFailed }
+            guard let got = try? pull(actual, into: &right, count: count == 0 ? 1 : count) else { return .actualFailed }
+            if count == 0 { return got == 0 ? .same : .different }
+            if got != count || left[..<count] != right[..<count] { return .different }
+        }
+    }
+
+    /// Up to `count` bytes, fewer only at the end of the source.
+    private static func pull(
+        _ source: some ByteSource, into buffer: inout [UInt8], count: Int
+    ) throws(PartReadError) -> Int {
+        var filled = 0
+        while filled < count {
+            var outcome: Result<Int, PartReadError> = .success(0)
+            buffer.withUnsafeMutableBytes { bytes in
+                do throws(PartReadError) {
+                    outcome = .success(
+                        try source.read(into: UnsafeMutableRawBufferPointer(rebasing: bytes[filled..<count])))
+                } catch {
+                    outcome = .failure(error)
+                }
+            }
+            let got = try outcome.get()
+            if got == 0 { break }
+            filled += got
+        }
+        return filled
+    }
+
+    // MARK: L1-2
+
+    private func checkCRC(_ reader: ZipPackage, index: PackageIndex) throws(L1ValidationError) {
+        let budget = DecompressionBudget(limit: SourceIntegrity.budgetBytes)
+        for position in index.entries.indices {
+            guard let part = index.entries[position].part else { continue }
+            try checkCancellation()
+            do throws(PartReadError) {
+                try reader.verify(entryAt: position, budget: budget)
+                partsChecked += 1
+            } catch {
+                let reason: L1Reason =
+                    switch error {
+                    case .crcMismatch: .crcMismatch
+                    case .sizeMismatch: .sizeMismatch
+                    case .inflate: .inflate
+                    case .io: .ioError
+                    case .limitExceeded, .missing, .xml, .dtdForbidden: .unverified
+                    }
+                fail(.partCRC, reason, [.part(part)])
+            }
+        }
+    }
+
+    // MARK: L1-7
+
+    private func checkOPC(_ preflight: PreflightResult, sourceGraph: PackageGraph) {
+        guard let graph = preflight.context?.graph else {
+            fail(.opcIntegrity, .graphUnavailable)
+            return
+        }
+        if !graph.partsWithoutContentType.isEmpty {
+            fail(.opcIntegrity, .partWithoutContentType, graph.partsWithoutContentType.map { .part($0) })
+        }
+        let broken = graph.brokenRelationships.compactMap { relationship -> ObjectRef? in
+            if case .missingPart(let target) = relationship.target { .part(target) } else { nil }
+        }
+        if !broken.isEmpty { fail(.opcIntegrity, .brokenRelationship, broken) }
+        let known = Set(sourceGraph.orphans.map(\.asciiLowercased))
+        let new = graph.orphans.filter { !known.contains($0.asciiLowercased) }
+        if !new.isEmpty { fail(.opcIntegrity, .newOrphan, new.map { .part($0) }) }
+    }
+}
+
+// MARK: - Model of an edited part (L1-6 d)
+
+/// What L1 compares in an edited part, values as bytes: `String` equality would accept canonically
+/// equivalent spellings.
+private struct XMLModel {
+    var root: XMLName?
+    var conformance: Conformance?
+    /// `Relationship` children of the root: Id, Type, Target, TargetMode.
+    var relationships: [[[UInt8]?]] = []
+    /// `Default` children: Extension, ContentType.
+    var defaults: [[[UInt8]?]] = []
+    /// `Override` children: PartName, ContentType.
+    var overrides: [[[UInt8]?]] = []
+    /// Values of the relationship-reference attributes (`r:id`, `r:embed`, …) anywhere in the part.
+    var references: Set<[UInt8]> = []
+
+    static func read(_ part: PartName, from package: ZipPackage, limits: ReadLimits) -> Result<XMLModel, PartReadError>
+    {
+        do throws(PartReadError) {
+            let handler = XMLModelHandler()
+            let summary = try XMLReader(vocabulary: XMLModelHandler.vocabulary, limits: limits)
+                .parse(try package.stream(part), handler: handler)
+            var model = handler.model
+            model.root = summary.rootName
+            model.conformance = summary.rootConformance
+            return .success(model)
+        } catch {
+            return .failure(error)
+        }
+    }
+}
+
+private final class XMLModelHandler: XMLEventHandler {
+    private static let relationshipElement = XMLName(.packageRelationships, "Relationship")
+    private static let defaultElement = XMLName(.contentTypes, "Default")
+    private static let overrideElement = XMLName(.contentTypes, "Override")
+    private static let relationshipAttributes = ["Id", "Type", "Target", "TargetMode"].map { XMLName(nil, $0) }
+    private static let defaultAttributes = ["Extension", "ContentType"].map { XMLName(nil, $0) }
+    private static let overrideAttributes = ["PartName", "ContentType"].map { XMLName(nil, $0) }
+    /// Attributes of the relationships namespace that hold a relationship id in SpreadsheetML and DrawingML
+    /// (ECMA-376 Part 1, 22.8.2.1 `id`, `embed`, `link`, `pict`; `dm`, `lo`, `qs`, `cs` of diagrams, 21.4.2.6).
+    private static let referenceAttributes = ["id", "embed", "link", "pict", "dm", "lo", "qs", "cs"]
+        .map { XMLName(.officeRelationships, $0) }
+    static let vocabulary = XMLVocabulary(
+        [relationshipElement, defaultElement, overrideElement] + relationshipAttributes + defaultAttributes
+            + overrideAttributes + referenceAttributes)
+
+    private let relationshipID = vocabulary.id(of: relationshipElement)
+    private let defaultID = vocabulary.id(of: defaultElement)
+    private let overrideID = vocabulary.id(of: overrideElement)
+    private let relationshipAttributeIDs = relationshipAttributes.compactMap { vocabulary.id(of: $0) }
+    private let defaultAttributeIDs = defaultAttributes.compactMap { vocabulary.id(of: $0) }
+    private let overrideAttributeIDs = overrideAttributes.compactMap { vocabulary.id(of: $0) }
+    private let referenceIDs = referenceAttributes.compactMap { vocabulary.id(of: $0) }
+
+    private(set) var model = XMLModel()
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        for id in referenceIDs {
+            if let value = element.attribute(id) { model.references.insert(Array(value.utf8)) }
+        }
+        guard element.depth == 1, let name = element.name else { return .proceed }
+        if name == relationshipID {
+            model.relationships.append(Self.values(element, relationshipAttributeIDs))
+        } else if name == defaultID {
+            model.defaults.append(Self.values(element, defaultAttributeIDs))
+        } else if name == overrideID {
+            model.overrides.append(Self.values(element, overrideAttributeIDs))
+        }
+        return .proceed
+    }
+
+    private static func values(_ element: borrowing XMLStartElement, _ ids: [XMLNameID]) -> [[UInt8]?] {
+        ids.map { id in element.attribute(id).map { Array($0.utf8) } }
+    }
+}
+
+// MARK: - Core's edit in the words of the format layer
+
+extension XMLEdit {
+    /// One to one (ADR-0010 §2; `SpliceEdit` of `XMLSplice`). Execution maps the same way.
+    var spliceEdit: SpliceEdit {
+        SpliceEdit(selector: selector.spliceSelector, removal: removal.spliceRemoval, expectedMatches: expectedMatches)
+    }
+}
+
+extension ElementSelector {
+    var spliceSelector: SpliceSelector {
+        switch self {
+        case .relationship(let id): .relationship(id: id)
+        case .contentTypeOverride(let part): .contentTypeOverride(part: part)
+        case .pageSetup(let ids): .pageSetup(relationshipIds: ids)
+        }
+    }
+}
+
+extension Removal {
+    var spliceRemoval: SpliceRemoval {
+        switch self {
+        case .element: .element
+        case .attribute(let name): .attribute(name)
+        }
+    }
+}
