@@ -1,0 +1,238 @@
+import Foundation
+
+// Dry run and savings estimate (design 2.2, section 6; E-01).
+//
+// The estimate is the write itself with another sink: the plan goes through `PartTransformer` (the same codec,
+// the same cuts) to learn the compressed size and CRC of every replaced part, then through `ZipWriter` into a
+// `CountingSink`. So `resultSize` is the size `Executor` writes, to the byte: headers, dropped descriptors, ZIP64.
+//
+// The cache (Р-1) keeps, per part and action, only numbers: compressed size, CRC, uncompressed size. Compressed
+// data is not kept; Execution compresses again. A change of selection compresses only what the cache has not
+// seen: the same part with the same action is never compressed twice. The final writer pass gets the cached
+// sizes as zero-filled stand-ins of that length (the writer decides "strictly smaller" from sizes alone), so it
+// reads the source for raw copies but does no compression.
+
+/// What the codec made of one part with one action.
+struct PartFigure: Sendable, Hashable {
+    let compressed: Int64
+    let crc32: UInt32
+    let uncompressed: UInt64
+}
+
+struct FigureKey: Hashable, Sendable {
+    let part: String  // `asciiLowercased`
+    let action: PartAction
+}
+
+/// A rough figure before the dry run (design 2.2, 6.1): what the optimizers said in `heuristic`.
+public struct HeuristicEstimate: Sendable, Hashable {
+    /// Only for the selected opportunities that gave a figure.
+    public let perOpportunity: [OpportunityID: SizeEstimate]
+    /// Sum, not more than the source.
+    public let bytes: Int64
+    /// The lowest of the figures; 1.0 when there are none.
+    public let confidence: Fixed1
+}
+
+public actor DryRun {
+    private let package: ZipPackage
+    private let reader: ZipPackage
+    private let writer: ZipWriter
+    private let xmlLimits: ReadLimits
+    private let planner: Planner
+    private var figures: [FigureKey: PartFigure] = [:]
+
+    /// Compressions so far, in order, one entry per part and action: for tests and diagnostics.
+    private(set) var compressionLog: [FigureKey] = []
+
+    /// - Throws: `sourceNotWritable` when the source was rejected or opened without a package.
+    public init(source: PreflightResult, planner: Planner) throws(ExecutionError) {
+        guard let package = source.package as? ZipPackage, let context = source.context else {
+            throw .sourceNotWritable
+        }
+        self.package = package
+        self.planner = planner
+        xmlLimits = context.limits
+        writer = ZipWriter(source: package.file, index: package.index)
+        // reads what SourceIntegrity verified, without the limit of compression ratio (as Execution does, Р-4)
+        var unbounded = context.limits
+        unbounded.maxCompressionRatio = .max
+        unbounded.ratioCheckAfterBytes = .max
+        reader = ZipPackage(
+            file: package.file, index: package.index, limits: unbounded,
+            budget: DecompressionBudget(limit: SourceIntegrity.budgetBytes))
+    }
+
+    /// Before the dry run: the optimizers' own rough figures, no I/O.
+    public func heuristic(selection: Set<OpportunityID>) -> HeuristicEstimate {
+        var perOpportunity: [OpportunityID: SizeEstimate] = [:]
+        for opportunity in planner.opportunities where selection.contains(opportunity.id) {
+            if let estimate = opportunity.heuristic { perOpportunity[opportunity.id] = estimate }
+        }
+        let sum = perOpportunity.values.reduce(Int64(0)) { $0 + max(0, $1.bytes) }
+        return HeuristicEstimate(
+            perOpportunity: perOpportunity, bytes: min(sum, package.file.size),
+            confidence: perOpportunity.values.map(\.confidence).min() ?? Fixed1(rounding: 1))
+    }
+
+    /// Every opportunity the planner knows: the "full" plan the UI shows first (Р-1).
+    public func estimateAll() async throws(ExecutionError) -> SavingsEstimate {
+        try await estimate(selection: Set(planner.opportunities.map(\.id)))
+    }
+
+    public func estimate(selection: Set<OpportunityID>) async throws(ExecutionError) -> SavingsEstimate {
+        let plan: ExecutionPlan
+        do throws(PlanError) {
+            plan = try planner.plan(selection: selection)
+        } catch {
+            if case .blocked(let blockers) = error { throw .blocked(blockers) }
+            throw .plan(error)
+        }
+
+        // 1. What the codec makes of every part, for what the cache has not seen
+        try await learn(plan.changes.filter { $0.action != .delete })
+        // 2. r(orig) of edited parts that PKG-001 also asked for (6.2)
+        let originals = plan.changes.filter { $0.recompressionRequested && isEdit($0.action) }.map {
+            PlannedChange(part: $0.part, action: .recompressIfSmaller, contributions: [])
+        }
+        try await learn(originals)
+
+        // 3. The writer into a counter
+        let transformer = try PartTransformer(plan: plan, package: reader, xmlLimits: xmlLimits, writer: writer)
+        var stand: [Int: PartFigure] = [:]
+        for change in plan.changes where change.action != .delete {
+            guard let entry = writer.entry(of: change.part), let figure = figure(change.part, change.action) else {
+                throw .unwritable(reason: "figureMissing")
+            }
+            stand[entry] = figure
+        }
+        let written: ZipWriteResult
+        do {
+            written = try await writer.write(
+                to: CountingSink(), actions: transformer.actions,
+                replacement: { entry in
+                    guard let figure = stand[entry] else { throw ExecutionError.unwritable(reason: "unplannedEntry") }
+                    return Self.standIn(figure)
+                })
+        } catch {
+            throw Self.map(error)
+        }
+
+        // 4. The report, as Execution builds it
+        let parts = outcomes(of: plan, written: written)
+        var originalSizes: [String: Int64] = [:]
+        for change in originals {
+            if let figure = figure(change.part, .recompressIfSmaller) {
+                originalSizes[change.part.asciiLowercased] = figure.compressed
+            }
+        }
+        let shares = Attribution.attribute(plan: plan, outcomes: parts, originals: originalSizes)
+        let sourceSize = package.file.size
+        let savings = plan.selected.map { id -> OpportunitySaving in
+            let bytes = shares[id] ?? 0
+            return OpportunitySaving(id: id, bytes: bytes, verdict: bytes > 0 ? .saves : .nothingToGain)
+        }
+        let saved = sourceSize - written.size
+        return SavingsEstimate(
+            selected: plan.selected, sourceSize: sourceSize, resultSize: written.size, savings: savings,
+            overhead: saved - savings.reduce(0) { $0 + $1.bytes }, parts: parts, becameZip64: written.becameZip64)
+    }
+
+    // MARK: The cache
+
+    private func figure(_ part: PartName, _ action: PartAction) -> PartFigure? {
+        figures[FigureKey(part: part.asciiLowercased, action: action)]
+    }
+
+    private func isEdit(_ action: PartAction) -> Bool {
+        if case .edit = action { true } else { false }
+    }
+
+    /// Compresses the parts with these actions that are not in the cache yet, through the same transformer as
+    /// the write, in the physical order the window needs; nothing is written.
+    private func learn(_ changes: [PlannedChange]) async throws(ExecutionError) {
+        let missing = changes.filter { figure($0.part, $0.action) == nil }
+        guard !missing.isEmpty else { return }
+        let plan = ExecutionPlan(selected: [], changes: missing, scope: .none, requiredConfirmations: [])
+        let transformer = try PartTransformer(plan: plan, package: reader, xmlLimits: xmlLimits, writer: writer)
+        var learned: [FigureKey: PartFigure] = [:]
+        do {
+            for entry in package.index.physicalOrder {
+                guard case .replace? = transformer.actions[entry],
+                    let change = missing.first(where: { writer.entry(of: $0.part) == entry })
+                else { continue }
+                if Task.isCancelled { throw ExecutionError.cancelled }
+                let figure: PartFigure
+                switch try await transformer.replacement(entry) {
+                case .compressed(let bytes, let crc32, let size):
+                    figure = PartFigure(compressed: Int64(bytes.count), crc32: crc32, uncompressed: size)
+                case .stream(let produce):
+                    let counter = CountingSink()
+                    let summary = try produce(counter)
+                    figure = PartFigure(
+                        compressed: counter.bytesWritten, crc32: summary.crc32, uncompressed: summary.uncompressedSize)
+                }
+                learned[FigureKey(part: change.part.asciiLowercased, action: change.action)] = figure
+                compressionLog.append(FigureKey(part: change.part.asciiLowercased, action: change.action))
+            }
+        } catch {
+            transformer.cancelAll()
+            throw Self.map(error)
+        }
+        transformer.cancelAll()
+        figures.merge(learned) { first, _ in first }
+    }
+
+    /// Nothing but the length, CRC and size matter to the writer; the bytes go to a counter.
+    private static func standIn(_ figure: PartFigure) -> ZipReplacementData {
+        .stream { sink in
+            let chunk = [UInt8](repeating: 0, count: 1 << 16)
+            var left = Int(figure.compressed)
+            while left > 0 {
+                let count = min(left, chunk.count)
+                try chunk.withUnsafeBytes { try sink.write(UnsafeRawBufferPointer(rebasing: $0[0..<count])) }
+                left -= count
+            }
+            return ZipStreamSummary(crc32: figure.crc32, uncompressedSize: figure.uncompressed)
+        }
+    }
+
+    // MARK: The report
+
+    /// The same rows `Executor` reports (step 9): by the plan, from what the writer did.
+    private func outcomes(of plan: ExecutionPlan, written: ZipWriteResult) -> [PartOutcome] {
+        var after: [Int: ZipWrittenEntry] = [:]
+        for entry in written.entries { after[entry.sourceIndex] = entry }
+        var parts: [PartOutcome] = []
+        for change in plan.changes {
+            guard let position = writer.entry(of: change.part) else { continue }
+            let info = package.index.entries[position]
+            let result = after[position]
+            let kind: PartOutcome.Kind =
+                switch (change.action, result?.outcome) {
+                case (.delete, _): .deleted
+                case (.edit, _): .edited
+                case (.recompressIfSmaller, .replaced?): .recompressed
+                case (.recompressIfSmaller, _): .notSmaller
+                }
+            parts.append(
+                PartOutcome(
+                    part: change.part, kind: kind, compressedBefore: info.compressedSize,
+                    compressedAfter: result.map { Int64($0.compressedSize) } ?? 0,
+                    uncompressedBefore: info.uncompressedSize,
+                    uncompressedAfter: result.map { Int64($0.uncompressedSize) } ?? 0,
+                    footprintBefore: info.footprint))
+        }
+        return parts
+    }
+
+    private static func map(_ error: any Error) -> ExecutionError {
+        switch error {
+        case let error as ExecutionError: error
+        case let error as ZipWriterError:
+            if case .cancelled = error { .cancelled } else { .unwritable(reason: "\(error)") }
+        case is CancellationError: .cancelled
+        default: .unwritable(reason: "dryRun")
+        }
+    }
+}
