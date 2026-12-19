@@ -1,6 +1,7 @@
 import Foundation
 import XLCore
 import XLModules
+import XLPackage
 import XLReport
 
 /// The two formats of U-03.
@@ -26,27 +27,19 @@ public enum ExportKind: Sendable, CaseIterable {
 /// What is kept of the analyzed file for the export: which file on the disk it is, links followed, and the
 /// extension of its real name. No URL (design 1.7, У-11).
 public struct SourceMark: Sendable, Equatable {
-    let device: dev_t?
-    let inode: ino_t?
+    let identity: FileIdentity?
     let realExtension: String
 
     /// Taken while the access to `file` is open.
     init(_ file: URL) {
-        let status = Self.status(of: file)
-        device = status?.st_dev
-        inode = status?.st_ino
+        identity = FileIdentity(url: file)
         realExtension = file.resolvingSymlinksInPath().pathExtension.lowercased()
     }
 
     /// Whether `target` leads to the analyzed file: by the same name, a link or a hard link.
     func isSameFile(as target: URL) -> Bool {
-        guard let status = Self.status(of: target) else { return false }
-        return status.st_dev == device && status.st_ino == inode
-    }
-
-    private static func status(of file: URL) -> stat? {
-        var status = stat()
-        return stat(file.path, &status) == 0 ? status : nil
+        guard let identity, let other = FileIdentity(url: target) else { return false }
+        return other == identity
     }
 }
 

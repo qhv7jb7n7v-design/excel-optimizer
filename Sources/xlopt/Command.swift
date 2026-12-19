@@ -24,6 +24,9 @@ enum ExitCode {
     static let success: Int32 = 0
     static let rejected: Int32 = 2
     static let moduleFailed: Int32 = 3
+    static let blocked: Int32 = 4  // `optimize`: the book may not be written
+    static let confirmationRequired: Int32 = 5  // `optimize`: a confirmation is missing
+    static let validationFailed: Int32 = 6  // `optimize`: L1 refused the result, nothing is written
     static let usage: Int32 = 64  // EX_USAGE
     static let notImplemented: Int32 = 69  // EX_UNAVAILABLE
     static let software: Int32 = 70  // EX_SOFTWARE
@@ -82,19 +85,31 @@ enum CommandLineInterface {
             let key = first.hasPrefix("-") ? "cli.error.unknownOption" : "cli.error.unknownCommand"
             return messages.usageError(UsageError(key, first))
         }
-        guard command == .analyze else {
+        switch command {
+        case .analyze:
+            do throws(UsageError) {
+                switch try ArgumentParser.analyze(Array(arguments.dropFirst())) {
+                case .help: return messages.help("cli.usage.analyze")
+                case .run(let options):
+                    return await AnalyzeCommand(options: options, messages: messages, diagnostics: diagnostics).run()
+                }
+            } catch {
+                return messages.usageError(error, help: "cli.usage.analyze")
+            }
+        case .optimize:
+            do throws(UsageError) {
+                switch try ArgumentParser.optimize(Array(arguments.dropFirst())) {
+                case .help: return messages.help("cli.usage.optimize")
+                case .run(let options):
+                    return await OptimizeCommand(options: options, messages: messages, diagnostics: diagnostics).run()
+                }
+            } catch {
+                return messages.usageError(error, help: "cli.usage.optimize")
+            }
+        case .validate, .anonymize:
             return Outcome(
                 exitCode: ExitCode.notImplemented,
                 errors: [messages.error("cli.notImplemented", [command.rawValue])])
-        }
-        do throws(UsageError) {
-            switch try ArgumentParser.analyze(Array(arguments.dropFirst())) {
-            case .help: return messages.help("cli.usage.analyze")
-            case .run(let options):
-                return await AnalyzeCommand(options: options, messages: messages, diagnostics: diagnostics).run()
-            }
-        } catch {
-            return messages.usageError(error, help: "cli.usage.analyze")
         }
     }
 }

@@ -1,0 +1,520 @@
+import Foundation
+import XLModules
+import XLReport
+
+/// `xlopt optimize` (design 2.2, section 7): preflight, the optimizers' proposals, the choice of operations,
+/// the gates, the check of the source, the dry run, and then the write through `Executor`.
+///
+/// Every way out has an exit code of section 7: 0 done / dry run / nothing to optimize, 2 rejected, 4 the book
+/// may not be written, 5 a confirmation is missing, 6 L1 refused the result, 64 usage, 70 internal, 73 target,
+/// 130 interrupted. The codes 2, 4, 5, 6 also carry the report.
+struct OptimizeCommand {
+    let options: OptimizeOptions
+    let messages: Messages
+    let diagnostics: @Sendable (String) -> Void
+    /// Tests hand in stubs.
+    var optimizers: [any Optimizer] = ModuleCatalog.optimizers02
+
+    /// The operations `--only` and `--skip` may name besides the module ids.
+    static let knownOperations: Set<String> = [
+        "PKG-001", "PKG-003", "META-001.thumbnail", "META-001.printerSettings",
+    ]
+
+    func run() async -> Outcome {
+        let start = ContinuousClock.now
+        if let unknown = unknownOperation() {
+            return messages.usageError(UsageError("cli.error.unknownOperation", unknown), help: "cli.usage.optimize")
+        }
+        // refused before any work, and `Executor` and `OutputFile.write` check once more before the rename
+        let workbook = options.out.map {
+            OutputFile(path: $0, input: options.file, keyFile: nil, overwrite: options.overwrite)
+        }
+        let reportFile = options.report.map {
+            OutputFile(path: $0, input: options.file, keyFile: nil, workbook: options.out)
+        }
+        do throws(OutputFile.Refusal) {
+            try workbook?.check()
+        } catch {
+            return Outcome(exitCode: ExitCode.cannotCreate, errors: [refusal(error, option: "--out")])
+        }
+        do throws(OutputFile.Refusal) {
+            try reportFile?.check()
+        } catch {
+            return Outcome(exitCode: ExitCode.cannotCreate, errors: [refusal(error, option: "--report")])
+        }
+
+        let run = Run(command: self, start: start)
+        let result = await run.execute()
+        if Task.isCancelled && result.exitCode != ExitCode.interrupted { return interrupted }
+        guard let report = result.report else { return result.outcome }
+        return deliver(report, result: result.outcome, to: reportFile)
+    }
+
+    // MARK: Output
+
+    private func deliver(_ report: OptimizationReport, result: Outcome, to file: OutputFile?) -> Outcome {
+        let data: Data
+        switch options.format {
+        case .md:
+            let renderer = OptimizationRenderer(language: messages.localizer.language)
+            data = Data(renderer.render(report, redaction: .random(profile: .userJSON)).utf8)
+        case .json:
+            do {
+                var encoded = try ReportExport.makeEncoder(.random(profile: .userJSON)).encode(report)
+                encoded.append(0x0A)
+                data = encoded
+            } catch {
+                return Outcome(exitCode: ExitCode.software, errors: [messages.error("cli.error.encoding")])
+            }
+        }
+        var outcome = result
+        guard let file else {
+            outcome.output = data
+            return outcome
+        }
+        do {
+            try file.write(data)
+        } catch is CancellationError {
+            return interrupted
+        } catch let refused as OutputFile.Refusal {
+            return Outcome(exitCode: ExitCode.cannotCreate, errors: [refusal(refused, option: "--report")])
+        } catch {
+            return Outcome(
+                exitCode: ExitCode.cannotCreate,
+                errors: result.errors + [messages.error("cli.error.reportWriteFailed", [file.path])])
+        }
+        return outcome
+    }
+
+    var interrupted: Outcome {
+        Outcome(exitCode: ExitCode.interrupted, errors: [messages.error("cli.optimize.interrupted")])
+    }
+
+    func refusal(_ refusal: OutputFile.Refusal, option: String) -> String {
+        let report = option == "--report"
+        switch refusal {
+        case .isInput: return messages.error(report ? "cli.error.reportIsInput" : "cli.error.outIsInput")
+        case .isKey: return messages.error("cli.error.outIsKey")
+        case .isWorkbook: return messages.error("cli.error.outIsWorkbook")
+        case .notFile:
+            let path = (report ? options.report : options.out) ?? ""
+            return messages.error(report ? "cli.error.reportNotFile" : "cli.error.outNotFile", [path])
+        case .exists: return messages.error("cli.error.outExists", [options.out ?? ""])
+        }
+    }
+
+    /// The first of `--only` and `--skip` that is neither an operation nor a module.
+    private func unknownOperation() -> String? {
+        let modules = Set(optimizers.map(\.id.rawValue))
+        return (options.only + options.skip).first { !modules.contains($0) && !Self.knownOperations.contains($0) }
+    }
+}
+
+/// The matching of `--only` and `--skip`: an `OpportunityID` or its module.
+func operation(_ id: OpportunityID, matches name: String) -> Bool {
+    id.rawValue == name || id.module.rawValue == name
+}
+
+/// What `Run` hands back: the outcome with the exit code and messages, and the report when there is one.
+private struct RunResult {
+    var outcome: Outcome
+    var report: OptimizationReport?
+    var exitCode: Int32 { outcome.exitCode }
+}
+
+private struct SilentOrVerbose: CoreLog {
+    let verbose: Bool
+    let write: @Sendable (String) -> Void
+
+    func debug(_ message: @autoclosure () -> String) {
+        if verbose { write("xlopt: " + TextSafety.line(message())) }
+    }
+
+    func warning(_ message: @autoclosure () -> String) {
+        if verbose { write("xlopt: " + TextSafety.line(message())) }
+    }
+}
+
+private struct PhaseProgress: ExecutionProgress {
+    let write: @Sendable (String) -> Void
+    let messages: Messages
+    let verbose: Bool
+
+    func report(_ phase: ExecutionPhase, done: Int64, total: Int64) {
+        // the first report of a phase is the one with nothing done
+        if verbose, done == 0 {
+            write(messages.error("cli.optimize.verbose.phase", [phase.rawValue]))
+        }
+    }
+
+    func temporaryFile(_ url: URL?) {
+        OutputFile.pending.withLock { $0 = url?.path }
+    }
+}
+
+extension OptimizeCommand {
+    /// One run, step by step. A struct of its own so that every step can return the finished result.
+    fileprivate struct Run {
+        let command: OptimizeCommand
+        let start: ContinuousClock.Instant
+        var options: OptimizeOptions { command.options }
+        var messages: Messages { command.messages }
+
+        func execute() async -> RunResult {
+            // 1. Preflight
+            let log = SilentOrVerbose(verbose: options.verbose, write: command.diagnostics)
+            let gate = await preflight(URL(filePath: options.file), limits: ReadLimits(), log: log)
+            if Task.isCancelled { return RunResult(outcome: command.interrupted) }
+            var findings = gate.findings
+            let granted = Set(options.confirm)
+            func report(
+                _ outcome: OptimizationOutcome, blockers: [WriteBlocker]? = nil,
+                required: [WriteConfirmation]? = nil, selected: [OpportunityID] = [],
+                entries: [OptimizationEntry] = [], sizes: OptimizationSizes? = nil, sha: String? = nil,
+                l1: L1Report? = nil, codecs: String? = nil, parts: [PartOutcome] = []
+            ) -> OptimizationReport {
+                OptimizationReport(
+                    xloptVersion: xloptVersion, outcome: outcome, format: gate.format,
+                    policy: OptimizationPolicyEntry(
+                        verdict: gate.policy.displayVerdict, writeScope: gate.policy.writeScope,
+                        writeBlockers: blockers ?? gate.policy.writeBlockers,
+                        confirmationsRequired: required ?? gate.policy.writeConfirmations,
+                        confirmationsGranted: Array(granted)),
+                    selected: selected, opportunities: entries, sizes: sizes, sourceSHA256: sha,
+                    l1: l1.map(OptimizationL1.init), codecs: codecs, parts: parts, findings: findings)
+            }
+            func done(_ outcome: Outcome, _ report: OptimizationReport?) -> RunResult {
+                RunResult(outcome: outcome, report: report)
+            }
+
+            guard gate.policy.canAnalyze, let package = gate.package, let context = gate.context else {
+                let word = messages.text("md.verdict.\(gate.policy.displayVerdict.rawValue)")
+                return done(
+                    Outcome(
+                        exitCode: ExitCode.rejected, errors: [messages.error("cli.optimize.error.rejected", [word])]),
+                    report(.rejected))
+            }
+
+            // 2. What the optimizers offer
+            var opportunities: [OptimizationOpportunity] = []
+            for optimizer in command.optimizers {
+                do {
+                    let output = try await optimizer.propose(package, context: context)
+                    opportunities += output.opportunities
+                    findings += output.findings
+                } catch is CancellationError {
+                    return RunResult(outcome: command.interrupted)
+                } catch {
+                    let failed = Outcome(
+                        exitCode: ExitCode.software,
+                        errors: [messages.error("cli.optimize.error.module", [optimizer.id.rawValue])])
+                    return done(failed, nil)
+                }
+            }
+            let planner: Planner
+            do throws(PlanError) {
+                planner = try Planner(policy: gate.policy, opportunities: opportunities)
+            } catch {
+                return done(command.internalError(plan: error), nil)
+            }
+            let offered = planner.opportunities
+            func entries(
+                selection: Set<OpportunityID>, estimate: SavingsEstimate? = nil, written: Bool = false
+            ) -> [OptimizationEntry] {
+                let savings = Dictionary(
+                    (estimate?.savings ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                return offered.map { opportunity in
+                    let saving = savings[opportunity.id]
+                    return OptimizationEntry(
+                        id: opportunity.id, risk: opportunity.risk, confirmations: opportunity.confirmations,
+                        selected: selection.contains(opportunity.id), heuristic: opportunity.heuristic,
+                        estimate: saving?.bytes, actual: written ? saving?.bytes : nil,
+                        verdict: saving.map { $0.verdict == .saves ? .saves : .nothingToGain })
+                }
+            }
+
+            // 3. May the book be written at all
+            if !gate.policy.writeBlockers.isEmpty || gate.policy.writeScope == .none {
+                return done(
+                    command.blocked(gate.policy.writeBlockers, verdict: gate.policy.displayVerdict),
+                    report(.blocked, entries: entries(selection: [])))
+            }
+
+            // 4. The choice: LOW by default, or what --only names; a confirmed MEDIUM operation chooses itself
+            let selection = choose(from: offered)
+            if options.verbose {
+                command.diagnostics(
+                    messages.error(
+                        "cli.optimize.verbose.selected", [selection.sorted().map(\.rawValue).joined(separator: ", ")]))
+            }
+            if selection.isEmpty {
+                return done(
+                    Outcome(exitCode: ExitCode.success),
+                    report(.nothingToOptimize, entries: entries(selection: [])))
+            }
+            let plan: ExecutionPlan
+            do throws(PlanError) {
+                plan = try planner.plan(selection: selection)
+            } catch {
+                return done(command.internalError(plan: error), nil)
+            }
+            let chosen = plan.selected
+            let required = plan.requiredConfirmations
+
+            // 5. Confirmations: a dry run writes nothing and so asks for nothing
+            let missing = plan.missingConfirmations(granted: granted)
+            if !missing.isEmpty && !options.dryRun {
+                return done(
+                    command.confirmationNeeded(missing),
+                    report(
+                        .confirmationRequired, required: required, selected: chosen,
+                        entries: entries(selection: selection)))
+            }
+
+            // 6. The source itself: damaged parts are found before the dry run, not by the write (item 4)
+            let integrity: SourceIntegrityReport
+            do throws(SourceIntegrityError) {
+                integrity = try SourceIntegrity.verify(gate)
+            } catch {
+                switch error {
+                case .cancelled: return RunResult(outcome: command.interrupted)
+                case .io(let code): return done(command.ioFailure(code), nil)
+                case .notAnArchive:
+                    return done(
+                        command.blocked([], verdict: gate.policy.displayVerdict),
+                        report(.blocked, entries: entries(selection: selection)))
+                }
+            }
+            findings += integrity.findings
+            if !integrity.writeBlockers.isEmpty {
+                let blockers = gate.policy.writeBlockers + integrity.writeBlockers
+                return done(
+                    command.blocked(blockers, verdict: gate.policy.displayVerdict),
+                    report(
+                        .blocked, blockers: blockers, required: required, selected: chosen,
+                        entries: entries(selection: selection), sha: integrity.sha256))
+            }
+
+            // 7. The dry run: exact, and the same for a write
+            let estimate: SavingsEstimate
+            do throws(ExecutionError) {
+                let dry = try DryRun(source: gate, planner: planner)
+                estimate = try await dry.estimate(selection: selection)
+            } catch {
+                let failure = command.mapped(error)
+                if failure.code == ExitCode.interrupted { return RunResult(outcome: command.interrupted) }
+                let draft = failure.outcome.map {
+                    report(
+                        $0, blockers: failure.blockers, required: required, selected: chosen,
+                        entries: entries(selection: selection), sha: integrity.sha256, l1: failure.l1)
+                }
+                return done(Outcome(exitCode: failure.code, errors: failure.errors), draft)
+            }
+            func sizes(after: Int64?) -> OptimizationSizes {
+                OptimizationSizes(
+                    before: estimate.sourceSize, after: after, overhead: after == nil ? nil : estimate.overhead)
+            }
+            if estimate.offered.isEmpty {
+                return done(
+                    Outcome(exitCode: ExitCode.success),
+                    report(
+                        .nothingToOptimize, required: required, selected: chosen,
+                        entries: entries(selection: selection, estimate: estimate), sizes: sizes(after: nil),
+                        sha: integrity.sha256, parts: estimate.parts))
+            }
+            if options.dryRun {
+                return done(
+                    Outcome(exitCode: ExitCode.success),
+                    report(
+                        .dryRun, required: required, selected: chosen,
+                        entries: entries(selection: selection, estimate: estimate),
+                        sizes: sizes(after: estimate.resultSize), sha: integrity.sha256, parts: estimate.parts))
+            }
+
+            // 8. The write
+            guard let out = options.out else {
+                return done(Outcome(exitCode: ExitCode.usage, errors: [messages.error("cli.error.outRequired")]), nil)
+            }
+            let request = ExecutionRequest(
+                plan: plan, granted: granted, destination: .sibling(URL(filePath: out), overwrite: options.overwrite),
+                source: URL(filePath: options.file))
+            let executed: ExecutionReport
+            do {
+                executed = try await Executor.execute(
+                    request, source: gate, integrity: integrity,
+                    progress: PhaseProgress(write: command.diagnostics, messages: messages, verbose: options.verbose))
+            } catch {
+                let failure = command.mapped(error)
+                if failure.code == ExitCode.interrupted { return RunResult(outcome: command.interrupted) }
+                let draft = failure.outcome.map {
+                    report(
+                        $0, blockers: failure.blockers, required: required, selected: chosen,
+                        entries: entries(selection: selection, estimate: estimate), sizes: sizes(after: nil),
+                        sha: integrity.sha256, l1: failure.l1, parts: estimate.parts)
+                }
+                return done(Outcome(exitCode: failure.code, errors: failure.errors), draft)
+            }
+            let matches = executed.resultSize == estimate.resultSize
+            if !matches && options.verbose {
+                command.diagnostics(messages.error("cli.optimize.verbose.mismatch"))
+            }
+            if options.verbose {
+                command.diagnostics(messages.error("cli.optimize.verbose.total", [milliseconds(since: start)]))
+            }
+            return done(
+                Outcome(exitCode: ExitCode.success),
+                report(
+                    .written, required: required, selected: executed.selected,
+                    entries: entries(selection: selection, estimate: estimate, written: matches),
+                    sizes: OptimizationSizes(
+                        before: executed.sourceSize, after: executed.resultSize,
+                        overhead: matches ? estimate.overhead : nil),
+                    sha: executed.sourceSHA256, l1: executed.l1, codecs: executed.codecs, parts: executed.parts))
+        }
+
+        // MARK: The choice
+
+        /// Without `--only`: every LOW operation, and every MEDIUM one whose confirmation was given. With it:
+        /// the operations it names, whatever their risk (a missing confirmation is then asked for). `--skip`
+        /// removes from either.
+        func choose(from offered: [OptimizationOpportunity]) -> Set<OpportunityID> {
+            let granted = Set(options.confirm)
+            var chosen: Set<OpportunityID> = []
+            for opportunity in offered {
+                let id = opportunity.id
+                if options.skip.contains(where: { operation(id, matches: $0) }) { continue }
+                if !options.only.isEmpty {
+                    if options.only.contains(where: { operation(id, matches: $0) }) { chosen.insert(id) }
+                } else if opportunity.selectedByDefault
+                    || (opportunity.risk == .medium && !granted.isDisjoint(with: opportunity.confirmations))
+                {
+                    chosen.insert(id)
+                }
+            }
+            return chosen
+        }
+    }
+}
+
+extension OptimizeCommand {
+    // MARK: Failures
+
+    /// How a failed run ends: the exit code, the lines for standard error, and, when there is one, the
+    /// outcome and what the report says about it.
+    struct Mapped {
+        var code: Int32
+        var errors: [String]
+        var outcome: OptimizationOutcome?
+        var blockers: [WriteBlocker]?
+        var l1: L1Report?
+    }
+
+    /// `ExecutionError` → exit code and words. Every case is listed: a new one must be placed here.
+    func mapped(_ error: ExecutionError) -> Mapped {
+        switch error {
+        case .blocked(let blockers):
+            return blockedMapping(blockers)
+        case .confirmationMissing(let missing):
+            return Mapped(
+                code: ExitCode.confirmationRequired, errors: confirmationLines(missing),
+                outcome: .confirmationRequired)
+        case .plan(let plan):
+            switch plan {
+            case .blocked(let blockers): return blockedMapping(blockers)
+            case .confirmationMissing(let missing):
+                return Mapped(
+                    code: ExitCode.confirmationRequired, errors: confirmationLines(missing),
+                    outcome: .confirmationRequired)
+            default: return internalMapping(caseName(of: plan))
+            }
+        case .targetIsSource:
+            return Mapped(code: ExitCode.cannotCreate, errors: [messages.error("cli.error.outIsInput")])
+        case .targetExists:
+            return Mapped(
+                code: ExitCode.cannotCreate, errors: [messages.error("cli.error.outExists", [options.out ?? ""])])
+        case .targetNotRegularFile:
+            return Mapped(
+                code: ExitCode.cannotCreate, errors: [messages.error("cli.error.outNotFile", [options.out ?? ""])])
+        case .diskFull(let needed, let available):
+            let localizer = messages.localizer
+            return Mapped(
+                code: ExitCode.cannotCreate,
+                errors: [
+                    messages.error(
+                        "cli.optimize.error.diskFull",
+                        [localizer.byteCount(needed), localizer.byteCount(max(0, available))])
+                ])
+        case .io(let code):
+            return Mapped(
+                code: ExitCode.cannotCreate, errors: [messages.error("cli.optimize.error.io", [String(code)])])
+        case .sourceChanged:
+            return Mapped(code: ExitCode.software, errors: [messages.error("cli.optimize.error.sourceChanged")])
+        case .validationFailed(let l1):
+            let checks = l1.failedChecks.map(\.rawValue).joined(separator: ", ")
+            return Mapped(
+                code: ExitCode.validationFailed, errors: [messages.error("cli.optimize.error.validation", [checks])],
+                outcome: .validationFailed, l1: l1)
+        case .cancelled:
+            return Mapped(code: ExitCode.interrupted, errors: [messages.error("cli.optimize.interrupted")])
+        case .sourceNotWritable:
+            return blockedMapping([])
+        case .partNotInSource: return internalMapping("partNotInSource")
+        case .sourcePartUnreadable: return internalMapping("sourcePartUnreadable")
+        case .replacementDirectoryUnavailable: return internalMapping("replacementDirectoryUnavailable")
+        case .unwritable: return internalMapping("unwritable")
+        }
+    }
+
+    private func blockedMapping(_ blockers: [WriteBlocker]) -> Mapped {
+        let list = blockers.map { messages.text("md.blocker.\($0.rawValue)") }.joined(separator: "; ")
+        return Mapped(
+            code: ExitCode.blocked, errors: [messages.error("cli.optimize.error.blocked", [list])],
+            outcome: .blocked, blockers: blockers)
+    }
+
+    private func internalMapping(_ name: String) -> Mapped {
+        Mapped(code: ExitCode.software, errors: [messages.error("cli.optimize.error.internal", [name])])
+    }
+
+    /// The name of the case only: a description of an error may quote the file.
+    private func caseName(of error: some Error) -> String {
+        String(String(describing: error).prefix { $0 != "(" })
+    }
+
+    private func confirmationLines(_ missing: [WriteConfirmation]) -> [String] {
+        missing.map { confirmation in
+            messages.error(
+                "cli.optimize.error.confirmation",
+                [confirmation.rawValue, messages.text("md.confirmation.\(confirmation.rawValue)")])
+        }
+    }
+
+    func blocked(_ blockers: [WriteBlocker], verdict: DisplayVerdict) -> Outcome {
+        var mapped = blockedMapping(blockers)
+        if blockers.isEmpty {
+            let word = messages.text("md.verdict.\(verdict.rawValue)")
+            mapped.errors = [messages.error("cli.optimize.error.blocked", [word])]
+        }
+        return Outcome(exitCode: mapped.code, errors: mapped.errors)
+    }
+
+    func confirmationNeeded(_ missing: [WriteConfirmation]) -> Outcome {
+        Outcome(exitCode: ExitCode.confirmationRequired, errors: confirmationLines(missing))
+    }
+
+    func internalError(plan: PlanError) -> Outcome {
+        let mapped = mapped(.plan(plan))
+        return Outcome(exitCode: mapped.code, errors: mapped.errors)
+    }
+
+    func ioFailure(_ code: Int32) -> Outcome {
+        let mapped = mapped(.io(errno: code))
+        return Outcome(exitCode: mapped.code, errors: mapped.errors)
+    }
+}
+
+/// Whole milliseconds, for `--verbose` only: no time goes into a report.
+private func milliseconds(since start: ContinuousClock.Instant) -> String {
+    let (seconds, attoseconds) = (ContinuousClock.now - start).components
+    return String(seconds * 1_000 + attoseconds / 1_000_000_000_000_000)
+}

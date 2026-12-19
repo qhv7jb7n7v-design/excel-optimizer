@@ -1,0 +1,1494 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "cli.error.dryRunWithOut": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--dry-run writes nothing: drop --out"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--dry-run ничего не пишет: уберите --out"
+          }
+        }
+      }
+    },
+    "cli.error.dryRunWithOverwrite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--overwrite makes no sense with --dry-run"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--overwrite не имеет смысла с --dry-run"
+          }
+        }
+      }
+    },
+    "cli.error.outExists": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ already exists; use --overwrite to replace it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ уже существует; чтобы заменить, добавьте --overwrite"
+          }
+        }
+      }
+    },
+    "cli.error.outIsWorkbook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--report points to the workbook written by --out"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--report указывает на книгу, которую пишет --out"
+          }
+        }
+      }
+    },
+    "cli.error.outRequired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--out is required (or use --dry-run)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нужен --out (или --dry-run)"
+          }
+        }
+      }
+    },
+    "cli.error.reportIsInput": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--report points to the source file, which is never changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--report указывает на исходный файл, он не изменяется"
+          }
+        }
+      }
+    },
+    "cli.error.reportNotFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--report does not point to a file: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--report указывает не на файл: %1$@"
+          }
+        }
+      }
+    },
+    "cli.error.reportWriteFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the report was not written: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "отчёт не записан: %1$@"
+          }
+        }
+      }
+    },
+    "cli.error.unknownConfirmation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unknown confirmation: %1$@ (signedPackage, iterativeCalculation, printerSettingsReset)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "неизвестное подтверждение: %1$@ (signedPackage, iterativeCalculation, printerSettingsReset)"
+          }
+        }
+      }
+    },
+    "cli.error.unknownOperation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unknown operation or module: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "неизвестная операция или модуль: %1$@"
+          }
+        }
+      }
+    },
+    "cli.optimize.error.blocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the optimized copy cannot be saved: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "оптимизированную копию сохранить нельзя: %1$@"
+          }
+        }
+      }
+    },
+    "cli.optimize.error.confirmation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a confirmation is needed, add --confirm %1$@: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нужно подтверждение, добавьте --confirm %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "cli.optimize.error.diskFull": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not enough free space for the copy: needed %1$@, available %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не хватает места для копии: нужно %1$@, свободно %2$@"
+          }
+        }
+      }
+    },
+    "cli.optimize.error.internal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "internal error: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "внутренняя ошибка: %1$@"
+          }
+        }
+      }
+    },
+    "cli.optimize.error.io": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the copy was not written: disk error %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "копия не записана: ошибка диска %1$lld"
+          }
+        }
+      }
+    },
+    "cli.optimize.error.module": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "operation module %1$@ failed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "модуль операции %1$@ завершился с ошибкой"
+          }
+        }
+      }
+    },
+    "cli.optimize.error.rejected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the file is not a workbook this version can optimize: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файл не является книгой, которую эта версия может оптимизировать: %1$@"
+          }
+        }
+      }
+    },
+    "cli.optimize.error.sourceChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the source file changed while the copy was made, nothing was written"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "исходный файл изменился во время работы, файл не записан"
+          }
+        }
+      }
+    },
+    "cli.optimize.error.validation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "validation of the result failed, nothing was written (%1$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "проверка результата не пройдена, файл не записан (%1$@)"
+          }
+        }
+      }
+    },
+    "cli.optimize.interrupted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "interrupted, nothing was written"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "прервано, файл не записан"
+          }
+        }
+      }
+    },
+    "cli.optimize.verbose.mismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the written size differs from the estimate"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "размер записанной копии не совпал с оценкой"
+          }
+        }
+      }
+    },
+    "cli.optimize.verbose.phase": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stage: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "этап: %1$@"
+          }
+        }
+      }
+    },
+    "cli.optimize.verbose.selected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "selected: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "выбрано: %1$@"
+          }
+        }
+      }
+    },
+    "cli.optimize.verbose.total": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "done in %1$lld ms"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "готово за %1$lld мс"
+          }
+        }
+      }
+    },
+    "cli.usage.optimize": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage: xlopt optimize <file> --out <path> [options]\n\nWrites an optimized copy. The source is never changed. By default every\nlow-risk operation is applied; medium-risk ones only with --confirm.\nThe report (before/after) goes to standard output or to --report.\n\n  --out <path>        where to write the workbook (required, but with --dry-run);\n                      never the source, not even through a link\n  --overwrite         replace --out if it exists (otherwise it is refused)\n  --only <ids>        only these operations or modules, comma-separated\n  --skip <ids>        leave these out; ids as in --only\n  --confirm <names>   confirmations given: signedPackage, iterativeCalculation,\n                      printerSettingsReset, comma-separated; a confirmed\n                      operation is selected unless it is in --skip\n  --dry-run           write nothing; show the plan with the exact estimate\n  --format md|json    report format (default: md)\n  --report <path>     write the report to a file\n  --lang ru|en        language of report and messages (default: from locale)\n  --verbose           stages on standard error\n  -h, --help          this help\n\nOperations: PKG-001 recompression, PKG-003 calcChain, META-001 (thumbnail,\nprinterSettings).\n\nExit codes: 0 done, dry run, or nothing to optimize; 2 the file is rejected;\n4 the book may not be written; 5 a confirmation is needed; 6 validation failed,\nnothing written; 64 wrong arguments; 70 internal error;\n73 the target is refused or not written; 130 interrupted."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование: xlopt optimize <файл> --out <путь> [опции]\n\nЗаписывает оптимизированную копию. Исходный файл не изменяется. По умолчанию\nприменяются все операции низкого риска; средние — только с --confirm.\nОтчёт (до/после) выводится в стандартный вывод или в --report.\n\n  --out <путь>        куда записать книгу (обязательно, кроме --dry-run);\n                      не исходный файл, в том числе по ссылке\n  --overwrite         заменить --out, если он есть (иначе отказ)\n  --only <id>         только эти операции или модули, через запятую\n  --skip <id>         исключить эти; id как в --only\n  --confirm <имена>   данные подтверждения: signedPackage, iterativeCalculation,\n                      printerSettingsReset, через запятую; подтверждённая\n                      операция выбирается, если её нет в --skip\n  --dry-run           ничего не писать; показать план с точной оценкой\n  --format md|json    формат отчёта (по умолчанию md)\n  --report <путь>     записать отчёт в файл\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --verbose           этапы в поток ошибок\n  -h, --help          эта справка\n\nОперации: PKG-001 пересжатие, PKG-003 calcChain, META-001 (миниатюра,\nпараметры печати).\n\nКоды возврата: 0 готово, пробный прогон или оптимизировать нечего;\n2 файл отклонён; 4 книгу нельзя записывать; 5 нужно подтверждение;\n6 проверка не пройдена, файл не записан; 64 неверные аргументы;\n70 внутренняя ошибка; 73 цель отклонена или не записана; 130 прервано."
+          }
+        }
+      }
+    },
+    "finding.META-001.partUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part %1$@ could not be read (%2$@): metadata is not offered for removal."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть %1$@ не удалось прочитать (%2$@): удаление метаданных не предлагается."
+          }
+        }
+      }
+    },
+    "finding.META-001.printerSettingsPresent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The printer settings %1$@ stay in the file: %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Параметры принтера %1$@ остаются в файле: %2$@."
+          }
+        }
+      }
+    },
+    "finding.META-001.sharedTarget": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part %1$@ is referenced more than once: it is not removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На часть %1$@ ссылаются несколько раз: она не удаляется."
+          }
+        }
+      }
+    },
+    "finding.META-001.targetHasRelationships": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part %1$@ has relationships of its own: it is not removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У части %1$@ есть собственные связи: она не удаляется."
+          }
+        }
+      }
+    },
+    "finding.META-001.targetMissing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part %1$@ is named in the relationships but is not in the file: nothing to remove."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть %1$@ указана в связях, но в файле её нет: удалять нечего."
+          }
+        }
+      }
+    },
+    "finding.PKG-001.nothingToGain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No part can be recompressed, so recompression is not offered."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни одну часть нельзя пересжать, поэтому пересжатие не предлагается."
+          }
+        }
+      }
+    },
+    "finding.PKG-001.partSkipped": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part %1$@ is left as it is: %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть %1$@ оставлена как есть: %2$@."
+          }
+        }
+      }
+    },
+    "finding.PKG-003.calcSettingsUnknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whether iterative calculation is on could not be determined, so removing the chain needs your confirmation."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось определить, включён ли итеративный расчёт, поэтому удаление цепочки требует подтверждения."
+          }
+        }
+      }
+    },
+    "finding.PKG-003.iterativeCalculation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iterative calculation is on: the order of recalculation may matter, so removing the chain needs your confirmation."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Включён итеративный расчёт: порядок пересчёта может иметь значение, поэтому удаление цепочки требует подтверждения."
+          }
+        }
+      }
+    },
+    "finding.PKG-003.notAPart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The calculation chain is not stored in the file (the relationship leads outside it): nothing to remove."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цепочка вычислений не хранится в файле (связь ведёт за его пределы): удалять нечего."
+          }
+        }
+      }
+    },
+    "finding.PKG-003.partUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part %1$@ could not be read (%2$@): the calculation chain is not offered for removal."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть %1$@ не удалось прочитать (%2$@): удаление цепочки вычислений не предлагается."
+          }
+        }
+      }
+    },
+    "finding.PKG-003.relationshipIdRepeated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The relationship to the calculation chain repeats an identifier of another relationship: it is not removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связь с цепочкой вычислений повторяет идентификатор другой связи: цепочка не удаляется."
+          }
+        }
+      }
+    },
+    "finding.PKG-003.sharedTarget": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The calculation chain %1$@ is referenced more than once: it is not removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На цепочку вычислений %1$@ ссылаются несколько раз: она не удаляется."
+          }
+        }
+      }
+    },
+    "finding.PKG-003.targetHasRelationships": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The calculation chain %1$@ has relationships of its own: it is not removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У цепочки вычислений %1$@ есть собственные связи: она не удаляется."
+          }
+        }
+      }
+    },
+    "finding.PKG-003.targetMissing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The calculation chain %1$@ is named in the relationships but is not in the file: nothing to remove."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цепочка вычислений %1$@ указана в связях, но в файле её нет: удалять нечего."
+          }
+        }
+      }
+    },
+    "md.optimize.codecs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compression: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сжатие: %1$@"
+          }
+        }
+      }
+    },
+    "md.optimize.confirmation.given": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "given"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "дано"
+          }
+        }
+      }
+    },
+    "md.optimize.confirmation.missing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not given"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не дано"
+          }
+        }
+      }
+    },
+    "md.optimize.findings.none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No findings."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Находок нет."
+          }
+        }
+      }
+    },
+    "md.optimize.l1.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level 1 failed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уровень 1 не пройден."
+          }
+        }
+      }
+    },
+    "md.optimize.l1.failure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "md.optimize.l1.passed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level 1 passed: %1$lld parts checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уровень 1 пройден: проверено частей — %1$lld."
+          }
+        }
+      }
+    },
+    "md.optimize.op.estimate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "saves %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "экономия %1$@"
+          }
+        }
+      }
+    },
+    "md.optimize.op.estimateActual": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "saved %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сэкономлено %1$@"
+          }
+        }
+      }
+    },
+    "md.optimize.op.heuristic": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "about %1$@ (rough)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "около %1$@ (грубо)"
+          }
+        }
+      }
+    },
+    "md.optimize.op.line": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ — %2$@; risk: %3$@; %4$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ — %2$@; риск: %3$@; %4$@"
+          }
+        }
+      }
+    },
+    "md.optimize.op.needs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "needs: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нужно подтверждение: %1$@"
+          }
+        }
+      }
+    },
+    "md.optimize.op.noFigure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no figure"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "без оценки"
+          }
+        }
+      }
+    },
+    "md.optimize.op.nothingToGain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not offered: nothing to gain"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не предлагается: выигрыша нет"
+          }
+        }
+      }
+    },
+    "md.optimize.op.status.notSelected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not selected"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не выбрана"
+          }
+        }
+      }
+    },
+    "md.optimize.op.status.selected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "selected"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "выбрана"
+          }
+        }
+      }
+    },
+    "md.optimize.operations.none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No operation is offered for this workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для этой книги операции не предлагаются."
+          }
+        }
+      }
+    },
+    "md.optimize.opname.META-001.printerSettings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removal of printer settings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаление параметров принтера"
+          }
+        }
+      }
+    },
+    "md.optimize.opname.META-001.thumbnail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removal of the thumbnail"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаление миниатюры"
+          }
+        }
+      }
+    },
+    "md.optimize.opname.PKG-001": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recompression of parts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пересжатие частей пакета"
+          }
+        }
+      }
+    },
+    "md.optimize.opname.PKG-003": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removal of the calculation chain (calcChain)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаление цепочки вычислений (calcChain)"
+          }
+        }
+      }
+    },
+    "md.optimize.outcome.blocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The optimized copy cannot be saved. No file was written."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимизированную копию сохранить нельзя. Файл не записан."
+          }
+        }
+      }
+    },
+    "md.optimize.outcome.confirmationRequired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A confirmation is needed. No file was written."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужно подтверждение. Файл не записан."
+          }
+        }
+      }
+    },
+    "md.optimize.outcome.dryRun": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dry run: nothing was written. The figures are exact: the copy would have this size."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пробный прогон: ничего не записано. Цифры точные: копия получилась бы такого размера."
+          }
+        }
+      }
+    },
+    "md.optimize.outcome.nothingToOptimize": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to optimize: no file was written."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимизировать нечего: файл не записан."
+          }
+        }
+      }
+    },
+    "md.optimize.outcome.rejected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is not a workbook this version can optimize."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл не является книгой, которую эта версия может оптимизировать."
+          }
+        }
+      }
+    },
+    "md.optimize.outcome.validationFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The validation of the result failed. No file was written."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка результата не пройдена. Файл не записан."
+          }
+        }
+      }
+    },
+    "md.optimize.outcome.written": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The optimized copy was written and passed validation."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимизированная копия записана и прошла проверку."
+          }
+        }
+      }
+    },
+    "md.optimize.printer.binarySheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "binary .xlsb sheet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "двоичный лист .xlsb"
+          }
+        }
+      }
+    },
+    "md.optimize.printer.declined": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "confirmation was refused"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "подтверждение не получено"
+          }
+        }
+      }
+    },
+    "md.optimize.printer.referencedOutsidePageSetup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "referenced outside the page setup"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на неё ссылаются не только параметры страницы"
+          }
+        }
+      }
+    },
+    "md.optimize.printer.sharedTarget": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "shared by several parts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "используется несколькими частями"
+          }
+        }
+      }
+    },
+    "md.optimize.printer.targetHasRelationships": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "has relationships of its own"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "у неё есть собственные связи"
+          }
+        }
+      }
+    },
+    "md.optimize.printer.unreadableSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the sheet cannot be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лист не читается"
+          }
+        }
+      }
+    },
+    "md.optimize.risk.high": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "high"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "высокий"
+          }
+        }
+      }
+    },
+    "md.optimize.risk.low": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "low"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "низкий"
+          }
+        }
+      }
+    },
+    "md.optimize.risk.medium": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "medium"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "средний"
+          }
+        }
+      }
+    },
+    "md.optimize.section.confirmations": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmations"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтверждения"
+          }
+        }
+      }
+    },
+    "md.optimize.section.findings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Findings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Находки"
+          }
+        }
+      }
+    },
+    "md.optimize.section.l1": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Validation of the result"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка результата"
+          }
+        }
+      }
+    },
+    "md.optimize.section.operations": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operations"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Операции"
+          }
+        }
+      }
+    },
+    "md.optimize.section.result": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Result"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Результат"
+          }
+        }
+      }
+    },
+    "md.optimize.section.sizes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Size"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер"
+          }
+        }
+      }
+    },
+    "md.optimize.sha256": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SHA-256 of the source: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SHA-256 исходного файла: %1$@"
+          }
+        }
+      }
+    },
+    "md.optimize.size.after": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После: %1$@"
+          }
+        }
+      }
+    },
+    "md.optimize.size.afterEstimated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After (estimated): %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После (оценка): %1$@"
+          }
+        }
+      }
+    },
+    "md.optimize.size.before": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До: %1$@"
+          }
+        }
+      }
+    },
+    "md.optimize.size.overhead": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Of it service bytes (headers, descriptors): %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из них служебное (заголовки, дескрипторы): %1$@"
+          }
+        }
+      }
+    },
+    "md.optimize.size.saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved: %1$@ (%2$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Экономия: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "md.optimize.skip.limitExceeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "safety limit exceeded"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "превышен предел безопасности"
+          }
+        }
+      }
+    },
+    "md.optimize.skip.partTooLargeToReplace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "too large to replace"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "слишком велика для замены"
+          }
+        }
+      }
+    },
+    "md.optimize.skip.stored": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stored without compression"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "хранится без сжатия"
+          }
+        }
+      }
+    },
+    "md.optimize.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel Optimizer optimization report"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отчёт оптимизации Excel Optimizer"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

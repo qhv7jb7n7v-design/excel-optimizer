@@ -28,12 +28,28 @@ enum AnalyzeInvocation: Equatable {
     case run(AnalyzeOptions)
 }
 
+struct OptimizeOptions: Equatable {
+    var file: String
+    var out: String?
+    /// `OpportunityID` or `ModuleID`, as typed; unknown ones are refused once the optimizers are known.
+    var only: [String] = []
+    var skip: [String] = []
+    var confirm: [WriteConfirmation] = []
+    var overwrite = false
+    var dryRun = false
+    var format = ReportFormat.md
+    var report: String?
+    var verbose = false
+}
+
+enum OptimizeInvocation: Equatable {
+    case help
+    case run(OptimizeOptions)
+}
+
 /// Our own parser: the errors of swift-argument-parser can't be translated (design 1.5 §4, НФТ-8).
 /// `--name value`, `--name=value`, `--` ends the options, the only short option is `-h`.
 enum ArgumentParser {
-    private static let valued: Set<String> = ["--format", "--lang", "--out", "--key-file"]
-    private static let flags: Set<String> = ["--corpus", "--verbose", "--help", "-h"]
-
     /// `--lang`, looked up before parsing so that the errors of parsing are in that language.
     static func language(of arguments: [String]) -> ReportLanguage? {
         let options = arguments.prefix { $0 != "--" }
@@ -46,16 +62,23 @@ enum ArgumentParser {
         return nil
     }
 
-    static func analyze(_ arguments: [String]) throws(UsageError) -> AnalyzeInvocation {
+    /// The words of the command line, sorted out by name. Which names exist is the command's business.
+    private struct Scanned {
         var values: [String: String] = [:]
         var seen: Set<String> = []
         var files: [String] = []
+    }
+
+    private static func scan(
+        _ arguments: [String], valued: Set<String>, flags: Set<String>
+    ) throws(UsageError) -> Scanned {
+        var scanned = Scanned()
         var rest = arguments[...]
         var optionsEnded = false
 
         while let argument = rest.popFirst() {
             if optionsEnded || !argument.hasPrefix("-") {
-                files.append(argument)
+                scanned.files.append(argument)
                 continue
             }
             if argument == "--" {
@@ -68,7 +91,7 @@ enum ArgumentParser {
             guard valued.contains(name) || flags.contains(name) else {
                 throw UsageError("cli.error.unknownOption", name)
             }
-            guard seen.insert(name == "-h" ? "--help" : name).inserted else {
+            guard scanned.seen.insert(name == "-h" ? "--help" : name).inserted else {
                 throw UsageError("cli.error.repeatedOption", name)
             }
             if flags.contains(name) {
@@ -82,17 +105,72 @@ enum ArgumentParser {
                 rest = rest.dropFirst()
             }
             guard let value, !value.isEmpty else { throw UsageError("cli.error.missingValue", name) }
-            values[name] = value
+            scanned.values[name] = value
         }
+        return scanned
+    }
 
+    private static func reportFormat(_ scanned: Scanned) throws(UsageError) -> ReportFormat? {
         var format: ReportFormat?
-        if let text = values["--format"] {
+        if let text = scanned.values["--format"] {
             guard let known = ReportFormat(rawValue: text) else { throw UsageError("cli.error.badFormat") }
             format = known
         }
-        if let text = values["--lang"], ReportLanguage(rawValue: text) == nil {
+        if let text = scanned.values["--lang"], ReportLanguage(rawValue: text) == nil {
             throw UsageError("cli.error.badLanguage")
         }
+        return format
+    }
+
+    /// `--only a,b`: no empty item, no repeat of the option (the scan refuses that).
+    private static func list(_ name: String, in scanned: Scanned) throws(UsageError) -> [String] {
+        guard let text = scanned.values[name] else { return [] }
+        let items = text.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        guard !items.contains(where: \.isEmpty) else { throw UsageError("cli.error.missingValue", name) }
+        var seen: Set<String> = []
+        return items.filter { seen.insert($0).inserted }
+    }
+
+    static func optimize(_ arguments: [String]) throws(UsageError) -> OptimizeInvocation {
+        let scanned = try scan(
+            arguments,
+            valued: ["--out", "--only", "--skip", "--confirm", "--format", "--report", "--lang"],
+            flags: ["--overwrite", "--dry-run", "--verbose", "--help", "-h"])
+        let format = try reportFormat(scanned)
+        var confirmations: [WriteConfirmation] = []
+        for name in try list("--confirm", in: scanned) {
+            guard let known = WriteConfirmation(rawValue: name) else {
+                throw UsageError("cli.error.unknownConfirmation", name)
+            }
+            confirmations.append(known)
+        }
+        if scanned.seen.contains("--help") { return .help }
+
+        guard let file = scanned.files.first, !file.isEmpty else { throw UsageError("cli.error.missingFile") }
+        if scanned.files.count > 1 { throw UsageError("cli.error.extraArgument", scanned.files[1]) }
+        let dryRun = scanned.seen.contains("--dry-run")
+        let out = scanned.values["--out"]
+        if dryRun {
+            if out != nil { throw UsageError("cli.error.dryRunWithOut") }
+            if scanned.seen.contains("--overwrite") { throw UsageError("cli.error.dryRunWithOverwrite") }
+        } else if out == nil {
+            throw UsageError("cli.error.outRequired")
+        }
+        return .run(
+            OptimizeOptions(
+                file: file, out: out, only: try list("--only", in: scanned), skip: try list("--skip", in: scanned),
+                confirm: confirmations, overwrite: scanned.seen.contains("--overwrite"), dryRun: dryRun,
+                format: format ?? .md, report: scanned.values["--report"], verbose: scanned.seen.contains("--verbose")))
+    }
+
+    static func analyze(_ arguments: [String]) throws(UsageError) -> AnalyzeInvocation {
+        let scanned = try scan(
+            arguments, valued: ["--format", "--lang", "--out", "--key-file"],
+            flags: ["--corpus", "--verbose", "--help", "-h"])
+        let values = scanned.values
+        let seen = scanned.seen
+        let files = scanned.files
+        let format = try reportFormat(scanned)
         if seen.contains("--help") { return .help }
 
         guard let file = files.first, !file.isEmpty else { throw UsageError("cli.error.missingFile") }

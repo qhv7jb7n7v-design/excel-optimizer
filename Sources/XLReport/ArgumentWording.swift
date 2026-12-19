@@ -30,6 +30,12 @@ extension Localizer {
             word(0, named("md.kind."))
         case "finding.A-02.partUnreadable", "finding.A-03.partUnreadable":
             word(1, named("md.reason."))
+        case "finding.PKG-001.partSkipped":
+            word(1, named("md.optimize.skip."))
+        case "finding.PKG-003.partUnreadable", "finding.META-001.partUnreadable":
+            word(1, named("md.reason."))
+        case "finding.META-001.printerSettingsPresent":
+            word(1, named("md.optimize.printer."))
         case "finding.A-02.styleCountMismatch":
             word(0) { styleCollections($0.split(separator: ", ").map(String.init)) }
         case "finding.A-03.formatMismatch":

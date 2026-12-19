@@ -35,7 +35,7 @@ private func names(in folder: URL) throws -> [String] {
 }
 
 @Suite struct CommandTests {
-    @Test(arguments: ["optimize", "validate", "anonymize"])
+    @Test(arguments: ["validate", "anonymize"])
     func commandsAreNotImplementedYet(name: String) async {
         let outcome = await run([name])
         #expect(outcome == Outcome(exitCode: 69, errors: ["xlopt: \(name): not implemented"]))

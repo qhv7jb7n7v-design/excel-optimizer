@@ -374,13 +374,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usage: xlopt <command> [options]\n\nCommands:\n  analyze <file>    report on a workbook; the file is only read\n  optimize          not implemented yet\n  validate          not implemented yet\n  anonymize         not implemented yet\n\nOptions:\n  -h, --help        this help\n  --version         the version of xlopt\n\nOptions of a command: xlopt analyze --help"
+            "value": "Usage: xlopt <command> [options]\n\nCommands:\n  analyze <file>    report on a workbook; the file is only read\n  optimize <file>   optimized copy of a workbook; the source is never changed\n  validate          not implemented yet\n  anonymize         not implemented yet\n\nOptions:\n  -h, --help        this help\n  --version         the version of xlopt\n\nOptions of a command: xlopt <command> --help"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Использование: xlopt <команда> [опции]\n\nКоманды:\n  analyze <файл>    отчёт о книге; файл только читается\n  optimize          пока не реализовано\n  validate          пока не реализовано\n  anonymize         пока не реализовано\n\nОпции:\n  -h, --help        эта справка\n  --version         версия xlopt\n\nОпции команды: xlopt analyze --help"
+            "value": "Использование: xlopt <команда> [опции]\n\nКоманды:\n  analyze <файл>    отчёт о книге; файл только читается\n  optimize <файл>   оптимизированная копия книги; исходный файл не изменяется\n  validate          пока не реализовано\n  anonymize         пока не реализовано\n\nОпции:\n  -h, --help        эта справка\n  --version         версия xlopt\n\nОпции команды: xlopt <команда> --help"
           }
         }
       }

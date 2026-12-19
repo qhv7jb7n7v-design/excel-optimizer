@@ -105,7 +105,26 @@ xlopt analyze Книга.xlsx --format json --out Книга.report.json
 ```
 
 Все опции и коды возврата — `xlopt analyze --help`. Код 0 — отчёт готов, 2 — файл отклонён (отчёт всё равно
-выводится), 64 — неверные аргументы. Команды `optimize`, `validate` и `anonymize` в 0.1 не реализованы.
+выводится), 64 — неверные аргументы. Команды `validate` и `anonymize` не реализованы; `optimize` — в разработке (0.2), см. ниже.
+
+#### `xlopt optimize` (в разработке, 0.2)
+
+Записывает оптимизированную копию; исходный файл не изменяется. По умолчанию применяются все операции низкого риска,
+операции среднего риска — только с `--confirm`:
+
+```bash
+xlopt optimize Книга.xlsx --dry-run                      # план с точной оценкой, ничего не записывается
+xlopt optimize Книга.xlsx --out Книга.small.xlsx        # записать копию, отчёт «до/после» — в стандартный вывод
+xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSettingsReset --format json --report r.json
+```
+
+`--out` обязателен (кроме `--dry-run`); существующий `--out` не заменяется без `--overwrite`; `--out` — никогда не
+исходный файл, в том числе жёсткая или символическая ссылка на него. `--only` и `--skip` принимают операции
+(`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings`) или модули (`META-001`). Коды возврата:
+0 — готово, пробный прогон или оптимизировать нечего; 2 — файл отклонён; 4 — книгу нельзя записывать (в том числе
+повреждена часть исходного файла); 5 — нужно подтверждение; 6 — проверка результата не пройдена, файл не записан;
+64 — неверные аргументы; 70 — внутренняя ошибка; 73 — цель отклонена или не записана; 130 — прервано. Отчёт выводится и
+при кодах 2, 4, 5, 6. Все опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги.
 
 ## Приватность
 
@@ -367,8 +386,27 @@ xlopt analyze Book.xlsx --format json --out Book.report.json
 ```
 
 All options and exit codes: `xlopt analyze --help`. Exit code 0 — the report is made, 2 — the file is rejected (the
-report is still printed), 64 — wrong arguments. The `optimize`, `validate` and `anonymize` commands are not
-implemented in 0.1.
+report is still printed), 64 — wrong arguments. The `validate` and `anonymize` commands are not implemented;
+`optimize` is under development (0.2), see below.
+
+##### `xlopt optimize` (under development, 0.2)
+
+Writes an optimized copy; the source file is never changed. By default every low-risk operation is applied;
+medium-risk ones only with `--confirm`:
+
+```bash
+xlopt optimize Book.xlsx --dry-run                      # the plan with an exact estimate, nothing is written
+xlopt optimize Book.xlsx --out Book.small.xlsx          # write the copy; the before/after report goes to stdout
+xlopt optimize Book.xlsx --out Book.small.xlsx --confirm printerSettingsReset --format json --report r.json
+```
+
+`--out` is required (except with `--dry-run`); an existing `--out` is not replaced without `--overwrite`; `--out` is
+never the source, not even a hard or symbolic link to it. `--only` and `--skip` take operations (`PKG-001`, `PKG-003`,
+`META-001.thumbnail`, `META-001.printerSettings`) or modules (`META-001`). Exit codes: 0 — done, dry run, or nothing to
+optimize; 2 — the file is rejected; 4 — the book may not be written (also when a part of the source is damaged); 5 — a
+confirmation is needed; 6 — validation of the result failed, nothing is written; 64 — wrong arguments; 70 — internal
+error; 73 — the target is refused or not written; 130 — interrupted. The report is printed with codes 2, 4, 5 and 6 too.
+All options: `xlopt optimize --help`. The report contains the SHA-256 of the workbook.
 
 ### Privacy
 
