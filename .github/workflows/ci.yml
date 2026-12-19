@@ -32,7 +32,10 @@ jobs:
       - name: Test
         run: Tools/test.sh
         env:
-          XLOPT_TIME_SCALE: "4"  # shared runners are several times slower than a local Mac
+          # shared runners are several times slower than a local Mac, and the suite runs in parallel:
+          # a guard that takes 1.4 s locally took 44 s here (20.12.2026). Guards catch quadratic
+          # growth, which is orders of magnitude, so a wide scale is still meaningful.
+          XLOPT_TIME_SCALE: "10"
       - name: Build the app (design 1.7)
         run: Tools/build-app.sh
       - name: Check signature and entitlements (НФТ-11)
