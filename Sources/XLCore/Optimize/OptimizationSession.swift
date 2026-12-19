@@ -149,15 +149,18 @@ public actor OptimizationSession {
     /// Writes the result: a new file at `destination`, atomically, after L1 (Execution, design 2.2, section 4).
     /// Cancels a running estimate first: the write needs the disk and the processor.
     ///
-    /// The `ExecutionReport` is what screen U-05 shows: sizes before and after, what happened to every part,
-    /// the L1 result, codecs and time. The saving of each opportunity is `estimate(selection)`: the dry run is
-    /// the same pipeline, so its figures equal the report's to the byte (the figures are not in the report).
+    /// The `ExecutionReport` is what screen U-05 shows: sizes before and after, the saving of every selected
+    /// opportunity (`savings`) and the "service" line (`overhead`), what happened to every part, the L1 result,
+    /// codecs and time. The figures are made by the same `Attribution` as `estimate`'s, so they equal it to the
+    /// byte, and `execute` needs no estimate before it and none after it (В-2, review 2.4–2.5).
     ///
+    /// - Parameter requireSaving: when no selected opportunity saves a byte, nothing is committed and the call
+    ///   throws `.nothingToGain(report)`: the App shows "nothing to optimize" without having run `estimate`.
     /// - Throws: `.blocked`, `.confirmationMissing` (the App asks the user and calls again), `.plan`, and every
     ///   other `ExecutionError` of `Executor`.
     public func execute(
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to destination: OutputDestination,
-        progress: some ExecutionProgress
+        requireSaving: Bool = false, progress: some ExecutionProgress
     ) async throws(ExecutionError) -> ExecutionReport {
         let loaded = await load()
         if let unavailable = loaded.unavailable { throw unavailable }
@@ -171,7 +174,8 @@ public actor OptimizationSession {
             if case .blocked(let blockers) = error { throw .blocked(blockers) }
             throw .plan(error)
         }
-        let request = ExecutionRequest(plan: plan, granted: granted, destination: destination, source: sourceURL)
+        let request = ExecutionRequest(
+            plan: plan, granted: granted, destination: destination, source: sourceURL, requireSaving: requireSaving)
         return try await Executor.execute(request, source: preflight, progress: progress)
     }
 

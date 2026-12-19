@@ -126,16 +126,13 @@ public actor DryRun {
                 originalSizes[change.part.asciiLowercased] = figure.compressed
             }
         }
-        let shares = Attribution.attribute(plan: plan, outcomes: parts, originals: originalSizes)
-        let sourceSize = package.file.size
-        let savings = plan.selected.map { id -> OpportunitySaving in
-            let bytes = shares[id] ?? 0
-            return OpportunitySaving(id: id, bytes: bytes, verdict: bytes > 0 ? .saves : .nothingToGain)
-        }
-        let saved = sourceSize - written.size
+        let attributed = Attribution.summarize(
+            plan: plan, outcomes: parts, originals: originalSizes, sourceSize: package.file.size,
+            resultSize: written.size)
         return SavingsEstimate(
-            selected: plan.selected, sourceSize: sourceSize, resultSize: written.size, savings: savings,
-            overhead: saved - savings.reduce(0) { $0 + $1.bytes }, parts: parts, becameZip64: written.becameZip64)
+            selected: plan.selected, sourceSize: package.file.size, resultSize: written.size,
+            savings: attributed.savings, overhead: attributed.overhead, parts: parts,
+            becameZip64: written.becameZip64)
     }
 
     // MARK: The cache

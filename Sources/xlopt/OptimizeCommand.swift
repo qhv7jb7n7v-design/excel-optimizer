@@ -1,9 +1,12 @@
 import Foundation
 import XLModules
+import XLPackage
 import XLReport
 
 /// `xlopt optimize` (design 2.2, section 7): preflight, the optimizers' proposals, the choice of operations,
-/// the gates, the check of the source, the dry run, and then the write through `Executor`.
+/// the gates, the check of the source, and then the write through `Executor` (or, with `--dry-run`, `DryRun`).
+/// A write is not preceded by a dry run: `Executor` itself reports the saving of every operation and, when none
+/// saves a byte, leaves no file ("nothing to optimize").
 ///
 /// Every way out has an exit code of section 7: 0 done / dry run / nothing to optimize, 2 rejected, 4 the book
 /// may not be written, 5 a confirmation is missing, 6 L1 refused the result, 64 usage, 70 internal, 73 target,
@@ -218,17 +221,19 @@ extension OptimizeCommand {
                 return done(command.internalError(plan: error), nil)
             }
             let offered = planner.opportunities
+            /// Where a figure of an operation comes from: the dry run (`estimate`) or the write (`actual`).
+            enum Source { case estimate, actual }
             func entries(
-                selection: Set<OpportunityID>, estimate: SavingsEstimate? = nil, written: Bool = false
+                selection: Set<OpportunityID>, savings: [OpportunitySaving] = [], as source: Source = .estimate
             ) -> [OptimizationEntry] {
-                let savings = Dictionary(
-                    (estimate?.savings ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                let byId = Dictionary(savings.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 return offered.map { opportunity in
-                    let saving = savings[opportunity.id]
+                    let saving = byId[opportunity.id]
                     return OptimizationEntry(
                         id: opportunity.id, risk: opportunity.risk, confirmations: opportunity.confirmations,
                         selected: selection.contains(opportunity.id), heuristic: opportunity.heuristic,
-                        estimate: saving?.bytes, actual: written ? saving?.bytes : nil,
+                        estimate: source == .estimate ? saving?.bytes : nil,
+                        actual: source == .actual ? saving?.bytes : nil,
                         verdict: saving.map { $0.verdict == .saves ? .saves : .nothingToGain })
                 }
             }
@@ -295,40 +300,47 @@ extension OptimizeCommand {
                         entries: entries(selection: selection), sha: integrity.sha256))
             }
 
-            // 7. The dry run: exact, and the same for a write
-            let estimate: SavingsEstimate
-            do throws(ExecutionError) {
-                let dry = try DryRun(source: gate, planner: planner)
-                estimate = try await dry.estimate(selection: selection)
-            } catch {
+            func failed(_ error: ExecutionError, entries: [OptimizationEntry], sizes: OptimizationSizes?) -> RunResult {
                 let failure = command.mapped(error)
                 if failure.code == ExitCode.interrupted { return RunResult(outcome: command.interrupted) }
                 let draft = failure.outcome.map {
                     report(
-                        $0, blockers: failure.blockers, required: required, selected: chosen,
-                        entries: entries(selection: selection), sha: integrity.sha256, l1: failure.l1)
+                        $0, blockers: failure.blockers, required: required, selected: chosen, entries: entries,
+                        sizes: sizes, sha: integrity.sha256, l1: failure.l1)
                 }
                 return done(Outcome(exitCode: failure.code, errors: failure.errors), draft)
             }
-            func sizes(after: Int64?) -> OptimizationSizes {
-                OptimizationSizes(
-                    before: estimate.sourceSize, after: after, overhead: after == nil ? nil : estimate.overhead)
-            }
-            if estimate.offered.isEmpty {
-                return done(
-                    Outcome(exitCode: ExitCode.success),
-                    report(
-                        .nothingToOptimize, required: required, selected: chosen,
-                        entries: entries(selection: selection, estimate: estimate), sizes: sizes(after: nil),
-                        sha: integrity.sha256, parts: estimate.parts))
-            }
+
+            // 7. Without --dry-run there is no dry run: the write itself measures (В-2, review 2.4–2.5), so every
+            // part is compressed once. `--dry-run` goes through `DryRun`.
+            let sourceSize = (gate.package as? ZipPackage)?.file.size ?? 0
             if options.dryRun {
+                let estimate: SavingsEstimate
+                do throws(ExecutionError) {
+                    let dry = try DryRun(source: gate, planner: planner)
+                    estimate = try await dry.estimate(selection: selection)
+                } catch {
+                    return failed(
+                        error, entries: entries(selection: selection),
+                        sizes: OptimizationSizes(before: sourceSize, after: nil, overhead: nil))
+                }
+                let sizes = OptimizationSizes(
+                    before: estimate.sourceSize, after: estimate.resultSize, overhead: estimate.overhead)
+                if estimate.offered.isEmpty {
+                    return done(
+                        Outcome(exitCode: ExitCode.success),
+                        report(
+                            .nothingToOptimize, required: required, selected: chosen,
+                            entries: entries(selection: selection, savings: estimate.savings, as: .estimate),
+                            sizes: OptimizationSizes(before: estimate.sourceSize, after: nil, overhead: nil),
+                            sha: integrity.sha256, parts: estimate.parts))
+                }
                 return done(
                     Outcome(exitCode: ExitCode.success),
                     report(
                         .dryRun, required: required, selected: chosen,
-                        entries: entries(selection: selection, estimate: estimate),
-                        sizes: sizes(after: estimate.resultSize), sha: integrity.sha256, parts: estimate.parts))
+                        entries: entries(selection: selection, savings: estimate.savings, as: .estimate),
+                        sizes: sizes, sha: integrity.sha256, parts: estimate.parts))
             }
 
             // 8. The write
@@ -337,26 +349,29 @@ extension OptimizeCommand {
             }
             let request = ExecutionRequest(
                 plan: plan, granted: granted, destination: .sibling(URL(filePath: out), overwrite: options.overwrite),
-                source: URL(filePath: options.file))
+                source: URL(filePath: options.file), requireSaving: true)
             let executed: ExecutionReport
             do {
                 executed = try await Executor.execute(
                     request, source: gate, integrity: integrity,
                     progress: PhaseProgress(write: command.diagnostics, messages: messages, verbose: options.verbose))
             } catch {
-                let failure = command.mapped(error)
-                if failure.code == ExitCode.interrupted { return RunResult(outcome: command.interrupted) }
-                let draft = failure.outcome.map {
-                    report(
-                        $0, blockers: failure.blockers, required: required, selected: chosen,
-                        entries: entries(selection: selection, estimate: estimate), sizes: sizes(after: nil),
-                        sha: integrity.sha256, l1: failure.l1, parts: estimate.parts)
+                // nothing saves a byte: the copy was made, checked and thrown away; no file is left, exit 0
+                if case .nothingToGain(let measured) = error {
+                    if options.verbose {
+                        command.diagnostics(messages.error("cli.optimize.verbose.total", [milliseconds(since: start)]))
+                    }
+                    return done(
+                        Outcome(exitCode: ExitCode.success),
+                        report(
+                            .nothingToOptimize, required: required, selected: chosen,
+                            entries: entries(selection: selection, savings: measured.savings, as: .estimate),
+                            sizes: OptimizationSizes(before: measured.sourceSize, after: nil, overhead: nil),
+                            sha: measured.sourceSHA256, parts: measured.parts))
                 }
-                return done(Outcome(exitCode: failure.code, errors: failure.errors), draft)
-            }
-            let matches = executed.resultSize == estimate.resultSize
-            if !matches && options.verbose {
-                command.diagnostics(messages.error("cli.optimize.verbose.mismatch"))
+                return failed(
+                    error, entries: entries(selection: selection),
+                    sizes: OptimizationSizes(before: sourceSize, after: nil, overhead: nil))
             }
             if options.verbose {
                 command.diagnostics(messages.error("cli.optimize.verbose.total", [milliseconds(since: start)]))
@@ -365,10 +380,9 @@ extension OptimizeCommand {
                 Outcome(exitCode: ExitCode.success),
                 report(
                     .written, required: required, selected: executed.selected,
-                    entries: entries(selection: selection, estimate: estimate, written: matches),
+                    entries: entries(selection: selection, savings: executed.savings, as: .actual),
                     sizes: OptimizationSizes(
-                        before: executed.sourceSize, after: executed.resultSize,
-                        overhead: matches ? estimate.overhead : nil),
+                        before: executed.sourceSize, after: executed.resultSize, overhead: executed.overhead),
                     sha: executed.sourceSHA256, l1: executed.l1, codecs: executed.codecs, parts: executed.parts))
         }
 
@@ -462,6 +476,7 @@ extension OptimizeCommand {
         case .sourcePartUnreadable: return internalMapping("sourcePartUnreadable")
         case .replacementDirectoryUnavailable: return internalMapping("replacementDirectoryUnavailable")
         case .unwritable: return internalMapping("unwritable")
+        case .nothingToGain: return internalMapping("nothingToGain")
         }
     }
 

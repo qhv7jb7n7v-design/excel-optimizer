@@ -267,6 +267,9 @@ private func waitUntilEstimating(_ session: OptimizationSession) async {
         // the dry run is the same pipeline: its figures are the report's
         #expect(estimate.resultSize == report.resultSize)
         #expect(estimate.parts == report.parts)
+        // U-05: the saving of every opportunity is in the report itself, equal to the estimate's
+        #expect(estimate.savings == report.savings)
+        #expect(estimate.overhead == report.overhead)
         let size = try #require(try FileManager.default.attributesOfItem(atPath: target.path)[.size] as? Int64)
         #expect(size == report.resultSize)
     }

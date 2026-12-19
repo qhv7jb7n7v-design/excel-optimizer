@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import XLCore
@@ -131,6 +132,10 @@ private func write(
             // the opportunities and "service" make up the difference of sizes
             #expect(estimate.savings.reduce(0) { $0 + $1.bytes } + estimate.overhead == estimate.saved)
             #expect(estimate.saved == report.saved)
+            // В-2: the write itself says what each opportunity saved: the dry run's figures, to the byte
+            #expect(estimate.savings == report.savings, "\(item.fixture) \(selection.sorted())")
+            #expect(estimate.overhead == report.overhead)
+            #expect(report.savings.reduce(0) { $0 + $1.bytes } + report.overhead == report.saved)
         }
     }
 
@@ -340,5 +345,95 @@ private func write(
             originals: [rels.asciiLowercased: 120])
         #expect(shares[pkg001] == 0)
         #expect(shares[a] == 20)
+    }
+
+    // MARK: В-2: the write measures, nothing is compressed twice
+
+    /// How many times a write compressed each part, and the parts R-2 says may be measured one more time:
+    /// edited parts that PKG-001 also asked for (`r(orig)`).
+    private func compressions(
+        _ fixture: String, _ opportunities: [OptimizationOpportunity]
+    ) async throws -> (counts: [String: Int], measuredAgain: Set<String>) {
+        let result = await open(fixture)
+        let planner = try Planner(policy: result.policy, opportunities: opportunities)
+        let plan = try planner.plan(selection: Set(opportunities.map(\.id)))
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-once-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let request = ExecutionRequest(
+            plan: plan, granted: Set(WriteConfirmation.allCases),
+            destination: .sibling(folder.appending(path: "out.xlsx"), overwrite: false), source: Fixtures.url(fixture))
+        let seen = Mutex<[String]>([])
+        var hooks = Executor.Hooks()
+        hooks.compressed = { part in seen.withLock { $0.append(part.rawValue) } }
+        _ = try await Executor.execute(
+            request, source: result, integrity: nil, progress: NoExecutionProgress(), hooks: hooks)
+        let again = plan.changes.filter {
+            guard $0.recompressionRequested, case .edit = $0.action else { return false }
+            return true
+        }.map(\.part.rawValue)
+        return (seen.withLock { $0 }.reduce(into: [:]) { $0[$1, default: 0] += 1 }, Set(again))
+    }
+
+    @Test(arguments: [
+        "PKG-001/pos_weak_deflate.xlsx", "PKG-003/pos_calcchain.xlsx", "META-001/pos_printer_settings.xlsx",
+    ])
+    func aWriteCompressesEachPartOnce(_ fixture: String) async throws {
+        let result = await open(fixture)
+        var opportunities = [try recompression(result)]
+        if fixture.hasPrefix("PKG-003") { opportunities.append(calcChain()) }
+        if fixture.hasPrefix("META-001") { opportunities.append(printerSettings()) }
+        let (counts, again) = try await compressions(fixture, opportunities)
+        #expect(!counts.isEmpty)
+        for (part, count) in counts {
+            // R-2: the one extra compression is `r(orig)` of an edited part PKG-001 also asked for
+            #expect(count == (again.contains(part) ? 2 : 1), "\(fixture) \(part) ×\(count)")
+        }
+        #expect(counts["/xl/calcChain.xml"] == nil, "a deleted part is not compressed")
+    }
+
+    @Test func theExtraCompressionIsOnlyWithPKG001() async throws {
+        let fixture = "META-001/pos_printer_settings.xlsx"
+        let (counts, again) = try await compressions(fixture, [printerSettings()])
+        #expect(again.isEmpty)
+        #expect(counts.values.allSatisfy { $0 == 1 }, "\(counts)")
+    }
+
+    @Test func requireSavingLeavesNothingWhenNoOpportunitySaves() async throws {
+        let fixture = "PKG-001/pos_weak_deflate.xlsx"
+        let result = await open(fixture)
+        let planner = try Planner(policy: result.policy, opportunities: [try recompression(result)])
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-none-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // the first write is already as small as our codec makes it
+        let once = folder.appending(path: "once.xlsx")
+        let plan = try planner.plan(selection: [pkg001])
+        _ = try await Executor.execute(
+            ExecutionRequest(
+                plan: plan, granted: [], destination: .sibling(once, overwrite: false), source: Fixtures.url(fixture)),
+            source: result, progress: NoExecutionProgress())
+
+        let second = await preflight(once, limits: ReadLimits(), log: SilentLog())
+        let again = try Planner(policy: second.policy, opportunities: [try recompression(second)])
+        let target = folder.appending(path: "twice.xlsx")
+        let secondPlan = try again.plan(selection: [pkg001])
+        do throws(ExecutionError) {
+            _ = try await Executor.execute(
+                ExecutionRequest(
+                    plan: secondPlan, granted: [],
+                    destination: .sibling(target, overwrite: false), source: once, requireSaving: true),
+                source: second, progress: NoExecutionProgress())
+            Issue.record("expected nothingToGain")
+        } catch {
+            guard case .nothingToGain(let report) = error else {
+                Issue.record("\(error)")
+                return
+            }
+            #expect(report.savings.allSatisfy { $0.verdict == .nothingToGain })
+            #expect(report.offered.isEmpty)
+        }
+        // no target and no temporary file
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == ["once.xlsx"])
     }
 }

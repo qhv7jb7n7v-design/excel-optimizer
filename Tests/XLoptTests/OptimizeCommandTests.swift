@@ -132,6 +132,38 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
         }
     }
 
+    @Test func aWriteReportsTheSavingOfEveryOperationWithoutADryRun() async throws {
+        try await withFolder { folder in
+            let out = folder.appending(path: "out.xlsx")
+            let dry = json(await run([calcChain, "--dry-run", "--format", "json"]))
+            let written = json(await run([calcChain, "--out", out.path, "--format", "json"]))
+            let sizes = try #require(written["sizes"] as? [String: Any])
+            let before = try #require(sizes["before"] as? Int)
+            let after = try #require(sizes["after"] as? Int)
+            let overhead = try #require(sizes["overhead"] as? Int)
+            let entries = try #require(written["opportunities"] as? [[String: Any]])
+            // `actual` is the write's own figure; no estimate was made
+            #expect(entries.allSatisfy { $0["estimate"] == nil && $0["actual"] != nil })
+            #expect(entries.reduce(0) { $0 + ($1["actual"] as? Int ?? 0) } + overhead == before - after)
+            // and it is the dry run's figure to the byte
+            let planned = try #require(dry["opportunities"] as? [[String: Any]])
+            #expect(planned.map { $0["estimate"] as? Int } == entries.map { $0["actual"] as? Int })
+            #expect((dry["sizes"] as? [String: Any])?["overhead"] as? Int == overhead)
+        }
+    }
+
+    @Test func aWriteThatSavesNothingLeavesNoFileAndExitsZero() async throws {
+        try await withFolder { folder in
+            let once = folder.appending(path: "once.xlsx")
+            _ = await run([calcChain, "--out", once.path])
+            let twice = folder.appending(path: "twice.xlsx")
+            let outcome = await run([once.path, "--out", twice.path, "--format", "json"])
+            #expect(outcome.exitCode == 0 && outcome.errors.isEmpty)
+            #expect(json(outcome)["outcome"] as? String == "nothingToOptimize")
+            #expect(names(in: folder) == ["once.xlsx"])
+        }
+    }
+
     // MARK: Dry run
 
     @Test func aDryRunCreatesNoFile() async throws {

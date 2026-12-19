@@ -50,7 +50,29 @@ public struct SavingsEstimate: Codable, Sendable, Hashable {
     }
 }
 
+/// Savings per opportunity and the "service" line: what `DryRun` and `Executor` both report (design 2.2, 6.2).
+struct AttributedSavings: Sendable, Equatable {
+    /// One per selected opportunity, sorted by id.
+    let savings: [OpportunitySaving]
+    /// `sourceSize − resultSize − Σ savings`.
+    let overhead: Int64
+}
+
 enum Attribution {
+    /// The one place where the figures of a plan are made: the estimate and the write give the same ones.
+    static func summarize(
+        plan: ExecutionPlan, outcomes: [PartOutcome], originals: [String: Int64], sourceSize: Int64,
+        resultSize: Int64
+    ) -> AttributedSavings {
+        let shares = attribute(plan: plan, outcomes: outcomes, originals: originals)
+        let savings = plan.selected.map { id -> OpportunitySaving in
+            let bytes = shares[id] ?? 0
+            return OpportunitySaving(id: id, bytes: bytes, verdict: bytes > 0 ? .saves : .nothingToGain)
+        }
+        return AttributedSavings(
+            savings: savings, overhead: sourceSize - resultSize - savings.reduce(0) { $0 + $1.bytes })
+    }
+
     /// - Parameter originals: for edited parts that PKG-001 also asked for: the compressed size of the
     ///   unchanged content with our codec, `r(orig)`, by `asciiLowercased` part name.
     static func attribute(

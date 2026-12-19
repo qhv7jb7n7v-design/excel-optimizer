@@ -59,10 +59,11 @@ public struct OptimizationEntry: Codable, Sendable, Hashable {
     public let selected: Bool
     /// The rough figure the optimizer gave before the dry run.
     public let heuristic: SizeEstimate?
-    /// Bytes the dry run takes off for this operation; exact (the dry run is the write with a counter).
+    /// Bytes the dry run takes off for this operation; exact (the dry run is the write with a counter). Only
+    /// with `--dry-run`, and in "nothing to optimize" after a write that was measured and not committed.
     public let estimate: Int64?
-    /// Bytes the written copy lost for this operation: the estimate, once the size of the file written equals
-    /// the size estimated; nil in a dry run and when they differ.
+    /// Bytes the written copy lost for this operation, as `ExecutionReport.savings` says (the same attribution
+    /// as the dry run's); nil in a dry run and when nothing was written.
     public let actual: Int64?
     public let verdict: Verdict?
 

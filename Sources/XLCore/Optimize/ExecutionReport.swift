@@ -1,8 +1,8 @@
 import Foundation
 
 /// What Execution wrote (design 2.2, 4.1, step 9): sizes, what happened to every planned part, L1, codecs, time.
-/// Attribution of the saving to opportunities (design 2.2, 6.2) is the dry run's (T14): the part outcomes here
-/// are its input.
+/// The saving of every opportunity and the "service" line are made by the same `Attribution` as the dry run's
+/// (design 2.2, 6.2, R-2), from the part outcomes below: so the figures equal `SavingsEstimate`'s to the byte.
 public struct ExecutionReport: Codable, Sendable, Equatable {
     public let target: URL
     /// Sorted.
@@ -16,11 +16,18 @@ public struct ExecutionReport: Codable, Sendable, Equatable {
     /// ZIP64 records or fields were added because a value no longer fitted in 32 bits.
     public let becameZip64: Bool
     public let l1: L1Report
+    /// One per selected opportunity, sorted by id (screen U-05; В-2 of review 2.4–2.5).
+    public let savings: [OpportunitySaving]
+    /// "Service": `saved` minus the sum of `savings` (dropped descriptors, unaccounted bytes, directory, ZIP64).
+    public let overhead: Int64
     /// "libdeflate 1.27 level 9; zlib <version> level 6 above 256 MiB".
     public let codecs: String
     public let durations: PhaseDurations
 
     public var saved: Int64 { sourceSize - resultSize }
+
+    /// The opportunities that took bytes off.
+    public var offered: [OpportunityID] { savings.filter { $0.verdict == .saves }.map(\.id) }
 }
 
 public struct PartOutcome: Codable, Sendable, Hashable {

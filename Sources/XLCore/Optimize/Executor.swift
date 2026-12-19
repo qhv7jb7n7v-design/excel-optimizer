@@ -13,12 +13,20 @@ public struct ExecutionRequest: Sendable {
     /// The path the source was opened from: the target is compared with it, and it must still lead to the
     /// file that was read when the result is committed.
     public let source: URL
+    /// No preliminary dry run is needed to learn that a selection is useless (В-2, review 2.4–2.5): when no
+    /// selected opportunity takes a byte off, the result is not committed and the run ends with
+    /// `ExecutionError.nothingToGain` (the temporary file is removed, the target is never created).
+    public let requireSaving: Bool
 
-    public init(plan: ExecutionPlan, granted: Set<WriteConfirmation>, destination: OutputDestination, source: URL) {
+    public init(
+        plan: ExecutionPlan, granted: Set<WriteConfirmation>, destination: OutputDestination, source: URL,
+        requireSaving: Bool = false
+    ) {
         self.plan = plan
         self.granted = granted
         self.destination = destination
         self.source = source
+        self.requireSaving = requireSaving
     }
 }
 
@@ -81,6 +89,9 @@ public enum ExecutionError: Error, Sendable, Equatable {
     case replacementDirectoryUnavailable
     /// The writer refused the plan (a part of 4 GiB, a damaged ZIP64 field): an error of the plan, not the user's.
     case unwritable(reason: String)
+    /// `requireSaving`: the write and L1 went through, but no opportunity saves a byte, so nothing was
+    /// committed. The report is what would have been written (`target` was not created).
+    case nothingToGain(ExecutionReport)
 }
 
 public enum Executor {
@@ -105,6 +116,8 @@ public enum Executor {
         var sink: (OutputFile) -> any PositionalByteSink = { $0 }
         var l1: (L1Report) -> L1Report = { $0 }
         var beforeCommit: () -> Void = {}
+        /// A part's content was compressed for the result or for `r(orig)` (tests: each part once).
+        var compressed: (PartName) -> Void = { _ in }
     }
 
     static func execute(
@@ -202,7 +215,10 @@ public enum Executor {
         do {
             written = try await writer.write(
                 to: hooks.sink(file), actions: transformer.actions,
-                replacement: { try await transformer.replacement($0) },
+                replacement: { entry in
+                    if let part = package.index.entries[entry].part { hooks.compressed(part) }
+                    return try await transformer.replacement(entry)
+                },
                 progress: { done in
                     if throttle.due() { progress.report(.writing, done: done, total: total) }
                 })
@@ -221,6 +237,39 @@ public enum Executor {
             throw map(error, needed: needed, folder: folder, hooks: hooks)
         }
         let wrote = clock.now
+        try checkCancellation()
+
+        // 6b. What happened to every planned part, and the saving of every opportunity (design 2.2, 6.2): the
+        // same `Attribution` as the dry run. Only a part that was edited and also asked for by PKG-001 needs one
+        // more compression: `r(orig)`, the unchanged content with our codec.
+        let sourceEntries = package.index.entries
+        var sourceWritten: [Int: ZipWrittenEntry] = [:]
+        for entry in written.entries { sourceWritten[entry.sourceIndex] = entry }
+        var parts: [PartOutcome] = []
+        for change in plan.changes {
+            guard let position = writer.entry(of: change.part) else { continue }
+            let info = sourceEntries[position]
+            let after = sourceWritten[position]
+            let kind: PartOutcome.Kind =
+                switch (change.action, after?.outcome) {
+                case (.delete, _): .deleted
+                case (.edit, _): .edited
+                case (.recompressIfSmaller, .replaced?): .recompressed
+                case (.recompressIfSmaller, _): .notSmaller
+                }
+            parts.append(
+                PartOutcome(
+                    part: change.part, kind: kind, compressedBefore: info.compressedSize,
+                    compressedAfter: after.map { Int64($0.compressedSize) } ?? 0,
+                    uncompressedBefore: info.uncompressedSize,
+                    uncompressedAfter: after.map { Int64($0.uncompressedSize) } ?? 0,
+                    footprintBefore: info.footprint))
+        }
+        let originals = try await compressedOriginals(
+            plan: plan, reader: reader, xmlLimits: context.limits, writer: writer, needed: needed, folder: folder,
+            hooks: hooks)
+        let attributed = Attribution.summarize(
+            plan: plan, outcomes: parts, originals: originals, sourceSize: package.file.size, resultSize: written.size)
         try checkCancellation()
 
         // 7. L1 on the temporary file; L1-8 hashes the source again
@@ -244,6 +293,25 @@ public enum Executor {
         let validated = clock.now
         try checkCancellation()
 
+        func seconds(_ from: ContinuousClock.Instant, _ to: ContinuousClock.Instant) -> Fixed1 {
+            let parts = (to - from).components
+            return Fixed1(rounding: Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
+        }
+        func makeReport(committedAt end: ContinuousClock.Instant) -> ExecutionReport {
+            ExecutionReport(
+                target: target, selected: plan.selected, sourceSize: package.file.size, resultSize: written.size,
+                sourceSHA256: integrity.sha256, parts: parts, becameZip64: written.becameZip64, l1: l1,
+                savings: attributed.savings, overhead: attributed.overhead, codecs: Deflater.versions,
+                durations: PhaseDurations(
+                    verifyingSource: seconds(verifying, verified), writing: seconds(verified, wrote),
+                    validating: seconds(wrote, validated), committing: seconds(validated, end)))
+        }
+
+        // 7b. Nothing to gain: no commit, the temporary file goes (`defer`)
+        if request.requireSaving, !attributed.savings.contains(where: { $0.verdict == .saves }) {
+            throw .nothingToGain(makeReport(committedAt: validated))
+        }
+
         // 8. Last checks and the commit; from here on cancellation is ignored: one rename, all or nothing
         progress.report(.committing, done: 0, total: 1)
         hooks.beforeCommit()
@@ -256,42 +324,45 @@ public enum Executor {
         let done = clock.now
 
         // 9. The report
-        let sourceEntries = package.index.entries
-        var outcomes: [Int: ZipWrittenEntry] = [:]
-        for entry in written.entries { outcomes[entry.sourceIndex] = entry }
-        var parts: [PartOutcome] = []
-        for change in plan.changes {
-            guard let position = writer.entry(of: change.part) else { continue }
-            let info = sourceEntries[position]
-            let after = outcomes[position]
-            let kind: PartOutcome.Kind =
-                switch (change.action, after?.outcome) {
-                case (.delete, _): .deleted
-                case (.edit, _): .edited
-                case (.recompressIfSmaller, .replaced?): .recompressed
-                case (.recompressIfSmaller, _): .notSmaller
-                }
-            parts.append(
-                PartOutcome(
-                    part: change.part, kind: kind, compressedBefore: info.compressedSize,
-                    compressedAfter: after.map { Int64($0.compressedSize) } ?? 0,
-                    uncompressedBefore: info.uncompressedSize,
-                    uncompressedAfter: after.map { Int64($0.uncompressedSize) } ?? 0,
-                    footprintBefore: info.footprint))
-        }
-        func seconds(_ from: ContinuousClock.Instant, _ to: ContinuousClock.Instant) -> Fixed1 {
-            let parts = (to - from).components
-            return Fixed1(rounding: Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
-        }
-        return ExecutionReport(
-            target: target, selected: plan.selected, sourceSize: package.file.size, resultSize: written.size,
-            sourceSHA256: integrity.sha256, parts: parts, becameZip64: written.becameZip64, l1: l1,
-            codecs: Deflater.versions,
-            durations: PhaseDurations(
-                verifyingSource: seconds(verifying, verified), writing: seconds(verified, wrote),
-                validating: seconds(wrote, validated), committing: seconds(validated, done)))
+        return makeReport(committedAt: done)
     }
 
+    /// `r(orig)` for edited parts that PKG-001 also asked for: the compressed size of the unchanged content, by
+    /// `asciiLowercased` part name (design 2.2, 6.2). Nothing else is compressed a second time.
+    private static func compressedOriginals(
+        plan: ExecutionPlan, reader: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter, needed: Int64,
+        folder: URL, hooks: Hooks
+    ) async throws(ExecutionError) -> [String: Int64] {
+        let asked = plan.changes.filter {
+            guard $0.recompressionRequested, case .edit = $0.action else { return false }
+            return true
+        }.map { PlannedChange(part: $0.part, action: .recompressIfSmaller, contributions: []) }
+        guard !asked.isEmpty else { return [:] }
+        let measuring = ExecutionPlan(selected: [], changes: asked, scope: .none, requiredConfirmations: [])
+        let transformer = try PartTransformer(plan: measuring, package: reader, xmlLimits: xmlLimits, writer: writer)
+        var sizes: [String: Int64] = [:]
+        do {
+            for entry in reader.index.physicalOrder {
+                guard case .replace? = transformer.actions[entry],
+                    let change = asked.first(where: { writer.entry(of: $0.part) == entry })
+                else { continue }
+                if Task.isCancelled { throw ExecutionError.cancelled }
+                hooks.compressed(change.part)
+                switch try await transformer.replacement(entry) {
+                case .compressed(let bytes, _, _): sizes[change.part.asciiLowercased] = Int64(bytes.count)
+                case .stream(let produce):
+                    let counter = CountingSink()
+                    _ = try produce(counter)
+                    sizes[change.part.asciiLowercased] = counter.bytesWritten
+                }
+            }
+        } catch {
+            transformer.cancelAll()
+            throw map(error, needed: needed, folder: folder, hooks: hooks)
+        }
+        transformer.cancelAll()
+        return sizes
+    }
     // MARK: Gates
 
     /// Section 2.2 of the design, items 1–3, on the plan as it is now.
