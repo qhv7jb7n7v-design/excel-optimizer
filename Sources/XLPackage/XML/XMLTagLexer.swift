@@ -36,6 +36,25 @@ struct XMLTagLexer {
         var end: Int64  // after the closing quote
     }
 
+    /// What `XMLRewrite` reads in place of `Tag`s: the start tags, end tags and the nodes a rewrite may replace, in
+    /// document order. Only in capture mode (`init(…capturesNodes:)`).
+    struct Event {
+        enum Kind { case start, end, text, cdata, comment }
+
+        let kind: Kind
+        /// Start tags: the number among all start tags, from 0.
+        let ordinal: Int
+        /// Start tags: the depth of the element (root 0); other events: the depth they are at.
+        let depth: Int
+        /// The first byte of the construct: "<", or the first byte of a text node.
+        let start: Int64
+        /// Text, CDATA and comments: the bytes between the delimiters, `contentStart..<contentEnd`, never empty.
+        let contentStart: Int64
+        let contentEnd: Int64
+        /// A rewrite may change bytes of this event: text nodes, and start tags whose name is interesting.
+        let decisive: Bool
+    }
+
     private enum State {
         case text
         case open  // after "<"
@@ -57,6 +76,8 @@ struct XMLTagLexer {
     let interestingNames: [[UInt8]]
     let interestingAttributes: [[UInt8]]
     private let valueLimit: Int
+    /// Capture mode: events instead of tags, every attribute of an interesting tag, the text nodes.
+    private let capturesNodes: Bool
     private static let nameLimit = 256  // longer names are never interesting
     private static let attributeLimit = 64  // kept attributes of one tag; more fail the tag if it matches
 
@@ -90,10 +111,75 @@ struct XMLTagLexer {
     /// Open interesting elements: (depth, ordinal), innermost last.
     private var openDetails: [(depth: Int, ordinal: Int)] = []
 
-    init(interestingNames: [[UInt8]], interestingAttributes: [[UInt8]], valueLimit: Int) {
+    // capture mode
+    private var events: [Event] = []
+    private var eventHead = 0
+    private var textStart: Int64 = 0  // of the text node being read
+    private var textHasContent = false  // a byte that is not white space
+    /// A text node, comment or CDATA section longer than `valueLimit`: the part is refused, not truncated.
+    private(set) var overflowed = false
+
+    init(
+        interestingNames: [[UInt8]], interestingAttributes: [[UInt8]], valueLimit: Int, capturesNodes: Bool = false
+    ) {
         self.interestingNames = interestingNames
         self.interestingAttributes = interestingAttributes
         self.valueLimit = valueLimit
+        self.capturesNodes = capturesNodes
+    }
+
+    // MARK: events (capture mode)
+
+    func peek() -> Event? {
+        eventHead < events.count ? events[eventHead] : nil
+    }
+
+    mutating func pop() {
+        eventHead += 1
+        if eventHead >= 4096, eventHead * 2 >= events.count {
+            events.removeFirst(eventHead)
+            eventHead = 0
+        }
+    }
+
+    /// Lets a test break the lexer on purpose: `XMLRewrite` must notice.
+    mutating func tamperEvents(_ body: (inout [Event], inout [Int: Detail]) -> Void) {
+        if eventHead > 0 {
+            events.removeFirst(eventHead)
+            eventHead = 0
+        }
+        body(&events, &details)
+    }
+
+    /// The first byte the rewrite may still change: everything before it is final. The start of the first
+    /// event that can be replaced and is not yet taken, or of the construct being read if it can be.
+    var holdOffset: Int64 {
+        var hold = position
+        var index = eventHead
+        while index < events.count {
+            if events[index].decisive {
+                hold = min(hold, events[index].start)
+                break
+            }
+            index += 1
+        }
+        switch state {
+        case .text:
+            hold = min(hold, textStart)
+        case .open, .bang, .comment, .cdata, .startName:
+            hold = min(hold, tagStart)
+        case .inTag, .attributeName, .beforeEquals, .afterEquals, .value, .slash:
+            if detail != nil { hold = min(hold, tagStart) }
+        case .instruction, .endName, .afterEndName:
+            break
+        }
+        return hold
+    }
+
+    private mutating func enterText() {
+        textStart = position + 1  // called while the last byte of the construct is the current one
+        textHasContent = false
+        state = .text
     }
 
     var tagCount: Int { ordinal }
@@ -135,6 +221,29 @@ struct XMLTagLexer {
             // runs that change nothing but the position: text, and attribute values that are not kept
             var stop: UInt8?
             var other: UInt8 = 0x3C  // "<": ends text, and is an error inside a value
+            if capturesNodes, case .text = state {
+                var next = index
+                var content = textHasContent
+                while next < count, bytes[next] != 0x3C {
+                    if !content, !Self.isSpace(bytes[next]) { content = true }
+                    next += 1
+                }
+                textHasContent = content
+                position += Int64(next - index)
+                index = next
+                // a text node outside the root is white space (or a byte order mark): nothing to replace
+                if content, depth > 0, position - textStart > Int64(valueLimit) {
+                    overflowed = true
+                    failed = true
+                    return
+                }
+                if index == count { return }
+                step(bytes[index])
+                position += 1
+                index += 1
+                if failed { return }
+                continue
+            }
             switch state {
             case .text: stop = 0x3C
             case .value(let quote) where !keepsAttribute:
@@ -169,6 +278,7 @@ struct XMLTagLexer {
         switch state {
         case .text:
             if byte == UInt8(ascii: "<") {
+                if capturesNodes { finishText() }
                 tagStart = position
                 state = .open
             }
@@ -181,18 +291,20 @@ struct XMLTagLexer {
             if byte == UInt8(ascii: "-") {
                 progress = min(progress + 1, 2)
             } else if byte == UInt8(ascii: ">"), progress == 2 {
-                state = .text
+                finishDelimited(.comment, opening: 4)
             } else {
                 progress = 0
             }
+            if capturesNodes, !overflowed, position - tagStart > Int64(valueLimit) + 6 { overflow() }
         case .cdata:
             if byte == UInt8(ascii: "]") {
                 progress = min(progress + 1, 2)
             } else if byte == UInt8(ascii: ">"), progress == 2 {
-                state = .text
+                finishDelimited(.cdata, opening: 9)
             } else {
                 progress = 0
             }
+            if capturesNodes, !overflowed, position - tagStart > Int64(valueLimit) + 11 { overflow() }
         case .instruction:
             instruction(byte)
         case .startName:
@@ -332,7 +444,7 @@ struct XMLTagLexer {
         if byte == UInt8(ascii: ">"), progress == 1 {
             if instructionIsDeclaration, declaration?.isEmpty == false { declaration?.removeLast() }  // the "?"
             instructionIsDeclaration = false
-            state = .text
+            enterText()
             return
         }
         progress = byte == UInt8(ascii: "?") ? 1 : 0
@@ -403,7 +515,8 @@ struct XMLTagLexer {
 
     private mutating func endAttributeName() {
         let (prefix, local) = Self.split(name)
-        keepsAttribute = detail != nil && !nameTooLong && interestingAttributes.contains(local)
+        keepsAttribute =
+            detail != nil && !nameTooLong && (capturesNodes || interestingAttributes.contains(local))
         attribute?.prefix = prefix
         attribute?.localName = local
         if keepsAttribute { attribute?.rawValue.reserveCapacity(32) }
@@ -427,7 +540,14 @@ struct XMLTagLexer {
         let tagOrdinal = ordinal
         ordinal += 1
         let interest = detail.flatMap { interestingNames.firstIndex(of: $0.localName) }
-        queue.append(Tag(ordinal: tagOrdinal, depth: depth, interest: interest))
+        if capturesNodes {
+            events.append(
+                Event(
+                    kind: .start, ordinal: tagOrdinal, depth: depth, start: tagStart, contentStart: 0, contentEnd: 0,
+                    decisive: detail != nil))
+        } else {
+            queue.append(Tag(ordinal: tagOrdinal, depth: depth, interest: interest))
+        }
         if var found = detail {
             if empty { found.end = position + 1 }
             details[tagOrdinal] = found
@@ -437,7 +557,7 @@ struct XMLTagLexer {
         rootSeen = true
         if !empty { depth += 1 }
         if empty, depth == 0 { rootClosed = true }
-        state = .text
+        enterText()
     }
 
     // MARK: end tags
@@ -462,6 +582,42 @@ struct XMLTagLexer {
             }
         }
         if depth == 0 { rootClosed = true }
-        state = .text
+        if capturesNodes {
+            events.append(
+                Event(
+                    kind: .end, ordinal: 0, depth: depth, start: tagStart, contentStart: 0, contentEnd: 0,
+                    decisive: false))
+        }
+        enterText()
+    }
+
+    // MARK: nodes (capture mode)
+
+    private mutating func overflow() {
+        overflowed = true
+        failed = true
+    }
+
+    /// A "<" ends the text node `textStart..<position`.
+    private mutating func finishText() {
+        guard depth > 0, textHasContent, position > textStart else { return }
+        events.append(
+            Event(
+                kind: .text, ordinal: 0, depth: depth, start: textStart, contentStart: textStart,
+                contentEnd: position, decisive: true))
+    }
+
+    /// The ">" of "-->" or "]]>" is the current byte.
+    private mutating func finishDelimited(_ kind: Event.Kind, opening: Int64) {
+        let contentStart = tagStart + opening
+        let contentEnd = position - 2
+        if capturesNodes, contentEnd - contentStart > Int64(valueLimit) { overflow() }
+        if capturesNodes, contentEnd > contentStart {
+            events.append(
+                Event(
+                    kind: kind, ordinal: 0, depth: depth, start: contentStart, contentStart: contentStart,
+                    contentEnd: contentEnd, decisive: true))
+        }
+        enterText()
     }
 }
