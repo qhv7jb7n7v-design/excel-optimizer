@@ -66,7 +66,13 @@ private final class L1Run {
             fail(.sourceUnchanged, .sourceUnavailable)
             return
         }
-        let limits = context.limits
+        // We wrote the result ourselves from checked content, and the source was verified by SourceIntegrity:
+        // both are read without the analysis limit of compression ratio (Р-4, review 2.3 В-1). libdeflate beats
+        // the 200:1 of Excel's zlib on large repetitive parts. The limit of a part (4 GiB), the limits of metadata
+        // and XML, and the budget stay.
+        var limits = context.limits
+        limits.maxCompressionRatio = .max
+        limits.ratioCheckAfterBytes = .max
         // fresh budgets: what analysis spent says nothing about this check
         let sourceReader = ZipPackage(
             file: sourcePackage.file, index: sourcePackage.index, limits: limits,

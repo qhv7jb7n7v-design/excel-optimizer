@@ -142,15 +142,15 @@ private let printerRelationship =
     "<Relationship Id=\"rId1\" Type=\"\(relationshipsNS)/printerSettings\" "
     + "Target=\"../printerSettings/printerSettings1.bin\"/>"
 
-private func sheet(extra: String = "") -> String {
-    let rows = (1...60).map { "<row r=\"\($0)\"><c r=\"A\($0)\"><v>\($0)</v></c></row>" }.joined()
+private func sheet(extra: String = "", rows extraRows: String = "") -> String {
+    let rows = (1...60).map { "<row r=\"\($0)\"><c r=\"A\($0)\"><v>\($0)</v></c></row>" }.joined() + extraRows
     return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
         + "<worksheet xmlns=\"\(sheetNS)\" xmlns:r=\"\(relationshipsNS)\"><sheetData>\(rows)</sheetData>"
         + "<pageSetup orientation=\"landscape\" r:id=\"rId1\"/>\(extra)</worksheet>"
 }
 
 /// Ten entries: a directory, two with data descriptors, deflate that recompression beats, a stored binary.
-private func sourceEntries(sheetExtra: String = "") -> [Entry] {
+private func sourceEntries(sheetExtra: String = "", sheetRows: String = "") -> [Entry] {
     [
         .poor(
             "[Content_Types].xml",
@@ -179,7 +179,7 @@ private func sourceEntries(sheetExtra: String = "") -> [Entry] {
         .poor(
             "xl/_rels/workbook.xml.rels",
             rels([("rId1", "worksheet", "worksheets/sheet1.xml"), ("rId2", "calcChain", "calcChain.xml")])),
-        .poor("xl/worksheets/sheet1.xml", sheet(extra: sheetExtra)),
+        .poor("xl/worksheets/sheet1.xml", sheet(extra: sheetExtra, rows: sheetRows)),
         .poor(
             "xl/worksheets/_rels/sheet1.xml.rels",
             rels([("rId1", "printerSettings", "../printerSettings/printerSettings1.bin")])),
@@ -322,6 +322,42 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
         result[Name.app].zip64Offset = true
         let report = try await validate(result: archive(result))
         #expect(report.failures == [])
+    }
+
+    // MARK: compression beyond the analysis limit (review 2.3, В-1)
+
+    /// About 2 MiB of the same row: Excel's zlib stays under 200:1 on real sheets, libdeflate goes far beyond.
+    private static let repetitiveRows = String(repeating: "<row><c t=\"n\"><v>1</v></c></row>", count: 70_000)
+
+    @Test func aLargePartCompressedBeyondTheAnalysisRatioPasses() async throws {
+        let source = sourceEntries(sheetRows: Self.repetitiveRows)
+        let result = correctResult(source)
+        let sheet = result[Name.sheet]
+        #expect(sheet.content.count > 1 << 20)
+        #expect(sheet.data.count * 200 < sheet.content.count)  // analysis would refuse it: ratio
+        let report = try await validate(source: source, result: archive(result))
+        #expect(report.failures == [])
+    }
+
+    @Test func theExecutorWritesALargePartCompressedBeyondTheAnalysisRatio() async throws {
+        let sourceURL = try temporaryFile(archive(sourceEntries(sheetRows: Self.repetitiveRows)), extension: "xlsx")
+        let target = FileManager.default.temporaryDirectory.appending(path: "xlopt-l1-\(UUID().uuidString).xlsx")
+        defer {
+            try? FileManager.default.removeItem(at: sourceURL)
+            try? FileManager.default.removeItem(at: target)
+        }
+        let preflighted = await preflight(sourceURL, limits: ReadLimits(), log: SilentLog())
+        let plan = try Planner(policy: preflighted.policy, opportunities: opportunities)
+            .plan(selection: Set(opportunities.map(\.id)))
+        let request = ExecutionRequest(
+            plan: plan, granted: Set(WriteConfirmation.allCases), destination: .sibling(target, overwrite: false),
+            source: sourceURL)
+        let report = try await Executor.execute(request, source: preflighted, progress: NoExecutionProgress())
+        #expect(report.l1.passed)
+        let written = try ZipArchiveReader.read(try ReadOnlyFile(url: target), limits: ReadLimits())
+        let sheet = try #require(written.entries.first { $0.entryName == "xl/worksheets/sheet1.xml" })
+        #expect(sheet.uncompressedSize > 1 << 20)
+        #expect(sheet.compressedSize * 200 < sheet.uncompressedSize)  // the case of В-1, not a milder one
     }
 
     // MARK: L1-1
