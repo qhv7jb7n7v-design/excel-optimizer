@@ -165,7 +165,7 @@ jobs:
       - name: Check
         run: |
           set -e
-          for t in f01:F-01 a01:A-01 a02:A-02 a03:A-03; do
+          for t in f01:F-01 a01:A-01 a02:A-02 a03:A-03 f07:F-07; do
             python3 -B "Tools/fixtures/check_${t%:*}.py" "Tests/Fixtures/${t#*:}"
           done
 
