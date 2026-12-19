@@ -193,7 +193,13 @@ import XLPackage
     @Test func aLargeDictionaryIsSampledWithAWarning() {
         let dictionary = AuditDictionary(capacity: 8)
         for index in 0..<64 {
-            let word = String((0..<6).map { Character(UnicodeScalar(UInt8(97 + (index >> $0 & 1) * ($0 + 1)))) })
+            // six letters, one per bit of the index: 64 different words
+            var letters: [UInt8] = []
+            for bit in 0..<6 {
+                let set = (index >> bit) & 1
+                letters.append(UInt8(97 + set * (bit + 1)))
+            }
+            let word = String(decoding: letters, as: UTF8.self)
             dictionary.replaced(word + "q", with: "zzzzzzz")
         }
         #expect(dictionary.isSampled)
