@@ -48,18 +48,24 @@ extension FormulaLexer {
             let replaced: [UInt8]
             switch token.kind {
             case .string:
-                replaced = replacements.string.map { Array(escapeQuotes($0(unescapeQuotes(raw)), quote: 34).utf8) } ?? raw
+                replaced =
+                    replacements.string.map { Array(escapeQuotes($0(unescapeQuotes(raw)), quote: 34).utf8) } ?? raw
             case .number:
                 if let f = replacements.number {
                     let text = f(String(decoding: raw, as: UTF8.self))
                     let again = tokens(of: text)
-                    guard again.count == 1, again[0].kind == .number else { throw FormulaRewriteError.unusableNumber(text) }
+                    guard again.count == 1, again[0].kind == .number else {
+                        throw FormulaRewriteError.unusableNumber(text)
+                    }
                     replaced = Array(text.utf8)
                 } else {
                     replaced = raw
                 }
             case .sheetName(let quoted):
-                guard let f = replacements.sheetName else { replaced = raw; break }
+                guard let f = replacements.sheetName else {
+                    replaced = raw
+                    break
+                }
                 let name = f(quoted ? unescapeQuotes(raw, quote: 39) : String(decoding: raw, as: UTF8.self))
                 if quoted {
                     guard !name.isEmpty else { throw FormulaRewriteError.unusableSheetName(name) }
@@ -72,12 +78,18 @@ extension FormulaLexer {
                     replaced = nameBytes
                 }
             case .structuredColumn:
-                guard let f = replacements.column else { replaced = raw; break }
+                guard let f = replacements.column else {
+                    replaced = raw
+                    break
+                }
                 let name = f(unescapeColumn(raw))
                 guard !name.isEmpty else { throw FormulaRewriteError.unusableText(name) }
                 replaced = Array(escapeColumn(name).utf8)
             case .externalPath:
-                guard let f = replacements.externalPath else { replaced = raw; break }
+                guard let f = replacements.externalPath else {
+                    replaced = raw
+                    break
+                }
                 let text = f(String(decoding: raw, as: UTF8.self))
                 guard !text.isEmpty else { throw FormulaRewriteError.unusableText(text) }
                 replaced = Array(text.utf8)
@@ -109,7 +121,9 @@ extension FormulaLexer {
         return String(decoding: out, as: UTF8.self)
     }
 
-    private static let columnSpecials: [UInt8] = [UInt8(ascii: "["), UInt8(ascii: "]"), UInt8(ascii: "#"), UInt8(ascii: "'")]
+    private static let columnSpecials: [UInt8] = [
+        UInt8(ascii: "["), UInt8(ascii: "]"), UInt8(ascii: "#"), UInt8(ascii: "'"),
+    ]
 
     /// `'#` → `#`: the escape of the notation of structured references.
     private static func unescapeColumn(_ raw: [UInt8]) -> String {

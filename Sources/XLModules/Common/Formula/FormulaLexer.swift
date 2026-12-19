@@ -299,8 +299,9 @@ private struct Scanner {
         guard k > j + 1 else { return false }
         let left = b[s..<j]
         let right = b[(j + 1)..<k]
-        guard (FormulaLexer.isColumn(left) && FormulaLexer.isColumn(right))
-            || (FormulaLexer.isRow(left) && FormulaLexer.isRow(right))
+        guard
+            (FormulaLexer.isColumn(left) && FormulaLexer.isColumn(right))
+                || (FormulaLexer.isRow(left) && FormulaLexer.isRow(right))
         else { return false }
         emit(.reference, s, j)
         emit(.op, j, j + 1)
@@ -489,7 +490,9 @@ private struct Scanner {
     /// The content of a group: items in brackets split by `,` and `:`, or one bare item.
     private mutating func inside(_ from: Int, _ to: Int) {
         var k = from
-        let nested = (from..<to).contains { b[$0] == UInt8(ascii: "[") && ($0 == from || b[$0 - 1] != UInt8(ascii: "'")) }
+        let nested = (from..<to).contains {
+            b[$0] == UInt8(ascii: "[") && ($0 == from || b[$0 - 1] != UInt8(ascii: "'"))
+        }
         if !nested {
             item(from, to)
             return
