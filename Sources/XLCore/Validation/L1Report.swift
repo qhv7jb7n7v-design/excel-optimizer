@@ -48,7 +48,7 @@ public enum L1Reason: String, Codable, Sendable, Comparable {
     case sourceUnreadable, resultUnreadable, malformedXML, lexerDesync, selectorStillMatches, modelDiffers
     case removedIdReferenced, rootChanged
     // L1-7
-    case graphUnavailable, partWithoutContentType, brokenRelationship, newOrphan
+    case graphUnavailable, partWithoutContentType, brokenRelationship, newOrphan, overrideWithoutPart
     // L1-8
     case digestDiffers
 

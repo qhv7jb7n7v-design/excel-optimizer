@@ -539,6 +539,12 @@ private final class L1Run {
             if case .missingPart(let target) = relationship.target { .part(target) } else { nil }
         }
         if !broken.isEmpty { fail(.opcIntegrity, .brokenRelationship, broken) }
+        // an Override of a part the result does not hold, and the source did not already carry
+        let danglingBefore = Set(
+            sourceGraph.contentTypes.overridesWithoutPart.map { PartName(rawValue: $0).asciiLowercased })
+        let dangling = graph.contentTypes.overridesWithoutPart.map { PartName(rawValue: $0) }
+            .filter { !danglingBefore.contains($0.asciiLowercased) }
+        if !dangling.isEmpty { fail(.opcIntegrity, .overrideWithoutPart, dangling.map { .part($0) }) }
         let known = Set(sourceGraph.orphans.map(\.asciiLowercased))
         let new = graph.orphans.filter { !known.contains($0.asciiLowercased) }
         if !new.isEmpty { fail(.opcIntegrity, .newOrphan, new.map { .part($0) }) }
@@ -558,7 +564,7 @@ private struct XMLModel {
     var defaults: [[[UInt8]?]] = []
     /// `Override` children: PartName, ContentType.
     var overrides: [[[UInt8]?]] = []
-    /// Values of the relationship-reference attributes (`r:id`, `r:embed`, …) anywhere in the part.
+    /// Values of all attributes in the relationships namespace (`r:id`, `r:embed`, `r:href`, …) anywhere in the part.
     var references: Set<[UInt8]> = []
 
     static func read(_ part: PartName, from package: ZipPackage, limits: ReadLimits) -> Result<XMLModel, PartReadError>
@@ -584,13 +590,9 @@ private final class XMLModelHandler: XMLEventHandler {
     private static let relationshipAttributes = ["Id", "Type", "Target", "TargetMode"].map { XMLName(nil, $0) }
     private static let defaultAttributes = ["Extension", "ContentType"].map { XMLName(nil, $0) }
     private static let overrideAttributes = ["PartName", "ContentType"].map { XMLName(nil, $0) }
-    /// Attributes of the relationships namespace that hold a relationship id in SpreadsheetML and DrawingML
-    /// (ECMA-376 Part 1, 22.8.2.1 `id`, `embed`, `link`, `pict`; `dm`, `lo`, `qs`, `cs` of diagrams, 21.4.2.6).
-    private static let referenceAttributes = ["id", "embed", "link", "pict", "dm", "lo", "qs", "cs"]
-        .map { XMLName(.officeRelationships, $0) }
     static let vocabulary = XMLVocabulary(
         [relationshipElement, defaultElement, overrideElement] + relationshipAttributes + defaultAttributes
-            + overrideAttributes + referenceAttributes)
+            + overrideAttributes)
 
     private let relationshipID = vocabulary.id(of: relationshipElement)
     private let defaultID = vocabulary.id(of: defaultElement)
@@ -598,14 +600,12 @@ private final class XMLModelHandler: XMLEventHandler {
     private let relationshipAttributeIDs = relationshipAttributes.compactMap { vocabulary.id(of: $0) }
     private let defaultAttributeIDs = defaultAttributes.compactMap { vocabulary.id(of: $0) }
     private let overrideAttributeIDs = overrideAttributes.compactMap { vocabulary.id(of: $0) }
-    private let referenceIDs = referenceAttributes.compactMap { vocabulary.id(of: $0) }
 
     private(set) var model = XMLModel()
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
-        for id in referenceIDs {
-            if let value = element.attribute(id) { model.references.insert(Array(value.utf8)) }
-        }
+        // every attribute of the relationships namespace, under any local name (not a list of known names)
+        for (_, value) in element.attributes(in: .officeRelationships) { model.references.insert(Array(value.utf8)) }
         guard element.depth == 1, let name = element.name else { return .proceed }
         if name == relationshipID {
             model.relationships.append(Self.values(element, relationshipAttributeIDs))

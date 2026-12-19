@@ -321,6 +321,25 @@ final class SAXState {
         return nil
     }
 
+    /// Every attribute of the element whose namespace is `namespace` (any local name, any prefix), values decoded.
+    fileprivate func attributes(
+        in namespace: XMLNamespace, count: Int, attributes: UnsafeMutablePointer<UnsafePointer<xmlChar>?>
+    ) -> [(localName: String, value: String)] {
+        var found: [(localName: String, value: String)] = []
+        var index = 0
+        while index < count {
+            if let uriIndex = namespaceIndex(of: attributes[index * 5 + 2]),
+                hot.pointee.namespaces[uriIndex].namespace == namespace,
+                let begin = attributes[index * 5 + 3], let end = attributes[index * 5 + 4],
+                let value = decodeAttribute(begin, end), let local = attributes[index * 5]
+            {
+                found.append((String(cString: local), value))
+            }
+            index += 1
+        }
+        return found
+    }
+
     // MARK: libxml2
 
     private static func state(_ raw: UnsafeMutableRawPointer) -> SAXState {
@@ -399,6 +418,13 @@ public struct XMLStartElement: ~Copyable {
             let begin = attributes[index * 5 + 3], let end = attributes[index * 5 + 4]
         else { return nil }
         return state.decodeAttribute(begin, end)
+    }
+
+    /// All attributes in `namespace`, whatever their local names: no vocabulary of names can miss one.
+    /// A value that is not UTF-8 fails the parse, as with `attribute(_:)`.
+    public func attributes(in namespace: XMLNamespace) -> [(localName: String, value: String)] {
+        guard let attributes else { return [] }
+        return state.takeUnretainedValue().attributes(in: namespace, count: attributeCount, attributes: attributes)
     }
 
     public func hasAttribute(_ name: XMLNameID) -> Bool {

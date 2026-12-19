@@ -271,3 +271,43 @@ private func stringMap(_ value: JSONValue?) -> [String: String] {
         if fixture.contains("layout") { #expect(xml.contains("rId2")) }
     }
 }
+
+/// The module reads the relationships namespace as a whole: a use under a name nobody listed (`r:foo`), under
+/// another prefix, or in the Strict namespace forbids the deletion; only `pageSetup/@r:id` may be cut.
+@Suite struct PrinterSettingsReferencesTests {
+    private func scan(_ xml: String) throws -> PrinterSettingsReferences {
+        let handler = PrinterSettingsReferences(wanted: ["rIdP"])
+        _ = try XMLReader(vocabulary: PrinterSettingsReferences.vocabulary, limits: ReadLimits())
+            .parse(MemoryByteSource(Array(xml.utf8)), handler: handler)
+        return handler
+    }
+
+    private let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    private let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+    @Test func pageSetupIdIsTheOnlyCuttableUse() throws {
+        let handler = try scan(
+            "<worksheet xmlns=\"\(main)\" xmlns:r=\"\(rel)\"><pageSetup r:id=\"rIdP\"/></worksheet>")
+        #expect(handler.pageSetupMatches == ["rIdP": 1])
+        #expect(handler.usedElsewhere.isEmpty)
+    }
+
+    @Test func anUnknownNameInTheNamespaceIsAUseElsewhere() throws {
+        let handler = try scan(
+            "<worksheet xmlns=\"\(main)\" xmlns:q=\"\(rel)\"><pageSetup q:id=\"rIdP\"/>"
+                + "<extLst><ext q:foo=\"rIdP\"/></extLst></worksheet>")
+        #expect(handler.usedElsewhere == ["rIdP"])
+    }
+
+    @Test func anotherAttributeOfThePageSetupItselfIsAUseElsewhere() throws {
+        let handler = try scan(
+            "<worksheet xmlns=\"\(main)\" xmlns:r=\"\(rel)\"><pageSetup r:foo=\"rIdP\"/></worksheet>")
+        #expect(handler.usedElsewhere == ["rIdP"])
+        #expect(handler.pageSetupMatches.isEmpty)
+    }
+
+    @Test func aPlainAttributeOutsideTheNamespaceIsNotAUse() throws {
+        let handler = try scan("<worksheet xmlns=\"\(main)\"><ext foo=\"rIdP\" id=\"rIdP\"/></worksheet>")
+        #expect(handler.usedElsewhere.isEmpty)
+    }
+}

@@ -549,6 +549,7 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
                 L1Failure(.editedParts, .bytesDiffer, subjects: [types]),
                 L1Failure(.editedParts, .modelDiffers, subjects: [types]),
                 L1Failure(.editedParts, .selectorStillMatches, subjects: [types]),
+                L1Failure(.opcIntegrity, .overrideWithoutPart, subjects: [subject("/xl/calcChain.xml")]),
             ])
     }
 
@@ -589,6 +590,22 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
             report.failures == [
                 L1Failure(.editedParts, .removedIdReferenced, subjects: [subject("/xl/worksheets/sheet1.xml")])
             ])
+    }
+
+    /// A use under a name that no list holds (`r:foo`): L1 goes by the namespace, not by names.
+    @Test func aReferenceUnderAnUnknownNameToARemovedRelationshipIsCaught() async throws {
+        let source = sourceEntries(sheetExtra: "<extLst><ext r:foo=\"rId1\"/></extLst>")
+        let report = try await validate(source: source, result: archive(correctResult(source)))
+        #expect(
+            report.failures == [
+                L1Failure(.editedParts, .removedIdReferenced, subjects: [subject("/xl/worksheets/sheet1.xml")])
+            ])
+    }
+
+    @Test func aReferenceUnderHrefToARemovedRelationshipIsCaught() async throws {
+        let source = sourceEntries(sheetExtra: "<hyperlink r:href=\"rId1\"/>")
+        let report = try await validate(source: source, result: archive(correctResult(source)))
+        #expect(failure(report, .editedParts, .removedIdReferenced)?.subjects == [subject("/xl/worksheets/sheet1.xml")])
     }
 
     @Test func anotherHeaderFieldOfAnEditedPartIsCaught() async throws {
@@ -650,6 +667,24 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
         result[Name.workbookRels].cut(calcChainRelationship)
         let report = try await validate(result: archive(result), offered: offered)
         #expect(report.failures == [L1Failure(.opcIntegrity, .newOrphan, subjects: [subject("/xl/calcChain.xml")])])
+    }
+
+    /// The plan deletes the part and the relationship but forgets its Override: the model of the content types
+    /// is "source minus the plan" and agrees, so only L1-7 sees it.
+    @Test func anOverrideOfAPartTheResultLacksIsCaught() async throws {
+        let offered = [
+            OptimizationOpportunity(
+                id: OpportunityID(rawValue: "TEST-001"), risk: .low,
+                changeSet: ChangeSet([
+                    PartChange(part: part("/xl/calcChain.xml"), action: .delete),
+                    edit("/xl/_rels/workbook.xml.rels", [removing(.relationship(id: "rId2"))]),
+                ]))
+        ]
+        var result = sourceEntries()
+        result[Name.workbookRels].cut(calcChainRelationship)
+        result.remove(at: Name.calcChain)
+        let report = try await validate(result: archive(result), offered: offered)
+        #expect(failure(report, .opcIntegrity, .overrideWithoutPart)?.subjects == [subject("/xl/calcChain.xml")])
     }
 
     // MARK: L1-8
