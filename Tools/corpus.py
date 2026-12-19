@@ -9,6 +9,7 @@ Run as `python3 -I Tools/corpus.py <command> ...` (stdlib only, no third-party p
   accept    make a run the accepted snapshot corpus/snapshots/current/
   bench     median time and peak RSS of xlopt analyze on big books
   weightcheck  the A-01 weight map against the ZIP records and `zipinfo -l` on ten books (section 5)
+  optimize  PKG-003, META-001, PKG-001 with every confirmation; L1 and the saving (design 2.2, T13)
 
 The corpora live outside the repository (`corpus/` next to the repository folder, see corpus/README.md). The private
 one is confidential: nothing this tool prints or writes into summary.md names a sheet or quotes a value. Private
@@ -1195,6 +1196,197 @@ def weightcheck_command(args):
 # MARK: command line
 
 
+# MARK: optimize (design 2.2, T13)
+
+# ECMA-376 Part 1: attributes in the relationships namespace that META-001 knows (T12 note). A name outside this list
+# that holds the id of a printerSettings relationship stays in the sheet, and L1 refuses the result.
+KNOWN_R_ATTRIBUTES = {"id", "embed", "link", "pict", "dm", "lo", "qs", "cs", "href"}
+R_NAMESPACES = ("http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+                "http://purl.oclc.org/ooxml/officeDocument/relationships")
+OPTIMIZE_MIN_SAVING = 0.23  # PKG-001 item 11: the private corpus gets at least 23 % smaller
+
+
+def _xml_encoding(head):
+    if head.startswith((b"\xff\xfe", b"\xfe\xff")) or (len(head) >= 2 and (head[0] == 0 or head[1] == 0)):
+        return "utf16"
+    return "utf8"
+
+
+def _rels_of(names, read, part):
+    """Relationship targets of a part: [(id, type, resolved target)] (the parts the scan needs, not a full OPC model)."""
+    import posixpath
+    folder, base = posixpath.split(part)
+    rels = posixpath.join(folder, "_rels", base + ".rels")
+    if rels not in names:
+        return []
+    text = read(rels).decode("utf-8", errors="replace")
+    result = []
+    for match in re.finditer(r"<(?:\w+:)?Relationship\b([^>]*)>", text):
+        attributes = dict(re.findall(r'(\w+)\s*=\s*["\']([^"\']*)["\']', match.group(1)))
+        target = attributes.get("Target", "")
+        resolved = posixpath.normpath(target.lstrip("/") if target.startswith("/") else posixpath.join(folder, target))
+        result.append((attributes.get("Id", ""), attributes.get("Type", ""), resolved))
+    return result
+
+
+def scan_book(path):
+    """An independent look at the risks of T12: XML parts in UTF-16 that 0.2 may edit (`XMLSplice` refuses them) and
+    attributes of the relationships namespace with names META-001 does not know, in sheets with printer settings.
+    Returns names of parts and attributes only, never content."""
+    import zipfile
+    try:
+        archive = zipfile.ZipFile(path)
+        names = set(archive.namelist())
+    except Exception as error:  # noqa: BLE001 — a damaged archive is Preflight's business
+        return {"zip": False, "error": type(error).__name__}
+
+    def read(name):
+        return archive.read(name)
+
+    try:
+        utf16 = []
+        for name in sorted(names):
+            if name.endswith((".xml", ".rels", ".vml")) or name == "[Content_Types].xml":
+                with archive.open(name) as handle:
+                    if _xml_encoding(handle.read(4)) == "utf16":
+                        utf16.append(name)
+        printer_sheets, unknown = [], {}
+        for name in sorted(names):
+            if not name.endswith(".xml") or "/worksheets/" not in name and "/chartsheets/" not in name \
+                    and "/dialogsheets/" not in name and "/macrosheets/" not in name:
+                continue
+            relationships = _rels_of(names, read, name)
+            printer_ids = {rid for rid, kind, _ in relationships if kind.endswith("/printerSettings")}
+            if not printer_ids:
+                continue
+            printer_sheets.append(name)
+            data = read(name)
+            text = data.decode("utf-16" if _xml_encoding(data[:4]) == "utf16" else "utf-8", errors="replace")
+            prefixes = set(re.findall(r'xmlns:([\w.\-]+)\s*=\s*["\'](?:%s)["\']' % "|".join(map(re.escape, R_NAMESPACES)), text))
+            for prefix in prefixes:
+                for attribute, value in re.findall(r'\s%s:([\w.\-]+)\s*=\s*["\']([^"\']*)["\']' % re.escape(prefix), text):
+                    if attribute not in KNOWN_R_ATTRIBUTES and value in printer_ids:
+                        unknown.setdefault(name, set()).add(attribute)
+        return {"zip": True, "utf16": utf16, "printerSheets": printer_sheets,
+                "unknownRAttributes": {sheet: sorted(found) for sheet, found in unknown.items()}}
+    except Exception as error:  # noqa: BLE001
+        return {"zip": True, "error": type(error).__name__}
+    finally:
+        archive.close()
+
+
+def optimize_summary(rows, scans):
+    """Aggregates only: counts, codes, sizes. Books are named by corpus file name (cNNN for the private one)."""
+    summary = {}
+    for corpus in CORPORA:
+        mine = [row for row in rows if row["corpus"] == corpus]
+        if not mine:
+            continue
+        status = {}
+        for row in mine:
+            status[row["status"]] = status.get(row["status"], 0) + 1
+        allowed = [row for row in mine if row["status"] not in ("notWritable", "blocked")]
+        written = [row for row in mine if row["status"] == "written"]
+        source = sum(row["sourceSize"] for row in written)
+        result = sum(row["resultSize"] for row in written)
+        saved_by_kind = {}
+        for row in written:
+            for kind, count in row.get("partsByKind", {}).items():
+                saved_by_kind[kind] = saved_by_kind.get(kind, 0) + count
+        blockers, refusals, offered, reasons = {}, [], {}, {}
+        for row in mine:
+            for blocker in row.get("blockers", []):
+                blockers[blocker] = blockers.get(blocker, 0) + 1
+            if "refusal" in row:
+                refusals.append({"file": row["file"], **row["refusal"],
+                                 "fallback": {key: row.get("fallback", {}).get(key)
+                                              for key in ("status", "l1Passed", "saved")}})
+            for opportunity in row.get("offered", []):
+                offered[opportunity["id"]] = offered.get(opportunity["id"], 0) + 1
+            for finding in row.get("findings", []):
+                if finding["code"] in ("META-001.printerSettingsPresent", "PKG-001.partSkipped"):
+                    key = f"{finding['code']}:{(finding['arguments'] or ['?'])[-1]}"
+                    reasons[key] = reasons.get(key, 0) + 1
+        utf16_books = sorted(row["file"] for row in mine if scans.get((corpus, row["file"]), {}).get("utf16"))
+        utf16_edited = sorted(row["file"] for row in mine
+                              if any(item["encoding"] == "utf16" for item in row.get("editedEncodings", [])))
+        unknown_r = {row["file"]: scans[(corpus, row["file"])]["unknownRAttributes"] for row in mine
+                     if scans.get((corpus, row["file"]), {}).get("unknownRAttributes")}
+        summary[corpus] = {
+            "books": len(mine), "status": status, "allowed": len(allowed), "written": len(written),
+            "l1Passed": sum(1 for row in written if row.get("l1Passed")),
+            "l1Failures": sorted({failure for row in written for failure in row.get("l1Failures", [])}),
+            "reopenedWithBlockers": sorted(row["file"] for row in written if row.get("reopenedBlockers")),
+            "sourceBytes": source, "resultBytes": result,
+            "saving": round(1 - result / source, 4) if source else None,
+            "partsByKind": saved_by_kind, "blockers": blockers, "refusals": refusals, "offered": offered,
+            "skipReasons": reasons, "utf16Books": utf16_books, "utf16Edited": utf16_edited,
+            "unknownRAttributes": unknown_r,
+            "printerSheetBooks": sum(1 for row in mine if scans.get((corpus, row["file"]), {}).get("printerSheets")),
+            "seconds": round(sum(row.get("seconds", 0) for row in mine), 1),
+        }
+    return summary
+
+
+def optimize_command(args):
+    """PKG-003, META-001 and PKG-001 with every confirmation on every selected book (PackagingCorpusTests), results
+    in a temporary folder that is deleted at the end. Prints aggregates; `--summary` keeps them as JSON."""
+    manifests = {corpus: load_manifest(args.corpus_dir, corpus) for corpus in CORPORA}
+    entries = select(args, manifests)
+    if not entries:
+        sys.exit("optimize: no books selected")
+    scratch = tempfile.mkdtemp(prefix="xlopt-optimize-")
+    try:
+        listing = os.path.join(scratch, "books.tsv")
+        scans = {}
+        with open(listing, "w", encoding="utf-8") as handle:
+            for entry in entries:
+                path = os.path.join(args.corpus_dir, entry["corpus"], entry["file"])
+                handle.write(f"{entry['corpus']}\t{path}\t{entry['file']}\n")
+                scans[(entry["corpus"], entry["file"])] = scan_book(path)
+        report = os.path.join(scratch, "report.jsonl")
+        environment = dict(os.environ)
+        environment.update({"XLOPT_OPTIMIZE_LIST": listing, "XLOPT_OPTIMIZE_OUT": os.path.join(scratch, "out"),
+                            "XLOPT_OPTIMIZE_REPORT": report})
+        command = [os.path.join(TOOLS, "test.sh"), "--filter", "PackagingCorpusTests"]
+        if args.release:  # libdeflate and the XML lexer at -O; @testable needs -enable-testing
+            command += ["-c", "release", "-Xswiftc", "-enable-testing"]
+        print(f"optimize: {len(entries)} books, {' '.join(command[1:])}", flush=True)
+        started = time.perf_counter()
+        log = os.path.join(scratch, "swift.log")
+        with open(log, "wb") as handle:
+            code = subprocess.run(command, cwd=REPO, env=environment, stdout=handle, stderr=subprocess.STDOUT).returncode
+        rows = []
+        if os.path.isfile(report):
+            with open(report, encoding="utf-8") as handle:
+                rows = [json.loads(line) for line in handle if line.strip()]
+        if len(rows) != len(entries):
+            with open(log, encoding="utf-8", errors="replace") as handle:
+                tail = handle.read()[-3000:]
+            # the log may name a private book only by cNNN: the test prints corpus/name labels
+            print(f"optimize: {len(rows)} of {len(entries)} rows, swift exit {code}\n{tail}")
+            return 1
+        summary = optimize_summary(rows, scans)
+        summary["swiftExit"] = code
+        summary["minutes"] = round((time.perf_counter() - started) / 60, 1)
+        summary["commit"] = git_commit()
+        print(json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True))
+        if args.summary:
+            atomic_write(args.summary, json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+        failed = code != 0
+        for corpus, part in summary.items():
+            if corpus not in CORPORA:
+                continue
+            if part["l1Passed"] != part["written"] or part["refusals"] or part["reopenedWithBlockers"]:
+                failed = True
+            if corpus == "private" and not args.files and (part["saving"] or 0) < OPTIMIZE_MIN_SAVING:
+                failed = True
+        print("optimize: " + ("FAILED" if failed else "ok"))
+        return 1 if failed else 0
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="corpus.py", description=__doc__.split("\n\n")[0])
     parser.add_argument("--corpus-dir", default=CORPUS, help="folder with private/ public/ gates.json (default: corpus/)")
@@ -1238,6 +1430,14 @@ def build_parser():
     weight.add_argument("files", nargs="*", help="other books to check instead of the ten (paths)")
     weight.add_argument("--gate", help=f"check every ZIP book of a gate set instead, for example {GATE}")
     weight.add_argument("--xlopt", help="the binary (default: .build/release/xlopt)")
+
+    optimize = commands.add_parser("optimize", help="the three operations of 0.2 on every book, results in a temporary "
+                                   "folder: L1, refusals, saving (design 2.2, T13)")
+    optimize.set_defaults(handler=optimize_command, gate=None, only_gate=False)
+    optimize.add_argument("--corpora", default="private,public", help="comma separated: private, public")
+    optimize.add_argument("--files", nargs="+", help="only books whose path contains one of these parts")
+    optimize.add_argument("--release", action="store_true", help="build the tests with -c release (much faster)")
+    optimize.add_argument("--summary", help="also write the aggregates as JSON to this path (outside the repository)")
     return parser
 
 
