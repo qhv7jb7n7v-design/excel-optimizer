@@ -10,10 +10,15 @@ public enum AnalysisEvent: Sendable {
 public struct AnalysisResult: Sendable {
     public let snapshot: WorkbookSnapshot
     public let file: FileFacts
+    /// The opened package the analysis read, for `OptimizationSession` (design 2.7, C-1): the same descriptor, so
+    /// the SHA-256 in `file` is of the file the optimizers will see. In memory only, not `Codable`; nil when the
+    /// file was rejected before a package was opened.
+    public let preflight: PreflightResult?
 
-    public init(snapshot: WorkbookSnapshot, file: FileFacts) {
+    public init(snapshot: WorkbookSnapshot, file: FileFacts, preflight: PreflightResult? = nil) {
         self.snapshot = snapshot
         self.file = file
+        self.preflight = preflight
     }
 }
 
@@ -54,7 +59,7 @@ public struct AnalysisRunner: Sendable {
         try Task.checkCancellation()
         let snapshot = WorkbookSnapshot(
             format: gate.format, policy: gate.policy, preflightFindings: gate.findings, modules: modules)
-        return AnalysisResult(snapshot: snapshot, file: facts)
+        return AnalysisResult(snapshot: snapshot, file: facts, preflight: handle == nil ? nil : gate)
     }
 
     private func analyze(

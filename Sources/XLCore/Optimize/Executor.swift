@@ -167,7 +167,8 @@ public enum Executor {
         // SourceIntegrity: CRC of every part and SHA-256, unless it ran after analysis
         let verifying = clock.now
         let size = package.file.size
-        progress.report(.verifyingSource, done: 0, total: size)
+        // after `OptimizationSession.verifySource` the phase is not repeated
+        if known == nil { progress.report(.verifyingSource, done: 0, total: size) }
         let integrity: SourceIntegrityReport
         if let known {
             integrity = known
@@ -181,9 +182,9 @@ public enum Executor {
                 case .cancelled: throw .cancelled
                 }
             }
-            if !integrity.writeBlockers.isEmpty { throw .blocked(integrity.writeBlockers) }
         }
-        progress.report(.verifyingSource, done: size, total: size)
+        if !integrity.writeBlockers.isEmpty { throw .blocked(integrity.writeBlockers) }
+        if known == nil { progress.report(.verifyingSource, done: size, total: size) }
         let verified = clock.now
         try checkCancellation()
 
@@ -543,18 +544,27 @@ struct TemporaryFile {
                 outcome = error
             }
             // the name appeared after the check: replaced only with `overwrite`
-            guard outcome == .exists, overwrite else { throw Self.map(outcome) }
+            guard outcome == .exists, overwrite else { throw map(outcome) }
         }
         do throws(OutputFileError) {
             try FileCommit.replace(target, with: url)
         } catch {
-            throw Self.map(error)
+            throw map(error)
         }
     }
 
-    private static func map(_ error: OutputFileError?) -> ExecutionError {
+    private func map(_ error: OutputFileError?) -> ExecutionError {
+        Self.map(error, replacementDirectory: folder != nil)
+    }
+
+    /// `EXDEV` from the App's temporary folder: it is on another volume than the target, so the user is asked to
+    /// choose a folder on this Mac (design 2.7, C-3). Not `ENOTSUP`: exFAT is handled by `FileCommit`. The CLI
+    /// (`.sibling`) keeps the plain errno.
+    static func map(_ error: OutputFileError?, replacementDirectory: Bool) -> ExecutionError {
         switch error {
         case .exists?: .targetExists
+        case .io(let code)? where replacementDirectory && code == POSIXErrorCode.EXDEV.rawValue:
+            .replacementDirectoryUnavailable
         case .io(let code)?: .io(errno: code)
         case nil: .io(errno: POSIXErrorCode.EIO.rawValue)
         }

@@ -48,6 +48,9 @@ public actor OptimizationSession {
     private var loading: Task<Loaded, Never>?
     private var inflight: (generation: Int, task: Task<SavingsEstimate, any Error>)?
     private var generation = 0
+    private var verified: SourceIntegrityReport?
+    private var verifying: (id: Int, task: Task<Result<SourceIntegrityReport, ExecutionError>, Never>)?
+    private var verifyingCount = 0
 
     /// - Parameters:
     ///   - preflight: the result of opening the workbook (the same one the analysis used).
@@ -144,6 +147,50 @@ public actor OptimizationSession {
         inflight?.task.cancel()
     }
 
+    // MARK: Source integrity
+
+    /// CRC-32 of every part and SHA-256 of the source, once: later calls (and `execute`) use the answer. A
+    /// damaged source is a report with `writeBlockers`, not an error: the App shows it before any write. Runs
+    /// off the actor; cancelling the caller cancels the check (`.cancelled`, nothing is cached, a new call starts
+    /// again). A failed check (`.io`) is not cached either.
+    public func verifySource() async throws(ExecutionError) -> SourceIntegrityReport {
+        if let verified { return verified }
+        let mine: Int
+        let task: Task<Result<SourceIntegrityReport, ExecutionError>, Never>
+        if let verifying {
+            mine = verifying.id
+            task = verifying.task
+        } else {
+            let preflight = preflight
+            verifyingCount += 1
+            mine = verifyingCount
+            task = Task.detached {
+                do throws(SourceIntegrityError) {
+                    return .success(try SourceIntegrity.verify(preflight))
+                } catch {
+                    switch error {
+                    case .notAnArchive: return .failure(.sourceNotWritable)
+                    case .io(let code): return .failure(.io(errno: code))
+                    case .cancelled: return .failure(.cancelled)
+                    }
+                }
+            }
+            verifying = (mine, task)
+        }
+        let result = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        if verifying?.id == mine { verifying = nil }
+        switch result {
+        case .success(let report):
+            verified = report
+            return report
+        case .failure(let error): throw error
+        }
+    }
+
     // MARK: Execute
 
     /// Writes the result: a new file at `destination`, atomically, after L1 (Execution, design 2.2, section 4).
@@ -174,9 +221,11 @@ public actor OptimizationSession {
             if case .blocked(let blockers) = error { throw .blocked(blockers) }
             throw .plan(error)
         }
+        // the cached report: its blockers stop the write here, the phase is not run twice
+        let integrity = verified
         let request = ExecutionRequest(
             plan: plan, granted: granted, destination: destination, source: sourceURL, requireSaving: requireSaving)
-        return try await Executor.execute(request, source: preflight, progress: progress)
+        return try await Executor.execute(request, source: preflight, integrity: integrity, progress: progress)
     }
 
     // MARK: Loading

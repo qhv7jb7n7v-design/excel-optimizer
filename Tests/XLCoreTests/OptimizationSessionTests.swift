@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import XLCore
@@ -96,7 +97,91 @@ private func waitUntilEstimating(_ session: OptimizationSession) async {
     for _ in 0..<2000 where !(await session.isEstimating) { try? await Task.sleep(for: .milliseconds(2)) }
 }
 
+private final class PhaseLog: ExecutionProgress {
+    let phases = Mutex<[ExecutionPhase]>([])
+
+    func report(_ phase: ExecutionPhase, done: Int64, total: Int64) {
+        phases.withLock { $0.append(phase) }
+    }
+}
+
 @Suite struct OptimizationSessionTests {
+    // MARK: C-1, C-2 (design 2.7)
+
+    @Test func theAnalysisResultCarriesThePackageOfTheAnalysis() async throws {
+        let url = Fixtures.url("PKG-003/pos_calcchain.xlsx")
+        let runner = AnalysisRunner(analyzers: [], limits: ReadLimits(), log: SilentLog())
+        let result = try await runner.run(url)
+        let gate = try #require(result.preflight)
+        #expect(gate.package != nil)
+        #expect(gate.policy.canAnalyze)
+        // the descriptor of the analysis: the session verifies the very file the report hashed
+        let session = OptimizationSession(preflight: gate, optimizers: [], sourceURL: url)
+        #expect(try await session.verifySource().sha256 == result.file.sha256)
+        // a rejected file has none
+        let rejected = try await runner.run(Fixtures.url("F-01/no_such_file.xlsx"))
+        #expect(rejected.preflight == nil)
+    }
+
+    @Test func verifySourceRunsOnceAndExecuteDoesNotRepeatThePhase() async throws {
+        let opened = await Opened("PKG-003/pos_calcchain.xlsx")
+        let session = opened.session { [try recompression($0)] }
+        let first = try await session.verifySource()
+        #expect(first.writeBlockers.isEmpty)
+        #expect(first.partsChecked > 0)
+        #expect(try await session.verifySource() == first)
+
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-session-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let log = PhaseLog()
+        _ = try await session.execute(
+            [pkg001], granted: [], to: .sibling(folder.appending(path: "a.xlsx"), overwrite: false), progress: log)
+        let phases = log.phases.withLock { $0 }
+        #expect(!phases.contains(.verifyingSource))
+        #expect(phases.contains(.writing))
+
+        // without verifySource the phase runs inside execute
+        let other = opened.session { [try recompression($0)] }
+        let again = PhaseLog()
+        _ = try await other.execute(
+            [pkg001], granted: [], to: .sibling(folder.appending(path: "b.xlsx"), overwrite: false), progress: again)
+        #expect(again.phases.withLock { $0 }.contains(.verifyingSource))
+    }
+
+    @Test func aDamagedSourceIsKnownBeforeExecuteAndBlocksIt() async throws {
+        let opened = await Opened("PKG-001/neg_crc_mismatch.xlsx")
+        let session = opened.session { [try recompression($0)] }
+        let report = try await session.verifySource()
+        #expect(!report.damaged.isEmpty)
+        #expect(report.writeBlockers == [.crcMismatchInSource])
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-session-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let target = folder.appending(path: "out.xlsx")
+        await #expect(throws: ExecutionError.blocked([.crcMismatchInSource])) {
+            try await session.execute(
+                [pkg001], granted: [], to: .sibling(target, overwrite: false), progress: NoExecutionProgress())
+        }
+        #expect(!FileManager.default.fileExists(atPath: target.path))
+    }
+
+    @Test func cancellingVerifySourceCachesNothing() async throws {
+        let opened = await Opened("PKG-003/pos_calcchain.xlsx")
+        let session = opened.session { _ in [] }
+        let running = Task { () async -> ExecutionError? in
+            withUnsafeCurrentTask { $0?.cancel() }
+            do throws(ExecutionError) {
+                _ = try await session.verifySource()
+                return nil
+            } catch {
+                return error
+            }
+        }
+        #expect(await running.value == .cancelled)
+        #expect(try await session.verifySource().writeBlockers.isEmpty)
+    }
+
     // MARK: Proposals
 
     @Test func proposalsCollectTheOptimizersAndKeepTheAnswer() async throws {

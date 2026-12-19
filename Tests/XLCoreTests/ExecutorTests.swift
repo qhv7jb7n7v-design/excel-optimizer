@@ -722,3 +722,32 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
         #expect(space.names == ["edited.xlsx", "large.xlsx", "recompressed.xlsx"])
     }
 }
+
+// C-3 (design 2.7): `EXDEV` of the App's temporary folder is "choose a folder on this Mac"; the CLI keeps the errno;
+// `ENOTSUP` is never mapped (exFAT is handled by `FileCommit`).
+@Suite struct CommitErrorMappingTests {
+    @Test func exdevInTheReplacementDirectoryIsUnavailable() {
+        #expect(
+            TemporaryFile.map(.io(errno: EXDEV), replacementDirectory: true) == .replacementDirectoryUnavailable)
+        #expect(TemporaryFile.map(.io(errno: EXDEV), replacementDirectory: false) == .io(errno: EXDEV))
+    }
+
+    @Test(arguments: [ENOTSUP, EPERM, EACCES, ENOSPC])
+    func otherCodesStayPlain(code: Int32) {
+        #expect(TemporaryFile.map(.io(errno: code), replacementDirectory: true) == .io(errno: code))
+        #expect(TemporaryFile.map(.exists, replacementDirectory: true) == .targetExists)
+    }
+
+    @Test func aTemporaryFileInTheReplacementFolderMapsByItsFolder() throws {
+        let missing = FileManager.default.temporaryDirectory.appending(path: "xlopt-nope-\(UUID().uuidString)")
+        let app = TemporaryFile(url: missing.appending(path: "t"), folder: missing)
+        let cli = TemporaryFile(url: missing.appending(path: "t"), folder: nil)
+        // the temporary file is missing: ENOENT either way, not EXDEV
+        #expect(throws: ExecutionError.io(errno: ENOENT)) {
+            try app.commit(to: missing.appending(path: "x"), overwrite: false)
+        }
+        #expect(throws: ExecutionError.io(errno: ENOENT)) {
+            try cli.commit(to: missing.appending(path: "x"), overwrite: false)
+        }
+    }
+}

@@ -182,10 +182,51 @@ package enum FileCommit {
         let linked = withPaths(temporary, target) { from, to in link(from, to) }
         guard linked == 0 else {
             let code = errno
-            throw code == EEXIST ? .exists : .io(errno: code)
+            if code == EEXIST { throw .exists }
+            // exFAT: no RENAME_EXCL and no hard links; the name is taken with an empty file instead
+            guard code == ENOTSUP else { throw .io(errno: code) }
+            try reserveNameThenReplace(temporary, target: target)
+            return
         }
         // the result is in place; a leftover temporary name is only clutter
         _ = temporary.withUnsafeFileSystemRepresentation { path in path.map { unlink($0) } }
+    }
+
+    /// For volumes with neither `RENAME_EXCL` nor `link(2)` (exFAT): `open(O_CREAT|O_EXCL|O_NOFOLLOW)` takes the
+    /// name (`.exists` if it is taken, as everywhere else), then `rename(2)` puts the result over our own
+    /// placeholder. The window is between the two steps: someone replacing the placeholder there loses their file.
+    /// When the rename fails the placeholder is removed, but only if it is still the empty file we made.
+    static func reserveNameThenReplace(_ temporary: URL, target: URL) throws(OutputFileError) {
+        let descriptor = target.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else {
+                errno = ENAMETOOLONG
+                return -1
+            }
+            return open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+        }
+        guard descriptor >= 0 else {
+            let code = errno
+            throw code == EEXIST ? .exists : .io(errno: code)
+        }
+        var made = stat()
+        let known = fstat(descriptor, &made) == 0
+        #if canImport(Darwin)
+            _ = Darwin.close(descriptor)
+        #elseif canImport(Glibc)
+            _ = Glibc.close(descriptor)
+        #else
+            _ = Musl.close(descriptor)
+        #endif
+        let renamed = withPaths(temporary, target) { from, to in rename(from, to) }
+        guard renamed != 0 else { return }
+        let code = errno
+        var now = stat()
+        let stillOurs = target.withUnsafeFileSystemRepresentation { path -> Bool in
+            guard let path, known, lstat(path, &now) == 0 else { return false }
+            return now.st_dev == made.st_dev && now.st_ino == made.st_ino && now.st_size == 0
+        }
+        if stillOurs { _ = target.withUnsafeFileSystemRepresentation { path in path.map { unlink($0) } } }
+        throw .io(errno: code)
     }
 
     /// The rename is durable once the folder is. Best effort: the result is already in place.
