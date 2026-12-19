@@ -136,3 +136,138 @@ private let allowedKeys: Set<String> = [
         #expect(kinds.contains("pkg:metadata/core-properties") && kinds.contains("extended-properties"))
     }
 }
+
+// MARK: - printer settings
+
+private func pageSetupCuts(_ opportunity: OptimizationOpportunity) -> [String: [String]] {
+    var cuts: [String: [String]] = [:]
+    for change in opportunity.changeSet.changes {
+        guard case .edit(let edits) = change.action else { continue }
+        for edit in edits {
+            if case .pageSetup(let ids) = edit.selector { cuts[bare(change.part), default: []] += ids }
+        }
+    }
+    return cuts.mapValues { $0.sorted() }
+}
+
+/// The reasons the findings give: `printerSettingsPresent(part, reason)`.
+private func keptReasons(_ output: OptimizerOutput) -> [String: String] {
+    var reasons: [String: String] = [:]
+    for finding in output.findings where finding.code.rawValue == "META-001.printerSettingsPresent" {
+        guard case .part(let part) = finding.message.arguments[0],
+            case .literal(let reason) = finding.message.arguments[1]
+        else { continue }
+        reasons[bare(part)] = reason
+    }
+    return reasons
+}
+
+private func stringMap(_ value: JSONValue?) -> [String: String] {
+    (value?.object ?? [:]).compactMapValues(\.string)
+}
+
+@Suite struct META001PrinterSettingsTests {
+    @Test func printerSettingsMatchTheReference() async throws {
+        let rows = try expectations("META-001")
+        var checked = 0
+        for (fixture, row) in rows.sorted(by: { $0.key < $1.key }) where fixture.contains("printer_settings") {
+            let label: Comment = "\(fixture)"
+            #expect(Set((row.object ?? [:]).keys).isSubset(of: allowedKeys), label)
+            let proposed = try await propose(fixture)
+            let printer = proposed.opportunity("printerSettings")
+            #expect(deleted(proposed.opportunity("thumbnail")) == (row["delete"]?.strings ?? []), label)
+            #expect(proposed.opportunity("thumbnail") == nil, label)
+
+            if let want = row["printerSettings"] {
+                let opportunity = try #require(printer, label)
+                #expect(opportunity.risk == .medium && !opportunity.selectedByDefault, label)
+                #expect(opportunity.confirmations == [.printerSettingsReset], label)
+                #expect(opportunity.changeSet.scope == .full, label)
+                #expect(deleted(opportunity) == (want["delete"]?.strings ?? []), label)
+                #expect(overrides(opportunity) == (row["overrides"]?.strings ?? []), label)
+                let given = Set(
+                    (opportunity.confirmations + proposed.context.policy.writeConfirmations).map(\.rawValue))
+                #expect(given == Set(want["confirmations"]?.strings ?? []), label)
+                let sheets = (want["pageSetup"]?.object ?? [:]).mapValues { $0.strings ?? [] }
+                #expect(pageSetupCuts(opportunity) == sheets, label)
+                #expect(keptReasons(proposed.output).isEmpty, label)
+
+                // the user refuses the confirmation: nothing is offered, every part is a finding
+                let refused = try await propose(fixture, declined: [.printerSettingsReset])
+                #expect(refused.output.opportunities.isEmpty, label)
+                #expect(keptReasons(refused.output) == stringMap(row["whenDeclined"]), label)
+            } else {
+                #expect(printer == nil, label)
+                #expect(keptReasons(proposed.output) == stringMap(row["printerSettingsReportOnly"]), label)
+                #expect(proposed.output.opportunities.isEmpty, label)
+            }
+            checked += 1
+        }
+        #expect(checked == 6)
+    }
+
+    @Test func everyPageSetupEditHasItsMatches() async throws {
+        // pos_printer_settings: one pageSetup; layout: two start tags of one sheet (the second in a custom view)
+        let one = try #require(try await propose("pos_printer_settings.xlsx").opportunity("printerSettings"))
+        let two = try #require(try await propose("pos_printer_settings_layout.xlsx").opportunity("printerSettings"))
+        func matches(_ opportunity: OptimizationOpportunity) -> [Int] {
+            opportunity.changeSet.changes.flatMap { change -> [Int] in
+                guard case .edit(let edits) = change.action else { return [] }
+                return edits.compactMap {
+                    guard case .pageSetup = $0.selector else { return nil }
+                    #expect($0.removal == .attribute(XMLName(.officeRelationships, "id")))
+                    return $0.expectedMatches
+                }
+            }
+        }
+        #expect(matches(one) == [1])
+        #expect(matches(two) == [2])
+    }
+
+    /// The whole way: proposal → plan → Execution → L1, then the result is opened again.
+    @Test(arguments: [
+        "pos_printer_settings.xlsx", "pos_printer_settings_layout.xlsx", "pos_printer_settings_signed.xlsx",
+    ])
+    func theResultIsValidAndHasNoPrinterSettings(_ fixture: String) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-meta001-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appending(path: "source.xlsx")
+        try FileManager.default.copyItem(at: Fixtures.url("META-001/\(fixture)"), to: source)
+
+        let gate = await preflight(source, limits: ReadLimits(), log: QuietLog())
+        let context = try #require(gate.context)
+        let package = try #require(gate.package)
+        let output = try await MetadataOptimizer().propose(package, context: context)
+        let opportunity = try #require(output.opportunities.first)
+        let plan = try Planner(policy: gate.policy, opportunities: output.opportunities)
+            .plan(selection: [opportunity.id])
+        let target = folder.appending(path: "result.xlsx")
+        let report = try await Executor.execute(
+            ExecutionRequest(
+                plan: plan, granted: Set(WriteConfirmation.allCases), destination: .sibling(target, overwrite: false),
+                source: source),
+            source: gate, progress: NoExecutionProgress())
+        #expect(report.l1.passed, "\(report.l1.failures)")
+        #expect(report.parts.filter { $0.kind == .deleted }.count == deleted(opportunity).count)
+
+        let result = await preflight(target, limits: ReadLimits(), log: QuietLog())
+        let resultContext = try #require(result.context)
+        #expect(result.policy.writeBlockers.isEmpty)
+        #expect(resultContext.graph.relationships.allSatisfy { $0.kind != .printerSettings })
+        #expect(resultContext.graph.brokenRelationships.isEmpty)
+        #expect(resultContext.index.parts.allSatisfy { !$0.rawValue.lowercased().contains("printersettings") })
+        // nothing is left of the cut attribute, and what else the sheet says stays
+        let sheet = try #require(resultContext.index.parts.first { $0.rawValue == "/xl/worksheets/sheet1.xml" })
+        let stream = try #require(result.package).stream(sheet)
+        var text = Data()
+        var chunk = [UInt8](repeating: 0, count: 64 << 10)
+        while case let count = try chunk.withUnsafeMutableBytes({ try stream.read(into: $0) }), count > 0 {
+            text.append(contentsOf: chunk[..<count])
+        }
+        let xml = String(decoding: text, as: UTF8.self)
+        #expect(xml.contains("<pageSetup"))
+        #expect(!xml.contains("rId1\"") && !xml.contains("rId1'"))
+        if fixture.contains("layout") { #expect(xml.contains("rId2")) }
+    }
+}

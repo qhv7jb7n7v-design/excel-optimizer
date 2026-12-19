@@ -25,7 +25,13 @@ public struct MetadataOptimizer: Optimizer {
         guard let overrides = try MetadataOverrides.read(package, limits: context.limits) else {
             return OptimizerOutput(findings: [factory.partUnreadable(.contentTypes, reason: .malformed)])
         }
-        let output = ThumbnailProposal.make(context: context, overrides: overrides, factory: factory)
+        let thumbnail = ThumbnailProposal.make(context: context, overrides: overrides, factory: factory)
+        try Task.checkCancellation()
+        let printer = try PrinterSettingsProposal.make(
+            package, context: context, overrides: overrides, declined: declined, factory: factory)
+        let output = OptimizerOutput(
+            opportunities: thumbnail.opportunities + printer.opportunities,
+            findings: thumbnail.findings + printer.findings)
         // a blocked book keeps its findings; nothing is offered to write
         return context.policy.writeBlockers.isEmpty ? output : OptimizerOutput(findings: output.findings)
     }
