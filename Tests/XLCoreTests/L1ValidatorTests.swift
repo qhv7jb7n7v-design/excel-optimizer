@@ -750,7 +750,7 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
         #expect(
             L1Check.allCases.map(\.rawValue) == [
                 "packageReadable", "partCRC", "entrySet", "untouchedBytes", "recompressedParts", "editedParts",
-                "opcIntegrity", "sourceUnchanged",
+                "opcIntegrity", "sourceUnchanged", "rewrittenLength", "rewrittenXML",
             ])
     }
 

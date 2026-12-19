@@ -21,7 +21,25 @@ public enum L1Validator {
     ) throws(L1ValidationError) -> L1Report {
         let clock = ContinuousClock()
         let started = clock.now
-        let run = L1Run(result: result, source: source, sourceSHA256: sourceSHA256, plan: plan)
+        let run = L1Run(result: result, source: source, sourceSHA256: sourceSHA256, plan: plan, rewritten: [:])
+        try run.run()
+        let elapsed = (clock.now - started).components
+        let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+        return L1Report(failures: run.failures, partsChecked: run.partsChecked, duration: Fixed1(rounding: seconds))
+    }
+
+    /// L1 of a rewrite (ADR-0011): L1-1…L1-4, L1-7, L1-8 as above with nothing deleted, and for every rewritten
+    /// part L1-R1 (length, replaced-entry fields) and, for XML, L1-R2 (only values differ).
+    /// - Parameter rewritten: the parts of the `RewritePlan`.
+    public static func validate(
+        result: ReadOnlyFile, source: PreflightResult, sourceSHA256: String, rewritten: [PartName: RewriteKind]
+    ) throws(L1ValidationError) -> L1Report {
+        let clock = ContinuousClock()
+        let started = clock.now
+        var kinds: [String: RewriteKind] = [:]
+        for (part, kind) in rewritten { kinds[part.asciiLowercased] = kind }
+        let none = ExecutionPlan(selected: [], changes: [], scope: .none, requiredConfirmations: [])
+        let run = L1Run(result: result, source: source, sourceSHA256: sourceSHA256, plan: none, rewritten: kinds)
         try run.run()
         let elapsed = (clock.now - started).components
         let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
@@ -31,19 +49,25 @@ public enum L1Validator {
 
 // MARK: - The run
 
-private final class L1Run {
+final class L1Run {
     private let result: ReadOnlyFile
     private let source: PreflightResult
     private let sourceSHA256: String
     private let plan: ExecutionPlan
     /// One action per part, by the OPC key of its name.
     private let actions: [String: PartAction]
+    /// Rewritten parts (ADR-0011), by the OPC key of their name.
+    private let rewritten: [String: RewriteKind]
 
     private(set) var failures: [L1Failure] = []
     private(set) var partsChecked = 0
 
-    init(result: ReadOnlyFile, source: PreflightResult, sourceSHA256: String, plan: ExecutionPlan) {
+    init(
+        result: ReadOnlyFile, source: PreflightResult, sourceSHA256: String, plan: ExecutionPlan,
+        rewritten: [String: RewriteKind]
+    ) {
         self.result = result
+        self.rewritten = rewritten
         self.source = source
         self.sourceSHA256 = sourceSHA256
         self.plan = plan
@@ -52,7 +76,7 @@ private final class L1Run {
         self.actions = actions
     }
 
-    private func fail(_ check: L1Check, _ reason: L1Reason, _ subjects: [ObjectRef] = []) {
+    func fail(_ check: L1Check, _ reason: L1Reason, _ subjects: [ObjectRef] = []) {
         failures.append(L1Failure(check, reason, subjects: subjects))
     }
 
@@ -107,6 +131,20 @@ private final class L1Run {
             let name = sourcePackage.index.entries[sourcePosition].entryName
             let subject = ObjectRef.part(
                 sourcePackage.index.entries[sourcePosition].part ?? PartName(zipEntryName: name))
+            if let sourcePart = sourcePackage.index.entries[sourcePosition].part,
+                let kind = rewritten[sourcePart.asciiLowercased]
+            {
+                // L1-R1, L1-R2
+                checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .rewrittenLength, subject: subject)
+                if resultEntry.uncompressedSize != sourceEntry.uncompressedSize {
+                    fail(.rewrittenLength, .lengthChanged, [subject])
+                } else if kind == .xml, let resultPart = index.entries[resultPosition].part {
+                    try checkRewrittenXML(
+                        sourcePart, resultPart, sourceReader: sourceReader, resultReader: resultReader, limits: limits,
+                        subject: subject)
+                }
+                continue
+            }
             let action = sourcePackage.index.entries[sourcePosition].part.flatMap { actions[$0.asciiLowercased] }
             switch action {
             case nil, .delete?:
@@ -299,7 +337,7 @@ private final class L1Run {
 
     /// A replaced entry (recompressed or edited): no descriptor, bit 3 clear; every other field is the source's
     /// except CRC, sizes, offset and the values (not the form) of a ZIP64 extra (design 2.2, 3.1).
-    private func checkReplacedHeaders(
+    func checkReplacedHeaders(
         _ source: RawZipEntry, _ result: RawZipEntry, method: UInt16, check: L1Check, subject: ObjectRef
     ) {
         if result.descriptor != nil || result.central.flags & 0x8 != 0 || result.local.flags & 0x8 != 0 {

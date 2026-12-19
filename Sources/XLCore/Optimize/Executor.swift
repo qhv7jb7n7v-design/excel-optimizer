@@ -92,6 +92,12 @@ public enum ExecutionError: Error, Sendable, Equatable {
     /// `requireSaving`: the write and L1 went through, but no opportunity saves a byte, so nothing was
     /// committed. The report is what would have been written (`target` was not created).
     case nothingToGain(ExecutionReport)
+    // ADR-0011: rewrite (`Executor.rewrite`)
+    /// The rewriter wrote more or fewer bytes than the part has; found before L1.
+    case rewriteLengthChanged(PartName)
+    case rewriteFailed(PartName, RewriteError)
+    /// The rewriter's checks of the result found something (residue): nothing is committed.
+    case auditFailed([RewriteAuditFailure])
 }
 
 public enum Executor {
@@ -418,7 +424,7 @@ public enum Executor {
 
     // MARK: Errors
 
-    private static func map(_ error: any Error, needed: Int64, folder: URL, hooks: Hooks) -> ExecutionError {
+    static func map(_ error: any Error, needed: Int64, folder: URL, hooks: Hooks) -> ExecutionError {
         switch error {
         case let error as ExecutionError: return error
         case let error as OutputFileError:
@@ -466,7 +472,7 @@ public enum Executor {
 }
 
 /// At most ten reports a second.
-private struct Throttle {
+struct Throttle {
     let clock: ContinuousClock
     private var last: ContinuousClock.Instant?
 

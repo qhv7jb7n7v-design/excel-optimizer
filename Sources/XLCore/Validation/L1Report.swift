@@ -19,6 +19,11 @@ public enum L1Check: String, Codable, Sendable, CaseIterable, Comparable {
     case opcIntegrity
     /// L1-8: the source has not changed since it was checked (НФТ-1).
     case sourceUnchanged
+    /// L1-R1 (ADR-0011): a rewritten part is as long as the source's, in a replaced entry of the same fields.
+    case rewrittenLength
+    /// L1-R2 (ADR-0011): a rewritten XML part parses, and differs from the source only inside text and attribute
+    /// values, which L1 locates itself; namespace declarations are unchanged.
+    case rewrittenXML
 
     public static func < (lhs: L1Check, rhs: L1Check) -> Bool {
         lhs.order < rhs.order
@@ -51,6 +56,10 @@ public enum L1Reason: String, Codable, Sendable, Comparable {
     case graphUnavailable, partWithoutContentType, brokenRelationship, newOrphan, overrideWithoutPart
     // L1-8
     case digestDiffers
+    // L1-R1
+    case lengthChanged
+    // L1-R2
+    case markupChanged, namespaceChanged, notUTF8
 
     public static func < (lhs: L1Reason, rhs: L1Reason) -> Bool {
         lhs.rawValue < rhs.rawValue

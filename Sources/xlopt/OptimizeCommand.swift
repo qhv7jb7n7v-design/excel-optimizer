@@ -477,6 +477,7 @@ extension OptimizeCommand {
         case .replacementDirectoryUnavailable: return internalMapping("replacementDirectoryUnavailable")
         case .unwritable: return internalMapping("unwritable")
         case .nothingToGain: return internalMapping("nothingToGain")
+        case .rewriteLengthChanged, .rewriteFailed, .auditFailed: return internalMapping(caseName(of: error))
         }
     }
 

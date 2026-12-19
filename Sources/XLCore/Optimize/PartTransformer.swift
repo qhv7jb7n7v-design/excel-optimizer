@@ -1,6 +1,7 @@
 import Foundation
 
-// The plan as writer actions and new entry data (design 2.2, 3.1–3.3): delete, recompress, splice + deflate.
+// The plan as writer actions and new entry data (design 2.2, 3.1–3.3): delete, recompress, splice + deflate;
+// and, for a rewrite (ADR-0011), the content a `PartRewriter` streams anew at the same length.
 //
 // Codec (ADR-0002): libdeflate-9 for new content up to `Deflater.bufferLimit`, streamed zlib-6 above. For an
 // edited part the size after the cuts decides; the cuts are located first. Buffered jobs are compressed ahead
@@ -13,9 +14,16 @@ struct PartJob: Sendable {
     let part: PartName
     /// nil: recompress the content as it is (PKG-001); otherwise the cuts of the edits.
     let edits: [SpliceEdit]?
+    /// A rewrite (ADR-0011): `edits` is nil, the new content is the rewriter's and as long as the source's.
+    var rewrite: PartRewrite? = nil
     /// Of the source part: the upper bound of the new content.
     let sourceSize: Int64
     let sourceCRC: UInt32
+}
+
+struct PartRewrite: Sendable {
+    let kind: RewriteKind
+    let rewriter: any PartRewriter
 }
 
 /// Compressed data ready for the writer.
@@ -44,7 +52,9 @@ final class PartTransformer {
     ///   - package: the source, opened for these reads without the limit of compression ratio (Р-4: what
     ///     `SourceIntegrity` verified is read again).
     ///   - xmlLimits: limits of the XML parser that locates the cuts (analysis limits).
-    init(plan: ExecutionPlan, package: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter) throws(ExecutionError) {
+    convenience init(plan: ExecutionPlan, package: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter)
+        throws(ExecutionError)
+    {
         var actions: [Int: ZipEntryAction] = [:]
         var jobs: [Int: PartJob] = [:]
         for change in plan.changes {
@@ -72,6 +82,32 @@ final class PartTransformer {
             jobs[entry] = PartJob(
                 entry: entry, part: part, edits: edits, sourceSize: info.uncompressedSize, sourceCRC: info.crc32)
         }
+        self.init(actions: actions, jobs: jobs, package: package, xmlLimits: xmlLimits)
+    }
+
+    /// A rewrite (ADR-0011): every planned part is replaced by the rewriter's content; nothing is deleted.
+    convenience init(rewrite plan: RewritePlan, package: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter)
+        throws(ExecutionError)
+    {
+        var actions: [Int: ZipEntryAction] = [:]
+        var jobs: [Int: PartJob] = [:]
+        for (name, kind) in plan.parts {
+            guard let entry = writer.entry(of: name), let part = package.index.entries[entry].part else {
+                throw .partNotInSource(name)
+            }
+            // two spellings of one part: the plan is not of this file
+            guard actions[entry] == nil else { throw .unwritable(reason: "duplicatePart") }
+            let info = package.index.entries[entry]
+            actions[entry] = .replace(onlyIfSmaller: false)
+            var job = PartJob(
+                entry: entry, part: part, edits: nil, sourceSize: info.uncompressedSize, sourceCRC: info.crc32)
+            job.rewrite = PartRewrite(kind: kind, rewriter: plan.rewriter)
+            jobs[entry] = job
+        }
+        self.init(actions: actions, jobs: jobs, package: package, xmlLimits: xmlLimits)
+    }
+
+    private init(actions: [Int: ZipEntryAction], jobs: [Int: PartJob], package: ZipPackage, xmlLimits: ReadLimits) {
         self.actions = actions
         self.jobs = jobs
         buffered = package.index.physicalOrder.compactMap { jobs[$0] }
@@ -139,7 +175,10 @@ final class PartTransformer {
         if Task.isCancelled { throw .cancelled }
         let content: [UInt8]
         let crc: UInt32
-        if let edits = job.edits {
+        if let rewrite = job.rewrite {
+            content = try rewritten(job, rewrite, package: package)
+            crc = PartChecksum.crc32(content)
+        } else if let edits = job.edits {
             let ranges = try locate(edits, job: job, package: package, limits: limits)
             let spliced = SplicedSource(try open(job, package), ranges: ranges)
             content = try drain(spliced, job: job, capacity: job.sourceSize) { spliced.spliceFailure }
@@ -152,6 +191,31 @@ final class PartTransformer {
         if Task.isCancelled { throw .cancelled }
         let bytes = content.withUnsafeBytes { Deflater.compress($0) }
         return CompressedPart(bytes: bytes, crc32: crc, uncompressedSize: UInt64(content.count))
+    }
+
+    /// The rewriter's content in memory, exactly as long as the source part (ADR-0011).
+    private static func rewritten(_ job: PartJob, _ rewrite: PartRewrite, package: ZipPackage) throws(ExecutionError)
+        -> [UInt8]
+    {
+        let stream = try open(job, package)
+        let sink = BoundedSink(limit: job.sourceSize)
+        do throws(RewriteError) {
+            try rewrite.rewriter.rewrite(job.part, kind: rewrite.kind, from: stream, to: sink)
+        } catch {
+            if sink.overflowed { throw .rewriteLengthChanged(job.part) }
+            throw map(error, part: job.part)
+        }
+        if Task.isCancelled { throw .cancelled }
+        guard sink.bytesWritten == job.sourceSize, !sink.overflowed else { throw .rewriteLengthChanged(job.part) }
+        return sink.bytes
+    }
+
+    static func map(_ error: RewriteError, part: PartName) -> ExecutionError {
+        switch error {
+        case .cancelled: Task.isCancelled ? .cancelled : .rewriteFailed(part, .cancelled)
+        case .read(let read): map(read, part: part)
+        default: .rewriteFailed(part, error)
+        }
     }
 
     private static func drain(
@@ -186,6 +250,7 @@ final class PartTransformer {
     /// Parts above the buffer: the cuts are located now, the data streams when the writer pulls it.
     private func streamed(_ job: PartJob) throws -> ZipReplacementData {
         let package = package
+        if let rewrite = job.rewrite { return Self.streamedRewrite(job, rewrite, package: package) }
         var located: [SpliceRange]?
         if let edits = job.edits {
             let cuts = try Self.locate(edits, job: job, package: package, limits: xmlLimits)
@@ -221,6 +286,40 @@ final class PartTransformer {
             }
             return ZipStreamSummary(
                 crc32: spliced == nil ? job.sourceCRC : counted.crc32, uncompressedSize: UInt64(counted.count))
+        }
+    }
+
+    /// Above the buffer: the rewriter runs on a thread of its own and the deflate pulls from it (`RewritePipe`).
+    private static func streamedRewrite(_ job: PartJob, _ rewrite: PartRewrite, package: ZipPackage)
+        -> ZipReplacementData
+    {
+        .stream { sink in
+            let stream = try Self.open(job, package)
+            let pipe = RewritePipe(limit: job.sourceSize)
+            pipe.start(rewrite.rewriter, part: job.part, kind: rewrite.kind, stream: stream)
+            let counted = CountingSource(PipeSource(pipe), checksum: true)
+            var deflateFailure: (any Error)?
+            do {
+                _ = try Deflater.stream(from: counted, to: sink) { Task.isCancelled }
+            } catch {
+                deflateFailure = error
+            }
+            pipe.close()
+            let outcome = pipe.outcome
+            if Task.isCancelled { throw ExecutionError.cancelled }
+            if outcome.overflowed { throw ExecutionError.rewriteLengthChanged(job.part) }
+            // the deflate's failure first: a full disk stops the rewriter, which then reports `.cancelled`
+            switch deflateFailure {
+            case nil: break
+            case DeflaterError.cancelled?: throw ExecutionError.cancelled
+            case DeflaterError.zlib(let code)?: throw ExecutionError.unwritable(reason: "zlib\(code)")
+            case let error?: throw error  // the sink's own: the output file
+            }
+            if let failure = outcome.failure { throw Self.map(failure, part: job.part) }
+            guard counted.count == job.sourceSize, outcome.count == job.sourceSize else {
+                throw ExecutionError.rewriteLengthChanged(job.part)
+            }
+            return ZipStreamSummary(crc32: counted.crc32, uncompressedSize: UInt64(counted.count))
         }
     }
 
