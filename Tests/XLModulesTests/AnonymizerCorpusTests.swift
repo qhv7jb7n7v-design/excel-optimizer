@@ -131,8 +131,10 @@ private func leaks(_ marker: String, in bytes: [UInt8]) -> Bool {
     var decoded = String(decoding: bytes, as: UTF8.self)
     if bytes.starts(with: [0xFF, 0xFE]) || bytes.starts(with: [0xFE, 0xFF]) {
         let bigEndian = bytes[0] == 0xFE
-        let units = stride(from: 2, to: bytes.count - 1, by: 2).map {
-            bigEndian ? UInt16(bytes[$0]) << 8 | UInt16(bytes[$0 + 1]) : UInt16(bytes[$0 + 1]) << 8 | UInt16(bytes[$0])
+        var units: [UInt16] = []
+        for index in stride(from: 2, to: bytes.count - 1, by: 2) {
+            let (first, second) = (UInt16(bytes[index]), UInt16(bytes[index + 1]))
+            units.append(bigEndian ? first << 8 | second : second << 8 | first)
         }
         decoded = String(decoding: units, as: UTF16.self)
     }

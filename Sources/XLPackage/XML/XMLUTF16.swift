@@ -83,7 +83,11 @@ package enum XMLByteEncoding: Sendable, Equatable {
         var count = 0
         var decoder = UTF8ToUTF16(bigEndian: false)
         var ok = true
-        decoder.scalars(utf8) { scalar in count += scalar > 0xFFFF ? 2 : 1 } invalid: { ok = false }
+        decoder.scalars(utf8) { scalar in
+            count += scalar > 0xFFFF ? 2 : 1
+        } invalid: {
+            ok = false
+        }
         return ok && decoder.isAtBoundary ? count : nil
     }
 }
@@ -200,7 +204,9 @@ package struct UTF8ToUTF16: Sendable {
             } else {
                 unit(UInt16(scalar))
             }
-        } invalid: {}
+        } invalid: {
+            // `failed` is set: the caller sees it
+        }
     }
 
     mutating func scalars(_ bytes: some Collection<UInt8>, _ body: (UInt32) -> Void, invalid: () -> Void) {

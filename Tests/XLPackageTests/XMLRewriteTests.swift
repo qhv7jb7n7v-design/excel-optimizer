@@ -357,9 +357,13 @@ private func sheet(_ body: String) -> String {
     // MARK: UTF-16 (decision of 20.12.2026)
 
     private static func utf16(_ text: String, bigEndian: Bool, bom: Bool) -> [UInt8] {
-        let units = Array(text.utf16)
-        let bytes = units.flatMap { bigEndian ? [UInt8($0 >> 8), UInt8($0 & 0xFF)] : [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
-        return (bom ? (bigEndian ? [0xFE, 0xFF] : [0xFF, 0xFE]) : []) + bytes
+        var bytes: [UInt8] = bom ? (bigEndian ? [0xFE, 0xFF] : [0xFF, 0xFE]) : []
+        for unit in text.utf16 {
+            let high = UInt8(unit >> 8)
+            let low = UInt8(unit & 0xFF)
+            bytes += bigEndian ? [high, low] : [low, high]
+        }
+        return bytes
     }
 
     private static func custom(_ encoding: String, _ body: String) -> String {
@@ -433,18 +437,22 @@ private func sheet(_ body: String) -> String {
         #expect(failure(Self.utf16(noDeclaration, bigEndian: true, bom: true), delegate) == nil)
     }
 
+    private static func replacing(_ raw: [UInt8], _ old: String, with new: String) -> [UInt8] {
+        Array(String(decoding: raw, as: UTF8.self).replacingOccurrences(of: old, with: new).utf8)
+    }
+
     @Test func utf16ReplacementsKeepTheNumberOfUnits() {
         let source = Self.utf16(Self.custom("UTF-16", "<v>ab 𠀀</v>"), bigEndian: false, bom: true)
         // the same bytes of UTF-8, not the same units: "ab" (2 units) for "б" (1 unit)
         var fewer = TestDelegate()
-        fewer.text = { _, raw in Array(String(decoding: raw, as: UTF8.self).replacingOccurrences(of: "ab", with: "б").utf8) }
+        fewer.text = { _, raw in Self.replacing(raw, "ab", with: "б") }
         #expect(failure(source, fewer) == .replacementLength)
         // a pair for a character of the BMP: the same units, but four bytes of UTF-8 for three
         var pair = TestDelegate()
-        pair.text = { _, raw in Array(String(decoding: raw, as: UTF8.self).replacingOccurrences(of: "𠀀", with: "中a").utf8) }
+        pair.text = { _, raw in Self.replacing(raw, "𠀀", with: "中a") }
         #expect(failure(source, pair) == nil)
         var lone = TestDelegate()
-        lone.text = { _, raw in Array(String(decoding: raw, as: UTF8.self).replacingOccurrences(of: "𠀀", with: "ab").utf8) }
+        lone.text = { _, raw in Self.replacing(raw, "𠀀", with: "ab") }
         #expect(failure(source, lone) == nil)
         // not UTF-8 at all
         var invalid = TestDelegate()
@@ -591,14 +599,5 @@ private func sheet(_ body: String) -> String {
 
     private final class Silent: XMLEventHandler {
         func start(_ element: borrowing XMLStartElement) -> XMLDirective { .proceed }
-    }
-}
-
-extension Array where Element == UInt8 {
-    /// UTF-16 units of the bytes in a byte order.
-    fileprivate func chunked(bigEndian: Bool) -> [UInt16] {
-        stride(from: 0, to: count - 1, by: 2).map {
-            bigEndian ? UInt16(self[$0]) << 8 | UInt16(self[$0 + 1]) : UInt16(self[$0 + 1]) << 8 | UInt16(self[$0])
-        }
     }
 }

@@ -10,8 +10,13 @@ import Testing
         + "<![CDATA[x]]y]]><!--c-->хвост</r>"
 
     private static func utf16(_ text: String, bigEndian: Bool, bom: Bool) -> [UInt8] {
-        let bytes = text.utf16.flatMap { bigEndian ? [UInt8($0 >> 8), UInt8($0 & 0xFF)] : [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
-        return (bom ? (bigEndian ? [0xFE, 0xFF] : [0xFF, 0xFE]) : []) + bytes
+        var bytes: [UInt8] = bom ? (bigEndian ? [0xFE, 0xFF] : [0xFF, 0xFE]) : []
+        for unit in text.utf16 {
+            let high = UInt8(unit >> 8)
+            let low = UInt8(unit & 0xFF)
+            bytes += bigEndian ? [high, low] : [low, high]
+        }
+        return bytes
     }
 
     private static func compare(_ source: [UInt8], _ result: [UInt8]) -> ValueOnlyComparison.Outcome {
