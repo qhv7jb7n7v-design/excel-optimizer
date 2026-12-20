@@ -210,6 +210,7 @@ package enum FileCommit {
         }
         var made = stat()
         let known = fstat(descriptor, &made) == 0
+        let statFailure = errno
         #if canImport(Darwin)
             _ = Darwin.close(descriptor)
         #elseif canImport(Glibc)
@@ -217,12 +218,17 @@ package enum FileCommit {
         #else
             _ = Musl.close(descriptor)
         #endif
+        guard known else {
+            // nothing to recognise the placeholder by: it was made a moment ago, empty, and is taken back by name
+            _ = target.withUnsafeFileSystemRepresentation { path in path.map { unlink($0) } }
+            throw .io(errno: statFailure)
+        }
         let renamed = withPaths(temporary, target) { from, to in rename(from, to) }
         guard renamed != 0 else { return }
         let code = errno
         var now = stat()
         let stillOurs = target.withUnsafeFileSystemRepresentation { path -> Bool in
-            guard let path, known, lstat(path, &now) == 0 else { return false }
+            guard let path, lstat(path, &now) == 0 else { return false }
             return now.st_dev == made.st_dev && now.st_ino == made.st_ino && now.st_size == 0
         }
         if stillOurs { _ = target.withUnsafeFileSystemRepresentation { path in path.map { unlink($0) } } }

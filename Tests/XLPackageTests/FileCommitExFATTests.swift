@@ -5,7 +5,8 @@ import Testing
 
 // FileCommit on volumes without `RENAME_EXCL` and hard links (exFAT, design 2.7, T1/T2): the name is taken with
 // `open(O_CREAT|O_EXCL)`, then `rename` puts the result over our placeholder. Disk images from `hdiutil`; the tests
-// skip themselves where there is none (Linux, a sandbox without it). The images are detached and deleted.
+// are reported as skipped (`.enabled(if:)`, with the reason) where there is none (Linux, a sandbox without it):
+// a run that did not check exFAT says so. The images are detached and deleted.
 
 #if os(macOS)
     private let hdiutil = "/usr/bin/hdiutil"
@@ -60,10 +61,16 @@ import Testing
         var names: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []).sorted() }
     }
 
+    /// Whether an image can be made and mounted here; asked once. The tests are skipped, not passed, without it.
+    private let canMountImages: Bool = Volume(fileSystem: "ExFAT") != nil
+
+    private let skipReason: Comment = "hdiutil cannot make or mount a disk image here: exFAT was not checked"
+
     @Suite struct FileCommitExFATTests {
-        @Test(arguments: ["ExFAT", "APFS"])
+        @Test(.enabled(if: canMountImages, skipReason), arguments: ["ExFAT", "APFS"])
         func aNewNameIsTakenOnTheVolume(fileSystem: String) throws {
-            guard let volume = Volume(fileSystem: fileSystem) else { return }  // no hdiutil: nothing to check
+            // the trait skips the test where there are no images
+            guard let volume = Volume(fileSystem: fileSystem) else { return }
             // CLI: the temporary file next to the target
             let sibling = try volume.file(".out.tmp", "new")
             let target = volume.root.appending(path: "out.xlsx")
@@ -81,7 +88,7 @@ import Testing
             #expect(!FileManager.default.fileExists(atPath: app.path))
         }
 
-        @Test(arguments: ["ExFAT", "APFS"])
+        @Test(.enabled(if: canMountImages, skipReason), arguments: ["ExFAT", "APFS"])
         func aTakenNameIsNeverReplaced(fileSystem: String) throws {
             guard let volume = Volume(fileSystem: fileSystem) else { return }
             let target = try volume.file("out.xlsx", "old")
@@ -94,7 +101,7 @@ import Testing
             #expect(try volume.text(target) == "new")
         }
 
-        @Test(arguments: ["ExFAT", "APFS"])
+        @Test(.enabled(if: canMountImages, skipReason), arguments: ["ExFAT", "APFS"])
         func theReservationFallbackWorksAndTakesBackItsPlaceholder(fileSystem: String) throws {
             guard let volume = Volume(fileSystem: fileSystem) else { return }
             // the fallback itself (on APFS it is not reached by `moveExclusive`, but it must be sound there too)
@@ -121,7 +128,7 @@ import Testing
             #expect(!FileManager.default.fileExists(atPath: free.path))
         }
 
-        @Test func exFATDoesNotSupportExclusiveRenameAndLinks() throws {
+        @Test(.enabled(if: canMountImages, skipReason)) func exFATDoesNotSupportExclusiveRenameAndLinks() throws {
             // documents the premise of the fallback; if macOS ever supports them, the fallback is not needed
             guard let volume = Volume(fileSystem: "ExFAT") else { return }
             let temporary = try volume.file(".t", "x")

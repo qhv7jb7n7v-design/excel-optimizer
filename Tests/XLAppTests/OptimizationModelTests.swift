@@ -39,8 +39,12 @@ func openedSession(
         optimization: { wrap(SessionService(preflight: $0, sourceURL: $1)) })
     session.open([file])
     await session.task?.value
+    // a session that is freed shuts its model down (the window is closed); tests that drop it keep their model
+    openedSessions.withLock { $0.append(session) }
     return (session, session.optimization)
 }
+
+private let openedSessions = Mutex<[AnalysisSession]>([])
 
 extension OptimizationModel {
     /// The chain of the model (plan, check, full estimate) and the estimate of the selection have ended.

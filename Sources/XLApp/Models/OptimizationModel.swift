@@ -91,6 +91,10 @@ public final class OptimizationModel {
     @ObservationIgnored private var isShutDown = false
     @ObservationIgnored private var granted: Set<WriteConfirmation> = []
     @ObservationIgnored private var writeRun = 0
+    /// The dry run of the whole offer is on its way (the write cancels it; it is started again at the plan).
+    @ObservationIgnored private var fullRunning = false
+    /// The dry run of the whole offer failed for real: it is not started again.
+    @ObservationIgnored private var fullFailed = false
     /// proposals → source check → dry run of the full plan; tests wait for it.
     @ObservationIgnored private(set) var prepareTask: Task<Void, Never>?
     /// The last estimate of a selection; tests wait for it.
@@ -168,18 +172,20 @@ public final class OptimizationModel {
 
     /// "Save a copy…": the confirmations first, if the selection needs any; then the panel.
     public func requestSave() {
-        guard canSave else { return }
+        guard !isShutDown, canSave else { return }
         notice = nil
         estimateTask?.cancel()  // the write cancels it anyway
         generation += 1
         let required = requiredConfirmations
+        granted = []  // what was ticked before is not valid for this selection
         phase = required.isEmpty ? .choosingTarget : .confirming(required)
-        if required.isEmpty { granted = [] }
     }
 
     /// The user ticked every confirmation of the sheet. Anything missing keeps the sheet.
     public func confirm(_ granted: Set<WriteConfirmation>) {
-        guard case .confirming(let required) = phase, Set(required).isSubset(of: granted) else { return }
+        guard !isShutDown, case .confirming(let required) = phase, Set(required).isSubset(of: granted) else {
+            return
+        }
         self.granted = granted
         phase = .choosingTarget
     }
@@ -187,7 +193,7 @@ public final class OptimizationModel {
     /// The URL of the save panel. The model refuses what Execution would refuse, to say it plainly; the write
     /// goes through `OptimizationService.execute` only.
     public func save(to target: URL) {
-        guard case .choosingTarget = phase else { return }
+        guard !isShutDown, case .choosingTarget = phase else { return }
         if target.resolvingSymlinksInPath().pathExtension.lowercased() != source.realExtension {
             phase = .failed(.targetExtension)
             return
@@ -208,6 +214,8 @@ public final class OptimizationModel {
     public func backToPlan() {
         switch phase {
         case .confirming, .choosingTarget, .result, .nothingToOptimize, .failed:
+            guard !isShutDown else { return }
+            granted = []
             phase = .plan
             resumeEstimate()
         case .loading, .unavailable, .plan, .writing:
@@ -228,6 +236,7 @@ public final class OptimizationModel {
     func shutDown() {
         guard !isShutDown else { return }
         isShutDown = true
+        phase = .loading  // a held reference (an open panel, a sheet) sees nothing to save any more
         generation += 1
         writeRun += 1
         prepareTask?.cancel()
@@ -265,18 +274,37 @@ public final class OptimizationModel {
             integrity = .unknown
         }
 
+        await runFullEstimate()
+    }
+
+    /// The dry run of everything offered, and what follows from it. Cancelled by a write (Execution takes the
+    /// service for itself): `resumeEstimate` starts it again when the user is back at the plan.
+    private func runFullEstimate() async {
+        guard let offered = proposal, offered.canWrite else { return }
+        fullRunning = true
+        defer { fullRunning = false }
         estimateStatus = .refining
         let all = Set(offered.opportunities.map(\.id))
         do throws(ExecutionError) {
             let full = try await service.estimate(all)
             guard !Task.isCancelled, !isShutDown else { return }
             fullEstimate = full
-            selection.subtract(full.nothingToGain)
         } catch {
-            guard !Task.isCancelled, !isShutDown, error != .cancelled else { return }
-            estimateStatus = .unavailable
+            guard !Task.isCancelled, !isShutDown else { return }
+            if error == .cancelled {
+                estimateStatus = .rough  // taken by a write; the plan starts it again
+            } else {
+                fullFailed = true
+                estimateStatus = .unavailable
+            }
             return
         }
+        // under a sheet, a panel or a write the selection stays as the user left it: the plan takes it up again
+        guard case .plan = phase else {
+            estimateStatus = .rough
+            return
+        }
+        selection.subtract(notOffered)
         // the default selection is often the whole offer: its figure is already there
         if let full = fullEstimate, Set(full.selected) == selection {
             estimate = full
@@ -324,11 +352,17 @@ public final class OptimizationModel {
 
     /// After a sheet, a result or a cancelled write the estimate may be missing (the write cancels it).
     private func resumeEstimate() {
-        guard proposal?.canWrite == true else { return }
+        guard proposal?.canWrite == true, !isShutDown else { return }
         if case .damaged = integrity { return }
         if case .checking = integrity { return }  // the chain is still on its way and ends with an estimate
+        selection.subtract(notOffered)  // what the dry run found useless while a sheet or a write was open
         if estimateStatus == .exact, let estimate, Set(estimate.selected) == selection { return }
-        if fullEstimate == nil { return }  // the full dry run failed or has not answered: nothing to resume
+        if fullEstimate == nil {
+            // not answered: running (it ends with an estimate), failed (nothing to resume) or taken by a write
+            if fullRunning || fullFailed { return }
+            prepareTask = Task { [weak self] in await self?.runFullEstimate() }
+            return
+        }
         scheduleEstimate(debounced: false)
     }
 
@@ -381,6 +415,11 @@ public final class OptimizationModel {
         }
     }
 
+    private func markDamagedByExecution() {
+        if case .damaged = integrity { return }
+        integrity = .damaged([])
+    }
+
     private func receive(_ event: WriteProgress, of run: Int) {
         guard run == writeRun, case .writing = phase else { return }
         phase = .writing(event)
@@ -398,8 +437,14 @@ public final class OptimizationModel {
             phase = .plan
             resumeEstimate()
         case .failure(.confirmationMissing(let missing)):
-            // out of step with the plan: ask again for what is missing
-            phase = .confirming(missing)
+            // out of step with the plan (a program error): the sheet asks for everything the selection needs
+            // and for what Execution named, so that what was ticked is never lost to a loop of sheets
+            granted = []
+            phase = .confirming(Set(requiredConfirmations).union(missing).sorted())
+        case .failure(.blocked(let blockers)):
+            // Execution found the damage the check of the source could not: the plan is Blocked, not retried
+            if blockers.contains(.crcMismatchInSource) { markDamagedByExecution() }
+            phase = .failed(.execution(.blocked(blockers)))
         case .failure(let error):
             phase = .failed(.execution(error))
         }

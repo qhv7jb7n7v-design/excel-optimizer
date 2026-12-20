@@ -81,6 +81,9 @@ public struct ExecutionFailurePresenter: Sendable {
                 ])
         case .sourceChanged:
             make("title.sourceChanged", "sourceChanged", action: .reopenSource)
+        case .validationFailed(let report) where Self.onlyTheSourceChanged(report):
+            // the book was rewritten in place after the check: not a fault of the program (design 2.7 §3.7)
+            make("title.sourceChanged", "sourceChanged", action: .reopenSource)
         case .validationFailed(let report):
             make(
                 "title.validation", "validation", action: .backToPlan,
@@ -119,6 +122,20 @@ public struct ExecutionFailurePresenter: Sendable {
     }
 
     // MARK: Pieces
+
+    /// Every failed check says that the source is not the one that was opened (L1-8 and a source that cannot be
+    /// read any more), and no other check failed: the result is not at fault.
+    private static func onlyTheSourceChanged(_ report: L1Report) -> Bool {
+        !report.failures.isEmpty
+            && report.failures.allSatisfy { failure in
+                switch (failure.check, failure.reason) {
+                case (.sourceUnchanged, .digestDiffers), (.sourceUnchanged, .sourceUnavailable),
+                    (.packageReadable, .sourceUnavailable):
+                    true
+                default: false
+                }
+            }
+    }
 
     private func make(
         _ title: String, _ body: String, action: ExecutionFailurePresentation.Action, details: [String] = [],

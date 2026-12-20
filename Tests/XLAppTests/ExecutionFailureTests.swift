@@ -130,6 +130,26 @@ import XLReport
         #expect(!line.contains("brokenRelationship") && !line.contains("opcIntegrity"))
         #expect(shown.body.contains(language == .ru ? "ошибка Excel Optimizer" : "error of Excel Optimizer"))
     }
+
+    @Test(arguments: languages)
+    func aSourceRewrittenInPlaceIsSaidToBeChangedNotAnErrorOfTheProgram(language: ReportLanguage) {
+        let presenter = ExecutionFailurePresenter(language: language)
+        let source = L1Report(
+            failures: [L1Failure(.sourceUnchanged, .digestDiffers)], partsChecked: 3, duration: Fixed1(rounding: 0))
+        let shown = presenter.presentation(error: .validationFailed(source))
+        let changed = presenter.presentation(error: .sourceChanged)
+        #expect(shown.action == .reopenSource)
+        #expect(shown.title == changed.title && shown.body == changed.body)
+        #expect(!shown.body.contains(language == .ru ? "ошибка Excel Optimizer" : "error of Excel Optimizer"))
+
+        // a failure of the result next to it is still the program's
+        let mixed = L1Report(
+            failures: [
+                L1Failure(.opcIntegrity, .brokenRelationship, subjects: [.part(Self.part)]),
+                L1Failure(.sourceUnchanged, .digestDiffers),
+            ], partsChecked: 3, duration: Fixed1(rounding: 0))
+        #expect(presenter.presentation(error: .validationFailed(mixed)).action == .backToPlan)
+    }
 }
 
 enum ReportSample {

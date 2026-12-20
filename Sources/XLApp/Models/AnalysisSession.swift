@@ -66,8 +66,11 @@ public final class AnalysisSession {
         self.makeOptimization = optimization
     }
 
-    deinit {
-        task?.cancel()  // a closed window does not go on reading
+    /// A closed window stops what it started: the analysis, and the optimization with a write that may be on its
+    /// way (design 2.7 §3.5): the model is told, it does not wait to be freed.
+    isolated deinit {
+        task?.cancel()
+        optimization?.shutDown()
         release?()
     }
 
