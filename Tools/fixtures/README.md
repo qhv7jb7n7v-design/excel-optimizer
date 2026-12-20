@@ -34,8 +34,8 @@ python3 Tools/fixtures/make_a02_fixtures.py Tests/Fixtures/A-02        # пос�
 python3 Tools/fixtures/check_a02.py Tests/Fixtures/A-02                 # 22/22
 python3 -I Tools/fixtures/make_pkg_fixtures.py Tests/Fixtures          # PKG-001, PKG-003, META-001; только stdlib
 python3 -I Tools/fixtures/check_pkg.py Tests/Fixtures                  # 43/43: план, запись с raw-копией, L1
-python3 -I Tools/fixtures/make_f07_fixtures.py Tests/Fixtures/F-07      # F-07 (анонимизатор): 12 pos_* + 6 neg_*; только stdlib
-python3 -I Tools/fixtures/check_f07.py Tests/Fixtures/F-07              # 18/18: самопроверка исходников — маркеры на местах
+python3 -I Tools/fixtures/make_f07_fixtures.py Tests/Fixtures/F-07      # F-07 (анонимизатор): 13 pos_* + 6 neg_*; только stdlib
+python3 -I Tools/fixtures/check_f07.py Tests/Fixtures/F-07              # 19/19: самопроверка исходников — маркеры на местах
 # результат анонимизации (по одному файлу на фикстуру, имена те же): ни одного маркера ни в одном байте, структура та же
 # python3 -I Tools/fixtures/check_f07.py Tests/Fixtures/F-07 --results <папка>
 # книги из Excel (excel_*) — список в Tests/Fixtures/F-07/excel_todo.md, пока не созданы

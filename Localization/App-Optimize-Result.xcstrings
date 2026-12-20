@@ -374,13 +374,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A part of the workbook could not be rewritten safely. This is an error of Excel Optimizer, not of your workbook."
+            "value": "A part of the workbook could not be rewritten safely. Most likely this is an error of Excel Optimizer, not of your workbook."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Часть книги не удалось безопасно переписать. Это ошибка Excel Optimizer, а не вашей книги."
+            "value": "Часть книги не удалось безопасно переписать. Скорее всего, это ошибка Excel Optimizer, а не вашей книги."
           }
         }
       }
@@ -646,13 +646,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The result check failed. This is an error of Excel Optimizer, not of your workbook. Export the analysis report and attach it to the error report."
+            "value": "The result check failed. Most likely this is an error of Excel Optimizer, not of your workbook. If you report it, you can attach the analysis report (File → Export Report), but it contains the file and sheet names: look it over before you send it."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверка результата не пройдена. Это ошибка Excel Optimizer, а не вашей книги. Экспортируйте отчёт анализа и приложите его к сообщению об ошибке."
+            "value": "Проверка результата не пройдена. Скорее всего, это ошибка Excel Optimizer, а не вашей книги. Если вы напишете о ней, можно приложить отчёт анализа («Файл → Экспорт отчёта»), но в нём есть имена файла и листов: просмотрите его перед отправкой."
           }
         }
       }
@@ -1958,13 +1958,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The optimized copy is saved and passed the check"
+            "value": "The optimized copy is saved, the file check passed"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Оптимизированная копия сохранена и прошла проверку"
+            "value": "Оптимизированная копия сохранена, проверка файла пройдена"
           }
         }
       }

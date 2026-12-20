@@ -92,9 +92,10 @@ xlopt anonymize книга.xlsx --out обезличенная.xlsx
 - `--key-file <путь>` — ключ 32 байта: та же книга и тот же ключ дают ту же копию байт в байт. Без него ключ новый на
   каждый запуск и нигде не сохраняется. У кого есть ключ, тот может проверять догадки по словарю — храните его как
   пароль.
-- Макросы, вложенные объекты, Power Query и подписи прочитать нельзя, поэтому без `--scrub-opaque` такая книга
-  отклоняется (код 4). С опцией они заполняются заполнителем: копия их лишится, Excel может предложить её
-  восстановить. `.xlsb` не поддерживается: сохраните копию как `.xlsx`.
+- Макросы, вложенные объекты, Power Query (`DataMashup`) и подписи прочитать нельзя, поэтому без `--scrub-opaque` такая
+  книга отклоняется (код 4). С опцией они заполняются заполнителем: копия макросов и запросов Power Query лишится,
+  Excel может предложить её восстановить. XML-части не в UTF-8 тоже отклоняются, кроме `customXml` в UTF-16: он
+  обезличивается, как обычный XML. `.xlsb` не поддерживается: сохраните копию как `.xlsx`.
 - Подписанная книга — только с `--confirm signedPackage`: подпись копии станет недействительной.
 - Отчёт (`--format md|json`, `--report <путь>`) содержит только числа и имена частей пакета: ни одного значения книги и
   ни имени файла. После записи копия проходит проверки: уровень 1, поиск остатков заменённых слов, старых имён листов
@@ -131,7 +132,7 @@ xlopt analyze Книга.xlsx --format json --out Книга.report.json
 ```
 
 Все опции и коды возврата — `xlopt analyze --help`. Код 0 — отчёт готов, 2 — файл отклонён (отчёт всё равно
-выводится), 64 — неверные аргументы. Команды `validate` и `anonymize` не реализованы; `optimize` — в разработке (0.2), см. ниже.
+выводится), 64 — неверные аргументы. Команда `validate` не реализована; `anonymize` описана выше, `optimize` — в разработке (0.2), см. ниже.
 
 #### `xlopt optimize` (в разработке, 0.2)
 
@@ -386,7 +387,7 @@ sudo install -m 755 xlopt /usr/local/bin/xlopt
 
 #### Anonymizing: `xlopt anonymize`
 
-A copy of a workbook in which texts, numbers, sheet names and pictures are replaced by made-up ones of the same
+A copy of a workbook in which texts, numbers, sheet names and images are replaced by made-up ones of the same
 length: to show a developer the structure and the formulas of a file without showing the data. The source is never
 changed and the data does not leave the Mac (the code has no network calls; CI checks that).
 
@@ -399,13 +400,14 @@ xlopt anonymize book.xlsx --out anonymized.xlsx
 - `--key-file <path>` is a 32-byte key: the same book and key give the same copy byte for byte. Without it the key is
   new on every run and is kept nowhere. Whoever has the key can check guesses against a dictionary: keep it like a
   password.
-- Macros, embedded objects, Power Query and signatures cannot be read, so without `--scrub-opaque` such a book is
-  refused (code 4). With it they are filled with a filler: the copy loses them and Excel may offer to repair it.
-  `.xlsb` is not supported: save a copy as `.xlsx`.
+- Macros, embedded objects, Power Query (`DataMashup`) and signatures cannot be read, so without `--scrub-opaque` such
+  a book is refused (code 4). With it they are filled with a filler: the copy loses the macros and Power Query
+  queries, and Excel may offer to repair it. XML parts not in UTF-8 are refused too, except `customXml` in UTF-16:
+  it is anonymized like ordinary XML. `.xlsb` is not supported: save a copy as `.xlsx`.
 - A signed book needs `--confirm signedPackage`: the signature of the copy becomes invalid.
 - The report (`--format md|json`, `--report <path>`) holds numbers and names of package parts only: no value of the
   book and no file name. The written copy is checked: level 1, left-overs of replaced words, old sheet names in
-  formulas, the format and size of every picture. Attributes kept as they were that may hold text are listed in the
+  formulas, the format and size of every image. Attributes kept as they were that may hold text are listed in the
   report — look them over before you send the file.
 - Codes: 0 done; 2 the file is rejected; 4 the copy cannot be made; 5 a confirmation is needed; 6 the check of the
   result failed, nothing written; 64 wrong arguments; 70 internal error; 73 the target is refused or not written;
@@ -439,7 +441,7 @@ xlopt analyze Book.xlsx --format json --out Book.report.json
 ```
 
 All options and exit codes: `xlopt analyze --help`. Exit code 0 — the report is made, 2 — the file is rejected (the
-report is still printed), 64 — wrong arguments. The `validate` and `anonymize` commands are not implemented;
+report is still printed), 64 — wrong arguments. The `validate` command is not implemented; `anonymize` is described above,
 `optimize` is under development (0.2), see below.
 
 ##### `xlopt optimize` (under development, 0.2)

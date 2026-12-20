@@ -193,7 +193,7 @@ import XLReport
         #expect(book.proposal.requiredConfirmations(for: [chain.id]).contains(.iterativeCalculation))
         let screen = PlanPresenter(language: .ru).screen(await book.input(selection: [chain.id]))
         let card = try #require(screen.cards.first { $0.id == chain.id })
-        #expect(card.warning?.contains("итеративный") == true)
+        #expect(card.warning?.contains("Итеративный расчёт") == true)
     }
 
     // MARK: Banners

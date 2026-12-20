@@ -234,13 +234,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Printer driver settings will be reset on sheets: %1$lld (tray, duplex, quality). Paper size, orientation, scaling and margins are kept. Excel creates the settings again the next time you set up printing."
+            "value": "Printer driver settings will be reset on sheets: %1$lld (for example, tray and duplex). Paper size, orientation, scaling and margins are kept. Excel creates the settings again the next time you set up printing. We have not checked how this affects printing: try printing from the copy."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Будут сброшены настройки драйвера принтера на листах: %1$lld (лоток, двусторонняя печать, качество). Размер бумаги, ориентация, масштаб и поля сохранятся. Excel создаст настройки заново при следующей настройке печати."
+            "value": "Будут сброшены настройки драйвера принтера на листах: %1$lld (например, лоток и двусторонняя печать). Размер бумаги, ориентация, масштаб и поля сохранятся. Excel создаст настройки заново при следующей настройке печати. Как это скажется на печати, мы не проверяли: проверьте её на копии."
           }
         }
       }
@@ -586,7 +586,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The preview picture of the file in Finder disappears."
+            "value": "The preview image of the file in Finder disappears."
           }
         },
         "ru": {
@@ -954,13 +954,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The name must end with %1$@, like the original file. Otherwise Excel will not open the copy."
+            "value": "The name must end with %1$@, like the original file. Otherwise Excel may not open the copy."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Имя должно оканчиваться на %1$@, как у исходного файла. Иначе Excel не откроет копию."
+            "value": "Имя должно оканчиваться на %1$@, как у исходного файла. Иначе Excel может не открыть копию."
           }
         }
       }
@@ -1098,13 +1098,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "⚠ Iterative calculation is on: the order of recalculation can affect the results."
+            "value": "⚠ Iterative calculation is on or could not be determined: the order of recalculation can affect the results."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "⚠ Включён итеративный расчёт: порядок пересчёта может повлиять на результат."
+            "value": "⚠ Итеративный расчёт включён или не определён: порядок пересчёта может повлиять на результат."
           }
         }
       }

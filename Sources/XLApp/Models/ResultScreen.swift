@@ -12,7 +12,7 @@ public struct ResultScreen: Sendable, Equatable {
     }
 
     public let outcome: Outcome
-    /// "The optimized copy is saved and passed the check".
+    /// "The optimized copy is saved, the file check passed".
     public let headline: String
     /// Under the headline when there is no copy: why, and that the original is not changed.
     public let explanation: String?
