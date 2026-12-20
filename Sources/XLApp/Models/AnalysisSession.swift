@@ -35,6 +35,9 @@ public final class AnalysisSession {
     /// The optimization of the file of the report on the screen: made when the report has an open package, gone
     /// with the file (design 2.7 §4). nil for a refused file.
     public private(set) var optimization: OptimizationModel?
+    /// Where the file of the report was opened from, kept in memory only while the report is on the screen
+    /// (design 2.7 O-1): the save panel opens in its folder and names the copy after it; "analyze again" uses it.
+    @ObservationIgnored private(set) var sourceURL: URL?
     /// The language of the screen and of the Markdown export.
     public let language: ReportLanguage
 
@@ -119,6 +122,7 @@ public final class AnalysisSession {
         task?.cancel()
         optimization?.shutDown()
         optimization = nil
+        sourceURL = nil
         // a running analysis reads the file until it ends: its own task ends the access then (see `finish`)
         if case .analyzing = state {} else { release?() }
         release = nil
@@ -174,10 +178,23 @@ public final class AnalysisSession {
         if case .report(let result) = outcome, let preflight = result.preflight, result.snapshot.policy.canAnalyze {
             // the access stays: the copy is read from the file (O-1)
             optimization = OptimizationModel(service: makeOptimization(preflight, file), source: mark)
+            sourceURL = file
         } else {
             once.call()
             release = nil
         }
+    }
+
+    /// Name, folder and checks of the place of the optimized copy; nil when the file has no optimization.
+    var copyTarget: CopyTarget? {
+        guard optimization != nil, let sourceURL, let source else { return nil }
+        return CopyTarget(source: sourceURL, mark: source, language: language)
+    }
+
+    /// Analyzes the file of the report again (the action of an error that the file itself caused).
+    func reopenSource() {
+        guard let sourceURL, optimization?.isWriting != true else { return }
+        open([sourceURL])
     }
 
     /// Ends the access once, whoever comes first: the end of the window, a new file, an analysis without a report.

@@ -1,0 +1,189 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import XLReport
+
+// The way from "Save a copy…" to the write (design 2.7 §5, В-1): the panel only chooses a place; the app checks
+// the place with `CopyTarget` and hands the URL to `OptimizationModel.save(to:)`, which writes through
+// `SessionService` → `Executor`. There is no `fileExporter` and no other path that writes a workbook.
+
+/// What the save panel is asked to show.
+struct SavePanelRequest: Equatable {
+    let name: String
+    let directory: URL
+    /// The extension of the source as the disk knows it, without a dot; empty when there is none.
+    let fileExtension: String
+    let prompt: String
+    let message: String
+}
+
+/// The panel and the refusal, apart from AppKit so that tests can answer for the user.
+@MainActor
+protocol SavePanel {
+    /// The place the user chose, nil on cancel (or when the window went away).
+    func choose(_ request: SavePanelRequest) async -> URL?
+    /// Says why the chosen place is refused; returns when the user has read it.
+    func refuse(title: String, message: String) async
+}
+
+/// The panel of the model while it waits for a place: asks, checks, saves; asks again after a refusal.
+@MainActor
+struct OptimizeSaveFlow {
+    let model: OptimizationModel
+    let target: CopyTarget
+    let panel: any SavePanel
+    let language: ReportLanguage
+
+    func run() async {
+        let localizer = Localizer(language: language)
+        while isChoosing, !Task.isCancelled {
+            let request = SavePanelRequest(
+                name: target.defaultName, directory: target.directory, fileExtension: target.fileExtension,
+                prompt: localizer.string(UIKey.optimizePanelPrompt.rawValue),
+                message: localizer.string(UIKey.optimizePanelMessage.rawValue))
+            guard let url = await panel.choose(request) else {
+                // Cancel; a panel closed because the window went away or the phase changed is not "back to the plan"
+                if isChoosing, !Task.isCancelled { model.backToPlan() }
+                return
+            }
+            guard isChoosing, !Task.isCancelled else { return }
+            do throws(CopyTargetError) {
+                try target.check(url)
+            } catch {
+                await panel.refuse(
+                    title: localizer.string(UIKey.optimizeFailureTitleTarget.rawValue), message: target.text(error))
+                continue
+            }
+            model.save(to: url)
+            return
+        }
+    }
+
+    private var isChoosing: Bool {
+        if case .choosingTarget = model.phase { true } else { false }
+    }
+}
+
+/// `NSSavePanel` as a sheet of the key window (or a window of its own when there is none).
+@MainActor
+final class AppSavePanel: SavePanel {
+    private var panel: NSSavePanel?
+
+    func choose(_ request: SavePanelRequest) async -> URL? {
+        guard !Task.isCancelled, panel == nil else { return nil }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = request.name
+        panel.directoryURL = request.directory
+        if !request.fileExtension.isEmpty, let type = UTType(filenameExtension: request.fileExtension) {
+            panel.allowedContentTypes = [type]
+        }
+        panel.isExtensionHidden = false
+        panel.canCreateDirectories = true
+        panel.prompt = request.prompt
+        panel.message = request.message
+        self.panel = panel
+        defer { self.panel = nil }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let done: (NSApplication.ModalResponse) -> Void = { response in
+                    continuation.resume(returning: response == .OK ? panel.url : nil)
+                }
+                if let window = NSApp.keyWindow {
+                    panel.beginSheetModal(for: window, completionHandler: done)
+                } else {
+                    panel.begin(completionHandler: done)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in self.panel?.cancel(nil) }
+        }
+    }
+
+    func refuse(title: String, message: String) async {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = title
+        alert.informativeText = message
+        if let window = NSApp.keyWindow {
+            await alert.beginSheetModal(for: window)
+        } else {
+            alert.runModal()
+        }
+    }
+}
+
+/// The parts of the flow that belong to the window, not to the section: the sheet of confirmations, the panel,
+/// "a file came during a write" and the menu action, so that ⌘S works with any section on the screen.
+struct OptimizeFlow: ViewModifier {
+    let session: AnalysisSession
+    private let panel: any SavePanel
+
+    init(session: AnalysisSession, panel: any SavePanel = AppSavePanel()) {
+        self.session = session
+        self.panel = panel
+    }
+
+    private var model: OptimizationModel? { session.optimization }
+    private var localizer: Localizer { Localizer(language: session.language) }
+
+    private var isChoosing: Bool {
+        if case .choosingTarget? = model?.phase { true } else { false }
+    }
+
+    private var confirmations: [WriteConfirmation]? {
+        if case .confirming(let required)? = model?.phase { required } else { nil }
+    }
+
+    /// ⌘S: there only while the plan can be saved (a selection, a sound source, something to gain).
+    static func saveAction(for model: OptimizationModel?) -> OptimizeSaveAction? {
+        guard let model, model.canSave else { return nil }
+        return OptimizeSaveAction { model.requestSave() }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .focusedSceneValue(\.optimizeSave, Self.saveAction(for: model))
+            .sheet(
+                isPresented: Binding(
+                    get: { confirmations != nil },
+                    set: { shown in
+                        // the user closed the sheet (Esc): back to the plan; "Continue" has moved the phase on
+                        if !shown, confirmations != nil { model?.backToPlan() }
+                    })
+            ) {
+                if let model, let proposal = model.proposal, let required = confirmations {
+                    OptimizeConfirmSheet(
+                        presentation: ConfirmationPresenter(language: session.language).presentation(
+                            of: required, sheets: proposal.printerSheetCount(for: model.selection)),
+                        text: ReportText(language: session.language),
+                        proceed: { model.confirm($0) }, cancel: { model.backToPlan() })
+                }
+            }
+            .task(id: isChoosing) {
+                guard isChoosing, let model, let target = session.copyTarget else { return }
+                await OptimizeSaveFlow(model: model, target: target, panel: panel, language: session.language).run()
+            }
+            // a notice appears with no action of the user at the keyboard: it is spoken
+            .onChange(of: model?.notice) { _, notice in
+                switch notice {
+                case .waitForWrite: Announcement.post(localizer.t(.optimizeNoticeWaitForWrite))
+                case .writeCancelled: Announcement.post(localizer.t(.optimizeNoticeWriteCancelled))
+                case nil: break
+                }
+            }
+            .alert(
+                localizer.t(.optimizeNoticeWaitForWrite),
+                isPresented: Binding(
+                    get: { model?.notice == .waitForWrite }, set: { if !$0 { model?.dismissNotice() } })
+            ) {
+                Button(localizer.t(.optimizeNoticeDismiss)) { model?.dismissNotice() }
+            }
+    }
+}
+
+extension View {
+    /// Confirmations, save panel and the notice about a file during a write, for the window of `session`.
+    func optimizeFlow(of session: AnalysisSession) -> some View {
+        modifier(OptimizeFlow(session: session))
+    }
+}

@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "ui.menu.optimizeGoto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to Optimization"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к оптимизации"
+          }
+        }
+      }
+    },
     "ui.optimize.banner.damaged": {
       "localizations": {
         "en": {
@@ -117,6 +133,38 @@
         }
       }
     },
+    "ui.optimize.confirm.cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмена"
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.continue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить…"
+          }
+        }
+      }
+    },
     "ui.optimize.confirm.iterativeCalculation.text": {
       "localizations": {
         "en": {
@@ -177,6 +225,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Параметры принтера"
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.sheet.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm before saving"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтвердите перед сохранением"
           }
         }
       }
@@ -421,6 +485,54 @@
         }
       }
     },
+    "ui.optimize.notice.dismiss": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "ui.optimize.notice.waitForWrite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A copy is being saved. Wait for it to finish or cancel it first."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Идёт запись копии. Дождитесь окончания или отмените её."
+          }
+        }
+      }
+    },
+    "ui.optimize.notice.writeCancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The write was cancelled. The copy is not saved."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись отменена. Копия не сохранена."
+          }
+        }
+      }
+    },
     "ui.optimize.op.meta001PrinterSettings.summary": {
       "localizations": {
         "en": {
@@ -481,6 +593,134 @@
           "stringUnit": {
             "state": "translated",
             "value": "Excel восстановит цепочку вычислений при следующем пересчёте."
+          }
+        }
+      }
+    },
+    "ui.optimize.panel.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose where to save the optimized copy. The original file is not changed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите, куда сохранить оптимизированную копию. Исходный файл не изменится."
+          }
+        }
+      }
+    },
+    "ui.optimize.panel.prompt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить"
+          }
+        }
+      }
+    },
+    "ui.optimize.progress.cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отменить"
+          }
+        }
+      }
+    },
+    "ui.optimize.progress.committing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранение"
+          }
+        }
+      }
+    },
+    "ui.optimize.progress.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving the copy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранение копии"
+          }
+        }
+      }
+    },
+    "ui.optimize.progress.validating": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the result"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка результата"
+          }
+        }
+      }
+    },
+    "ui.optimize.progress.verifyingSource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the original file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка исходного файла"
+          }
+        }
+      }
+    },
+    "ui.optimize.progress.writing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing the copy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись копии"
           }
         }
       }

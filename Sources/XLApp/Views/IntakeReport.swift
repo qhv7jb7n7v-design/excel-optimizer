@@ -9,6 +9,8 @@ struct IntakeReport: View, Equatable {
     let language: ReportLanguage
     /// The optimization of this file; nil when it has none (a refusal, an analysis only).
     var optimization: OptimizationModel?
+    /// "Analyze the file again" of an error (not part of the equality: it only reaches the session).
+    var reopen: @MainActor () -> Void = {}
 
     /// Without a hash (the file did not open, or the disk failed half way) the name and size do not tell
     /// two files apart, so such reports are never equal: the screen is built again, not kept from another file.
@@ -23,7 +25,9 @@ struct IntakeReport: View, Equatable {
         ReportView(
             screen: ReportPresenter(language: language).screen(result), language: language,
             optimize: optimization.map {
-                OptimizeContext(model: $0, source: PlanSource(name: result.file.name.value, size: result.file.size))
+                OptimizeContext(
+                    model: $0, source: PlanSource(name: result.file.name.value, size: result.file.size),
+                    reopen: reopen)
             })
     }
 }

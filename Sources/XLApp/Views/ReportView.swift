@@ -47,6 +47,9 @@ public struct ReportView: View {
                 }
                 .id(section)  // every section starts at its top
             }
+            // ⇧⌘O and ⌘S show the section of the optimization
+            .focusedSceneValue(
+                \.reportGoTo, optimize == nil ? nil : ReportGoToAction { selection = $0 })
         }
     }
 }
