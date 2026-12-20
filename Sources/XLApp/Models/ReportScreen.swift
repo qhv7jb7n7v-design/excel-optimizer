@@ -6,7 +6,7 @@ import XLReport
 
 public struct ReportScreen: Sendable {
     public enum Section: String, Sendable, CaseIterable, Identifiable {
-        case overview, findings, weightMap, structure, images
+        case overview, findings, weightMap, structure, images, optimize
 
         public var id: String { rawValue }
     }

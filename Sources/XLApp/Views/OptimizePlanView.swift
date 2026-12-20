@@ -1,0 +1,183 @@
+import SwiftUI
+import XLCore
+import XLReport
+
+/// The plan of the optimization (design 2.7 §3.3): cards with checkboxes, notes, the total and the button.
+/// It draws a `PlanScreen` and nothing else, so the render tests need no model.
+struct OptimizePlanView: View {
+    let screen: PlanScreen
+    let text: ReportText
+    /// False while a sheet, the panel or a write is on: the plan stays in view and does not answer.
+    var isActive = true
+    var toggle: (OpportunityID) -> Void = { _ in }
+    var save: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            ReportHeading(text(.optimizeSection))
+            Text(screen.sourceLine)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+            ForEach(screen.banners.indices, id: \.self) { OptimizeBanner(banner: screen.banners[$0], text: text) }
+            switch screen.availability {
+            case .unavailable(let banner):
+                OptimizeBanner(banner: banner, text: text)
+            case .plan:
+                plan
+            }
+        }
+    }
+
+    @ViewBuilder private var plan: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(screen.cards) { card in
+                OptimizeCard(
+                    card: card, text: text, isEnabled: card.isEnabled && isActive, toggle: { toggle(card.id) })
+            }
+        }
+        if !screen.notOffered.isEmpty {
+            OptimizeNotes(
+                title: text.localizer.string(
+                    UIKey.optimizeNotOfferedTitle.rawValue, [.integer(Int64(screen.notOffered.count))]),
+                notes: screen.notOffered, text: text)
+        }
+        if !screen.notDone.isEmpty {
+            OptimizeNotes(
+                title: text.localizer.string(
+                    UIKey.optimizeNotDoneTitle.rawValue, [.integer(Int64(screen.notDone.count))]),
+                notes: screen.notDone, text: text)
+        }
+        Divider()
+        if let note = screen.signedNote {
+            Label(note, systemImage: "signature")
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let total = screen.total {
+            OptimizeTotal(total: total, text: text)
+        }
+        VStack(alignment: .leading, spacing: 4) {
+            Button(text(.optimizeSave), action: save)
+                .keyboardShortcut("s", modifiers: .command)
+                .buttonStyle(.borderedProminent)
+                .disabled(!screen.canSave || !isActive)
+            if let hint = screen.saveHint {
+                Text(hint).font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+extension PlanBanner.Kind {
+    var symbol: String {
+        switch self {
+        case .error: "xmark.octagon.fill"
+        case .warning: "exclamationmark.triangle.fill"
+        case .info: "info.circle.fill"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .error: .red
+        case .warning: .orange
+        case .info: .secondary
+        }
+    }
+}
+
+/// A line above the plan: the words, the reasons and the damaged parts on disclosure.
+struct OptimizeBanner: View {
+    let banner: PlanBanner
+    let text: ReportText
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: banner.kind.symbol)
+                .foregroundStyle(banner.kind.color)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(banner.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                if !banner.details.isEmpty {
+                    DisclosureGroup(text(.details)) {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            ForEach(banner.details.indices, id: \.self) { Text(banner.details[$0]) }
+                        }
+                        .font(.callout)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// "Not offered" and "What will not be done": folded, a plain line each, the technical side below it.
+struct OptimizeNotes: View {
+    let title: String
+    let notes: [PlanNote]
+    let text: ReportText
+
+    var body: some View {
+        DisclosureGroup(title) {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(notes) { note in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(note.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                        DisclosureGroup(text(.details)) {
+                            LazyVStack(alignment: .leading, spacing: 2) {
+                                Text("\(text(.findingsCode)): \(note.code)")
+                                ForEach(note.objects.indices, id: \.self) { index in
+                                    Text(note.objects[index]).padding(.leading, 12)
+                                }
+                            }
+                            .font(.callout)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
+}
+
+/// "12.4 MB → 9.1 MB", the saving and how sure the figure is; one element for VoiceOver.
+struct OptimizeTotal: View {
+    let total: PlanTotal
+    let text: ReportText
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(text(.optimizeTotalTitle)).font(.headline)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(total.sizesText).font(.title3.monospacedDigit())
+                Text(total.savedText).font(.title3.monospacedDigit().weight(.semibold))
+                Spacer(minLength: 0)
+                HStack(spacing: 6) {
+                    if total.status == .refining { ProgressView().controlSize(.small) }
+                    Text(total.statusText).foregroundStyle(.secondary)
+                }
+            }
+            if let overhead = total.overheadText {
+                DisclosureGroup(text(.details)) {
+                    Text(overhead).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(total.spoken)
+    }
+}

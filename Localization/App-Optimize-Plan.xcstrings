@@ -357,6 +357,38 @@
         }
       }
     },
+    "ui.optimize.loading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for what can be optimized…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ищем, что можно оптимизировать…"
+          }
+        }
+      }
+    },
+    "ui.optimize.notDone.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What will not be done, and why (%1$lld)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что не будет сделано и почему (%1$lld)"
+          }
+        }
+      }
+    },
     "ui.optimize.notOffered.nothingToGain": {
       "localizations": {
         "en": {
@@ -369,6 +401,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@: выигрыша нет"
+          }
+        }
+      }
+    },
+    "ui.optimize.notOffered.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not offered (%1$lld)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не предлагается (%1$lld)"
           }
         }
       }
@@ -481,6 +529,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "средний риск"
+          }
+        }
+      }
+    },
+    "ui.optimize.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save an optimized copy…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить оптимизированную копию…"
+          }
+        }
+      }
+    },
+    "ui.optimize.section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimization"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимизация"
           }
         }
       }
@@ -641,6 +721,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Итог выбора: %1$@, экономия %2$@, %3$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.total.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Total of the selection"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Итог выбора"
           }
         }
       }

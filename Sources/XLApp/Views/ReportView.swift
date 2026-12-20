@@ -5,16 +5,23 @@ import XLReport
 public struct ReportView: View {
     private let screen: ReportScreen
     private let text: ReportText
+    private let optimize: OptimizeContext?
     @State private var selection: ReportScreen.Section? = .overview
 
-    public init(screen: ReportScreen, language: ReportLanguage) {
+    init(screen: ReportScreen, language: ReportLanguage, optimize: OptimizeContext? = nil) {
         self.screen = screen
+        self.optimize = optimize
         text = ReportText(language: language)
     }
 
     public var body: some View {
         content
             .navigationTitle(screen.file.name)
+    }
+
+    /// "Optimization" comes last, when the file has a plan (design 2.7 §3.1).
+    private var sections: [ReportScreen.Section] {
+        optimize == nil ? screen.sections : screen.sections + [.optimize]
     }
 
     @ViewBuilder private var content: some View {
@@ -28,7 +35,7 @@ public struct ReportView: View {
             .passesDroppedFiles()
         } else {
             NavigationSplitView {
-                List(screen.sections, selection: $selection) { section in
+                List(sections, selection: $selection) { section in
                     Label(text(section.titleKey), systemImage: section.symbol)
                         .tag(section)
                 }
@@ -36,7 +43,7 @@ public struct ReportView: View {
             } detail: {
                 let section = selection ?? .overview
                 ScrollView {
-                    ReportSectionContent(screen: screen, section: section, text: text)
+                    ReportSectionContent(screen: screen, section: section, text: text, optimize: optimize)
                 }
                 .id(section)  // every section starts at its top
             }
@@ -49,6 +56,7 @@ struct ReportSectionContent: View {
     let screen: ReportScreen
     let section: ReportScreen.Section
     let text: ReportText
+    var optimize: OptimizeContext?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -69,6 +77,8 @@ struct ReportSectionContent: View {
                 if let module = screen.images {
                     ReportModuleSection(module: module, text: text) { ImagesView(images: $0, text: text) }
                 }
+            case .optimize:
+                if let optimize { OptimizeSection(context: optimize, text: text) }
             }
         }
         .reportPage(maxWidth: section.pageWidth)

@@ -28,6 +28,7 @@ extension ReportScreen.Section {
         case .weightMap: .sectionWeightMap
         case .structure: .sectionStructure
         case .images: .sectionImages
+        case .optimize: .optimizeSection
         }
     }
 
@@ -38,6 +39,7 @@ extension ReportScreen.Section {
         case .weightMap: "chart.bar"
         case .structure: "tablecells"
         case .images: "photo"
+        case .optimize: "wand.and.stars"
         }
     }
 }
@@ -85,7 +87,7 @@ extension ReportScreen.Section {
     /// take the whole window, or their last columns would be cut off in a wide one.
     var pageWidth: CGFloat {
         switch self {
-        case .overview, .findings: ReportPageWidth.text
+        case .overview, .findings, .optimize: ReportPageWidth.text
         case .weightMap, .structure, .images: .infinity
         }
     }

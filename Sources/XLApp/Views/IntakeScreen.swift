@@ -59,7 +59,7 @@ struct IntakeScreen: View {
                 .navigationTitle(TextSafety.line(progress.fileName))
         case .report(let result):
             // another file starts at the overview
-            IntakeReport(result: result, language: session.language)
+            IntakeReport(result: result, language: session.language, optimization: session.optimization)
                 .equatable()
                 .id("\(result.file.name.value)\n\(result.file.sha256 ?? "")")
         }
