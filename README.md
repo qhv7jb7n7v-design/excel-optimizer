@@ -264,6 +264,23 @@ python3 -I Tools/corpus.py bench corpus/synthetic/large-100mb.xlsx corpus/synthe
 
 Сверка карты веса A-01 (ворота 0.1, ручная сверка на 10 книгах): `python3 -I Tools/corpus.py weightcheck` — байты частей по собственному разбору записей ZIP и `zipinfo -l` против `xlopt analyze --format json`; `--gate gate-0.1` — по всем ZIP-книгам набора.
 
+Ворота 0.2 (задачи 2.8, 2.9: V-01, V-02, Q-02) — запись копии и независимая сверка с исходником по частям, вне
+репозитория, копии удаляются сразу после проверки. `roundtrip` запускает `xlopt optimize --confirm <все>` (все LOW и
+все MEDIUM) отдельным процессом и проверяет: код выхода (0, 2, 4 — ответы, прочие — провал), L1 из отчёта, размер и
+SHA-256 исходника в отчёте, исчезнувшие части (только цели связей calcChain, printerSettings, thumbnail и пустые
+`.rels`), сырые сжатые байты нетронутых частей, содержимое пережатых, правки (лист теряет только `r:id` удалённой
+связи, `.rels` и `[Content_Types].xml` — только целые записи), `xlopt analyze` до и после по смыслу, повторный
+`--dry-run` результата (нечего оптимизировать). `noop` пишет копию с пустым планом через `NoopCorpusTests` (в CLI пустой
+выбор ничего не пишет) и сверяет все части побайтно, включая сжатые данные. `--compare` сравнивает с прошлым прогоном
+до байта результата (детерминизм). `gate02` строит набор `gate-0.2` (100 книг) из строк полного `roundtrip`.
+
+```bash
+python3 -I Tools/corpus.py roundtrip --rows corpus/runs/<папка>/rt-1.jsonl          # оба корпуса
+python3 -I Tools/corpus.py gate02 corpus/runs/<папка>/rt-1.jsonl                    # набор gate-0.2 → gates.json
+python3 -I Tools/corpus.py roundtrip --gate gate-0.2 --only-gate --compare corpus/runs/<папка>/rt-1.jsonl
+python3 -I Tools/corpus.py noop --release --gate gate-0.2 --rows corpus/runs/<папка>/noop-1.jsonl
+```
+
 Провал: сигнал, код 70 или тайм-аут (120 с) на любом процессе; код 3; исходник изменился (SHA-256, mtime) или в его
 папке появился файл; код выхода не совпал с вердиктом эталона F-01 (известные случаи — `KNOWN_EXIT`); SHA-256 не
 совпал с манифестом или `gates.json`; в Markdown остался ключ текста; упал любой из Swift-наборов; в `summary.md`

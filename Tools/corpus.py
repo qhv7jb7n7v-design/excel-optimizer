@@ -10,6 +10,10 @@ Run as `python3 -I Tools/corpus.py <command> ...` (stdlib only, no third-party p
   bench     median time and peak RSS of xlopt analyze on big books
   weightcheck  the A-01 weight map against the ZIP records and `zipinfo -l` on ten books (section 5)
   optimize  PKG-003, META-001, PKG-001 with every confirmation; L1 and the saving (design 2.2, T13)
+  roundtrip xlopt optimize (every LOW and MEDIUM) on every book, the copy compared with the source part by part
+            and by `analyze`, a second dry run of the copy (task 2.9, Q-02; task 2.8, V-01/V-02)
+  noop      Execution with an empty plan (NoopCorpusTests): the copy equals the source part by part, raw (V-01)
+  gate02    build the set `gate-0.2` (100 writable books) from the rows of a full roundtrip run
   anonymize xlopt anonymize on every book: refusals by reason, L1 and audit, growth of the compressed size, A-3
             (design 2.6, T10); numbers and XML names only, with the leak check of `run`
 
@@ -1772,6 +1776,659 @@ def anonymize_command(args):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+# MARK: gate-0.2, roundtrip and noop (task 2.9, Q-02; task 2.8, V-01/V-02)
+
+GATE_02 = "gate-0.2"
+GATE_02_SIZE = 100
+ALL_CONFIRMATIONS = "signedPackage,iterativeCalculation,printerSettingsReset"
+# The relationship types whose targets 0.2 may delete: PKG-003 (calcChain), META-001 (printerSettings, thumbnail).
+DELETABLE_TYPES = ("/calcChain", "/printerSettings", "/metadata/thumbnail")
+WRITTEN_OUTCOMES = ("written", "nothingToOptimize")
+# Exit codes of `xlopt optimize` that are an answer, not a failure: done, rejected, may not be written.
+OPTIMIZE_ANSWERS = {0, 2, 4}
+TOKEN = re.compile(rb"<[^>]*>|[^<]+")
+
+
+def _records(path):
+    """The ZIP entries in order: name -> (method, crc, compressed, uncompressed, data offset). zipfile reads the
+    central directory; the data offset comes from the local header (its own name and extra lengths)."""
+    import zipfile
+    with zipfile.ZipFile(path) as archive:
+        infos = archive.infolist()
+    order, result = [], {}
+    with open(path, "rb") as handle:
+        for info in infos:
+            handle.seek(info.header_offset)
+            header = handle.read(30)
+            if header[:4] != b"PK\x03\x04":
+                raise ValueError("local header without signature")
+            offset = info.header_offset + 30 + _u16(header, 26) + _u16(header, 28)
+            order.append(info.filename)
+            result[info.filename] = (info.compress_type, info.CRC, info.compress_size, info.file_size, offset)
+    return order, result
+
+
+def _raw_digest(handle, offset, length):
+    digest = hashlib.sha256()
+    handle.seek(offset)
+    while length > 0:
+        block = handle.read(min(length, 1 << 20))
+        if not block:
+            break
+        digest.update(block)
+        length -= len(block)
+    return digest.digest()
+
+
+def _content_digest(archive, name):
+    """SHA-256 of the uncompressed content; zipfile checks the CRC at the end of the stream."""
+    digest = hashlib.sha256()
+    with archive.open(name) as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.digest()
+
+
+def _common_prefix(a, b):
+    n, i, step = min(len(a), len(b)), 0, 1 << 16
+    va, vb = memoryview(a), memoryview(b)
+    while i + step <= n and va[i:i + step] == vb[i:i + step]:
+        i += step
+    while i < n and a[i] == b[i]:
+        i += 1
+    return i
+
+
+def _common_suffix(a, b, limit):
+    va, vb, la, lb, i, step = memoryview(a), memoryview(b), len(a), len(b), 0, 1 << 16
+    while i + step <= limit and va[la - i - step:la - i] == vb[lb - i - step:lb - i]:
+        i += step
+    while i < limit and a[la - 1 - i] == b[lb - 1 - i]:
+        i += 1
+    return i
+
+
+def _window_tokens(before, after):
+    """The tokens (tags and text runs) of the region where two XML texts differ, widened to whole tags."""
+    p = _common_prefix(before, after)
+    s = _common_suffix(before, after, min(len(before), len(after)) - p)
+    lo = max(before.rfind(b"<", 0, p + 1), 0)
+    end_b, end_a = len(before) - s, len(after) - s
+    close = before.find(b">", max(end_b - 1, lo))
+    hi_b = len(before) if close < 0 else close + 1
+    hi_a = end_a + (hi_b - end_b)
+    return TOKEN.findall(before[lo:hi_b]), TOKEN.findall(after[lo:hi_a])
+
+
+def _attributes(tag):
+    return dict(re.findall(rb'([\w.:\-]+)\s*=\s*["\']([^"\']*)["\']', tag))
+
+
+def _strip_relationship_ids(tag, ids):
+    """A start tag without the attributes of a namespace prefix whose value is one of `ids` (META-001 removes the
+    r:id of pageSetup that points to the deleted printer settings)."""
+    pattern = rb'\s+[\w.\-]+:[\w.\-]+\s*=\s*(["\'])(%s)\1' % b"|".join(re.escape(i) for i in sorted(ids))
+    return re.sub(pattern, b"", tag) if ids else tag
+
+
+def check_edit(name, before, after, deleted, removed_ids, kept_extensions):
+    """Is `after` the part `before` with only what the operations of 0.2 remove? Returns a reason or None.
+    `deleted`: lower-case part names gone from the package; `removed_ids`: Ids of relationships of this part's own
+    .rels whose targets are gone (for a sheet) or, for a .rels part, the Ids it must lose."""
+    import difflib
+    if before[:2] in (b"\xff\xfe", b"\xfe\xff") or (len(before) > 1 and 0 in before[:2]):
+        return "utf16Unchecked"
+    old, new = _window_tokens(before, after)
+    lower = name.lower()
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        if op == "delete":
+            for token in old[i1:i2]:
+                if not token.strip():
+                    continue
+                attributes = _attributes(token)
+                if lower == "[content_types].xml":
+                    if re.match(rb"<(\w+:)?Override\b", token):
+                        if attributes.get(b"PartName", b"").decode("utf-8", "replace").lstrip("/").lower() in deleted:
+                            continue
+                    elif re.match(rb"<(\w+:)?Default\b", token):
+                        if attributes.get(b"Extension", b"").decode("utf-8", "replace").lower() not in kept_extensions:
+                            continue
+                    return "contentTypesOtherDeletion"
+                if lower.endswith(".rels"):
+                    if re.match(rb"<(\w+:)?Relationship\b", token) and attributes.get(b"Id", b"").decode() in removed_ids:
+                        continue
+                    return "relsOtherDeletion"
+                return "otherDeletion"
+            continue
+        if op == "replace" and i2 - i1 == j2 - j1:
+            for a, b in zip(old[i1:i2], new[j1:j2]):
+                if a == b:
+                    continue
+                if not removed_ids or _strip_relationship_ids(a, {i.encode() for i in removed_ids}) != b:
+                    return "otherChange"
+            continue
+        if op == "replace":  # deletions next to a changed tag: whitespace collapsing into one token
+            if all(not t.strip() for t in old[i1:i2]) and all(not t.strip() for t in new[j1:j2]):
+                continue
+        return "otherChange" if op == "replace" else "insertion"
+    return None
+
+
+def _source_relationships(names, archive):
+    """Every relationship of every .rels part: rels part -> [(Id, Type, resolved target, lower case)]."""
+    import posixpath
+    result = {}
+    for rels in names:
+        if not rels.lower().endswith(".rels"):
+            continue
+        folder = posixpath.dirname(posixpath.dirname(rels))
+        try:
+            text = archive.read(rels).decode("utf-8", errors="replace")
+        except Exception:  # noqa: BLE001 — a damaged part is Preflight's business
+            continue
+        rows = []
+        for match in re.finditer(r"<(?:\w+:)?Relationship\b([^>]*)>", text):
+            attributes = dict(re.findall(r'(\w+)\s*=\s*["\']([^"\']*)["\']', match.group(1)))
+            target = attributes.get("Target", "")
+            if attributes.get("TargetMode") == "External":
+                continue
+            resolved = posixpath.normpath(target.lstrip("/") if target.startswith("/") else posixpath.join(folder, target))
+            rows.append((attributes.get("Id", ""), attributes.get("Type", ""), resolved.lower()))
+        result[rels] = rows
+    return result
+
+
+def _owner_of(rels):
+    """The part a .rels part belongs to: `xl/worksheets/_rels/sheet1.xml.rels` -> `xl/worksheets/sheet1.xml`."""
+    import posixpath
+    folder = posixpath.dirname(posixpath.dirname(rels))
+    base = posixpath.basename(rels)[:-len(".rels")]
+    return posixpath.join(folder, base) if folder else base
+
+
+def _is_sheet(name):
+    lower = name.lower()
+    return bool(re.match(r"xl/(worksheets|chartsheets|dialogsheets|macrosheets)/[^/]+\.(xml|bin)$", lower))
+
+
+def compare_packages(source, result, report_parts=None, noop=False):
+    """Independent comparison of a result with its source, part by part (V-01): what is gone, what changed and how.
+    `report_parts`: the `parts` of the optimization report (name -> kind), cross-checked with what is found.
+    Returns {"problems": [codes], "stats": {...}}; part names appear only folded by `_part_kind`."""
+    import zipfile
+    problems, stats = [], {"parts": 0, "rawIdentical": 0, "contentIdentical": 0, "edited": 0, "deleted": 0,
+                           "sheets": 0, "sheetsRaw": 0, "sheetsContent": 0, "sheetsEdited": 0}
+    edits = {}
+
+    def problem(code, part=None):
+        problems.append(code if part is None else f"{code}:{_part_kind('/' + part)}")
+
+    s_order, s_rec = _records(source)
+    r_order, r_rec = _records(result)
+    lower_source = {name.lower(): name for name in s_order}
+    gone = [name for name in s_order if name not in r_rec]
+    new = [name for name in r_order if name not in s_rec]
+    for name in new:
+        problem("addedPart", name)
+    if [n for n in s_order if n in r_rec] != r_order:
+        problem("orderChanged")
+    with zipfile.ZipFile(source) as s_zip, zipfile.ZipFile(result) as r_zip, \
+            open(source, "rb") as s_file, open(result, "rb") as r_file:
+        relationships = _source_relationships(s_order, s_zip) if gone or not noop else {}
+        deletable = {target for rows in relationships.values() for _, kind, target in rows
+                     if kind.endswith(DELETABLE_TYPES)}
+        deleted = {name.lower() for name in gone}
+        thumbnails = {target for rows in relationships.values() for _, kind, target in rows
+                      if kind.endswith("/metadata/thumbnail")}
+        stats["deletedThumbnails"] = sum(1 for name in gone if name.lower() in thumbnails)
+        for name in gone:
+            stats["deleted"] += 1
+            if noop:
+                problem("deletedPart", name)
+            elif name.lower() not in deletable and not (name.lower().endswith(".rels") and all(
+                    target in deleted for _, _, target in relationships.get(name, []))):
+                problem("deletedUnexpected", name)
+            if report_parts is not None and report_parts.get(name) != "deleted":
+                problem("deletedNotReported", name)
+        removed_ids = {rels: {rid for rid, _, target in rows if target in deleted}
+                       for rels, rows in relationships.items()}
+        kept_extensions = {name.rsplit(".", 1)[-1].lower() for name in r_order if "." in name.rsplit("/", 1)[-1]}
+        owners_ids = {_owner_of(rels): ids for rels, ids in removed_ids.items() if ids}
+        for name in r_order:
+            if name not in s_rec:
+                continue
+            stats["parts"] += 1
+            sheet = _is_sheet(name)
+            stats["sheets"] += sheet
+            s_method, s_crc, s_size, s_usize, s_offset = s_rec[name]
+            r_method, r_crc, r_size, r_usize, r_offset = r_rec[name]
+            kind = (report_parts or {}).get(name)
+            raw_same = (s_method, s_crc, s_size, s_usize) == (r_method, r_crc, r_size, r_usize) and \
+                _raw_digest(s_file, s_offset, s_size) == _raw_digest(r_file, r_offset, r_size)
+            if raw_same:
+                stats["rawIdentical"] += 1
+                stats["sheetsRaw"] += sheet
+                if kind in ("recompressed", "edited"):
+                    problem(f"reported-{kind}-butRaw", name)
+                continue
+            if noop:
+                problem("rawDiffers", name)
+                continue
+            if kind is None or kind == "notSmaller":
+                problem("untouchedChanged", name)
+            content_same = (s_crc, s_usize) == (r_crc, r_usize) and \
+                _content_digest(s_zip, name) == _content_digest(r_zip, name)
+            if content_same:
+                stats["contentIdentical"] += 1
+                stats["sheetsContent"] += sheet
+                if kind == "recompressed" and r_size >= s_size:
+                    problem("recompressedNotSmaller", name)
+                if kind == "edited":
+                    problem("editedButSame", name)
+                continue
+            stats["edited"] += 1
+            stats["sheetsEdited"] += sheet
+            if kind != "edited":
+                problem("contentChangedNotReported", name)
+            ids = removed_ids.get(name, set()) if name.lower().endswith(".rels") else owners_ids.get(name, set())
+            if name.lower() != "[content_types].xml" and not ids:
+                problem("editedWithoutDeletion", name)
+                continue
+            if name.lower().endswith(".bin"):
+                problem("editedBinary", name)
+                continue
+            reason = check_edit(name, s_zip.read(name), r_zip.read(name), deleted, ids, kept_extensions)
+            if reason:
+                problem(f"edit-{reason}", name)
+            edits[_part_kind("/" + name)] = edits.get(_part_kind("/" + name), 0) + 1
+        for name, kind in (report_parts or {}).items():
+            if kind == "deleted" and name in r_rec:
+                problem("reportedDeletedButPresent", name)
+            if name not in s_rec and name.lower() not in lower_source:
+                problem("reportedUnknownPart")
+    stats["edits"] = edits
+    stats["fileIdentical"] = sha256_of(source) == sha256_of(result)
+    return {"problems": problems, "stats": stats}
+
+
+def _analyze_difference(before, after, deleted_count, thumbnails=0):
+    """`xlopt analyze` of the source and of the result, by meaning: only what the operations must change may move.
+    Returns a list of codes of unexpected differences."""
+    if before is None or after is None:
+        return ["analyzeMissing"]
+    old, new = meaning(before), meaning(after)
+    found = []
+    if old["verdict"] != new["verdict"] or old["format"] != new["format"]:
+        found.append("verdict")
+    if old["status"] != new["status"]:
+        found.append("moduleStatus")
+    for code in sorted(set(old["codes"]) | set(new["codes"])):
+        if old["codes"].get(code, 0) != new["codes"].get(code, 0) and code not in ROUNDTRIP_CODES_MAY_CHANGE:
+            found.append(f"code:{code}")
+    for module in sorted(set(old["numbers"]) | set(new["numbers"])):
+        a, b = old["numbers"].get(module, {}), new["numbers"].get(module, {})
+        for key in sorted(set(a) | set(b)):
+            if key.startswith("footprint.") or key == "fileSize" or a.get(key) == b.get(key):
+                continue
+            if module == "A-01" and key.startswith("partCount.") and (b.get(key) or 0) < (a.get(key) or 0):
+                continue  # checked as a whole below
+            if module == "A-03" and key == "images" and (a.get(key) or 0) - (b.get(key) or 0) == thumbnails:
+                continue  # A-03 counts the thumbnail META-001 deletes as a picture
+            found.append(f"number:{module}.{key}")
+        if module == "A-01":
+            lost = sum(v for k, v in a.items() if k.startswith("partCount.")) - \
+                sum(v for k, v in b.items() if k.startswith("partCount."))
+            if lost != deleted_count:
+                found.append("partCountTotal")
+    return found
+
+
+# Finding codes of `analyze` that may differ after an optimization, each with its reason. Empty: on both corpora
+# (21.12.2026) no code moved; the one allowed number is A-03.images minus the deleted thumbnails (above).
+ROUNDTRIP_CODES_MAY_CHANGE = set()
+
+
+def _binary(args):
+    if args.xlopt:
+        return args.xlopt
+    if not args.no_build:
+        build = subprocess.run(["swift", "build", "-c", "release", "--product", "xlopt"], cwd=REPO,
+                               capture_output=True, text=True)
+        if build.returncode != 0:
+            sys.exit("`swift build -c release --product xlopt` failed:\n" + build.stderr[-2000:])
+    return os.path.join(REPO, ".build", "release", "xlopt")
+
+
+def roundtrip_book(entry, source, binary, scratch, timeout):
+    """`xlopt optimize` with every LOW and every MEDIUM operation (all confirmations) as a process; the copy then
+    looked at independently and deleted. A row of codes and numbers."""
+    work = tempfile.mkdtemp(dir=scratch)
+    try:
+        extension = os.path.splitext(source)[1]
+        target, report_path = os.path.join(work, "result" + extension), os.path.join(work, "report.json")
+        row = {"corpus": entry["corpus"], "file": entry["file"], "gate": entry.get("gate", False),
+               "size": os.path.getsize(source), "problems": []}
+        run = spawn([binary, "optimize", source, "--out", target, "--confirm", ALL_CONFIRMATIONS, "--format", "json",
+                     "--report", report_path, "--lang", "en"], os.path.join(work, "stdout"), timeout)
+        row.update({"exit": run["exit"], "signal": run["signal"], "seconds": run["seconds"], "rss": run["rss"],
+                    "timeout": run["timeout"]})
+        report = None
+        if os.path.isfile(report_path):
+            try:
+                with open(report_path, encoding="utf-8") as handle:
+                    report = json.load(handle)
+            except ValueError:
+                row["problems"].append("reportNotJSON")
+        if run["timeout"] or run["signal"] or run["exit"] not in OPTIMIZE_ANSWERS:
+            row["problems"].append(f"exit-{run['exit'] if run['exit'] is not None else 'signal'}")
+        row["outcome"] = (report or {}).get("outcome")
+        policy = (report or {}).get("policy") or {}
+        row["blockers"] = policy.get("writeBlockers") or []
+        row["selected"] = (report or {}).get("selected") or []
+        row["offered"] = [o.get("id") for o in (report or {}).get("opportunities") or []]
+        if row["outcome"] == "written":
+            if not os.path.isfile(target):
+                row["problems"].append("writtenButNoFile")
+                return row
+            row["l1Passed"] = ((report.get("l1") or {}).get("passed")) is True
+            if not row["l1Passed"]:
+                row["problems"].append("l1")
+            row["resultSize"] = os.path.getsize(target)
+            row["resultSha"] = sha256_of(target)
+            if row["resultSize"] != (report.get("sizes") or {}).get("after"):
+                row["problems"].append("sizeNotAsReported")
+            if row["resultSize"] >= row["size"]:
+                row["problems"].append("notSmaller")
+            if report.get("sourceSHA256") != sha256_of(source):
+                row["problems"].append("sourceShaDiffers")
+            parts = {p["part"].lstrip("/"): p["kind"] for p in report.get("parts") or []}
+            row["partKinds"] = {}
+            for kind in parts.values():
+                row["partKinds"][kind] = row["partKinds"].get(kind, 0) + 1
+            try:
+                compared = compare_packages(source, target, report_parts=parts)
+            except Exception as error:  # noqa: BLE001 — a result zipfile cannot read is a failure
+                compared = {"problems": [f"compareFailed-{type(error).__name__}"], "stats": {}}
+            row["problems"] += compared["problems"]
+            row["stats"] = compared["stats"]
+            before = _analyze_json(binary, source, os.path.join(work, "a0.json"), timeout)
+            after = _analyze_json(binary, target, os.path.join(work, "a1.json"), timeout)
+            row["analyzeDiff"] = _analyze_difference(before, after, compared["stats"].get("deleted", 0),
+                                                     compared["stats"].get("deletedThumbnails", 0))
+            row["problems"] += [f"analyze-{d}" for d in row["analyzeDiff"]]
+            again = spawn([binary, "optimize", target, "--dry-run", "--confirm", ALL_CONFIRMATIONS, "--format", "json"],
+                          os.path.join(work, "again.json"), timeout)
+            try:
+                with open(os.path.join(work, "again.json"), encoding="utf-8") as handle:
+                    second = json.load(handle)
+                row["again"] = {"exit": again["exit"], "outcome": second.get("outcome"),
+                                "saves": sorted(o["id"] for o in second.get("opportunities") or []
+                                                if o.get("verdict") == "saves")}
+            except (OSError, ValueError):
+                row["again"] = {"exit": again["exit"], "outcome": None, "saves": []}
+            if row["again"]["exit"] != 0 or row["again"]["outcome"] not in ("nothingToOptimize", "dryRun"):
+                row["problems"].append("againFailed")
+        elif os.path.exists(target):
+            row["problems"].append("fileWithoutWritten")
+        return row
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _compare_rows(rows, previous_path, key="resultSha"):
+    """Two runs on the same inputs: the books whose outcome or result differs (determinism)."""
+    with open(previous_path, encoding="utf-8") as handle:
+        previous = {(r["corpus"], r["file"]): r for r in (json.loads(line) for line in handle if line.strip())}
+    compared, differing = 0, []
+    for row in rows:
+        old = previous.get((row["corpus"], row["file"]))
+        if old is None:
+            continue
+        compared += 1
+        fields = ("outcome", "exit", key) if "outcome" in row else ("status", key)
+        if any(old.get(f) != row.get(f) for f in fields):
+            differing.append(book_name(row["corpus"], row["file"]))
+    return {"compared": compared, "differing": differing}
+
+
+def _summary_by_corpus(rows, gate_name, outcome_key):
+    summary = {}
+    for corpus in CORPORA:
+        mine = [row for row in rows if row["corpus"] == corpus]
+        if not mine:
+            continue
+        part = {"books": len(mine), "gateBooks": sum(1 for row in mine if row.get("gate")), "outcomes": {},
+                "problems": {}, "failedBooks": [], "blockers": {}, "stats": {}, "edits": {}}
+        for row in mine:
+            outcome = row.get(outcome_key) or f"exit-{row.get('exit')}"
+            part["outcomes"][outcome] = part["outcomes"].get(outcome, 0) + 1
+            for blocker in row.get("blockers") or []:
+                part["blockers"][blocker] = part["blockers"].get(blocker, 0) + 1
+            for code in row["problems"]:
+                part["problems"][code] = part["problems"].get(code, 0) + 1
+            if row["problems"]:
+                part["failedBooks"].append(book_name(corpus, row["file"]))
+            for key, value in (row.get("stats") or {}).items():
+                if isinstance(value, bool):
+                    part["stats"][key] = part["stats"].get(key, 0) + int(value)
+                elif isinstance(value, int):
+                    part["stats"][key] = part["stats"].get(key, 0) + value
+            for kind, count in ((row.get("stats") or {}).get("edits") or {}).items():
+                part["edits"][kind] = part["edits"].get(kind, 0) + count
+        written = [row for row in mine if row.get("resultSize") is not None]
+        part["written"] = len(written)
+        part["sourceBytes"] = sum(row["size"] for row in written)
+        part["resultBytes"] = sum(row["resultSize"] for row in written)
+        if gate_name:
+            part["gateWritten"] = sum(1 for row in written if row.get("gate"))
+        part["seconds"] = round(sum(row.get("seconds", 0) for row in mine), 1)
+        summary[corpus] = part
+    return summary
+
+
+def _finish(name, args, rows, entries, summary, started):
+    if args.rows:
+        atomic_write(args.rows, "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows))
+    if args.compare:
+        summary["determinism"] = _compare_rows(rows, args.compare)
+    summary["minutes"] = round((time.perf_counter() - started) / 60, 1)
+    summary["commit"] = git_commit()
+    summary["gate"] = args.gate
+    text = json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True)
+    leaked = anonymize_leaks(text, [e for e in entries if e["corpus"] in CORPORA], args.corpus_dir)
+    summary["leakedWords"] = len(leaked)
+    text = json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True)
+    if leaked:
+        print(f"{name}: {len(leaked)} words of private values in the summary; it is not printed")
+    else:
+        print(text)
+        if args.summary:
+            atomic_write(args.summary, text + "\n")
+    failed = bool(leaked) or any(row["problems"] for row in rows) or \
+        bool((summary.get("determinism") or {}).get("differing"))
+    if args.gate:  # every book of the gate set is written
+        failed |= any(row.get("gate") and row.get("resultSize") is None for row in rows)
+    print(f"{name}: " + ("FAILED" if failed else "ok"))
+    return 1 if failed else 0
+
+
+def roundtrip_command(args):
+    """`xlopt optimize` (every LOW, every MEDIUM with --confirm) on every selected book, the copy compared with
+    the source independently: L1 of the report, parts gone, raw and content identity, edits, `analyze` before and
+    after, a second dry run of the result. Aggregates only; `--rows` keeps codes and numbers per book."""
+    manifests = {corpus: load_manifest(args.corpus_dir, corpus) for corpus in CORPORA}
+    entries = select(args, manifests)
+    if not entries:
+        sys.exit("roundtrip: no books selected")
+    binary = _binary(args)
+    scratch = tempfile.mkdtemp(prefix="xlopt-roundtrip-")
+    started = time.perf_counter()
+    try:
+        print(f"roundtrip: {len(entries)} books", flush=True)
+        rows = []
+        for index, entry in enumerate(entries):
+            source = os.path.join(args.corpus_dir, entry["corpus"], entry["file"])
+            if entry["sha256"] and sha256_of(source) != entry["sha256"]:
+                sys.exit(f"roundtrip: {entry['corpus']}/{book_name(entry['corpus'], entry['file'])}: SHA-256 differs")
+            row = roundtrip_book(entry, source, binary, scratch, args.timeout)
+            rows.append(row)
+            if row["problems"]:
+                print(f"  FAIL {entry['corpus']}/{book_name(entry['corpus'], entry['file'])}: "
+                      f"{', '.join(sorted(set(row['problems'])))}", flush=True)
+            elif (index + 1) % 25 == 0:
+                print(f"  {index + 1}/{len(entries)}", flush=True)
+        summary = _summary_by_corpus(rows, args.gate, "outcome")
+        for corpus in CORPORA:
+            if corpus in summary:
+                again = {}
+                for row in rows:
+                    if row["corpus"] == corpus and row.get("again"):
+                        key = row["again"]["outcome"] + ("+" + ",".join(row["again"]["saves"]) if row["again"]["saves"] else "")
+                        again[key] = again.get(key, 0) + 1
+                summary[corpus]["again"] = again
+        return _finish("roundtrip", args, rows, entries, summary, started)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def noop_command(args):
+    """The no-op round trip (V-01): Execution with an empty plan through `NoopCorpusTests`, then every result
+    compared with its source part by part (names, order, method, CRC, sizes, raw compressed bytes)."""
+    manifests = {corpus: load_manifest(args.corpus_dir, corpus) for corpus in CORPORA}
+    entries = select(args, manifests)
+    if not entries:
+        sys.exit("noop: no books selected")
+    scratch = tempfile.mkdtemp(prefix="xlopt-noop-")
+    started = time.perf_counter()
+    try:
+        listing = os.path.join(scratch, "books.tsv")
+        with open(listing, "w", encoding="utf-8") as handle:
+            for entry in entries:
+                handle.write(f"{entry['corpus']}\t{os.path.join(args.corpus_dir, entry['corpus'], entry['file'])}"
+                             f"\t{entry['file']}\n")
+        report = os.path.join(scratch, "report.jsonl")
+        environment = dict(os.environ)
+        environment.update({"XLOPT_NOOP_LIST": listing, "XLOPT_NOOP_OUT": os.path.join(scratch, "out"),
+                            "XLOPT_NOOP_REPORT": report})
+        command = [os.path.join(TOOLS, "test.sh"), "--filter", "NoopCorpusTests"]
+        if args.release:
+            command += ["-c", "release", "-Xswiftc", "-enable-testing"]
+        print(f"noop: {len(entries)} books, {' '.join(command[1:])}", flush=True)
+        log = os.path.join(scratch, "swift.log")
+        with open(log, "wb") as handle:
+            code = subprocess.run(command, cwd=REPO, env=environment, stdout=handle, stderr=subprocess.STDOUT).returncode
+        rows = []
+        if os.path.isfile(report):
+            with open(report, encoding="utf-8") as handle:
+                rows = [json.loads(line) for line in handle if line.strip()]
+        if len(rows) != len(entries):
+            with open(log, encoding="utf-8", errors="replace") as handle:
+                tail = handle.read()[-3000:]
+            print(f"noop: {len(rows)} of {len(entries)} rows, swift exit {code}\n{tail}")
+            return 1
+        gate = {(e["corpus"], e["file"]) for e in entries if e.get("gate")}
+        for row in rows:
+            row["gate"] = (row["corpus"], row["file"]) in gate
+            row["problems"] = []
+            row["size"] = os.path.getsize(os.path.join(args.corpus_dir, row["corpus"], row["file"]))
+            if row["status"] in ("planRefused", "executionRefused"):
+                row["problems"].append(f"{row['status']}-{row.get('reason')}")
+            result = row.pop("result", None)
+            if row["status"] != "written":
+                continue
+            if not row.get("l1Passed"):
+                row["problems"].append("l1")
+            row["resultSize"] = os.path.getsize(result)
+            row["resultSha"] = sha256_of(result)
+            try:
+                compared = compare_packages(os.path.join(args.corpus_dir, row["corpus"], row["file"]), result, noop=True)
+            except Exception as error:  # noqa: BLE001
+                compared = {"problems": [f"compareFailed-{type(error).__name__}"], "stats": {}}
+            os.remove(result)
+            row["problems"] += compared["problems"]
+            row["stats"] = compared["stats"]
+            if row["problems"]:
+                print(f"  FAIL {row['corpus']}/{book_name(row['corpus'], row['file'])}: "
+                      f"{', '.join(sorted(set(row['problems'])))}", flush=True)
+        summary = _summary_by_corpus(rows, args.gate, "status")
+        summary["swiftExit"] = code
+        if code != 0:
+            rows.append({"corpus": "swift", "file": "-", "problems": [f"swiftExit-{code}"]})
+        return _finish("noop", args, rows, entries, summary, started)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def gate02_command(args):
+    """The set `gate-0.2` (Q-02, 100 books) from the rows of a full `roundtrip` run: every private book written
+    there, then public books written there up to 100 — first those of `gate-0.1`, then one per feature in turns
+    (largest first), then the largest. Only names, SHA-256 and the features go into gates.json."""
+    with open(args.from_rows, encoding="utf-8") as handle:
+        rows = [json.loads(line) for line in handle if line.strip()]
+    manifests = {corpus: load_manifest(args.corpus_dir, corpus) for corpus in CORPORA}
+    with open(os.path.join(args.corpus_dir, "gates.json"), encoding="utf-8") as handle:
+        gates = json.load(handle)
+    old_gate = {(e["corpus"], e["file"]) for e in gates.get(GATE, [])}
+    written = [row for row in rows if row.get("outcome") == "written" and not row["problems"]]
+    private = sorted((row for row in written if row["corpus"] == "private"), key=lambda r: r["file"])
+    public = [row for row in written if row["corpus"] == "public"]
+
+    def features(row):
+        manifest = manifests[row["corpus"]][row["file"]]
+        found = [f for f, test in CHECKABLE.items() if test(manifest)]
+        found += [f"op:{op}" for op in row.get("selected") or []]
+        found += ["writer:" + row["file"].split("/")[0]] if row["corpus"] == "public" else []
+        found += ["xlsm"] if row["file"].lower().endswith(".xlsm") else []
+        found += ["customxml"] if (manifest.get("customxml") or 0) > 0 else []
+        found += ["external-links"] if (manifest.get("nlinks") or 0) > 0 else []
+        return sorted(set(found))
+
+    room = GATE_02_SIZE - len(private)
+    if room < 0:
+        sys.exit(f"gate: {len(private)} private books are writable, more than {GATE_02_SIZE}")
+    chosen = [row for row in sorted(public, key=lambda r: r["file"]) if ("public", row["file"]) in old_gate][:room]
+    pool = sorted((r for r in public if r not in chosen), key=lambda r: (-r["size"], r["file"]))
+    wanted = sorted({f for row in pool for f in features(row)})
+    while len(chosen) < room and pool:
+        added = False
+        for feature in wanted:
+            if len(chosen) >= room:
+                break
+            have = sum(1 for row in chosen if feature in features(row))
+            if have >= 2:
+                continue
+            pick = next((row for row in pool if feature in features(row)), None)
+            if pick:
+                chosen.append(pick)
+                pool.remove(pick)
+                added = True
+        if not added:
+            chosen += pool[:room - len(chosen)]
+            break
+    entries = []
+    for row in private + chosen:
+        path = os.path.join(args.corpus_dir, row["corpus"], row["file"])
+        digest = sha256_of(path)
+        if digest != manifests[row["corpus"]][row["file"]]["sha256"]:
+            sys.exit(f"gate: {row['corpus']}/{book_name(row['corpus'], row['file'])}: SHA-256 differs from the manifest")
+        entries.append({"corpus": row["corpus"], "file": row["file"], "sha256": digest, "covers": features(row)})
+    gates[GATE_02] = entries
+    atomic_write(os.path.join(args.corpus_dir, "gates.json"),
+                 json.dumps(gates, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+    coverage = {}
+    for entry in entries:
+        for feature in entry["covers"]:
+            coverage.setdefault(feature, [0, 0])[entry["corpus"] == "public"] += 1
+    print(f"{GATE_02}: {len(entries)} books ({len(private)} private + {len(chosen)} public)")
+    print("feature                          private  public")
+    for feature in sorted(coverage):
+        print(f"{feature:<32} {coverage[feature][0]:>7}  {coverage[feature][1]:>6}")
+    return 0 if len(entries) == GATE_02_SIZE else 1
+
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="corpus.py", description=__doc__.split("\n\n")[0])
     parser.add_argument("--corpus-dir", default=CORPUS, help="folder with private/ public/ gates.json (default: corpus/)")
@@ -1837,6 +2494,28 @@ def build_parser():
     anonymize.add_argument("--summary", help="also write the aggregates as JSON to this path (outside the repository)")
     anonymize.add_argument("--rows", help="keep the rows (codes and numbers per book) as JSON Lines, outside the repository")
     anonymize.add_argument("--from-rows", help="summarize the rows of an earlier run instead of running xlopt")
+    roundtrip = commands.add_parser("roundtrip", help="xlopt optimize (every LOW and MEDIUM) on every book, the copy "
+                                    "compared with the source part by part and by analyze (task 2.9, V-01/V-02)")
+    roundtrip.set_defaults(handler=roundtrip_command)
+    noop = commands.add_parser("noop", help="Execution with an empty plan on every book: the copy equals the source "
+                               "part by part, raw (V-01)")
+    noop.set_defaults(handler=noop_command)
+    noop.add_argument("--release", action="store_true", help="build the tests with -c release (much faster)")
+    for mode in (roundtrip, noop):
+        mode.add_argument("--gate", help=f"gate set whose books must all be written, for example {GATE_02}")
+        mode.add_argument("--only-gate", action="store_true", help="run only the books of --gate")
+        mode.add_argument("--corpora", default="private,public", help="comma separated: private, public")
+        mode.add_argument("--files", nargs="+", help="only books whose path contains one of these parts")
+        mode.add_argument("--summary", help="also write the aggregates as JSON to this path (outside the repository)")
+        mode.add_argument("--rows", help="keep the rows (codes and numbers per book) as JSON Lines, outside the repository")
+        mode.add_argument("--compare", help="rows of an earlier run on the same books: results must match to the byte")
+    roundtrip.add_argument("--xlopt", help="the binary (default: swift build -c release, then .build/release/xlopt)")
+    roundtrip.add_argument("--no-build", action="store_true", help="use the existing release build")
+    roundtrip.add_argument("--timeout", type=int, default=ANONYMIZE_TIMEOUT, help="seconds per process")
+
+    gate02 = commands.add_parser("gate02", help=f"build the set {GATE_02} (100 writable books) from roundtrip rows")
+    gate02.set_defaults(handler=gate02_command)
+    gate02.add_argument("from_rows", help="rows of a roundtrip run over both corpora (--rows)")
     return parser
 
 
