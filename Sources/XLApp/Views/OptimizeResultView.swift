@@ -1,0 +1,159 @@
+import SwiftUI
+
+/// The report "before / after" (design 2.7 §3.6): what was saved, by which operation, and what the check said.
+/// The bars repeat the figures as text; colour is not the only carrier of meaning.
+struct OptimizeResultView: View {
+    let screen: ResultScreen
+    /// nil when the sandbox does not let the app reveal the file (design 2.7 §3.6): the button is not shown.
+    var showInFinder: (() -> Void)?
+    let toPlan: () -> Void
+    let toPlanLabel: String
+    let finderLabel: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            header
+            if screen.outcome == .saved {
+                bars
+                rows
+                verification
+            }
+            notDone
+            if screen.outcome == .saved { details }
+            HStack {
+                Spacer()
+                Button(toPlanLabel, action: toPlan).keyboardShortcut(.defaultAction)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(screen.headline, systemImage: screen.outcome == .saved ? "checkmark.seal" : "equal.circle")
+                .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
+            if let explanation = screen.explanation {
+                Text(explanation).fixedSize(horizontal: false, vertical: true)
+            }
+            if let name = screen.fileName {
+                HStack {
+                    Text(name).font(.headline).textSelection(.enabled)
+                    Spacer()
+                    if let showInFinder {
+                        Button(finderLabel, action: showInFinder)
+                    }
+                }
+            }
+        }
+    }
+
+    private var bars: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(screen.bars) { bar in
+                HStack(spacing: 10) {
+                    Text(bar.label).frame(width: 64, alignment: .leading)
+                    GeometryReader { proxy in
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(bar.id == "before" ? Color.secondary : Color.accentColor)
+                            .frame(width: max(2, proxy.size.width * bar.fraction))
+                    }
+                    .frame(height: 14)
+                    .accessibilityHidden(true)
+                    Text(bar.text).monospacedDigit().frame(width: 90, alignment: .trailing)
+                }
+            }
+            Text(screen.savedText).font(.headline).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var rows: some View {
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+            GridRow {
+                Text(screen.operationHeader).font(.caption).foregroundStyle(.secondary)
+                Text(screen.savedHeader).font(.caption).foregroundStyle(.secondary)
+                    .gridColumnAlignment(.trailing)
+            }
+            ForEach(screen.rows) { row in
+                GridRow {
+                    Text(row.name).foregroundStyle(row.isService ? .secondary : .primary)
+                    Text(row.text).monospacedDigit()
+                }
+            }
+        }
+    }
+
+    private var verification: some View {
+        Label(
+            screen.verification,
+            systemImage: screen.verificationPassed ? "checkmark.circle" : "exclamationmark.triangle"
+        )
+        .font(.headline)
+    }
+
+    @ViewBuilder private var notDone: some View {
+        if !screen.notDone.isEmpty {
+            DisclosureGroup(screen.notDoneTitle) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(screen.notDone) { note in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(note.text).fixedSize(horizontal: false, vertical: true)
+                            ForEach(note.details, id: \.self) {
+                                Text($0).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
+            }
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            DisclosureGroup(screen.checksTitle) {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(screen.checks) { check in
+                        Label(check.label, systemImage: check.passed ? "checkmark" : "xmark")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
+            }
+            DisclosureGroup(screen.detailsTitle) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 2) {
+                        GridRow {
+                            Text(screen.details.partHeader)
+                            Text(screen.details.actionHeader)
+                            Text(screen.details.beforeHeader).gridColumnAlignment(.trailing)
+                            Text(screen.details.afterHeader).gridColumnAlignment(.trailing)
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
+                        ForEach(screen.details.parts) { part in
+                            GridRow {
+                                Text(part.part).lineLimit(1).truncationMode(.middle)
+                                Text(part.action)
+                                Text(part.before).monospacedDigit()
+                                Text(part.after).monospacedDigit()
+                            }
+                            .font(.callout)
+                        }
+                    }
+                    Text(screen.details.codecs)
+                    Text(screen.details.sha256).textSelection(.enabled)
+                    Text(screen.details.durations)
+                    if let zip64 = screen.details.zip64 { Text(zip64) }
+                    if let path = screen.path { Text(path).textSelection(.enabled) }
+                }
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
+            }
+        }
+    }
+}

@@ -1,0 +1,1990 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "ui.optimize.failure.action.chooseTarget": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose another place"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать другое место"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.action.confirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirm"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подтвердить"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.action.reopen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть заново"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.action.toPlan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the plan"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "К плану"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.assurance.copyNotSaved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy is not saved."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия не сохранена."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.assurance.sourceUnchanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original file is not changed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходный файл не изменён."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.blocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An optimized copy of this workbook cannot be saved."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимизированную копию этой книги сохранить нельзя."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The write was cancelled."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись отменена."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.confirmation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A risky operation was not confirmed. This is a program error: open the plan and try again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рискованная операция не подтверждена. Это ошибка программы: откройте план и попробуйте снова."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.detail.audit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ — %2$@, count: %3$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ — %2$@, число: %3$lld"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.detail.check": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.detail.errno": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System error %1$lld: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка системы %1$lld: %2$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.detail.part": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.detail.subjects": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.detail.technical": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Technical details: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Технические подробности: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подробности"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.diskFull": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough disk space: %1$@ needed, %2$@ free."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Недостаточно места на диске: нужно %1$@, свободно %2$@."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.internal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plan cannot be applied to this file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "План не применим к этому файлу."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.io": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A disk error occurred while writing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка диска при записи."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.nothing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy would not be smaller than the original."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия не стала бы меньше исходного файла."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.replacementDirectoryUnavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy cannot be saved safely on this disk. Choose a folder on this Mac."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом диске копию нельзя сохранить безопасно. Выберите папку на этом Mac."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.rewrite": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A part of the workbook could not be rewritten safely. This is an error of Excel Optimizer, not of your workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть книги не удалось безопасно переписать. Это ошибка Excel Optimizer, а не вашей книги."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.sourceChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original file changed after the analysis. Open it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходный файл изменился после анализа. Откройте его заново."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.sourcePartUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A part of the workbook cannot be read within the safe limits (an XML error or a size limit). The file is probably damaged."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть книги не читается в безопасных пределах (ошибка XML или лимит размера). Скорее всего, файл повреждён."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.targetExists": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A file with this name appeared while the copy was being written. Choose another name."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл с таким именем появился во время записи. Выберите другое имя."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.targetExtension": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy must have the same extension as the original file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У копии должно быть то же расширение, что у исходного файла."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.targetIsSource": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A copy cannot be saved over the original file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нельзя сохранить копию поверх исходного файла."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.targetNotRegularFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is not an ordinary file at this place. Choose another name."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На этом месте не обычный файл. Выберите другое имя."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.title.blocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy cannot be saved"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копию сохранить нельзя"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.title.cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The write was cancelled"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись отменена"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.title.confirmation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A confirmation is missing"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не хватает подтверждения"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.title.internal": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internal error"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внутренняя ошибка"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.title.nothing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing to save"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранять нечего"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.title.sourceChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original file has changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходный файл изменился"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.title.target": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It cannot be saved here"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить сюда нельзя"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.title.unreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A part of the workbook cannot be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть книги не читается"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.title.validation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result check failed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка результата не пройдена"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.title.write": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy could not be written"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось записать копию"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.validation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result check failed. This is an error of Excel Optimizer, not of your workbook. Export the analysis report and attach it to the error report."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка результата не пройдена. Это ошибка Excel Optimizer, а не вашей книги. Экспортируйте отчёт анализа и приложите его к сообщению об ошибке."
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.editedParts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited parts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменённые части"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.entrySet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The set of parts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Состав частей"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.opcIntegrity": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relationships and content types"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связи и типы содержимого"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.packageReadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy can be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия читается"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.partCRC": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checksums of all parts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Контрольные суммы всех частей"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.brokenRelationship": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a relationship leads to a missing part"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "связь ведёт на отсутствующую часть"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.bytesDiffer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an untouched part differs from the original"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нетронутая часть отличается от исходной"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the check was cancelled"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "проверка отменена"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.centralOrderChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the order of the directory changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменился порядок записей каталога"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.centralRecordDiffers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a directory record differs from the original"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "запись каталога отличается от исходной"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.conformanceChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the format variant changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменился вариант формата"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.contentChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the content of a part changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменилось содержимое части"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.crcMismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a checksum does not match"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "контрольная сумма не совпадает"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.dataDescriptorKept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a data descriptor was left in a recompressed part"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в пересжатой части остался дескриптор данных"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.digestDiffers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the original file changed during the write"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "исходный файл изменился во время записи"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.graphUnavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the graph of relationships could not be built"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не удалось построить граф связей"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.headerFieldsDiffer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "header fields of a part differ"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "поля заголовка части отличаются"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.inflate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a part cannot be unpacked"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "часть не распаковывается"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.ioError": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a disk error"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ошибка диска"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.kindChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the kind of the file changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменился вид файла"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.lengthChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a rewritten part changed its length"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "переписанная часть изменила длину"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.lexerDesync": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the two XML readers disagree"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "два разбора XML расходятся"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.localHeaderMismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a local header does not match the directory"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "локальный заголовок не совпадает с каталогом"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.mainPartChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the main part changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменилась главная часть"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.malformedXML": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the XML of a part is malformed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XML части разобран с ошибкой"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.markupChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "markup changed outside text and values"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменилась разметка вне текста и значений"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.missingEntry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a part is missing"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пропала часть"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.modelDiffers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the part differs from the original beyond the removed content"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "часть отличается от исходной не только удалённым"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.namespaceChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "namespace declarations changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменились объявления пространств имён"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.newOrphan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a part nothing refers to appeared"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "появилась часть, на которую никто не ссылается"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.newWriteBlocker": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a new obstacle to writing appeared"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "появилось новое препятствие для записи"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.notASpreadsheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the result is not a workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "результат не похож на книгу"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.notSmaller": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a recompressed part is not smaller"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пересжатая часть не стала меньше"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.notUTF8": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the part is not in UTF-8"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "часть не в UTF-8"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.overrideWithoutPart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a content type is declared for a missing part"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "тип содержимого объявлен для отсутствующей части"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.partWithoutContentType": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a part has no content type"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "у части нет типа содержимого"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.physicalOrderChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the order of the parts in the file changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменился порядок частей в файле"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.removedIdReferenced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a removed item is still referenced"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на удалённое есть ссылка"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.resultUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a part of the result cannot be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "часть результата не читается"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.rootChanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the root element of a part changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменился корневой элемент части"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.selectorStillMatches": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "removed content is still in the part"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "удалённое содержимое осталось в части"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.sizeMismatch": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a size does not match"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "размер не совпадает"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.sourceUnavailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the original file could not be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не удалось прочитать исходный файл"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.sourceUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a part of the original cannot be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "часть исходного файла не читается"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.unaccountedBytes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "there are bytes outside any part"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в файле есть байты вне частей"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.unexpectedEntry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an extra part appeared"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "появилась лишняя часть"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.unverified": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a part could not be verified"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "часть не удалось проверить"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.reason.zipStructure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the archive structure is wrong"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "неверное устройство архива"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.recompressedParts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recompressed parts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пересжатые части"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.rewrittenLength": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Length of rewritten parts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Длина переписанных частей"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.rewrittenXML": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rewritten XML parts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переписанные XML-части"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.sourceUnchanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original file did not change"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходный файл не изменился"
+          }
+        }
+      }
+    },
+    "ui.optimize.l1.untouchedBytes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untouched parts are identical byte for byte"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нетронутые части совпадают побайтно"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.action.deleted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "removed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "удалена"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.action.edited": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "edited"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменена"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.action.notSmaller": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "left as is (recompression was not smaller)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "оставлена как есть (пересжатие не меньше)"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.action.recompressed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "recompressed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пересжата"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.after": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.before": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "До"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.column.operation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operation"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Операция"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.column.saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сэкономлено"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.detail.action": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What happened"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что сделано"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.detail.codecs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compression: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сжатие: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.detail.compressedAfter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стало"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.detail.compressedBefore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Было"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.detail.part": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.detail.path": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.detail.sha": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SHA-256 of the original file: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SHA-256 исходного файла: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.detail.time": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time, seconds: source check %1$@, write %2$@, result check %3$@, save %4$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Время, секунды: проверка исходника %1$@, запись %2$@, проверка результата %3$@, сохранение %4$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.detail.zip64": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy needed ZIP64 records because a value no longer fits in 32 bits."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В копию добавлены записи ZIP64: одно из значений не помещается в 32 бита."
+          }
+        }
+      }
+    },
+    "ui.optimize.result.finder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show in Finder"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать в Finder"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.notSelected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not selected: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не выбрано: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.nothing.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected operations do not make the file smaller by a single byte, so no copy was made. The original file is not changed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбранные операции не уменьшают файл ни на байт, поэтому копия не создана. Исходный файл не изменён."
+          }
+        }
+      }
+    },
+    "ui.optimize.result.section.checks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was checked (%1$lld)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что проверено (%1$lld)"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.section.details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подробности"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.section.notDone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was not done and why (%1$lld)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что не сделано и почему (%1$lld)"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.service": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Overhead (headers, descriptors)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Служебное (заголовки, дескрипторы)"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.spoken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy is saved. The file is smaller by %1$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия сохранена. Файл меньше на %1$@."
+          }
+        }
+      }
+    },
+    "ui.optimize.result.spoken.nothing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to optimize: no copy was made."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимизировать нечего: копия не создана."
+          }
+        }
+      }
+    },
+    "ui.optimize.result.spoken.same": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy is saved. The file size is the same."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия сохранена. Размер файла не изменился."
+          }
+        }
+      }
+    },
+    "ui.optimize.result.title.nothing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to optimize here"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимизировать здесь нечего"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.title.saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The optimized copy is saved and passed the check"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимизированная копия сохранена и прошла проверку"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.toPlan": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to the plan"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "К плану"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.verified.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Result check: failed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка результата: не пройдена"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.verified.passed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Result check: passed — parts checked: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка результата: пройдена — проверено частей: %1$lld"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

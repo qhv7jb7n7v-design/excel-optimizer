@@ -1,0 +1,146 @@
+import Foundation
+import Testing
+import XLCore
+import XLModules
+import XLReport
+
+@testable import XLApp
+
+@Suite struct ExecutionFailureTests {
+    private static let languages = ReportLanguage.allCases
+    private static let part = PartName(rawValue: "xl/worksheets/sheet1.xml")
+
+    /// One value for every case of `ExecutionError`. The presenter's `switch` has no `default`, so a new case
+    /// does not compile until it has words; the count below says this list followed.
+    private static func samples() async throws -> [ExecutionError] {
+        let report = try await ReportSample.report()
+        let failed = L1Report(
+            failures: [
+                L1Failure(.opcIntegrity, .brokenRelationship, subjects: [.part(part)]),
+                L1Failure(.partCRC, .crcMismatch),
+            ], partsChecked: 3, duration: Fixed1(rounding: 0))
+        return [
+            .blocked([.addIn, .crcMismatchInSource]),
+            .confirmationMissing([.signedPackage]),
+            .plan(.unknownOpportunity(OpportunityID(rawValue: "PKG-001"))),
+            .targetIsSource, .targetExists, .targetNotRegularFile,
+            .diskFull(needed: 52_000_000, available: 3_000_000),
+            .io(errno: 5),
+            .sourceChanged,
+            .validationFailed(failed),
+            .cancelled,
+            .sourceNotWritable,
+            .partNotInSource(part),
+            .sourcePartUnreadable(part),
+            .replacementDirectoryUnavailable,
+            .unwritable(reason: "a part of 4 GiB"),
+            .nothingToGain(report),
+            .rewriteLengthChanged(part),
+            .rewriteFailed(part, .unparseable),
+            .auditFailed([RewriteAuditFailure(code: "residue", part: part, count: 2)]),
+        ]
+    }
+
+    @Test func theListCoversEveryCaseOfExecutionError() async throws {
+        #expect(try await Self.samples().count == 20)
+    }
+
+    @Test(arguments: languages)
+    func everyErrorHasWordsAndSaysThatTheOriginalIsNotChanged(language: ReportLanguage) async throws {
+        let presenter = ExecutionFailurePresenter(language: language)
+        let original = language == .ru ? "Исходный файл не изменён." : "The original file is not changed."
+        let notSaved = language == .ru ? "Копия не сохранена." : "The copy is not saved."
+        for error in try await Self.samples() {
+            let shown = presenter.presentation(OptimizeFailure.execution(error))
+            #expect(!shown.title.isEmpty && !shown.body.isEmpty && !shown.actionLabel.isEmpty, "\(error)")
+            #expect(planRawKeys(in: shown) == [], "\(error)")
+            #expect(shown.assurance.hasPrefix(original), "\(error)")
+            if case .nothingToGain = error {
+                #expect(!shown.assurance.contains(notSaved))  // there is nothing to save
+            } else {
+                #expect(shown.assurance.hasSuffix(notSaved), "\(error)")
+            }
+            #expect(shown.spoken.contains(shown.body))
+            #expect(shown.title == presenter.presentation(error: error).title)
+        }
+    }
+
+    @Test func theTwoLanguagesDiffer() async throws {
+        for error in try await Self.samples() {
+            let ru = ExecutionFailurePresenter(language: .ru).presentation(error: error)
+            let en = ExecutionFailurePresenter(language: .en).presentation(error: error)
+            #expect(ru.body != en.body && ru.title != en.title, "\(error)")
+        }
+    }
+
+    @Test(arguments: languages)
+    func theActionLeadsWhereTheDesignSays(language: ReportLanguage) {
+        let presenter = ExecutionFailurePresenter(language: language)
+        #expect(presenter.presentation(error: .targetIsSource).action == .chooseTargetAgain)
+        #expect(presenter.presentation(error: .targetExists).action == .chooseTargetAgain)
+        #expect(presenter.presentation(error: .targetNotRegularFile).action == .chooseTargetAgain)
+        #expect(presenter.presentation(error: .replacementDirectoryUnavailable).action == .chooseTargetAgain)
+        #expect(presenter.presentation(error: .sourceChanged).action == .reopenSource)
+        #expect(presenter.presentation(error: .confirmationMissing([.signedPackage])).action == .confirmAgain)
+        #expect(presenter.presentation(error: .diskFull(needed: 2, available: 1)).action == .backToPlan)
+        #expect(presenter.presentation(error: .io(errno: 5)).action == .backToPlan)
+        #expect(presenter.presentation(error: .cancelled).action == .backToPlan)
+        #expect(presenter.presentation(error: .blocked([.addIn])).action == .backToPlan)
+    }
+
+    @Test(arguments: languages)
+    func theTargetErrorsOfTheModelHaveWords(language: ReportLanguage) {
+        let presenter = ExecutionFailurePresenter(language: language)
+        let extensionError = presenter.presentation(.targetExtension)
+        let source = presenter.presentation(.targetIsSource)
+        #expect(extensionError.action == .chooseTargetAgain && source.action == .chooseTargetAgain)
+        #expect(extensionError.body != source.body)
+        #expect(extensionError.body.contains(language == .ru ? "расширение" : "extension"))
+        #expect(planRawKeys(in: extensionError) == [] && planRawKeys(in: source) == [])
+        #expect(source.assurance.hasSuffix(language == .ru ? "Копия не сохранена." : "The copy is not saved."))
+    }
+
+    @Test(arguments: languages)
+    func figuresAndCodesAreInTheirPlaces(language: ReportLanguage) {
+        let presenter = ExecutionFailurePresenter(language: language)
+        let localizer = Localizer(language: language)
+        let full = presenter.presentation(error: .diskFull(needed: 52_000_000, available: 3_000_000))
+        #expect(
+            full.body.contains(localizer.byteCount(52_000_000)) && full.body.contains(localizer.byteCount(3_000_000)))
+
+        let disk = presenter.presentation(error: .io(errno: 5))
+        #expect(
+            disk.details.count == 1 && disk.details[0].contains("5") && disk.details[0].contains("Input/output error"))
+
+        let blocked = presenter.presentation(error: .blocked([.addIn, .crcMismatchInSource]))
+        #expect(blocked.details.count == 2 && planRawKeys(in: blocked) == [])
+    }
+
+    @Test(arguments: languages)
+    func aFailedCheckIsListedByNameAndReason(language: ReportLanguage) {
+        let presenter = ExecutionFailurePresenter(language: language)
+        let report = L1Report(
+            failures: [L1Failure(.opcIntegrity, .brokenRelationship, subjects: [.part(Self.part)])], partsChecked: 3,
+            duration: Fixed1(rounding: 0))
+        let shown = presenter.presentation(error: .validationFailed(report))
+        #expect(shown.details.count == 1)
+        let line = shown.details[0]
+        #expect(line.contains(ResultWording(language: language).label(.opcIntegrity)))
+        #expect(line.contains(Self.part.rawValue))
+        #expect(!line.contains("brokenRelationship") && !line.contains("opcIntegrity"))
+        #expect(shown.body.contains(language == .ru ? "ошибка Excel Optimizer" : "error of Excel Optimizer"))
+    }
+}
+
+enum ReportSample {
+    /// A real report: the cheapest book that has something to write.
+    static func report() async throws -> ExecutionReport {
+        let book = try await PlannedBook("PKG-003/pos_calcchain.xlsx")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let selection = book.proposal.defaultSelection
+        return try await book.session.execute(
+            selection, granted: Set(book.proposal.requiredConfirmations(for: selection)),
+            to: .replacementDirectory(folder.appending(path: "copy.xlsx")), progress: NoExecutionProgress())
+    }
+}

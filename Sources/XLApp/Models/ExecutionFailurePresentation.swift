@@ -1,0 +1,155 @@
+import Foundation
+import XLCore
+import XLReport
+
+// Why a write ended without a copy, in words (design 2.7 §3.7). One place, an exhaustive `switch` over
+// `ExecutionError` without `default`: a new case does not compile until it has its words.
+
+public struct ExecutionFailurePresentation: Sendable, Equatable {
+    /// What the button does.
+    public enum Action: Sendable, Equatable {
+        /// Back to the plan.
+        case backToPlan
+        /// The save panel again.
+        case chooseTargetAgain
+        /// Analyze the same file again.
+        case reopenSource
+        /// The sheet of confirmations again (a program error).
+        case confirmAgain
+    }
+
+    public let title: String
+    public let body: String
+    /// "The original file is not changed. The copy is not saved." The first sentence is always there.
+    public let assurance: String
+    /// On disclosure: the reasons, the parts, the failed checks, the system's own words.
+    public let details: [String]
+    /// "Details": the title of the disclosure.
+    public let detailsTitle: String
+    public let action: Action
+    public let actionLabel: String
+    /// For VoiceOver.
+    public let spoken: String
+}
+
+public struct ExecutionFailurePresenter: Sendable {
+    private let localizer: Localizer
+    private let wording: ResultWording
+
+    public init(language: ReportLanguage) {
+        localizer = Localizer(language: language)
+        wording = ResultWording(language: language)
+    }
+
+    public func presentation(_ failure: OptimizeFailure) -> ExecutionFailurePresentation {
+        switch failure {
+        case .execution(let error): presentation(error: error)
+        case .targetExtension:
+            make("title.target", "targetExtension", action: .chooseTargetAgain)
+        case .targetIsSource:
+            make("title.target", "targetIsSource", action: .chooseTargetAgain)
+        }
+    }
+
+    public func presentation(error: ExecutionError) -> ExecutionFailurePresentation {
+        switch error {
+        case .blocked(let blockers):
+            make(
+                "title.blocked", "blocked", action: .backToPlan,
+                details: blockers.map { localizer.string("md.blocker.\($0.rawValue)") })
+        case .confirmationMissing:
+            make("title.confirmation", "confirmation", action: .confirmAgain)
+        case .plan(let problem):
+            make("title.internal", "internal", action: .backToPlan, details: [technical(problem)])
+        case .targetIsSource:
+            make("title.target", "targetIsSource", action: .chooseTargetAgain)
+        case .targetNotRegularFile:
+            make("title.target", "targetNotRegularFile", action: .chooseTargetAgain)
+        case .targetExists:
+            make("title.target", "targetExists", action: .chooseTargetAgain)
+        case .diskFull(let needed, let available):
+            make(
+                "title.write", "diskFull", action: .backToPlan,
+                arguments: [.literal(localizer.byteCount(needed)), .literal(localizer.byteCount(available))])
+        case .io(let code):
+            make(
+                "title.write", "io", action: .backToPlan,
+                details: [
+                    localizer.string(
+                        UIKey.optimizeFailureDetailErrno.rawValue,
+                        [.integer(Int64(code)), .literal(String(cString: strerror(code)))])
+                ])
+        case .sourceChanged:
+            make("title.sourceChanged", "sourceChanged", action: .reopenSource)
+        case .validationFailed(let report):
+            make(
+                "title.validation", "validation", action: .backToPlan,
+                details: report.failures.map(wording.line))
+        case .cancelled:
+            make("title.cancelled", "cancelled", action: .backToPlan)
+        case .sourceNotWritable:
+            make("title.internal", "internal", action: .backToPlan)
+        case .partNotInSource(let part):
+            make("title.internal", "internal", action: .backToPlan, details: [partLine(part)])
+        case .sourcePartUnreadable(let part):
+            make("title.unreadable", "sourcePartUnreadable", action: .backToPlan, details: [partLine(part)])
+        case .replacementDirectoryUnavailable:
+            make("title.write", "replacementDirectoryUnavailable", action: .chooseTargetAgain)
+        case .unwritable(let reason):
+            make("title.internal", "internal", action: .backToPlan, details: [technical(reason)])
+        case .nothingToGain:
+            make("title.nothing", "nothing", action: .backToPlan, copyNotSaved: false)
+        case .rewriteLengthChanged(let part):
+            make("title.internal", "rewrite", action: .backToPlan, details: [partLine(part)])
+        case .rewriteFailed(let part, let problem):
+            make("title.internal", "rewrite", action: .backToPlan, details: [partLine(part), technical(problem)])
+        case .auditFailed(let failures):
+            make(
+                "title.internal", "rewrite", action: .backToPlan,
+                details: failures.map { failure in
+                    localizer.string(
+                        UIKey.optimizeFailureDetailAudit.rawValue,
+                        [
+                            .literal(TextSafety.line(failure.code)),
+                            .literal(failure.part.map { TextSafety.line($0.rawValue) } ?? "—"),
+                            .integer(Int64(failure.count)),
+                        ])
+                })
+        }
+    }
+
+    // MARK: Pieces
+
+    private func make(
+        _ title: String, _ body: String, action: ExecutionFailurePresentation.Action, details: [String] = [],
+        arguments: [TextArgument] = [], copyNotSaved: Bool = true
+    ) -> ExecutionFailurePresentation {
+        let titleText = localizer.string("ui.optimize.failure." + title)
+        let bodyText = localizer.string("ui.optimize.failure." + body, arguments)
+        var assurance = localizer.string(UIKey.optimizeFailureAssuranceSourceUnchanged.rawValue)
+        if copyNotSaved {
+            assurance += " " + localizer.string(UIKey.optimizeFailureAssuranceCopyNotSaved.rawValue)
+        }
+        let label: UIKey =
+            switch action {
+            case .backToPlan: .optimizeFailureActionToPlan
+            case .chooseTargetAgain: .optimizeFailureActionChooseTarget
+            case .reopenSource: .optimizeFailureActionReopen
+            case .confirmAgain: .optimizeFailureActionConfirm
+            }
+        return ExecutionFailurePresentation(
+            title: titleText, body: bodyText, assurance: assurance, details: details,
+            detailsTitle: localizer.string("ui.optimize.failure.details"), action: action,
+            actionLabel: localizer.string(label.rawValue),
+            spoken: [titleText, bodyText, assurance].joined(separator: " "))
+    }
+
+    private func partLine(_ part: PartName) -> String {
+        localizer.string(UIKey.optimizeFailureDetailPart.rawValue, [.literal(TextSafety.line(part.rawValue))])
+    }
+
+    private func technical(_ value: some Any) -> String {
+        localizer.string(
+            UIKey.optimizeFailureDetailTechnical.rawValue, [.literal(TextSafety.line(String(describing: value)))])
+    }
+}

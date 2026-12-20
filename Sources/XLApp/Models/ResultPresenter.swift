@@ -1,0 +1,208 @@
+import XLCore
+import XLReport
+
+/// Turns the report of a write into the screen "before / after" (design 2.7 §3.6). Everything comes from the
+/// `ExecutionReport`; the last plan screen only supplies "what was not done and why".
+public struct ResultPresenter: Sendable {
+    private let localizer: Localizer
+    private let wording: ResultWording
+
+    public init(language: ReportLanguage) {
+        localizer = Localizer(language: language)
+        wording = ResultWording(language: language)
+    }
+
+    /// The checks of the writes of 0.2; the two of the rewriting (anonymizer) belong to another report.
+    static let shownChecks: [L1Check] = L1Check.allCases.filter { $0 != .rewrittenLength && $0 != .rewrittenXML }
+
+    public func screen(_ report: ExecutionReport, outcome: ResultScreen.Outcome, plan: PlanScreen?) -> ResultScreen {
+        switch outcome {
+        case .saved: saved(report, plan: plan)
+        case .nothingToOptimize: nothing(report, plan: plan)
+        }
+    }
+
+    // MARK: Saved
+
+    private func saved(_ report: ExecutionReport, plan: PlanScreen?) -> ResultScreen {
+        let notDone = notDone(report, plan: plan)
+        let verified = report.l1.passed
+        let percent = percentUnsigned(report.saved, of: report.sourceSize)
+        let spoken: String
+        if report.saved > 0 {
+            spoken = localizer.string(
+                UIKey.optimizeResultSpoken.rawValue,
+                [.literal(localizer.byteCount(report.saved) + " (" + percent + ")")])
+        } else {
+            spoken = localizer.string(UIKey.optimizeResultSpokenSame.rawValue)
+        }
+        return ResultScreen(
+            outcome: .saved,
+            headline: localizer.string(UIKey.optimizeResultTitleSaved.rawValue),
+            explanation: nil,
+            fileName: TextSafety.line(report.target.lastPathComponent),
+            path: TextSafety.line(report.target.path(percentEncoded: false)),
+            bars: bars(report),
+            savedText: signed(saving: report.saved) + " (" + percentSigned(report.saved, of: report.sourceSize) + ")",
+            savedBytes: report.saved,
+            operationHeader: localizer.string(UIKey.optimizeResultColumnOperation.rawValue),
+            savedHeader: localizer.string(UIKey.optimizeResultColumnSaved.rawValue),
+            rows: rows(report),
+            verification: verified
+                ? localizer.string(
+                    UIKey.optimizeResultVerifiedPassed.rawValue, [.integer(Int64(report.l1.partsChecked))])
+                : localizer.string(UIKey.optimizeResultVerifiedFailed.rawValue),
+            verificationPassed: verified,
+            checksTitle: localizer.string(
+                UIKey.optimizeResultSectionChecks.rawValue, [.integer(Int64(Self.shownChecks.count))]),
+            checks: Self.shownChecks.map {
+                ResultCheck(check: $0, label: wording.label($0), passed: !report.l1.failedChecks.contains($0))
+            },
+            notDoneTitle: localizer.string(
+                UIKey.optimizeResultSectionNotDone.rawValue, [.integer(Int64(notDone.count))]),
+            notDone: notDone,
+            detailsTitle: localizer.string(UIKey.optimizeResultSectionDetails.rawValue),
+            details: details(report),
+            spoken: spoken)
+    }
+
+    private func bars(_ report: ExecutionReport) -> [ResultBar] {
+        let largest = max(report.sourceSize, report.resultSize, 1)
+        func bar(_ id: String, _ key: UIKey, _ bytes: Int64) -> ResultBar {
+            ResultBar(
+                id: id, label: localizer.string(key.rawValue), bytes: bytes, text: localizer.byteCount(bytes),
+                fraction: Double(bytes) / Double(largest))
+        }
+        return [
+            bar("before", .optimizeResultBefore, report.sourceSize),
+            bar("after", .optimizeResultAfter, report.resultSize),
+        ]
+    }
+
+    /// One row per selected operation, then the service row. `Σ bytes == saved` (В-2 of review 2.4–2.5).
+    private func rows(_ report: ExecutionReport) -> [ResultRow] {
+        var rows = report.savings.map {
+            ResultRow(
+                id: $0.id.rawValue, name: opportunityName($0.id), bytes: $0.bytes, text: amount($0.bytes),
+                isService: false)
+        }
+        if report.overhead != 0 {
+            rows.append(
+                ResultRow(
+                    id: "service", name: localizer.string(UIKey.optimizeResultService.rawValue),
+                    bytes: report.overhead, text: amount(report.overhead), isService: true))
+        }
+        return rows
+    }
+
+    private func details(_ report: ExecutionReport) -> ResultDetails {
+        let t = report.durations
+        return ResultDetails(
+            partHeader: localizer.string(UIKey.optimizeResultDetailPart.rawValue),
+            actionHeader: localizer.string(UIKey.optimizeResultDetailAction.rawValue),
+            beforeHeader: localizer.string(UIKey.optimizeResultDetailCompressedBefore.rawValue),
+            afterHeader: localizer.string(UIKey.optimizeResultDetailCompressedAfter.rawValue),
+            parts: report.parts.map {
+                ResultPart(
+                    part: TextSafety.line($0.part.rawValue), kind: $0.kind, action: action($0.kind),
+                    before: localizer.byteCount($0.compressedBefore),
+                    after: $0.kind == .deleted ? "—" : localizer.byteCount($0.compressedAfter))
+            },
+            codecs: localizer.string(
+                UIKey.optimizeResultDetailCodecs.rawValue, [.literal(TextSafety.line(report.codecs))]),
+            sha256: localizer.string(UIKey.optimizeResultDetailSha.rawValue, [.literal(report.sourceSHA256)]),
+            durations: localizer.string(
+                UIKey.optimizeResultDetailTime.rawValue,
+                [
+                    .literal(seconds(t.verifyingSource)), .literal(seconds(t.writing)),
+                    .literal(seconds(t.validating)), .literal(seconds(t.committing)),
+                ]),
+            zip64: report.becameZip64 ? localizer.string(UIKey.optimizeResultDetailZip64.rawValue) : nil)
+    }
+
+    private func action(_ kind: PartOutcome.Kind) -> String {
+        let key: UIKey =
+            switch kind {
+            case .deleted: .optimizeResultActionDeleted
+            case .recompressed: .optimizeResultActionRecompressed
+            case .notSmaller: .optimizeResultActionNotSmaller
+            case .edited: .optimizeResultActionEdited
+            }
+        return localizer.string(key.rawValue)
+    }
+
+    // MARK: Not done
+
+    /// What the plan said it would not do or not offer, and the operations the user did not select.
+    private func notDone(_ report: ExecutionReport, plan: PlanScreen?) -> [ResultNote] {
+        guard let plan else { return [] }
+        var notes: [ResultNote] = []
+        for card in plan.cards where !report.selected.contains(card.id) {
+            notes.append(
+                ResultNote(
+                    id: notes.count + 1,
+                    text: localizer.string(UIKey.optimizeResultNotSelected.rawValue, [.literal(card.title)]),
+                    details: []))
+        }
+        for note in plan.notOffered + plan.notDone {
+            notes.append(
+                ResultNote(id: notes.count + 1, text: note.text, details: [note.code] + note.objects))
+        }
+        return notes
+    }
+
+    // MARK: Nothing to optimize
+
+    private func nothing(_ report: ExecutionReport, plan: PlanScreen?) -> ResultScreen {
+        let notDone = notDone(report, plan: plan)
+        return ResultScreen(
+            outcome: .nothingToOptimize,
+            headline: localizer.string(UIKey.optimizeResultTitleNothing.rawValue),
+            explanation: localizer.string(UIKey.optimizeResultNothingText.rawValue),
+            fileName: nil, path: nil, bars: [], savedText: "", savedBytes: 0,
+            operationHeader: "", savedHeader: "", rows: [], verification: "", verificationPassed: false,
+            checksTitle: "", checks: [],
+            notDoneTitle: localizer.string(
+                UIKey.optimizeResultSectionNotDone.rawValue, [.integer(Int64(notDone.count))]),
+            notDone: notDone, detailsTitle: "",
+            details: ResultDetails(
+                partHeader: "", actionHeader: "", beforeHeader: "", afterHeader: "", parts: [], codecs: "",
+                sha256: "", durations: "", zip64: nil),
+            spoken: localizer.string(UIKey.optimizeResultSpokenNothing.rawValue))
+    }
+
+    // MARK: Words
+
+    private func opportunityName(_ id: OpportunityID) -> String {
+        let key = "md.optimize.opname.\(id.rawValue)"
+        return localizer.hasText(for: key) ? localizer.string(key) : TextSafety.line(id.rawValue)
+    }
+
+    /// "2.9 MB" for a saving, "−1.0 KB" for an operation that made the file larger.
+    private func amount(_ bytes: Int64) -> String {
+        (bytes < 0 ? "\u{2212}" : "") + localizer.byteCount(abs(bytes))
+    }
+
+    /// "−2.9 MB" for a saving, "+1.0 KB" for a result that grew.
+    private func signed(saving bytes: Int64) -> String {
+        (bytes > 0 ? "\u{2212}" : bytes < 0 ? "+" : "") + localizer.byteCount(abs(bytes))
+    }
+
+    private func percentUnsigned(_ saved: Int64, of whole: Int64) -> String {
+        let space = localizer.language == .ru ? "\u{A0}%" : "%"
+        guard whole > 0, saved != 0 else { return "0" + space }
+        let rounded = (abs(saved) * 100 + whole / 2) / whole
+        return rounded < 1 ? "<\u{A0}1" + space : "\(rounded)" + space
+    }
+
+    private func percentSigned(_ saved: Int64, of whole: Int64) -> String {
+        let text = percentUnsigned(saved, of: whole)
+        guard saved != 0, !text.hasPrefix("0"), !text.hasPrefix("<") else { return text }
+        return (saved > 0 ? "\u{2212}" : "+") + text
+    }
+
+    private func seconds(_ value: Fixed1) -> String {
+        let separator = localizer.language == .ru ? "," : "."
+        return "\(value.tenths / 10)\(separator)\(abs(value.tenths % 10))"
+    }
+}
