@@ -55,9 +55,10 @@ final class Script: Sendable {
     }
 
     fileprivate func consumeCancel() -> Bool {
-        state.withLock {
-            defer { $0.cancelPending = false }
-            return $0.cancelPending && writeCancelsHeldEstimate
+        state.withLock { state in
+            let pending = state.cancelPending
+            state.cancelPending = false
+            return pending && writeCancelsHeldEstimate
         }
     }
 
