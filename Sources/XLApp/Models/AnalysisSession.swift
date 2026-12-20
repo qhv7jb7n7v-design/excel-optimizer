@@ -22,6 +22,8 @@ public final class AnalysisSession {
 
     /// Starts the access to a file the user chose and returns what ends it.
     typealias Access = @Sendable (URL) -> @Sendable () -> Void
+    /// The service of the optimization of a file: its preflight result and the path it was opened from.
+    typealias OptimizationFactory = @Sendable (PreflightResult, URL) -> any OptimizationService
 
     public private(set) var state: State = .empty
     /// Set when several files came at once and only the first one was opened: how many came.
@@ -30,11 +32,18 @@ public final class AnalysisSession {
     public private(set) var refused: IntakeNotice?
     /// Which file the report on the screen is of.
     @ObservationIgnored private(set) var source: SourceMark?
+    /// The optimization of the file of the report on the screen: made when the report has an open package, gone
+    /// with the file (design 2.7 §4). nil for a refused file.
+    public private(set) var optimization: OptimizationModel?
     /// The language of the screen and of the Markdown export.
     public let language: ReportLanguage
 
     @ObservationIgnored private let service: any AnalysisService
     @ObservationIgnored private let access: Access
+    @ObservationIgnored private let makeOptimization: OptimizationFactory
+    /// Ends the access to the file; kept while the report is on the screen, because the copy is made from it
+    /// (O-1): no URL is stored for later and no bookmark is made. Called once.
+    @ObservationIgnored private var release: (@Sendable () -> Void)?
     /// The number of the current run: what an older one sends or returns is dropped.
     @ObservationIgnored private var generation = 0
     /// The last analysis started; tests wait for it.
@@ -44,20 +53,29 @@ public final class AnalysisSession {
         self.init(service: service, language: language, access: Self.securityScope)
     }
 
-    init(service: any AnalysisService, language: ReportLanguage, access: @escaping Access) {
+    init(
+        service: any AnalysisService, language: ReportLanguage, access: @escaping Access,
+        optimization: @escaping OptimizationFactory = { SessionService(preflight: $0, sourceURL: $1) }
+    ) {
         self.service = service
         self.language = language
         self.access = access
+        self.makeOptimization = optimization
     }
 
     deinit {
         task?.cancel()  // a closed window does not go on reading
+        release?()
     }
 
     /// One file at a time: the first of `urls`. A running analysis is cancelled. No URL is kept after the
     /// analysis, no bookmark is made.
     public func open(_ urls: [URL]) {
         guard let file = urls.first else { return }
+        if optimization?.isWriting == true {
+            optimization?.noteFileWhileWriting()  // a copy is being written: wait or cancel it (design 2.7 §3.5)
+            return
+        }
         guard file.isFileURL else {
             refuse(.notAFile)
             return
@@ -99,6 +117,11 @@ public final class AnalysisSession {
 
     private func supersede() {
         task?.cancel()
+        optimization?.shutDown()
+        optimization = nil
+        // a running analysis reads the file until it ends: its own task ends the access then (see `finish`)
+        if case .analyzing = state {} else { release?() }
+        release = nil
         generation += 1
         openedFirstOf = nil
         refused = nil
@@ -107,6 +130,8 @@ public final class AnalysisSession {
     private func start(_ file: URL, size: Int64?, release: @escaping @Sendable () -> Void) {
         let run = generation
         let mark = SourceMark(file)
+        let once = Once(release)
+        self.release = once.call
         state = .analyzing(
             AnalysisProgress(fileName: file.lastPathComponent, fileSize: size, modules: service.modules))
         // the callback comes from the tasks of the modules; the stream brings the events to the main actor
@@ -123,10 +148,13 @@ public final class AnalysisSession {
             } catch {
                 outcome = .notice(.analysisFailed)
             }
-            release()
             continuation.finish()
             await reader.value
-            self?.finish(outcome, of: run, source: mark)
+            if let self {
+                self.finish(outcome, of: run, file: file, source: mark, release: once)
+            } else {
+                once.call()
+            }
         }
     }
 
@@ -136,10 +164,38 @@ public final class AnalysisSession {
         state = .analyzing(progress)
     }
 
-    private func finish(_ outcome: State, of run: Int, source mark: SourceMark) {
-        guard run == generation else { return }
+    private func finish(_ outcome: State, of run: Int, file: URL, source mark: SourceMark, release once: Once) {
+        guard run == generation else {
+            once.call()
+            return
+        }
         source = mark
         state = outcome
+        if case .report(let result) = outcome, let preflight = result.preflight, result.snapshot.policy.canAnalyze {
+            // the access stays: the copy is read from the file (O-1)
+            optimization = OptimizationModel(service: makeOptimization(preflight, file), source: mark)
+        } else {
+            once.call()
+            release = nil
+        }
+    }
+
+    /// Ends the access once, whoever comes first: the end of the window, a new file, an analysis without a report.
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var action: (@Sendable () -> Void)?
+
+        init(_ action: @escaping @Sendable () -> Void) {
+            self.action = action
+        }
+
+        func call() {
+            lock.lock()
+            let current = action
+            action = nil
+            lock.unlock()
+            current?()
+        }
     }
 
     /// In the sandbox a file from a drop or a panel may need this; for any other URL it does nothing.
