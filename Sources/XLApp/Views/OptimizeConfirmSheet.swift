@@ -11,12 +11,14 @@ struct OptimizeConfirmSheet: View {
     let cancel: () -> Void
 
     @State private var granted: Set<WriteConfirmation> = []
+    @AccessibilityFocusState private var titleFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(text(.optimizeConfirmSheetTitle))
                 .font(.title3.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($titleFocused)
             ForEach(presentation.items) { item in
                 Toggle(isOn: binding(for: item.confirmation)) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -40,6 +42,8 @@ struct OptimizeConfirmSheet: View {
         }
         .padding(20)
         .frame(width: 480)
+        .accessibilityElement(children: .contain)
+        .onAppear { Task { @MainActor in titleFocused = true } }  // VoiceOver starts at the question
     }
 
     private func binding(for confirmation: WriteConfirmation) -> Binding<Bool> {

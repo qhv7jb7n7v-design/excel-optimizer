@@ -163,6 +163,13 @@ struct OptimizeFlow: ViewModifier {
                 guard isChoosing, let model, let target = session.copyTarget else { return }
                 await OptimizeSaveFlow(model: model, target: target, panel: panel, language: session.language).run()
             }
+            // a write, its end and its error come with no key press: they are said
+            .onChange(of: model?.phase.stage) { _, stage in
+                guard stage != nil, let model,
+                    let words = OptimizeAnnouncement.words(for: model.phase, language: session.language)
+                else { return }
+                Announcement.post(words)
+            }
             // a notice appears with no action of the user at the keyboard: it is spoken
             .onChange(of: model?.notice) { _, notice in
                 switch notice {

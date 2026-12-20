@@ -62,5 +62,7 @@ struct OptimizeProgressView: View {
         .padding(16)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
+        // the steps are said once by `OptimizeAnnouncement`; the percent changes too often to be read out
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }

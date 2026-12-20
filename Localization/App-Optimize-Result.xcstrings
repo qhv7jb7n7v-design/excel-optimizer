@@ -1,6 +1,38 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "ui.optimize.a11y.checkFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "failed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не пройдена"
+          }
+        }
+      }
+    },
+    "ui.optimize.a11y.checkPassed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "passed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пройдена"
+          }
+        }
+      }
+    },
     "ui.optimize.failure.action.chooseTarget": {
       "localizations": {
         "en": {

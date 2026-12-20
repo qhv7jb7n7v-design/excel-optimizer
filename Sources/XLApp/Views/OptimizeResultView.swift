@@ -3,12 +3,15 @@ import SwiftUI
 /// The report "before / after" (design 2.7 §3.6): what was saved, by which operation, and what the check said.
 /// The bars repeat the figures as text; colour is not the only carrier of meaning.
 struct OptimizeResultView: View {
+    @AccessibilityFocusState private var headlineFocused: Bool
     let screen: ResultScreen
     /// nil when the sandbox does not let the app reveal the file (design 2.7 §3.6): the button is not shown.
     var showInFinder: (() -> Void)?
     let toPlan: () -> Void
     let toPlanLabel: String
     let finderLabel: String
+    /// "passed" / "failed" for the check list: a tick and a cross are not read.
+    var checkWords: (passed: String, failed: String) = ("", "")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -28,6 +31,7 @@ struct OptimizeResultView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
         .accessibilityElement(children: .contain)
+        .onAppear { Task { @MainActor in headlineFocused = true } }
     }
 
     private var header: some View {
@@ -35,6 +39,7 @@ struct OptimizeResultView: View {
             Label(screen.headline, systemImage: screen.outcome == .saved ? "checkmark.seal" : "equal.circle")
                 .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($headlineFocused)
             if let explanation = screen.explanation {
                 Text(explanation).fixedSize(horizontal: false, vertical: true)
             }
@@ -79,8 +84,11 @@ struct OptimizeResultView: View {
             }
             ForEach(screen.rows) { row in
                 GridRow {
+                    // one stop for a row: "Recompression of parts, −2.9 MB"
                     Text(row.name).foregroundStyle(row.isService ? .secondary : .primary)
+                        .accessibilityHidden(true)
                     Text(row.text).monospacedDigit()
+                        .accessibilityLabel(row.name + ", " + row.text)
                 }
             }
         }
@@ -119,6 +127,7 @@ struct OptimizeResultView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(screen.checks) { check in
                         Label(check.label, systemImage: check.passed ? "checkmark" : "xmark")
+                            .accessibilityValue(check.passed ? checkWords.passed : checkWords.failed)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

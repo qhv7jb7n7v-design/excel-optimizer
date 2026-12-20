@@ -5,11 +5,14 @@ struct OptimizeFailureView: View {
     let presentation: ExecutionFailurePresentation
     let perform: (ExecutionFailurePresentation.Action) -> Void
 
+    @AccessibilityFocusState private var titleFocused: Bool
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label(presentation.title, systemImage: "exclamationmark.triangle")
                 .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($titleFocused)
             Text(presentation.body).fixedSize(horizontal: false, vertical: true)
             Text(presentation.assurance).foregroundStyle(.secondary)
             if !presentation.details.isEmpty {
@@ -32,5 +35,6 @@ struct OptimizeFailureView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
         .accessibilityElement(children: .contain)
+        .onAppear { Task { @MainActor in titleFocused = true } }
     }
 }

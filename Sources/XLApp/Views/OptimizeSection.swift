@@ -25,6 +25,9 @@ struct OptimizeSection: View {
     let context: OptimizeContext
     let text: ReportText
     @State private var lastPlan = LastPlan()
+    @State private var throttle = ThrottleBox()
+    /// Set by the buttons that lead back to the plan: VoiceOver continues from the plan, not from nowhere.
+    @State private var focusPlan = false
 
     private var language: ReportLanguage { text.localizer.language }
 
@@ -42,14 +45,16 @@ struct OptimizeSection: View {
                     screen: ResultPresenter(language: language).screen(
                         report, outcome: .saved, plan: lastPlan.screen),
                     showInFinder: { context.showInFinder(report.target) },
-                    toPlan: { model.backToPlan() }, toPlanLabel: text(.optimizeResultToPlan),
-                    finderLabel: text(.optimizeResultFinder))
+                    toPlan: { backToPlan() }, toPlanLabel: text(.optimizeResultToPlan),
+                    finderLabel: text(.optimizeResultFinder),
+                    checkWords: (text(.optimizeA11yCheckPassed), text(.optimizeA11yCheckFailed)))
             case .nothingToOptimize(let report):
                 OptimizeResultView(
                     screen: ResultPresenter(language: language).screen(
                         report, outcome: .nothingToOptimize, plan: lastPlan.screen),
-                    showInFinder: nil, toPlan: { model.backToPlan() }, toPlanLabel: text(.optimizeResultToPlan),
-                    finderLabel: text(.optimizeResultFinder))
+                    showInFinder: nil, toPlan: { backToPlan() }, toPlanLabel: text(.optimizeResultToPlan),
+                    finderLabel: text(.optimizeResultFinder),
+                    checkWords: (text(.optimizeA11yCheckPassed), text(.optimizeA11yCheckFailed)))
             case .failed(let failure):
                 OptimizeFailureView(
                     presentation: ExecutionFailurePresenter(language: language).presentation(failure),
@@ -64,6 +69,23 @@ struct OptimizeSection: View {
                 plan
             }
         }
+        // the figure turns exact after a click or at the start: said, but not more often than every 2 s
+        .onChange(of: model.estimateStatus) { _, status in
+            guard status == .exact, case .plan = model.phase,
+                let words = OptimizeAnnouncement.exactTotal(
+                    of: model.planScreen(source: context.source, language: language)),
+                throttle.throttle.allows()
+            else { return }
+            Announcement.post(words)
+        }
+        .onChange(of: model.phase.stage) { _, stage in
+            if stage != .plan { focusPlan = false }
+        }
+    }
+
+    private func backToPlan() {
+        focusPlan = true
+        context.model.backToPlan()
     }
 
     @ViewBuilder private var plan: some View {
@@ -71,7 +93,7 @@ struct OptimizeSection: View {
         if let screen = model.planScreen(source: context.source, language: language) {
             let _ = remember(screen)
             OptimizePlanView(
-                screen: screen, text: text, isActive: model.isPlanActive,
+                screen: screen, text: text, isActive: model.isPlanActive, takesFocus: focusPlan,
                 toggle: { model.toggle($0) }, save: { model.requestSave() })
         } else {
             VStack(alignment: .leading, spacing: 16) {
@@ -94,7 +116,7 @@ struct OptimizeSection: View {
         let model = context.model
         switch action {
         case .backToPlan:
-            model.backToPlan()
+            backToPlan()
         case .chooseTargetAgain, .confirmAgain:
             // the plan again, then "Save…": the sheet asks what the copy needs, the panel follows
             model.backToPlan()

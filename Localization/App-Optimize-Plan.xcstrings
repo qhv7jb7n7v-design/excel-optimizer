@@ -17,6 +17,38 @@
         }
       }
     },
+    "ui.optimize.a11y.cards": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operations"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Операции"
+          }
+        }
+      }
+    },
+    "ui.optimize.announce.writing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving the copy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия сохраняется"
+          }
+        }
+      }
+    },
     "ui.optimize.banner.damaged": {
       "localizations": {
         "en": {

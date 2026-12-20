@@ -9,12 +9,18 @@ struct OptimizePlanView: View {
     let text: ReportText
     /// False while a sheet, the panel or a write is on: the plan stays in view and does not answer.
     var isActive = true
+    /// The plan comes back from a result or an error: VoiceOver continues at its heading.
+    var takesFocus = false
     var toggle: (OpportunityID) -> Void = { _ in }
     var save: () -> Void = {}
+
+    @AccessibilityFocusState private var headingFocused: Bool
+    @AccessibilityFocusState private var saveFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             ReportHeading(text(.optimizeSection))
+                .accessibilityFocused($headingFocused)
             Text(screen.sourceLine)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -27,6 +33,15 @@ struct OptimizePlanView: View {
                 plan
             }
         }
+        .onAppear {
+            guard takesFocus else { return }
+            Task { @MainActor in headingFocused = true }
+        }
+        // after the sheet, the panel or a cancelled write the plan answers again: VoiceOver is back at "Save"
+        .onChange(of: isActive) { was, now in
+            guard now, !was else { return }
+            Task { @MainActor in saveFocused = true }
+        }
     }
 
     @ViewBuilder private var plan: some View {
@@ -36,6 +51,8 @@ struct OptimizePlanView: View {
                     card: card, text: text, isEnabled: card.isEnabled && isActive, toggle: { toggle(card.id) })
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(text(.optimizeA11yCards))
         if !screen.notOffered.isEmpty {
             OptimizeNotes(
                 title: text.localizer.string(
@@ -61,6 +78,8 @@ struct OptimizePlanView: View {
                 .keyboardShortcut("s", modifiers: .command)
                 .buttonStyle(.borderedProminent)
                 .disabled(!screen.canSave || !isActive)
+                .accessibilityFocused($saveFocused)
+                .accessibilityHint(screen.saveHint ?? "")
             if let hint = screen.saveHint {
                 Text(hint).font(.callout).foregroundStyle(.secondary)
             }
@@ -69,6 +88,14 @@ struct OptimizePlanView: View {
 }
 
 extension PlanBanner.Kind {
+    var spokenKey: UIKey {
+        switch self {
+        case .error: .a11ySeverityError
+        case .warning: .a11ySeverityWarning
+        case .info: .a11ySeverityInfo
+        }
+    }
+
     var symbol: String {
         switch self {
         case .error: "xmark.octagon.fill"
@@ -93,9 +120,10 @@ struct OptimizeBanner: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
+            // a shape and a colour are not read: the word "error" / "warning" / "note" is
             Image(systemName: banner.kind.symbol)
                 .foregroundStyle(banner.kind.color)
-                .accessibilityHidden(true)
+                .accessibilityLabel(text(banner.kind.spokenKey))
             VStack(alignment: .leading, spacing: 4) {
                 Text(banner.text)
                     .fixedSize(horizontal: false, vertical: true)
@@ -160,7 +188,7 @@ struct OptimizeTotal: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(text(.optimizeTotalTitle)).font(.headline)
+            Text(text(.optimizeTotalTitle)).font(.headline).accessibilityAddTraits(.isHeader)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(total.sizesText).font(.title3.monospacedDigit())
                 Text(total.savedText).font(.title3.monospacedDigit().weight(.semibold))
