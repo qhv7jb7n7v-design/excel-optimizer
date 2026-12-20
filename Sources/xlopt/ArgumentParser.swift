@@ -47,6 +47,23 @@ enum OptimizeInvocation: Equatable {
     case run(OptimizeOptions)
 }
 
+struct AnonymizeArguments: Equatable {
+    var file: String
+    var out: String
+    var keyFile: String?
+    var scrubOpaque = false
+    var confirm: [WriteConfirmation] = []
+    var overwrite = false
+    var format = ReportFormat.md
+    var report: String?
+    var verbose = false
+}
+
+enum AnonymizeInvocation: Equatable {
+    case help
+    case run(AnonymizeArguments)
+}
+
 /// Our own parser: the errors of swift-argument-parser can't be translated (design 1.5 §4, НФТ-8).
 /// `--name value`, `--name=value`, `--` ends the options, the only short option is `-h`.
 enum ArgumentParser {
@@ -161,6 +178,33 @@ enum ArgumentParser {
                 file: file, out: out, only: try list("--only", in: scanned), skip: try list("--skip", in: scanned),
                 confirm: confirmations, overwrite: scanned.seen.contains("--overwrite"), dryRun: dryRun,
                 format: format ?? .md, report: scanned.values["--report"], verbose: scanned.seen.contains("--verbose")))
+    }
+
+    static func anonymize(_ arguments: [String]) throws(UsageError) -> AnonymizeInvocation {
+        let scanned = try scan(
+            arguments, valued: ["--out", "--key-file", "--confirm", "--format", "--report", "--lang"],
+            flags: ["--scrub-opaque", "--overwrite", "--verbose", "--help", "-h"])
+        let format = try reportFormat(scanned)
+        var confirmations: [WriteConfirmation] = []
+        for name in try list("--confirm", in: scanned) {
+            // the only confirmation the anonymizer asks for (design 2.6, П-4)
+            guard let known = WriteConfirmation(rawValue: name), known == .signedPackage else {
+                throw UsageError("cli.anonymize.error.unknownConfirmation", name)
+            }
+            confirmations.append(known)
+        }
+        if scanned.seen.contains("--help") { return .help }
+
+        guard let file = scanned.files.first, !file.isEmpty else { throw UsageError("cli.error.missingFile") }
+        if scanned.files.count > 1 { throw UsageError("cli.error.extraArgument", scanned.files[1]) }
+        // no name by default: one made of the source's would carry it into the copy
+        guard let out = scanned.values["--out"] else { throw UsageError("cli.anonymize.error.outRequired") }
+        return .run(
+            AnonymizeArguments(
+                file: file, out: out, keyFile: scanned.values["--key-file"],
+                scrubOpaque: scanned.seen.contains("--scrub-opaque"), confirm: confirmations,
+                overwrite: scanned.seen.contains("--overwrite"), format: format ?? .md,
+                report: scanned.values["--report"], verbose: scanned.seen.contains("--verbose")))
     }
 
     static func analyze(_ arguments: [String]) throws(UsageError) -> AnalyzeInvocation {

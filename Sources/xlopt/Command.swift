@@ -106,7 +106,17 @@ enum CommandLineInterface {
             } catch {
                 return messages.usageError(error, help: "cli.usage.optimize")
             }
-        case .validate, .anonymize:
+        case .anonymize:
+            do throws(UsageError) {
+                switch try ArgumentParser.anonymize(Array(arguments.dropFirst())) {
+                case .help: return messages.help("cli.usage.anonymize")
+                case .run(let options):
+                    return await AnonymizeCommand(options: options, messages: messages, diagnostics: diagnostics).run()
+                }
+            } catch {
+                return messages.usageError(error, help: "cli.usage.anonymize")
+            }
+        case .validate:
             return Outcome(
                 exitCode: ExitCode.notImplemented,
                 errors: [messages.error("cli.notImplemented", [command.rawValue])])

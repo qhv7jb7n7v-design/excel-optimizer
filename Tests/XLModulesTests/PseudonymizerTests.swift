@@ -366,12 +366,26 @@ import Testing
     }
 
     @Test func aCollisionGivesAnotherReplacementAndNeverTwoEqualNames() throws {
-        // 20 one-letter names: the 26 letters leave room, so every name gets its own
-        let names = (0..<20).map { String(UnicodeScalar(UInt8(0x61 + $0))) }
+        // 10 one-letter names: the letters that are not names leave room, so every name gets its own
+        let names = (0..<10).map { String(UnicodeScalar(UInt8(0x61 + $0))) }
         let table = try SheetNameTable(pseudonymizer, names: names)
         let replacements = Set(names.map { table.replacement(for: $0).lowercased() })
-        #expect(replacements.count == 20)
+        #expect(replacements.count == 10)
         #expect(!replacements.contains("r") && !replacements.contains("c"))
+    }
+
+    @Test func aNewNameIsNeverTheOldNameOfAnotherSheet() throws {
+        // T7 note: audit A-2 refuses a book where a new name equals another sheet's old name
+        let names = (0..<10).map { String(UnicodeScalar(UInt8(0x61 + $0))) } + ["Итого", "Данные", "Клиенты"]
+        let table = try SheetNameTable(pseudonymizer, names: names)
+        let old = Set(names.map { $0.lowercased() })
+        for name in names {
+            let replacement = table.replacement(for: name).lowercased()
+            #expect(!old.contains(replacement), "\(name)")
+        }
+        // with 24 one-letter names (r and c cannot be used either) no name is left: refused, not repeated
+        let crowded = (0..<24).map { String(UnicodeScalar(UInt8(0x61 + $0))) }
+        #expect(throws: SheetNameTable.Exhausted.self) { try SheetNameTable(pseudonymizer, names: crowded) }
     }
 
     @Test func noRoomLeftIsRefusedWithoutValues() {

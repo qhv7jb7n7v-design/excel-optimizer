@@ -16,6 +16,9 @@ struct SheetNameTable: Sendable {
         self.pseudonymizer = pseudonymizer
         var table: [String: String] = [:]
         var taken: Set<String> = []
+        // A new name must not be the old name of another sheet: audit A-2 would take it for a left-over of that
+        // sheet (T7 note). The sheet's own old name is excluded below, where a name that cannot change keeps it.
+        let old = Set(names.map(Self.fold))
         for name in names where table[Self.fold(name)] == nil {
             let prefix = name.hasPrefix(Self.protectedPrefix) ? Self.protectedPrefix : ""
             let body = String(name.dropFirst(prefix.count))
@@ -33,6 +36,7 @@ struct SheetNameTable: Sendable {
                     if strict && Self.looksLikeReference(candidate) { continue }
                     if folded == "history" || taken.contains(folded) { continue }
                     if canChange && folded == Self.fold(name) { continue }
+                    if old.contains(folded) && (canChange || folded != Self.fold(name)) { continue }
                     found = candidate
                     break
                 }

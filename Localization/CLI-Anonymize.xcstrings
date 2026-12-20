@@ -1,0 +1,726 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "cli.anonymize.error.audit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the check of the anonymized result failed, nothing was written (%1$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "проверка обезличенного результата не пройдена, файл не записан (%1$@)"
+          }
+        }
+      }
+    },
+    "cli.anonymize.error.blocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the anonymized copy cannot be made: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "обезличенную копию сделать нельзя: %1$@"
+          }
+        }
+      }
+    },
+    "cli.anonymize.error.io": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the copy was written but could not be read back: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "копия записана, но её не удалось прочитать: %1$@"
+          }
+        }
+      }
+    },
+    "cli.anonymize.error.outRequired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--out is required: the copy has no default name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--out обязателен: у копии нет имени по умолчанию"
+          }
+        }
+      }
+    },
+    "cli.anonymize.error.parts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "parts: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "части: %1$@"
+          }
+        }
+      }
+    },
+    "cli.anonymize.error.refused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the anonymized copy is not made: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "обезличенная копия не сделана: %1$@"
+          }
+        }
+      }
+    },
+    "cli.anonymize.error.rejected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the file is not a workbook this version can anonymize: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файл не книга, которую эта версия может обезличить: %1$@"
+          }
+        }
+      }
+    },
+    "cli.anonymize.error.unknownConfirmation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unknown confirmation: %1$@ (only signedPackage is asked for)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "неизвестное подтверждение: %1$@ (запрашивается только signedPackage)"
+          }
+        }
+      }
+    },
+    "cli.anonymize.error.validation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "validation of the result failed, nothing was written (%1$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "проверка результата не пройдена, файл не записан (%1$@)"
+          }
+        }
+      }
+    },
+    "cli.anonymize.interrupted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "interrupted, nothing was written"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "прервано, ничего не записано"
+          }
+        }
+      }
+    },
+    "cli.anonymize.verbose.phase": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "stage: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "этап: %1$@"
+          }
+        }
+      }
+    },
+    "cli.anonymize.verbose.total": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "done in %1$lld ms"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "готово за %1$lld мс"
+          }
+        }
+      }
+    },
+    "cli.usage.anonymize": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage: xlopt anonymize <file> --out <path> [options]\n\nWrites a copy of the workbook in which every text, number, name and picture\nis replaced by a made-up one of the same length: for sending a file you may\nnot show. The structure stays; formulas keep their references and functions.\nThe source is never changed. Nothing leaves this Mac. The report has numbers\nonly: no value of the book, no file name.\n\n  --out <path>        where to write the copy (required); never the source,\n                      not even through a link\n  --overwrite         replace --out if it exists (otherwise it is refused)\n  --key-file <path>   32-byte key: the same book and key give the same copy\n                      byte for byte. Whoever has the key can check guesses\n                      against a dictionary. Default: a new random key each run\n  --scrub-opaque      also fill content that cannot be read (macros, embedded\n                      objects, Power Query, signatures) with a filler: the copy\n                      loses it and Excel may offer to repair the file\n  --confirm signedPackage\n                      the book is signed: the signature of the copy is invalid\n  --format md|json    report format (default: md)\n  --report <path>     write the report to a file\n  --lang ru|en        language of report and messages (default: from locale)\n  --verbose           stages on standard error\n  -h, --help          this help\n\nExit codes: 0 done; 2 the file is rejected; 4 the copy cannot be made (.xlsb,\ncontent that is refused without --scrub-opaque, XML not in UTF-8, a write\nblocker); 5 a confirmation is needed; 6 the check of the result failed, nothing\nwritten; 64 wrong arguments; 70 internal error; 73 the target is refused or not\nwritten; 130 interrupted."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование: xlopt anonymize <файл> --out <путь> [опции]\n\nЗаписывает копию книги, где каждый текст, число, имя и картинка заменены\nвыдуманными той же длины: чтобы отправить файл, который нельзя показывать.\nСтруктура сохраняется; формулы остаются со своими ссылками и функциями.\nИсходный файл не изменяется. Данные не покидают этот Mac. В отчёте только\nчисла: ни одного значения книги, ни имени файла.\n\n  --out <путь>        куда записать копию (обязательно); не исходный файл,\n                      в том числе по ссылке\n  --overwrite         заменить --out, если он есть (иначе отказ)\n  --key-file <путь>   ключ 32 байта: та же книга и тот же ключ дают ту же\n                      копию байт в байт. У кого есть ключ, тот может\n                      проверять догадки по словарю. По умолчанию — новый\n                      случайный ключ на каждый запуск\n  --scrub-opaque      заполнить и то, что нельзя прочитать (макросы, вложенные\n                      объекты, Power Query, подписи): копия этого лишится,\n                      Excel может предложить восстановить файл\n  --confirm signedPackage\n                      книга подписана: подпись копии станет недействительной\n  --format md|json    формат отчёта (по умолчанию md)\n  --report <путь>     записать отчёт в файл\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --verbose           этапы в поток ошибок\n  -h, --help          эта справка\n\nКоды возврата: 0 готово; 2 файл отклонён; 4 копию сделать нельзя (.xlsb,\nсодержимое, которое без --scrub-opaque отклоняется, XML не в UTF-8, запрет\nзаписи); 5 нужно подтверждение; 6 проверка результата не пройдена, файл не\nзаписан; 64 неверные аргументы; 70 внутренняя ошибка; 73 цель отклонена или\nне записана; 130 прервано."
+          }
+        }
+      }
+    },
+    "md.anonymize.audit.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The check found left-overs:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка нашла остатки:"
+          }
+        }
+      }
+    },
+    "md.anonymize.audit.failure": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ in %2$@: %3$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ в %2$@: %3$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.audit.kept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attributes kept as they were that may hold text (look them over before you send the file):"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Атрибуты, оставленные как есть, в которых может быть текст (просмотрите их перед отправкой файла):"
+          }
+        }
+      }
+    },
+    "md.anonymize.audit.keptCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "count: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "число: %1$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.audit.passed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No left-over of a replaced word, no old sheet name in a formula, every picture keeps its format and size."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остатков заменённых слов нет, старых имён листов в формулах нет, каждая картинка сохранила формат и размер."
+          }
+        }
+      }
+    },
+    "md.anonymize.audit.sampled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The book has more than 8 million distinct words: the check looked for a sample of them."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге больше 8 миллионов разных слов: проверка искала выборку из них."
+          }
+        }
+      }
+    },
+    "md.anonymize.outcome.blocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The anonymized copy cannot be made. No file was written."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обезличенную копию сделать нельзя. Файл не записан."
+          }
+        }
+      }
+    },
+    "md.anonymize.outcome.confirmationRequired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A confirmation is needed. No file was written."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужно подтверждение. Файл не записан."
+          }
+        }
+      }
+    },
+    "md.anonymize.outcome.rejected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is not a workbook this version can anonymize. No file was written."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл не книга, которую эта версия может обезличить. Файл не записан."
+          }
+        }
+      }
+    },
+    "md.anonymize.outcome.validationFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The check of the result failed. No file was written."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка результата не пройдена. Файл не записан."
+          }
+        }
+      }
+    },
+    "md.anonymize.outcome.written": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The anonymized copy was written and passed the checks."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обезличенная копия записана и прошла проверки."
+          }
+        }
+      }
+    },
+    "md.anonymize.parts.family": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XML, %1$@: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XML, %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.parts.kind.devmode": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Printer settings (device name) replaced: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменено параметров печати (имя устройства): %1$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.parts.kind.filler": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unreadable parts filled: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заполнено нечитаемых частей: %1$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.parts.kind.image": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pictures replaced: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменено картинок: %1$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.parts.kind.xml": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XML parts rewritten: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Переписано XML-частей: %1$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.parts.scrub": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--scrub-opaque is on: macros, embedded objects, Power Query and signatures are not in the copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--scrub-opaque включена: макросов, вложенных объектов, Power Query и подписей в копии нет."
+          }
+        }
+      }
+    },
+    "md.anonymize.parts.total": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parts in the package: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Частей в пакете: %1$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.refusal.notWritable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This kind of file is only analyzed, never written (add-ins and files that must stay as they are)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл этого вида только анализируется и не записывается (надстройки и файлы, которые должны остаться как есть)."
+          }
+        }
+      }
+    },
+    "md.anonymize.refusal.opaqueContent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This content cannot be read, so it cannot be anonymized. Use --scrub-opaque to fill it with a filler (the copy loses it):"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это содержимое нельзя прочитать, поэтому его нельзя обезличить. Опция --scrub-opaque заполнит его заполнителем (копия его лишится):"
+          }
+        }
+      }
+    },
+    "md.anonymize.refusal.sheetNamesExhausted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No unique made-up name of the same length is left for the sheets."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для листов не осталось уникальных выдуманных имён той же длины."
+          }
+        }
+      }
+    },
+    "md.anonymize.refusal.textTooLong": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A text in these parts is longer than the safety limit, so they cannot be anonymized:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст в этих частях длиннее предела безопасности, поэтому их нельзя обезличить:"
+          }
+        }
+      }
+    },
+    "md.anonymize.refusal.unparseable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These parts could not be understood, so they cannot be anonymized:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эти части не удалось разобрать, поэтому их нельзя обезличить:"
+          }
+        }
+      }
+    },
+    "md.anonymize.refusal.unreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These parts could not be read:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эти части не удалось прочитать:"
+          }
+        }
+      }
+    },
+    "md.anonymize.refusal.unsupportedEncoding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These XML parts are not in UTF-8 and cannot be anonymized:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эти XML-части не в UTF-8 и не могут быть обезличены:"
+          }
+        }
+      }
+    },
+    "md.anonymize.refusal.unsupportedFormat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binary .xlsb books are not anonymized: save a copy as .xlsx."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двоичные книги .xlsb не обезличиваются: сохраните копию как .xlsx."
+          }
+        }
+      }
+    },
+    "md.anonymize.refusal.writeBlocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file has a problem that forbids writing a copy (see below)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле есть проблема, из-за которой копию записывать нельзя (см. ниже)."
+          }
+        }
+      }
+    },
+    "md.anonymize.section.audit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check for left-overs"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка на остатки"
+          }
+        }
+      }
+    },
+    "md.anonymize.section.parts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Части"
+          }
+        }
+      }
+    },
+    "md.anonymize.section.result": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Result"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Результат"
+          }
+        }
+      }
+    },
+    "md.anonymize.sha256": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SHA-256 of the copy: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SHA-256 копии: %1$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel Optimizer anonymization report"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отчёт об обезличивании Excel Optimizer"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -155,10 +155,20 @@ package enum Anonymizer {
         for name in names where renamed[name] == nil { renamed[name] = sheets.replacement(for: name) }
         let audit = AnonymizationAudit(
             dictionary: dictionary, sheetNames: renamed, parts: context.index.parts, rewritten: kinds, limits: limits)
+        let imageKinds = kinds.filter { $0.value == .image }
         let auditor: @Sendable (any ReadOnlyPackage) async throws -> [RewriteAuditFailure] = { result in
             let found = try audit.run(source: reader, result: result)
             outcome.store(found)
-            return found.failures
+            // L1-R3 (design 2.6, 6): a placeholder keeps the format, the pixel size and the length of the picture
+            var failures = found.failures
+            for (part, kind) in imageKinds.sorted(by: { $0.key < $1.key }) where kind == .image {
+                let before = try RewriteIO.readAll(try reader.stream(part), limit: RewriteIO.maxImageBytes)
+                let after = try RewriteIO.readAll(try result.stream(part), limit: RewriteIO.maxImageBytes)
+                if !ImagePlaceholder.verify(original: before, result: after) {
+                    failures.append(RewriteAuditFailure(code: "imageChanged", part: part, count: 1))
+                }
+            }
+            return failures
         }
         let rewriter = AnonymizingRewriter(
             xml: XMLPartRewriter(
