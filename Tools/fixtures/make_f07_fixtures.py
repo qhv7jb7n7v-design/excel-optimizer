@@ -595,6 +595,40 @@ def pos_unknown_ext():
     finish(b)
 
 
+# ------------------------------------------------------------------ pos_customxml_utf16
+
+def pos_customxml_utf16():
+    """Custom XML in UTF-16 (SharePoint metadata is): rewritten as UTF-8 custom XML is (owner's decision of
+    20.12.2026), the same length in bytes, the byte order mark and the byte order kept."""
+    b = new_book("pos_customxml_utf16.xlsx")
+    P1, P2 = "customXml/item1.xml", "customXml/item2.xml"
+    b.sheet("Sheet1", sheet_xml('<row r="1"><c r="A1"><v>1</v></c></row>'))
+
+    def mark(kind, tag, part, enc):
+        mk = b.m(kind, tag, part)
+        b.markers[-1]["encoding"] = enc
+        return mk
+
+    ns = "http://schemas.microsoft.com/office/2006/metadata/properties"
+    le = ('<?xml version="1.0" encoding="utf-16"?>\r\n'
+          f'<p:properties xmlns:p="{ns}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><documentManagement>'
+          f'<Owner xmlns="urn:marker:sp">{mark("cyr", "spowner", P1, "utf-16le")}</Owner>'
+          f'<Note xmlns="urn:marker:sp" title="{mark("latin", "spattr", P1, "utf-16le")}">'
+          f'{mark("latin", "sptext", P1, "utf-16le")} \U00020000\U00020001 &amp; {mark("cjk", "", P1, "utf-16le")}</Note>'
+          f'<Budget xmlns="urn:marker:sp">{mark("num", "", P1, "utf-16le")}</Budget>'
+          f'<!-- {mark("latin", "spcomment", P1, "utf-16le")} --></documentManagement></p:properties>')
+    be = ('<?xml version="1.0" encoding="UTF-16"?>'
+          f'<root xmlns="urn:marker:be"><v a="{mark("latin", "beattr", P2, "utf-16be")}">'
+          f'{mark("cyr", "betext", P2, "utf-16be")}</v></root>')
+    b.add(P1, b"\xff\xfe" + le.encode("utf-16-le"))
+    b.add(P2, b"\xfe\xff" + be.encode("utf-16-be"))
+    b.rel("xl/workbook.xml", "rId70", RT + "customXml", "../customXml/item1.xml")
+    b.rel("xl/workbook.xml", "rId71", RT + "customXml", "../customXml/item2.xml")
+    b.note = ("custom XML in UTF-16LE and UTF-16BE with a byte order mark: every value replaced, a supplementary letter "
+              "by a surrogate pair, the same bytes count; no --scrub-opaque needed (decision of 20.12.2026)")
+    finish(b)
+
+
 # ------------------------------------------------------------------ pos_entities
 
 def pos_entities():
@@ -730,11 +764,11 @@ def neg_out_is_source():
 
 def main():
     for f in (pos_cells, pos_formulas, pos_sheet_names, pos_comments, pos_docprops, pos_links, pos_drawing_chart,
-              pos_pivot_table, pos_images, pos_devmode, pos_unknown_ext, pos_entities,
+              pos_pivot_table, pos_images, pos_devmode, pos_unknown_ext, pos_entities, pos_customxml_utf16,
               neg_xlsb, neg_utf16, neg_vba, neg_vml_unparseable, neg_signed_unconfirmed, neg_out_is_source):
         f()
     exp = {"_readme": "markers: every place of techcard F-07 (item 2). 'as' = as-written form when it differs from the marker (entities, %HH, _xHHHH_, CDATA); "
-                      "'encoding' = utf-16le when the marker is stored as UTF-16LE. After anonymization no marker may remain in any byte of any part (check_f07.py --result). "
+                      "'encoding' = utf-16le / utf-16be when the marker is stored as UTF-16. After anonymization no marker may remain in any byte of any part (check_f07.py --result). "
                       "'keep' = byte strings that must survive. Refusal names are provisional until T9/T10 fix the enum. excel_* books are listed in excel_todo.md.",
            "fixtures": dict(sorted(EXPECT.items()))}
     with open(os.path.join(ROOT, "expected.json"), "w", encoding="utf-8") as fh:

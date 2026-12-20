@@ -334,16 +334,139 @@ private func sheet(_ body: String) -> String {
         #expect(failure(sheet("<c><![CDATA[abc]]></c>"), cdata) == .invalidReplacement)
     }
 
-    @Test func onlyUTF8() {
+    @Test func utf8AndUTF16Only() {
         let delegate = TestDelegate()
+        // a UTF-16 part whose declaration names UTF-8
         let utf16 = [UInt8]([0xFF, 0xFE]) + Array(sheet("<c/>").utf16).flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
         #expect(failure(utf16, delegate) == .unsupportedEncoding)
+        // UTF-32
+        let utf32 = Array(sheet("<c/>").unicodeScalars).flatMap { scalar -> [UInt8] in
+            let value = scalar.value
+            return [UInt8(value & 0xFF), UInt8(value >> 8 & 0xFF), UInt8(value >> 16), 0]
+        }
+        #expect(failure([0xFF, 0xFE, 0, 0] + utf32, delegate) == .unsupportedEncoding)
+        #expect(failure(utf32, delegate) == .unsupportedEncoding)
         #expect(
             failure("<?xml version=\"1.0\" encoding=\"windows-1251\"?><worksheet xmlns=\"\(main)\"/>", delegate)
                 == .unsupportedEncoding)
         let bom = [UInt8]([0xEF, 0xBB, 0xBF]) + Array(sheet("<c><v>ab</v></c>").utf8)
         var identity = TestDelegate()
         #expect((try? rewrite(bom, &identity)) == bom)
+    }
+
+    // MARK: UTF-16 (decision of 20.12.2026)
+
+    private static func utf16(_ text: String, bigEndian: Bool, bom: Bool) -> [UInt8] {
+        let units = Array(text.utf16)
+        let bytes = units.flatMap { bigEndian ? [UInt8($0 >> 8), UInt8($0 & 0xFF)] : [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+        return (bom ? (bigEndian ? [0xFE, 0xFF] : [0xFF, 0xFE]) : []) + bytes
+    }
+
+    private static func custom(_ encoding: String, _ body: String) -> String {
+        "<?xml version=\"1.0\" encoding=\"\(encoding)\"?>\r\n<worksheet xmlns=\"\(main)\" a=\"Δ\">\(body)</worksheet>"
+    }
+
+    /// Every letter becomes the next one of its kind: ASCII stays ASCII, a BMP letter stays in the BMP, a letter
+    /// outside it stays outside (as the anonymizer's letters do).
+    private static func shift(_ text: String) -> String {
+        var out = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            let value = scalar.value
+            let next: UInt32 =
+                switch value {
+                case 0x61..<0x7A, 0x430..<0x44F, 0x4E00..<0x9FA5, 0x2_0000..<0x2_A6DF: value + 1
+                default: value
+                }
+            out.append(Unicode.Scalar(next) ?? scalar)
+        }
+        return String(out)
+    }
+
+    private static func shift(_ raw: [UInt8]) -> [UInt8] {
+        Array(shift(String(decoding: raw, as: UTF8.self)).utf8)
+    }
+
+    private static func cells(_ value: (String) -> String) -> String {
+        "<c r=\"\(value("дата"))\"><v>\(value("привет 𠀀 abc 中文"))</v><!--\(value(" кто "))-->"
+            + "<v><![CDATA[\(value("x<y"))]]></v></c>"
+    }
+
+    @Test(arguments: [(false, true), (true, true), (false, false), (true, false)])
+    func utf16IsRewrittenInItsOwnByteOrder(bigEndian: Bool, bom: Bool) throws {
+        let source = Self.utf16(Self.custom("UTF-16", Self.cells { $0 }), bigEndian: bigEndian, bom: bom)
+        let expected = Self.utf16(Self.custom("UTF-16", Self.cells(Self.shift)), bigEndian: bigEndian, bom: bom)
+        for sizes in [[], [1], [3], [5, 2, 7], [4096]] {
+            var delegate = TestDelegate()
+            delegate.text = { _, raw in Self.shift(raw) }
+            delegate.attribute = { _, _, raw in Self.shift(raw) }
+            let result = try rewrite(source, &delegate, sizes: sizes)
+            #expect(result == expected, "\(sizes)")
+            #expect(delegate.log.contains("text привет 𠀀 abc 中文"))
+        }
+        var delegate = TestDelegate()
+        let sink = MemorySink()
+        let summary = try XMLRewrite.run(&delegate, from: MemoryByteSource(source), to: sink, limits: ReadLimits())
+        #expect(summary.bytes == Int64(source.count))
+    }
+
+    @Test func utf16IdentityKeepsEveryByte() throws {
+        let text = Self.custom("utf-16le", "<v>a &amp; б &#x1F600; 😀</v>")
+        for bom in [true, false] {
+            let source = Self.utf16(text, bigEndian: false, bom: bom)
+            var copying = TestDelegate()
+            copying.text = { _, raw in raw }
+            #expect(try rewrite(source, &copying, sizes: [1, 2, 3]) == source)
+        }
+        // the byte order the declaration names must be the one of the bytes (libxml2 refuses it first)
+        #expect(failure(Self.utf16(text, bigEndian: true, bom: true), TestDelegate()) != nil)
+    }
+
+    @Test func utf16WithoutAMarkNeedsADeclarationThatNamesIt() {
+        let delegate = TestDelegate()
+        let noDeclaration = "<p:properties xmlns:p=\"urn:p\"><p:v>a</p:v></p:properties>"
+        #expect(failure(Self.utf16(noDeclaration, bigEndian: false, bom: false), delegate) == .unsupportedEncoding)
+        #expect(failure(Self.utf16(noDeclaration, bigEndian: true, bom: false), delegate) == .unsupportedEncoding)
+        let noEncoding = "<?xml version=\"1.0\"?><p:properties xmlns:p=\"urn:p\"/>"
+        #expect(failure(Self.utf16(noEncoding, bigEndian: false, bom: false), delegate) == .unsupportedEncoding)
+        // with a mark, a declaration without an encoding is UTF-16 (XML 1.0 §4.3.3)
+        #expect(failure(Self.utf16(noEncoding, bigEndian: false, bom: true), delegate) == nil)
+        #expect(failure(Self.utf16(noDeclaration, bigEndian: true, bom: true), delegate) == nil)
+    }
+
+    @Test func utf16ReplacementsKeepTheNumberOfUnits() {
+        let source = Self.utf16(Self.custom("UTF-16", "<v>ab 𠀀</v>"), bigEndian: false, bom: true)
+        // the same bytes of UTF-8, not the same units: "ab" (2 units) for "б" (1 unit)
+        var fewer = TestDelegate()
+        fewer.text = { _, raw in Array(String(decoding: raw, as: UTF8.self).replacingOccurrences(of: "ab", with: "б").utf8) }
+        #expect(failure(source, fewer) == .replacementLength)
+        // a pair for a character of the BMP: the same units, but four bytes of UTF-8 for three
+        var pair = TestDelegate()
+        pair.text = { _, raw in Array(String(decoding: raw, as: UTF8.self).replacingOccurrences(of: "𠀀", with: "中a").utf8) }
+        #expect(failure(source, pair) == nil)
+        var lone = TestDelegate()
+        lone.text = { _, raw in Array(String(decoding: raw, as: UTF8.self).replacingOccurrences(of: "𠀀", with: "ab").utf8) }
+        #expect(failure(source, lone) == nil)
+        // not UTF-8 at all
+        var invalid = TestDelegate()
+        invalid.text = { _, raw in raw.map { $0 == UInt8(ascii: "a") ? 0xFF : $0 } }
+        #expect(failure(source, invalid) == .replacementLength)
+        // `<` in a text node breaks the markup in UTF-16 too
+        var markup = TestDelegate()
+        markup.text = { _, raw in raw.map { $0 == UInt8(ascii: "a") ? UInt8(ascii: "<") : $0 } }
+        #expect(failure(source, markup) == .invalidReplacement)
+    }
+
+    @Test func brokenUTF16IsRefused() {
+        let delegate = TestDelegate()
+        var source = Self.utf16(Self.custom("UTF-16", "<v>ab</v>"), bigEndian: false, bom: true)
+        // a lone low surrogate in the text
+        let a = source.lastIndex(of: UInt8(ascii: "a")).map { $0 } ?? 0
+        source[a] = 0x00
+        source[a + 1] = 0xDC
+        #expect(failure(source, delegate) != nil)
+        // an odd number of bytes
+        let odd = Self.utf16(Self.custom("UTF-16", "<v>ab</v>"), bigEndian: false, bom: true) + [0x20]
+        #expect(failure(odd, delegate) != nil)
     }
 
     @Test func aPartThatIsNoXMLIsRead() {
@@ -468,5 +591,14 @@ private func sheet(_ body: String) -> String {
 
     private final class Silent: XMLEventHandler {
         func start(_ element: borrowing XMLStartElement) -> XMLDirective { .proceed }
+    }
+}
+
+extension Array where Element == UInt8 {
+    /// UTF-16 units of the bytes in a byte order.
+    fileprivate func chunked(bigEndian: Bool) -> [UInt16] {
+        stride(from: 0, to: count - 1, by: 2).map {
+            bigEndian ? UInt16(self[$0]) << 8 | UInt16(self[$0 + 1]) : UInt16(self[$0 + 1]) << 8 | UInt16(self[$0])
+        }
     }
 }

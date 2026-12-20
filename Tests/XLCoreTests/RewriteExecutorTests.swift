@@ -385,8 +385,9 @@ private func content(of part: PartName, in url: URL) async throws -> [UInt8] {
 
     @Test func lengthAndEncoding() {
         #expect(compare(document, document + " ") == .lengthChanged)
-        let utf16: [UInt8] = [0xFF, 0xFE, 0x3C, 0x00, 0x72, 0x00, 0x2F, 0x00, 0x3E, 0x00]
-        #expect(ValueOnlyComparison.compare(MemoryByteSource(utf16), MemoryByteSource(utf16)) == .notUTF8)
+        // UTF-32 is never rewritten (UTF-16: ValueOnlyComparisonUTF16Tests)
+        let utf32: [UInt8] = [0xFF, 0xFE, 0x00, 0x00, 0x3C, 0x00, 0x00, 0x00, 0x72, 0x00, 0x00, 0x00]
+        #expect(ValueOnlyComparison.compare(MemoryByteSource(utf32), MemoryByteSource(utf32)) == .notUTF8)
     }
 }
 

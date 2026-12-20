@@ -5,6 +5,10 @@
 // classes after it), and the values of namespace declarations count as markup. With the markup the same and the
 // declarations the same, elements, attribute names and their namespaces are the source's; the result must also
 // parse (an entity reference a rewrite broke, text outside the root).
+//
+// UTF-16 parts (custom XML, decision of 20.12.2026) are compared unit by unit, not byte by byte: the classifier
+// steps over the units (ASCII as itself, any other unit as one byte outside ASCII), the byte order mark is markup.
+// A value may then change a unit's bytes, never their number. UTF-32 and EBCDIC stay `notUTF8`.
 
 extension L1Run {
     func checkRewrittenXML(
@@ -67,6 +71,8 @@ enum ValueOnlyComparison {
         var source = XMLValueLexer()
         var result = XMLValueLexer()
         var first = true
+        var utf16: (bigEndian: Bool, bom: Bool)?
+        var unitsSeen = 0
         while true {
             if Task.isCancelled { return .cancelled }
             guard let count = fill(expected, &left) else { return .sourceFailed }
@@ -75,13 +81,43 @@ enum ValueOnlyComparison {
             if count == 0 { return .same }
             if first {
                 first = false
-                // UTF-16 (ECMA-376 Part 2 §8.1.5 allows it): only UTF-8 is rewritten
-                if count >= 2 {
-                    let head = (left[0], left[1])
-                    if head == (0xFE, 0xFF) || head == (0xFF, 0xFE) || head == (0x00, 0x3C) || head == (0x3C, 0x00) {
-                        return .notUTF8
+                // UTF-16 (ECMA-376 Part 2 §8.1.5 allows it) unit by unit; UTF-32 and EBCDIC are never rewritten
+                switch XMLByteEncoding.sniff(left[0..<min(count, 4)]) {
+                case .utf8: break
+                case .utf16(let bigEndian, let bom): utf16 = (bigEndian, bom)
+                case .unsupported: return .notUTF8
+                }
+            }
+            if let (bigEndian, bom) = utf16 {
+                // the chunks are even but at the end of the part; an odd last byte is markup
+                var position = 0
+                while position < count {
+                    guard position + 1 < count else {
+                        if left[position] != right[position] { return .markupChanged }
+                        break
+                    }
+                    let (high, low) = bigEndian ? (0, 1) : (1, 0)
+                    let expectedUnit = UInt16(left[position + high]) << 8 | UInt16(left[position + low])
+                    let actualUnit = UInt16(right[position + high]) << 8 | UInt16(right[position + low])
+                    position += 2
+                    if bom, unitsSeen == 0 {
+                        unitsSeen = 1
+                        if expectedUnit != actualUnit { return .markupChanged }
+                        continue
+                    }
+                    unitsSeen = 1
+                    let expectedClass = source.step(Self.classifierByte(expectedUnit))
+                    let actualClass = result.step(Self.classifierByte(actualUnit))
+                    if expectedClass != actualClass { return .markupChanged }
+                    if expectedUnit != actualUnit {
+                        switch expectedClass {
+                        case .value: continue
+                        case .markup: return .markupChanged
+                        case .namespace: return .namespaceChanged
+                        }
                     }
                 }
+                continue
             }
             for position in 0..<count {
                 let byte = left[position]
@@ -98,6 +134,11 @@ enum ValueOnlyComparison {
                 }
             }
         }
+    }
+
+    /// A UTF-16 unit for the byte classifier: markup is ASCII, anything else is one byte outside it.
+    static func classifierByte(_ unit: UInt16) -> UInt8 {
+        unit < 0x80 ? UInt8(unit) : 0x80
     }
 
     /// Up to `buffer.count` bytes, fewer only at the end; nil if the source failed.

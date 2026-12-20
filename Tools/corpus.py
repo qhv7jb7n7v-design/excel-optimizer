@@ -1393,7 +1393,8 @@ def optimize_command(args):
 
 ANONYMIZE_TIMEOUT = 600  # seconds per book: the 100 MB synthetic book is measured too
 # Refusals that are expected on a corpus: the book cannot be read or written at all, or holds content that is refused
-# without --scrub-opaque (АН-2 = А), or is .xlsb (АН-6 = А), or is not UTF-8. Anything else is a failure.
+# without --scrub-opaque (АН-2 = А), or is .xlsb (АН-6 = А), or has XML neither in UTF-8 nor UTF-16 custom XML (UTF-16
+# custom XML is rewritten since the owner's decision of 20.12.2026). Anything else is a failure.
 ANONYMIZE_EXPECTED = {"rejected", "unsupportedFormat", "notWritable", "writeBlocked", "opaqueContent",
                       "unsupportedEncoding", "unreadable"}
 # A-1 finds words in a DEVMODE (`printerSettings*.bin`). Its driver data is filled from the key since the owner's

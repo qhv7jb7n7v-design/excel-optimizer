@@ -129,8 +129,8 @@ package enum AnonymizationAuditError: Error, Sendable, Equatable {
 ///
 /// - A-1: every part of the result is read. Untouched parts and the attribute values a rewritten XML part kept
 ///   (equal to the source's) are kept positions: their words leave the dictionary. Then every other text node,
-///   comment, attribute value of a rewritten XML part, and every rewritten DEVMODE but its driver data (UTF-8 and
-///   UTF-16LE at both alignments) is searched for the remaining words: any hit is `residue(part, count)`.
+///   comment, attribute value of a rewritten XML part (a UTF-16 one transcoded to UTF-8 first), and every
+///   rewritten DEVMODE but its driver data (UTF-8 and UTF-16LE at both alignments) is searched for the remaining words: any hit is `residue(part, count)`.
 ///   Placeholder pictures, fillers and the driver data of a DEVMODE are made from the key alone and are not searched.
 /// - A-2: no formula of a rewritten XML part (`f`, `formula`, `formula1/2`, `definedName`, table formulas,
 ///   `@refersTo`, `@location`, `@textlink`, `@formula`) names an old sheet, and no `sheet/@name` or
@@ -184,6 +184,10 @@ package struct AnonymizationAudit: Sendable {
         var oldNames: [PartName: Int] = [:]
         var textLike: [AttributeKey: Int] = [:]
 
+        // a UTF-16 XML part (custom XML, 20.12.2026) is read by the lexer as UTF-8, as the rules saw it
+        let sourceXML: Opener = { part throws(PartReadError) in XMLUTF8View(try source(part)) }
+        let resultXML: Opener = { part throws(PartReadError) in XMLUTF8View(try result(part)) }
+
         // Kept positions first: untouched parts as they are
         for part in Set(parts).subtracting(rewritten.keys).sorted() {
             var scanner = RawScanner(minimum: dictionary.minimumLetters)
@@ -204,7 +208,7 @@ package struct AnonymizationAudit: Sendable {
                 // the source's attribute values worth comparing
                 var index = SourceAttributes(words: words, minimum: dictionary.minimumLetters)
                 var sourceLexer = AuditXMLLexer()
-                try reader.drain(part, source) { chunk in
+                try reader.drain(part, sourceXML) { chunk in
                     if !sourceLexer.feed(chunk, &index) { throw AnonymizationAuditError.malformed(part) }
                 }
                 guard sourceLexer.finish(&index) else { throw AnonymizationAuditError.malformed(part) }
@@ -213,7 +217,7 @@ package struct AnonymizationAudit: Sendable {
                     part: part, words: words, minimum: dictionary.minimumLetters, source: index,
                     oldSheetNames: oldSheetNames, formulaLimit: limits.maxTextAccumulationBytes)
                 var lexer = AuditXMLLexer()
-                try reader.drain(part, result) { chunk in
+                try reader.drain(part, resultXML) { chunk in
                     if !lexer.feed(chunk, &visitor) { throw AnonymizationAuditError.malformed(part) }
                     if let failure = visitor.failure { throw failure }
                 }

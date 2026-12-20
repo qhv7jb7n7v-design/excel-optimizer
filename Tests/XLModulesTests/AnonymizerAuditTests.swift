@@ -94,12 +94,21 @@ import XLPackage
         return (Book(source: source, result: result, rewritten: rewritten), dictionary)
     }
 
+    /// `utf16`: parts written in UTF-16 with a byte order mark (big-endian: true), in the source and the result.
     private func audit(
-        _ book: Book, _ dictionary: AuditDictionary, sheetNames: [String: String] = [:], chunk: Int = Int.max
+        _ book: Book, _ dictionary: AuditDictionary, sheetNames: [String: String] = [:], chunk: Int = Int.max,
+        utf16: [String: Bool] = [:]
     ) throws -> AnonymizationAuditResult {
+        func bytes(_ part: String, _ text: String) -> [UInt8] {
+            guard let bigEndian = utf16[part] else { return Array(text.utf8) }
+            let units = text.utf16.flatMap {
+                bigEndian ? [UInt8($0 >> 8), UInt8($0 & 0xFF)] : [UInt8($0 & 0xFF), UInt8($0 >> 8)]
+            }
+            return (bigEndian ? [0xFE, 0xFF] : [0xFF, 0xFE]) + units
+        }
         func package(_ parts: [String: String]) -> Package {
             Package(
-                parts: Dictionary(uniqueKeysWithValues: parts.map { (Self.name($0.key), Array($0.value.utf8)) }),
+                parts: Dictionary(uniqueKeysWithValues: parts.map { (Self.name($0.key), bytes($0.key, $0.value)) }),
                 chunk: chunk)
         }
         let source = package(book.source)
@@ -144,6 +153,21 @@ import XLPackage
         for chunk in [1, 2, 3, 7] {
             let result = try audit(book, dictionary, chunk: chunk)
             #expect(result.failures.map(\.count) == [1], "chunk \(chunk)")
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func aUTF16PartIsReadAsText(bigEndian: Bool) throws {
+        // custom XML in UTF-16 (decision of 20.12.2026): the audit decodes it before it looks for words
+        for chunk in [1, 3, Int.max] {
+            let (clean, cleanDictionary) = makeBook(gapInComments: false)
+            let utf16 = ["/xl/comments1.xml": bigEndian, "/xl/sharedStrings.xml": bigEndian]
+            #expect(try audit(clean, cleanDictionary, chunk: chunk, utf16: utf16).failures.isEmpty)
+            let (gap, dictionary) = makeBook(gapInComments: true)
+            #expect(
+                try audit(gap, dictionary, chunk: chunk, utf16: utf16).failures
+                    == [RewriteAuditFailure(code: "residue", part: Self.name("/xl/comments1.xml"), count: 1)],
+                "chunk \(chunk)")
         }
     }
 

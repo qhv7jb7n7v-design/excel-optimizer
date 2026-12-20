@@ -120,12 +120,23 @@ private func entries(of url: URL) async throws -> [(name: String, bytes: [UInt8]
     return result
 }
 
-/// The spellings a marker may hide under: raw UTF-8 and UTF-16LE, XML entities and `&#…;`, CDATA, `_xHHHH_`, `%HH`.
+/// The spellings a marker may hide under: raw UTF-8, UTF-16LE and UTF-16BE, XML entities and `&#…;`, CDATA,
+/// `_xHHHH_`, `%HH` (in a part with a UTF-16 byte order mark, after decoding it).
 private func leaks(_ marker: String, in bytes: [UInt8]) -> Bool {
     if bytes.firstRange(of: Array(marker.utf8)) != nil { return true }
     let utf16 = marker.utf16.flatMap { [UInt8(truncatingIfNeeded: $0), UInt8(truncatingIfNeeded: $0 >> 8)] }
     if bytes.firstRange(of: utf16) != nil { return true }
-    var text = String(decoding: bytes, as: UTF8.self).replacing("<![CDATA[", with: "").replacing("]]>", with: "")
+    let utf16BE = marker.utf16.flatMap { [UInt8(truncatingIfNeeded: $0 >> 8), UInt8(truncatingIfNeeded: $0)] }
+    if bytes.firstRange(of: utf16BE) != nil { return true }
+    var decoded = String(decoding: bytes, as: UTF8.self)
+    if bytes.starts(with: [0xFF, 0xFE]) || bytes.starts(with: [0xFE, 0xFF]) {
+        let bigEndian = bytes[0] == 0xFE
+        let units = stride(from: 2, to: bytes.count - 1, by: 2).map {
+            bigEndian ? UInt16(bytes[$0]) << 8 | UInt16(bytes[$0 + 1]) : UInt16(bytes[$0 + 1]) << 8 | UInt16(bytes[$0])
+        }
+        decoded = String(decoding: units, as: UTF16.self)
+    }
+    var text = decoded.replacing("<![CDATA[", with: "").replacing("]]>", with: "")
     for (entity, value) in [("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&apos;", "'")] {
         text = text.replacing(entity, with: value)
     }
@@ -186,7 +197,7 @@ private let books: [Book] = [
     Book(path: "calamine/macro_sheets.xlsb", refusal: "unsupportedFormat"),
     Book(path: "calamine/password_protected.xlsx", refusal: "notWritable"),  // encrypted
     Book(path: "calamine/picture_richdata.xlsx", refusal: nil),
-    Book(path: "calamine/pivots.xlsx", refusal: "opaqueContent"),  // UTF-16 custom XML
+    Book(path: "calamine/pivots.xlsx", refusal: "opaqueContent"),  // DataMashup (Power Query) in UTF-16 custom XML
     Book(path: "calamine/too_small.xls", refusal: "notWritable"),
     Book(path: "calamine/vba.xlsm", refusal: "opaqueContent"),  // VBA
     Book(path: "calamine/zip_local_header_mismatch.xlsx", refusal: "notWritable"),  // damaged ZIP

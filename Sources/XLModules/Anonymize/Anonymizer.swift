@@ -323,10 +323,11 @@ enum TagScan {
     static func scan(_ part: PartName, in package: any ReadOnlyPackage, family: PartFamily, limits: ReadLimits)
         -> Result
     {
-        guard let stream = try? package.stream(part) else { return .unreadable }
+        guard let raw = try? package.stream(part) else { return .unreadable }
+        // UTF-16 is read as UTF-8 (decision of 20.12.2026: UTF-16 custom XML is rewritten)
+        let stream = XMLUTF8View(raw)
         var scanner = Scanner()
         var buffer = [UInt8](repeating: 0, count: 1 << 16)
-        var head: [UInt8] = []
         while true {
             var count = 0
             var failed = false
@@ -337,30 +338,33 @@ enum TagScan {
                     failed = true
                 }
             }
-            if failed { return .unreadable }
+            if failed {
+                // not UTF-16 after all: custom XML stays opaque, as it was before UTF-16 was read
+                if family == .customXML, case .utf16 = stream.encoding { return .opaque }
+                return .unreadable
+            }
             if count == 0 { break }
-            if head.count < 4 { head.append(contentsOf: buffer[0..<min(count, 4 - head.count)]) }
             scanner.feed(buffer[0..<count])
             if scanner.distinctTags > maxNames { return .unreadable }
         }
         let names = scanner.finish()
         // a DTD (entities, the XML bomb) is refused by the reader of Execution (НФТ-10): refuse it here, by name
         if scanner.declaresDocumentType { return .unreadable }
-        if isForeignEncoding(head) || scanner.declaresForeignEncoding {
-            // custom XML is often UTF-16 (SharePoint metadata): opaque, as any content the rules cannot read
+        switch stream.encoding ?? .utf8 {
+        case .utf8:
+            if scanner.declaresForeignEncoding { return family == .customXML ? .opaque : .foreignEncoding }
+        case .utf16(let bigEndian, let bom):
+            // custom XML only (often UTF-16: SharePoint metadata); sheets and the rest stay UTF-8 only
+            guard family == .customXML else { return .foreignEncoding }
+            let encoding = XMLByteEncoding.utf16(bigEndian: bigEndian, bom: bom)
+            if !encoding.accepts(declaration: scanner.declaration) { return .opaque }
+        case .unsupported:
+            // UTF-32, EBCDIC, UTF-16 without a mark or a declaration: opaque, as any content the rules cannot read
             return family == .customXML ? .opaque : .foreignEncoding
         }
         if family == .customXML, scanner.rootLocal == "DataMashup" { return .opaque }
         if family == .vml, !isWellFormed(part, in: package, limits: limits) { return .opaque }
         return .names(names)
-    }
-
-    /// UTF-16 and UTF-32 in either byte order, EBCDIC (XML 1.0, appendix F).
-    static func isForeignEncoding(_ head: [UInt8]) -> Bool {
-        let signatures: [[UInt8]] = [
-            [0xFE, 0xFF], [0xFF, 0xFE], [0x00, 0x00], [0x00, 0x3C], [0x3C, 0x00], [0x4C, 0x6F, 0xA7, 0x94],
-        ]
-        return signatures.contains { head.count >= $0.count && head.starts(with: $0) }
     }
 
     private final class Silent: XMLEventHandler {
@@ -398,7 +402,8 @@ enum TagScan {
         private var attribute: [UInt8] = []
         private var value: [UInt8] = []
         private var quote: UInt8 = 0
-        private var declaration: [UInt8] = []
+        /// The content of the first processing instruction before the root (the XML declaration), up to 256 bytes.
+        private(set) var declaration: [UInt8]?
         private var seenTag = false
         private var bang: [UInt8] = []
 
@@ -415,8 +420,9 @@ enum TagScan {
             case .text:
                 if byte == UInt8(ascii: "<") { state = .afterLess }
             case .afterLess:
-                if byte == UInt8(ascii: "?"), !seenTag, declaration.isEmpty {
+                if byte == UInt8(ascii: "?"), !seenTag, declaration == nil {
                     state = .declaration
+                    declaration = []
                 } else if byte == UInt8(ascii: "!"), !seenTag {
                     bang = []
                     state = .bang
@@ -481,10 +487,10 @@ enum TagScan {
                 if byte == UInt8(ascii: ">") { state = .text }
             case .declaration:
                 if byte == UInt8(ascii: ">") {
-                    declaresForeignEncoding = !Self.declaresUTF8(declaration)
+                    declaresForeignEncoding = !Self.declaresUTF8(declaration ?? [])
                     state = .text
-                } else if declaration.count < 256 {
-                    declaration.append(byte)
+                } else if declaration?.count ?? 0 < 256 {
+                    declaration?.append(byte)
                 }
             }
         }

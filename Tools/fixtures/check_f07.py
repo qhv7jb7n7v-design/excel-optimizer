@@ -75,13 +75,15 @@ def leaks(entries, markers):
                 found.append((name, mk, "utf-8"))
             elif mk.encode("utf-16-le") in data:
                 found.append((name, mk, "utf-16le"))
+            elif mk.encode("utf-16-be") in data:
+                found.append((name, mk, "utf-16be"))
             elif mk in txt:
                 found.append((name, mk, "decoded"))
     return found
 
 
 def mask_xml(data):
-    t = data.decode("utf-8", errors="replace")
+    t = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", errors="replace")
     t = re.sub(r"<!\[CDATA\[.*?\]\]>", "<![CDATA[]]>", t, flags=re.S)
     t = re.sub(r"<!--.*?-->", "<!---->", t, flags=re.S)
     t = re.sub(r'(=\s*)"[^"]*"', r'\1""', t)
@@ -128,7 +130,7 @@ def check_source(folder, name, e):
             errs.append(f"{mk['marker']!r}: part {mk['part']} not in archive")
             continue
         written = mk.get("as", mk["marker"])
-        enc = "utf-16-le" if mk.get("encoding") == "utf-16le" else "utf-8"
+        enc = {"utf-16le": "utf-16-le", "utf-16be": "utf-16-be"}.get(mk.get("encoding"), "utf-8")
         if written.encode(enc) not in data:
             errs.append(f"marker {mk['marker']!r} ({mk['kind']}) not found in {mk['part']} as written {written!r} ({enc})")
     for k in e.get("keep", []):
@@ -209,7 +211,7 @@ def check_result(folder, name, e, rdir, scrubbed=False):
             errs.append(f"{n}: uncompressed size {len(rparts[n])} != {len(sparts[n])}")
         if n in fillers:
             continue  # replaced by a same-length filler (--scrub-opaque): not XML any more, size and leaks only
-        if is_xml_name(n) and sparts[n][:2] != b"\xff\xfe" and well_formed(sparts[n]):
+        if is_xml_name(n) and well_formed(sparts[n]):
             if not well_formed(rparts[n]):
                 errs.append(f"{n}: result is not well-formed XML")
             elif mask_xml(rparts[n]) != mask_xml(sparts[n]):

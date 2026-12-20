@@ -17,13 +17,15 @@ package struct XMLLexedName: Sendable, Hashable {
 package enum XMLRewriteError: Error, Sendable, Equatable {
     /// The part cannot be read or is not well-formed XML (libxml2, the source, a limit).
     case read(PartReadError)
-    /// Not UTF-8: only UTF-8 parts are rewritten (design 2.6, section 4.2).
+    /// Neither UTF-8 nor UTF-16 (with a byte order mark, or a declaration that names it), or a declaration that
+    /// names another encoding than the bytes have (design 2.6, section 4.2; UTF-16 since 20.12.2026).
     case unsupportedEncoding
     /// The lexer and SAX2 disagree, or the delegate asked for what the lexer does not keep.
     case desync
     /// A text node, comment, CDATA section or attribute value is longer than `maxTextAccumulationBytes`.
     case textTooLong
-    /// A replacement has not the length of what it replaces.
+    /// A replacement has not the length of what it replaces: in bytes of UTF-8, in units of UTF-16 for a UTF-16
+    /// part (or is not valid UTF-8 there).
     case replacementLength
     /// A replacement would break the markup around it (`<` in text, the quote in a value, `--` in a comment…).
     case invalidReplacement
@@ -48,6 +50,11 @@ package enum XMLRewriteError: Error, Sendable, Equatable {
 ///
 /// A replacement has exactly the length of the bytes it replaces. The bytes are raw: references (`&amp;`,
 /// `&#x41;`) are not decoded, so a delegate that wants to keep them keeps them.
+///
+/// A UTF-16 part (design 2.6, 4.2; 20.12.2026) is offered as UTF-8 too, the byte order mark left out; there a
+/// replacement has the number of UTF-16 units of what it replaces (a character of the BMP for one of the BMP, a
+/// surrogate pair for a pair), so the part keeps its length in bytes. A delegate whose replacements keep the
+/// length of every character in UTF-8 keeps it in UTF-16 as well.
 package protocol XMLRewriteDelegate {
     /// The names `start(_:)` and the SAX2 context use (ADR-0003, rule 8).
     var vocabulary: XMLVocabulary { get }
@@ -85,6 +92,13 @@ package struct XMLRewriteSummary: Sendable, Equatable {
 /// compared with the SAX2 event of the same number, as in `XMLSplice`; any disagreement is `desync`.
 /// The delegate decides, then the bytes before the first undecided node are written. At most one chunk plus one
 /// node (or tag) is held back: a node longer than `maxTextAccumulationBytes` is `textTooLong`, not buffered.
+///
+/// UTF-16 (LE or BE, with a byte order mark, or without one and with a declaration that names UTF-16): libxml2
+/// gets the raw bytes and finds the encoding itself — `xmlCreatePushParserCtxt` receives the first four bytes and
+/// detects the mark or `<?` in UTF-16 (`xmlDetectCharEncoding`), then decodes with its built-in UTF-16 decoder
+/// (no iconv), with the same options and limits as for UTF-8 (ADR-0003). The lexer and the delegate get the part
+/// transcoded to UTF-8 (`UTF16ToUTF8`); the output is transcoded back in the part's byte order, the mark first.
+/// The transcoding is lossless, so every byte outside the replacements is written as it was read.
 package enum XMLRewrite {
     package static func run<Delegate: XMLRewriteDelegate>(
         _ delegate: inout Delegate, from source: some ByteSource, to sink: some ByteSink, limits: ReadLimits
@@ -109,7 +123,7 @@ package enum XMLRewrite {
             throw .read(error)
         }
         if summary.cancelled { throw .cancelled }
-        if session.declaresForeignEncoding { throw .unsupportedEncoding }
+        if !session.declarationAgrees { throw .unsupportedEncoding }
         if let failure = session.failure { throw failure }
         return try session.finish()
     }
@@ -130,6 +144,17 @@ private final class RewriteSession<Delegate: XMLRewriteDelegate, Sink: ByteSink>
     private(set) var failure: XMLRewriteError?
     var tamper: ((inout [XMLTagLexer.Event], inout [Int: XMLTagLexer.Detail]) -> Void)?
     private var head: [UInt8] = []
+    /// Known once the first four bytes are read (or the part ended before them).
+    private var encoding: XMLByteEncoding?
+    /// Raw bytes read before the encoding was known.
+    private var undecided: [UInt8] = []
+    private var decoder = UTF16ToUTF8(.utf8)
+    private var encoder = UTF8ToUTF16(bigEndian: false)
+    private var transcoded: [UInt8] = []
+    private var encoded: [UInt8] = []
+    /// Raw bytes read and written (UTF-16 only: there they are not the lexer's positions).
+    private var rawRead: Int64 = 0
+    private var rawWritten: Int64 = 0
 
     /// Input bytes from `pendingBase` on, not written yet.
     private var pending: [UInt8] = []
@@ -153,8 +178,12 @@ private final class RewriteSession<Delegate: XMLRewriteDelegate, Sink: ByteSink>
         pendingLimit = 4 * valueLimit + 2 * max(limits.xmlChunkBytes, 4) + (64 << 10)
     }
 
-    var declaresForeignEncoding: Bool {
-        lexer.declaration.map { !Self.declaresUTF8($0) } ?? false
+    var declarationAgrees: Bool {
+        (encoding ?? .utf8).accepts(declaration: lexer.declaration)
+    }
+
+    private var isUTF16: Bool {
+        if case .utf16 = encoding { true } else { false }
     }
 
     // MARK: ByteSource — the tee
@@ -166,15 +195,77 @@ private final class RewriteSession<Delegate: XMLRewriteDelegate, Sink: ByteSink>
         if failure == nil, !lexer.failed { release(to: lexer.holdOffset) }
         if failure != nil { throw abort() }
         let count = try source.read(into: buffer)
-        guard count > 0 else { return 0 }
+        guard count > 0 else {
+            // a part shorter than four bytes: decided at its end
+            if encoding == nil {
+                try decide()
+                try feed(undecided, utf8: false)
+                undecided = []
+            }
+            return 0
+        }
         let bytes = UnsafeRawBufferPointer(rebasing: buffer[..<count])
-        if head.count < 4 {
+        rawRead += Int64(count)
+        if encoding == nil {
             head.append(contentsOf: bytes.prefix(4 - head.count))
-            if Self.isForeignEncoding(head) {
-                failure = .unsupportedEncoding
-                throw abort()
+            guard head.count >= 4 else {
+                undecided.append(contentsOf: bytes)
+                return count
+            }
+            try decide()
+            if !undecided.isEmpty {
+                undecided.append(contentsOf: bytes)
+                try feed(undecided, utf8: false)
+                undecided = []
+                return count
             }
         }
+        try feed(bytes)
+        return count
+    }
+
+    private func decide() throws(PartReadError) {
+        let sniffed = XMLByteEncoding.sniff(head)
+        encoding = sniffed
+        switch sniffed {
+        case .unsupported:
+            failure = .unsupportedEncoding
+            throw abort()
+        case .utf16(let bigEndian, _):
+            decoder = UTF16ToUTF8(sniffed)
+            encoder = UTF8ToUTF16(bigEndian: bigEndian)
+        case .utf8:
+            break
+        }
+    }
+
+    /// The lexer and the pending bytes get UTF-8: the part's own bytes, or the UTF-16 ones transcoded.
+    private func feed(_ raw: UnsafeRawBufferPointer) throws(PartReadError) {
+        guard isUTF16 else { return try feedUTF8(raw) }
+        transcoded.removeAll(keepingCapacity: true)
+        decoder.decode(raw, into: &transcoded)
+        if decoder.failed {
+            // not UTF-16: libxml2 refuses it as well
+            failure = .read(.xml(line: 0, column: 0, offset: 0))
+            throw abort()
+        }
+        try feed(transcoded, utf8: true)
+    }
+
+    /// `withUnsafeBytes` does not throw typed errors.
+    private func feed(_ array: [UInt8], utf8: Bool) throws(PartReadError) {
+        var thrown: PartReadError?
+        array.withUnsafeBytes { bytes in
+            do throws(PartReadError) {
+                if utf8 { try feedUTF8(bytes) } else { try feed(bytes) }
+            } catch {
+                thrown = error
+            }
+        }
+        if let thrown { throw thrown }
+    }
+
+    private func feedUTF8(_ bytes: UnsafeRawBufferPointer) throws(PartReadError) {
         lexer.feed(bytes)
         if let tamper { lexer.tamperEvents(tamper) }
         if lexer.overflowed {
@@ -190,31 +281,10 @@ private final class RewriteSession<Delegate: XMLRewriteDelegate, Sink: ByteSink>
                 throw abort()
             }
         }
-        return count
     }
 
     private func abort() -> PartReadError {
         .xml(line: 0, column: 0, offset: 0)
-    }
-
-    /// UTF-16 and UTF-32 in either byte order, with or without a byte order mark, and EBCDIC (XML 1.0, appendix F).
-    private static func isForeignEncoding(_ head: [UInt8]) -> Bool {
-        let signatures: [[UInt8]] = [
-            [0xFE, 0xFF], [0xFF, 0xFE], [0x00, 0x00], [0x00, 0x3C], [0x3C, 0x00], [0x4C, 0x6F, 0xA7, 0x94],
-        ]
-        return signatures.contains { head.count >= $0.count && head.starts(with: $0) }
-    }
-
-    /// The `encoding` of an XML declaration is absent or names UTF-8 (XML 1.0 §4.3.3).
-    static func declaresUTF8(_ declaration: [UInt8]) -> Bool {
-        let text = String(decoding: declaration, as: UTF8.self)
-        guard text.hasPrefix("xml"), let key = text.range(of: "encoding") else { return true }
-        let rest = text[key.upperBound...].drop { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" || $0 == "\r\n" }
-        guard rest.first == "=" else { return false }
-        let quoted = rest.dropFirst().drop { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" || $0 == "\r\n" }
-        guard let quote = quoted.first, quote == "\"" || quote == "'" else { return false }
-        let value = quoted.dropFirst().prefix { $0 != quote }
-        return ["utf-8", "utf8"].contains(value.lowercased())
     }
 
     // MARK: XMLEventHandler — the check and the attributes
@@ -262,7 +332,7 @@ private final class RewriteSession<Delegate: XMLRewriteDelegate, Sink: ByteSink>
         let end = attribute.end - 1  // the closing quote
         let start = end - Int64(attribute.rawValue.count)
         guard start >= pendingBase, end - pendingBase < Int64(pending.count) else { return refuse(.desync) }
-        guard bytes.count == attribute.rawValue.count else { return refuse(.replacementLength) }
+        guard sameLength(bytes, attribute.rawValue) else { return refuse(.replacementLength) }
         let quote = pending[Int(end - pendingBase)]
         guard quote == UInt8(ascii: "\"") || quote == UInt8(ascii: "'") else { return refuse(.desync) }
         guard !bytes.contains(UInt8(ascii: "<")), !bytes.contains(quote) else { return refuse(.invalidReplacement) }
@@ -291,7 +361,10 @@ private final class RewriteSession<Delegate: XMLRewriteDelegate, Sink: ByteSink>
                     delegate.rewriteText(kind, raw: UnsafeBufferPointer(rebasing: $0[Int(first)..<Int(last)]))
                 }
                 guard let bytes = result else { continue }
-                guard bytes.count == Int(last - first) else {
+                let same = pending.withUnsafeBufferPointer {
+                    sameLength(bytes, UnsafeBufferPointer(rebasing: $0[Int(first)..<Int(last)]))
+                }
+                guard same else {
                     setFailure(.replacementLength)
                     return
                 }
@@ -303,6 +376,13 @@ private final class RewriteSession<Delegate: XMLRewriteDelegate, Sink: ByteSink>
                 _ = append(Replacement(start: event.contentStart, end: event.contentEnd, bytes: bytes))
             }
         }
+    }
+
+    /// UTF-8: the same bytes. UTF-16: the same units, so the same bytes once written (and valid UTF-8).
+    private func sameLength(_ replacement: [UInt8], _ original: some Collection<UInt8>) -> Bool {
+        guard isUTF16 else { return replacement.count == original.count }
+        guard let count = XMLByteEncoding.utf16Count(replacement) else { return false }
+        return count == XMLByteEncoding.utf16Count(original)
     }
 
     /// What a replacement must not contain so that the markup around it stays what it was.
@@ -366,7 +446,19 @@ private final class RewriteSession<Delegate: XMLRewriteDelegate, Sink: ByteSink>
         }
         output.append(contentsOf: pending[cursor..<end])
         do {
-            try sink.write(output)
+            if isUTF16 {
+                encoded.removeAll(keepingCapacity: true)
+                if rawWritten == 0 { encoded.append(contentsOf: encoding?.bom ?? []) }
+                encoder.encode(output, into: &encoded)
+                guard !encoder.failed else {
+                    setFailure(.replacementLength)
+                    return
+                }
+                try sink.write(encoded)
+                rawWritten += Int64(encoded.count)
+            } else {
+                try sink.write(output)
+            }
         } catch {
             failure = .sink(error)
             return
@@ -392,7 +484,14 @@ private final class RewriteSession<Delegate: XMLRewriteDelegate, Sink: ByteSink>
         guard pending.isEmpty, replacementHead == replacements.count, pendingBase == lexer.position else {
             throw .desync
         }
+        var bytes = pendingBase
+        if isUTF16 {
+            // every character whole, and as many bytes written as read
+            guard decoder.isAtBoundary, encoder.isAtBoundary else { throw .desync }
+            guard rawWritten == rawRead else { throw .replacementLength }
+            bytes = rawWritten
+        }
         return XMLRewriteSummary(
-            bytes: pendingBase, replacedNodes: replacedNodes, replacedAttributes: replacedAttributes)
+            bytes: bytes, replacedNodes: replacedNodes, replacedAttributes: replacedAttributes)
     }
 }

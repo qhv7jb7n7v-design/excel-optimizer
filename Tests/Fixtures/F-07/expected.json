@@ -1,5 +1,5 @@
 {
- "_readme": "markers: every place of techcard F-07 (item 2). 'as' = as-written form when it differs from the marker (entities, %HH, _xHHHH_, CDATA); 'encoding' = utf-16le when the marker is stored as UTF-16LE. After anonymization no marker may remain in any byte of any part (check_f07.py --result). 'keep' = byte strings that must survive. Refusal names are those of AnonymizeRefusal / xlopt (T9). 'fillerParts' = parts replaced by a same-length filler under --scrub-opaque (not XML any more, only size and leaks are checked). Names kept by АН-1 = Б are 'keep' entries, not markers (T10). excel_* books are listed in excel_todo.md.",
+ "_readme": "markers: every place of techcard F-07 (item 2). 'as' = as-written form when it differs from the marker (entities, %HH, _xHHHH_, CDATA); 'encoding' = utf-16le / utf-16be when the marker is stored as UTF-16. After anonymization no marker may remain in any byte of any part (check_f07.py --result). 'keep' = byte strings that must survive. Refusal names are provisional until T9/T10 fix the enum. excel_* books are listed in excel_todo.md.",
  "fixtures": {
   "neg_out_is_source.xlsx": {
    "expect": {
@@ -262,6 +262,61 @@
      "part": "xl/persons/person.xml"
     }
    ]
+  },
+  "pos_customxml_utf16.xlsx": {
+   "keep": [],
+   "kind": "pos",
+   "markers": [
+    {
+     "encoding": "utf-16le",
+     "kind": "cyr",
+     "marker": "Секретовкириллицаspowner",
+     "part": "customXml/item1.xml"
+    },
+    {
+     "encoding": "utf-16le",
+     "kind": "latin",
+     "marker": "Zqsecretlatinspattr",
+     "part": "customXml/item1.xml"
+    },
+    {
+     "encoding": "utf-16le",
+     "kind": "latin",
+     "marker": "Zqsecretlatinsptext",
+     "part": "customXml/item1.xml"
+    },
+    {
+     "encoding": "utf-16le",
+     "kind": "cjk",
+     "marker": "秘密标记戊庚",
+     "part": "customXml/item1.xml"
+    },
+    {
+     "encoding": "utf-16le",
+     "kind": "num",
+     "marker": "4815162397",
+     "part": "customXml/item1.xml"
+    },
+    {
+     "encoding": "utf-16le",
+     "kind": "latin",
+     "marker": "Zqsecretlatinspcomment",
+     "part": "customXml/item1.xml"
+    },
+    {
+     "encoding": "utf-16be",
+     "kind": "latin",
+     "marker": "Zqsecretlatinbeattr",
+     "part": "customXml/item2.xml"
+    },
+    {
+     "encoding": "utf-16be",
+     "kind": "cyr",
+     "marker": "Секретовкириллицаbetext",
+     "part": "customXml/item2.xml"
+    }
+   ],
+   "note": "custom XML in UTF-16LE and UTF-16BE with a byte order mark: every value replaced, a supplementary letter by a surrogate pair, the same bytes count; no --scrub-opaque needed (decision of 20.12.2026)"
   },
   "pos_devmode.xlsx": {
    "keep": [
