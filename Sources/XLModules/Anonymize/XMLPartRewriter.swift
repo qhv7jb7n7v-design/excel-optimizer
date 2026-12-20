@@ -349,7 +349,35 @@ struct RulesDelegate: XMLRewriteDelegate {
             observer?.kept(new)
             return changed(bytes, new)
         }
-        return changed(bytes, pseudonymizer.text(bytes))
+        return changed(bytes, textKeepingErrors(bytes))
+    }
+
+    /// The error values of the formula language (ECMA-376 Part 1, 18.17.2.4 and `#GETTING_DATA`).
+    private static let errorValues = [
+        "#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA",
+    ].map { Array($0.utf8) }
+
+    /// A formula that cannot be written back token by token is replaced as text, but its error values stay: they
+    /// are not data, and `analyze` counts names that hold `#REF!` (T10: a private book lost three).
+    private func textKeepingErrors(_ bytes: [UInt8]) -> [UInt8] {
+        var result: [UInt8] = []
+        var start = 0
+        var index = 0
+        while index < bytes.count {
+            if bytes[index] == UInt8(ascii: "#"),
+                let error = Self.errorValues.first(where: { bytes[index...].starts(with: $0) })
+            {
+                result += pseudonymizer.text(Array(bytes[start..<index]))
+                result += error
+                observer?.kept(error)
+                index += error.count
+                start = index
+            } else {
+                index += 1
+            }
+        }
+        result += pseudonymizer.text(Array(bytes[start...]))
+        return result
     }
 
     /// The names of a formula (in a pivot cache: the fields) replaced as text; the rest as it is.

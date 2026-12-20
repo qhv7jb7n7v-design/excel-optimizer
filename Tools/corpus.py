@@ -1395,9 +1395,9 @@ ANONYMIZE_TIMEOUT = 600  # seconds per book: the 100 MB synthetic book is measur
 # Refusals that are expected on a corpus: the book cannot be read or written at all, or holds content that is refused
 # without --scrub-opaque (АН-2 = А), or is .xlsb (АН-6 = А), or is not UTF-8. Anything else is a failure.
 ANONYMIZE_EXPECTED = {"rejected", "unsupportedFormat", "notWritable", "writeBlocked", "opaqueContent",
-                      "unsupportedEncoding", "unreadable", "devmodeResidue"}
-# A-1 finds words in the driver's data of a DEVMODE (`printerSettings*.bin` after `dmSize`): T6 replaces only the
-# device name, F-07 leaves the rest to the audit. Counted as its own reason until the owner decides (T10, 20.12.2026).
+                      "unsupportedEncoding", "unreadable"}
+# A-1 finds words in a DEVMODE (`printerSettings*.bin`). Its driver data is filled from the key since the owner's
+# decision of 20.12.2026 (T10), so this is no longer expected: the reason stays as a guard, counted apart.
 DEVMODE_RESIDUE = "residue:/xl/printerSettings/*.bin"
 
 

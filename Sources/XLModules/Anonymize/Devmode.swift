@@ -2,25 +2,38 @@ import XLCore
 import XLPackage
 
 /// `printerSettings*.bin` (design 2.6, 4.3; F-07 §2): a DEVMODE whose first 32 `WCHAR` are `dmDeviceName`, often
-/// `\\server\printer`. Only those 64 bytes change; the rest of the part, its length included, stays as it is
-/// (MS-RPRN DEVMODE, not verified). What stands after the end of the name inside the 32 characters is replaced
-/// too: the buffer keeps the tail of earlier names.
+/// `\\server\printer`. The name is replaced by one of the same length; what stands after the end of the name inside
+/// the 32 characters is replaced too (the buffer keeps the tail of earlier names). The driver's private data —
+/// `dmDriverExtra` bytes after the public fields of `dmSize` bytes — is filled from the key's stream, the same
+/// length (owner's decision 20.12.2026, T10: drivers keep domain groups, paths and printer names there). The public
+/// fields (paper, orientation, margins…) and the length stay (MS-RPRN 2.2.2.1 DEVMODE, not verified). A header that
+/// does not hold together (`dmSize` too small or past the end) leaves the rest as it is: the audit A-1 checks it.
 enum Devmode {
     static let nameBytes = 64
+    /// The DEVMODE holds itself at most 64 KiB of driver data after its public fields; larger is not one.
+    static let maxBytes = 1 << 20
 
     static func rewrite(
         _ part: PartName, from source: some ByteSource, to sink: some ByteSink, pseudonymizer: Pseudonymizer
     ) throws(RewriteError) {
-        var head = [UInt8](repeating: 0, count: nameBytes)
-        let got = try RewriteIO.fill(source, &head, count: nameBytes)
-        try RewriteIO.write(sink, replacingName(head[..<got], part: part, pseudonymizer: pseudonymizer))
-        var chunk = [UInt8](repeating: 0, count: RewriteIO.chunkBytes)
-        while got == nameBytes {
-            let count = try RewriteIO.fill(source, &chunk, count: chunk.count)
-            if count == 0 { return }
-            try RewriteIO.write(sink, chunk[..<count])
-            if count < chunk.count { return }
+        var bytes = try RewriteIO.readAll(source, limit: maxBytes)
+        let head = replacingName(bytes.prefix(nameBytes), part: part, pseudonymizer: pseudonymizer)
+        bytes.replaceSubrange(0..<head.count, with: head)
+        if let extra = driverExtra(bytes) {
+            var stream = pseudonymizer.stream(.hex, Array("devmode-extra\0".utf8) + Array(part.rawValue.utf8))
+            for index in extra { bytes[index] = stream.nextByte() }
         }
+        try RewriteIO.write(sink, bytes)
+    }
+
+    /// The bytes of the driver's private data: `dmSize` (offset 68) and `dmDriverExtra` (offset 70), little-endian;
+    /// cut at the end of the part. Nil when the header does not hold together or there is no such data.
+    static func driverExtra(_ bytes: [UInt8]) -> Range<Int>? {
+        guard bytes.count >= 72 else { return nil }
+        let size = Int(bytes[68]) | Int(bytes[69]) << 8
+        let extra = Int(bytes[70]) | Int(bytes[71]) << 8
+        guard size >= 72, size < bytes.count, extra > 0 else { return nil }
+        return size..<min(size + extra, bytes.count)
     }
 
     /// The same number of bytes: a name of the same number of UTF-16 units.

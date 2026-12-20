@@ -269,6 +269,75 @@ private let books: [Book] = [
         #expect(again == counts["pos_cells.xlsx"])
     }
 
+    /// A formula that cannot be written back token by token is replaced as text, but its error values stay: a private
+    /// book lost three `#REF!` of its defined names, and `analyze` counts those names.
+    @Test func errorValuesStayInAFormulaReplacedAsText() throws {
+        let main = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
+        // a character reference longer than 12 bytes (valid XML): the value is not read character by character
+        let formula = "Secretus!#REF!+#N/A&amp;\"Zqsecret&#x000000000041;\""
+        let xml =
+            "<workbook \(main)><definedNames><definedName name=\"N\">\(formula)</definedName>"
+            + "</definedNames></workbook>"
+        let pseudonymizer = Pseudonymizer(key: key)
+        let table = try SheetNameTable(pseudonymizer, names: ["Sheet1"])
+        var scanner = TagScan.Scanner()
+        scanner.feed(Array(xml.utf8)[...])
+        let plan = XMLPartPlan(
+            family: .spreadsheet, attributeElements: Anonymizer.attributeElements(.spreadsheet, scanner.finish()))
+        let rewriter = XMLPartRewriter(
+            pseudonymizer: pseudonymizer, sheets: table, sheetNames: ["sheet1"], limits: ReadLimits(), observer: nil)
+        let sink = MemorySink()
+        try rewriter.rewrite(
+            PartName(rawValue: "/xl/workbook.xml"), plan: plan, from: MemoryByteSource(Array(xml.utf8)), to: sink)
+        let out = String(decoding: sink.bytes, as: UTF8.self)
+        #expect(sink.bytes.count == xml.utf8.count)
+        #expect(!out.contains("Secretus") && !out.contains("Zqsecret"))
+        #expect(out.contains("#REF!+#N/A"))
+    }
+
+    /// Owner's decision of 20.12.2026: the driver's data of a DEVMODE is filled from the key, the public fields stay.
+    @Test func devmodeDriverDataIsFilledAndPublicFieldsStay() throws {
+        func le16(_ value: Int) -> [UInt8] { [UInt8(value & 0xFF), UInt8(value >> 8)] }
+        func utf16(_ text: String) -> [UInt8] {
+            var bytes: [UInt8] = []
+            for unit in text.utf16 { bytes += le16(Int(unit)) }
+            return bytes
+        }
+        let name = utf16("\\\\srv\\Q4250")
+        var original = name + [UInt8](repeating: 0, count: 64 - name.count)
+        original += le16(0x0401) + le16(0x0600)  // dmSpecVersion, dmDriverVersion
+        original += le16(220) + le16(120)  // dmSize, dmDriverExtra
+        original += (72..<220).map { UInt8(truncatingIfNeeded: $0) }  // public fields: paper, orientation…
+        let secret = utf16("Domain Users;CA_Confidential")
+        original += secret
+        original += [UInt8](repeating: 0x20, count: 120 - secret.count)
+        original += [0xAA, 0xBB]  // after the driver data: kept as it is
+        #expect(Devmode.driverExtra(original) == 220..<340)
+
+        let pseudonymizer = Pseudonymizer(key: key)
+        let sink = MemorySink()
+        try Devmode.rewrite(
+            PartName(rawValue: "/xl/printerSettings/printerSettings1.bin"), from: MemoryByteSource(original),
+            to: sink, pseudonymizer: pseudonymizer)
+        let result = sink.bytes
+        #expect(result.count == original.count)
+        #expect(result[64..<220] == original[64..<220])
+        #expect(result[340...] == original[340...])
+        #expect(result[220..<340] != original[220..<340])
+        #expect(result.firstRange(of: secret) == nil)
+        #expect(result.prefix(64) != original.prefix(64))
+
+        // a header that does not hold together leaves everything but the name as it is
+        var broken = original
+        broken.replaceSubrange(68..<70, with: le16(4_000))
+        let brokenSink = MemorySink()
+        try Devmode.rewrite(
+            PartName(rawValue: "/xl/printerSettings/printerSettings1.bin"), from: MemoryByteSource(broken),
+            to: brokenSink, pseudonymizer: pseudonymizer)
+        #expect(Devmode.driverExtra(broken) == nil)
+        #expect(brokenSink.bytes[64...] == broken[64...])
+    }
+
     @Test func outputThatIsTheSourceIsRefusedAndTheSourceStays() async throws {
         let workspace = try Workspace()
         let source = workspace.folder.appending(path: "neg_out_is_source.xlsx")
