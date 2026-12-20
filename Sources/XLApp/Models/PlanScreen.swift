@@ -1,0 +1,160 @@
+import XLCore
+
+// What the optimization plan shows (design 2.7 §3.3, §3.4). Plain values: every string is in the language of the
+// app and safe to show; raw numbers stay for sorting and tests. `PlanPresenter` builds them. No SwiftUI here.
+
+/// How sure the figures of the selection are (design 2.7 §3.3, "Итог").
+public enum PlanEstimateStatus: Sendable, Equatable {
+    /// The optimizers' own figures, shown at once: "≈".
+    case rough
+    /// A dry run for this selection is running.
+    case refining
+    /// The dry run of this selection answered: to the byte.
+    case exact
+    /// The dry run failed; saving is still possible, Execution counts for itself.
+    case unavailable
+}
+
+/// The check of the source before any write (`OptimizationSession.verifySource`).
+public enum PlanIntegrity: Sendable, Equatable {
+    case checking
+    case sound
+    /// The parts whose CRC-32 does not match (`crcMismatchInSource`).
+    case damaged([PartName])
+}
+
+/// The file the plan is made for.
+public struct PlanSource: Sendable, Equatable {
+    public let name: String
+    public let size: Int64?
+
+    public init(name: String, size: Int64?) {
+        self.name = name
+        self.size = size
+    }
+}
+
+/// Everything the plan screen is made of: the model gathers it, the presenter turns it into words.
+public struct PlanInput: Sendable {
+    public let proposal: PlanProposal
+    public let source: PlanSource
+    public let selection: Set<OpportunityID>
+    public let status: PlanEstimateStatus
+    /// The dry run of `selection`; used only when `status == .exact` and it is the estimate of this selection.
+    public let chosen: SavingsEstimate?
+    /// The dry run of the full plan (every opportunity): the figures of unchecked cards, "not offered".
+    public let full: SavingsEstimate?
+    /// The rough figure of `selection`.
+    public let heuristic: HeuristicEstimate
+    public let integrity: PlanIntegrity
+
+    public init(
+        proposal: PlanProposal, source: PlanSource, selection: Set<OpportunityID>, status: PlanEstimateStatus,
+        chosen: SavingsEstimate?, full: SavingsEstimate?, heuristic: HeuristicEstimate, integrity: PlanIntegrity
+    ) {
+        self.proposal = proposal
+        self.source = source
+        self.selection = selection
+        self.status = status
+        self.chosen = chosen
+        self.full = full
+        self.heuristic = heuristic
+        self.integrity = integrity
+    }
+}
+
+public struct PlanScreen: Sendable {
+    /// Nothing can be written: a banner instead of the cards.
+    public enum Availability: Sendable, Equatable {
+        case plan
+        case unavailable(PlanBanner)
+    }
+
+    public let availability: Availability
+    /// "Original file: Budget.xlsx · 12.4 MB · not changed"
+    public let sourceLine: String
+    /// Above the plan: damaged source, incomplete plan. Errors first.
+    public let banners: [PlanBanner]
+    /// "The workbook is signed: …" (П-4), always over the total when the book is signed.
+    public let signedNote: String?
+    /// By risk, then by the saving of the full plan, the largest first.
+    public let cards: [PlanCard]
+    /// "Not offered": the dry run found nothing to gain.
+    public let notOffered: [PlanNote]
+    /// "What will not be done and why": the findings of the optimizers.
+    public let notDone: [PlanNote]
+    /// nil: nothing is selected, or the size of the file is unknown.
+    public let total: PlanTotal?
+    /// The checkboxes and the button are off: the source is damaged or is being checked for the first time.
+    public let isLocked: Bool
+    public let canSave: Bool
+    /// Under the button when it is off: nothing selected, nothing to optimize, the check still runs.
+    public let saveHint: String?
+}
+
+public struct PlanBanner: Sendable, Equatable {
+    public enum Kind: Sendable, Equatable { case error, warning, info }
+
+    public let kind: Kind
+    public let text: String
+    /// On disclosure: the reasons, the damaged parts.
+    public let details: [String]
+}
+
+public struct PlanFigure: Sendable, Equatable {
+    /// "−2.9 MB", "≈ −8 KB", "—".
+    public let text: String
+    /// nil when no figure is known.
+    public let bytes: Int64?
+    /// The optimizer's guess, not a dry run: "≈".
+    public let isApproximate: Bool
+    /// An unchecked card: what the checkbox would bring. Shown gray.
+    public let isIfSelected: Bool
+    /// "saving 2.9 MB" for VoiceOver: "approximate" is said in words.
+    public let spoken: String
+}
+
+public struct PlanCard: Sendable, Equatable, Identifiable {
+    public let id: OpportunityID
+    public let title: String
+    public let summary: String?
+    public let risk: RiskLevel
+    /// "low risk"; a word as well as the icon.
+    public let riskLabel: String
+    public let isSelected: Bool
+    public let isEnabled: Bool
+    public let figure: PlanFigure
+    /// MEDIUM: what will be lost; confirmed in the sheet when saving.
+    public let warning: String?
+    /// The operation id for the disclosure: "PKG-001".
+    public let code: String
+    /// One element for VoiceOver: "Recompression of parts, low risk, saving 2.9 MB".
+    public let spoken: String
+    /// "selected" / "not selected".
+    public let spokenState: String
+}
+
+/// A line of "not offered" or "not done": the words, and the technical details on disclosure.
+public struct PlanNote: Sendable, Equatable, Identifiable {
+    public let id: Int
+    public let text: String
+    public let code: String
+    public let objects: [String]
+}
+
+public struct PlanTotal: Sendable, Equatable {
+    public let status: PlanEstimateStatus
+    public let sourceSize: Int64
+    public let resultSize: Int64
+    public var savedBytes: Int64 { sourceSize - resultSize }
+    /// "12.4 MB → 9.1 MB"; "≈" in front of the second figure while it is rough.
+    public let sizesText: String
+    /// "−3.3 MB (−26 %)"
+    public let savedText: String
+    /// "approximately" / "refining…" / "✓ exact" / "estimate unavailable"
+    public let statusText: String
+    /// "of which service: 2 KB": only for an exact figure, on disclosure.
+    public let overheadText: String?
+    /// "Total of the selection: …" for VoiceOver.
+    public let spoken: String
+}
