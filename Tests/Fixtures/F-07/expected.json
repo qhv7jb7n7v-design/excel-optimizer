@@ -1,5 +1,5 @@
 {
- "_readme": "markers: every place of techcard F-07 (item 2). 'as' = as-written form when it differs from the marker (entities, %HH, _xHHHH_, CDATA); 'encoding' = utf-16le when the marker is stored as UTF-16LE. After anonymization no marker may remain in any byte of any part (check_f07.py --result). 'keep' = byte strings that must survive. Refusal names are provisional until T9/T10 fix the enum. excel_* books are listed in excel_todo.md.",
+ "_readme": "markers: every place of techcard F-07 (item 2). 'as' = as-written form when it differs from the marker (entities, %HH, _xHHHH_, CDATA); 'encoding' = utf-16le when the marker is stored as UTF-16LE. After anonymization no marker may remain in any byte of any part (check_f07.py --result). 'keep' = byte strings that must survive. Refusal names are those of AnonymizeRefusal / xlopt (T9). 'fillerParts' = parts replaced by a same-length filler under --scrub-opaque (not XML any more, only size and leaks are checked). Names kept by АН-1 = Б are 'keep' entries, not markers (T10). excel_* books are listed in excel_todo.md.",
  "fixtures": {
   "neg_out_is_source.xlsx": {
    "expect": {
@@ -33,6 +33,9 @@
     },
     "withConfirmAndScrubOpaque": {
      "exitCode": 0,
+     "fillerParts": [
+      "_xmlsignatures/sig1.xml"
+     ],
      "markersGone": true
     },
     "writesFile": false
@@ -436,11 +439,13 @@
    "keep": [
     {
      "part": "xl/sharedStrings.xml",
-     "text": "a &amp; "
+     "text": " &amp; ",
+     "why": "only the entity must survive; the words around it are replaced"
     },
     {
      "part": "xl/sharedStrings.xml",
-     "text": "line_x000D_break"
+     "text": "_x000D_",
+     "why": "only the escape must survive; the words around it are replaced"
     }
    ],
    "kind": "pos",
@@ -481,6 +486,11 @@
     {
      "part": "xl/worksheets/sheet1.xml",
      "text": "&amp;\"Arial,Bold\"&amp;12&amp;P"
+    },
+    {
+     "part": "xl/workbook.xml",
+     "text": "name=\"Zqsecretlatindnname\"",
+     "why": "АН-1 = Б: defined, table and pivot-source names and the name in a hyperlink location are not replaced"
     }
    ],
    "kind": "pos",
@@ -564,11 +574,6 @@
      "kind": "latin",
      "marker": "Zqsecretlatinhdr",
      "part": "xl/worksheets/sheet1.xml"
-    },
-    {
-     "kind": "latin",
-     "marker": "Zqsecretlatindnname",
-     "part": "xl/workbook.xml"
     },
     {
      "kind": "latin",
@@ -673,6 +678,16 @@
     {
      "part": "xl/connections.xml",
      "text": "type=\"1\" refreshedVersion=\"6\" background=\"1\""
+    },
+    {
+     "part": "xl/externalLinks/externalLink1.xml",
+     "text": "name=\"Zqsecretlatinextname\"",
+     "why": "АН-1 = Б: defined, table and pivot-source names and the name in a hyperlink location are not replaced"
+    },
+    {
+     "part": "xl/worksheets/sheet1.xml",
+     "text": "!Zqsecretlatinhlloc\"",
+     "why": "АН-1 = Б: defined, table and pivot-source names and the name in a hyperlink location are not replaced"
     }
    ],
    "kind": "pos",
@@ -700,22 +715,12 @@
     },
     {
      "kind": "latin",
-     "marker": "Zqsecretlatinhlloc",
-     "part": "xl/worksheets/sheet1.xml"
-    },
-    {
-     "kind": "latin",
      "marker": "Zqsecretlatinhlurl",
      "part": "xl/worksheets/_rels/sheet1.xml.rels"
     },
     {
      "kind": "latin",
      "marker": "Zqsecretlatinextsheet",
-     "part": "xl/externalLinks/externalLink1.xml"
-    },
-    {
-     "kind": "latin",
-     "marker": "Zqsecretlatinextname",
      "part": "xl/externalLinks/externalLink1.xml"
     },
     {
@@ -817,6 +822,21 @@
     {
      "part": "xl/pivotCache/pivotCacheRecords1.xml",
      "text": "<x v=\"0\"/>"
+    },
+    {
+     "part": "xl/tables/table1.xml",
+     "text": "name=\"Zqsecretlatintbl\"",
+     "why": "АН-1 = Б: defined, table and pivot-source names and the name in a hyperlink location are not replaced"
+    },
+    {
+     "part": "xl/tables/table1.xml",
+     "text": "displayName=\"Zqsecretlatintbldisp\"",
+     "why": "АН-1 = Б: defined, table and pivot-source names and the name in a hyperlink location are not replaced"
+    },
+    {
+     "part": "xl/pivotCache/pivotCacheDefinition1.xml",
+     "text": "name=\"Zqsecretlatinwsname\"",
+     "why": "АН-1 = Б: defined, table and pivot-source names and the name in a hyperlink location are not replaced"
     }
    ],
    "kind": "pos",
@@ -888,16 +908,6 @@
     },
     {
      "kind": "latin",
-     "marker": "Zqsecretlatintbl",
-     "part": "xl/tables/table1.xml"
-    },
-    {
-     "kind": "latin",
-     "marker": "Zqsecretlatintbldisp",
-     "part": "xl/tables/table1.xml"
-    },
-    {
-     "kind": "latin",
      "marker": "Zqsecretlatintot",
      "part": "xl/tables/table1.xml"
     },
@@ -910,11 +920,6 @@
      "kind": "latin",
      "marker": "Zqsecretlatintotf",
      "part": "xl/tables/table1.xml"
-    },
-    {
-     "kind": "latin",
-     "marker": "Zqsecretlatinwsname",
-     "part": "xl/pivotCache/pivotCacheDefinition1.xml"
     },
     {
      "kind": "latin",

@@ -129,8 +129,9 @@ package enum AnonymizationAuditError: Error, Sendable, Equatable {
 ///
 /// - A-1: every part of the result is read. Untouched parts and the attribute values a rewritten XML part kept
 ///   (equal to the source's) are kept positions: their words leave the dictionary. Then every other text node,
-///   comment, attribute value of a rewritten XML part, and every rewritten binary part (UTF-8 and UTF-16LE at
-///   both alignments) is searched for the remaining words: any hit is `residue(part, count)`.
+///   comment, attribute value of a rewritten XML part, and every rewritten DEVMODE (UTF-8 and UTF-16LE at both
+///   alignments) is searched for the remaining words: any hit is `residue(part, count)`. Placeholder pictures and
+///   fillers are made from the key alone and are not searched.
 /// - A-2: no formula of a rewritten XML part (`f`, `formula`, `formula1/2`, `definedName`, table formulas,
 ///   `@refersTo`, `@location`, `@textlink`, `@formula`) names an old sheet, and no `sheet/@name` or
 ///   `worksheetSource/@sheet` is one: `oldSheetName(part, count)`. A sheet of another book (`[1]Sheet!`) is not
@@ -194,7 +195,10 @@ package struct AnonymizationAudit: Sendable {
             scanner.take { if words.contains($0) { kept.insert($0) } }
         }
 
-        for (part, kind) in rewritten.sorted(by: { $0.key < $1.key }) {
+        // a placeholder picture and a filler are made from the key alone, no byte of the source is in them: words
+        // found there are chance runs of compressed pixels (T10: a false residue on the private corpus). L1-R3
+        // checks the pictures; DEVMODE keeps the source's bytes and is searched
+        for (part, kind) in rewritten.sorted(by: { $0.key < $1.key }) where kind != .image && kind != .filler {
             var found: [UInt64: Int] = [:]
             if kind == .xml {
                 // the source's attribute values worth comparing

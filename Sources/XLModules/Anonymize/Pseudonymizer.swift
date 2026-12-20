@@ -10,10 +10,14 @@ struct Pseudonymizer: Sendable {
     /// Separates this use of a key from `analyze --corpus`, which hashes with the same kind of key file.
     static let label = Array("xlopt-anonymize-v1".utf8)
 
-    private let key: SymmetricKey
+    /// The HMAC with the key and the label already in: copied for every value, so the key is prepared once, not
+    /// once per value (T10: 100 MB of numbers took 95 s). The bytes are the same as hashing it all each time.
+    private let labelled: HMAC<SHA256>
 
     init(key: SymmetricKey) {
-        self.key = key
+        var mac = HMAC<SHA256>(key: key)
+        Self.update(&mac, Self.label + [0])
+        labelled = mac
     }
 
     enum Domain: UInt8 {
@@ -25,25 +29,24 @@ struct Pseudonymizer: Sendable {
         case hex = 0x67
     }
 
-    /// Pseudo-random bytes without end for one value: HMAC blocks, a counter after the value.
+    /// Pseudo-random bytes without end for one value: HMAC blocks, a counter after the value. The state of the
+    /// HMAC after the value is kept and copied for each block: the value is hashed once, not once per 32 bytes
+    /// (a text node of 1 MiB took 25 s — T10), and the bytes are the same.
     struct Stream {
-        private let key: SymmetricKey
-        private let input: [UInt8]
+        private let prefix: HMAC<SHA256>
         private var block: [UInt8] = []
         private var counter: UInt32 = 0
         private var offset = 0
 
-        fileprivate init(key: SymmetricKey, input: [UInt8]) {
-            self.key = key
-            self.input = input
+        fileprivate init(prefix: HMAC<SHA256>) {
+            self.prefix = prefix
         }
 
         mutating func nextByte() -> UInt8 {
             if offset == block.count {
-                var mac = HMAC<SHA256>(key: key)
-                mac.update(data: input)
-                mac.update(data: Pseudonymizer.bigEndian(counter))
-                block = Array(mac.finalize())
+                var mac = prefix
+                Pseudonymizer.update(&mac, Pseudonymizer.bigEndian(counter))
+                block = mac.finalize().withUnsafeBytes { Array($0) }
                 counter += 1
                 offset = 0
             }
@@ -58,13 +61,15 @@ struct Pseudonymizer: Sendable {
     }
 
     func stream(_ domain: Domain, _ value: [UInt8], attempt: Int = 0) -> Stream {
-        var input = Self.label
-        input.append(0)
-        input.append(domain.rawValue)
-        input.append(0)
-        input.append(contentsOf: Self.bigEndian(UInt32(truncatingIfNeeded: attempt)))
-        input.append(contentsOf: value)
-        return Stream(key: key, input: input)
+        var mac = labelled
+        Self.update(&mac, [domain.rawValue, 0] + Self.bigEndian(UInt32(truncatingIfNeeded: attempt)))
+        Self.update(&mac, value)
+        return Stream(prefix: mac)
+    }
+
+    /// `update(data:)` of an array copies it element by element as a generic sequence; a raw buffer is hashed as is.
+    static func update(_ mac: inout HMAC<SHA256>, _ bytes: [UInt8]) {
+        bytes.withUnsafeBytes { mac.update(data: $0) }
     }
 
     static func bigEndian(_ value: UInt32) -> [UInt8] {

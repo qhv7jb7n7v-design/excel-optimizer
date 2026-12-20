@@ -14,6 +14,7 @@ Two modes:
         * same entries in the same order, same uncompressed size of every part, CRC valid;
         * XML parts: identical once text nodes and attribute values are masked (only values may differ);
         * images: same signature and size in pixels;  'keep' strings still present;
+        * 'fillerParts' (filled under --scrub-opaque) are not checked as XML: only size and leaks;
         * refusal fixtures (writesFile=false): no result file exists for them.
 Exit code 1 on any failure. Python is run with -I (nothing is imported from the current directory).
 """
@@ -170,6 +171,15 @@ def check_source(folder, name, e):
 
 # ------------------------------------------------------------------ result check
 
+def filler_parts(e):
+    """Parts that --scrub-opaque replaces by a same-length filler ('fillerParts' of any with* expectation)."""
+    out = []
+    for v in e.get("expect", {}).values():
+        if isinstance(v, dict):
+            out += v.get("fillerParts", [])
+    return out
+
+
 def check_result(folder, name, e, rdir, scrubbed=False):
     errs = []
     res = os.path.join(rdir, name + (".scrubbed" if scrubbed else ""))
@@ -193,9 +203,12 @@ def check_result(folder, name, e, rdir, scrubbed=False):
         errs.append(f"entries differ: {sorted(set(sn) ^ set(rn))[:5] or 'order'}")
         return errs
     rparts, sparts = dict(rents), dict(sents)
+    fillers = set(filler_parts(e)) if scrubbed else set()
     for n in sn:
         if len(rparts[n]) != len(sparts[n]):
             errs.append(f"{n}: uncompressed size {len(rparts[n])} != {len(sparts[n])}")
+        if n in fillers:
+            continue  # replaced by a same-length filler (--scrub-opaque): not XML any more, size and leaks only
         if is_xml_name(n) and sparts[n][:2] != b"\xff\xfe" and well_formed(sparts[n]):
             if not well_formed(rparts[n]):
                 errs.append(f"{n}: result is not well-formed XML")

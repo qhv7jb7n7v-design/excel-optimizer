@@ -37,6 +37,8 @@ struct XMLPartRewriter: Sendable {
     let sheetNames: Set<String>
     let limits: ReadLimits
     let observer: (any AnonymizerObserver)?
+    /// The counts of replaced values (T10), added once a part is rewritten whole.
+    var counts: ReplacedValuesOutcome? = nil
 
     func rewrite(_ part: PartName, plan: XMLPartPlan, from source: some ByteSource, to sink: some ByteSink)
         throws(RewriteError)
@@ -50,6 +52,7 @@ struct XMLPartRewriter: Sendable {
             throw Self.map(error)
         }
         if delegate.failed { throw .unparseable }
+        counts?.add(delegate.replaced)
     }
 
     /// T1: a sink that refused is `.cancelled`; nothing of the part's content goes into an error.
@@ -88,6 +91,8 @@ struct RulesDelegate: XMLRewriteDelegate {
     private var external = false
     /// A value the rules could not write back: the part is refused (fail closed).
     private(set) var failed = false
+    /// What this part replaced, by kind.
+    private(set) var replaced = ReplacedValues()
 
     init(
         part: PartName, plan: XMLPartPlan, pseudonymizer: Pseudonymizer, sheets: SheetNameTable,
@@ -160,6 +165,7 @@ struct RulesDelegate: XMLRewriteDelegate {
         guard let rule, !bytes.isEmpty else { return nil }
         let result = attributeValue(bytes, rule: rule, element: currentLocal)
         record(bytes, result)
+        if result != nil { replaced.add(ReplacedValues.kind(rule, element: currentLocal)) }
         return result
     }
 
@@ -178,7 +184,11 @@ struct RulesDelegate: XMLRewriteDelegate {
             result = textValue(bytes, rule: rule)
         }
         record(bytes, result)
-        if result == nil { observer?.kept(bytes) }
+        if result == nil {
+            observer?.kept(bytes)
+        } else {
+            replaced.add(kind == .comment ? .text : ReplacedValues.kind(rule))
+        }
         return result
     }
 

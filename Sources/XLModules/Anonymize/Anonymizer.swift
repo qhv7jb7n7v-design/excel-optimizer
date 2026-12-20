@@ -57,6 +57,8 @@ package struct AnonymizationPlan: Sendable {
     package let parts: [PartName: RewriteKind]
     /// XML parts by family (`PartFamily.rawValue`), for the report and the tests.
     package let families: [PartName: String]
+    /// How many texts, numbers, formulas, names and locations were replaced, once Execution has run (T10).
+    package let values: ReplacedValuesOutcome
 }
 
 /// Builds the plan of `xlopt anonymize` (design 2.6, 4.1, 4.3): every part goes to one group by content type and
@@ -170,14 +172,15 @@ package enum Anonymizer {
             }
             return failures
         }
+        let values = ReplacedValuesOutcome()
         let rewriter = AnonymizingRewriter(
             xml: XMLPartRewriter(
                 pseudonymizer: pseudonymizer, sheets: sheets, sheetNames: Set(names.map { $0.lowercased() }),
-                limits: context.limits, observer: audits ? dictionary : nil),
+                limits: context.limits, observer: audits ? dictionary : nil, counts: values),
             plans: plans, pseudonymizer: pseudonymizer, auditor: audits ? auditor : nil)
         return AnonymizationPlan(
             rewrite: RewritePlan(parts: kinds, rewriter: rewriter), audit: outcome, parts: kinds,
-            families: plans.mapValues(\.family.rawValue))
+            families: plans.mapValues(\.family.rawValue), values: values)
     }
 
     // MARK: groups
@@ -341,6 +344,8 @@ enum TagScan {
             if scanner.distinctTags > maxNames { return .unreadable }
         }
         let names = scanner.finish()
+        // a DTD (entities, the XML bomb) is refused by the reader of Execution (НФТ-10): refuse it here, by name
+        if scanner.declaresDocumentType { return .unreadable }
         if isForeignEncoding(head) || scanner.declaresForeignEncoding {
             // custom XML is often UTF-16 (SharePoint metadata): opaque, as any content the rules cannot read
             return family == .customXML ? .opaque : .foreignEncoding
@@ -380,10 +385,14 @@ enum TagScan {
         private(set) var names = Names()
         private(set) var rootLocal: String?
         private(set) var declaresForeignEncoding = false
+        /// `<!DOCTYPE` before the root element.
+        private(set) var declaresDocumentType = false
         private var tags: Set<[UInt8]> = []
         private var bindings: [[UInt8]: [UInt8]] = [:]
 
-        private enum State { case text, afterLess, name, tag, attributeName, beforeValue, value, skip, declaration }
+        private enum State {
+            case text, afterLess, bang, name, tag, attributeName, beforeValue, value, skip, declaration
+        }
         private var state = State.text
         private var name: [UInt8] = []
         private var attribute: [UInt8] = []
@@ -391,6 +400,7 @@ enum TagScan {
         private var quote: UInt8 = 0
         private var declaration: [UInt8] = []
         private var seenTag = false
+        private var bang: [UInt8] = []
 
         mutating func feed(_ bytes: ArraySlice<UInt8>) {
             for byte in bytes { step(byte) }
@@ -407,6 +417,9 @@ enum TagScan {
             case .afterLess:
                 if byte == UInt8(ascii: "?"), !seenTag, declaration.isEmpty {
                     state = .declaration
+                } else if byte == UInt8(ascii: "!"), !seenTag {
+                    bang = []
+                    state = .bang
                 } else if byte == UInt8(ascii: "/") || byte == UInt8(ascii: "!") || byte == UInt8(ascii: "?") {
                     state = .skip
                 } else if byte == UInt8(ascii: "<") {
@@ -454,6 +467,14 @@ enum TagScan {
                     state = .tag
                 } else if value.count < 1_024 {
                     value.append(byte)
+                }
+            case .bang:
+                bang.append(byte)
+                if byte == UInt8(ascii: ">") {
+                    state = .text
+                } else if bang.count == 7 {
+                    if bang == Array("DOCTYPE".utf8) { declaresDocumentType = true }
+                    state = .skip
                 }
             case .skip:
                 // end tags, comments, CDATA, instructions: a `<` inside them is text, `>` ends most of them

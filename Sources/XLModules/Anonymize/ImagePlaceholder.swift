@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 import XLCore
 import XLPackage
@@ -90,7 +91,9 @@ enum ImagePlaceholder {
         _ part: PartName, from source: some ByteSource, to sink: some ByteSink, pseudonymizer: Pseudonymizer
     ) throws(RewriteError) {
         let original = try RewriteIO.readAll(source, limit: RewriteIO.maxImageBytes)
-        let value = Array("image\0".utf8) + Array(part.rawValue.utf8)
+        // the seed is the content, not the part: equal pictures get equal placeholders, so A-03 finds the same
+        // groups of duplicates in the copy (T10: the part name gave every copy of a picture its own placeholder)
+        let value = Array("image\0".utf8) + Array(SHA256.hash(data: original))
         let placeholder = try make(original: original) { pseudonymizer.stream(.hex, value) }
         try RewriteIO.write(sink, placeholder)
     }
@@ -221,7 +224,10 @@ enum ImagePlaceholder {
             for size in sizes {
                 block += [0xFF, 0xFE] + big(size + 2, 2) + bytes(size, &stream)
             }
-            return Array(core[..<2]) + block + core[2...] + bytes(tail, &stream)
+            // after the frame header: a reader of the first bytes (A-03 reads 1 MiB) still finds the size; COM
+            // there is a misc segment before the scan (ITU T.81 B.2.2). After SOI only where no SOF is found
+            let at = jpegFrameEnd(core) ?? 2
+            return Array(core[..<at]) + block + core[at...] + bytes(tail, &stream)
         case .gif:
             guard core.last == 0x3B else { return core + bytes(gap, &stream) }
             let (extensions, tail) = gifComments(gap)
@@ -245,6 +251,25 @@ enum ImagePlaceholder {
         default:
             return core + bytes(gap, &stream)
         }
+    }
+
+    /// The offset just after the first SOFn segment of a JPEG (markers walked from SOI), or nil.
+    static func jpegFrameEnd(_ jpeg: [UInt8]) -> Int? {
+        var index = 2
+        while index + 4 <= jpeg.count, jpeg[index] == 0xFF {
+            let marker = jpeg[index + 1]
+            if marker == 0xD8 || marker == 0x01 || (0xD0...0xD7).contains(marker) {
+                index += 2
+                continue
+            }
+            if marker == 0xD9 || marker == 0xDA { return nil }
+            let length = Int(jpeg[index + 2]) << 8 | Int(jpeg[index + 3])
+            guard length >= 2, index + 2 + length <= jpeg.count else { return nil }
+            let isFrame = (0xC0...0xCF).contains(marker) && ![0xC4, 0xC8, 0xCC].contains(marker)
+            index += 2 + length
+            if isFrame { return index }
+        }
+        return nil
     }
 
     /// `total` bytes as blocks of `overhead + data` (data ≤ `maxData`), and a rest that cannot be a block.

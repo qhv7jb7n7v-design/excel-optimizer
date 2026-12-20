@@ -10,6 +10,8 @@ Run as `python3 -I Tools/corpus.py <command> ...` (stdlib only, no third-party p
   bench     median time and peak RSS of xlopt analyze on big books
   weightcheck  the A-01 weight map against the ZIP records and `zipinfo -l` on ten books (section 5)
   optimize  PKG-003, META-001, PKG-001 with every confirmation; L1 and the saving (design 2.2, T13)
+  anonymize xlopt anonymize on every book: refusals by reason, L1 and audit, growth of the compressed size, A-3
+            (design 2.6, T10); numbers and XML names only, with the leak check of `run`
 
 The corpora live outside the repository (`corpus/` next to the repository folder, see corpus/README.md). The private
 one is confidential: nothing this tool prints or writes into summary.md names a sheet or quotes a value. Private
@@ -1387,6 +1389,367 @@ def optimize_command(args):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+# MARK: anonymize (design 2.6, T10)
+
+ANONYMIZE_TIMEOUT = 600  # seconds per book: the 100 MB synthetic book is measured too
+# Refusals that are expected on a corpus: the book cannot be read or written at all, or holds content that is refused
+# without --scrub-opaque (АН-2 = А), or is .xlsb (АН-6 = А), or is not UTF-8. Anything else is a failure.
+ANONYMIZE_EXPECTED = {"rejected", "unsupportedFormat", "notWritable", "writeBlocked", "opaqueContent",
+                      "unsupportedEncoding", "unreadable"}
+XML_SUFFIXES = (".xml", ".rels", ".vml")
+# With --scrub-opaque a filler stands where VBA and pictures that are not raster ones (EMF, WMF in embeddings) were:
+# `analyze` then sees no compound file and an unreadable header there. That is the meaning of АН-2, not a failure.
+SCRUB_CODES = {"A-02.vbaProjectNotCfb", "A-03.unreadableImageHeader", "A-03.exactDuplicates"}
+VALUE_WORD = re.compile(rb'>([^<]{4,})<|="([^"]{4,})"')
+
+
+def _part_kind(part):
+    """A part name without its own name: the folder with numbers folded and the extension, `/xl/embeddings/*.bin`.
+    A file name inside a book may be a user's word; the folder of the formats is not."""
+    folder, _, name = part.rpartition("/")
+    extension = name.rpartition(".")[2].lower() if "." in name else ""
+    if extension not in PART_EXTENSIONS:
+        extension = "*"  # an embedded file keeps the extension its author gave it
+    return f"{re.sub(r'[0-9]+', '#', folder)}/*.{extension}"
+
+
+PART_EXTENSIONS = {"xml", "rels", "vml", "bin", "data", "sigs", "png", "jpeg", "jpg", "gif", "bmp", "tif", "tiff",
+                   "emf", "wmf", "svg", "wdp", "xlsx", "xlsm", "xlsb", "docx", "docm", "pptx", "pptm", "vsdx"}
+
+
+def _zip_entries(path):
+    """[(name, compress_type, compress_size, file_size, crc)] in order, or None when zipfile cannot read it."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return [(i.filename, i.compress_type, i.compress_size, i.file_size, i.CRC) for i in archive.infolist()]
+    except Exception:  # noqa: BLE001 — Preflight decides what a damaged archive is
+        return None
+
+
+def _zip_ok(path):
+    import zipfile
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return archive.testzip() is None
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _comparable(report):
+    """What anonymization must not change in `xlopt analyze --format json` (design 2.6, 9): verdicts, module statuses,
+    the multiset of finding codes, the numbers of A-02 and A-03 and the part counts of A-01 (not its footprints and
+    the file size: they follow the compressed size)."""
+    m = meaning(report)
+    numbers = {module: {k: v for k, v in values.items() if not k.startswith(("footprint.", "fileSize"))}
+               for module, values in m["numbers"].items()}
+    return {"verdict": m["verdict"], "format": m["format"], "status": m["status"], "codes": m["codes"],
+            "numbers": numbers}
+
+
+def _analyze_json(binary, path, out, timeout):
+    result = spawn([binary, "analyze", path, "--format", "json"], out, timeout)
+    if result["exit"] not in (0, 3):
+        return None
+    try:
+        with open(out, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
+
+
+def anonymize_book(entry, source, binary, scratch, key_file, timeout, scrub):
+    """One book: `xlopt anonymize` as a process, then an independent look at the copy. Returns a row of codes and
+    numbers only; the copy and the reports are deleted before the next book."""
+    corpus, file = entry["corpus"], entry["file"]
+    work = tempfile.mkdtemp(dir=scratch)
+    try:
+        target, report_path = os.path.join(work, "copy" + os.path.splitext(file)[1]), os.path.join(work, "r.json")
+        argv = [binary, "anonymize", source, "--out", target, "--key-file", key_file, "--confirm", "signedPackage",
+                "--format", "json", "--report", report_path] + (["--scrub-opaque"] if scrub else [])
+        before = sha256_of(source)
+        run = spawn(argv, os.path.join(work, "stdout"), timeout)
+        row = {"corpus": corpus, "file": file, "exit": run["exit"], "seconds": run["seconds"], "rss": run["rss"],
+               "timeout": run["timeout"], "size": os.path.getsize(source), "problems": []}
+        if sha256_of(source) != before:
+            row["problems"].append("source-changed")
+        try:
+            with open(report_path, encoding="utf-8") as handle:
+                report = json.load(handle)
+        except (OSError, ValueError):
+            report = None
+        if report is None:
+            row["outcome"] = "noReport"
+            row["problems"].append(f"no-report-exit-{run['exit']}")
+            return row
+        row["outcome"] = report["outcome"]
+        row["refusal"] = (report.get("refusal") or {}).get("code")
+        row["auditFailures"] = sorted({failure["code"] for failure in report.get("auditFailures", [])})
+        # where: the part name with its numbers folded (`xl/printerSettings/printerSettings#.bin`), never content
+        row["auditParts"] = sorted({f"{failure['code']}:{_part_kind(failure.get('part') or '-')}"
+                                    for failure in report.get("auditFailures", [])})
+        row["keptTextLike"] = [[k["element"], k["attribute"], k["count"]] for k in report.get("keptTextLike", [])]
+        row["sampled"] = report.get("auditSampled", False)
+        row["l1Failures"] = sorted({f.get("check", f.get("code", "?")) if isinstance(f, dict) else str(f)
+                                    for f in (report.get("l1") or {}).get("failures", [])})
+        row["rewrittenByKind"] = {c["name"]: c["count"] for c in report.get("rewrittenByKind", [])}
+        row["refusalParts"] = sorted({_part_kind(part) for part in (report.get("refusal") or {}).get("parts", [])})
+        if report["outcome"] != "written":
+            reason = row["refusal"] or report["outcome"]
+            if report["outcome"] == "blocked" and not row["refusal"] and report.get("writeBlockers"):
+                reason = "writeBlocked"
+            row["reason"] = reason
+            if reason not in ANONYMIZE_EXPECTED:
+                row["problems"].append(f"refused-{reason}")
+            if row["auditFailures"]:
+                row["problems"].append("audit-" + "-".join(row["auditFailures"]))
+            if row["l1Failures"]:
+                row["problems"].append("l1")
+            return row
+        if run["exit"] != 0 or not os.path.isfile(target):
+            row["problems"].append("written-without-file")
+            return row
+        # an independent look: the same entries in the same order and sizes, CRC, compressed sizes by kind
+        src, out = _zip_entries(source), _zip_entries(target)
+        if src is None or out is None or not _zip_ok(target):
+            row["problems"].append("zip-unreadable")
+            return row
+        if [e[0] for e in src] != [e[0] for e in out]:
+            row["problems"].append("entries-differ")
+        elif [e[3] for e in src] != [e[3] for e in out]:
+            row["problems"].append("uncompressed-size-differs")
+        else:
+            changed = {"xml": [0, 0, 0], "other": [0, 0, 0]}  # parts, compressed before, after
+            stored = {"xml": 0, "other": 0}
+            same_codec = [0, 0]  # zlib-9 of the changed XML parts before and after: the replacement alone
+            import zipfile
+            import zlib
+            with zipfile.ZipFile(source) as before_zip, zipfile.ZipFile(target) as after_zip:
+                for a, b in zip(src, out):
+                    if a[4] != b[4] and a[0].lower().endswith(XML_SUFFIXES):
+                        same_codec[0] += len(zlib.compress(before_zip.read(a[0]), 9))
+                        same_codec[1] += len(zlib.compress(after_zip.read(b[0]), 9))
+            row["xmlZlib9"] = same_codec
+            for a, b in zip(src, out):
+                if a[4] == b[4]:
+                    continue
+                kind = "xml" if a[0].lower().endswith(XML_SUFFIXES) else "other"
+                changed[kind][0] += 1
+                changed[kind][1] += a[2]
+                changed[kind][2] += b[2]
+                if a[1] == 0 and a[3] > 0:
+                    stored[kind] += 1
+            row["changed"] = changed
+            row["storedRewritten"] = stored
+        row["sourceCompressed"], row["resultCompressed"] = os.path.getsize(source), os.path.getsize(target)
+        # analyze before and after: the same structure
+        old = _analyze_json(binary, source, os.path.join(work, "a.json"), timeout)
+        new = _analyze_json(binary, target, os.path.join(work, "b.json"), timeout)
+        if old is None or new is None:
+            row["problems"].append("analyze-failed")
+        else:
+            a, b = _comparable(old), _comparable(new)
+            row["analyzeDiff"] = sorted(key for key in a if a[key] != b[key])
+            if row["analyzeDiff"]:
+                codes = {code for code in set(a["codes"]) | set(b["codes"])
+                         if a["codes"].get(code) != b["codes"].get(code)}
+                row["analyzeCodes"] = sorted(codes)
+                if not (scrub and codes and codes <= SCRUB_CODES and set(row["analyzeDiff"]) <= {"codes", "numbers"}):
+                    row["problems"].append("analyze-differs")
+        if row["sampled"]:
+            row["problems"].append("audit-sampled")
+        return row
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _quantiles(values):
+    if not values:
+        return None
+    ordered = sorted(values)
+
+    def at(q):
+        return round(ordered[min(len(ordered) - 1, int(q * (len(ordered) - 1) + 0.5))], 4)
+
+    return {"n": len(ordered), "min": ordered[0], "p25": at(0.25), "median": at(0.5), "p75": at(0.75),
+            "p90": at(0.9), "max": ordered[-1]}
+
+
+def anonymize_summary(rows):
+    """Aggregates only: counts, codes, XML names of elements and attributes, sizes. No book is named."""
+    summary = {}
+    for corpus in CORPORA:
+        mine = [row for row in rows if row["corpus"] == corpus]
+        if not mine:
+            continue
+        written = [row for row in mine if row["outcome"] == "written"]
+        reasons, kept, problems, audit_parts, refusal_parts = {}, {}, {}, {}, {}
+        for row in mine:
+            if row["outcome"] != "written":
+                reasons[row.get("reason", row["outcome"])] = reasons.get(row.get("reason", row["outcome"]), 0) + 1
+            for element, attribute, count in row.get("keptTextLike", []):
+                pair = kept.setdefault(f"{element}/@{attribute}", {"books": 0, "count": 0})
+                pair["books"] += 1
+                pair["count"] += count
+            for problem in row["problems"]:
+                problems[problem] = problems.get(problem, 0) + 1
+            for where in row.get("auditParts", []):
+                audit_parts[where] = audit_parts.get(where, 0) + 1
+            for where in row.get("refusalParts", []):
+                key = f"{row.get('reason')}:{where}"
+                refusal_parts[key] = refusal_parts.get(key, 0) + 1
+        growth_file = [row["resultCompressed"] / row["sourceCompressed"] - 1 for row in written
+                       if row.get("sourceCompressed")]
+        growth_xml = [row["changed"]["xml"][2] / row["changed"]["xml"][1] - 1 for row in written
+                      if row.get("changed") and row["changed"]["xml"][1] > 0]
+        xml_before = sum(row["changed"]["xml"][1] for row in written if row.get("changed"))
+        xml_after = sum(row["changed"]["xml"][2] for row in written if row.get("changed"))
+        source_bytes = sum(row["sourceCompressed"] for row in written if row.get("sourceCompressed"))
+        result_bytes = sum(row["resultCompressed"] for row in written if row.get("resultCompressed"))
+        biggest = max(written, key=lambda row: row["size"], default=None)
+        analyze_codes = {}
+        for row in written:
+            for code in row.get("analyzeCodes", []):
+                analyze_codes[code] = analyze_codes.get(code, 0) + 1
+        summary[corpus] = {
+            "books": len(mine), "written": len(written), "refusals": reasons, "problems": problems,
+            "auditFailures": sum(1 for row in mine if row.get("auditFailures")),
+            "auditFailureParts": audit_parts,
+            "refusalParts": dict(sorted(refusal_parts.items(), key=lambda item: (-item[1], item[0]))),
+            "growthXmlZlib9": _quantiles([row["xmlZlib9"][1] / row["xmlZlib9"][0] - 1 for row in written
+                                          if row.get("xmlZlib9") and row["xmlZlib9"][0] > 0]),
+            "xmlZlib9Bytes": [sum(row.get("xmlZlib9", [0, 0])[0] for row in written),
+                              sum(row.get("xmlZlib9", [0, 0])[1] for row in written)],
+            "l1Failures": sum(1 for row in mine if row.get("l1Failures")),
+            "sampled": sum(1 for row in mine if row.get("sampled")),
+            "keptTextLike": dict(sorted(kept.items(), key=lambda item: (-item[1]["books"], item[0]))),
+            "growthFile": _quantiles(growth_file), "growthXmlParts": _quantiles(growth_xml),
+            "compressedBytes": {"before": source_bytes, "after": result_bytes,
+                                "growth": round(result_bytes / source_bytes - 1, 4) if source_bytes else None},
+            "xmlPartBytes": {"before": xml_before, "after": xml_after,
+                             "growth": round(xml_after / xml_before - 1, 4) if xml_before else None},
+            "storedRewritten": {kind: sum(row.get("storedRewritten", {}).get(kind, 0) for row in written)
+                                for kind in ("xml", "other")},
+            "analyzeDiffCodes": analyze_codes,
+            "biggestWritten": {"megabytes": round(biggest["size"] / (1 << 20), 1), "seconds": biggest["seconds"],
+                               "rssMB": round(biggest["rss"] / (1 << 20))} if biggest else None,
+            "secondsTotal": round(sum(row["seconds"] for row in mine), 1),
+            "secondsMax": max(row["seconds"] for row in mine),
+        }
+    return summary
+
+
+def _value_words(path, wanted):
+    """Which of `wanted` (lower case words) stand in a text node or an attribute value of a part of the book."""
+    import zipfile
+    found = set()
+    try:
+        with zipfile.ZipFile(path) as archive:
+            for info in archive.infolist():
+                if not info.filename.lower().endswith(XML_SUFFIXES) or info.file_size > (512 << 20):
+                    continue
+                data = archive.read(info)
+                for match in VALUE_WORD.finditer(data):
+                    found |= words((match.group(1) or match.group(2)).decode("utf-8", "replace")) & wanted
+    except Exception:  # noqa: BLE001
+        pass
+    return found
+
+
+def _source_words():
+    """Words of the program itself (Swift sources, this tool): codes, XML names of the rules, keys of the summary."""
+    found = set()
+    for root, _, names in os.walk(os.path.join(REPO, "Sources")):
+        for name in names:
+            if name.endswith(".swift"):
+                with open(os.path.join(root, name), encoding="utf-8", errors="replace") as handle:
+                    found |= words(handle.read())
+    with open(os.path.abspath(__file__), encoding="utf-8") as handle:
+        found |= words(handle.read())
+    return found
+
+
+def anonymize_leaks(text, entries, corpus_dir):
+    """The leak check of the runner (design 1.8) for this mode: a word of the summary that stands in a value of a
+    private book (text or attribute), in no value of a public book and nowhere in the program's own text is a leak.
+    Only the count is printed. The XML names of A-3 are what it guards: an unknown element of a private book."""
+    candidates = words(text) - _source_words()
+    private, public = set(), set()
+    for entry in entries:
+        found = _value_words(os.path.join(corpus_dir, entry["corpus"], entry["file"]), candidates)
+        (private if entry["corpus"] == "private" else public).update(found)
+    return private - public
+
+
+def anonymize_command(args):
+    """`xlopt anonymize` on every selected book (a release build, the real process), the copy looked at
+    independently and deleted. Prints aggregates; `--summary` keeps them as JSON (outside the repository)."""
+    manifests = {corpus: load_manifest(args.corpus_dir, corpus) for corpus in CORPORA}
+    entries = select(args, manifests)
+    for path in args.extra or []:
+        entries.append({"corpus": "extra", "file": os.path.abspath(path), "gate": False, "sha256": None})
+    if not entries:
+        sys.exit("anonymize: no books selected")
+    binary = args.xlopt
+    if not binary:
+        if not args.no_build:
+            build = subprocess.run(["swift", "build", "-c", "release", "--product", "xlopt"], cwd=REPO,
+                                   capture_output=True, text=True)
+            if build.returncode != 0:
+                sys.exit("anonymize: `swift build -c release --product xlopt` failed:\n" + build.stderr[-2000:])
+        binary = os.path.join(REPO, ".build", "release", "xlopt")
+    scratch = tempfile.mkdtemp(prefix="xlopt-anonymize-")
+    started = time.perf_counter()
+    try:
+        key_file = os.path.join(scratch, "key")  # a new key for the run: the copies are deleted anyway
+        with open(os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
+            handle.write(os.urandom(32))
+        print(f"anonymize: {len(entries)} books{' (--scrub-opaque)' if args.scrub_opaque else ''}", flush=True)
+        rows = []
+        if args.from_rows:
+            with open(args.from_rows, encoding="utf-8") as handle:
+                rows = [json.loads(line) for line in handle if line.strip()]
+            entries = [e for e in entries if any((r["corpus"], r["file"]) == (e["corpus"], e["file"]) for r in rows)]
+        for index, entry in enumerate([] if args.from_rows else entries):
+            extra = entry["corpus"] == "extra"
+            source = entry["file"] if extra else os.path.join(args.corpus_dir, entry["corpus"], entry["file"])
+            row = anonymize_book(entry, source, binary, scratch, key_file, args.timeout, args.scrub_opaque)
+            if extra:
+                row["file"] = os.path.basename(entry["file"])
+                print(f"  extra {row['file']}: {row['outcome']} {row['size'] / (1 << 20):.0f} MB "
+                      f"{row['seconds']:.1f} s, peak {row['rss'] / (1 << 20):.0f} MB", flush=True)
+            rows.append(row)
+            if row["problems"]:
+                label = entry["file"] if entry["corpus"] == "public" else os.path.splitext(row["file"])[0]
+                print(f"  FAIL {entry['corpus']}/{label}: {', '.join(row['problems'])}", flush=True)
+            elif (index + 1) % 50 == 0:
+                print(f"  {index + 1}/{len(entries)}", flush=True)
+        if args.rows and not args.from_rows:
+            atomic_write(args.rows, "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows))
+        summary = anonymize_summary([row for row in rows if row["corpus"] in CORPORA])
+        summary["extra"] = [{"file": row["file"], "outcome": row["outcome"], "megabytes": round(row["size"] / (1 << 20)),
+                             "seconds": row["seconds"], "rssMB": round(row["rss"] / (1 << 20)),
+                             "problems": row["problems"]} for row in rows if row["corpus"] == "extra"]
+        summary["scrubOpaque"] = args.scrub_opaque
+        summary["minutes"] = round((time.perf_counter() - started) / 60, 1)
+        summary["commit"] = git_commit()
+        text = json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True)
+        leaked = anonymize_leaks(text, [e for e in entries if e["corpus"] in CORPORA], args.corpus_dir)
+        summary["leakedWords"] = len(leaked)
+        text = json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True)
+        if leaked:
+            print(f"anonymize: {len(leaked)} words of private values in the summary; it is not printed")
+        else:
+            print(text)
+            if args.summary:
+                atomic_write(args.summary, text + "\n")
+        failed = bool(leaked) or any(row["problems"] for row in rows)
+        print("anonymize: " + ("FAILED" if failed else "ok"))
+        return 1 if failed else 0
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="corpus.py", description=__doc__.split("\n\n")[0])
     parser.add_argument("--corpus-dir", default=CORPUS, help="folder with private/ public/ gates.json (default: corpus/)")
@@ -1438,6 +1801,20 @@ def build_parser():
     optimize.add_argument("--files", nargs="+", help="only books whose path contains one of these parts")
     optimize.add_argument("--release", action="store_true", help="build the tests with -c release (much faster)")
     optimize.add_argument("--summary", help="also write the aggregates as JSON to this path (outside the repository)")
+
+    anonymize = commands.add_parser("anonymize", help="xlopt anonymize on every book, the copy checked independently "
+                                    "and deleted: refusals, L1, audit, growth, A-3 (design 2.6, T10)")
+    anonymize.set_defaults(handler=anonymize_command, gate=None, only_gate=False)
+    anonymize.add_argument("--corpora", default="private,public", help="comma separated: private, public")
+    anonymize.add_argument("--files", nargs="+", help="only books whose path contains one of these parts")
+    anonymize.add_argument("--extra", nargs="+", help="other books (paths), timed and checked, e.g. corpus/synthetic/*")
+    anonymize.add_argument("--scrub-opaque", action="store_true", help="pass --scrub-opaque (АН-2): fill opaque content")
+    anonymize.add_argument("--xlopt", help="the binary (default: swift build -c release, then .build/release/xlopt)")
+    anonymize.add_argument("--no-build", action="store_true", help="use the existing release build")
+    anonymize.add_argument("--timeout", type=int, default=ANONYMIZE_TIMEOUT, help="seconds per process")
+    anonymize.add_argument("--summary", help="also write the aggregates as JSON to this path (outside the repository)")
+    anonymize.add_argument("--rows", help="keep the rows (codes and numbers per book) as JSON Lines, outside the repository")
+    anonymize.add_argument("--from-rows", help="summarize the rows of an earlier run instead of running xlopt")
     return parser
 
 
