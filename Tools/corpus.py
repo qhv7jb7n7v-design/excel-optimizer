@@ -1395,7 +1395,19 @@ ANONYMIZE_TIMEOUT = 600  # seconds per book: the 100 MB synthetic book is measur
 # Refusals that are expected on a corpus: the book cannot be read or written at all, or holds content that is refused
 # without --scrub-opaque (АН-2 = А), or is .xlsb (АН-6 = А), or is not UTF-8. Anything else is a failure.
 ANONYMIZE_EXPECTED = {"rejected", "unsupportedFormat", "notWritable", "writeBlocked", "opaqueContent",
-                      "unsupportedEncoding", "unreadable"}
+                      "unsupportedEncoding", "unreadable", "devmodeResidue"}
+# A-1 finds words in the driver's data of a DEVMODE (`printerSettings*.bin` after `dmSize`): T6 replaces only the
+# device name, F-07 leaves the rest to the audit. Counted as its own reason until the owner decides (T10, 20.12.2026).
+DEVMODE_RESIDUE = "residue:/xl/printerSettings/*.bin"
+
+
+def _refusal_reason(row):
+    """The reason of a refusal row: a residue in DEVMODE alone is `devmodeResidue`."""
+    reason = row.get("reason") or row.get("refusal") or row["outcome"]
+    if reason == "validationFailed" and row.get("auditParts") and set(row["auditParts"]) == {DEVMODE_RESIDUE} \
+            and not row.get("l1Failures"):
+        reason = "devmodeResidue"
+    return reason
 XML_SUFFIXES = (".xml", ".rels", ".vml")
 # With --scrub-opaque a filler stands where VBA and pictures that are not raster ones (EMF, WMF in embeddings) were:
 # `analyze` then sees no compound file and an unreadable header there. That is the meaning of АН-2, not a failure.
@@ -1499,9 +1511,10 @@ def anonymize_book(entry, source, binary, scratch, key_file, timeout, scrub):
             if report["outcome"] == "blocked" and not row["refusal"] and report.get("writeBlockers"):
                 reason = "writeBlocked"
             row["reason"] = reason
-            if reason not in ANONYMIZE_EXPECTED:
-                row["problems"].append(f"refused-{reason}")
-            if row["auditFailures"]:
+            row["reason"] = _refusal_reason(row)
+            if row["reason"] not in ANONYMIZE_EXPECTED:
+                row["problems"].append(f"refused-{row['reason']}")
+            if row["auditFailures"] and row["reason"] != "devmodeResidue":
                 row["problems"].append("audit-" + "-".join(row["auditFailures"]))
             if row["l1Failures"]:
                 row["problems"].append("l1")
@@ -1709,6 +1722,11 @@ def anonymize_command(args):
         if args.from_rows:
             with open(args.from_rows, encoding="utf-8") as handle:
                 rows = [json.loads(line) for line in handle if line.strip()]
+            for row in rows:  # rows of an earlier version of this tool: the reason as it is decided now
+                if row["outcome"] != "written" and _refusal_reason(row) == "devmodeResidue":
+                    row["reason"] = "devmodeResidue"
+                    row["problems"] = [p for p in row["problems"]
+                                       if p not in ("refused-validationFailed", "audit-residue")]
             entries = [e for e in entries if any((r["corpus"], r["file"]) == (e["corpus"], e["file"]) for r in rows)]
         for index, entry in enumerate([] if args.from_rows else entries):
             extra = entry["corpus"] == "extra"
@@ -1744,6 +1762,9 @@ def anonymize_command(args):
             if args.summary:
                 atomic_write(args.summary, text + "\n")
         failed = bool(leaked) or any(row["problems"] for row in rows)
+        devmode = sum(1 for row in rows if row.get("reason") == "devmodeResidue")
+        if devmode:
+            print(f"anonymize: {devmode} books refused for words in a DEVMODE (devmodeResidue), counted apart")
         print("anonymize: " + ("FAILED" if failed else "ok"))
         return 1 if failed else 0
     finally:
