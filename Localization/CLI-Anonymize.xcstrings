@@ -689,6 +689,22 @@
         }
       }
     },
+    "md.anonymize.section.values": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replaced values"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменённые значения"
+          }
+        }
+      }
+    },
     "md.anonymize.sha256": {
       "localizations": {
         "en": {
@@ -717,6 +733,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "Отчёт об обезличивании Excel Optimizer"
+          }
+        }
+      }
+    },
+    "md.anonymize.values.formulas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas (strings, numbers and sheet names inside): %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формул (строки, числа и имена листов внутри): %1$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.values.locations": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paths, URLs and addresses: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Путей, адресов и ссылок: %1$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.values.numbers": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numbers: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чисел: %1$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.values.sheetNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet names: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имён листов: %1$@"
+          }
+        }
+      }
+    },
+    "md.anonymize.values.texts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texts: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текстов: %1$@"
           }
         }
       }

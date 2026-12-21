@@ -142,6 +142,8 @@ private func keyFile(in folder: URL, byte: UInt8 = 7) throws -> URL {
             #expect(output(russian).contains("Обезличенная копия записана"))
             let english = await run([cells, "--out", folder.appending(path: "en.xlsx").path])
             #expect(output(english).contains("The anonymized copy was written"))
+            #expect(output(english).contains("## Replaced values"))
+            #expect(output(russian).contains("## Заменённые значения"))
             #expect(!output(english).contains("cli.") && !output(english).contains("md.anonymize"))
             #expect(!output(russian).contains("md.anonymize"))
         }
@@ -235,6 +237,9 @@ private func keyFile(in folder: URL, byte: UInt8 = 7) throws -> URL {
             #expect((report["l1"] as? [String: Any])?["passed"] as? Bool == true)
             #expect((report["auditFailures"] as? [Any])?.isEmpty == true)
             #expect(report["sizes"] is [String: Any] && report["sourceSHA256"] is String)
+            let replaced = report["replaced"] as? [String: Int] ?? [:]
+            #expect(Set(replaced.keys) == ["texts", "numbers", "formulas", "sheetNames", "locations"])
+            #expect(replaced.values.reduce(0, +) > 0)
             #expect(Set(report.keys).isDisjoint(with: ["file", "path", "name", "key"]))
         }
     }
@@ -268,6 +273,7 @@ private func keyFile(in folder: URL, byte: UInt8 = 7) throws -> URL {
             let report = json(outcome)
             #expect(report["outcome"] as? String == "blocked")
             #expect((report["refusal"] as? [String: Any])?["code"] as? String == code)
+            #expect(report["replaced"] == nil)
             #expect(
                 outcome.errors.first?.hasPrefix("xlopt: ") == true && outcome.errors.first?.contains("cli.") == false)
             #expect(names(in: folder).isEmpty)

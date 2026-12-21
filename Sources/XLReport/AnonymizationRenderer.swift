@@ -37,6 +37,7 @@ public struct AnonymizationRenderer: Sendable {
             lines.append("")
         }
         lines += counts(report)
+        lines += replaced(report)
         lines += sizes(report)
         lines += audit(report)
         return lines.joined(separator: "\n")
@@ -58,6 +59,19 @@ public struct AnonymizationRenderer: Sendable {
                         [.literal(TextSafety.markdown(entry.name)), .integer(Int64(entry.count))]))
         }
         if report.scrubOpaque { lines.append("- " + text("md.anonymize.parts.scrub")) }
+        return lines + [""]
+    }
+
+    private func replaced(_ report: AnonymizationReport) -> [String] {
+        guard let replaced = report.replaced else { return [] }
+        var lines = ["## " + text("md.anonymize.section.values"), ""]
+        let entries: [(String, Int)] = [
+            ("texts", replaced.texts), ("numbers", replaced.numbers), ("formulas", replaced.formulas),
+            ("sheetNames", replaced.sheetNames), ("locations", replaced.locations),
+        ]
+        for (name, count) in entries {
+            lines.append("- " + text("md.anonymize.values.\(name)", [.integer(Int64(count))]))
+        }
         return lines + [""]
     }
 

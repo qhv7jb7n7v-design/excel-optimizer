@@ -68,6 +68,29 @@ public struct AnonymizationKeptEntry: Codable, Sendable, Hashable {
     }
 }
 
+/// How many values of the XML parts were replaced, by kind: every occurrence counts (a repeated value as often as it
+/// stands). Numbers only. Present only when the copy was written: after a refusal the count would be partial.
+public struct AnonymizationReplaced: Codable, Sendable, Hashable {
+    /// Cells, shared strings, comments, names of people, properties, unknown XML, placeholders of encoded data.
+    public let texts: Int
+    /// Cell values, numbers of caches and charts.
+    public let numbers: Int
+    /// Formulas whose strings, numbers or sheet names were replaced.
+    public let formulas: Int
+    /// Sheet names wherever they stand.
+    public let sheetNames: Int
+    /// Paths, URLs, mail addresses.
+    public let locations: Int
+
+    public init(texts: Int, numbers: Int, formulas: Int, sheetNames: Int, locations: Int) {
+        self.texts = texts
+        self.numbers = numbers
+        self.formulas = formulas
+        self.sheetNames = sheetNames
+        self.locations = locations
+    }
+}
+
 public struct AnonymizationSizes: Codable, Sendable, Hashable {
     public let before: Int64
     /// Nil when no copy is written.
@@ -98,6 +121,8 @@ public struct AnonymizationReport: Codable, Sendable {
     public let partsTotal: Int
     public let rewrittenByKind: [AnonymizationCount]
     public let xmlByFamily: [AnonymizationCount]
+    /// Nil unless the copy was written.
+    public let replaced: AnonymizationReplaced?
     public let sizes: AnonymizationSizes?
     public let sourceSHA256: String?
     public let resultSHA256: String?
@@ -112,7 +137,8 @@ public struct AnonymizationReport: Codable, Sendable {
         refusal: AnonymizationRefusalEntry? = nil, writeBlockers: [WriteBlocker] = [],
         confirmationsRequired: [WriteConfirmation] = [], confirmationsGranted: [WriteConfirmation] = [],
         partsTotal: Int = 0, rewrittenByKind: [AnonymizationCount] = [], xmlByFamily: [AnonymizationCount] = [],
-        sizes: AnonymizationSizes? = nil, sourceSHA256: String? = nil, resultSHA256: String? = nil,
+        replaced: AnonymizationReplaced? = nil, sizes: AnonymizationSizes? = nil, sourceSHA256: String? = nil,
+        resultSHA256: String? = nil,
         l1: OptimizationL1? = nil, auditFailures: [AnonymizationAuditFailureEntry] = [],
         keptTextLike: [AnonymizationKeptEntry] = [], auditSampled: Bool = false
     ) {
@@ -129,6 +155,7 @@ public struct AnonymizationReport: Codable, Sendable {
         self.partsTotal = partsTotal
         self.rewrittenByKind = rewrittenByKind.sorted { $0.name < $1.name }
         self.xmlByFamily = xmlByFamily.sorted { $0.name < $1.name }
+        self.replaced = replaced
         self.sizes = sizes
         self.sourceSHA256 = sourceSHA256
         self.resultSHA256 = resultSHA256

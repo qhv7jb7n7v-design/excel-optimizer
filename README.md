@@ -98,7 +98,7 @@ xlopt anonymize книга.xlsx --out обезличенная.xlsx
   обезличивается, как обычный XML. `.xlsb` не поддерживается: сохраните копию как `.xlsx`.
 - Подписанная книга — только с `--confirm signedPackage`: подпись копии станет недействительной.
 - Отчёт (`--format md|json`, `--report <путь>`) содержит только числа и имена частей пакета: ни одного значения книги и
-  ни имени файла. После записи копия проходит проверки: уровень 1, поиск остатков заменённых слов, старых имён листов
+  ни имени файла; там же — сколько текстов, чисел, формул, имён листов и адресов заменено. После записи копия проходит проверки: уровень 1, поиск остатков заменённых слов, старых имён листов
   в формулах, формат и размер каждой картинки. Атрибуты, оставленные как есть, но способные хранить текст, перечислены
   в отчёте — просмотрите их перед отправкой файла.
 - Коды: 0 готово; 2 файл отклонён; 4 копию сделать нельзя; 5 нужно подтверждение; 6 проверка результата не пройдена,
@@ -423,7 +423,7 @@ xlopt anonymize book.xlsx --out anonymized.xlsx
   it is anonymized like ordinary XML. `.xlsb` is not supported: save a copy as `.xlsx`.
 - A signed book needs `--confirm signedPackage`: the signature of the copy becomes invalid.
 - The report (`--format md|json`, `--report <path>`) holds numbers and names of package parts only: no value of the
-  book and no file name. The written copy is checked: level 1, left-overs of replaced words, old sheet names in
+  book and no file name; it also counts the texts, numbers, formulas, sheet names and addresses replaced. The written copy is checked: level 1, left-overs of replaced words, old sheet names in
   formulas, the format and size of every image. Attributes kept as they were that may hold text are listed in the
   report — look them over before you send the file.
 - Codes: 0 done; 2 the file is rejected; 4 the copy cannot be made; 5 a confirmation is needed; 6 the check of the

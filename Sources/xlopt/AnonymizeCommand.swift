@@ -149,6 +149,7 @@ extension AnonymizeCommand {
             func report(
                 _ outcome: AnonymizationOutcome, refusal: AnonymizationRefusalEntry? = nil,
                 counts: (total: Int, kinds: [AnonymizationCount], families: [AnonymizationCount]) = (0, [], []),
+                replaced: AnonymizationReplaced? = nil,
                 sizes: AnonymizationSizes? = nil, sourceSHA256: String? = nil, resultSHA256: String? = nil,
                 l1: L1Report? = nil, audit: AnonymizationAuditResult? = nil,
                 auditFailures: [RewriteAuditFailure] = []
@@ -158,7 +159,7 @@ extension AnonymizeCommand {
                     scrubOpaque: options.scrubOpaque, refusal: refusal, writeBlockers: gate.policy.writeBlockers,
                     confirmationsRequired: gate.policy.writeConfirmations,
                     confirmationsGranted: Array(granted), partsTotal: counts.total, rewrittenByKind: counts.kinds,
-                    xmlByFamily: counts.families, sizes: sizes, sourceSHA256: sourceSHA256,
+                    xmlByFamily: counts.families, replaced: replaced, sizes: sizes, sourceSHA256: sourceSHA256,
                     resultSHA256: resultSHA256, l1: l1.map(OptimizationL1.init),
                     auditFailures: auditFailures.map {
                         AnonymizationAuditFailureEntry(code: $0.code, part: $0.part?.rawValue, count: $0.count)
@@ -238,7 +239,13 @@ extension AnonymizeCommand {
                     request, gate,
                     Progress(write: command.diagnostics, messages: messages, verbose: options.verbose))
             } catch {
-                return failed(error, counts: counts, plan: plan, report: report)
+                return failed(
+                    error, counts: counts, plan: plan,
+                    report: {
+                        report(
+                            $0, refusal: $1, counts: $2, sizes: $3, sourceSHA256: $4, resultSHA256: $5, l1: $6,
+                            audit: $7, auditFailures: $8)
+                    })
             }
             guard let resultSHA256 = Self.sha256(of: URL(filePath: options.out)) else {
                 // the copy is there, but its hash cannot be read: not a state to hide
@@ -250,7 +257,7 @@ extension AnonymizeCommand {
             return RunResult(
                 outcome: Outcome(exitCode: ExitCode.success),
                 report: report(
-                    .written, counts: counts,
+                    .written, counts: counts, replaced: Self.replaced(plan.values.result),
                     sizes: AnonymizationSizes(before: written.sourceSize, after: written.resultSize),
                     sourceSHA256: written.sourceSHA256, resultSHA256: resultSHA256, l1: written.l1,
                     audit: plan.audit.result))
@@ -364,6 +371,12 @@ extension AnonymizeCommand {
         }
 
         // MARK: Helpers
+
+        private static func replaced(_ values: ReplacedValues) -> AnonymizationReplaced {
+            AnonymizationReplaced(
+                texts: values.texts, numbers: values.numbers, formulas: values.formulas,
+                sheetNames: values.names, locations: values.locations)
+        }
 
         private static func counts(
             of plan: AnonymizationPlan, parts: Int
