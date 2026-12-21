@@ -1,0 +1,1013 @@
+#!/usr/bin/env python3
+"""RANGE-001 (invisible formatting beyond the data): reference plan for one workbook and corpus measurement.
+
+Dev tool only, stdlib only, read-only (python3 -I). The source workbook is never written.
+
+  plan(path)                      -> per-sheet decisions: removed cells and rows, kept cells with reasons, new
+                                     <dimension>, workbook-level blockers (techcard RANGE-001, п. 2)
+  trimmed_sheet(pkg, sheet, plan) -> bytes of the sheet after RANGE-001 (fixtures and checks only)
+  verify(path, plan)              -> L2-style self-check of the reference on a small workbook: values, formulas,
+                                     row attributes and the visible style of every cell are the same
+
+  python3 -I Tools/range001_measure.py plan <book> [--cells]                 # JSON plan of one workbook
+  python3 -I Tools/range001_measure.py measure <manifest.json> <out.jsonl> [workers]
+  python3 -I Tools/range001_measure.py summary <out.jsonl> [<out2.jsonl> ...]
+
+Measurement output holds numbers and corpus keys only (cNNN for corpus/private): no sheet names, no values.
+
+Simplifications against the product (techcard п. 2, 3): the sheet is tokenised with byte regexes, not SAX2
+(ADR-0003); fixtures cover prefixes, single quotes, CRLF and whitespace around "=". Codec: raw zlib-9 as a proxy
+for libdeflate-9 (as in pkg_reference.py).
+"""
+import json
+import os
+import re
+import sys
+import time
+import zlib
+from bisect import bisect_right
+from xml.parsers import expat
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures"))
+import pkg_reference as P  # noqa: E402
+
+RT_T, RT_S = P.RT_T, P.RT_S
+RT_SHEET = {RT_T + "worksheet", RT_S + "worksheet"}
+RT_STYLES = {RT_T + "styles", RT_S + "styles"}
+RT_COMMENTS = {RT_T + "comments", RT_S + "comments"}
+RT_TABLE = {RT_T + "table", RT_S + "table"}
+RT_PIVOT = {RT_T + "pivotTable", RT_S + "pivotTable"}
+RT_THREADED = {"http://schemas.microsoft.com/office/2017/10/relationships/threadedComment"}
+RT_MACROSHEET = {"http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet",
+                 "http://schemas.microsoft.com/office/2006/relationships/xlIntlMacrosheet"}
+RT_VBA = {"http://schemas.microsoft.com/office/2006/relationships/vbaProject"}
+MAX_STYLES = 64 * 1024 * 1024
+MAX_SIDE_PART = 64 * 1024 * 1024
+CHUNK = 1 << 20
+
+# ---------------------------------------------------------------- tokens (bytes, prefix-agnostic)
+
+NAME = rb"(?:[A-Za-z_][\w.\-]*:)?"
+SHEETDATA_OPEN = re.compile(rb"<" + NAME + rb"sheetData\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*?(/?)>")
+SHEETDATA_CLOSE = re.compile(rb"</" + NAME + rb"sheetData\s*>")
+ROW_OPEN = re.compile(rb"<(" + NAME + rb")row\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)(/?)>")
+CELL = re.compile(rb"<(" + NAME + rb")c\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)(?:/>|>(.*?)</\1c\s*>)", re.S)
+ATTR = re.compile(rb"([A-Za-z_][\w.\-]*(?::[A-Za-z_][\w.\-]*)?)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')")
+CHILD = re.compile(rb"<(" + NAME + rb")([A-Za-z_][\w.\-]*)")
+REF = re.compile(rb"^\$?([A-Za-z]{1,3})\$?(\d+)$")
+SPACE = re.compile(rb"\s*")
+FORMULA = re.compile(rb"<" + NAME + rb"f\b[^>]*?(?:/>|>(.*?)</" + NAME + rb"f\s*>)", re.S)
+CELL_FN = re.compile(rb"(?<![A-Za-z0-9_.])(?:_xlfn\.)?CELL\s*\(\s*(\"|&quot;)?([^\"&,)]*)", re.I)
+# CELL info types that do not read the cell's format; Russian Excel stores the localized names
+CELL_SAFE = {"address", "col", "row", "contents", "filename", "type", "width",
+             "адрес", "столбец", "строка", "содержимое", "имяфайла", "тип", "ширина"}
+GET_CELL = re.compile(rb"GET\.CELL\s*\(", re.I)
+INFO_FN = {"indirect": re.compile(rb"(?<![A-Za-z0-9_.])INDIRECT\s*\(", re.I),
+           "offset": re.compile(rb"(?<![A-Za-z0-9_.])OFFSET\s*\(", re.I),
+           "wholeColumn": re.compile(rb"(?<![A-Za-z0-9_.!$])\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}(?![A-Za-z0-9_(])")}
+
+PLAIN_CELL_ATTRS = {"r", "s", "t"}          # anything else (cm, vm, ph, unknown) -> the cell is kept
+CONTENT_CHILDREN = {"v", "f", "is"}
+BARE_ROW_ATTRS = {"r", "spans"}             # + dyDescent equal to the sheet default
+
+
+def local(name):
+    return name.rsplit(b":", 1)[-1].decode("ascii", "replace")
+
+
+def attrs_of(text):
+    """Attributes of a start tag by local name (prefixes dropped; a duplicate local name keeps both -> list)."""
+    out = {}
+    for m in ATTR.finditer(text):
+        v = m.group(2) if m.group(2) is not None else m.group(3)
+        out.setdefault(local(m.group(1)), []).append(v.decode("utf-8", "replace"))
+    return out
+
+
+def one(attrs, name, default=None):
+    v = attrs.get(name)
+    return v[0] if v else default
+
+
+def col_num(letters):
+    n = 0
+    for ch in letters.upper():
+        n = n * 26 + ch - 64 if isinstance(ch, int) else n * 26 + ord(ch) - 64
+    return n
+
+
+def col_letters(n):
+    s = ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def parse_ref(text):
+    m = REF.match(text.strip().encode() if isinstance(text, str) else text.strip())
+    return (int(m.group(2)), col_num(m.group(1))) if m else None
+
+
+def parse_sqref(text):
+    """'A1:B3 D4' -> [(r1, c1, r2, c2)]; whole rows/columns supported ('A:A', '3:5')."""
+    rects = []
+    for piece in (text or "").split():
+        a, _, b = piece.partition(":")
+        pa, pb = parse_ref(a), parse_ref(b or a)
+        if pa and pb:
+            rects.append((min(pa[0], pb[0]), min(pa[1], pb[1]), max(pa[0], pb[0]), max(pa[1], pb[1])))
+            continue
+        ca, cb = re.fullmatch(r"\$?([A-Za-z]{1,3})", a), re.fullmatch(r"\$?([A-Za-z]{1,3})", b or a)
+        if ca and cb:
+            c1, c2 = col_num(ca.group(1)), col_num(cb.group(1))
+            rects.append((1, min(c1, c2), 1048576, max(c1, c2)))
+            continue
+        ra, rb_ = re.fullmatch(r"\$?(\d+)", a), re.fullmatch(r"\$?(\d+)", b or a)
+        if ra and rb_:
+            r1, r2 = int(ra.group(1)), int(rb_.group(1))
+            rects.append((min(r1, r2), 1, max(r1, r2), 16384))
+    return rects
+
+
+def ref_text(r1, c1, r2, c2):
+    a = f"{col_letters(c1)}{r1}"
+    return a if (r1, c1) == (r2, c2) else f"{a}:{col_letters(c2)}{r2}"
+
+
+# ---------------------------------------------------------------- small XML tree (expat, DTD refused)
+
+class Node:
+    __slots__ = ("tag", "attrs", "kids")
+
+    def __init__(self, tag, attrs):
+        self.tag, self.attrs, self.kids = tag, attrs, []
+
+    def canon(self):
+        a = "".join(f' {k}="{v}"' for k, v in sorted(self.attrs.items()))
+        return f"<{self.tag}{a}>" + "".join(k.canon() for k in self.kids) + f"</{self.tag}>"
+
+
+def tree(data):
+    root, stack = Node("#", {}), []
+    stack.append(root)
+    p = expat.ParserCreate(namespace_separator=" ")
+
+    def start(name, attrs):
+        n = Node(name.rpartition(" ")[2], {k.rpartition(" ")[2]: v for k, v in attrs.items()})
+        stack[-1].kids.append(n)
+        stack.append(n)
+
+    def end(_name):
+        stack.pop()
+
+    def dtd(*_a):
+        raise ValueError("DTD is forbidden")
+
+    p.StartElementHandler, p.EndElementHandler, p.StartDoctypeDeclHandler = start, end, dtd
+    p.Parse(data, True)
+    return root
+
+
+def child(node, tag):
+    return next((k for k in node.kids if k.tag == tag), None)
+
+
+# ---------------------------------------------------------------- styles: visible key of a cellXfs entry
+
+TRUE = {"1", "true"}
+
+
+def fill_visible(fill):
+    for k in fill.kids:
+        if k.tag == "patternFill":
+            pt = k.attrs.get("patternType")
+            if pt is None:
+                if k.kids:                      # colours without a pattern type: treated as visible (не проверено)
+                    return True
+                continue
+            if pt != "none":
+                return True
+        else:                                   # gradientFill or anything unknown
+            return True
+    return False
+
+
+def border_visible(border):
+    return any(k.attrs.get("style", "none") != "none" for k in border.kids if k.tag != "extLst")
+
+
+class Styles:
+    """Visible key per cellXfs index: what an EMPTY cell shows or how it behaves (techcard п. 2.3)."""
+
+    def __init__(self, data):
+        self.keys, self.raw_count = [], 0
+        if data is None:
+            self.keys = [("", "", False, True, False)]     # no styles part: index 0 = default, nothing visible
+            return
+        root = tree(data)
+        ss = child(root, "styleSheet")
+        if ss is None:
+            raise ValueError("styles.xml: no styleSheet")
+
+        def listed(tag, item):
+            node = child(ss, tag)
+            return [k for k in node.kids if k.tag == item] if node is not None else []
+
+        fills = [(f.canon(), fill_visible(f)) for f in listed("fills", "fill")]
+        borders = [(b.canon(), border_visible(b)) for b in listed("borders", "border")]
+        for xf in listed("cellXfs", "xf"):
+            self.raw_count += 1
+            try:
+                fi, bi = int(xf.attrs.get("fillId", "0")), int(xf.attrs.get("borderId", "0"))
+                fill, border = fills[fi] if fills else ("", False), borders[bi] if borders else ("", False)
+            except (ValueError, IndexError):
+                self.keys.append(None)
+                continue
+            al, pr = child(xf, "alignment"), child(xf, "protection")
+            center = al is not None and al.attrs.get("horizontal") == "centerContinuous"
+            locked = pr is None or pr.attrs.get("locked", "1") in TRUE
+            hidden = pr is not None and pr.attrs.get("hidden", "0") in TRUE
+            self.keys.append((fill[0] if fill[1] else "", border[0] if border[1] else "", center, locked, hidden))
+
+    def key(self, index):
+        if index == 0 and not self.keys:
+            return ("", "", False, True, False)
+        return self.keys[index] if 0 <= index < len(self.keys) else None
+
+    @staticmethod
+    def why_different(a, b):
+        if a is None or b is None:
+            return "unknownStyle"
+        for i, name in enumerate(("fill", "border", "alignment")):
+            if a[i] != b[i]:
+                return name
+        return "protection"
+
+
+# ---------------------------------------------------------------- sheet stream
+
+def entry_chunks(pkg, name):
+    """Inflate one ZIP entry piece by piece (bounded output per step)."""
+    e = pkg.by_name[name]
+    data = memoryview(pkg.raw)[e.data_off:e.data_off + e.csize]
+    if e.method == 0:
+        for i in range(0, len(data), CHUNK):
+            yield bytes(data[i:i + CHUNK])
+        return
+    if e.method != 8:
+        raise ValueError(f"method {e.method}")
+    d, pos, tail = zlib.decompressobj(-15), 0, b""
+    while not d.eof:
+        if not tail:
+            if pos >= len(data):
+                raise ValueError("truncated deflate stream")
+            tail = bytes(data[pos:pos + CHUNK])
+            pos += CHUNK
+        out = d.decompress(tail, 8 * CHUNK)
+        tail = d.unconsumed_tail
+        if out:
+            yield out
+
+
+class SheetTokens:
+    """Splits a worksheet stream into prefix, rows (start offset, open-tag attrs, body, whole) and suffix."""
+
+    def __init__(self, chunks):
+        self.chunks = iter(chunks)
+        self.buf, self.base, self.done = b"", 0, False   # base = stream offset of buf[0]
+        self.prefix, self.suffix = b"", b""
+
+    def more(self):
+        if self.done:
+            return False
+        try:
+            self.buf += next(self.chunks)
+            return True
+        except StopIteration:
+            self.done = True
+            return False
+
+    def rows(self):
+        while True:
+            m = SHEETDATA_OPEN.search(self.buf)
+            if m and (m.end() < len(self.buf) or self.done):
+                break
+            if not self.more():
+                self.prefix = self.buf
+                self.buf = b""
+                return
+        self.prefix, self.buf, self.base = self.buf[:m.end()], self.buf[m.end():], m.end()
+        if m.group(1) == b"/":                             # <sheetData/>
+            while self.more():
+                pass
+            self.suffix = self.buf
+            return
+        pos = 0
+        while True:
+            pos = SPACE.match(self.buf, pos).end()
+            if pos >= len(self.buf) - 64 and not self.done:
+                self.buf, self.base, pos = self.buf[pos:], self.base + pos, 0
+                if self.more():
+                    continue
+            close = SHEETDATA_CLOSE.match(self.buf, pos)
+            if close:
+                while self.more():
+                    pass
+                self.suffix = self.buf[pos:]
+                return
+            ro = ROW_OPEN.match(self.buf, pos)
+            if not ro or (ro.end() == len(self.buf) and not self.done):
+                if ro is None and (self.done or self.buf.find(b">", pos) >= 0):
+                    raise ValueError("unexpected content in sheetData")
+                self.buf, self.base, pos = self.buf[pos:], self.base + pos, 0
+                if not self.more():
+                    raise ValueError("truncated sheetData")
+                continue
+            if ro.group(3) == b"/":
+                yield self.base + pos, ro.group(2), b"", self.buf[pos:ro.end()], self.base + ro.end()
+                pos = ro.end()
+                continue
+            end_tag = b"</" + ro.group(1) + b"row"
+            search_from = ro.end()
+            while True:
+                k = self.buf.find(end_tag, search_from)
+                if k >= 0:
+                    gt = self.buf.find(b">", k)
+                    if gt >= 0:
+                        break
+                search_from = max(ro.end(), len(self.buf) - len(end_tag) - 8)
+                if not self.more():
+                    raise ValueError("truncated row")
+            yield self.base + pos, ro.group(2), self.buf[ro.end():k], self.buf[pos:gt + 1], self.base + ro.end()
+            pos = gt + 1
+
+
+def cells_of(body):
+    """(start, end, attrs-text, inner-or-None, prefix) of each c element in a row body."""
+    for m in CELL.finditer(body):
+        yield m.start(), m.end(), m.group(2), m.group(3), m.group(1)
+
+
+def format_cell(match):
+    """CELL(info_type, …) reads formatting unless info_type is a string literal from CELL_SAFE. A reference, an
+    expression or an unknown literal counts as format-dependent. Russian Excel stores localized info types
+    (corpus: «строка»); other languages - не проверено, they fall to the conservative side."""
+    return not match.group(1) or match.group(2).decode("utf-8", "replace").strip().lower() not in CELL_SAFE
+
+
+def classify_cell(attr_text, inner):
+    """content | plain (only r/s/t, no children: a removal candidate) | other (kept as is)."""
+    names = {local(m.group(1)) for m in ATTR.finditer(attr_text)}
+    if "cm" in names or "vm" in names:
+        return "content"
+    kids = {c.group(2).decode("ascii", "replace") for c in CHILD.finditer(inner)} if inner else set()
+    if kids & CONTENT_CHILDREN:
+        return "content"
+    if kids or not names <= PLAIN_CELL_ATTRS:
+        return "other"
+    return "plain"
+
+
+R_ATTR = re.compile(rb"(?:^|\s)r\s*=\s*[\"']\$?([A-Za-z]{1,3})\$?(\d+)[\"']")
+S_ATTR = re.compile(rb"(?:^|\s)s\s*=\s*[\"'](\d+)[\"']")
+ROW_R = re.compile(rb"(?:^|\s)r\s*=\s*[\"'](\d+)[\"']")
+
+
+def walk(tokens):
+    """Rows with row numbers and cells with coordinates (missing r: previous + 1, ECMA-376 §18.3.1.4/73)."""
+    row_no = 0
+    for off, rattr, body, whole, body_off in tokens.rows():
+        m = ROW_R.search(rattr)
+        row_no = int(m.group(1)) if m else row_no + 1
+        col, cells = 0, []
+        for s, e, a, inner, _px in cells_of(body):
+            rm = R_ATTR.search(a)
+            if rm:
+                col = col_num(rm.group(1).decode())
+                if int(rm.group(2)) != row_no:
+                    raise ValueError("cell reference outside its row")
+            else:
+                col += 1
+            sm = S_ATTR.search(a)
+            cells.append((s, e, col, int(sm.group(1)) if sm else 0, classify_cell(a, inner), inner))
+        yield off, row_no, rattr, body, whole, cells, body_off
+
+
+# ---------------------------------------------------------------- per-sheet analysis
+
+class Rects:
+    """Protected rectangles, queried row by row (rows ascend in sheetData, §18.3.1.80)."""
+
+    def __init__(self, rects):
+        self.rects = sorted(rects)
+        self.next, self.active, self.last_row = 0, [], 0
+
+    def at(self, row):
+        if row < self.last_row:                            # rows out of order: restart (not seen in corpora)
+            self.next, self.active = 0, []
+        self.last_row = row
+        while self.next < len(self.rects) and self.rects[self.next][0] <= row:
+            self.active.append(self.rects[self.next])
+            self.next += 1
+        self.active = [r for r in self.active if r[2] >= row]
+        return self.active
+
+
+def side_refs(pkg, sheet):
+    """Protected rectangles from parts related to the sheet: tables, pivot tables, comments, threaded comments."""
+    out = []
+    rels = [r for r in pkg.rels if r[1].lower() == sheet.lower() and not r[5] and r[4]]
+    for _, _, _, rtype, target, _ in rels:
+        kind = ("table" if rtype in RT_TABLE else "pivot" if rtype in RT_PIVOT else
+                "comment" if rtype in RT_COMMENTS or rtype in RT_THREADED else None)
+        if kind is None or target.lower() not in pkg.parts_ci:
+            continue
+        data = pkg.read(pkg.parts_ci[target.lower()], MAX_SIDE_PART)
+        for n in walk_tree(tree(data)):
+            if (kind == "table" and n.tag == "table") or (kind == "pivot" and n.tag == "location") or \
+               (kind == "comment" and n.tag in ("comment", "threadedComment")):
+                for rect in parse_sqref(n.attrs.get("ref", "")):
+                    out.append(rect + (kind,))
+    return out
+
+
+def walk_tree(node):
+    for k in node.kids:
+        yield k
+        yield from walk_tree(k)
+
+
+def sheet_frame(prefix, suffix):
+    """What the sheet says outside sheetData: dimension, default dyDescent, cols, merges, hyperlinks, CF, DV."""
+    f = {"dimension": None, "dimensionSpan": None, "dyDescent": None, "cols": [], "protected": [],
+         "cf": [], "dv": [], "sheetProtection": False}
+    m = re.search(rb"<" + NAME + rb"dimension\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>", prefix)
+    if m:
+        a = attrs_of(m.group(1))
+        f["dimension"] = one(a, "ref")
+        rm = re.search(rb"(?:^|\s)ref\s*=\s*[\"']([^\"']*)[\"']", m.group(1))
+        if rm:
+            f["dimensionSpan"] = (m.start(1) + rm.start(1), m.start(1) + rm.end(1))
+    m = re.search(rb"<" + NAME + rb"sheetFormatPr\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>", prefix)
+    if m:
+        f["dyDescent"] = one(attrs_of(m.group(1)), "dyDescent")
+    for m in re.finditer(rb"<" + NAME + rb"col\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>", prefix):
+        a = attrs_of(m.group(1))
+        try:
+            f["cols"].append((int(one(a, "min")), int(one(a, "max")), int(one(a, "style", "0")),
+                              {k: v[0] for k, v in a.items()}))
+        except (TypeError, ValueError):
+            f["cols"].append((0, -1, 0, {}))
+    for tag, kind in ((b"mergeCell", "merge"), (b"hyperlink", "hyperlink")):
+        for m in re.finditer(rb"<" + NAME + tag + rb"\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>", suffix):
+            for rect in parse_sqref(one(attrs_of(m.group(1)), "ref", "")):
+                f["protected"].append(rect + (kind,))
+    for tag, key in ((b"conditionalFormatting", "cf"), (b"dataValidation", "dv")):
+        for m in re.finditer(rb"<" + NAME + tag + rb"\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>", suffix):
+            f[key].extend(parse_sqref(one(attrs_of(m.group(1)), "sqref", "")))
+        # x14 variants keep the range in <xm:sqref> text
+        for m in re.finditer(rb"<" + NAME + tag + rb"\b.*?<" + NAME + rb"sqref>([^<]*)<", suffix, re.S):
+            f[key].extend(parse_sqref(m.group(1).decode("ascii", "replace")))
+    f["sheetProtection"] = re.search(rb"<" + NAME + rb"sheetProtection\b", suffix) is not None
+    return f
+
+
+class ColStyles:
+    def __init__(self, cols):
+        cols = sorted((a, b, s) for a, b, s, _ in cols if a <= b)
+        self.starts = [c[0] for c in cols]
+        self.cols = cols
+
+    def style(self, col):
+        i = bisect_right(self.starts, col) - 1
+        return self.cols[i][2] if i >= 0 and self.cols[i][0] <= col <= self.cols[i][1] else 0
+
+
+def row_style(rattrs):
+    a = attrs_of(rattrs)
+    if one(a, "customFormat", "0") in TRUE:
+        try:
+            return int(one(a, "s", "0")), a
+        except ValueError:
+            return None, a
+    return -1, a
+
+
+def scan_sheet(pkg, sheet, z9=False):
+    """Pass 1: data boundary, frame, formula flags; optional zlib-9 size of the original sheet."""
+    comp = zlib.compressobj(9, zlib.DEFLATED, -15, 9) if z9 else None
+    zsize = 0
+    stream = entry_chunks(pkg, sheet)
+    if comp:
+        def tee(src):
+            nonlocal zsize
+            for c in src:
+                zsize += len(comp.compress(c))
+                yield c
+        stream = tee(stream)
+    tok = SheetTokens(stream)
+    max_r = max_c = 0
+    n_cells = n_content = n_plain_styled = n_rows = 0
+    fn = {"cell": 0, "cellSafe": 0, "indirect": 0, "offset": 0, "wholeColumn": 0}
+    first = True
+    for _off, row_no, _ra, body, _w, cells, _bo in walk(tok):
+        if first:
+            first = False
+            if body[:2] in (b"\xff\xfe", b"\xfe\xff"):
+                raise ValueError("UTF-16 sheet")
+        n_rows += 1
+        for s, e, col, st, kind, inner in cells:
+            n_cells += 1
+            if kind == "content":
+                n_content += 1
+                max_r, max_c = max(max_r, row_no), max(max_c, col)
+                if inner and b"f" in inner:
+                    for fm in FORMULA.finditer(inner):
+                        text = fm.group(1) or b""
+                        for cm in CELL_FN.finditer(text):
+                            fn["cell" if format_cell(cm) else "cellSafe"] += 1
+                        for k, rx in INFO_FN.items():
+                            if rx.search(text):
+                                fn[k] += 1
+            elif kind == "plain" and st:
+                n_plain_styled += 1
+    if comp:
+        zsize += len(comp.flush())
+    frame = sheet_frame(tok.prefix, tok.suffix)
+    return {"maxR": max_r, "maxC": max_c, "cells": n_cells, "content": n_content, "emptyStyled": n_plain_styled,
+            "rows": n_rows, "fn": fn, "frame": frame, "z9": zsize, "prefixLen": len(tok.prefix)}
+
+
+def decide_sheet(pkg, sheet, styles, scan, keep_cells=False):
+    """Pass 2: which cells and rows go; cut ranges in stream offsets; new dimension (techcard п. 2.4–2.6)."""
+    fr = scan["frame"]
+    max_r, max_c = scan["maxR"], scan["maxC"]
+    cols = ColStyles(fr["cols"])
+    rects = Rects(fr["protected"] + side_refs(pkg, sheet))
+    default_dy = fr["dyDescent"]
+    cuts = []
+    st = {"beyond": 0, "removed": 0, "keptVisible": {}, "keptProtected": {}, "keptOther": 0,
+          "rowsRemoved": 0, "rowsKept": {}, "removedBytes": 0, "rowsStyledBeyond": 0}
+    removed_refs, kept_refs, removed_rows = [], [], []
+    bbox = None
+    key_cache = {}
+
+    def vkey(i):
+        if i not in key_cache:
+            key_cache[i] = styles.key(i)
+        return key_cache[i]
+
+    def add_cut(a, b):
+        if cuts and cuts[-1][1] == a:
+            cuts[-1] = (cuts[-1][0], b)
+        else:
+            cuts.append((a, b))
+
+    for off, row_no, rattr, body, whole, cells, body_off in walk(SheetTokens(entry_chunks(pkg, sheet))):
+        rstyle, ra = row_style(rattr)
+        active = rects.at(row_no) if rects.rects else ()
+        row_removed = 0
+        kept_here = 0
+        for s, e, col, sidx, kind, _inner in cells:
+            beyond = row_no > max_r or col > max_c
+            if kind != "plain" or not beyond:
+                kept_here += 1
+                if kind == "other" and beyond:
+                    st["keptOther"] += 1
+                    if keep_cells:
+                        kept_refs.append((f"{col_letters(col)}{row_no}", "otherMarkup"))
+                bbox = grow(bbox, row_no, col)
+                continue
+            st["beyond"] += 1
+            hit = next((r[4] for r in active if r[1] <= col <= r[3]), None)
+            if hit:
+                st["keptProtected"][hit] = st["keptProtected"].get(hit, 0) + 1
+                kept_here += 1
+                bbox = grow(bbox, row_no, col)
+                if keep_cells:
+                    kept_refs.append((f"{col_letters(col)}{row_no}", hit))
+                continue
+            fb = rstyle if rstyle is not None and rstyle >= 0 else cols.style(col) if rstyle == -1 else None
+            a, b = vkey(sidx), (vkey(fb) if fb is not None else None)
+            if a is not None and a == b:
+                st["removed"] += 1
+                row_removed += 1
+                st["removedBytes"] += e - s
+                add_cut(body_off + s, body_off + e)
+                if keep_cells:
+                    removed_refs.append(f"{col_letters(col)}{row_no}")
+            else:
+                why = Styles.why_different(a, b)
+                st["keptVisible"][why] = st["keptVisible"].get(why, 0) + 1
+                kept_here += 1
+                bbox = grow(bbox, row_no, col)
+                if keep_cells:
+                    kept_refs.append((f"{col_letters(col)}{row_no}", why))
+        if row_no > max_r and rstyle is not None and rstyle > 0:
+            st["rowsStyledBeyond"] += 1
+        if row_removed and kept_here == 0:
+            names = set(ra)
+            dy = one(ra, "dyDescent")
+            rest = names - BARE_ROW_ATTRS - ({"dyDescent"} if dy is not None and dy == default_dy else set())
+            leftover = body
+            for a_, b_ in reversed([(s, e) for s, e, *_ in cells]):
+                leftover = leftover[:a_] + leftover[b_:]
+            if not rest and not leftover.strip():
+                # the whole row element goes: replace the cell cuts of this row by one cut
+                while cuts and cuts[-1][0] >= off:
+                    cuts.pop()
+                if cuts and cuts[-1][1] > off:
+                    cuts[-1] = (cuts[-1][0], off)
+                add_cut(off, off + len(whole))
+                st["removedBytes"] += len(whole) - sum(e - s for s, e, *_ in cells)
+                st["rowsRemoved"] += 1
+                if keep_cells:
+                    removed_rows.append(row_no)
+            else:
+                why = ("style" if "customFormat" in rest or "s" in rest else
+                       "height" if rest & {"ht", "customHeight"} else
+                       "dyDescent" if rest == {"dyDescent"} else "other")
+                st["rowsKept"][why] = st["rowsKept"].get(why, 0) + 1
+    new_dim = ref_text(*bbox) if bbox else "A1"
+    st["colsStyledBeyond"] = sum(1 for a, b, s, _ in fr["cols"] if s and b > max_c)
+    st["cfBeyond"] = sum(1 for r in fr["cf"] if r[2] > max_r or r[3] > max_c)
+    st["dvBeyond"] = sum(1 for r in fr["dv"] if r[2] > max_r or r[3] > max_c)
+    out = {"stats": st, "cuts": cuts, "newDimension": new_dim, "oldDimension": fr["dimension"]}
+    if keep_cells:
+        out.update(removedCells=removed_refs, keptCells=kept_refs, removedRows=removed_rows)
+    return out
+
+
+def grow(bbox, r, c):
+    if bbox is None:
+        return (r, c, r, c)
+    return (min(bbox[0], r), min(bbox[1], c), max(bbox[2], r), max(bbox[3], c))
+
+
+def cut_stream(pkg, sheet, cuts, sink_removed=None):
+    """The sheet stream without the cut ranges (sorted, disjoint, stream offsets)."""
+    ci, pos = 0, 0
+    for chunk in entry_chunks(pkg, sheet):
+        start, end = pos, pos + len(chunk)
+        out, p = [], start
+        while ci < len(cuts) and cuts[ci][0] < end:
+            a, b = max(cuts[ci][0], p), cuts[ci][1]
+            if a > p:
+                out.append(chunk[p - start:a - start])
+            if sink_removed is not None:
+                sink_removed(chunk[a - start:min(b, end) - start])
+            if b > end:
+                p = end
+                break
+            p = b
+            ci += 1
+        if p < end:
+            out.append(chunk[p - start:])
+        pos = end
+        yield b"".join(out)
+
+
+def trimmed_chunks(pkg, sheet, decision, scan, sink_removed=None):
+    """Pass 3: the sheet with the cuts applied and dimension/@ref replaced when it changes. Cuts lie inside
+    sheetData, so offsets before the first cut (the whole prefix with <dimension>) are unchanged."""
+    cuts = decision["cuts"]
+    span = scan["frame"]["dimensionSpan"]
+    replace = bool(cuts) and span is not None and decision["oldDimension"] != decision["newDimension"]
+    if replace and cuts[0][0] < span[1]:
+        raise ValueError("cut before dimension")
+    held = b""
+    for piece in cut_stream(pkg, sheet, cuts, sink_removed):
+        if not replace:
+            yield piece
+            continue
+        held += piece
+        if len(held) >= span[1]:
+            yield held[:span[0]] + decision["newDimension"].encode() + held[span[1]:]
+            held, replace = b"", False
+    if held:
+        yield held
+
+
+def trimmed_sheet(pkg, sheet, decision, scan):
+    return b"".join(trimmed_chunks(pkg, sheet, decision, scan))
+
+
+# ---------------------------------------------------------------- workbook
+
+def workbook_flags(pkg):
+    flags = {"cellFunction": False, "getCell": False, "macroSheet": False, "vba": False}
+    wb = pkg.parts_ci.get((pkg.main or "").lower())
+    if wb:
+        data = pkg.read(wb, MAX_SIDE_PART)
+        for m in re.finditer(rb"<" + NAME + rb"definedName\b[^>]*>([^<]*)<", data):
+            if any(format_cell(cm) for cm in CELL_FN.finditer(m.group(1))):
+                flags["cellFunction"] = True
+            if GET_CELL.search(m.group(1)):
+                flags["getCell"] = True
+    for r in pkg.rels:
+        if r[3] in RT_MACROSHEET:
+            flags["macroSheet"] = True
+        if r[3] in RT_VBA:
+            flags["vba"] = True
+    return flags
+
+
+def sheets_of(pkg):
+    main = pkg.main or ""
+    return [r[4] for r in pkg.rels if r[1].lower() == main.lower() and r[3] in RT_SHEET and not r[5]
+            and r[4] and r[4].lower() in pkg.parts_ci]
+
+
+def styles_of(pkg):
+    main = (pkg.main or "").lower()
+    st = next((r[4] for r in pkg.rels if r[1].lower() == main and r[3] in RT_STYLES and not r[5] and r[4]), None)
+    if st and st.lower() in pkg.parts_ci:
+        return Styles(pkg.read(pkg.parts_ci[st.lower()], MAX_STYLES))
+    return Styles(None)
+
+
+def blockers(pkg, flags):
+    out = []
+    if pkg.is_xlsb():
+        out.append("binaryWorkbook")
+    if pkg.without_content_type():
+        out.append("partWithoutContentType")
+    if pkg.broken():
+        out.append("brokenRelationship")
+    if flags["cellFunction"] or flags["getCell"] or flags["macroSheet"]:
+        out.append("formatDependentFormulas")
+    return out
+
+
+def plan(path, keep_cells=True):
+    pkg = P.Package(path)
+    flags = workbook_flags(pkg)
+    res = {"file": os.path.basename(path), "blockers": [], "sheets": {}, "flags": flags, "signed": pkg.signed}
+    if pkg.is_xlsb():
+        res["blockers"] = ["binaryWorkbook"]
+        return res
+    styles = styles_of(pkg)
+    for sheet in sheets_of(pkg):
+        name = pkg.parts_ci[sheet.lower()]
+        sc = scan_sheet(pkg, name)
+        if sc["fn"]["cell"]:
+            flags["cellFunction"] = True
+        d = decide_sheet(pkg, name, styles, sc, keep_cells)
+        res["sheets"][name] = {"boundary": ref_text(1, 1, sc["maxR"], sc["maxC"]) if sc["maxR"] else None,
+                               "oldDimension": d["oldDimension"], "newDimension": d["newDimension"],
+                               "removedCells": d["removedCells"], "removedRows": d["removedRows"],
+                               "keptCells": [list(k) for k in d["keptCells"]],
+                               "rowsKept": d["stats"]["rowsKept"], "removedBytes": d["stats"]["removedBytes"],
+                               "_cuts": d["cuts"], "_scan": sc}
+    res["blockers"] = blockers(pkg, flags)
+    res["offered"] = not res["blockers"] and any(s["removedCells"] for s in res["sheets"].values())
+    return res
+
+
+def public_plan(p):
+    """Plan without internal fields (for JSON output and expected.json comparison)."""
+    out = dict(p)
+    out["sheets"] = {k: {kk: vv for kk, vv in v.items() if not kk.startswith("_")} for k, v in p["sheets"].items()}
+    return out
+
+
+# ---------------------------------------------------------------- L2-style self-check (small books only)
+
+def cell_map(data):
+    tok = SheetTokens([data])
+    cells, rows = {}, {}
+    for _off, row_no, rattr, _body, _w, cs, _bo in walk(tok):
+        rows[row_no] = attrs_of(rattr)
+        for s, e, col, sidx, kind, inner in cs:
+            cells[(row_no, col)] = (sidx, kind, inner or b"")
+    return cells, rows, tok.prefix, tok.suffix
+
+
+def verify(path, p):
+    """Errors (empty = passed): content cells identical, visible key of every cell the same, rows kept unless
+    bare, everything outside sheetData identical except dimension/@ref."""
+    pkg = P.Package(path)
+    styles = styles_of(pkg)
+    errors = []
+    for name, sp in p["sheets"].items():
+        old = pkg.read(name)
+        new = trimmed_sheet(pkg, name, {"cuts": sp["_cuts"], "newDimension": sp["newDimension"],
+                                        "oldDimension": sp["oldDimension"]}, sp["_scan"])
+        oc, orows, opre, osuf = cell_map(old)
+        nc, nrows, npre, nsuf = cell_map(new)
+        cols = ColStyles(sp["_scan"]["frame"]["cols"])
+
+        def eff(cells, rows, rc):
+            if rc in cells:
+                return styles.key(cells[rc][0])
+            rs, _ = row_style(b" ".join(f'{k}="{v[0]}"'.encode() for k, v in rows.get(rc[0], {}).items()))
+            return styles.key(rs if rs is not None and rs >= 0 else cols.style(rc[1]))
+
+        for rc, v in oc.items():
+            if v[1] != "plain" and nc.get(rc) != v:
+                errors.append(f"{name}: cell {col_letters(rc[1])}{rc[0]} changed")
+            if eff(oc, orows, rc) != eff(nc, nrows, rc):
+                errors.append(f"{name}: visible style of {col_letters(rc[1])}{rc[0]} changed")
+        for rc in nc:
+            if rc not in oc:
+                errors.append(f"{name}: new cell {rc}")
+        for r, a in orows.items():
+            if r in nrows:
+                if nrows[r] != a:
+                    errors.append(f"{name}: row {r} attributes changed")
+            elif set(a) - BARE_ROW_ATTRS - {"dyDescent"}:
+                errors.append(f"{name}: non-bare row {r} removed")
+        if osuf != nsuf:
+            errors.append(f"{name}: bytes after sheetData changed")
+        if re.sub(rb"(dimension\b[^>]*?ref\s*=\s*[\"'])[^\"']*", rb"\1", opre) != \
+           re.sub(rb"(dimension\b[^>]*?ref\s*=\s*[\"'])[^\"']*", rb"\1", npre):
+            errors.append(f"{name}: bytes before sheetData changed beyond dimension/@ref")
+    return errors
+
+
+# ---------------------------------------------------------------- corpus measurement
+
+def measure_book(job):
+    key, path = job
+    t0 = time.time()
+    rec = {"key": key, "size": os.path.getsize(path), "fmt": key.rsplit(".", 1)[-1].lower()}
+    try:
+        with open(path, "rb") as fh:
+            if fh.read(4) != b"PK\x03\x04":
+                rec["status"] = "skip:notZip"
+                return rec
+        pkg = P.Package(path)
+        flags = workbook_flags(pkg)
+        rec["flags"] = flags
+        if pkg.is_xlsb():
+            rec["status"] = "skip:xlsb"
+            return rec
+        styles = styles_of(pkg)
+        agg = {"sheets": 0, "sheetsWithTail": 0, "sheetsDimChanged": 0, "sheetsUnreadable": 0,
+               "cells": 0, "content": 0, "emptyStyled": 0, "beyond": 0, "removed": 0, "keptOther": 0,
+               "keptVisible": {}, "keptProtected": {}, "rowsRemoved": 0, "rowsKept": {}, "rowsStyledBeyond": 0,
+               "colsStyledBeyond": 0, "cfBeyond": 0, "dvBeyond": 0, "fn": {}, "sheetU": 0, "sheetC": 0,
+               "editedU": 0, "editedC": 0, "editedZ9": 0, "trimZ9": 0, "removedU": 0, "h1": 0, "h2": 0,
+               "dimWhole": 0, "maxSheetGainPct": 0.0}
+        for sheet in sheets_of(pkg):
+            name = pkg.parts_ci[sheet.lower()]
+            e = pkg.by_name[name]
+            agg["sheets"] += 1
+            agg["sheetU"] += e.usize
+            agg["sheetC"] += e.csize
+            try:
+                sc = scan_sheet(pkg, name, z9=True)
+                d = decide_sheet(pkg, name, styles, sc)
+            except (ValueError, zlib.error):
+                agg["sheetsUnreadable"] += 1
+                continue
+            s = d["stats"]
+            for k in ("cells", "content", "emptyStyled"):
+                agg[k] += sc[k]
+            for k, v in sc["fn"].items():
+                agg["fn"][k] = agg["fn"].get(k, 0) + v
+            for k in ("beyond", "removed", "keptOther", "rowsRemoved", "rowsStyledBeyond", "colsStyledBeyond",
+                      "cfBeyond", "dvBeyond"):
+                agg[k] += s[k]
+            for k in ("keptVisible", "keptProtected", "rowsKept"):
+                for kk, vv in s[k].items():
+                    agg[k][kk] = agg[k].get(kk, 0) + vv
+            dim = sc["frame"]["dimension"] or ""
+            if dim.endswith("1048576") or ":XFD" in dim:
+                agg["dimWhole"] += 1
+            if not d["cuts"]:
+                continue
+            agg["sheetsWithTail"] += 1
+            if d["oldDimension"] is not None and d["oldDimension"] != d["newDimension"]:
+                agg["sheetsDimChanged"] += 1
+            comp, rcomp = zlib.compressobj(9, zlib.DEFLATED, -15, 9), zlib.compressobj(9, zlib.DEFLATED, -15, 9)
+            zt = zr = 0
+
+            def sink(b):
+                nonlocal zr
+                zr += len(rcomp.compress(b))
+            for piece in trimmed_chunks(pkg, name, d, sc, sink):
+                zt += len(comp.compress(piece))
+            zt += len(comp.flush())
+            zr += len(rcomp.flush())
+            agg["editedU"] += e.usize
+            agg["editedC"] += e.csize
+            agg["editedZ9"] += sc["z9"]
+            agg["trimZ9"] += zt
+            agg["removedU"] += s["removedBytes"]
+            agg["h1"] += int(s["removedBytes"] * sc["z9"] / max(1, e.usize))
+            agg["h2"] += zr
+            gain = (sc["z9"] - zt) / max(1, e.csize) * 100
+            agg["maxSheetGainPct"] = max(agg["maxSheetGainPct"], round(gain, 2))
+        rec.update(agg)
+        rec["status"] = "ok"
+    except Exception as ex:  # noqa: BLE001 - measurement: every book gets a record
+        rec["status"] = "error:" + type(ex).__name__
+        rec["error"] = str(ex)[:160]
+    rec["secs"] = round(time.time() - t0, 2)
+    return rec
+
+
+def measure(manifest, out_path, workers=6):
+    from multiprocessing import Pool
+    man = json.load(open(manifest))
+    base = os.path.dirname(os.path.abspath(manifest))
+    jobs = sorted(((r["file"], os.path.join(base, r["file"])) for r in man
+                   if os.path.exists(os.path.join(base, r["file"]))), key=lambda j: -os.path.getsize(j[1]))
+    with Pool(workers) as pool, open(out_path, "w") as out:
+        for i, r in enumerate(pool.imap_unordered(measure_book, jobs), 1):
+            out.write(json.dumps(r, ensure_ascii=False) + "\n")
+            out.flush()
+            print(f"{i}/{len(jobs)} {r['status']} {r.get('secs')}", file=sys.stderr, flush=True)
+
+
+def quantiles(xs, qs=(0.5, 0.75, 0.9, 1.0)):
+    xs = sorted(xs)
+    return {f"p{int(q * 100)}": (round(xs[min(len(xs) - 1, int(q * (len(xs) - 1) + 0.5))], 2) if xs else None)
+            for q in qs}
+
+
+def summary(paths):
+    """Aggregates over measurement files (numbers only)."""
+    rs = [json.loads(line) for p in paths for line in open(p)]
+    ok = [r for r in rs if r["status"] == "ok"]
+    s = {"books": len(rs), "status": {}, "bytesAll": sum(r["size"] for r in rs), "bytesOk": sum(r["size"] for r in ok)}
+    for r in rs:
+        s["status"][r["status"]] = s["status"].get(r["status"], 0) + 1
+    add = lambda k: sum(r.get(k, 0) for r in ok)  # noqa: E731
+    for k in ("sheets", "sheetsWithTail", "sheetsDimChanged", "sheetsUnreadable", "dimWhole", "cells", "content",
+              "emptyStyled", "beyond", "removed", "keptOther", "rowsRemoved", "rowsStyledBeyond",
+              "colsStyledBeyond", "cfBeyond", "dvBeyond", "sheetU", "sheetC", "editedU", "editedC", "editedZ9",
+              "trimZ9", "removedU", "h1", "h2"):
+        s[k] = add(k)
+    for k in ("keptVisible", "keptProtected", "rowsKept", "fn"):
+        d = {}
+        for r in ok:
+            for kk, vv in r.get(k, {}).items():
+                d[kk] = d.get(kk, 0) + vv
+        s[k] = d
+    s["booksWithTail"] = sum(1 for r in ok if r["sheetsWithTail"])
+    share = lambda r: r["editedZ9"] - r["trimZ9"]          # noqa: E731  RANGE-001 when PKG-001 is selected
+    alone = lambda r: r["editedC"] - r["trimZ9"]           # noqa: E731  RANGE-001 alone (recompression included)
+    s["rangeShare"] = sum(share(r) for r in ok)
+    s["rangeAlone"] = sum(alone(r) for r in ok)
+    s["overlapWithPKG001"] = s["rangeAlone"] - s["rangeShare"]
+    s["rangeSharePctOk"] = round(100 * s["rangeShare"] / max(1, s["bytesOk"]), 2)
+    s["rangeAlonePctOk"] = round(100 * s["rangeAlone"] / max(1, s["bytesOk"]), 2)
+    pct = [100 * share(r) / r["size"] for r in ok]
+    s["perBookSharePct"] = quantiles([p for p in pct if p > 0])
+    s["booksShareOver"] = {f">{t}%": sum(1 for p in pct if p > t) for t in (0.1, 1, 5, 10, 20)}
+    top = sorted(ok, key=share, reverse=True)
+    tot = max(1, s["rangeShare"])
+    s["top5ShareOfSavingsPct"] = round(100 * sum(share(r) for r in top[:5]) / tot, 1)
+    s["top10ShareOfSavingsPct"] = round(100 * sum(share(r) for r in top[:10]) / tot, 1)
+    s["maxSheetGainPct"] = max((r["maxSheetGainPct"] for r in ok), default=0)
+    errs = {"h1": [], "h2": []}
+    for r in ok:
+        actual = share(r)
+        if actual >= 10_000:
+            for h in errs:
+                errs[h].append(100 * (r[h] - actual) / actual)
+    s["heuristicErrorPct"] = {h: {"n": len(v), "abs": quantiles([abs(x) for x in v]),
+                                  "signedMedian": quantiles(v, (0.5,))["p50"],
+                                  "within20": sum(1 for x in v if abs(x) <= 20)} for h, v in errs.items()}
+    s["heuristicTotal"] = {h: round(100 * (sum(r[h] for r in ok) - s["rangeShare"]) / tot, 1) for h in errs}
+    flagged = [r for r in ok if r.get("flags", {}).get("cellFunction") or r.get("flags", {}).get("getCell")
+               or r.get("flags", {}).get("macroSheet") or r.get("fn", {}).get("cell")]
+    s["booksFormatDependent"] = len(flagged)
+    s["formatDependentSavings"] = sum(share(r) for r in flagged)
+    vba = [r for r in ok if r.get("flags", {}).get("vba")]
+    s["booksVba"] = len(vba)
+    s["booksVbaWithTail"] = sum(1 for r in vba if r["sheetsWithTail"])
+    s["vbaSavings"] = sum(share(r) for r in vba)
+    s["secs"] = quantiles([r.get("secs", 0) for r in ok])
+    s["mbPerSec"] = round(sum(r["sheetU"] for r in ok) / 1e6 / max(1e-9, sum(r.get("secs", 0) for r in ok)), 1)
+    s["topBooks"] = [{"key": r["key"], "size": r["size"], "sharePct": round(100 * share(r) / r["size"], 1),
+                      "alonePct": round(100 * alone(r) / r["size"], 1), "removed": r["removed"],
+                      "h1ErrPct": round(100 * (r["h1"] - share(r)) / max(1, share(r)), 1),
+                      "h2ErrPct": round(100 * (r["h2"] - share(r)) / max(1, share(r)), 1)} for r in top[:10]]
+    return s
+
+
+def main(argv):
+    if len(argv) >= 2 and argv[0] == "summary":
+        print(json.dumps(summary(argv[1:]), ensure_ascii=False, indent=1))
+        return 0
+    if len(argv) >= 2 and argv[0] == "plan":
+        p = plan(argv[1], keep_cells=True)
+        if "--cells" not in argv:
+            for s in p["sheets"].values():
+                s["removedCells"] = len(s["removedCells"])
+                s["keptCells"] = len(s["keptCells"])
+        print(json.dumps(public_plan(p), ensure_ascii=False, indent=1))
+        return 0
+    if len(argv) >= 3 and argv[0] == "measure":
+        measure(argv[1], argv[2], int(argv[3]) if len(argv) > 3 else 6)
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 64
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""Generate fixtures for techcard RANGE-001 (release 0.3) and their expected.json; check them against the reference.
+
+Dev tool only, stdlib only: every fixture is built by hand, nothing is skipped (no LibreOffice/openpyxl needed).
+Books made in Excel (excel_*) are listed in the techcard and are not generated here.
+
+  python3 -I Tools/fixtures/make_range001_fixtures.py Tests/Fixtures/RANGE-001           # write fixtures + expected
+  python3 -I Tools/fixtures/make_range001_fixtures.py --check Tests/Fixtures/RANGE-001   # reference vs expected
+
+expected.json is written from the fixture descriptions below by hand (cell lists, reasons), not from the
+reference output; --check runs Tools/range001_measure.py (plan + L2-style verify) and compares.
+"""
+import json
+import os
+import sys
+import zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import range001_measure as R  # noqa: E402
+
+XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+NS_T = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+NS_S = "http://purl.oclc.org/ooxml/spreadsheetml/main"
+NSR_T = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+NSR_S = "http://purl.oclc.org/ooxml/officeDocument/relationships"
+NS_X14AC = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac"
+NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+PKG = "http://schemas.openxmlformats.org/package/2006/relationships/"
+CT = "application/vnd.openxmlformats-officedocument.spreadsheetml."
+CT_MAIN = {"xlsx": CT + "sheet.main+xml", "xlsm": "application/vnd.ms-excel.sheet.macroEnabled.main+xml",
+           "xlsb": "application/vnd.ms-excel.sheet.binary.macroEnabled.main"}
+DATE = (2026, 12, 21, 0, 0, 0)
+
+# cellXfs used by every fixture (index -> what an empty cell shows)
+#  0 default · 1 date number format · 2 bold · 3 solid yellow fill · 4 thin left border
+#  5 centerContinuous · 6 unlocked · 7 gray125 fill · 8 font size 20
+STYLES_BODY = (
+    '<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font>'
+    '<font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="20"/><name val="Calibri"/></font></fonts>'
+    '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill></fills>'
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>'
+    '<border><left style="thin"><color indexed="64"/></left><right/><top/><bottom/><diagonal/></border></borders>'
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+    '<cellXfs count="9">'
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    '<xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    '<xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/>'
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>'
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">'
+    '<alignment horizontal="centerContinuous"/></xf>'
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyProtection="1"><protection locked="0"/></xf>'
+    '<xf numFmtId="0" fontId="0" fillId="1" borderId="0" xfId="0" applyFill="1"/>'
+    '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>')
+
+
+def styles_xml(ns):
+    return XML + f'<styleSheet xmlns="{ns}">' + STYLES_BODY + "</styleSheet>"
+
+
+def rels(items):
+    s = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    s += "".join(f'<Relationship Id="{i}" Type="{t}" Target="{g}"'
+                 + (' TargetMode="External"' if g.startswith("https:") else "") + "/>" for i, t, g in items)
+    return s + "</Relationships>"
+
+
+def content_types(overrides, ext="xlsx"):
+    s = XML + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    s += '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+    s += '<Default Extension="xml" ContentType="application/xml"/>'
+    if ext == "xlsm":
+        s += '<Default Extension="bin" ContentType="application/vnd.ms-office.vbaProject"/>'
+    s += "".join(f'<Override PartName="/{p}" ContentType="{c}"/>' for p, c in overrides.items())
+    return s + "</Types>"
+
+
+def cell(ref, s=None, v=None, t=None, f=None, extra=""):
+    a = f' r="{ref}"' if ref else ""
+    a += f' s="{s}"' if s is not None else ""
+    a += f' t="{t}"' if t else ""
+    a += extra
+    inner = (f"<f>{f}</f>" if f else "") + (f"<v>{v}</v>" if v is not None else "")
+    return f"<c{a}>{inner}</c>" if inner else f"<c{a}/>"
+
+
+def row(r, cells, attrs=""):
+    body = "".join(cells)
+    return f'<row r="{r}"{attrs}>{body}</row>' if body else f'<row r="{r}"{attrs}/>'
+
+
+def sheet_xml(rows, ns=NS_T, nsr=NSR_T, dimension=None, cols=None, after="", fmt_pr=None, head_ns=""):
+    s = XML + f'<worksheet xmlns="{ns}" xmlns:r="{nsr}"{head_ns}>'
+    if dimension:
+        s += f'<dimension ref="{dimension}"/>'
+    s += "<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews>"
+    s += fmt_pr or '<sheetFormatPr defaultRowHeight="15"/>'
+    if cols:
+        s += "<cols>" + "".join(f'<col min="{a}" max="{b}" width="9" style="{st}" customWidth="1"/>'
+                                for a, b, st in cols) + "</cols>"
+    return s + "<sheetData>" + "".join(rows) + "</sheetData>" + after + "</worksheet>"
+
+
+def book(sheets, ext="xlsx", strict=False, names="", sheet_rels=None, extra_parts=None, vba=False):
+    """sheets: list of sheet XML strings. sheet_rels: {index: [(id, type, target)]}. extra_parts: {name: (ct, data)}."""
+    ns, nsr = (NS_S, NSR_S) if strict else (NS_T, NSR_T)
+    rt = nsr + "/"
+    conf = ' conformance="strict"' if strict else ""
+    wb = XML + f'<workbook xmlns="{ns}" xmlns:r="{nsr}"{conf}><sheets>'
+    wb += "".join(f'<sheet name="Sheet{i + 1}" sheetId="{i + 1}" r:id="rId{i + 1}"/>' for i in range(len(sheets)))
+    wb += "</sheets>" + (f"<definedNames>{names}</definedNames>" if names else "") + "</workbook>"
+    n = len(sheets)
+    wb_rels = [(f"rId{i + 1}", rt + "worksheet", f"worksheets/sheet{i + 1}.xml") for i in range(n)]
+    wb_rels.append((f"rId{n + 1}", rt + "styles", "styles.xml"))
+    if vba:
+        wb_rels.append((f"rId{n + 2}", "http://schemas.microsoft.com/office/2006/relationships/vbaProject",
+                        "vbaProject.bin"))
+    over = {"xl/workbook.xml": CT_MAIN[ext], "xl/styles.xml": CT + "styles+xml"}
+    parts = {"_rels/.rels": rels([("rId1", (PKG if not strict else rt) + "officeDocument" if not strict
+                                   else rt + "officeDocument", "xl/workbook.xml")]),
+             "xl/workbook.xml": wb, "xl/_rels/workbook.xml.rels": rels(wb_rels), "xl/styles.xml": styles_xml(ns)}
+    parts["_rels/.rels"] = rels([("rId1", rt + "officeDocument", "xl/workbook.xml")])
+    for i, sx in enumerate(sheets):
+        parts[f"xl/worksheets/sheet{i + 1}.xml"] = sx
+        over[f"xl/worksheets/sheet{i + 1}.xml"] = CT + "worksheet+xml"
+        if sheet_rels and i in sheet_rels:
+            parts[f"xl/worksheets/_rels/sheet{i + 1}.xml.rels"] = rels(sheet_rels[i])
+    for name, (ct, data) in (extra_parts or {}).items():
+        parts[name] = data
+        if ct:
+            over[name] = ct
+    if vba:
+        parts["xl/vbaProject.bin"] = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(504)   # CFB signature only
+    parts = {"[Content_Types].xml": content_types(over, ext), **parts}
+    return parts
+
+
+def write(folder, name, parts):
+    with zipfile.ZipFile(os.path.join(folder, name), "w") as z:
+        for n, data in parts.items():
+            zi = zipfile.ZipInfo(n, DATE)
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(zi, data.encode() if isinstance(data, str) else data)
+
+
+# ------------------------------------------------------------------ fixtures
+
+DATA_3x5 = [row(r, [cell(f"A{r}", v=r), cell(f"B{r}", v=r * 2), cell(f"C{r}", v=r * 3)]) for r in range(1, 6)]
+S1 = "xl/worksheets/sheet1.xml"
+FIX, EXP = {}, {}
+
+
+def fx(name, parts, sheets=None, blockers=(), offered=True, note="", flags=None):
+    FIX[name] = parts
+    e = {"blockers": list(blockers), "offered": offered, "sheets": sheets or {}}
+    if note:
+        e["note"] = note
+    if flags:
+        e["flags"] = flags
+    EXP[name] = e
+
+
+def sx(new_dim, removed=(), kept=(), rows_removed=(), rows_kept=None, boundary=None):
+    d = {"newDimension": new_dim, "removedCells": list(removed), "keptCells": [list(k) for k in kept],
+         "removedRows": list(rows_removed), "rowsKept": rows_kept or {}}
+    if boundary is not None:
+        d["boundary"] = boundary
+    return d
+
+
+def build():
+    # 1. columns to the right of the data: number format and font are invisible on an empty cell
+    rows = [row(r, [cell(f"A{r}", v=r), cell(f"B{r}", v=r * 2), cell(f"C{r}", v=r * 3),
+                    cell(f"D{r}", s=1), cell(f"E{r}", s=2), cell(f"F{r}", s=8)]) for r in range(1, 6)]
+    fx("pos_tail_columns.xlsx", book([sheet_xml(rows, dimension="A1:F5")]),
+       {S1: sx("A1:C5", [f"{c}{r}" for r in range(1, 6) for c in "DEF"], boundary="A1:C5")},
+       note="number format, bold, size 20 on empty cells right of the data: removed; dimension A1:F5 -> A1:C5")
+
+    # 2. rows below the data: bare rows go with their cells; dyDescent equal to the default too, other one stays
+    hd = f' xmlns:mc="{NS_MC}" xmlns:x14ac="{NS_X14AC}" mc:Ignorable="x14ac"'
+    tail = [row(6, [cell("A6", s=1), cell("B6", s=1)], ' spans="1:2"'),
+            row(7, [cell("A7", s=2)]),
+            row(8, [cell("A8", s=1)], ' spans="1:3" x14ac:dyDescent="0.25"'),
+            row(9, [cell("A9", s=1)], ' x14ac:dyDescent="0.3"'),
+            row(10, [cell("A10", s=0)])]
+    fx("pos_tail_rows.xlsx",
+       book([sheet_xml(DATA_3x5 + tail, dimension="A1:C10", head_ns=hd,
+                       fmt_pr='<sheetFormatPr defaultRowHeight="15" x14ac:dyDescent="0.25"/>')]),
+       {S1: sx("A1:C5", ["A6", "B6", "A7", "A8", "A9", "A10"], rows_removed=[6, 7, 8, 10],
+               rows_kept={"dyDescent": 1})},
+       note="rows 6-8, 10 become empty and bare (dyDescent 0.25 = sheet default) -> removed; row 9 has its own "
+            "dyDescent -> the row stays empty")
+
+    # 3. visible formats stay: fill, border, centerContinuous, unlocked, gray125
+    rows = DATA_3x5[:4] + [row(5, [cell("A5", v=5), cell("B5", v=10), cell("C5", v=15), cell("D5", s=3),
+                                   cell("E5", s=4), cell("F5", s=5), cell("G5", s=6), cell("H5", s=7),
+                                   cell("I5", s=2)])]
+    fx("pos_visible_kept.xlsx", book([sheet_xml(rows, dimension="A1:I5")]),
+       {S1: sx("A1:H5", ["I5"], [("D5", "fill"), ("E5", "border"), ("F5", "alignment"), ("G5", "protection"),
+                                 ("H5", "fill")])},
+       note="only the bold cell goes; the dimension shrinks to the kept visible cells")
+
+    # 4. fallback is the row style when customFormat=1, else the column style
+    rows = DATA_3x5 + [row(6, [cell("A6", s=3), cell("B6", s=1)], ' s="3" customFormat="1"'),
+                       row(7, [cell("A7", s=3)], ' s="3"')]
+    fx("pos_fallback_row_style.xlsx", book([sheet_xml(rows, dimension="A1:C7")]),
+       {S1: sx("A1:C7", ["A6"], [("B6", "fill"), ("A7", "fill")])},
+       note="A6 has the row's fill: removing it shows the same fill; B6 would gain the row fill; row 7 has s "
+            "without customFormat (ignored, §18.3.1.73) so A7 would lose its fill")
+
+    rows = [row(r, [cell(f"A{r}", v=r), cell(f"E{r}", s=4), cell(f"F{r}")]) for r in range(1, 3)]
+    fx("pos_fallback_col_style.xlsx", book([sheet_xml(rows, dimension="A1:F2", cols=[(5, 6, 4)])]),
+       {S1: sx("A1:F2", ["E1", "E2"], [("F1", "border"), ("F2", "border")])},
+       note="columns E:F carry the border style: E keeps it as fallback (removed), F has s=0 and would gain "
+            "the border (kept); the dimension stays")
+
+    # 5. protected rectangles: merge, hyperlink, comment, table -> kept with the reason; one free cell goes
+    after = ('<mergeCells count="1"><mergeCell ref="E1:F1"/></mergeCells>'
+             '<hyperlinks><hyperlink ref="E3" r:id="rId9"/></hyperlinks><tableParts count="1">'
+             '<tablePart r:id="rId2"/></tableParts>')
+    rows = [row(1, [cell("A1", v=1), cell("E1", s=1), cell("F1", s=1)]),
+            row(2, [cell("A2", v=2), cell("E2", s=1)]),
+            row(3, [cell("A3", v=3), cell("E3", s=1)]),
+            row(4, [cell("A4", v=4), cell("E4", s=1)]),
+            row(5, [cell("A5", v=5), cell("E5", s=1), cell("G5", s=1)])]
+    comments = (XML + f'<comments xmlns="{NS_T}"><authors><author>a</author></authors><commentList>'
+                '<comment ref="E4" authorId="0"><text><t>n</t></text></comment></commentList></comments>')
+    table = (XML + f'<table xmlns="{NS_T}" id="1" name="T1" displayName="T1" ref="G4:G5" headerRowCount="1">'
+             '<tableColumns count="1"><tableColumn id="1" name="H"/></tableColumns></table>')
+    rt = NSR_T + "/"
+    fx("pos_protected_regions.xlsx",
+       book([sheet_xml(rows, dimension="A1:G5", after=after)],
+            sheet_rels={0: [("rId9", rt + "hyperlink", "https://example.com/"),
+                            ("rId2", rt + "table", "../tables/table1.xml"),
+                            ("rId3", rt + "comments", "../comments1.xml")]},
+            extra_parts={"xl/tables/table1.xml": (CT + "table+xml", table),
+                         "xl/comments1.xml": (CT + "comments+xml", comments)}),
+       {S1: sx("A1:G5", ["E2", "E5"], [("E1", "merge"), ("F1", "merge"), ("E3", "hyperlink"), ("E4", "comment"),
+                                 ("G5", "table")])},
+       note="cells under a merge, hyperlink, note or table stay (techcard п. 2.5); E2 and E5 are free")
+
+    # 6. markup variants: x: prefix, single quotes, CRLF, spaces around '=', implicit columns, explicit </c>
+    px = "x"
+    nl = "\r\n"
+    rows_x = (f"<{px}:row r='1'>{nl}<{px}:c r = 'A1'><{px}:v>1</{px}:v></{px}:c>{nl}<{px}:c s='1'></{px}:c>{nl}"
+              f"<{px}:c s=\"2\"/>{nl}</{px}:row>{nl}"
+              f"<{px}:row r='2'><{px}:c r='A2' t='s'/><{px}:c r='B2'><{px}:v></{px}:v></{px}:c></{px}:row>{nl}"
+              f"<{px}:row r='3'><{px}:c r='A3' s='1'/></{px}:row>")
+    ws = (XML + f"<{px}:worksheet xmlns:{px}='{NS_T}' xmlns:r='{NSR_T}'>{nl}<{px}:dimension ref='A1:C3'/>{nl}"
+          f"<{px}:sheetData>{nl}{rows_x}{nl}</{px}:sheetData>{nl}</{px}:worksheet>")
+    fx("pos_markup_variants.xlsx", book([ws]),
+       {S1: sx("A1:B2", ["C1", "A3"], rows_removed=[3])},
+       note="B1 (implicit column after A1) is inside the boundary (B2 has an empty <v>, which is content); "
+            "C1 and A3 go; A2 (t=s, no value) is a plain cell inside the boundary and stays")
+
+    # 7. Strict
+    rows = [row(1, [cell("A1", v=1), cell("B1", s=1)])]
+    fx("pos_strict.xlsx", book([sheet_xml(rows, ns=NS_S, nsr=NSR_S, dimension="A1:B1")], strict=True),
+       {S1: sx("A1", ["B1"])}, note="Strict namespaces and relationship types")
+
+    # 8. no dimension element: nothing is added
+    rows = [row(1, [cell("A1", v=1), cell("B1", s=1)])]
+    fx("pos_no_dimension.xlsx", book([sheet_xml(rows)]),
+       {S1: sx("A1", ["B1"])}, note="<dimension> is optional (§18.3.1.35): it is not added")
+
+    # 9. a sheet with formatting only: everything goes, dimension becomes A1
+    rows = [row(r, [cell(f"{c}{r}", s=1) for c in "ABC"]) for r in range(1, 4)]
+    fx("pos_formatting_only.xlsx", book([sheet_xml(rows, dimension="A1:C3")]),
+       {S1: sx("A1", [f"{c}{r}" for r in range(1, 4) for c in "ABC"], rows_removed=[1, 2, 3], boundary=None)},
+       note="no data at all: every invisible cell and bare row goes")
+
+    # 10. .xlsm: offered, the VBA flag raises the risk (techcard Р-3)
+    rows = [row(1, [cell("A1", v=1), cell("B1", s=1)])]
+    fx("pos_macro_book.xlsm", book([sheet_xml(rows, dimension="A1:B1")], ext="xlsm", vba=True),
+       {S1: sx("A1", ["B1"])}, flags={"vba": True},
+       note="VBA (UsedRange, SpecialCells) sees a smaller used range: MEDIUM in .xlsm (Р-3)")
+
+    # 11. row attributes keep the row
+    rows = DATA_3x5 + [row(6, [cell("A6", s=1)], ' ht="30" customHeight="1"'),
+                       row(7, [cell("A7", s=1)], ' hidden="1"'),
+                       row(8, [cell("A8", s=1)], ' outlineLevel="1"'),
+                       row(9, [cell("A9", s=1)], ' s="1" customFormat="1"'),
+                       row(10, [cell("A10", s=1)], ' ht="20.25"')]
+    fx("pos_row_attributes.xlsx", book([sheet_xml(rows, dimension="A1:C10")]),
+       {S1: sx("A1:C5", ["A6", "A7", "A8", "A9", "A10"],
+               rows_kept={"height": 2, "other": 2, "style": 1})},
+       note="cells go, rows with height, hidden, outline or a row style stay (RANGE-002 reports row styles)")
+
+    # ---- negative
+    rows = DATA_3x5 + [row(6, [cell("A6", s=1)])]
+    rows[0] = row(1, [cell("A1", v=1), cell("B1", f='CELL("format",A6)', v="G", t="str"), cell("C1", v=3)])
+    fx("neg_cell_function.xlsx", book([sheet_xml(rows, dimension="A1:C6")]),
+       {S1: sx("A1:C5", ["A6"], rows_removed=[6])}, blockers=["formatDependentFormulas"], offered=False,
+       note="CELL() reads the number format of a cell: report only (the plan still lists what would go)")
+
+    rows = DATA_3x5 + [row(6, [cell("A6", s=1)])]
+    rows[0] = row(1, [cell("A1", v=1), cell("B1", f='CELL("filename",A1)&amp;CELL("строка",A1)', v="x", t="str"),
+                      cell("C1", v=3)])
+    fx("pos_cell_filename.xlsx", book([sheet_xml(rows, dimension="A1:C6")]),
+       {S1: sx("A1:C5", ["A6"], rows_removed=[6])},
+       note='CELL("filename") and the Russian CELL("строка") do not read formatting: no blocker')
+
+    rows = DATA_3x5 + [row(6, [cell("A6", s=1)])]
+    rows[0] = row(1, [cell("A1", v=1), cell("B1", f='CELL("формат",A6)', v="G", t="str"),
+                      cell("C1", f="CELL(D1,A6)", v="G", t="str")])
+    fx("neg_cell_localized.xlsx", book([sheet_xml(rows, dimension="A1:C6")]),
+       {S1: sx("A1:C5", ["A6"], rows_removed=[6])}, blockers=["formatDependentFormulas"], offered=False,
+       note='Russian CELL("формат") and an info type given by reference both count as reading the format')
+
+    fx("neg_get_cell_name.xlsx",
+       book([sheet_xml(DATA_3x5 + [row(6, [cell("A6", s=1)])], dimension="A1:C6")],
+            names='<definedName name="fmt">GET.CELL(7,Sheet1!A6)</definedName>'),
+       {S1: sx("A1:C5", ["A6"], rows_removed=[6])}, blockers=["formatDependentFormulas"], offered=False,
+       note="XLM GET.CELL in a defined name reads formatting: report only")
+
+    xlsb = book([], ext="xlsb")
+    xlsb.pop("xl/styles.xml")
+    xlsb["xl/_rels/workbook.xml.rels"] = rels([])
+    xlsb["[Content_Types].xml"] = content_types({"xl/workbook.bin": CT_MAIN["xlsb"]}, "xlsb")
+    xlsb.pop("xl/workbook.xml")
+    xlsb["xl/workbook.bin"] = b"\x83\x01\x00"
+    xlsb["_rels/.rels"] = rels([("rId1", NSR_T + "/officeDocument", "xl/workbook.bin")])
+    fx("neg_binary.xlsb", xlsb, {}, blockers=["binaryWorkbook"], offered=False,
+       note=".xlsb: level A only in 0.3 (BIFF12 sheets are not rewritten)")
+
+    rows = [row(1, [cell("A1", v=1), cell("B1", s=1), cell("C1", v=3)]),
+            row(2, [cell("A2", s=3)]),
+            row(3, [cell("C3", v=9)])]
+    fx("neg_inside_boundary.xlsx", book([sheet_xml(rows, dimension="A1:C3")]),
+       {S1: sx("A1:C3")}, offered=False, note="empty formatted cells inside the data box are not RANGE-001")
+
+    rows = [row(1, [cell("A1", v=1), cell("B1", s=1, extra=' cm="1"'), cell("C1", s=1, extra=' ph="1"')]),
+            row(2, [cell("A2", f="A1+1"), '<c r="D2" s="1"><extLst/></c>'])]
+    fx("neg_other_markup.xlsx", book([sheet_xml(rows, dimension="A1:D2")]),
+       {S1: sx("A1:D2", [], [("C1", "otherMarkup"), ("D2", "otherMarkup")], boundary="A1:B2")}, offered=False,
+       note="cm/vm make a cell content (B1 extends the boundary); ph and child elements keep a cell as is; "
+            "a formula without a cached value is content")
+
+
+def write_all(folder):
+    os.makedirs(folder, exist_ok=True)
+    build()
+    for name, parts in FIX.items():
+        write(folder, name, parts)
+    with open(os.path.join(folder, "expected.json"), "w") as f:
+        json.dump(EXP, f, ensure_ascii=False, indent=1, sort_keys=True)
+        f.write("\n")
+    print(f"{len(FIX)} fixtures -> {folder}")
+
+
+def check(folder):
+    exp = json.load(open(os.path.join(folder, "expected.json")))
+    fails = 0
+    for name, e in sorted(exp.items()):
+        path = os.path.join(folder, name)
+        p = R.plan(path)
+        got = R.public_plan(p)
+        errs = []
+        if got["blockers"] != e["blockers"]:
+            errs.append(f"blockers {got['blockers']} != {e['blockers']}")
+        if got.get("offered", False) != e["offered"]:
+            errs.append(f"offered {got.get('offered')} != {e['offered']}")
+        for k, v in (e.get("flags") or {}).items():
+            if got["flags"].get(k) != v:
+                errs.append(f"flag {k}")
+        for sheet, es in e["sheets"].items():
+            gs = got["sheets"].get(sheet)
+            if gs is None:
+                errs.append(f"{sheet}: missing")
+                continue
+            for k in ("newDimension", "removedCells", "keptCells", "removedRows", "rowsKept", "boundary"):
+                if k in es and gs[k] != es[k]:
+                    errs.append(f"{sheet}.{k}: {gs[k]} != {es[k]}")
+        if not p["blockers"] or p["blockers"] == ["formatDependentFormulas"]:
+            if p["sheets"]:
+                errs += R.verify(path, p)
+        print(("ok   " if not errs else "FAIL ") + name + ("" if not errs else "\n  " + "\n  ".join(errs)))
+        fails += bool(errs)
+    print(f"{len(exp) - fails}/{len(exp)}")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) >= 3 and sys.argv[1] == "--check":
+        sys.exit(check(sys.argv[2]))
+    write_all(sys.argv[1] if len(sys.argv) > 1 else "Tests/Fixtures/RANGE-001")

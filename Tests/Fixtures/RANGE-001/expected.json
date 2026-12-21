@@ -1,0 +1,433 @@
+{
+ "neg_binary.xlsb": {
+  "blockers": [
+   "binaryWorkbook"
+  ],
+  "note": ".xlsb: level A only in 0.3 (BIFF12 sheets are not rewritten)",
+  "offered": false,
+  "sheets": {}
+ },
+ "neg_cell_function.xlsx": {
+  "blockers": [
+   "formatDependentFormulas"
+  ],
+  "note": "CELL() reads the number format of a cell: report only (the plan still lists what would go)",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "neg_cell_localized.xlsx": {
+  "blockers": [
+   "formatDependentFormulas"
+  ],
+  "note": "Russian CELL(\"формат\") and an info type given by reference both count as reading the format",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "neg_get_cell_name.xlsx": {
+  "blockers": [
+   "formatDependentFormulas"
+  ],
+  "note": "XLM GET.CELL in a defined name reads formatting: report only",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "neg_inside_boundary.xlsx": {
+  "blockers": [],
+  "note": "empty formatted cells inside the data box are not RANGE-001",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C3",
+    "removedCells": [],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "neg_other_markup.xlsx": {
+  "blockers": [],
+  "note": "cm/vm make a cell content (B1 extends the boundary); ph and child elements keep a cell as is; a formula without a cached value is content",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:B2",
+    "keptCells": [
+     [
+      "C1",
+      "otherMarkup"
+     ],
+     [
+      "D2",
+      "otherMarkup"
+     ]
+    ],
+    "newDimension": "A1:D2",
+    "removedCells": [],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_cell_filename.xlsx": {
+  "blockers": [],
+  "note": "CELL(\"filename\") and the Russian CELL(\"строка\") do not read formatting: no blocker",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_fallback_col_style.xlsx": {
+  "blockers": [],
+  "note": "columns E:F carry the border style: E keeps it as fallback (removed), F has s=0 and would gain the border (kept); the dimension stays",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [
+     [
+      "F1",
+      "border"
+     ],
+     [
+      "F2",
+      "border"
+     ]
+    ],
+    "newDimension": "A1:F2",
+    "removedCells": [
+     "E1",
+     "E2"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_fallback_row_style.xlsx": {
+  "blockers": [],
+  "note": "A6 has the row's fill: removing it shows the same fill; B6 would gain the row fill; row 7 has s without customFormat (ignored, §18.3.1.73) so A7 would lose its fill",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [
+     [
+      "B6",
+      "fill"
+     ],
+     [
+      "A7",
+      "fill"
+     ]
+    ],
+    "newDimension": "A1:C7",
+    "removedCells": [
+     "A6"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_formatting_only.xlsx": {
+  "blockers": [],
+  "note": "no data at all: every invisible cell and bare row goes",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1",
+    "removedCells": [
+     "A1",
+     "B1",
+     "C1",
+     "A2",
+     "B2",
+     "C2",
+     "A3",
+     "B3",
+     "C3"
+    ],
+    "removedRows": [
+     1,
+     2,
+     3
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_macro_book.xlsm": {
+  "blockers": [],
+  "flags": {
+   "vba": true
+  },
+  "note": "VBA (UsedRange, SpecialCells) sees a smaller used range: MEDIUM in .xlsm (Р-3)",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1",
+    "removedCells": [
+     "B1"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_markup_variants.xlsx": {
+  "blockers": [],
+  "note": "B1 (implicit column after A1) is inside the boundary (B2 has an empty <v>, which is content); C1 and A3 go; A2 (t=s, no value) is a plain cell inside the boundary and stays",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:B2",
+    "removedCells": [
+     "C1",
+     "A3"
+    ],
+    "removedRows": [
+     3
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_no_dimension.xlsx": {
+  "blockers": [],
+  "note": "<dimension> is optional (§18.3.1.35): it is not added",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1",
+    "removedCells": [
+     "B1"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_protected_regions.xlsx": {
+  "blockers": [],
+  "note": "cells under a merge, hyperlink, note or table stay (techcard п. 2.5); E2 and E5 are free",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [
+     [
+      "E1",
+      "merge"
+     ],
+     [
+      "F1",
+      "merge"
+     ],
+     [
+      "E3",
+      "hyperlink"
+     ],
+     [
+      "E4",
+      "comment"
+     ],
+     [
+      "G5",
+      "table"
+     ]
+    ],
+    "newDimension": "A1:G5",
+    "removedCells": [
+     "E2",
+     "E5"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_row_attributes.xlsx": {
+  "blockers": [],
+  "note": "cells go, rows with height, hidden, outline or a row style stay (RANGE-002 reports row styles)",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6",
+     "A7",
+     "A8",
+     "A9",
+     "A10"
+    ],
+    "removedRows": [],
+    "rowsKept": {
+     "height": 2,
+     "other": 2,
+     "style": 1
+    }
+   }
+  }
+ },
+ "pos_strict.xlsx": {
+  "blockers": [],
+  "note": "Strict namespaces and relationship types",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1",
+    "removedCells": [
+     "B1"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_tail_columns.xlsx": {
+  "blockers": [],
+  "note": "number format, bold, size 20 on empty cells right of the data: removed; dimension A1:F5 -> A1:C5",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "D1",
+     "E1",
+     "F1",
+     "D2",
+     "E2",
+     "F2",
+     "D3",
+     "E3",
+     "F3",
+     "D4",
+     "E4",
+     "F4",
+     "D5",
+     "E5",
+     "F5"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_tail_rows.xlsx": {
+  "blockers": [],
+  "note": "rows 6-8, 10 become empty and bare (dyDescent 0.25 = sheet default) -> removed; row 9 has its own dyDescent -> the row stays empty",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6",
+     "B6",
+     "A7",
+     "A8",
+     "A9",
+     "A10"
+    ],
+    "removedRows": [
+     6,
+     7,
+     8,
+     10
+    ],
+    "rowsKept": {
+     "dyDescent": 1
+    }
+   }
+  }
+ },
+ "pos_visible_kept.xlsx": {
+  "blockers": [],
+  "note": "only the bold cell goes; the dimension shrinks to the kept visible cells",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [
+     [
+      "D5",
+      "fill"
+     ],
+     [
+      "E5",
+      "border"
+     ],
+     [
+      "F5",
+      "alignment"
+     ],
+     [
+      "G5",
+      "protection"
+     ],
+     [
+      "H5",
+      "fill"
+     ]
+    ],
+    "newDimension": "A1:H5",
+    "removedCells": [
+     "I5"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ }
+}
