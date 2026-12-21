@@ -67,6 +67,8 @@ enum AttributeRule: Sendable, Equatable {
     case unknown
     /// `customXml`: everything but namespace declarations.
     case everything
+    /// Base64 data (`o:gfxdata` of VML): a placeholder of the same length (`EncodedData`).
+    case encoded
 }
 
 enum Rules {
@@ -180,7 +182,15 @@ enum Rules {
     ]
 
     private static let vmlAttributes: [String: [String: AttributeRule]] = [
-        "*": ["title": .text, "alt": .text, "href": .location]
+        "*": [
+            "title": .text, "alt": .text, "href": .location,
+            // the DrawingML package of a shape, base64 (ECMA-376 Part 4, §19.1.2, `o:gfxdata`; section not checked)
+            "gfxdata": .encoded,
+            // WordArt text and a signature line's signer (ECMA-376 Part 4, `v:textpath`, `o:signatureline`; not
+            // checked)
+            "string": .text, "suggestedsigner": .text, "suggestedsigner2": .text, "suggestedsigneremail": .location,
+            "signinginstructions": .text,
+        ]
     ]
 
     /// Elements whose `t`/`TargetMode` the rules read through SAX2.
@@ -322,6 +332,9 @@ enum Rules {
 /// One open element of the part, as the rules see it.
 final class Frame {
     let parent: Frame?
+    /// Depth of the element (root = 0): an empty element gets no `end()` from `XMLRewrite`, so the next start
+    /// drops the frames at its depth and deeper (21.12.2026).
+    let depth: Int
     let local: String?
     let namespace: XMLNamespace?
     let known: Bool
@@ -329,8 +342,12 @@ final class Frame {
     /// `c/@t`, `cell/@t`: the type of the value of a cell.
     let cellType: String?
 
-    init(parent: Frame?, local: String?, namespace: XMLNamespace?, known: Bool, text: TextRule, cellType: String?) {
+    init(
+        parent: Frame?, depth: Int, local: String?, namespace: XMLNamespace?, known: Bool, text: TextRule,
+        cellType: String?
+    ) {
         self.parent = parent
+        self.depth = depth
         self.cellType = cellType
         self.local = local
         self.namespace = namespace

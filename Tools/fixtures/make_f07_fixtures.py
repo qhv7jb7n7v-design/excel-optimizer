@@ -26,6 +26,8 @@ CT_DRAW = "application/vnd.openxmlformats-officedocument.drawing+xml"
 CT_CHART = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml"
 MS_T = "http://schemas.microsoft.com/office/2017/10/relationships/"
 
+AN1B = "АН-1 = Б: defined, table and pivot-source names and the name in a hyperlink location are not replaced"
+
 # base words of the design (раздел 9); each place gets base + unique lowercase tag
 BASE = {"latin": "Zqsecretlatin", "cyr": "Секретовкириллица", "cjk": "秘密标记"}
 CJK_TAG = "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥"
@@ -70,8 +72,19 @@ class Book:
         self.markers.append(rec)
         return written
 
-    def keeps(self, part, text):
-        self.keep.append({"part": part, "text": text})
+    def keeps(self, part, text, why=None):
+        rec = {"part": part, "text": text}
+        if why:
+            rec["why"] = why
+        self.keep.append(rec)
+
+    def kept_name(self, tag, form):
+        """АН-1 = Б (owner, 19.12.2026): the marker `tag` is a name the anonymizer keeps. It leaves the markers and
+        becomes a keep of the as-written `form` (`{}` = the marker)."""
+        mk = BASE["latin"] + tag
+        rec = next(r for r in self.markers if r["marker"] == mk)
+        self.markers.remove(rec)
+        self.keeps(rec["part"], form.format(mk), AN1B)
 
     # ---- structure
     def add(self, part, data, ct=None):
@@ -235,6 +248,7 @@ def pos_formulas():
     b.rel("xl/workbook.xml", "rId3", RT + "externalLink", "externalLinks/externalLink1.xml")
     # externalReferences must come right after <sheets>; written by hand through workbook_inner
     inner = '<externalReferences><externalReference r:id="rId3"/></externalReferences>' + dn
+    b.kept_name("dnname", 'name="{}"')
     finish(b, inner)
 
 
@@ -410,6 +424,8 @@ def pos_links():
     wp = f'<webPublishObjects count="1"><webPublishObject id="1" divId="d" sourceObject="" destinationFile="{b.m("unc", "wpo", WB)}\\x.htm" title="{b.m("latin", "wpot", WB)}"/></webPublishObjects>'
     inner = '<externalReferences><externalReference r:id="rId3"/></externalReferences>' + wp
     # fileSharing/absPath must precede <sheets>; put them through workbook_extra_root
+    b.kept_name("extname", 'name="{}"')
+    b.kept_name("hlloc", '!{}"')
     finish(b, inner, workbook_extra_root=abs_ + fs)
 
 
@@ -495,6 +511,9 @@ def pos_pivot_table():
     b.rel(SH, "rId3", "http://schemas.microsoft.com/office/2007/relationships/slicer", "../slicers/slicer1.xml")
     b.keeps(PR, '<b v="1"/>')
     b.keeps(PR, '<x v="0"/>')
+    b.kept_name("tbl", 'name="{}"')
+    b.kept_name("tbldisp", 'displayName="{}"')
+    b.kept_name("wsname", 'name="{}"')
     finish(b, '<pivotCaches><pivotCache cacheId="1" r:id="rId80"/></pivotCaches>')
 
 
@@ -641,11 +660,72 @@ def pos_entities():
              f"<t>{b.m('latin', 'cdata', S, enc=cdata)}</t>", f"<t>{b.m('latin', 'x00', S, enc=lambda s: s.replace('secret', 'secr_x0065_t'))}</t>",
              f"<t>a &amp; {b.m('latin', 'amp', S)} &lt;b&gt; &quot;q&quot; &apos;</t>", "<t>line_x000D_break</t>"]
     sst(b, items)
-    b.keeps(S, "a &amp; ")
-    b.keeps(S, "line_x000D_break")
+    b.keeps(S, " &amp; ", "only the entity must survive; the words around it are replaced")
+    b.keeps(S, "_x000D_", "only the escape must survive; the words around it are replaced")
     b.sheet("Sheet1", sheet_xml("".join(f'<row r="{i + 1}">{cell_s("A" + str(i + 1), i)}</row>' for i in range(6))))
     finish(b)
 
+
+
+# ------------------------------------------------------------------ pos_vml_gfxdata (21.12.2026)
+
+def gfx_package(text):
+    """A DrawingML package of a shape as `o:gfxdata` carries it (ECMA-376 Part 4, §19.1.2; section not checked): a
+    ZIP, here stored, so the shape's text is in its bytes as it is."""
+    import io
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+        zi = zipfile.ZipInfo("drs/shapexml.xml", (2026, 12, 21, 0, 0, 0))
+        z.writestr(zi, XML + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                   f"<a:p><a:r><a:t>{text}</a:t></a:r></a:p></a:graphic>")
+    return buf.getvalue()
+
+
+def pos_vml_gfxdata():
+    b = new_book("pos_vml_gfxdata.xlsx")
+    SH, V = "xl/worksheets/sheet1.xml", "xl/drawings/vmlDrawing1.vml"
+    b.sheet("Sheet1", sheet_xml('<row r="1"><c r="A1"><v>1</v></c></row>', '<legacyDrawing r:id="rId1"/>'))
+    b.defaults["vml"] = "application/vnd.openxmlformats-officedocument.vmlDrawing"
+    import base64
+    # the marker in the package; 'as' is the base64 of the whole groups of 3 bytes inside the marker, which a
+    # line of base64 holds as it is when the marker starts at a multiple of 3 in the package
+    mk = BASE["latin"] + "gfx"
+    payload = gfx_package(mk)
+    off = payload.index(mk.encode())
+    start = -(-off // 3) * 3
+    end = (off + len(mk)) // 3 * 3
+    core = base64.b64encode(payload[start:end]).decode()
+    data = base64.b64encode(payload).decode()
+    # Excel breaks the value every 76 characters with a line break written as a reference
+    lines = [data[i:i + 76] for i in range(0, len(data), 76)]
+    gfx = "&#xA;".join(lines)
+    assert core in gfx, "the base64 of the marker crosses a line break"
+    b.m("latin", "gfx", V, enc=lambda m: core)
+    b.add(V, '<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">'
+          '<o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout>'
+          '<v:shapetype id="_x0000_t201" coordsize="21600,21600" o:spt="201" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/>'
+          '<v:path shadowok="f" o:extrusionok="f" strokeok="f" fillok="f" o:connecttype="rect"/><o:lock v:ext="edit" shapetype="t"/></v:shapetype>'
+          '<v:shape id="_x0000_s1025" type="#_x0000_t201" style="position:absolute;margin-left:48pt;margin-top:15pt;width:96pt;height:30pt;z-index:1" '
+          f'o:button="t" fillcolor="buttonFace [67]" strokecolor="windowText [64]" o:insetmode="auto" o:gfxdata="{gfx}">'
+          '<v:fill color2="buttonFace [67]" o:detectmouseclick="t"/><o:lock v:ext="edit" rotation="t"/>'
+          f'<v:textbox style="mso-direction-alt:auto" o:singleclick="f"><div style="text-align:center"><font face="Calibri" size="220" color="#000000">{b.m("cyr", "button", V)}</font></div></v:textbox>'
+          '<x:ClientData ObjectType="Button"><x:Anchor>1, 0, 1, 0, 3, 0, 3, 0</x:Anchor><x:PrintObject>False</x:PrintObject><x:AutoFill>False</x:AutoFill>'
+          '<x:TextHAlign>Center</x:TextHAlign><x:TextVAlign>Center</x:TextVAlign></x:ClientData></v:shape>'
+          '<v:shape id="_x0000_s1026" type="#_x0000_t136" style="position:absolute;margin-left:48pt;margin-top:60pt;width:96pt;height:30pt;z-index:2">'
+          f'<v:textpath style="font-family:&quot;Arial&quot;" string="{b.m("latin", "wordart", V)}"/></v:shape>'
+          '<v:shape id="_x0000_s1027" type="#_x0000_t75" style="position:absolute;margin-left:48pt;margin-top:105pt;width:96pt;height:48pt;z-index:3">'
+          f'<o:signatureline v:ext="edit" id="{{AAAAAAAA-2222-4222-8333-444455556666}}" provid="{{00000000-0000-0000-0000-000000000000}}" '
+          f'o:suggestedsigner="{b.m("latin", "signer", V)}" o:suggestedsigner2="{b.m("cyr", "signer2", V)}" '
+          f'o:suggestedsigneremail="{b.m("mail", "signer", V)}" signinginstructions="{b.m("latin", "signinstr", V)}" issignatureline="t"/>'
+          '</v:shape></xml>')
+    b.keeps(V, 'o:button="t" fillcolor="buttonFace [67]"')
+    b.keeps(V, "<x:Anchor>1, 0, 1, 0, 3, 0, 3, 0</x:Anchor>")
+    b.keeps(V, 'id="{AAAAAAAA-2222-4222-8333-444455556666}"')
+    b.rel(SH, "rId1", RT + "vmlDrawing", "../drawings/vmlDrawing1.vml")
+    b.note = ("o:gfxdata (base64 of the shape's DrawingML package) is replaced by a base64 placeholder of the same length, line "
+              "breaks and padding in place; the marker 'gfx' is in the package, its 'as' is its base64 in the value. A copy that "
+              "keeps the value is refused by the audit (encodedResidue). Excel's reading of the placeholder is not verified (L3)")
+    finish(b)
 
 # ------------------------------------------------------------------ negative fixtures
 
@@ -753,7 +833,8 @@ def neg_signed_unconfirmed():
     b.note = ("П-4: a signed workbook needs --confirm signedPackage (the signature of the copy becomes invalid); without it exit 5 (confirmation required). "
               "With --confirm the signature parts are opaque (АН-2): they need --scrub-opaque, then the marker must disappear")
     neg(b, "signedPackage", 5, {"writesFile": False, "withConfirm": {"exitCode": 4, "refusal": "opaqueContent"},
-                                "withConfirmAndScrubOpaque": {"exitCode": 0, "markersGone": True}})
+                                "withConfirmAndScrubOpaque": {"exitCode": 0, "markersGone": True,
+                                                              "fillerParts": [S]}})
 
 
 def neg_out_is_source():
@@ -764,7 +845,7 @@ def neg_out_is_source():
 
 def main():
     for f in (pos_cells, pos_formulas, pos_sheet_names, pos_comments, pos_docprops, pos_links, pos_drawing_chart,
-              pos_pivot_table, pos_images, pos_devmode, pos_unknown_ext, pos_entities, pos_customxml_utf16,
+              pos_pivot_table, pos_images, pos_devmode, pos_unknown_ext, pos_entities, pos_customxml_utf16, pos_vml_gfxdata,
               neg_xlsb, neg_utf16, neg_vba, neg_vml_unparseable, neg_signed_unconfirmed, neg_out_is_source):
         f()
     exp = {"_readme": "markers: every place of techcard F-07 (item 2). 'as' = as-written form when it differs from the marker (entities, %HH, _xHHHH_, CDATA); "

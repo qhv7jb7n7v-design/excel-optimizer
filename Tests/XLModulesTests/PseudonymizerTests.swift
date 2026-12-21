@@ -17,6 +17,41 @@ import Testing
 
     // MARK: Determinism and the key
 
+    // MARK: The keyed hash and the stream (21.12.2026: faster, the same bytes)
+
+    @Test(arguments: [1, 16, 32, 63, 64, 65, 100, 200])
+    func keyedHashIsHMACSHA256(keyLength: Int) {
+        let key = SymmetricKey(data: Data((0..<keyLength).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ 7) }))
+        for length in [0, 1, 31, 55, 56, 63, 64, 65, 127, 128, 1_000] {
+            let message = (0..<length).map { UInt8(truncatingIfNeeded: $0 &* 13 &+ 1) }
+            var keyed = KeyedHash(key: key)
+            // in two pieces: the state carries across updates
+            message.withUnsafeBytes { keyed.update(UnsafeRawBufferPointer(rebasing: $0[..<(length / 3)])) }
+            message.withUnsafeBytes { keyed.update(UnsafeRawBufferPointer(rebasing: $0[(length / 3)...])) }
+            let expected = Array(HMAC<SHA256>.authenticationCode(for: message, using: key))
+            let got = withUnsafeBytes(of: keyed.finalize()) { Array($0) }
+            #expect(got == expected, "key \(keyLength), message \(length)")
+        }
+    }
+
+    /// Block `n` of a stream is `HMAC(key, label ‖ 0 ‖ domain ‖ 0 ‖ attempt ‖ value ‖ n)`, for short values and long.
+    @Test(arguments: [0, 1, 6, 64, 65, 300])
+    func streamBytesAreTheHMACBlocks(valueLength: Int) {
+        let value = (0..<valueLength).map { UInt8(truncatingIfNeeded: $0 &* 5 &+ 48) }
+        for attempt in [0, 3] {
+            var stream = pseudonymizer.stream(.letters, value, attempt: attempt)
+            let bytes = (0..<100).map { _ in stream.nextByte() }
+            var expected: [UInt8] = []
+            for counter: UInt32 in 0..<4 {
+                let input =
+                    Pseudonymizer.label + [0, Pseudonymizer.Domain.letters.rawValue, 0]
+                    + Pseudonymizer.bigEndian(UInt32(attempt)) + value + Pseudonymizer.bigEndian(counter)
+                expected += Array(HMAC<SHA256>.authenticationCode(for: input, using: Self.testKey))
+            }
+            #expect(bytes == Array(expected.prefix(100)), "value \(valueLength), attempt \(attempt)")
+        }
+    }
+
     @Test func theSameKeyGivesTheSameBytesAndAnotherKeyAnotherOnes() {
         let value = "Иванов Иван, ООО «Ромашка» 12 500,00"
         let first = pseudonymizer.text(value)

@@ -115,6 +115,11 @@ struct RulesDelegate: XMLRewriteDelegate {
     // MARK: XMLRewriteDelegate
 
     mutating func start(_ element: borrowing XMLStartElement) -> Bool {
+        // `XMLRewrite` ends only elements with an end tag: frames of empty elements (`<c r="A1"/>`,
+        // `<f t="shared" si="0"/>`) stay until a start at their depth or above drops them. Without this the stack
+        // grew by every empty element (23 million frames, 2.2 GB on a sheet of 704 MB — 21.12.2026) and an
+        // element took an empty sibling for its parent (`<v>` after `<f/>` lost the type of its cell)
+        while let frame = top, frame.depth >= element.depth { top = frame.parent }
         let local = element.name.flatMap { id in
             names.indices.contains(Int(id.rawValue)) ? names[Int(id.rawValue)].localName : nil
         }
@@ -126,7 +131,8 @@ struct RulesDelegate: XMLRewriteDelegate {
             ? Rules.text(family, namespace: element.namespace, local: local, parent: top)
             : (family == .vml ? .vmlSetting : (family == .customXML ? .everything : .unknown))
         top = Frame(
-            parent: top, local: local, namespace: element.namespace, known: known, text: text, cellType: cellType)
+            parent: top, depth: element.depth, local: local, namespace: element.namespace, known: known, text: text,
+            cellType: cellType)
 
         currentLocal = local
         currentUnknown = !known
@@ -142,8 +148,23 @@ struct RulesDelegate: XMLRewriteDelegate {
         return true
     }
 
+    /// The end tag of the innermost element with one; frames of empty elements inside it may still be on top (no
+    /// `end()` for them), and the next start drops them by depth. Text between this end and the next start (mixed
+    /// content, VML `<div>a<br/>b</div>`) may so get the rule of an empty sibling: the same family, by the rules
+    /// of VML and DrawingML the same rule.
     mutating func end() {
         top = top?.parent
+    }
+
+    /// Open frames, for the tests.
+    var stackDepth: Int {
+        var count = 0
+        var frame = top
+        while let current = frame {
+            count += 1
+            frame = current.parent
+        }
+        return count
     }
 
     mutating func rewriteAttribute(of element: XMLLexedName, _ attribute: XMLLexedName, raw: UnsafeBufferPointer<UInt8>)
@@ -153,7 +174,7 @@ struct RulesDelegate: XMLRewriteDelegate {
         let local = String(decoding: attribute.local, as: UTF8.self)
         // namespace declarations and the attributes of XML itself are never data
         if prefix == "xmlns" || (prefix.isEmpty && local == "xmlns") || prefix == "xml" { return nil }
-        let rule: AttributeRule?
+        var rule: AttributeRule?
         if currentUnknown {
             if ["mc", "xsi", "r"].contains(prefix) { return nil }
             rule = family == .customXML ? .everything : .unknown
@@ -162,9 +183,12 @@ struct RulesDelegate: XMLRewriteDelegate {
             rule = (prefix.isEmpty || family == .vml) ? current[local] : nil
         }
         let bytes = Array(raw)
+        // base64 data under a name the rules do not list (`EncodedData.looksEncoded`) is data, not structure
+        if rule == nil, raw.count >= EncodedData.minimumCharacters, EncodedData.looksEncoded(bytes) { rule = .encoded }
         guard let rule, !bytes.isEmpty else { return nil }
         let result = attributeValue(bytes, rule: rule, element: currentLocal)
-        record(bytes, result)
+        // a placeholder of base64 is made from the key: its letters are no words of the book (the audit skips it)
+        if rule != .encoded { record(bytes, result) }
         if result != nil { replaced.add(ReplacedValues.kind(rule, element: currentLocal)) }
         return result
     }
@@ -288,6 +312,9 @@ struct RulesDelegate: XMLRewriteDelegate {
             return unknown(bytes, qualifiedNames: true)
         case .everything:
             return everything(bytes)
+        case .encoded:
+            return changed(
+                bytes, EncodedData.placeholder(bytes, pseudonymizer: pseudonymizer) ?? pseudonymizer.text(bytes))
         }
     }
 

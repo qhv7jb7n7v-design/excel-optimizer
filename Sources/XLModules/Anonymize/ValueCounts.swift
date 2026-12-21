@@ -55,7 +55,7 @@ package struct ReplacedValues: Sendable, Equatable {
         case .formula, .fieldFormula: .formula
         case .location: .location
         case .sheetName: .sheetName
-        case .text, .date, .unknown, .everything: .text
+        case .text, .date, .unknown, .everything, .encoded: .text
         }
     }
 }

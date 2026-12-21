@@ -337,6 +337,63 @@ import XLPackage
         expectNoValues(String(reflecting: result))
     }
 
+    // MARK: Encoded data (21.12.2026)
+
+    private func vmlBook(source gfx: String, result gfxResult: String, other: String = "") -> (
+        Book, AuditDictionary
+    ) {
+        let (base, dictionary) = makeBook(gapInComments: false)
+        var book = base
+        func vml(_ data: String, _ extra: String) -> String {
+            "<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">"
+                + "<v:shape id=\"_x0000_s1025\" o:gfxdata=\"\(data)\"\(extra)/></xml>"
+        }
+        book.source["/xl/drawings/vmlDrawing1.vml"] = vml(gfx, other)
+        book.result["/xl/drawings/vmlDrawing1.vml"] = vml(gfxResult, other)
+        book.rewritten["/xl/drawings/vmlDrawing1.vml"] = .xml
+        return (book, dictionary)
+    }
+
+    @Test func aKeptGfxdataRefuses() throws {
+        // short, no line breaks: neither A-3 nor the length would see it
+        let data = Data("Konstantin".utf8).base64EncodedString()
+        let (book, dictionary) = vmlBook(source: data, result: data)
+        let result = try audit(book, dictionary)
+        #expect(
+            result.failures == [
+                RewriteAuditFailure(code: "encodedResidue", part: Self.name("/xl/drawings/vmlDrawing1.vml"), count: 1)
+            ])
+        expectNoValues(String(reflecting: result))
+    }
+
+    @Test func aReplacedGfxdataIsNotSearchedForWords() throws {
+        // the placeholder is made from the key; here it happens to spell a replaced word
+        let source = Data("Konstantin Petrov".utf8).base64EncodedString()
+        let placeholder =
+            String(repeating: "Petrov", count: source.count / 6) + String(repeating: "A", count: source.count % 6)
+        let (book, dictionary) = vmlBook(source: source, result: placeholder)
+        let result = try audit(book, dictionary)
+        #expect(result.failures.isEmpty)
+    }
+
+    @Test func aLongBase64AttributeKeptAnywhereRefuses() throws {
+        let long = Data((0..<300).map { UInt8(truncatingIfNeeded: $0 &* 7) }).base64EncodedString()
+        let hash = Data((0..<64).map { UInt8($0) }).base64EncodedString()  // 88 characters: a password hash stays
+        let (book, dictionary) = vmlBook(
+            source: "QQ==", result: "Zw==", other: " o:blob=\"\(long)\" hashValue=\"\(hash)\"")
+        let result = try audit(book, dictionary)
+        #expect(result.failures.map(\.code) == ["encodedResidue"])
+        #expect(result.failures.first?.count == 1)
+
+        let (short, shortDictionary) = vmlBook(source: "QQ==", result: "Zw==", other: " hashValue=\"\(hash)\"")
+        #expect(try audit(short, shortDictionary).failures.isEmpty)
+
+        // a long list of references is of the same characters, in short words (a `sqref` of the open corpus)
+        let references = (1...200).map { "B\($0)" }.joined(separator: " ")
+        let (list, listDictionary) = vmlBook(source: "QQ==", result: "Zw==", other: " sqref=\"\(references)\"")
+        #expect(try audit(list, listDictionary).failures.isEmpty)
+    }
+
     // MARK: Errors
 
     @Test func errorsNameThePartOnly() throws {

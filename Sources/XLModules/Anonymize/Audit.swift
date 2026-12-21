@@ -138,6 +138,9 @@ package enum AnonymizationAuditError: Error, Sendable, Equatable {
 ///   checked. Names whose replacement equals them (no letters or digits to change) are not looked for.
 /// - A-3: kept attribute values with three letters outside ASCII, or with a space, `@` or `\` and a run of three
 ///   letters, counted by element and attribute. Namespace declarations and `mc:` processing attributes are left out.
+/// - Encoded data (21.12.2026): a kept value of an attribute that holds base64 data (`o:gfxdata`, `EncodedData`), or
+///   any kept attribute value that looks like base64 data (`EncodedData.looksEncoded`), refuses the result:
+///   `encodedResidue(part, count)`. A replaced `o:gfxdata` is made from the key and is not searched (A-1).
 ///
 /// Cancellation throws `CancellationError`.
 package struct AnonymizationAudit: Sendable {
@@ -182,6 +185,7 @@ package struct AnonymizationAudit: Sendable {
         var kept: Set<UInt64> = []
         var hits: [PartName: [UInt64: Int]] = [:]
         var oldNames: [PartName: Int] = [:]
+        var encoded: [PartName: Int] = [:]
         var textLike: [AttributeKey: Int] = [:]
 
         // a UTF-16 XML part (custom XML, 20.12.2026) is read by the lexer as UTF-8, as the rules saw it
@@ -227,6 +231,7 @@ package struct AnonymizationAudit: Sendable {
                 kept.formUnion(visitor.kept)
                 found = visitor.hits
                 if visitor.oldSheetNames > 0 { oldNames[part] = visitor.oldSheetNames }
+                if visitor.encodedResidue > 0 { encoded[part] = visitor.encodedResidue }
                 textLike.merge(visitor.textLike, uniquingKeysWith: +)
             } else {
                 // a DEVMODE: its driver data is filled from the key (Devmode.driverExtra) and is not searched,
@@ -252,6 +257,9 @@ package struct AnonymizationAudit: Sendable {
         }
         for (part, count) in oldNames {
             failures.append(RewriteAuditFailure(code: "oldSheetName", part: part, count: count))
+        }
+        for (part, count) in encoded {
+            failures.append(RewriteAuditFailure(code: "encodedResidue", part: part, count: count))
         }
         failures.sort { ($0.code, $0.part?.rawValue ?? "") < ($1.code, $1.part?.rawValue ?? "") }
         let attributes = textLike.map {
@@ -655,16 +663,47 @@ struct TextLikeProbe: ScalarSink {
     mutating func separator() { run = 0 }
 }
 
-/// Words and the A-3 probe of one value.
+/// Whether a decoded value is base64 data, by the test of the rules (`EncodedData.looksEncoded`).
+struct EncodedProbe: ScalarSink {
+    static let minimum = EncodedData.minimumCharacters
+    static let line = EncodedData.minimumRun
+    private(set) var characters = 0
+    private(set) var other = false
+    private var run = 0
+    private var longest = 0
+    /// Scalars of the value, of any kind.
+    private(set) var length = 0
+
+    var isEncoded: Bool { !other && characters >= Self.minimum && longest >= Self.line }
+
+    mutating func scalar(_ value: UInt32) {
+        length += 1
+        if value < 0x80, EncodedData.isAlphabet(UInt8(value)) {
+            characters += 1
+            run += 1
+            longest = max(longest, run)
+        } else if value == 0x3D || value == 0x20 || value == 0x09 || value == 0x0A || value == 0x0D {
+            run = 0
+        } else {
+            other = true
+        }
+    }
+
+    mutating func separator() {}
+}
+
+/// Words, the A-3 probe and the probe of encoded data of one value.
 struct ValueSink: ScalarSink {
     var words: WordSink
     var probe = TextLikeProbe()
+    var encoded = EncodedProbe()
 
     init(minimum: Int) { words = WordSink(minimum: minimum) }
 
     mutating func scalar(_ value: UInt32) {
         words.scalar(value)
         probe.scalar(value)
+        encoded.scalar(value)
     }
 
     mutating func separator() {
@@ -809,7 +848,9 @@ struct AuditXMLLexer {
                 guard byte != UInt8(ascii: "="), byte != UInt8(ascii: "\""), byte != UInt8(ascii: "'") else {
                     return false
                 }
-                attribute = [byte]
+                // the buffer is reused: the visitor holds the name only until the value ends
+                attribute.removeAll(keepingCapacity: true)
+                attribute.append(byte)
                 state = .attributeName
             }
         case .attributeName:
@@ -874,8 +915,11 @@ enum AuditNames {
         return name[(colon + 1)...]
     }
 
+    private static let xmlns = Array("xmlns".utf8)
+    private static let xmlnsPrefix = Array("xmlns:".utf8)
+
     static func isNamespaceDeclaration(_ name: [UInt8]) -> Bool {
-        name == Array("xmlns".utf8) || name.starts(with: Array("xmlns:".utf8))
+        name == xmlns || name.starts(with: xmlnsPrefix)
     }
 
     /// Markup Compatibility's own attributes (ECMA-376 Part 3): prefixes and qualified names.
@@ -890,6 +934,27 @@ enum AuditNames {
     /// Attributes whose value is a formula or a reference with a sheet.
     static let formulaAttributes: Set<[UInt8]> = Set(
         ["refersTo", "location", "textlink", "formula"].map { Array($0.utf8) })
+
+    /// Attributes of base64 data (`EncodedData.attributes`), by local name.
+    static let encodedAttributes: [[UInt8]] = EncodedData.attributes.sorted().map { Array($0.utf8) }
+
+    static func isEncoded(_ name: [UInt8]) -> Bool {
+        contains(encodedAttributes, local(name))
+    }
+
+    /// Membership of a local name in a short list, without making an array of it: these run for every attribute
+    /// and every text node of the audit (21.12.2026: an allocation each).
+    static func contains(_ list: [[UInt8]], _ local: ArraySlice<UInt8>) -> Bool {
+        list.contains { $0.elementsEqual(local) }
+    }
+
+    static func isFormulaElement(_ name: [UInt8]) -> Bool { contains(formulaElementList, local(name)) }
+    static func isFormulaAttribute(_ name: [UInt8]) -> Bool { contains(formulaAttributeList, local(name)) }
+    static func isCompatibility(_ local: ArraySlice<UInt8>) -> Bool { contains(compatibilityList, local) }
+
+    private static let formulaElementList = formulaElements.sorted { $0.lexicographicallyPrecedes($1) }
+    private static let formulaAttributeList = formulaAttributes.sorted { $0.lexicographicallyPrecedes($1) }
+    private static let compatibilityList = compatibility.sorted { $0.lexicographicallyPrecedes($1) }
 
     /// `sheet/@name` (the book) and `worksheetSource/@sheet` (a pivot cache): a sheet name alone.
     static func isSheetName(element: [UInt8], attribute: [UInt8]) -> Bool {
@@ -952,6 +1017,7 @@ struct SourceAttributes: AuditXMLVisitor {
     private(set) var ordinals: [Int] = []
     private(set) var hashes: [UInt64] = []
     private var active = false
+    private var encodedName = false
     private var decoder = TextDecoder()
     private var sink: ValueSink
     private var hash = AuditText.offset
@@ -966,6 +1032,7 @@ struct SourceAttributes: AuditXMLVisitor {
         active = false
         guard case .attribute(_, let name) = value, !AuditNames.isNamespaceDeclaration(name) else { return }
         active = true
+        encodedName = AuditNames.isEncoded(name)
         decoder = TextDecoder()
         sink = template
         hash = AuditText.offset
@@ -981,7 +1048,9 @@ struct SourceAttributes: AuditXMLVisitor {
         guard active else { return }
         active = false
         decoder.finish(&sink)
-        if sink.probe.isTextLike || sink.words.words.contains(where: words.contains) {
+        if encodedName || sink.encoded.isEncoded || sink.probe.isTextLike
+            || sink.words.words.contains(where: words.contains)
+        {
             ordinals.append(ordinal)
             hashes.append(hash)
         }
@@ -1012,6 +1081,8 @@ struct ResultVisitor: AuditXMLVisitor {
     /// Dictionary words met elsewhere, with how often.
     private(set) var hits: [UInt64: Int] = [:]
     private(set) var oldSheetNames = 0
+    /// Kept values of encoded data.
+    private(set) var encodedResidue = 0
     private(set) var textLike: [AttributeKey: Int] = [:]
     private(set) var failure: AnonymizationAuditError?
 
@@ -1053,10 +1124,10 @@ struct ResultVisitor: AuditXMLVisitor {
             }
             kind = .attribute(element: element, name: name)
             bare = AuditNames.isSheetName(element: element, attribute: name)
-            if bare || AuditNames.formulaAttributes.contains(Array(AuditNames.local(name))) { formula = [] }
+            if bare || AuditNames.isFormulaAttribute(name) { formula = [] }
         case .text(let element):
             kind = .text
-            if AuditNames.formulaElements.contains(Array(AuditNames.local(element))) { formula = [] }
+            if AuditNames.isFormulaElement(element) { formula = [] }
         case .comment:
             kind = .text
         }
@@ -1083,16 +1154,20 @@ struct ResultVisitor: AuditXMLVisitor {
             let isKept =
                 cursor < sourceOrdinals.count && sourceOrdinals[cursor] == ordinal && sourceHashes[cursor] == hash
             ordinal += 1
-            if isKept {
+            let encodedName = AuditNames.isEncoded(name)
+            if isKept, (encodedName && sink.encoded.length > 0) || sink.encoded.isEncoded {
+                encodedResidue += 1
+            } else if isKept {
                 for word in sink.words.words where words.contains(word) { kept.insert(word) }
                 let local = AuditNames.local(name)
-                if sink.probe.isTextLike, !AuditNames.compatibility.contains(Array(local)) {
+                if sink.probe.isTextLike, !AuditNames.isCompatibility(local) {
                     let key = AttributeKey(
                         element: String(decoding: element, as: UTF8.self),
                         attribute: String(decoding: name, as: UTF8.self))
                     textLike[key, default: 0] += 1
                 }
-            } else {
+            } else if !encodedName {
+                // a replaced `o:gfxdata` is made from the key: chance runs of letters, as in a filler
                 count()
             }
         case .text:

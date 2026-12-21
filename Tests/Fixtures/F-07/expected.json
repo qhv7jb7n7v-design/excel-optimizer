@@ -1229,6 +1229,62 @@
     }
    ],
    "note": "unknown elements follow the default rule: text replaced, structural-looking values (GUID, small numbers, true/false, refs) kept"
+  },
+  "pos_vml_gfxdata.xlsx": {
+   "keep": [
+    {
+     "part": "xl/drawings/vmlDrawing1.vml",
+     "text": "o:button=\"t\" fillcolor=\"buttonFace [67]\""
+    },
+    {
+     "part": "xl/drawings/vmlDrawing1.vml",
+     "text": "<x:Anchor>1, 0, 1, 0, 3, 0, 3, 0</x:Anchor>"
+    },
+    {
+     "part": "xl/drawings/vmlDrawing1.vml",
+     "text": "id=\"{AAAAAAAA-2222-4222-8333-444455556666}\""
+    }
+   ],
+   "kind": "pos",
+   "markers": [
+    {
+     "as": "WnFzZWNyZXRsYXRpbmdm",
+     "kind": "latin",
+     "marker": "Zqsecretlatingfx",
+     "part": "xl/drawings/vmlDrawing1.vml"
+    },
+    {
+     "kind": "cyr",
+     "marker": "Секретовкириллицаbutton",
+     "part": "xl/drawings/vmlDrawing1.vml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinwordart",
+     "part": "xl/drawings/vmlDrawing1.vml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinsigner",
+     "part": "xl/drawings/vmlDrawing1.vml"
+    },
+    {
+     "kind": "cyr",
+     "marker": "Секретовкириллицаsigner2",
+     "part": "xl/drawings/vmlDrawing1.vml"
+    },
+    {
+     "kind": "mail",
+     "marker": "secretsigner@marker.invalid",
+     "part": "xl/drawings/vmlDrawing1.vml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinsigninstr",
+     "part": "xl/drawings/vmlDrawing1.vml"
+    }
+   ],
+   "note": "o:gfxdata (base64 of the shape's DrawingML package) is replaced by a base64 placeholder of the same length, line breaks and padding in place; the marker 'gfx' is in the package, its 'as' is its base64 in the value. A copy that keeps the value is refused by the audit (encodedResidue). Excel's reading of the placeholder is not verified (L3)"
   }
  }
 }

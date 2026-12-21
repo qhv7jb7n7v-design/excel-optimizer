@@ -12,10 +12,10 @@ struct Pseudonymizer: Sendable {
 
     /// The HMAC with the key and the label already in: copied for every value, so the key is prepared once, not
     /// once per value (T10: 100 MB of numbers took 95 s). The bytes are the same as hashing it all each time.
-    private let labelled: HMAC<SHA256>
+    private let labelled: KeyedHash
 
     init(key: SymmetricKey) {
-        var mac = HMAC<SHA256>(key: key)
+        var mac = KeyedHash(key: key)
         Self.update(&mac, Self.label + [0])
         labelled = mac
     }
@@ -27,26 +27,52 @@ struct Pseudonymizer: Sendable {
         case date = 0x74
         case time = 0x54
         case hex = 0x67
+        /// `o:gfxdata` of VML (`EncodedData`).
+        case base64 = 0x62
     }
 
-    /// Pseudo-random bytes without end for one value: HMAC blocks, a counter after the value. The state of the
-    /// HMAC after the value is kept and copied for each block: the value is hashed once, not once per 32 bytes
-    /// (a text node of 1 MiB took 25 s — T10), and the bytes are the same.
+    /// Pseudo-random bytes without end for one value: HMAC blocks, a counter after the value. The bytes of block
+    /// `n` are `HMAC(key, label ‖ 0 ‖ domain ‖ 0 ‖ attempt ‖ value ‖ n)`.
+    ///
+    /// A short value (most: a run of digits, a word) is kept with room for the counter, and each block is one
+    /// `update` of it: a call of `HMAC.update` costs more than the bytes it hashes (generic, not specialized
+    /// across the module of the hash — 21.12.2026, a third of the time of the numbers of 100 MB). A long value is
+    /// hashed once and the state after it is copied for each block (a text node of 1 MiB took 25 s when it was
+    /// hashed again per block — T10). Either way the bytes are the same.
     struct Stream {
-        private let prefix: HMAC<SHA256>
-        private var block: [UInt8] = []
+        /// The HMAC after the key and the label (short values) or after the value too (long values).
+        private let state: KeyedHash
+        /// Short values: the bytes after the label, then four bytes for the counter; long values: the counter.
+        private var tail: [UInt8]
+        private var block = SIMD32<UInt8>()
         private var counter: UInt32 = 0
-        private var offset = 0
+        private var offset = 32
 
-        fileprivate init(prefix: HMAC<SHA256>) {
-            self.prefix = prefix
+        /// Values up to this many bytes are hashed again for each block.
+        static let shortValue = 64
+
+        fileprivate init(labelled: KeyedHash, head: [UInt8], value: [UInt8]) {
+            if value.count <= Self.shortValue {
+                state = labelled
+                tail = head + value + [0, 0, 0, 0]
+            } else {
+                var mac = labelled
+                Pseudonymizer.update(&mac, head + value)
+                state = mac
+                tail = [0, 0, 0, 0]
+            }
         }
 
         mutating func nextByte() -> UInt8 {
-            if offset == block.count {
-                var mac = prefix
-                Pseudonymizer.update(&mac, Pseudonymizer.bigEndian(counter))
-                block = mac.finalize().withUnsafeBytes { Array($0) }
+            if offset == 32 {
+                let end = tail.count
+                tail[end - 4] = UInt8(truncatingIfNeeded: counter >> 24)
+                tail[end - 3] = UInt8(truncatingIfNeeded: counter >> 16)
+                tail[end - 2] = UInt8(truncatingIfNeeded: counter >> 8)
+                tail[end - 1] = UInt8(truncatingIfNeeded: counter)
+                var mac = state
+                Pseudonymizer.update(&mac, tail)
+                block = mac.finalize()
                 counter += 1
                 offset = 0
             }
@@ -61,15 +87,13 @@ struct Pseudonymizer: Sendable {
     }
 
     func stream(_ domain: Domain, _ value: [UInt8], attempt: Int = 0) -> Stream {
-        var mac = labelled
-        Self.update(&mac, [domain.rawValue, 0] + Self.bigEndian(UInt32(truncatingIfNeeded: attempt)))
-        Self.update(&mac, value)
-        return Stream(prefix: mac)
+        Stream(
+            labelled: labelled, head: [domain.rawValue, 0] + Self.bigEndian(UInt32(truncatingIfNeeded: attempt)),
+            value: value)
     }
 
-    /// `update(data:)` of an array copies it element by element as a generic sequence; a raw buffer is hashed as is.
-    static func update(_ mac: inout HMAC<SHA256>, _ bytes: [UInt8]) {
-        bytes.withUnsafeBytes { mac.update(data: $0) }
+    static func update(_ mac: inout KeyedHash, _ bytes: [UInt8]) {
+        bytes.withUnsafeBytes { mac.update($0) }
     }
 
     static func bigEndian(_ value: UInt32) -> [UInt8] {
@@ -278,5 +302,46 @@ struct Pseudonymizer: Sendable {
                 for position in extensionRange { units[position].isProtected = true }
             }
         }
+    }
+}
+
+/// HMAC-SHA-256 (RFC 2104) over `SHA256` and its buffer interface: the same bytes as `HMAC<SHA256>`, without its
+/// generic `update(data:)`, which walks the regions of the data through unspecialized generic code on every call
+/// (21.12.2026: most of the time of a run of digits). Holds the key only as the two padded hash states.
+struct KeyedHash: Sendable {
+    private var inner: SHA256
+    private let outer: SHA256
+
+    init(key: SymmetricKey) {
+        // a key longer than a block is hashed first (RFC 2104, 2)
+        var block = [UInt8](repeating: 0, count: 64)
+        key.withUnsafeBytes { raw in
+            if raw.count > block.count {
+                let digest = SHA256.hash(data: raw)
+                digest.withUnsafeBytes { hashed in
+                    for index in hashed.indices { block[index] = hashed[index] }
+                }
+            } else {
+                for index in raw.indices { block[index] = raw[index] }
+            }
+        }
+        var inner = SHA256()
+        var outer = SHA256()
+        let innerPad = block.map { $0 ^ 0x36 }
+        let outerPad = block.map { $0 ^ 0x5C }
+        innerPad.withUnsafeBytes { inner.update(bufferPointer: $0) }
+        outerPad.withUnsafeBytes { outer.update(bufferPointer: $0) }
+        self.inner = inner
+        self.outer = outer
+    }
+
+    mutating func update(_ bytes: UnsafeRawBufferPointer) {
+        inner.update(bufferPointer: bytes)
+    }
+
+    func finalize() -> SIMD32<UInt8> {
+        var outer = outer
+        inner.finalize().withUnsafeBytes { outer.update(bufferPointer: $0) }
+        return outer.finalize().withUnsafeBytes { $0.loadUnaligned(as: SIMD32<UInt8>.self) }
     }
 }

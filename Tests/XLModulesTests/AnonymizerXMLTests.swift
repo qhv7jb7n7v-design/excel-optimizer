@@ -315,6 +315,37 @@ private func isXML(_ part: String) -> Bool {
         #expect(!out.contains("Secret"))
     }
 
+    /// An empty element gets no `end()`: its frame must not stay the parent of what follows (21.12.2026).
+    @Test func cellsAfterAnEmptySharedFormulaKeepTheirType() throws {
+        let xml =
+            "<worksheet \(main)><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\"/>"
+            + "<c r=\"B1\" t=\"e\"><f t=\"shared\" si=\"0\"/><v>#DIV/0!</v></c>"
+            + "<c r=\"C1\" t=\"b\"><f t=\"shared\" si=\"1\"/><v>1</v></c>"
+            + "<c r=\"D1\" t=\"s\"><f t=\"shared\" si=\"2\"/><v>7</v></c>"
+            + "<c r=\"E1\"><f t=\"shared\" si=\"3\"/><v>4815</v></c></row></sheetData></worksheet>"
+        let out = try rewrite(xml, family: .spreadsheet)
+        #expect(out.contains("<v>#DIV/0!</v>"))
+        #expect(out.contains("si=\"1\"/><v>1</v>"))
+        #expect(out.contains("si=\"2\"/><v>7</v>"))
+        #expect(!out.contains("<v>4815</v>"))
+    }
+
+    @Test func theStackOfFramesStaysAsDeepAsTheDocument() throws {
+        let pseudonymizer = Pseudonymizer(key: key)
+        let table = try SheetNameTable(pseudonymizer, names: ["Sheet1"])
+        let cells = (1...5_000).map { "<c r=\"A\($0)\" s=\"1\"/>" }.joined()
+        let xml =
+            "<worksheet \(main)><sheetData><row r=\"1\">\(cells)<c r=\"B1\"><v>12</v></c></row></sheetData></worksheet>"
+        let plan = XMLPartPlan(family: .spreadsheet, attributeElements: ["c"])
+        var delegate = RulesDelegate(
+            part: PartName(rawValue: "/x.xml"), plan: plan, pseudonymizer: pseudonymizer, sheets: table,
+            sheetNames: ["sheet1"], observer: nil)
+        let sink = MemorySink()
+        _ = try XMLRewrite.run(&delegate, from: MemoryByteSource(Array(xml.utf8)), to: sink, limits: ReadLimits())
+        // worksheet, sheetData, row and at most a frame of an empty cell left over
+        #expect(delegate.stackDepth <= 4)
+    }
+
     @Test func headerCodesStay() throws {
         let xml =
             "<worksheet \(main)><headerFooter><oddHeader>&amp;LSecret&amp;C&amp;\"Arial,Bold\""
@@ -393,6 +424,146 @@ private func isXML(_ part: String) -> Bool {
     @Test func sinkFailureIsCancelled() {
         #expect(XMLPartRewriter.map(.sink(CancellationError())) == .cancelled)
         #expect(XMLPartRewriter.map(.unsupportedEncoding) == .unsupportedEncoding)
+    }
+
+    // MARK: VML: base64 data, WordArt, signature lines (21.12.2026)
+
+    private let vml =
+        "xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\""
+
+    /// A DrawingML package of a shape as Excel writes it into `o:gfxdata`: base64, a line break every 76 characters.
+    private func gfxdata(_ payload: String) -> String {
+        let base64 = Data(payload.utf8).base64EncodedString()
+        var lines: [String] = []
+        var rest = Substring(base64)
+        while !rest.isEmpty {
+            lines.append(String(rest.prefix(76)))
+            rest = rest.dropFirst(76)
+        }
+        return lines.joined(separator: "&#xA;")
+    }
+
+    private func attribute(_ name: String, in xml: String) -> String? {
+        guard let start = xml.range(of: " \(name)=\"") else { return nil }
+        guard let end = xml[start.upperBound...].firstIndex(of: "\"") else { return nil }
+        return String(xml[start.upperBound..<end])
+    }
+
+    @Test(arguments: [
+        "Konstantin Petrov: Sales 2024", "Ромашка, ООО — отчёт", "x", "xy", "Zqsecretlatin shape text and more",
+    ])
+    func gfxdataIsAPlaceholderOfTheSameShape(payload: String) throws {
+        let data = gfxdata(payload)
+        let xml = "<xml \(vml)><v:shape id=\"_x0000_s1025\" o:gfxdata=\"\(data)\" o:spid=\"_x0000_s1025\"/></xml>"
+        let out = try rewrite(xml, family: .vml)
+        let replaced = try #require(attribute("o:gfxdata", in: out))
+        #expect(replaced != data)
+        #expect(replaced.utf8.count == data.utf8.count)
+        // line breaks and the padding stay where they were
+        #expect(
+            replaced.components(separatedBy: "&#xA;").map(\.count) == data.components(separatedBy: "&#xA;").map(\.count)
+        )
+        #expect(replaced.filter { $0 == "=" }.count == data.filter { $0 == "=" }.count)
+        // valid base64 of as many bytes, no byte of the payload
+        let decoded = try #require(Data(base64Encoded: replaced.replacingOccurrences(of: "&#xA;", with: "")))
+        #expect(decoded.count == payload.utf8.count)
+        #expect(Data(base64Encoded: data.replacingOccurrences(of: "&#xA;", with: "")) != decoded)
+        // the rest of the shape stays; the same key gives the same bytes
+        #expect(attribute("o:spid", in: out) == "_x0000_s1025")
+        #expect(try rewrite(xml, family: .vml) == out)
+    }
+
+    @Test func gfxdataOfTheFixtureIsGoneEndToEnd() async throws {
+        let workspace = try Workspace()
+        let run = try await anonymize("pos_vml_gfxdata.xlsx", into: workspace)
+        let url = try #require(run.url, "\(run.refusal ?? "")")
+        let vmlPart = "xl/drawings/vmlDrawing1.vml"
+        let source = String(
+            decoding: try await parts(of: Fixtures.url("F-07/pos_vml_gfxdata.xlsx"))[vmlPart] ?? [], as: UTF8.self)
+        let result = String(decoding: try await parts(of: url)[vmlPart] ?? [], as: UTF8.self)
+        let before = try #require(attribute("o:gfxdata", in: source))
+        let after = try #require(attribute("o:gfxdata", in: result))
+        #expect(after.utf8.count == before.utf8.count && after != before)
+        let decode = { (value: String) in Data(base64Encoded: value.replacingOccurrences(of: "&#xA;", with: "")) }
+        let payload = try #require(decode(before))
+        let placeholder = try #require(decode(after))
+        #expect(payload.count == placeholder.count)
+        #expect(payload.range(of: Data("Zqsecretlatingfx".utf8)) != nil)
+        #expect(placeholder.range(of: Data("Zqsecretlatingfx".utf8)) == nil)
+        // the marker's base64 as `expected.json` writes it
+        let entry = try #require(try fixtures().first { $0.name == "pos_vml_gfxdata.xlsx" })
+        #expect(entry.markers.contains { $0.marker == "Zqsecretlatingfx" })
+        let written = try Self.writtenForm(of: "Zqsecretlatingfx", in: "pos_vml_gfxdata.xlsx")
+        let core = try #require(written)
+        #expect(source.contains(core) && !result.contains(core))
+        #expect(run.plan?.audit.result?.failures.isEmpty == true)
+        #expect(run.plan?.audit.result?.keptTextLike.contains { $0.attribute.hasSuffix("gfxdata") } == false)
+    }
+
+    private static func writtenForm(of marker: String, in fixture: String) throws -> String? {
+        let data = try Data(contentsOf: Fixtures.url("F-07/expected.json"))
+        let root = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let entry = (root?["fixtures"] as? [String: [String: Any]])?[fixture]
+        let markers = entry?["markers"] as? [[String: Any]] ?? []
+        return markers.first { $0["marker"] as? String == marker }?["as"] as? String
+    }
+
+    @Test func base64UnderAnUnlistedNameIsAPlaceholderToo() throws {
+        // a VML shape with a base64 package in an unprefixed attribute of no standard name (a private book)
+        let data = gfxdata(String(repeating: "Konstantin Petrov; ", count: 20))
+        let short = Data("Konstantin".utf8).base64EncodedString()
+        let references = (1...200).map { "B\($0)" }.joined(separator: " ")
+        let xml =
+            "<xml \(vml)><v:shape id=\"_x0000_s1025\" xQ7zz=\"\(data)\" short=\"\(short)\" "
+            + "list=\"\(references)\"/></xml>"
+        let out = try rewrite(xml, family: .vml)
+        let replaced = try #require(attribute("xQ7zz", in: out))
+        #expect(replaced != data && replaced.utf8.count == data.utf8.count)
+        #expect(Data(base64Encoded: replaced.replacingOccurrences(of: "&#xA;", with: "")) != nil)
+        // short values and lists of references are no base64 data: they stay
+        #expect(attribute("short", in: out) == short)
+        #expect(attribute("list", in: out) == references)
+        #expect(EncodedData.looksEncoded(Array(data.utf8)))
+        #expect(!EncodedData.looksEncoded(Array(references.utf8)))
+    }
+
+    @Test func gfxdataThatIsNotBase64IsReplacedAsText() throws {
+        let xml = "<xml \(vml)><v:shape o:gfxdata=\"Konstantin &amp; Petrov\"/></xml>"
+        let out = try rewrite(xml, family: .vml)
+        #expect(!out.contains("Konstantin") && !out.contains("Petrov") && out.contains("&amp;"))
+    }
+
+    @Test func placeholderEndsWithZeroBits() {
+        let pseudonymizer = Pseudonymizer(key: key)
+        // 2 and 3 characters past the last full group: a strict decoder wants the unused bits zero (RFC 4648)
+        for value in ["QUJDRA==", "QUJDREU=", "QUJD", "QQ", "QUI", " QUJD &#13;&#xA;QUI= "] {
+            let placeholder = String(
+                decoding: EncodedData.placeholder(Array(value.utf8), pseudonymizer: pseudonymizer) ?? [], as: UTF8.self)
+            #expect(placeholder.utf8.count == value.utf8.count)
+            let bare = placeholder.replacingOccurrences(of: "&#13;&#xA;", with: "").filter { !$0.isWhitespace }
+            let padded = bare.padding(toLength: (bare.count + 3) / 4 * 4, withPad: "=", startingAt: 0)
+            let data = Data(base64Encoded: padded)
+            #expect(data != nil, "\(value) → \(placeholder)")
+            #expect(data.map { $0.base64EncodedString() } == padded)
+        }
+        for value in ["", "===", "QU=JD", "QUJD&#x41;", "QUJD&amp;", "Ab-c"] {
+            #expect(EncodedData.placeholder(Array(value.utf8), pseudonymizer: pseudonymizer) == nil, "\(value)")
+        }
+    }
+
+    @Test func wordArtAndSignatureLinesAreText() throws {
+        let xml =
+            "<xml \(vml)><v:shape><v:textpath string=\"Konstantin Petrov\" style=\"font-family:Arial\"/>"
+            + "<o:signatureline v:ext=\"edit\" id=\"{AAAAAAAA-0000-4000-8000-000000000002}\" "
+            + "o:suggestedsigner=\"Ivan Secretov\" o:suggestedsigner2=\"Director General\" "
+            + "o:suggestedsigneremail=\"ivan@secret.example\" signinginstructions=\"Sign here, Ivan\"/>"
+            + "</v:shape></xml>"
+        let out = try rewrite(xml, family: .vml)
+        for secret in ["Konstantin", "Petrov", "Ivan", "Secretov", "Director", "secret.example"] {
+            #expect(!out.contains(secret), "\(secret)")
+        }
+        #expect(out.contains("font-family:Arial") && out.contains("{AAAAAAAA-0000-4000-8000-000000000002}"))
+        #expect(out.contains("@"))
     }
 
     @Test func scannerSeesForeignPrefixesAndTheDeclaration() {
