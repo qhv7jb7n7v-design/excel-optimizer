@@ -132,12 +132,12 @@ xlopt analyze Книга.xlsx --format json --out Книга.report.json
 ```
 
 Все опции и коды возврата — `xlopt analyze --help`. Код 0 — отчёт готов, 2 — файл отклонён (отчёт всё равно
-выводится), 64 — неверные аргументы. Команда `validate` не реализована; `anonymize` описана выше, `optimize` — в разработке (0.2), см. ниже.
+выводится), 64 — неверные аргументы. `anonymize` описана выше, `optimize` — ниже.
 
-#### `xlopt optimize` (в разработке, 0.2)
+#### `xlopt optimize`
 
 Записывает оптимизированную копию; исходный файл не изменяется. По умолчанию применяются все операции низкого риска,
-операции среднего риска — только с `--confirm`:
+операции среднего риска — только с `--confirm <имена>` (`signedPackage`, `iterativeCalculation`, `printerSettingsReset`):
 
 ```bash
 xlopt optimize Книга.xlsx --dry-run                      # план с точной оценкой, ничего не записывается
@@ -458,13 +458,12 @@ xlopt analyze Book.xlsx --format json --out Book.report.json
 ```
 
 All options and exit codes: `xlopt analyze --help`. Exit code 0 — the report is made, 2 — the file is rejected (the
-report is still printed), 64 — wrong arguments. The `validate` command is not implemented; `anonymize` is described above,
-`optimize` is under development (0.2), see below.
+report is still printed), 64 — wrong arguments. `anonymize` is described above, `optimize` below.
 
-##### `xlopt optimize` (under development, 0.2)
+##### `xlopt optimize`
 
 Writes an optimized copy; the source file is never changed. By default every low-risk operation is applied;
-medium-risk ones only with `--confirm`:
+medium-risk ones only with `--confirm <names>` (`signedPackage`, `iterativeCalculation`, `printerSettingsReset`):
 
 ```bash
 xlopt optimize Book.xlsx --dry-run                      # the plan with an exact estimate, nothing is written

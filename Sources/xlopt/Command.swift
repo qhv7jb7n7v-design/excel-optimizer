@@ -2,7 +2,7 @@ import Foundation
 import XLReport
 
 enum Command: String, CaseIterable {
-    case analyze, optimize, validate, anonymize
+    case analyze, optimize, anonymize
 }
 
 extension ReportLanguage {
@@ -28,7 +28,6 @@ enum ExitCode {
     static let confirmationRequired: Int32 = 5  // `optimize`: a confirmation is missing
     static let validationFailed: Int32 = 6  // `optimize`: L1 refused the result, nothing is written
     static let usage: Int32 = 64  // EX_USAGE
-    static let notImplemented: Int32 = 69  // EX_UNAVAILABLE
     static let software: Int32 = 70  // EX_SOFTWARE
     static let cannotCreate: Int32 = 73  // EX_CANTCREAT
     static let interrupted: Int32 = 130
@@ -116,10 +115,6 @@ enum CommandLineInterface {
             } catch {
                 return messages.usageError(error, help: "cli.usage.anonymize")
             }
-        case .validate:
-            return Outcome(
-                exitCode: ExitCode.notImplemented,
-                errors: [messages.error("cli.notImplemented", [command.rawValue])])
         }
     }
 }

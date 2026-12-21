@@ -35,12 +35,6 @@ private func names(in folder: URL) throws -> [String] {
 }
 
 @Suite struct CommandTests {
-    @Test(arguments: ["validate"])
-    func commandsAreNotImplementedYet(name: String) async {
-        let outcome = await run([name])
-        #expect(outcome == Outcome(exitCode: 69, errors: ["xlopt: \(name): not implemented"]))
-    }
-
     @Test func helpAndVersion() async {
         for arguments in [["--help"], ["-h"], ["analyze", "--help"], ["analyze", "-h"]] {
             let outcome = await run(arguments)
@@ -53,7 +47,7 @@ private func names(in folder: URL) throws -> [String] {
     }
 
     @Test(arguments: [
-        [], ["shrink"], ["--bogus"], ["--help", "x"], ["--version", "x"],
+        [], ["shrink"], ["validate"], ["--bogus"], ["--help", "x"], ["--version", "x"],
         ["analyze"], ["analyze", minimal, minimal], ["analyze", "--bogus", minimal], ["analyze", "-v", minimal],
         ["analyze", minimal, "--format", "xml"], ["analyze", minimal, "--format"], ["analyze", minimal, "--out="],
         ["analyze", minimal, "--out", "--verbose"], ["analyze", minimal, "--lang", "de"],

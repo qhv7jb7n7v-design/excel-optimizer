@@ -1078,13 +1078,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The optimized copy was written and passed validation."
+            "value": "The optimized copy was written. The result check (level 1: parts, relationships, checksums) passed; this does not replace opening it in Excel."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Оптимизированная копия записана и прошла проверку."
+            "value": "Оптимизированная копия записана. Проверка результата (уровень 1: части, связи, контрольные суммы) пройдена; она не заменяет открытие в Excel."
           }
         }
       }
