@@ -5,6 +5,25 @@
 
 All notable changes by version. Full release notes (RU/EN) are in [docs/release-notes/](docs/release-notes/).
 
+## [0.3.0] — не выпущено / unreleased
+
+«Диапазоны»: меньше пустого на листах и сравнение листов перед сохранением. / “Ranges”: less emptiness on the sheets, and
+a comparison of the sheets before saving.
+
+- RANGE-001: удаление пустых ячеек за данными, в которых ничего не видно; в книгах с макросами — с подтверждением. /
+  RANGE-001: removal of empty cells past the data that show nothing; with confirmation in workbooks with macros.
+- RANGE-002: снятие формата, заранее заданного для пустых строк и столбцов за данными, с подтверждением. / RANGE-002:
+  removal of the format set in advance for empty rows and columns past the data, with confirmation.
+- RANGE-003: объединение одинаковых правил условного форматирования, с подтверждением. / RANGE-003: merging of identical
+  conditional formatting rules, with confirmation.
+- Сравнение листов копии с исходным файлом перед сохранением (L2) и команда `xlopt validate`. / A comparison of the
+  sheets of the copy with the original file before saving (L2), and the `xlopt validate` command.
+- Анализ диапазонов листов и правил условного форматирования (A-05). / Analysis of sheet ranges and conditional
+  formatting rules (A-05).
+- План показывает три числа; отчёт об оптимизации сохраняется из приложения. В отчёте об оптимизации теперь могут быть
+  имена листов. / The plan shows three figures; the optimization report can be saved from the app. An optimization
+  report may now contain the names of sheets.
+
 ## [0.2.0]
 
 «Упаковка»: уменьшенная копия книги. / “Packaging”: a smaller copy of a workbook.

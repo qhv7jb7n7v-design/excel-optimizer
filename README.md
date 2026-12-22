@@ -28,6 +28,21 @@
 | .xls (Excel 97–2003) | отказ с советом сохранить как .xlsx |
 | зашифрованные и защищённые паролем | отказ с советом снять пароль в Excel |
 
+## Что появится в версии 0.3 «Диапазоны» (ещё не выпущена)
+
+Есть в исходном коде, но не в файлах на странице Releases:
+
+- **пустые ячейки за данными**, в которых ничего не видно, удаляются; в книгах с макросами — только с подтверждением;
+- **формат, заранее заданный для пустых строк и столбцов за данными,** убирается — только с подтверждением;
+- **одинаковые правила условного форматирования** объединяются — только с подтверждением;
+- **сравнение листов:** если операция меняла ячейки, строки, столбцы или правила, копия до сохранения сравнивается с
+  исходным файлом — значения, формулы, видимое оформление. При отличиях она не сохраняется;
+- **три числа в плане:** итог выбора и суммы экономии по отдельности — для выбранных и для всех предложенных операций;
+- **отчёт об оптимизации** можно сохранить из приложения в Markdown или JSON;
+- **`xlopt validate`** сравнивает две книги.
+
+В `.xlsb` диапазоны и правила не проверяются и не меняются, `xlopt validate` такие книги не сравнивает.
+
 ## Системные требования
 
 - macOS 15 Sequoia или новее;
@@ -139,7 +154,7 @@ xlopt analyze Книга.xlsx --format json --out Книга.report.json
 ```
 
 Все опции и коды возврата — `xlopt analyze --help`. Код 0 — отчёт готов, 2 — файл отклонён (отчёт всё равно
-выводится), 64 — неверные аргументы. `anonymize` описана выше, `optimize` — ниже.
+выводится), 64 — неверные аргументы. `anonymize` описана выше, `optimize` и `validate` — ниже.
 
 #### `xlopt optimize`
 
@@ -158,7 +173,38 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 0 — готово, пробный прогон или оптимизировать нечего; 2 — файл отклонён; 4 — книгу нельзя записывать (в том числе
 повреждена часть исходного файла); 5 — нужно подтверждение; 6 — проверка результата не пройдена, файл не записан;
 64 — неверные аргументы; 70 — внутренняя ошибка; 73 — цель отклонена или не записана; 130 — прервано. Отчёт выводится и
-при кодах 2, 4, 5, 6. Все опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги.
+при кодах 2, 4, 5, 6. Все опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги, а с версии 0.3 — ещё и имена
+листов в находках.
+
+С версии 0.3 (ещё не выпущена) добавляются операции:
+
+| Операция | Что делает | Подтверждение (`--confirm`) |
+| --- | --- | --- |
+| `RANGE-001` | удаляет пустые ячейки за данными, в которых ничего не видно | в книгах с макросами — `usedRangeChange`: макросы могут обработать меньше строк |
+| `RANGE-002` | убирает формат, заранее заданный для пустых строк и столбцов за данными | `futureInputFormat`: данные, введённые туда позже, могут получить обычный формат |
+| `RANGE-003` | объединяет одинаковые правила условного форматирования | `conditionalFormatMerge`: правка общего правила изменит весь его диапазон |
+
+```bash
+xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm futureInputFormat,conditionalFormatMerge
+```
+
+`RANGE-002` и `RANGE-003` наводят порядок и могут не уменьшить файл. Если вы их подтвердили, копия сохраняется и без
+экономии; план и отчёт скажут, на сколько она больше.
+
+#### `xlopt validate` (с версии 0.3, ещё не выпущена)
+
+Сравнивает исходный файл и копию: значения, формулы, видимое оформление, ширину столбцов, высоту строк, условное
+форматирование и остальные части. Обе книги только читаются:
+
+```bash
+xlopt validate Книга.xlsx Книга.small.xlsx --lang ru
+```
+
+Команда сделана для копий, записанных `xlopt` или приложением. Книга, пересохранённая в Excel, покажет много отличий:
+Excel перенумеровывает стили и строки. Книги `.xlsb` не сравниваются. Коды возврата: 0 — отличий нет; 6 — есть отличия;
+2 — файл нельзя сравнить или сравнение неполное; 64 — неверные аргументы; 70 — внутренняя ошибка; 73 — отчёт не
+записан; 130 — прервано. Сравнение не заменяет открытие копии в Excel. Отчёт содержит имена обоих файлов и имена листов
+с отличиями.
 
 ## Приватность
 
@@ -166,8 +212,10 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 - Исходный файл открывается только для чтения. Приложение не может сохранить отчёт поверх анализируемой книги.
 - **Сохранённый отчёт (Markdown или JSON) содержит имя файла, имена листов, таблиц и сводных таблиц, кодовые имена
   VBA и SHA-256 книги.** Путь к файлу и значения ячеек в отчёт не попадают. Адреса внешних связей и внешних картинок
-  заменены хешами, ключ для них новый при каждом сохранении. Прежде чем отправлять отчёт другим, проверьте, не
-  раскрывают ли сами имена листов лишнего.
+  заменены хешами, ключ для них новый при каждом сохранении.
+- **Отчёт об оптимизации содержит SHA-256 книги, а с версии 0.3 — ещё и имена листов.** Имени файла, пути и значений
+  ячеек в нём нет.
+- Прежде чем отправлять любой отчёт другим, просмотрите его: имена файлов и листов сами могут раскрыть лишнее.
 
 ## Сообщить о проблеме
 
@@ -364,6 +412,22 @@ The report can be saved as Markdown (in the interface language) or JSON. The `xl
 | .xls (Excel 97–2003) | rejected, with advice to save as .xlsx |
 | encrypted and password-protected | rejected, with advice to remove the password in Excel |
 
+### What version 0.3 "Ranges" will add (not released yet)
+
+It is in the source code, but not in the files on the Releases page:
+
+- **empty cells past the data** that show nothing are removed; in workbooks with macros, only with confirmation;
+- **the format set in advance for empty rows and columns past the data** is removed, only with confirmation;
+- **identical conditional formatting rules** are merged, only with confirmation;
+- **comparison of the sheets:** if an operation changed cells, rows, columns or rules, the copy is compared with the
+  original file before it is saved: values, formulas, visible formatting. If they differ, it is not saved;
+- **three figures in the plan:** the total of the selection and two sums of the savings of each operation alone, for the
+  selected operations and for all the offered ones;
+- **the optimization report** can be saved from the app as Markdown or JSON;
+- **`xlopt validate`** compares two workbooks.
+
+In `.xlsb` the ranges and rules are neither checked nor changed, and `xlopt validate` does not compare such workbooks.
+
 ### Requirements
 
 - macOS 15 Sequoia or later;
@@ -473,7 +537,7 @@ xlopt analyze Book.xlsx --format json --out Book.report.json
 ```
 
 All options and exit codes: `xlopt analyze --help`. Exit code 0 — the report is made, 2 — the file is rejected (the
-report is still printed), 64 — wrong arguments. `anonymize` is described above, `optimize` below.
+report is still printed), 64 — wrong arguments. `anonymize` is described above, `optimize` and `validate` below.
 
 ##### `xlopt optimize`
 
@@ -492,7 +556,38 @@ never the source, not even a hard or symbolic link to it. `--only` and `--skip` 
 optimize; 2 — the file is rejected; 4 — the book may not be written (also when a part of the source is damaged); 5 — a
 confirmation is needed; 6 — validation of the result failed, nothing is written; 64 — wrong arguments; 70 — internal
 error; 73 — the target is refused or not written; 130 — interrupted. The report is printed with codes 2, 4, 5 and 6 too.
-All options: `xlopt optimize --help`. The report contains the SHA-256 of the workbook.
+All options: `xlopt optimize --help`. The report contains the SHA-256 of the workbook and, from version 0.3 on, the names
+of sheets in its findings.
+
+Version 0.3 (not released yet) adds these operations:
+
+| Operation | What it does | Confirmation (`--confirm`) |
+| --- | --- | --- |
+| `RANGE-001` | removes empty cells past the data that show nothing | in workbooks with macros, `usedRangeChange`: macros may go through fewer rows |
+| `RANGE-002` | removes the format set in advance for empty rows and columns past the data | `futureInputFormat`: data entered there later may get the default format |
+| `RANGE-003` | merges identical conditional formatting rules | `conditionalFormatMerge`: editing a merged rule changes its whole range |
+
+```bash
+xlopt optimize Book.xlsx --out Book.small.xlsx --confirm futureInputFormat,conditionalFormatMerge
+```
+
+`RANGE-002` and `RANGE-003` tidy the workbook up and may not make the file smaller. Once you confirm them, the copy is
+saved even without a saving; the plan and the report say by how much it is larger.
+
+##### `xlopt validate` (from version 0.3, not released yet)
+
+Compares the original file with a copy: values, formulas, visible formatting, column widths, row heights, conditional
+formatting and the other parts. Both workbooks are only read:
+
+```bash
+xlopt validate Book.xlsx Book.small.xlsx --lang en
+```
+
+It is made for copies written by `xlopt` or the app. A workbook saved again in Excel shows many differences, because
+Excel renumbers styles and rows. `.xlsb` workbooks are not compared. Exit codes: 0 — no differences; 6 — there are
+differences; 2 — a file cannot be compared, or the comparison is incomplete; 64 — wrong arguments; 70 — internal error;
+73 — the report was not written; 130 — interrupted. The comparison does not replace opening the copy in Excel. The report
+contains the names of both files and of the sheets that differ.
 
 ### Privacy
 
@@ -500,8 +595,10 @@ All options: `xlopt optimize --help`. The report contains the SHA-256 of the wor
 - The source file is opened read-only. The app cannot save a report over the workbook it analyzes.
 - **A saved report (Markdown or JSON) contains the file name, the names of sheets, tables and PivotTables, VBA code
   names and the SHA-256 of the workbook.** The file path and cell values are not included. Addresses of external
-  links and external images are replaced with hashes under a new key on each save. Before sharing a report, check
-  that the sheet names themselves do not reveal too much.
+  links and external images are replaced with hashes under a new key on each save.
+- **An optimization report contains the SHA-256 of the workbook and, from version 0.3 on, the names of sheets.** It holds
+  no file name, no path and no cell values.
+- Look any report over before you share it: the names of files and sheets may themselves reveal too much.
 
 ### Reporting a problem
 
