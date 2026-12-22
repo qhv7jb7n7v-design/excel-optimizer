@@ -172,7 +172,7 @@ private enum SheetNames {
         ]
         var attributes = [
             "r", "s", "t", "cm", "vm", "customFormat", "ref", "si", "sqref", "pivot", "min", "max", "style", "width",
-            "defaultColWidth", "zeroHeight", "thickTop", "thickBottom", "type", "priority", "id",
+            "defaultColWidth", "zeroHeight", "thickTop", "thickBottom", "customHeight", "type", "priority", "id",
         ]
         attributes += ruleAttributes + childAttributes.flatMap(\.attributes)
         return XMLVocabulary(elements + attributes.map { XMLName(nil, $0) })
@@ -232,7 +232,7 @@ private struct SheetIDs {
     let style = Self.id("style")
     let width = Self.id("width")
     let defaultColumnWidth = Self.id("defaultColWidth")
-    let rowDefaults = ["zeroHeight", "thickTop", "thickBottom"].map { Self.id($0) }
+    let rowDefaults = ["zeroHeight", "thickTop", "thickBottom", "customHeight"].map { Self.id($0) }
     let type = Self.id("type")
     let priority = Self.id("priority")
     let identifier = Self.id("id")

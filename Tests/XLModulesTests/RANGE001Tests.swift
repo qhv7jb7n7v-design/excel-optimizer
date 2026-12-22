@@ -498,7 +498,7 @@ private func write(
             #expect(!refused.opportunities.contains { $0.id == RangeTrimOptimizer.noDataID }, "\(file)")
             #expect(refused.opportunities.count == output.opportunities.count - 1, "\(file)")
         }
-        #expect(compared == 4)
+        #expect(compared == 5)
     }
 
     /// A-05 has said it: overlapping columns, rows out of order, addresses off the sheet, a merge nobody can read,

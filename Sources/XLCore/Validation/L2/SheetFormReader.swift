@@ -214,8 +214,6 @@ private final class SheetFormHandler: XMLTagHandler {
     private var defaultWidth: [UInt8]?
     /// False: a row takes something visible from the sheet when its element is missing.
     private var rowsAreRedundant = true
-    /// `customHeight`: rows without `ht` are not measured.
-    private var heightsAreFixed = false
 
     // columns
     private struct ColumnItem {
@@ -545,7 +543,8 @@ private final class SheetFormHandler: XMLTagHandler {
                 } else if L2Tag.equals(attribute.name, in: bytes, "defaultColWidth") {
                     defaultWidth = Array(bytes[attribute.value])
                 } else if L2Tag.equals(attribute.name, in: bytes, "customHeight") {
-                    heightsAreFixed = L2Tag.boolean(attribute.value, in: bytes) == true
+                    // the height of the rows without an element only: Excel measures the others by their fonts
+                    if L2Tag.boolean(attribute.value, in: bytes) != false { rowsAreRedundant = false }
                 } else if L2Tag.equals(attribute.name, in: bytes, "zeroHeight")
                     || L2Tag.equals(attribute.name, in: bytes, "thickTop")
                     || L2Tag.equals(attribute.name, in: bytes, "thickBottom")
@@ -950,7 +949,7 @@ private final class SheetFormHandler: XMLTagHandler {
         rowStyle = isCustom ? style ?? 0 : nil
         rowLook = rowStyle.map(styles.look)
         rowClass = rowStyle.map(edit.styleClass) ?? .max
-        heightIsFixed = hasHeight ? isCustomHeight : heightsAreFixed
+        heightIsFixed = hasHeight && isCustomHeight
         heights.startRow(isFixed: heightIsFixed, line: rowStyle.map(styles.line))
         heldFonts.removeAll(keepingCapacity: true)
         heldAlike.removeAll(keepingCapacity: true)

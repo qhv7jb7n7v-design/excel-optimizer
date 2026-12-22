@@ -878,10 +878,11 @@ def scan_sheet(pkg, sheet, z9=False):
             "rows": n_rows, "fn": fn, "frame": frame, "z9": zsize, "formatFormulas": readers, "prefixLen": len(tok.prefix)}
 
 
-def height_is_fixed(attrs, frame):
-    """Excel does not measure the row by its fonts when the file is opened (techcard п. 2.3a)."""
+def height_is_fixed(attrs):
+    """Excel does not measure the row by its fonts when the file is opened (techcard п. 2.3a). customHeight of the sheet
+    is about the rows that are not in the file."""
     if one(attrs, "ht") is None:
-        return frame["customHeight"]
+        return False
     return one(attrs, "customHeight", "0") in TRUE
 
 
@@ -949,7 +950,7 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
         active = rects.at(row_no) if rects.rects else ()
         row_removed = 0
         kept_here = 0
-        fixed = height_is_fixed(ra, fr)
+        fixed = height_is_fixed(ra)
         fonts = RowFonts(styles.font(rstyle) if rstyle is not None and rstyle >= 0 else QUIET)
         merged = [r for r in active if r[4] == "merge"]
         for s, e, col, sidx, kind, _inner in cells:
@@ -1005,7 +1006,7 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
             leftover = body
             for a_, b_ in reversed([(s, e) for s, e, *_ in cells]):
                 leftover = leftover[:a_] + leftover[b_:]
-            if not rest and not leftover.strip() and fr["defaultRows"]:
+            if not rest and not leftover.strip() and fr["defaultRows"] and not fr["customHeight"]:
                 # the whole row element goes: replace the cell cuts of this row by one cut
                 while cuts and cuts[-1][0] >= off:
                     cuts.pop()
@@ -1020,7 +1021,8 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
                 why = ("style" if "customFormat" in rest or "s" in rest else
                        "height" if rest & {"ht", "customHeight"} else
                        "dyDescent" if rest == {"dyDescent"} else
-                       "hiddenByDefault" if not rest and not fr["defaultRows"] else "other")
+                       "hiddenByDefault" if not rest and not fr["defaultRows"] else
+                       "heightByDefault" if not rest and fr["customHeight"] else "other")
                 st["rowsKept"][why] = st["rowsKept"].get(why, 0) + 1
     new_dim = ref_text(*bbox) if bbox else "A1"
     st["colsStyledBeyond"] = sum(1 for a, b, s, _ in fr["cols"] if s and b > max_c)
@@ -1180,7 +1182,7 @@ def public_plan(p):
 def row_heights(styles, cells, rows, cols, frame):
     """row -> what it is measured by: the fonts that hold it up, the smaller ones of a face left out, and the other fonts,
     with their kind of place, that these do not outdo; key 0: a row without an element. Rows of a fixed height are
-    left out."""
+    "fixed"."""
     merges = [r for r in frame["protected"] if r[4] == "merge"]
 
     def form(places):
@@ -1203,12 +1205,14 @@ def row_heights(styles, cells, rows, cols, frame):
     def behind(left):
         return {(styles.font(s), "empty") for s, n in left.items() if n}
 
-    out = {0: form(behind(width))}
+    # a row without an element is as high as the sheet says: not like any row that has one
+    out = {0: "default" if frame["customHeight"] else form(behind(width))}
     of_row = {}
     for (r, c), v in cells.items():
         of_row.setdefault(r, []).append((c, v[0], v[1]))
     for r, a in rows.items():
-        if height_is_fixed(a, frame):
+        if height_is_fixed(a):
+            out[r] = "fixed"
             continue
         rs, _ = row_style(b" ".join(f'{k}="{v[0]}"'.encode() for k, v in a.items()))
         here = of_row.get(r, [])

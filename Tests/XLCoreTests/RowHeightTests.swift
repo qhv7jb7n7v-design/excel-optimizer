@@ -241,12 +241,14 @@ import Testing
             }
             return result
         }
+        // `customHeight` of the sheet is the height of the rows without an element, and like none of the others
         var result = [0: height(Array(columns.values))]
+        if fixed { result[-2] = [-2: 0] }
         // a larger font of another column may hide them now and leave them bare in a row that covers it
         result[-1] = Dictionary(columns.values.filter { $0 > 7 }.map { ($0, 1) }, uniquingKeysWith: max)
         for row in try values("<row r=\"([0-9]+)\"([^>]*)(?:/>|>(.*?)</row>)", text[...]) {
             let number = try #require(Int(row[0]))
-            let isFixed = row[1].contains(" ht=") ? row[1].contains("customHeight=\"1\"") : fixed
+            let isFixed = row[1].contains(" ht=") && row[1].contains("customHeight=\"1\"")
             if isFixed {
                 result[number] = [-1: 0]
                 continue
@@ -309,7 +311,7 @@ import Testing
                 Int.random(in: 0..<4, using: &numbers) == 0
                     ? (column, Int.random(in: 0..<Self.fonts.count, using: &numbers)) : nil
             }
-            let isFixed = Int.random(in: 0..<8, using: &numbers) == 0
+            let isFixed = Int.random(in: 0..<4, using: &numbers) == 0
             var rows = ""
             for number in 1...9 {
                 var row = Row(number: number)
@@ -343,7 +345,7 @@ import Testing
                     source, fonts: fonts, keep: merged, merged: names ? merged.filter { $0.firstRow < $0.lastRow } : [])
                 let after = try Self.heights(
                     of: String(decoding: copy, as: UTF8.self), fixed: isFixed, merged: merged)
-                let bare = isFixed ? [-1: 0] : after[0]
+                let bare = after[-2] ?? after[0]
                 let found = try await DeclaredChanges.check(
                     Self.part, source: memory(source), copy: memory(copy), sourceStyles: styles, copyStyles: styles,
                     related: L2Related(), edit: edit, limits: ReadLimits())
@@ -381,6 +383,33 @@ import Testing
         #expect(
             cells > 10_000 && changed > 500 && columns > 100 && unnamed > 20,
             "\(cells) \(changed) \(columns) \(unnamed)")
+    }
+}
+
+extension RowHeightTests {
+    /// Excel gives a row without an element the height of the sheet and measures the others: neither may turn into the
+    /// other, whatever the plan says.
+    @Test(arguments: ["1", "true", "0"]) func aRowThatIsNotInTheFileIsAnotherRow(custom: String) async throws {
+        func sheet(_ rows: String) -> [UInt8] {
+            Array(
+                ("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
+                    + "<sheetFormatPr defaultRowHeight=\"30\" customHeight=\"\(custom)\"/><sheetData>"
+                    + "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>\(rows)</sheetData></worksheet>").utf8)
+        }
+        let styles = try Self.styles()
+        func differences(_ source: String, _ copy: String) async throws -> [L2Difference] {
+            try await DeclaredChanges.check(
+                Self.part, source: memory(sheet(source)), copy: memory(sheet(copy)), sourceStyles: styles,
+                copyStyles: styles, related: L2Related(), edit: nil, limits: ReadLimits())
+        }
+        let isFixed = custom != "0"
+        #expect(try await differences("<row r=\"5\"/>", "").map(\.row) == (isFixed ? [5] : []))
+        #expect(try await differences("", "<row r=\"5\"/>").map(\.row) == (isFixed ? [5] : []))
+        #expect(try await differences("<row r=\"5\"><c r=\"G5\"/></row>", "<row r=\"5\"/>").isEmpty)
+        // a font that raises the row
+        let raised = "<row r=\"5\"><c r=\"G5\" s=\"3\"/></row>"
+        #expect(try await differences(raised, "<row r=\"5\"/>").map(\.check) == [.rowAttributes])
+        #expect(try await differences(raised, "").map(\.row) == [5])
     }
 }
 

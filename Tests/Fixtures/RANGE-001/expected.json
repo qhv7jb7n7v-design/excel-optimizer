@@ -1837,6 +1837,39 @@
    }
   }
  },
+ "pos_no_data_row_height_of_sheet.xlsx": {
+  "blockers": [],
+  "noData": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [
+     [
+      "A4",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A4",
+    "removedCells": [
+     "A2",
+     "B4"
+    ],
+    "removedRows": [],
+    "rowsKept": {
+     "heightByDefault": 1
+    }
+   }
+  },
+  "note": "the same on a sheet without data: its rows stay",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A2:B4",
+    "removedCells": [],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
  "pos_no_data_rules.xlsx": {
   "blockers": [],
   "noData": {
@@ -2343,25 +2376,36 @@
  },
  "pos_row_height_of_sheet.xlsx": {
   "blockers": [],
-  "note": "sheetFormatPr/@customHeight: rows without ht are not measured",
+  "note": "sheetFormatPr/@customHeight is the height of the rows without an element (checked in Excel): the others are measured by their fonts, and row 8 stays, or it would be 30 high instead of 15",
   "offered": true,
   "sheets": {
    "xl/worksheets/sheet1.xml": {
     "boundary": "A1:C5",
     "keptCells": [
      [
+      "A6",
+      "rowHeight"
+     ],
+     [
       "A7",
+      "rowHeight"
+     ],
+     [
+      "A10",
       "rowHeight"
      ]
     ],
-    "newDimension": "A1:C7",
+    "newDimension": "A1:C10",
     "removedCells": [
-     "A6"
+     "A8",
+     "A9",
+     "B10"
     ],
-    "removedRows": [
-     6
-    ],
-    "rowsKept": {}
+    "removedRows": [],
+    "rowsKept": {
+     "height": 1,
+     "heightByDefault": 1
+    }
    }
   }
  },

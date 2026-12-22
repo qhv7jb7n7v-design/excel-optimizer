@@ -47,8 +47,8 @@ struct SheetScan: Sendable {
     var dimension: String?
     /// `sheetFormatPr/@defaultColWidth` as written.
     var defaultColumnWidth: String?
-    /// `zeroHeight`, `thickTop` or `thickBottom` is set: a missing row would not look like an empty one
-    /// (RANGE-001, 2.6).
+    /// `zeroHeight`, `thickTop`, `thickBottom` or `customHeight` is set: a missing row would not look like an empty
+    /// one (RANGE-001, 2.6).
     var keepsBareRows = false
     /// Sorted, disjoint.
     var columns: [SheetColumn] = []

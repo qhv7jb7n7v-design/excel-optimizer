@@ -1065,6 +1065,51 @@
   "note": "a row style of size 28 or of another face may hold up the row unless its height is fixed; a smaller size of the Normal font raises nothing",
   "offered": true
  },
+ "pos_row_height_of_sheet.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "newDimension": "A1:C11",
+   "removedCells": [],
+   "rows": [
+    8,
+    10,
+    11
+   ],
+   "rowsKept": [
+    [
+     9,
+     "rowHeight"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "newDimension": "A1:C5",
+   "removedCells": [
+    "A11"
+   ],
+   "rows": [
+    8,
+    10,
+    11
+   ],
+   "rowsKept": [
+    [
+     9,
+     "rowHeight"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "note": "sheetFormatPr/@customHeight is the height of the rows without an element: rows 8 and 11 lose the style and stay empty, row 9 is measured by its font",
+  "offered": true
+ },
  "pos_row_same_as_columns.xlsx": {
   "alone": {
    "cols": [],

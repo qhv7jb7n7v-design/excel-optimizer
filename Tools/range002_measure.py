@@ -58,7 +58,7 @@ def decide(pkg, sheet, styles, scan, extra=(), with_range001=False, no_data=Fals
                                     if k is None or k != styles.key(f)), None)
             hit = seen[style]
             # the cells of the row show the style of their columns then; their fonts must hold it up alike
-            if hit is None and not R.height_is_fixed(R.attrs_of(rattr), fr) and not all(
+            if hit is None and not R.height_is_fixed(R.attrs_of(rattr)) and not all(
                     R.same_height(styles.font(style), styles.font(f)) for f in fallbacks):
                 hit = "rowHeight"
         if hit:

@@ -230,6 +230,11 @@ private func utf16(_ text: String) -> [UInt8] {
 }
 
 @Suite struct SheetScannerFrameTests {
+    @Test(arguments: [("1", true), ("true", true), ("x", true), ("0", false), ("false", false)])
+    func aHeightOfTheSheetKeepsBareRows(value: String, keeps: Bool) throws {
+        #expect(try scan(before: "<sheetFormatPr customHeight=\"\(value)\"/>", "").keepsBareRows == keeps)
+    }
+
     @Test func defaultsAndColumns() throws {
         let scan = try scan(
             before: "<dimension ref=\"A1:Z9\"/><sheetFormatPr defaultColWidth=\"9.5\" zeroHeight=\"1\"/>"

@@ -469,12 +469,21 @@ def build():
        note="one cell of a font stays, the largest size of a face counts; a row of a fixed height needs none, ht alone "
             "fixes nothing; the row style holds up its row; G13 and H13 cover the large font of their columns; a smaller size of "
             "the Normal font raises nothing, a font with something unknown is equal to itself only")
-    rows = DATA_3x5 + [row(6, [cell("A6", s=9)]), row(7, [cell("A7", s=9)], ' ht="50"')]
+    rows = DATA_3x5 + [row(6, [cell("A6", s=9)]), row(7, [cell("A7", s=9)], ' ht="50"'), row(8, [cell("A8", s=1)]),
+                       row(9, [cell("A9", s=9)], ' ht="50" customHeight="1"'), row(10, [cell("A10", s=9), cell("B10", s=9)]), row(11, [])]
     fx("pos_row_height_of_sheet.xlsx",
-       book([sheet_xml(rows, dimension="A1:C7", fmt_pr='<sheetFormatPr defaultRowHeight="15" customHeight="1"/>')],
+       book([sheet_xml(rows, dimension="A1:C10", fmt_pr='<sheetFormatPr defaultRowHeight="30" customHeight="1"/>')],
             more_xfs=FONTS_XFS, more_fonts=FONTS),
-       {S1: sx("A1:C7", ["A6"], [("A7", "rowHeight")], rows_removed=[6], boundary="A1:C5")},
-       note="sheetFormatPr/@customHeight: rows without ht are not measured")
+       {S1: sx("A1:C10", ["A8", "A9", "B10"], [(r, "rowHeight") for r in ("A6", "A7", "A10")],
+               rows_kept={"heightByDefault": 1, "height": 1}, boundary="A1:C5")},
+       note="sheetFormatPr/@customHeight is the height of the rows without an element (checked in Excel): the others are "
+            "measured by their fonts, and row 8 stays, or it would be 30 high instead of 15")
+    fx("pos_no_data_row_height_of_sheet.xlsx",
+       book([sheet_xml([row(2, [cell("A2", s=1)]), row(4, [cell("A4", s=9), cell("B4", s=9)])], dimension="A2:B4",
+                       fmt_pr='<sheetFormatPr defaultRowHeight="30" customHeight="1"/>')], more_xfs=FONTS_XFS, more_fonts=FONTS),
+       {S1: sx("A2:B4")}, offered=False,
+       no_data={S1: sx("A4", ["A2", "B4"], [("A4", "rowHeight")], rows_kept={"heightByDefault": 1})},
+       note="the same on a sheet without data: its rows stay")
 
     # 11b. a cell merged over rows holds up none, whatever its font; one merged within its row does, and so does one in a
     # hidden column (checked in Excel)

@@ -128,7 +128,7 @@ private struct CutIDs {
         style = attribute("style")
         height = attribute("ht")
         customHeight = attribute("customHeight")
-        rowDefaults = ["zeroHeight", "thickTop", "thickBottom"].map(attribute)
+        rowDefaults = ["zeroHeight", "thickTop", "thickBottom", "customHeight"].map(attribute)
         relationship = vocabulary.id(of: XMLName(.officeRelationships, "id"))
     }
 }
@@ -272,8 +272,6 @@ final class SheetCutPass: XMLTagHandler {
     private var dimension: (text: String, value: Range<Int64>)?
     private var sawDimension = false
     private var keepsBareRows = false
-    /// `sheetFormatPr/@customHeight`: Excel does not measure the rows without `ht`.
-    private var fixesHeights = false
     private var defaultWidth: [UInt8]?
     /// The names `x14ac:dyDescent` has with the prefixes the root binds to its namespace ([MS-XLSX] 2.3.2).
     private var descentNames: [[UInt8]] = []
@@ -674,7 +672,6 @@ final class SheetCutPass: XMLTagHandler {
             // a value that is no boolean keeps the rows too
             if let text = element.text(id), Self.boolean(text) != false { keepsBareRows = true }
         }
-        fixesHeights = element.text(ids.customHeight).flatMap(Self.boolean) == true
         refuseReferences(tag, window)
         forgetDescentIfRedeclared(tag, window)
         let isRead = window.withBytes(tag.range) { bytes in
@@ -880,9 +877,8 @@ final class SheetCutPass: XMLTagHandler {
             case nil: rowStyle = StyleClasses.unreadable
             }
         }
-        heightIsFixed =
-            element.has(ids.height)
-            ? element.text(ids.customHeight).flatMap(Self.boolean) == true : fixesHeights
+        // `customHeight` of the sheet says nothing of a row that is in the file: Excel measures it (RANGE-001, 2.3a)
+        heightIsFixed = element.has(ids.height) && element.text(ids.customHeight).flatMap(Self.boolean) == true
         fonts.startRow()
         if let rowStyle { fonts.hold(rowStyle, isEmpty: true) }
         openAreas()

@@ -126,6 +126,14 @@ def build():
        "a row style of size 28 or of another face may hold up the row unless its height is fixed; a smaller size of the "
        "Normal font raises nothing", rows=[9, 10], rowsRemoved=[10], cols=["E:E"],
        rowsKept=[[8, "rowHeight"], [11, "rowHeight"], [12, "rowHeight"]])
+    fx("pos_row_height_of_sheet.xlsx",
+       F.book([sheet(DATA + [styled(8, 1), styled(9, 9), styled(10, 9, ' ht="50" customHeight="1"'),
+                             styled(11, 1, cells=[cell("A11", s=1)])],
+                     dimension="A1:C11", fmt_pr='<sheetFormatPr defaultRowHeight="30" customHeight="1"/>')],
+              more_xfs=F.FONTS_XFS, more_fonts=F.FONTS),
+       "sheetFormatPr/@customHeight is the height of the rows without an element: rows 8 and 11 lose the style and stay "
+       "empty, row 9 is measured by its font", rows=[8, 10, 11], rowsKept=[[9, "rowHeight"]], newDimension="A1:C11",
+       both={"removedCells": ["A11"], "newDimension": "A1:C5"})
     fx("neg_column_height.xlsx",
        F.book([sheet(DATA + [styled(8, 1), styled(9, 9)], '<col min="5" max="6" width="9" style="9"/>'
                      '<col min="7" max="7" width="9" style="12"/>')], more_xfs=F.FONTS_XFS, more_fonts=F.FONTS),
