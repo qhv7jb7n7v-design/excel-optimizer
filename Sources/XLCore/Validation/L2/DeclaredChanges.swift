@@ -1,0 +1,283 @@
+import XLPackage
+
+enum L2Error: Error, Sendable, Equatable {
+    case cancelled
+}
+
+/// One version of a sheet; opened anew for every pass.
+struct L2SheetSource: Sendable {
+    let open: @Sendable () throws(PartReadError) -> any ByteSource
+
+    init(_ open: @escaping @Sendable () throws(PartReadError) -> any ByteSource) {
+        self.open = open
+    }
+
+    init(_ part: PartName, in package: any ReadOnlyPackage) {
+        open = { () throws(PartReadError) -> any ByteSource in try package.stream(part) }
+    }
+}
+
+struct L2SheetResult: Sendable {
+    var differences: [L2Difference]
+    /// `SheetForm.formatting` of the source and of the copy, if it was asked for and both were read.
+    var formatting: (source: [UInt8], copy: [UInt8])?
+}
+
+/// The two comparisons of design 3.2, sections 5.2 and 5.3: the normal forms of the source and the copy, and the
+/// copy against the source without exactly what the plan declares.
+///
+/// The declared part takes the plan's rule for an empty cell and applies it to the source with code of its own.
+/// What the rule rests on is not taken from the plan: the boundary, the merges, links, notes, tables, pivot tables
+/// and data validation are collected here, and whether two styles look the same is for the normal form to say.
+/// Only `formatReference` areas are believed (design 3.2, section 5.3).
+enum DeclaredChanges {
+    /// Rows are named one by one in this many blocks of rows; a difference in a later block names its first row.
+    static let detailedBlocks = 16
+
+    /// - Parameters:
+    ///   - related: `L2Areas.related` of the source.
+    ///   - edit: nil compares the forms alone (`xlopt validate`), conditional formatting by its bytes.
+    ///   - collectsFormatting: also returns the formatting of both versions for the comparison of rules. The
+    ///     bytes of the blocks are then not compared if there is no edit, and only the undeclared ones if there is.
+    static func check(
+        _ part: PartName, source: L2SheetSource, copy: L2SheetSource, sourceStyles: L2Styles, copyStyles: L2Styles,
+        related: [CellArea], edit: SheetEdit?, collectsFormatting: Bool = false, limits: ReadLimits
+    ) async throws(L2Error) -> L2SheetResult {
+        var sourceOptions = SheetFormReader.Options()
+        sourceOptions.collectsFormatting = collectsFormatting
+        sourceOptions.readsDeclared = edit != nil
+        if let edit {
+            guard let declared = DeclaredEdit(edit, related: related) else {
+                // the plan asks for something this check does not know: it cannot be proven
+                return L2SheetResult(differences: [L2Difference(part: part, check: .undeclaredChange)])
+            }
+            sourceOptions.edit = declared
+            sourceOptions.excludesDimension = declared.removesCells
+            sourceOptions.excludesFormatting = declared.editsFormatting
+        }
+        var copyOptions = sourceOptions
+        copyOptions.edit = nil
+
+        let first = await read(source, sourceStyles, sourceOptions, copy, copyStyles, copyOptions, limits: limits)
+        var old: SheetForm
+        let new: SheetForm
+        switch try forms(first, part: part) {
+        case .success(let pair): (old, new) = pair
+        case .failure(let failure): return L2SheetResult(differences: failure.differences)
+        }
+
+        if let declared = sourceOptions.edit {
+            guard let missed = missedAreas(old, declared: declared) else {
+                return L2SheetResult(differences: [L2Difference(part: part, check: .unreadable)])
+            }
+            if !missed.isEmpty {
+                // areas the plan does not name: read again with them, and see whether anything was cut there
+                var corrected = declared
+                corrected.keep += missed.cells
+                corrected.keepLines += missed.cells + missed.lines
+                sourceOptions.edit = corrected
+                switch await read(source, sourceStyles, sourceOptions, limits: limits) {
+                case .success(let form): old = form
+                case .failure(.cancelled): throw .cancelled
+                case .failure(.unreadable(let row)):
+                    return L2SheetResult(differences: [L2Difference(part: part, check: .unreadable, row: row)])
+                }
+            }
+        }
+
+        var found = old.differences(
+            in: new, part: part, comparesFormatting: !collectsFormatting && edit?.formats.isEmpty ?? true)
+        if let edit { found += declaredDifferences(old, new, edit: edit, part: part) }
+
+        // name the rows
+        let groups = old.differingGroups(in: new)
+        if !groups.isEmpty {
+            let blocks = Set(groups.prefix(detailedBlocks))
+            sourceOptions.detailedBlocks = blocks
+            copyOptions.detailedBlocks = blocks
+            let second = await read(source, sourceStyles, sourceOptions, copy, copyStyles, copyOptions, limits: limits)
+            if case .success(let (oldRows, newRows)) = try forms(second, part: part) {
+                let firstRows = Set(blocks.map { $0 * SheetForm.blockRows + 1 })
+                found.removeAll { $0.row.map(firstRows.contains) ?? false }
+                found += oldRows.differences(in: newRows, part: part, groupIsRow: true, comparesFormatting: false)
+                    .filter { $0.row != nil }
+                found += oldRows.undeclaredGroups(in: newRows).map {
+                    L2Difference(part: part, check: .undeclaredChange, row: $0)
+                }
+            }
+        }
+        var result = L2SheetResult(differences: Set(found).sorted())
+        if let source = old.formatting, let copy = new.formatting { result.formatting = (source, copy) }
+        return result
+    }
+
+    // MARK: reading
+
+    private struct Failure: Error {
+        let differences: [L2Difference]
+    }
+
+    private typealias Reading = Result<SheetForm, SheetFormError>
+
+    /// Both versions at once.
+    private static func read(
+        _ source: L2SheetSource, _ sourceStyles: L2Styles, _ sourceOptions: SheetFormReader.Options,
+        _ copy: L2SheetSource, _ copyStyles: L2Styles, _ copyOptions: SheetFormReader.Options, limits: ReadLimits
+    ) async -> (source: Reading, copy: Reading) {
+        async let old = read(source, sourceStyles, sourceOptions, limits: limits)
+        async let new = read(copy, copyStyles, copyOptions, limits: limits)
+        return await (old, new)
+    }
+
+    private static func read(
+        _ sheet: L2SheetSource, _ styles: L2Styles, _ options: SheetFormReader.Options, limits: ReadLimits
+    ) async -> Reading {
+        let stream: any ByteSource
+        do throws(PartReadError) {
+            stream = try sheet.open()
+        } catch {
+            return .failure(.unreadable(row: nil))
+        }
+        do throws(SheetFormError) {
+            return .success(try SheetFormReader.read(stream, styles: styles, options: options, limits: limits))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private static func forms(
+        _ readings: (source: Reading, copy: Reading), part: PartName
+    ) throws(L2Error) -> Result<(SheetForm, SheetForm), Failure> {
+        switch readings {
+        case (.failure(.cancelled), _), (_, .failure(.cancelled)): throw .cancelled
+        case (.failure(.unreadable(let row)), _), (_, .failure(.unreadable(let row))):
+            return .failure(Failure(differences: [L2Difference(part: part, check: .unreadable, row: row)]))
+        case (.success(let old), .success(let new)): return .success((old, new))
+        }
+    }
+
+    // MARK: areas
+
+    private struct Missed {
+        var cells: [CellArea] = []
+        var lines: [CellArea] = []
+        var isEmpty: Bool { cells.isEmpty && lines.isEmpty }
+    }
+
+    /// Areas of the sheet itself that reach past the data and that the edit does not name. nil: some cannot be read.
+    private static func missedAreas(_ form: SheetForm, declared: DeclaredEdit) -> Missed? {
+        guard declared.removesCells || declared.stripsLines else { return Missed() }
+        var missed = Missed()
+        func reaches(_ area: CellArea) -> Bool {
+            area.lastRow > declared.boundary.maxRow || area.lastColumn > declared.boundary.maxColumn
+        }
+        guard let areas = form.areas else { return nil }
+        let known = Set(declared.keep)
+        missed.cells = areas.filter { reaches($0) && !known.contains($0) }
+        if declared.stripsLines {
+            guard let input = form.inputAreas else { return nil }
+            let knownLines = Set(declared.keepLines)
+            missed.lines = input.filter { reaches($0) && !knownLines.contains($0) }
+        }
+        return missed
+    }
+
+    // MARK: what is declared and nothing else
+
+    private static func declaredDifferences(
+        _ old: SheetForm, _ new: SheetForm, edit: SheetEdit, part: PartName
+    ) -> [L2Difference] {
+        var found: [L2Difference] = []
+        func add(_ check: L2Check, _ row: Int? = nil) {
+            found.append(L2Difference(part: part, check: check, row: row))
+        }
+        if old.declaredOutside != new.declaredOutside { add(.undeclaredChange) }
+        for block in old.undeclaredGroups(in: new) { add(.undeclaredChange, block * SheetForm.blockRows + 1) }
+
+        if let basis = edit.basis, basis.boundary != old.boundary { add(.boundary) }
+        // the rectangle of what is left if cells went, the old text if none did
+        if old.tally.cells > 0 {
+            if new.dimension != nil, !new.dimensionMatchesCells { add(.dimension) }
+        } else if old.dimension != new.dimension {
+            add(.dimension)
+        }
+
+        if !countsAgree(old, edit: edit) { add(.counts) }
+        if !blocksAgree(old.formatBlocks, new.formatBlocks, edits: edit.formats) { add(.formatRules) }
+        return found
+    }
+
+    private static func countsAgree(_ old: SheetForm, edit: SheetEdit) -> Bool {
+        let tally = old.tally
+        if let expected = edit.cells?.expected {
+            guard tally.cells == expected.cells, tally.rowsOfCells == expected.rows else { return false }
+        }
+        if let expected = edit.lines?.expected {
+            guard tally.styledRows == expected.rows, tally.columns == expected.columns,
+                tally.removedColumns == expected.removedColumns, tally.rowsOfStyles == expected.removedRowsAlone,
+                edit.cells == nil || tally.rowsOfBoth == expected.removedRowsWithCells
+            else { return false }
+        }
+        // as in `XMLSplice`: an element matches once per edit that names its id
+        for element in edit.elements {
+            guard case .pageSetup(let ids) = element.selector else { return false }
+            let matches = old.pageSetupIDs.filter { id in ids.contains { $0.utf8.elementsEqual(id.utf8) } }.count
+            guard matches == element.expectedMatches else { return false }
+        }
+        return true
+    }
+
+    /// The blocks the edit does not name are the same bytes; a named one became its groups, in their order. What
+    /// the rules then do is compared by T27.
+    private static func blocksAgree(
+        _ old: [SheetForm.FormatBlock], _ new: [SheetForm.FormatBlock], edits: [FormatBlockEdit]
+    ) -> Bool {
+        var next = 0
+        var rest = edits[...]
+        for (index, block) in old.enumerated() {
+            if let edit = rest.first, edit.block == index {
+                rest = rest.dropFirst()
+                guard edit.rules == block.rules else { return false }
+                for group in edit.groups {
+                    guard next < new.count, new[next].rules == group.rules.count,
+                        new[next].sqref.elementsEqual(group.sqref.utf8)
+                    else { return false }
+                    next += 1
+                }
+            } else {
+                guard next < new.count, new[next] == block else { return false }
+                next += 1
+            }
+        }
+        // an edit left over names no block, or one block twice
+        return next == new.count && rest.isEmpty
+    }
+}
+
+extension SheetForm {
+    /// Groups whose bytes are not the source's without the declared cuts.
+    fileprivate func undeclaredGroups(in copy: SheetForm) -> [Int] {
+        differingGroups(in: copy).filter { groups[$0]?.declared != copy.groups[$0]?.declared }
+    }
+}
+
+extension DeclaredEdit {
+    /// nil: the edit holds something this check has no reading of.
+    init?(_ edit: SheetEdit, related: [CellArea]) {
+        for element in edit.elements {
+            guard case .pageSetup(let ids) = element.selector,
+                element.removal == .attribute(XMLName(.officeRelationships, "id"))
+            else { return nil }
+            pageSetupIDs += ids
+        }
+        editsFormatting = !edit.formats.isEmpty
+        guard edit.cells != nil || edit.lines != nil else { return }
+        guard let basis = edit.basis else { return nil }
+        removesCells = edit.cells != nil
+        stripsLines = edit.lines != nil
+        boundary = basis.boundary
+        styleClasses = basis.styleClasses
+        keep = basis.keep.map(\.area) + related
+        keepLines = keep + (edit.lines?.input ?? [])
+    }
+}
