@@ -51,12 +51,14 @@
   "keptNames": [
    "ByCell",
    "ByText",
-   "By_Space"
+   "By_Space",
+   "HalfBroken",
+   "Prefix"
   ],
-  "note": "Prefix is built from pieces: it cannot be found, hence the warning (open question)",
+  "note": "a computed address may call any name: only wholly broken ones are offered",
   "removedLinks": [],
   "removedNames": [
-   "Prefix"
+   "Broken"
   ],
   "renumber": {},
   "warnings": [
@@ -89,6 +91,20 @@
    "vba",
    "vbaUnreadable"
   ]
+ },
+ "neg_not_one_word.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "A+B",
+   "Two words"
+  ],
+  "note": "other programs write such names; a search by words cannot find them",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": []
  },
  "neg_power_query.xlsx": {
   "blockers": [],
@@ -171,6 +187,22 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_unusual_case.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "0!ıd",
+   "Straße",
+   "İd"
+  ],
+  "note": "compared with a margin: ß = ss, İ = ı = i; not mentioned at all, it goes",
+  "removedLinks": [],
+  "removedNames": [
+   "Dışı",
+   "Größe"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "pos_chain.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -184,6 +216,54 @@
    "DeadTop",
    "Loop1",
    "Loop2"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_groups_all.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "the same names go when every group is ticked",
+  "removedLinks": [],
+  "removedNames": [
+   "Bad",
+   "Left"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_groups_left_holds.xlsx": {
+  "blockers": [],
+  "groups": [
+   "broken",
+   "external"
+  ],
+  "keptNames": [
+   "Bad",
+   "Low",
+   "Mid"
+  ],
+  "note": "a left ordinary or hidden name keeps the chain it mentions",
+  "removedLinks": [],
+  "removedNames": [
+   "Free"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_groups_text.xlsx": {
+  "blockers": [],
+  "groups": [
+   "broken",
+   "external"
+  ],
+  "keptNames": [
+   "Bad"
+  ],
+  "note": "a word of a text constant in a left name counts too",
+  "removedLinks": [],
+  "removedNames": [
+   "Free"
   ],
   "renumber": {},
   "warnings": []
@@ -219,16 +299,15 @@
   "keptNames": [
    "0!Other",
    "0!Rate",
+   "2!Rate",
+   "2!Third",
+   "Other",
    "Rate",
    "Third"
   ],
-  "note": "a local name wins on its own sheet; Sheet!name takes the local one; [0]!name the global one",
+  "note": "names are matched by text: a word keeps every name with this text, whatever the sheet",
   "removedLinks": [],
-  "removedNames": [
-   "2!Rate",
-   "2!Third",
-   "Other"
-  ],
+  "removedNames": [],
   "renumber": {},
   "warnings": []
  },
@@ -256,6 +335,19 @@
   "removedNames": [
    "Const",
    "Unused"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_utf16_sheet.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InWide"
+  ],
+  "note": "a sheet in UTF-16 is read; names need no edit of it",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
   ],
   "renumber": {},
   "warnings": []

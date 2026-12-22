@@ -189,6 +189,8 @@ jobs:
         run: python3 -I -B Tools/fixtures/make_range002_fixtures.py check Tests/Fixtures/RANGE-002
       - name: RANGE-003
         run: python3 -I -B Tools/fixtures/make_range003_fixtures.py check Tests/Fixtures/RANGE-003
+      - name: NAME-001, LINK-001
+        run: python3 -I -B Tools/fixtures/make_name001_fixtures.py check Tests/Fixtures
 
   ooxml-schema:
     # ADR-0005: the copies have no schema error their sources do not have. CI only, nothing of it is shipped.

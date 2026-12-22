@@ -7,9 +7,9 @@ Everything doubtful counts as use: text in a formula, a macro or Power Query sou
 INDIRECT, a reserved prefix. Link N is the N-th <externalReference> of the workbook; "[N]" anywhere keeps it.
 
   python3 -I Tools/name001_measure.py measure <manifest.json> <out.jsonl>    # one process, resumable
-  python3 -I Tools/name001_measure.py selfcheck <manifest.json> <out.jsonl> <max MB>   # plan, apply, verify
+  python3 -I Tools/name001_measure.py selfcheck <manifest.json> <out.jsonl> <max MB> [groups]   # plan, apply, verify
   python3 -I Tools/name001_measure.py summary <out.jsonl>...
-  python3 -I Tools/name001_measure.py plan <book>                            # full plan with names: do not publish
+  python3 -I Tools/name001_measure.py plan <book> [broken,external,ordinary,hidden]   # full plan with names: do not publish
 """
 import base64
 import io
@@ -38,6 +38,14 @@ MAX_PART = 512 * 1024 * 1024
 SEP = r"\s()\[\]{}!'\":;,+\-*/^&=<>%@#$|~`"
 WORD = f"[^{SEP}]+"
 WORDS = re.compile(WORD)
+
+
+def fold(s):
+    """Key to compare names: wider than Excel may be, so a doubt keeps the name (ß = ss, İ = ı = i, ς = σ)."""
+    s = s.casefold()
+    return s if s.isascii() else s.replace("i\u0307", "i").replace("ı", "i")
+
+
 # groups: string literal | link number | quoted sheet | plain sheet | word after "!" | word
 TOK = re.compile(
     r'("(?:[^"]|"")*")|#[A-Z][A-Z0-9/_]*[!?]?'
@@ -82,10 +90,10 @@ class Uses:
     def add(self, text):
         for lit, ext, quoted, sheet, after, word in set(TOK.findall(text)):
             if lit:
-                self.lits.add(lit[1:-1].lower())
+                self.lits.add(fold(lit[1:-1]))
                 continue
             if word:
-                self.words.add(word.lower())
+                self.words.add(fold(word))
                 continue
             m = IN_QUOTES.match(quoted)
             n = ext or (m[1] if m else "")
@@ -93,7 +101,7 @@ class Uses:
                 self.links.add(int(n))
             elif after:
                 title = (quoted[m.end():] if m else quoted).replace("''", "'") or sheet   # "" is this book, None any sheet
-                self.qual.add((title.lower() if title else "" if n == "0" else None, after.lower()))
+                self.qual.add((fold(title) if title else "" if n == "0" else None, fold(after)))
         self.loose.update(int(x) for x in ANY_INDEX.findall(text))
         for m in INDIRECT.finditer(text):
             self.indirect[0] += 1
@@ -105,7 +113,8 @@ def pieces(pkg, part):
     buf = b""
     for ch in R.entry_chunks(pkg, part):
         if not buf and ch[:2] in (b"\xff\xfe", b"\xfe\xff"):
-            raise ValueError("utf16")
+            yield pkg.read(part, MAX_PART).decode("utf-16").encode()   # read, never edited (п. 2.5)
+            return
         buf += ch
         cut = buf.rfind(b"<", 0, max(0, buf.rfind(b"</")))
         while cut > 0 and buf[cut:cut + 2] == b"</":
@@ -116,7 +125,18 @@ def pieces(pkg, part):
     yield buf
 
 
-def read_sheet(pkg, part, uses, loose):
+def utf16(pkg, part):
+    return next(iter(R.entry_chunks(pkg, part)), b"")[:2] in (b"\xff\xfe", b"\xfe\xff")
+
+
+def outside_formulas(b):
+    """Link numbers in attributes and texts that are not known formula places."""
+    rest = F_ATTR.sub(b" ", F_TEXT.sub(b"<", b))
+    found = [unescape(x or y) for x, y in ATTR_VALUE.findall(rest)] + [unescape(x) for x in TEXT_NODE.findall(rest)]
+    return {int(n) for t in found for n in ANY_INDEX.findall(t)}
+
+
+def read_sheet(pkg, part, uses, loose, unknown):
     """Cell formulas strictly; everything outside sheetData also attribute by attribute."""
     inside, seen = False, set()
     for b in pieces(pkg, part):
@@ -138,6 +158,7 @@ def read_sheet(pkg, part, uses, loose):
             outer += b[c.end():]
             inside = False
         if outer:
+            unknown |= outside_formulas(outer)
             uses.add("\n".join(unescape(x or y) for x, y in F_ATTR.findall(outer)))
             loose.add("\n".join({unescape(x or y) for x, y in ATTR_VALUE.findall(outer)}
                                 | {unescape(x) for x in TEXT_NODE.findall(outer)}))
@@ -160,7 +181,7 @@ def workbook(pkg):
         elif t == "externalReference" and ns in P.NS_MAIN:
             order.append(rid)
         elif t == "sheet" and ns in P.NS_MAIN:
-            titles.append(a.get("name", "").lower())
+            titles.append(fold(a.get("name", "")))
             sheet_ids.append(rid)
         else:
             if t == "customWorkbookView":
@@ -200,6 +221,17 @@ def body_kind(n):
     if ERROR_ONLY.match(n.body):
         return "refError"
     return "partRefError" if "#REF!" in n.body else "ordinary"
+
+
+GROUPS = ("broken", "external", "ordinary", "hidden")
+
+
+def group(n):
+    """Group of the list the user ticks. Broken and external names are the same group when hidden."""
+    k = body_kind(n)
+    if k in ("refError", "partRefError"):
+        return "broken"
+    return "external" if k == "external" else "hidden" if n.attrs.get("hidden") in R.TRUE else "ordinary"
 
 
 # ---------------------------------------------------------------- VBA and Power Query sources
@@ -281,7 +313,7 @@ def vba_words(pkg):
             k = s.find(b"\x00Attribut")                          # "Attribute VB_Name": first literal run of the source
             if k >= 3:
                 text = ovba_decompress(s[k - 3 + 0:]) if s[k - 3] == 1 else b""
-                words.update(w.lower() for w in WORDS.findall(text.decode("cp1251", "replace")))
+                words.update(fold(w) for w in WORDS.findall(text.decode("cp1251", "replace")))
         return words or None
     except (ValueError, IndexError, struct.error):
         return None
@@ -304,7 +336,7 @@ def mashup(pkg):
             for n in z.namelist():
                 if n.lower().endswith(".m"):
                     s = z.read(n).decode("utf-8", "replace")
-                    words.update(w.lower() for w in WORDS.findall(s))
+                    words.update(fold(w) for w in WORDS.findall(s))
                     whole |= bool(re.search(r"Excel\.CurrentWorkbook\s*\(\s*\)(?!\s*\{\s*\[\s*Name\s*=)", s))
     return found, words, whole
 
@@ -322,7 +354,7 @@ class Book:
         self.sheet_of = {target.get(i): k for k, i in enumerate(ids)}
         self.sheets = {}                                           # sheet number -> strict uses
         self.other, self.loose = Uses(), other                     # charts, pivots…; every attribute and text node
-        self.queries, self.bad = set(), []
+        self.queries, self.bad, self.unknown = set(), [], set()
         strings = {(r[4] or "").lower() for r in pkg.rels if r[3] in RT_STRINGS}
         for part in sorted(pkg.parts):
             low = part.lower()
@@ -335,15 +367,19 @@ class Book:
             before = set(self.other.loose), set(self.loose.loose)
             try:
                 if low in self.sheet_of:
-                    read_sheet(pkg, part, self.sheets.setdefault(self.sheet_of[low], Uses()), self.loose)
+                    read_sheet(pkg, part, self.sheets.setdefault(self.sheet_of[low], Uses()), self.loose, self.unknown)
                 elif low.startswith("xl/macrosheets/"):
-                    read_sheet(pkg, part, self.other, self.loose)
+                    read_sheet(pkg, part, self.other, self.loose, self.unknown)
                 else:
                     self.read_other(part)
             except ValueError as e:
                 self.bad.append((part, str(e)[:40]))
             if low.endswith(".vml"):                               # "window [65]" is a colour, not a link
                 self.other.loose, self.loose.loose = before
+            if part not in {x for x, _ in self.bad} and utf16(pkg, part):    # its numbers cannot be edited
+                own = Uses()
+                own.add("\n".join(unescape(x) for b in pieces(pkg, part) for x in F_TEXT.findall(b)))
+                self.unknown |= own.links
         paths = {P.rels_name(p) for p in self.links if p}          # a "#" in the path of another book is no name
         for rels in {r[0] for r in pkg.rels} - paths:              # hyperlinks "#Name" kept as relationships
             for m in re.finditer(rb"Target\s*=\s*[\"'][^\"'#]*#([^\"']+)", pkg.read(rels, P.MAX_META_PART)):
@@ -357,12 +393,14 @@ class Book:
 
     def read_other(self, part):
         for b in pieces(self.pkg, part):
+            if not part.lower().endswith(".vml"):
+                self.unknown |= outside_formulas(b)
             t = {unescape(x) for x in TEXT_NODE.findall(b)} | {unescape(x or y) for x, y in ATTR_VALUE.findall(b)}
             strict = {unescape(x) for x in F_TEXT.findall(b)} | {unescape(x or y) for x, y in F_ATTR.findall(b)}
             self.other.add("\n".join(strict))
             self.loose.add("\n".join(t))
             for m in re.finditer(rb"<(?:[\w.\-]+:)?queryTable\b[^>]*?\sname\s*=\s*\"([^\"]*)\"", b):
-                self.queries.add(re.sub(r"\W", "_", unescape(m[1])).lower())
+                self.queries.add(fold(re.sub(r"\W", "_", unescape(m[1]))))
 
     def cell_texts(self):
         """Texts a cell can hand to INDIRECT, also with spaces replaced by "_"."""
@@ -370,7 +408,7 @@ class Book:
         parts = [p for p in self.pkg.parts if p.lower() in self.sheet_of or p.lower().endswith("sharedstrings.xml")]
         for part in parts:
             for b in pieces(self.pkg, part):
-                out.update(unescape(x).strip().lower() for x in set(CELL_TEXT.findall(b)))
+                out.update(fold(unescape(x).strip()) for x in set(CELL_TEXT.findall(b)))
         return out | {re.sub(r"[\s\-]", "_", x) for x in out}
 
     def soft(self, name, texts):
@@ -382,18 +420,24 @@ class Book:
         m = WVU.match(low)
         if m:
             return "customView" if m[1].lower() in self.views else None
-        if low in self.queries:
+        if fold(name.name) in self.queries:
             return "queryTable"
         if body_kind(name) == "macro":
             return "macroName"
+        if not WORDS.fullmatch(name.name):
+            return "notOneWord"                                    # a search by words would never find it
         return None
 
-    def decide(self, by_scope=True):
-        """Sets n.why for every kept name; the rest is unused."""
+    def decide(self, by_scope=False, indirect="broken"):
+        """Sets n.why for every kept name; the rest is unused.
+
+        indirect: a live INDIRECT with a computed address leaves only wholly broken names ("broken"),
+        or keeps the names whose text is the text of a cell ("texts").
+        """
         index, anywhere = {}, {}
         for n in self.names:
-            index.setdefault((n.scope, n.name.lower()), []).append(n)
-            anywhere.setdefault(n.name.lower(), []).append(n)
+            index.setdefault((n.scope, fold(n.name)), []).append(n)
+            anywhere.setdefault(fold(n.name), []).append(n)
         where = {t: i for i, t in enumerate(self.titles)}
         stack = []
 
@@ -421,7 +465,7 @@ class Book:
             n.why = None
         for n in self.names:
             s = self.soft(n, ())
-            if not s and len(index[(n.scope, n.name.lower())]) > 1:
+            if not s and sum(x.name.lower() == n.name.lower() for x in index[(n.scope, fold(n.name))]) > 1:
                 s = "duplicate"
             if not s and self.m_whole and body_kind(n) == "ordinary":
                 s = "powerQueryWhole"                              # the query reads the list of all names
@@ -435,9 +479,13 @@ class Book:
 
         def soft_uses(u):
             """Texts and INDIRECT of formulas that are alive: those of unused names hold nothing."""
-            for w in {w.lower() for x in u.lits for w in WORDS.findall(x)} & anywhere.keys():
+            for w in {fold(w) for x in u.lits for w in WORDS.findall(x)} & anywhere.keys():
                 keep(anywhere[w], "textInFormula")
             if u.indirect[1] and not texts:
+                if indirect == "broken":
+                    texts.append(set())
+                    keep([n for n in self.names if body_kind(n) != "refError"], "indirect")
+                    return
                 texts.append(self.cell_texts())
                 for w in texts[0] & anywhere.keys():
                     keep(anywhere[w], "cellText")
@@ -457,6 +505,23 @@ class Book:
         self.indirect = [sum(u.indirect[i] for u in live) for i in (0, 1)]
         return [n for n in self.names if n.why is None]
 
+    def choose(self, dead, groups):
+        """Names to delete when only `groups` are ticked: a name left behind keeps all it mentions (п. 2.1)."""
+        by_text = {}
+        for n in dead:
+            by_text.setdefault(fold(n.name), []).append(n)
+        stack = [n for n in dead if group(n) not in groups]
+        stay = {id(n) for n in stack}
+        while stack:
+            u = stack.pop().uses
+            words = u.words | {q[1] for q in u.qual} | {fold(w) for x in u.lits for w in WORDS.findall(x)}
+            for w in words & by_text.keys():
+                for n in by_text[w]:
+                    if id(n) not in stay:
+                        stay.add(id(n))
+                        stack.append(n)
+        return [n for n in dead if id(n) not in stay]
+
     def link_uses(self):
         """link number -> set of places other than names."""
         out = {}
@@ -468,12 +533,20 @@ class Book:
         return out
 
     def unknown_places(self):
-        """Link numbers seen only outside formulas: the reference cannot renumber them."""
-        strict = set().union(*(u.links | u.loose for u in (*self.sheets.values(), self.other)))
-        return {i for i in self.loose.loose if 0 < i <= len(self.order)} - strict
+        """Link numbers that also stand where the reference does not edit: they must not move."""
+        return {i for i in self.unknown if 0 < i <= len(self.order)}
+
+    def shared_links(self):
+        """Links whose part has another owner: a second externalReference or any other relationship (п. 2.1)."""
+        count = {}
+        for r in self.pkg.rels:
+            if not r[5] and r[4]:
+                count[r[4].lower()] = count.get(r[4].lower(), 0) + 1
+        ids = [x.lower() if x else None for x in self.links]
+        return {i for i, x in enumerate(ids, 1) if x and (ids.count(x) > 1 or count.get(x, 0) > 1)}
 
     def free_links(self, dropped=()):
-        gone, used = {id(n) for n in dropped}, set(self.link_uses())
+        gone, used = {id(n) for n in dropped}, set(self.link_uses()) | self.shared_links()
         for n in self.names:
             if id(n) not in gone:
                 used |= n.uses.links | n.uses.loose
@@ -488,7 +561,7 @@ def blockers(book):
         out.append("brokenRelationship")
     if any(r[3] in RT_REVISIONS for r in pkg.rels):
         out.append("sharedWorkbookHistory")
-    if book.bad:
+    if book.bad or utf16(pkg, pkg.parts_ci[pkg.main.lower()]):
         out.append("unreadablePart")
     if any(p is None for p in book.links):
         out.append("linkListBroken")
@@ -520,8 +593,6 @@ def measure_book(job):
                         g[x] = g.get(x, 0) + 1
             return g
         rec["all"] = groups(b.names)
-        wide = b.decide(by_scope=False)
-        rec["unusedAnyScope"] = groups(wide) | {"total": len(wide)}
         dead = b.decide()
         rec["unused"] = groups(dead) | {"total": len(dead)}
         kept = {}
@@ -547,14 +618,17 @@ def measure_book(job):
                 return 0 if not ns else None
             gone, it = {id(n) for n in ns}, iter(b.names)
             return base - len(P.deflate(DN.sub(lambda m: b"" if id(next(it)) in gone else m[0], wb)))
-        bad = [n for n in dead if body_kind(n) in ("refError", "partRefError", "external", "empty")]
-        rec["gainNames"], rec["gainBad"] = gain(dead), gain(bad)
+        first = [n for n in dead if group(n) in ("broken", "external")]      # ticked at once, without the rule
+        bad = b.choose(dead, ("broken", "external"))                         # with it
+        rec["groups"] = {g: sum(group(n) == g for n in dead) for g in GROUPS}
+        rec["heldBack"] = {g: sum(group(n) == g for n in first) - sum(group(n) == g for n in bad) for g in GROUPS[:2]}
+        rec["gainNames"], rec["gainFirst"], rec["gainBad"] = gain(dead), gain(first), gain(bad)
         uses = b.link_uses()
         foot = [P.footprint(pkg, p) + (P.footprint(pkg, P.rels_name(p)) if P.rels_name(p) in pkg.by_name else 0)
                 if p else 0 for p in b.links]
         rec["linkBytes"] = sum(foot)
         rec["linkCells"] = sum(1 for i in range(1, len(foot) + 1) if "cells" in uses.get(i, ()))
-        for label, ns in (("free0", ()), ("freeBad", bad), ("freeAll", dead)):
+        for label, ns in (("free0", ()), ("freeFirst", first), ("freeBad", bad), ("freeAll", dead)):
             free = b.free_links(ns)
             left = [i for i in range(1, len(foot) + 1) if i not in free]
             moved = [i for k, i in enumerate(left, 1) if i != k]
@@ -580,18 +654,23 @@ def measure_book(job):
 
 # ---------------------------------------------------------------- plan, result, check
 
-def plan(path, names=True, links=True):
+def plan(path, groups=GROUPS, links=True):
+    """groups: the ticked groups of names; an empty tuple leaves the names alone."""
     pkg = P.Package(path)
     if pkg.is_xlsb():
-        return {"blockers": ["binaryWorkbook"], "names": [], "links": [], "renumber": {}, "kept": {}, "warnings": []}
+        return {"blockers": ["binaryWorkbook"], "names": [], "links": [], "renumber": {}, "kept": {}, "held": [],
+                "warnings": []}
     b = Book(pkg)
-    out = {"blockers": blockers(b), "names": [], "links": [], "renumber": {}, "kept": {}, "warnings": []}
-    dead = b.decide() if names else []
+    out = {"blockers": blockers(b), "names": [], "links": [], "renumber": {}, "kept": {}, "held": [], "warnings": []}
+    unused = b.decide()
+    dead = b.choose(unused, groups)
     for n in b.names:
         if n.why:
             out["kept"][n.name if n.scope is None else f"{n.scope}!{n.name}"] = n.why
-    out["names"] = [{"name": n.name, "sheet": n.scope, "kind": body_kind(n), "hidden": n.attrs.get("hidden") in R.TRUE}
-                    for n in dead]
+    gone = {id(n) for n in dead}
+    out["names"] = [{"name": n.name, "sheet": n.scope, "group": group(n)} for n in dead]
+    out["held"] = [{"name": n.name, "sheet": n.scope, "group": group(n)}                # ticked, but a left name needs it
+                   for n in unused if group(n) in groups and id(n) not in gone]
     for flag, code in ((b.indirect[1], "indirect"), (b.vba is None, "vbaUnreadable"),
                        (any(r[3] in R.RT_VBA for r in pkg.rels), "vba"), (b.mashups, "powerQuery"),
                        (any(re.search(r"activex\d*\.bin$", x, re.I) for x in pkg.parts), "activeXBinary")):
@@ -626,6 +705,12 @@ def renumber_text(raw, table):
     for a, z in reversed(cuts):
         units[a:z] = [str(table[int(plain[a:z])])]
     return "".join(units).encode("utf-8", "surrogateescape")
+
+
+def renumber_plain(text, table):
+    """The same for a text without entities."""
+    raw = text.replace("&", "&amp;").encode("utf-8", "surrogateescape")
+    return unescape(renumber_text(raw, table))
 
 
 def renumber_part(data, table):
@@ -681,7 +766,7 @@ def apply(path, p):
     return P.write_zip(pkg.raw, pkg.zip, dropped, {n: (P.deflate(d), zlib.crc32(d), len(d)) for n, d in new.items()})
 
 
-def verify(path, result_path, p):
+def verify(path, result_path, p, groups=GROUPS):
     """Independent look at the result: same formulas after the numbers are translated, nothing else missing."""
     errs, src, dst = [], P.Package(path), P.Package(result_path)
     a, b = Book(src), Book(dst)
@@ -689,7 +774,7 @@ def verify(path, result_path, p):
     gone = {(n["sheet"], n["name"]) for n in p["names"]}
     if [a.links[i - 1] for i in sorted(table)] != b.links:
         errs.append("links")
-    if [(n.scope, n.name, renumber_text(n.body.encode(), table).decode()) for n in a.names
+    if [(n.scope, n.name, renumber_plain(n.body, table)) for n in a.names
             if (n.scope, n.name) not in gone] != [(n.scope, n.name, n.body) for n in b.names]:
         errs.append("names")
     dropped = {x for i in p["links"] for x in (a.links[i - 1], P.rels_name(a.links[i - 1]))}
@@ -703,7 +788,7 @@ def verify(path, result_path, p):
             continue
         fx, fy = ([unescape(v) for v in F_TEXT.findall(d)] + [unescape(v or w) for v, w in F_ATTR.findall(d)] for d in (x, y))
         back = {v: k for k, v in table.items()}
-        if len(fx) != len(fy) or any(renumber_text(v.encode(), back) != u.encode() for u, v in zip(fx, fy)):
+        if len(fx) != len(fy) or any(renumber_plain(v, back) != u for u, v in zip(fx, fy)):
             errs.append("formulas:" + part)
         if len(F_TEXT.sub(b"", F_ATTR.sub(b"", x))) != len(F_TEXT.sub(b"", F_ATTR.sub(b"", y))):
             errs.append("bytes:" + part)
@@ -711,7 +796,10 @@ def verify(path, result_path, p):
         errs.append("numberOutOfRange")
     if set(dst.broken()) - set(src.broken()):
         errs.append("brokenRelationship")
-    again = b.decide()
+    again = b.choose(b.decide(), groups)
+    said = {q for u in (*b.sheets.values(), b.other, b.loose, *(n.uses for n in b.names)) for q in u.words | {x[1] for x in u.qual}}
+    if said & {fold(n["name"]) for n in p["names"]}:
+        errs.append("removedNameMentioned")
     if p["names"] and again:
         errs.append("notStable")                                     # a second run must find nothing
     return errs
@@ -727,7 +815,7 @@ def measure(manifest, out_path):
             out.flush()
 
 
-def self_check(manifest, out_path, max_mb):
+def self_check(manifest, out_path, max_mb, groups=GROUPS):
     """plan, apply and verify on real books: counters and error codes only."""
     import tempfile
     base = os.path.dirname(os.path.abspath(manifest))
@@ -739,7 +827,7 @@ def self_check(manifest, out_path, max_mb):
             if rec["size"] > max_mb * 1e6:
                 break
             try:
-                p = plan(path)
+                p = plan(path, groups)
                 rec.update(names=len(p["names"]), links=len(p["links"]), renumber=len(p["renumber"]),
                            warnings=p["warnings"], blockers=p["blockers"])
                 if p["names"] or p["links"]:
@@ -747,7 +835,7 @@ def self_check(manifest, out_path, max_mb):
                     with open(result, "wb") as f:
                         f.write(data)
                     rec["result"] = len(data)
-                    rec["errors"] = sorted({e.split(":")[0] for e in verify(path, result, p)})
+                    rec["errors"] = sorted({e.split(":")[0] for e in verify(path, result, p, groups)})
             except Exception as ex:  # noqa: BLE001
                 rec["exception"] = type(ex).__name__
             rec["secs"] = round(time.time() - t0, 1)
@@ -778,7 +866,7 @@ def summary(paths):
                       "unused": sum(r["unused"]["total"] > 0 for r in ok),
                       "unused100": sum(r["unused"]["total"] >= 100 for r in ok),
                       "gainNames1pct": sum((r["gainNames"] or 0) >= r["size"] / 100 for r in ok)}
-    for k in ("free0", "freeBad", "freeAll"):
+    for k in ("free0", "freeFirst", "freeBad", "freeAll"):
         s["booksWith"][k] = sum(r[k]["links"] > 0 for r in ok)
         s["booksWith"][k + "Moved"] = sum(r[k]["links"] > 0 and r[k]["moved"] > 0 for r in ok)
         s["booksWith"][k + "MovedCells"] = sum(r[k]["links"] > 0 and r[k]["movedCells"] + r[k]["movedParts"] > 0 for r in ok)
@@ -790,10 +878,10 @@ def summary(paths):
 def main(argv):
     if len(argv) == 3 and argv[0] == "measure":
         measure(argv[1], argv[2])
-    elif len(argv) == 4 and argv[0] == "selfcheck":
-        self_check(argv[1], argv[2], float(argv[3]))
-    elif len(argv) == 2 and argv[0] == "plan":
-        print(json.dumps(plan(argv[1]), ensure_ascii=False, indent=1))
+    elif len(argv) in (4, 5) and argv[0] == "selfcheck":
+        self_check(argv[1], argv[2], float(argv[3]), tuple(argv[4].split(",")) if len(argv) > 4 else GROUPS)
+    elif len(argv) in (2, 3) and argv[0] == "plan":
+        print(json.dumps(plan(argv[1], tuple(argv[2].split(",")) if len(argv) > 2 else GROUPS), ensure_ascii=False, indent=1))
     elif len(argv) >= 2 and argv[0] == "summary":
         print(json.dumps(summary(argv[1:]), ensure_ascii=False, indent=1))
     else:

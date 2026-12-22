@@ -1,4 +1,30 @@
 {
+ "neg_groups_none.xlsx": {
+  "blockers": [],
+  "groups": [
+   "ordinary"
+  ],
+  "keptNames": [],
+  "note": "the group of external names is not ticked: the link stays",
+  "removedLinks": [],
+  "removedNames": [],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_shared_part.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "two numbers lead to one part: it stays",
+  "removedLinks": [
+   1
+  ],
+  "removedNames": [],
+  "renumber": {
+   "2": 1,
+   "3": 2
+  },
+  "warnings": []
+ },
  "neg_string_literal.xlsx": {
   "blockers": [],
   "contains": {
@@ -17,6 +43,17 @@
    "3": 2
   },
   "warnings": []
+ },
+ "neg_unknown_and_known.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "the number stands in a formula and in an unknown place",
+  "removedLinks": [],
+  "removedNames": [],
+  "renumber": {},
+  "warnings": [
+   "linkNumberInUnknownPlace"
+  ]
  },
  "neg_unknown_place.xlsx": {
   "blockers": [],
@@ -42,6 +79,17 @@
   ],
   "renumber": {},
   "warnings": []
+ },
+ "neg_utf16_sheet.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "the number would change in a sheet we do not edit",
+  "removedLinks": [],
+  "removedNames": [],
+  "renumber": {},
+  "warnings": [
+   "linkNumberInUnknownPlace"
+  ]
  },
  "pos_after_names.xlsx": {
   "blockers": [],
@@ -80,6 +128,32 @@
   ],
   "removedNames": [],
   "renumber": {},
+  "warnings": []
+ },
+ "pos_groups_link_held.xlsx": {
+  "blockers": [],
+  "contains": {
+   "xl/worksheets/sheet1.xml": [
+    "<f>[2]Data!A1</f>"
+   ]
+  },
+  "groups": [
+   "broken",
+   "external"
+  ],
+  "keptNames": [
+   "Ext1"
+  ],
+  "note": "the left name Left keeps Ext1, and Ext1 keeps the link 1",
+  "removedLinks": [
+   2
+  ],
+  "removedNames": [
+   "Ext2"
+  ],
+  "renumber": {
+   "3": 2
+  },
   "warnings": []
  },
  "pos_ole_link.xlsx": {

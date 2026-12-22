@@ -63,12 +63,14 @@ def book(sheets, names="", links=0, workbook_tail="", more_rels=(), **kw):
     return parts
 
 
-def fx(card, name, parts, gone=(), kept=(), links=(), renumber=None, blockers=(), warnings=(), note="", contains=None):
-    """gone: "name" or "0!name"; contains: {part: [strings that must be in the result]}."""
+def fx(card, name, parts, gone=(), kept=(), links=(), renumber=None, blockers=(), warnings=(), note="", contains=None,
+       groups=None):
+    """groups: the ticked groups, all four unless given. gone: "name" or "0!name"; contains: {part: [strings that must be in the result]}."""
     FIX[card][name] = parts
     EXP[card][name] = {"removedNames": sorted(gone), "keptNames": sorted(kept), "removedLinks": list(links),
                        "renumber": {str(k): v for k, v in (renumber or {}).items()}, "blockers": list(blockers),
-                       "warnings": sorted(warnings), "note": note, **({"contains": contains} if contains else {})}
+                       "warnings": sorted(warnings), "note": note, **({"contains": contains} if contains else {}),
+                       **({"groups": list(groups)} if groups else {})}
 
 
 def build_names():
@@ -86,8 +88,8 @@ def build_names():
             dn("Rate", a1) + dn("Rate", "Sheet1!$B$1", localSheetId=0) + dn("Rate", "Sheet3!$B$1", localSheetId=2)
             + dn("Other", a1) + dn("Other", "Sheet1!$C$1", localSheetId=0) + dn("Third", a1)
             + dn("Third", "Sheet3!$A$1", localSheetId=2)),
-       ["2!Rate", "Other", "2!Third"], ["Rate", "0!Rate", "0!Other", "Third"],
-       note="a local name wins on its own sheet; Sheet!name takes the local one; [0]!name the global one")
+       [], ["Rate", "0!Rate", "2!Rate", "0!Other", "Other", "Third", "2!Third"],
+       note="names are matched by text: a word keeps every name with this text, whatever the sheet")
     fx(c, "pos_hidden.xlsx", book([sheet("1+1")], dn("Hid", a1, hidden=1) + dn("Vis", a1)), ["Hid", "Vis"],
        note="hidden names are a group of their own in the list")
     ext_cf = (f'<extLst><ext uri="{{78C0D931-6437-407d-A8EE-F0AAD7539E65}}" xmlns:x14="{X14}"><x14:conditionalFormattings>'
@@ -138,9 +140,10 @@ def build_names():
        note="names of a custom view that exists stay")
     fx(c, "neg_indirect.xlsx",
        book([sheet("INDIRECT(A5)", 'INDIRECT("ByText")', 'INDIRECT("Pre"&amp;"fix")', texts=["ByCell", "By Space"])],
-            dn("ByCell", a1) + dn("By_Space", a1) + dn("ByText", a1) + dn("Prefix", a1)),
-       ["Prefix"], ["ByCell", "By_Space", "ByText"], warnings=["indirect"],
-       note="Prefix is built from pieces: it cannot be found, hence the warning (open question)")
+            dn("ByCell", a1) + dn("By_Space", a1) + dn("ByText", a1) + dn("Prefix", a1) + dn("Broken", "#REF!")
+            + dn("HalfBroken", "SUM(#REF!,Sheet1!$A$1)")),
+       ["Broken"], ["ByCell", "By_Space", "ByText", "Prefix", "HalfBroken"], warnings=["indirect"],
+       note="a computed address may call any name: only wholly broken ones are offered")
     fx(c, "neg_indirect_absent.xlsx", book([sheet("1", texts=["ByCell"])], dn("ByCell", a1)), ["ByCell"],
        note="the same text without INDIRECT keeps nothing")
     fx(c, "neg_case.xlsx", book([sheet("used", "МоёИмя*2")], dn("USED", a1) + dn("моёимя", a1)), [], ["USED", "моёимя"],
@@ -173,6 +176,26 @@ def build_names():
             extra_parts={"xl/revisions/revisionHeaders.xml": (B.CT + "revisionHeaders+xml",
                          B.XML + f'<headers xmlns="{B.NS_T}" guid="{{{live}}}"/>')}),
        blockers=["sharedWorkbookHistory"])
+
+
+    # ---- the choice of groups (п. 2.1, 10): keptNames are the ticked names that a left name needs
+    first = ("broken", "external")
+    fx(c, "pos_groups_left_holds.xlsx",
+       book([sheet("1")], dn("Left", "Bad+1") + dn("Bad", "#REF!") + dn("Free", "#REF!") + dn("LeftHidden", "Mid*2", hidden=1)
+            + dn("Mid", "Low+#REF!") + dn("Low", "#REF!")),
+       ["Free"], ["Bad", "Mid", "Low"], groups=first, note="a left ordinary or hidden name keeps the chain it mentions")
+    fx(c, "pos_groups_all.xlsx", book([sheet("1")], dn("Left", "Bad+1") + dn("Bad", "#REF!")), ["Left", "Bad"],
+       note="the same names go when every group is ticked")
+    fx(c, "pos_groups_text.xlsx", book([sheet("1")], dn("Left", '"see Bad"') + dn("Bad", "#REF!") + dn("Free", "#REF!")),
+       ["Free"], ["Bad"], groups=first, note="a word of a text constant in a left name counts too")
+    fx(c, "neg_not_one_word.xlsx", book([sheet("1")], dn("Two words", a1) + dn("A+B", a1) + dn("Plain", a1)),
+       ["Plain"], ["Two words", "A+B"], note="other programs write such names; a search by words cannot find them")
+    fx(c, "neg_unusual_case.xlsx",
+       book([sheet("STRASSE+id")], dn("Straße", a1) + dn("İd", a1) + dn("ıd", a1, localSheetId=0) + dn("Dışı", a1) + dn("Größe", a1)),
+       ["Dışı", "Größe"], ["Straße", "İd", "0!ıd"], note="compared with a margin: ß = ss, İ = ı = i; not mentioned at all, it goes")
+    wide = book([sheet("InWide")], dn("InWide", a1) + dn("Plain", a1))
+    wide["xl/worksheets/sheet1.xml"] = wide["xl/worksheets/sheet1.xml"].replace('encoding="UTF-8"', 'encoding="UTF-16"').encode("utf-16")
+    fx(c, "pos_utf16_sheet.xlsx", wide, ["Plain"], ["InWide"], note="a sheet in UTF-16 is read; names need no edit of it")
 
 
 def build_links():
@@ -215,6 +238,28 @@ def build_links():
                                            ), ["Live", "Top"], links=[2], note="a chain of unused names holds a link")
 
 
+    first = ("broken", "external")
+    fx(c, "pos_groups_link_held.xlsx",
+       book([sheet("[3]Data!A1", "Text")], dn("Left", "Ext1+1") + dn("Text", '"a &amp;lt; b"&amp;[3]Data!$A$1') + dn("Ext1", "[1]Data!$A$1") + dn("Ext2", "[2]Data!$A$1"), links=3),
+       ["Ext2"], ["Ext1"], links=[2], renumber={3: 2}, groups=first, contains={s1: ["<f>[2]Data!A1</f>"]},
+       note="the left name Left keeps Ext1, and Ext1 keeps the link 1")
+    fx(c, "neg_groups_none.xlsx", book([sheet("1")], dn("Ext1", "[1]Data!$A$1"), links=1), [], [], groups=("ordinary",),
+       note="the group of external names is not ticked: the link stays")
+    shared = book([sheet("1")], links=3)
+    shared["xl/_rels/workbook.xml.rels"] = shared["xl/_rels/workbook.xml.rels"].replace("externalLink3.xml", "externalLink2.xml")
+    del shared["xl/externalLinks/externalLink3.xml"], shared["xl/externalLinks/_rels/externalLink3.xml.rels"]
+    shared["[Content_Types].xml"] = shared["[Content_Types].xml"].replace(
+        f'<Override PartName="/xl/externalLinks/externalLink3.xml" ContentType="{B.CT}externalLink+xml"/>', "")
+    fx(c, "neg_shared_part.xlsx", shared, links=[1], renumber={2: 1, 3: 2}, note="two numbers lead to one part: it stays")
+    fx(c, "neg_unknown_and_known.xlsx",
+       book([sheet("[2]Data!A1", after='<extLst><ext uri="{00000000-0000-0000-0000-000000000000}" xmlns:u="urn:example:unknown">'
+                                       '<u:thing ref="[2]Data!A1"/></ext></extLst>')], links=2),
+       warnings=["linkNumberInUnknownPlace"], note="the number stands in a formula and in an unknown place")
+    wide = book([sheet("[2]Data!A1")], links=2)
+    wide[s1] = wide[s1].replace('encoding="UTF-8"', 'encoding="UTF-16"').encode("utf-16")
+    fx(c, "neg_utf16_sheet.xlsx", wide, warnings=["linkNumberInUnknownPlace"], note="the number would change in a sheet we do not edit")
+
+
 def write_all(root):
     build_names()
     build_links()
@@ -230,20 +275,23 @@ def write_all(root):
 
 
 def check_one(path, e, tmp):
-    p, errs = N.plan(path), []
+    groups = tuple(e.get("groups", N.GROUPS))
+    p, errs = N.plan(path, groups), []
     label = [n["name"] if n["sheet"] is None else f"{n['sheet']}!{n['name']}" for n in p["names"]]
     for what, got, want in (("names", sorted(label), e["removedNames"]), ("links", p["links"], e["removedLinks"]),
                             ("renumber", {str(k): v for k, v in p["renumber"].items()}, e["renumber"]),
                             ("blockers", p["blockers"], e["blockers"]), ("warnings", sorted(p["warnings"]), e["warnings"])):
         if got != want:
             errs.append(f"{what}: {got} != {want}")
-    if not p["blockers"] and sorted(p["kept"]) != e["keptNames"]:
-        errs.append(f"kept: {sorted(p['kept'])} != {e['keptNames']}")
+    kept = sorted(p["kept"]) if groups == N.GROUPS else sorted(                 # ticked, but a left name needs them
+        n["name"] if n["sheet"] is None else f"{n['sheet']}!{n['name']}" for n in p["held"])
+    if not p["blockers"] and kept != e["keptNames"]:
+        errs.append(f"kept: {kept} != {e['keptNames']}")
     if p["names"] or p["links"]:
         out = os.path.join(tmp, os.path.basename(path))
         with open(out, "wb") as f:
             f.write(N.apply(path, p))
-        errs += N.verify(path, out, p)
+        errs += N.verify(path, out, p, groups)
         with zipfile.ZipFile(out) as z:
             for part, texts in e.get("contains", {}).items():
                 errs += [f"{part}: no {t}" for t in texts if t not in z.read(part).decode()]
