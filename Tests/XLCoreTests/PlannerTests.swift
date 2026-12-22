@@ -527,6 +527,18 @@ private func planned(_ plan: ExecutionPlan, _ part: PartName) -> PlannedChange? 
         }
     }
 
+    @Test func thePlanCarriesTheBenefit() throws {
+        let tidy = OptimizationOpportunity(
+            id: OpportunityID(rawValue: "TIDY"), risk: .low,
+            changeSet: ChangeSet([
+                PartChange(part: sheet1, action: .edit([edit(.pageSetup(relationshipIds: ["rId1"]))]))
+            ]),
+            benefit: .tidy)
+        let plan = try Planner(policy: policy(), opportunities: [pkg001, tidy]).plan(selection: [pkg001.id, tidy.id])
+        let sheet = try #require(plan.changes.first { $0.part == sheet1 })
+        #expect(sheet.contributions.map(\.benefit) == [.size, .tidy])
+    }
+
     @Test func idsAndDefaults() {
         #expect(OpportunityID(rawValue: "META-001.printerSettings").module == ModuleID(rawValue: "META-001"))
         #expect(printerOpportunity.module == ModuleID(rawValue: "META-001"))

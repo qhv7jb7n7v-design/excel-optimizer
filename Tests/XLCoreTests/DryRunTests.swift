@@ -559,13 +559,10 @@ final class SheetBook {
         await preflight(url, limits: ReadLimits(), log: SilentLog())
     }
 
-    /// Writes the selection. `checksMeaning` false: L2 is left out, for a rule stretched only to make the sheet longer.
+    /// Writes the selection, every check on.
     func write(
-        _ selection: Set<OpportunityID>, _ planner: Planner, _ result: PreflightResult, requireSaving: Bool,
-        checksMeaning: Bool = true
+        _ selection: Set<OpportunityID>, _ planner: Planner, _ result: PreflightResult, requireSaving: Bool
     ) async throws(ExecutionError) -> ExecutionReport {
-        var hooks = Executor.Hooks()
-        if !checksMeaning { hooks.l2 = { _ in nil } }
         let plan: ExecutionPlan
         do throws(PlanError) { plan = try planner.plan(selection: selection) } catch { throw .plan(error) }
         return try await Executor.execute(
@@ -573,7 +570,7 @@ final class SheetBook {
                 plan: plan, granted: Set(WriteConfirmation.allCases),
                 destination: .sibling(folder.appending(path: "copy.xlsx"), overwrite: true), source: url,
                 requireSaving: requireSaving),
-            source: result, integrity: nil, progress: NoExecutionProgress(), hooks: hooks)
+            source: result, integrity: nil, progress: NoExecutionProgress())
     }
 }
 
@@ -623,9 +620,23 @@ final class SheetBook {
                 expected[SheetBook.recompress] = recompressed
                 rest -= recompressed
             }
-            let weights = weights(selection)
+            var weights = weights(selection)
+            // the rule in pieces is longer than what it replaces: RANGE-003 pays, the others keep what they cut
+            if ranges == SheetBook.rangesInPieces, weights.removeValue(forKey: SheetBook.range3) != nil {
+                let sum = weights.values.reduce(Int64(0)) {
+                    $0 + ($1 * outcome.compressedAfter + outcome.uncompressedAfter - 1) / outcome.uncompressedAfter
+                }
+                for (id, weight) in weights {
+                    let bytes = weight * outcome.compressedAfter
+                    expected[id] = (bytes + outcome.uncompressedAfter - 1) / outcome.uncompressedAfter
+                    #expect(expected[id] ?? 0 > 0)
+                }
+                expected[SheetBook.range3] = rest - sum
+                #expect(rest < 0)
+                weights = [:]
+            }
             // one `edit` alone: ADR-0010, all of it
-            let sum = weights.values.reduce(0, +)
+            let sum = max(1, weights.values.reduce(0, +))
             for (id, weight) in weights { expected[id] = rest * weight / sum }
             if let first = weights.keys.min() {
                 expected[first, default: 0] += rest - weights.values.reduce(0) { $0 + rest * $1 / sum }
@@ -638,6 +649,33 @@ final class SheetBook {
                 #expect(saving.verdict == (saving.bytes > 0 ? .saves : isTidy ? .applies : .nothingToGain))
             }
         }
+    }
+
+    /// `applies` is for what the module calls `tidy`, whatever its edit looks like (М-2 of the review of 0.3).
+    @Test func theBenefitOfTheModuleDecidesTheVerdict() async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        // the same edits with the benefits the other way round, on a sheet that grows
+        let operations = try SheetBook.operations(ranges: SheetBook.rangesInPieces).map {
+            OptimizationOpportunity(
+                id: $0.id, risk: $0.risk, changeSet: $0.changeSet, benefit: $0.benefit == .tidy ? .size : .tidy)
+        }
+        let dryRun = try DryRun(source: result, planner: try Planner(policy: result.policy, opportunities: operations))
+        let grown = try await dryRun.estimate(selection: [SheetBook.range3])
+        #expect(try #require(grown.savings.first).bytes < 0)
+        #expect(grown.savings.first?.verdict == .nothingToGain && !grown.isWorthWriting)
+        // to compress again is no tidying
+        let recompressed = OptimizationOpportunity(
+            id: SheetBook.recompress, risk: .low,
+            changeSet: ChangeSet([PartChange(part: .contentTypes, action: .recompressIfSmaller)]), benefit: .tidy)
+        let plan = try Planner(policy: result.policy, opportunities: [recompressed]).plan(selection: [recompressed.id])
+        let size: Int64 = 100
+        let outcome = PartOutcome(
+            part: .contentTypes, kind: .notSmaller, compressedBefore: size, compressedAfter: size,
+            uncompressedBefore: size, uncompressedAfter: size, footprintBefore: size)
+        let summary = Attribution.summarize(
+            plan: plan, outcomes: [outcome], originals: [:], sheets: [:], sourceSize: size, resultSize: size)
+        #expect(summary.savings.first?.verdict == .nothingToGain)
     }
 
     @Test func theCountsAreKeptWithTheFigure() async throws {

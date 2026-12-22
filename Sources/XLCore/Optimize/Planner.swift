@@ -74,6 +74,14 @@ public enum ConflictReason: String, Codable, Sendable, Hashable {
 public struct Contribution: Codable, Sendable, Hashable {
     public let opportunity: OpportunityID
     public let action: PartAction
+    /// Of the opportunity: `tidy` applies even where it takes no byte off (ADR-0012 §4).
+    public let benefit: Benefit
+
+    init(opportunity: OpportunityID, action: PartAction, benefit: Benefit = .size) {
+        self.opportunity = opportunity
+        self.action = action
+        self.benefit = benefit
+    }
 }
 
 /// The single resulting action on a part.
@@ -154,7 +162,8 @@ public struct Planner: Sendable {
         var groups: [String: [(part: PartName, contribution: Contribution)]] = [:]
         for opportunity in selected {
             for change in opportunity.changeSet.changes {
-                let contribution = Contribution(opportunity: opportunity.id, action: change.action)
+                let contribution = Contribution(
+                    opportunity: opportunity.id, action: change.action, benefit: opportunity.benefit)
                 groups[change.part.asciiLowercased, default: []].append((change.part, contribution))
             }
         }

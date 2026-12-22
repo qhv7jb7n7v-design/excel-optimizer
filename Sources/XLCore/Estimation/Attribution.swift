@@ -7,8 +7,10 @@
 //   rest goes to the editors; otherwise the editors get all of it. The editors share by the number of elements
 //   they cut (`expectedMatches`); the remainder, to the byte, goes to the first by `OpportunityID`.
 // - A sheet edited by rule (`editSheet`, ADR-0012 §5): the same, but the editors share by the source bytes each of
-//   them cut before compression, as `SheetCutter` counted them, one at least. A share may be negative: RANGE-003
-//   can make a sheet longer.
+//   them cut before compression, as `SheetCutter` counted them, one at least.
+// - An editor that made the sheet longer (RANGE-003, more ranges than its rules gave) pays for it alone: the others
+//   get the bytes they cut at the compression of the new sheet, or all of the saving if that is more, and the rest,
+//   zero or less, is its share. Otherwise a LOW operation that did cut would look like one with nothing to gain.
 // - What no part explains (descriptors dropped from replaced entries, unaccounted bytes of the source, the
 //   directory and end records, ZIP64) is the "service" line: `overhead`.
 
@@ -33,7 +35,7 @@ extension SavingsEstimate {
 
 public struct OpportunitySaving: Codable, Sendable, Hashable {
     public let id: OpportunityID
-    /// Bytes of the result this opportunity takes off (may be 0; negative only if an edit made a part larger).
+    /// Bytes of the result this opportunity takes off (may be 0; negative if its edit made a part larger).
     public let bytes: Int64
     public let verdict: SavingVerdict
 }
@@ -102,16 +104,16 @@ enum Attribution {
             savings: savings, overhead: sourceSize - resultSize - savings.reduce(0) { $0 + $1.bytes })
     }
 
-    /// The `tidy` opportunities that change something in this plan. The plan does not carry `Benefit`, but which
-    /// fields of a sheet edit are tidy is fixed (ADR-0012 §4): line styles and conditional formatting, not cells.
-    /// A sheet that another operation deletes is not tidied.
+    /// The `tidy` opportunities that change something in this plan. A part that another operation deletes is not
+    /// tidied, and to compress a part again tidies nothing.
     private static func tidied(by plan: ExecutionPlan) -> Set<OpportunityID> {
         var result: Set<OpportunityID> = []
         for change in plan.changes {
-            guard case .editSheet = change.action else { continue }
-            for contribution in change.contributions {
-                guard case .editSheet(let sheet) = contribution.action, sheet.cells == nil else { continue }
-                if sheet.lines != nil || !sheet.formats.isEmpty { result.insert(contribution.opportunity) }
+            for contribution in change.contributions
+            where contribution.benefit == .tidy && contribution.action != .recompressIfSmaller {
+                if change.action != .delete || contribution.action == .delete {
+                    result.insert(contribution.opportunity)
+                }
             }
         }
         return result
@@ -148,8 +150,23 @@ enum Attribution {
                     rest -= recompression
                 }
                 let counts = sheets[change.part.asciiLowercased]
-                let weights = changers.map { ($0.opportunity, weight(of: $0.action, in: change.action, counts)) }
-                give(rest, to: weights, in: &shares)
+                let growers = changers.compactMap { changer in
+                    growth(by: changer.action, counts).map { (changer.opportunity, $0) }
+                }
+                let cutters = changers.filter { changer in !growers.contains { $0.0 == changer.opportunity } }
+                    .map { ($0.opportunity, weight(of: $0.action, in: change.action, counts)) }
+                if !growers.isEmpty, !cutters.isEmpty {
+                    let cut = cutters.map { ($0.0, compressed($0.1, as: outcome)) }
+                    let sum = cut.reduce(Int64(0)) { $0 + $1.1 }
+                    if sum >= rest {
+                        for (id, bytes) in cut { shares[id, default: 0] += bytes }
+                        rest -= sum
+                    } else {
+                        give(rest, to: cutters, in: &shares)
+                        rest = 0
+                    }
+                }
+                give(rest, to: growers.isEmpty ? cutters : growers, in: &shares)
             }
         }
         return shares
@@ -180,6 +197,21 @@ enum Attribution {
         case .delete, .recompressIfSmaller: break
         }
         return max(1, bytes)
+    }
+
+    /// How much longer the edit made the sheet; nil if it did not. Only new ranges of rules add bytes.
+    private static func growth(by action: PartAction, _ counts: SheetCounts?) -> Int64? {
+        guard case .editSheet(let own) = action, !own.formats.isEmpty, let counts else { return nil }
+        let bytes = counts.formats.sizeChange
+        return bytes > 0 ? bytes : nil
+    }
+
+    /// Source bytes at the compression of the new part, rounded up: what was cut is never worth nothing.
+    private static func compressed(_ bytes: Int64, as outcome: PartOutcome) -> Int64 {
+        let size = outcome.uncompressedAfter
+        guard size > 0, outcome.compressedAfter < size else { return bytes }
+        let (quotient, remainder) = size.dividingFullWidth(bytes.multipliedFullWidth(by: outcome.compressedAfter))
+        return remainder > 0 ? quotient + 1 : quotient
     }
 
     /// Splits `amount` by weight; the remainder of the integer division goes to the first (weights come in

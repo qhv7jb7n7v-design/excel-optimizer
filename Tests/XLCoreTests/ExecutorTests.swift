@@ -671,7 +671,7 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
         try FileManager.default.removeItem(at: book.url)
         try FileManager.default.moveItem(at: book.folder.appending(path: "copy.xlsx"), to: book.url)
 
-        let ranges = "A1:A2 " + (0..<60).map { "B\($0 * 977 + 13):C\($0 * 991 + 29)" }.joined(separator: " ")
+        let ranges = SheetBook.rangesInPieces
         let operations = try SheetBook.operations(ranges: ranges)
         let result = try await book.open()
         let planner = try Planner(policy: result.policy, opportunities: operations)
@@ -683,9 +683,7 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
         for selection in Set(ids.flatMap { one in ids.map { Set([one, $0]) } }) {
             let estimate = try await dryRun.estimate(selection: selection)
             do throws(ExecutionError) {
-                let report = try await book.write(
-                    selection, planner, result, requireSaving: true,
-                    checksMeaning: !selection.contains(SheetBook.range3))
+                let report = try await book.write(selection, planner, result, requireSaving: true)
                 #expect(estimate.isWorthWriting, "\(selection)")
                 #expect(report.savings == estimate.savings && report.resultSize == estimate.resultSize)
                 #expect(report.offered == estimate.offered && !report.offered.isEmpty)
