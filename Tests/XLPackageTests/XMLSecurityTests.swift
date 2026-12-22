@@ -199,7 +199,8 @@ private func laughs(_ body: String) -> String {
             while !Task.isCancelled { await Task.yield() }
             let started = threadCPUSeconds()  // no suspension from here on: one thread
             let reader = XMLReader(vocabulary: Names.vocabulary, limits: ReadLimits(), stopsOnCancellation: false)
-            let errors = [manyNamespaces(200_000), String(repeating: "<a>", count: 1_000_000)].map { xml -> PartReadError? in
+            let inputs = [manyNamespaces(200_000), String(repeating: "<a>", count: 1_000_000)]
+            let errors = inputs.map { xml -> PartReadError? in
                 do throws(PartReadError) {
                     _ = try reader.parse(MemoryByteSource(Array(xml.utf8)), handler: TextCollector())
                     return nil
