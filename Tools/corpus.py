@@ -1372,12 +1372,17 @@ def gate_outcomes(args, rows):
     with open(os.path.join(args.corpus_dir, "gates.json"), encoding="utf-8") as handle:
         entries = json.load(handle)[args.gate]
     wanted = {(entry["corpus"], entry["file"]): entry.get("outcome") for entry in entries}
-    found = []
+    seen = [(row["corpus"], row["file"]) for row in rows]
+    found = [f"{corpus}/{book_name(corpus, file)}: no row" for corpus, file in sorted(set(wanted) - set(seen))]
     for row in rows:
-        expected = wanted.get((row["corpus"], row["file"]))
-        if expected and GATE_OUTCOMES.get(row["status"]) != expected:
-            name = book_name(row["corpus"], row["file"])
-            found.append(f"{row['corpus']}/{name}: {row['status']}, the set says {expected}")
+        key = (row["corpus"], row["file"])
+        name = f"{row['corpus']}/{book_name(*key)}"
+        if key not in wanted:
+            found.append(f"{name}: a row of a book the set does not hold")
+        elif wanted[key] and GATE_OUTCOMES.get(row["status"]) != wanted[key]:
+            found.append(f"{name}: {row['status']}, the set says {wanted[key]}")
+    found += [f"{corpus}/{book_name(corpus, file)}: two rows" for corpus, file in sorted(set(seen))
+              if seen.count((corpus, file)) > 1]
     return found
 
 
@@ -1440,7 +1445,7 @@ def optimize_command(args):
             unexpected = gate_outcomes(args, rows)
             for line in unexpected:
                 print(f"  FAIL {line}")
-            print(f"optimize: {args.gate}: {len(rows)} books, {len(unexpected)} with another outcome than the set says")
+            print(f"optimize: {args.gate}: {len(rows)} rows, {len(unexpected)} differences from the set")
             failed = failed or bool(unexpected)
         for corpus, part in summary.items():
             if corpus not in CORPORA:
