@@ -14,6 +14,9 @@ Dev-инструменты, в поставку не входят. Фиксту�
 | [PKG-001 — Пересжатие пакета](../../docs/techcards/PKG-001.md) | 2.1 | утверждена 18.12.2026 |
 | [PKG-003 — Удаление calcChain](../../docs/techcards/PKG-003.md) | 2.1 | утверждена 18.12.2026 |
 | [META-001 — Миниатюра и настройки принтера](../../docs/techcards/META-001.md) | 2.1 | утверждена 18.12.2026 |
+| [RANGE-001 — Невидимое форматирование за данными](../../docs/techcards/RANGE-001.md) | 3.1 | на утверждении |
+| [RANGE-002 — Стили строк и столбцов за данными](../../docs/techcards/RANGE-002.md) | 3.1 | на утверждении |
+| [RANGE-003 — Дубли условного форматирования](../../docs/techcards/RANGE-003.md) | 3.1 | на утверждении |
 
 Шаблон новой техкарты: [techcards/_template.md](../../docs/techcards/_template.md).
 
@@ -39,6 +42,14 @@ python3 -I Tools/fixtures/check_f07.py Tests/Fixtures/F-07              # 19/19:
 # результат анонимизации (по одному файлу на фикстуру, имена те же): ни одного маркера ни в одном байте, структура та же
 # python3 -I Tools/fixtures/check_f07.py Tests/Fixtures/F-07 --results <папка>
 # книги из Excel (excel_*) — список в Tests/Fixtures/F-07/excel_todo.md, пока не созданы
+# RANGE-001…003: генератор и проверка в одном файле, только stdlib; проверка — подкоманда `check` (без дефисов)
+python3 -I Tools/fixtures/make_range001_fixtures.py Tests/Fixtures/RANGE-001
+python3 -I Tools/fixtures/make_range001_fixtures.py check Tests/Fixtures/RANGE-001   # 31/31
+python3 -I Tools/fixtures/make_range002_fixtures.py Tests/Fixtures/RANGE-002
+python3 -I Tools/fixtures/make_range002_fixtures.py check Tests/Fixtures/RANGE-002   # 18/18 и подмена
+python3 -I Tools/fixtures/make_range003_fixtures.py Tests/Fixtures/RANGE-003
+python3 -I Tools/fixtures/make_range003_fixtures.py check Tests/Fixtures/RANGE-003   # 28/28 и 4 подмены
+# эталоны: Tools/range001_measure.py, range002_measure.py, range003_measure.py (plan <книга>; только чтение)
 # эталон операций 0.2 на одной книге (результат — новый файл, исходник не меняется):
 # python3 -I Tools/fixtures/pkg_reference.py <книга> --ops PKG-003,META-001,PKG-001 --out <результат>
 ```

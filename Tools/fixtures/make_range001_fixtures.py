@@ -5,10 +5,10 @@ Dev tool only, stdlib only: every fixture is built by hand, nothing is skipped (
 Books made in Excel (excel_*) are listed in the techcard and are not generated here.
 
   python3 -I Tools/fixtures/make_range001_fixtures.py Tests/Fixtures/RANGE-001           # write fixtures + expected
-  python3 -I Tools/fixtures/make_range001_fixtures.py --check Tests/Fixtures/RANGE-001   # reference vs expected
+  python3 -I Tools/fixtures/make_range001_fixtures.py check Tests/Fixtures/RANGE-001     # reference vs expected
 
 expected.json is written from the fixture descriptions below by hand (cell lists, reasons), not from the
-reference output; --check runs Tools/range001_measure.py (plan + L2-style verify) and compares.
+reference output; check runs Tools/range001_measure.py (plan + L2-style verify) and compares.
 """
 import json
 import os
@@ -25,6 +25,7 @@ NS_S = "http://purl.oclc.org/ooxml/spreadsheetml/main"
 NSR_T = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 NSR_S = "http://purl.oclc.org/ooxml/officeDocument/relationships"
 NS_X14AC = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac"
+NS_XM = "http://schemas.microsoft.com/office/excel/2006/main"
 NS_MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 PKG = "http://schemas.openxmlformats.org/package/2006/relationships/"
 CT = "application/vnd.openxmlformats-officedocument.spreadsheetml."
@@ -289,12 +290,61 @@ def build():
                rows_kept={"height": 2, "other": 2, "style": 1})},
        note="cells go, rows with height, hidden, outline or a row style stay (RANGE-002 reports row styles)")
 
-    # ---- negative
+    # 12. zeroHeight: a missing row is hidden, a bare <row> is visible -> the row stays (п. 2.6)
     rows = DATA_3x5 + [row(6, [cell("A6", s=1)])]
-    rows[0] = row(1, [cell("A1", v=1), cell("B1", f='CELL("format",A6)', v="G", t="str"), cell("C1", v=3)])
-    fx("neg_cell_function.xlsx", book([sheet_xml(rows, dimension="A1:C6")]),
-       {S1: sx("A1:C5", ["A6"], rows_removed=[6])}, blockers=["formatDependentFormulas"], offered=False,
-       note="CELL() reads the number format of a cell: report only (the plan still lists what would go)")
+    fx("pos_hidden_by_default.xlsx",
+       book([sheet_xml(rows, dimension="A1:C6", fmt_pr='<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/>')]),
+       {S1: sx("A1:C5", ["A6"], rows_kept={"hiddenByDefault": 1})},
+       note="rows without an element are hidden by default (§18.3.1.81 zeroHeight): removing row 6 would hide it")
+
+    # ---- formulas that read formatting (Р-4 = Б, п. 2.8)
+    def reader(formulas, tail=("A6", "B6"), **kw):
+        """Sheet with data A1:C5; formulas replace B1.. of row 1; tail cells carry the date format."""
+        first = [cell("A1", v=1)] + [cell(f"{c}1", f=f, v="G", t="str") for c, f in zip("BC", formulas)]
+        by_row = {}
+        for ref in tail:
+            by_row.setdefault(int(ref[1:]), []).append(cell(ref, s=1))
+        return sheet_xml([row(1, first)] + DATA_3x5[1:] + [row(r, c) for r, c in sorted(by_row.items())], **kw)
+
+    fx("pos_cell_function.xlsx", book([reader(['CELL("format",A6)'], dimension="A1:C6")]),
+       {S1: sx("A1:C6", ["B6"], [("A6", "formatReference")])},
+       note='CELL("format",A6) reads A6: only A6 stays, B6 goes')
+
+    fx("pos_cell_localized.xlsx", book([reader(['CELL("формат",A6)', "CELL(D1,A7)"],
+                                               ("A6", "B6", "A7", "B7", "A8"), dimension="A1:C8")]),
+       {S1: sx("A1:C7", ["B6", "B7", "A8"], [("A6", "formatReference"), ("A7", "formatReference")],
+               rows_removed=[8])},
+       note='Russian CELL("формат") and an info type given by reference both count as reading the format')
+
+    s2 = sheet_xml([row(1, [cell("A1", v=1)]),
+                    row(3, [cell("A3", s=1), cell("B3", s=1), cell("C3", s=1), cell("D3", s=1)]),
+                    row(4, [cell("A4", s=1), cell("D4", s=1)]), row(5, [cell("A5", s=1), cell("C5", s=1)])],
+                   dimension="A1:D5")
+    names = ('<definedName name="one">Sheet2!$B$3</definedName>'
+             '<definedName name="one" localSheetId="1">Sheet2!$C$3</definedName>')
+    fx("pos_cell_reference_forms.xlsx",
+       book([reader(['CELL("format",Sheet2!$D:$D)&amp;CELL("color",one)', 'CELL("format",\'Sheet2\'!5:5)'],
+                    ("A6", "B6", "A7"), dimension="A1:C7"), s2], names=names),
+       {S1: sx("A1:C5", ["A6", "B6", "A7"], rows_removed=[6, 7]),
+        "xl/worksheets/sheet2.xml": sx("A1:D5", ["A3", "C3", "A4"],
+                                       [("B3", "formatReference"), ("D3", "formatReference"),
+                                        ("D4", "formatReference"), ("A5", "formatReference"),
+                                        ("C5", "formatReference")])},
+       note="another sheet, whole column D, whole row 5, a name (the workbook-level one: the formula is on Sheet1)")
+
+    shared = [row(1, [cell("A1", v=1), '<c r="B1" t="str"><f t="shared" ref="B1:B3" si="0">CELL("format",A6)</f>'
+                      "<v>G</v></c>"])]
+    shared += [row(r, [cell(f"A{r}", v=r), f'<c r="B{r}" t="str"><f t="shared" si="0"/><v>G</v></c>'])
+               for r in (2, 3)]
+    tail = [row(r, [cell(f"A{r}", s=1)]) for r in range(6, 10)]
+    fx("pos_cell_shared_formula.xlsx", book([sheet_xml(shared + tail, dimension="A1:B9")]),
+       {S1: sx("A1:B8", ["A9"], [(f"A{r}", "formatReference") for r in (6, 7, 8)], rows_removed=[9])},
+       note="shared formula over B1:B3 reads A6, A7, A8")
+
+    fx("pos_cell_protect.xlsx",
+       book([reader(['CELL("protect",A6)', 'SUM(INDIRECT("A6"),OFFSET(A1,5,0))'], dimension="A1:C6")]),
+       {S1: sx("A1:C5", ["A6", "B6"], rows_removed=[6])},
+       note='CELL("protect") reads locked, which is in the visible key; INDIRECT/OFFSET outside CELL read values')
 
     rows = DATA_3x5 + [row(6, [cell("A6", s=1)])]
     rows[0] = row(1, [cell("A1", v=1), cell("B1", f='CELL("filename",A1)&amp;CELL("строка",A1)', v="x", t="str"),
@@ -303,18 +353,42 @@ def build():
        {S1: sx("A1:C5", ["A6"], rows_removed=[6])},
        note='CELL("filename") and the Russian CELL("строка") do not read formatting: no blocker')
 
-    rows = DATA_3x5 + [row(6, [cell("A6", s=1)])]
-    rows[0] = row(1, [cell("A1", v=1), cell("B1", f='CELL("формат",A6)', v="G", t="str"),
-                      cell("C1", f="CELL(D1,A6)", v="G", t="str")])
-    fx("neg_cell_localized.xlsx", book([sheet_xml(rows, dimension="A1:C6")]),
-       {S1: sx("A1:C5", ["A6"], rows_removed=[6])}, blockers=["formatDependentFormulas"], offered=False,
-       note='Russian CELL("формат") and an info type given by reference both count as reading the format')
+    # ---- negative: the cell cannot be determined -> the whole workbook is report only
+    def blocked(name, parts, note):
+        fx(name, parts, {S1: sx("A1:C5", ["A6", "B6"], rows_removed=[6])}, blockers=["formatDependentFormulas"],
+           offered=False, note=note + " (the plan still lists what would go)")
 
-    fx("neg_get_cell_name.xlsx",
-       book([sheet_xml(DATA_3x5 + [row(6, [cell("A6", s=1)])], dimension="A1:C6")],
-            names='<definedName name="fmt">GET.CELL(7,Sheet1!A6)</definedName>'),
-       {S1: sx("A1:C5", ["A6"], rows_removed=[6])}, blockers=["formatDependentFormulas"], offered=False,
-       note="XLM GET.CELL in a defined name reads formatting: report only")
+    dim = {"dimension": "A1:C6"}
+    blocked("neg_cell_indirect.xlsx", book([reader(['CELL("format",INDIRECT("A"&amp;6))'], **dim)]), "INDIRECT")
+    blocked("neg_cell_offset.xlsx", book([reader(['CELL("format",OFFSET(A1,5,0))'], **dim)]), "OFFSET")
+    blocked("neg_cell_no_reference.xlsx", book([reader(['CELL("format")'], **dim)]),
+            "no reference: CELL reads the last changed cell")
+    blocked("neg_cell_unreadable.xlsx", book([reader(['CELL("format",A6'], **dim)]), "unbalanced parentheses")
+    blocked("neg_cell_relative_name.xlsx",
+            book([reader(['CELL("format",rel)'], **dim)], names='<definedName name="rel">Sheet1!A6</definedName>'),
+            "a name with a relative reference depends on the cell that uses it")
+    blocked("neg_cell_in_cf.xlsx",
+            book([reader([], after='<conditionalFormatting sqref="A1:C5"><cfRule type="expression" priority="1">'
+                         '<formula>CELL("format",A6)="D1"</formula></cfRule></conditionalFormatting>', **dim)]),
+            "CELL in a conditional formatting formula")
+    blocked("neg_get_cell_name.xlsx",
+            book([reader([], **dim)], names='<definedName name="fmt">GET.CELL(7,Sheet1!A6)</definedName>'),
+            "XLM GET.CELL in a defined name")
+    stray = [row(1, [cell("A1", v=1), '<c r="B1" t="str"><f t="shared" ref="B1:B2" si="0">CELL("format",A6)</f>'
+                     "<v>G</v></c>", cell("C1", v=3)])] + DATA_3x5[1:4]
+    stray += [row(5, [cell("A5", v=5), '<c r="B5" t="str"><f t="shared" si="0"/><v>G</v></c>', cell("C5", v=5)]),
+              row(6, [cell("A6", s=1), cell("B6", s=1)])]
+    blocked("neg_cell_shared_outside.xlsx", book([sheet_xml(stray, **dim)]),
+            "a shared formula is used outside its declared range")
+    xlm = book([reader([], **dim)])
+    xlm["xl/_rels/workbook.xml.rels"] = xlm["xl/_rels/workbook.xml.rels"].replace(
+        "</Relationships>", '<Relationship Id="rId9" Type="http://schemas.microsoft.com/office/2006/relationships/'
+        'xlMacrosheet" Target="macrosheets/sheet1.xml"/></Relationships>')
+    xlm["xl/macrosheets/sheet1.xml"] = XML + f'<xm:macrosheet xmlns:xm="{NS_XM}" xmlns="{NS_T}"><sheetData/></xm:macrosheet>'
+    xlm["[Content_Types].xml"] = xlm["[Content_Types].xml"].replace(
+        "</Types>", '<Override PartName="/xl/macrosheets/sheet1.xml" '
+        'ContentType="application/vnd.ms-excel.macrosheet+xml"/></Types>')
+    blocked("neg_macro_sheet.xlsx", xlm, "XLM macro sheet")
 
     xlsb = book([], ext="xlsb")
     xlsb.pop("xl/styles.xml")
@@ -341,6 +415,8 @@ def build():
 
 
 def write_all(folder):
+    if folder.startswith("-"):
+        sys.exit(f"unknown option {folder}: use `check <folder>` or `<folder>`")
     os.makedirs(folder, exist_ok=True)
     build()
     for name, parts in FIX.items():
@@ -384,6 +460,6 @@ def check(folder):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) >= 3 and sys.argv[1] == "--check":
-        sys.exit(check(sys.argv[2]))
+    if len(sys.argv) >= 2 and sys.argv[1] == "check":
+        sys.exit(check(sys.argv[2] if len(sys.argv) > 2 else "Tests/Fixtures/RANGE-001"))
     write_all(sys.argv[1] if len(sys.argv) > 1 else "Tests/Fixtures/RANGE-001")

@@ -1,0 +1,598 @@
+{
+ "neg_binary.xlsb": {
+  "blockers": [
+   "binaryWorkbook"
+  ],
+  "note": ".xlsb is not rewritten",
+  "offered": false
+ },
+ "neg_cell_offset.xlsx": {
+  "blockers": [
+   "formatDependentFormulas"
+  ],
+  "note": "unresolved CELL reference: the workbook is report only",
+  "offered": false
+ },
+ "neg_column_kept.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "B:XFD",
+     "crossesData"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "B:XFD",
+     "crossesData"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "note": "one col element covers data columns and the tail: it is not split",
+  "offered": false
+ },
+ "neg_input_area.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "F:F",
+     "validation"
+    ],
+    [
+     "H:H",
+     "merge"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "validation"
+    ],
+    [
+     30,
+     "merge"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "F:F",
+     "validation"
+    ],
+    [
+     "H:H",
+     "merge"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "validation"
+    ],
+    [
+     30,
+     "merge"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "note": "data validation and a merge beyond the data mark an input area: rows and columns that touch it keep the style",
+  "offered": false
+ },
+ "neg_inside_data.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "note": "row styles between the data rows are not RANGE-002",
+  "offered": false
+ },
+ "neg_no_data.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "note": "a sheet without data is a prepared form: nothing is offered",
+  "offered": false
+ },
+ "neg_row_hides_column_fill.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "fill"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "fill"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "fill"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "fill"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "note": "row 8 has no fill and hides the fill of column E: without the row style E8 would turn yellow",
+  "offered": false
+ },
+ "neg_row_style_ignored.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "note": "s without customFormat has no effect (§18.3.1.73): left as is",
+  "offered": false
+ },
+ "neg_row_visible.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "fill"
+    ],
+    [
+     9,
+     "border"
+    ],
+    [
+     10,
+     "protection"
+    ],
+    [
+     11,
+     "alignment"
+    ],
+    [
+     12,
+     "unknownStyle"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "fill"
+    ],
+    [
+     9,
+     "border"
+    ],
+    [
+     10,
+     "protection"
+    ],
+    [
+     11,
+     "alignment"
+    ],
+    [
+     12,
+     "unknownStyle"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "note": "fill, border, unlocked cells, centerContinuous and an unknown style index stay",
+  "offered": false
+ },
+ "pos_all_columns_dropped.xlsx": {
+  "alone": {
+   "cols": [
+    "E:E"
+   ],
+   "colsDropped": [
+    "E:E"
+   ],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [
+    "E:E"
+   ],
+   "colsDropped": [
+    "E:E"
+   ],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "note": "the only col has the default width: the whole <cols> element goes (it must not be empty)",
+  "offered": true
+ },
+ "pos_column_style.xlsx": {
+  "alone": {
+   "cols": [
+    "D:E",
+    "F:F",
+    "G:XFD"
+   ],
+   "colsDropped": [
+    "G:XFD"
+   ],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [
+    "D:E",
+    "F:F",
+    "G:XFD"
+   ],
+   "colsDropped": [
+    "G:XFD"
+   ],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "note": "columns of the data keep their style; D:E keep the width, F stays hidden, G:XFD has nothing left and goes",
+  "offered": true
+ },
+ "pos_format_reference.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    9
+   ],
+   "rowsKept": [
+    [
+     8,
+     "formatReference"
+    ]
+   ],
+   "rowsRemoved": [
+    9
+   ]
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    9
+   ],
+   "rowsKept": [
+    [
+     8,
+     "formatReference"
+    ]
+   ],
+   "rowsRemoved": [
+    9
+   ]
+  },
+  "note": "CELL reads the format of A8: row 8 keeps its style",
+  "offered": true
+ },
+ "pos_hidden_by_default.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    8
+   ],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    8
+   ],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "note": "the style goes, the empty row stays: a missing row would be hidden",
+  "offered": true
+ },
+ "pos_macro_book.xlsm": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    8
+   ],
+   "rowsKept": [],
+   "rowsRemoved": [
+    8
+   ]
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    8
+   ],
+   "rowsKept": [],
+   "rowsRemoved": [
+    8
+   ]
+  },
+  "flags": {
+   "vba": true
+  },
+  "note": "macros: the used range changes too",
+  "offered": true
+ },
+ "pos_markup_variants.xlsx": {
+  "alone": {
+   "cols": [
+    "B:B"
+   ],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    3
+   ],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [
+    "B:B"
+   ],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    3
+   ],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "note": "prefix, single quotes, spaces, CRLF, customFormat='true'",
+  "offered": true
+ },
+ "pos_row_same_as_columns.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "A:XFD",
+     "crossesData"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [
+    8
+   ],
+   "rowsKept": [],
+   "rowsRemoved": [
+    8
+   ]
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "A:XFD",
+     "crossesData"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [
+    8
+   ],
+   "rowsKept": [],
+   "rowsRemoved": [
+    8
+   ]
+  },
+  "note": "every column has the row's fill: the row style changes nothing; the column element crosses the data and stays",
+  "offered": true
+ },
+ "pos_row_style.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "newDimension": "A1:C11",
+   "removedCells": [],
+   "rows": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "rowsKept": [],
+   "rowsRemoved": [
+    8
+   ]
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "newDimension": "A1:C5",
+   "removedCells": [
+    "A11"
+   ],
+   "rows": [
+    8,
+    9,
+    10,
+    11
+   ],
+   "rowsKept": [],
+   "rowsRemoved": [
+    8,
+    11
+   ]
+  },
+  "note": "date and bold row styles below the data go; row 8 becomes bare and is removed; height and hidden stay; row 11 goes only when RANGE-001 takes its cell",
+  "offered": true
+ },
+ "pos_strict.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    8
+   ],
+   "rowsKept": [],
+   "rowsRemoved": [
+    8
+   ]
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    8
+   ],
+   "rowsKept": [],
+   "rowsRemoved": [
+    8
+   ]
+  },
+  "note": "Strict",
+  "offered": true
+ }
+}

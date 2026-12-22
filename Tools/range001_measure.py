@@ -19,6 +19,7 @@ Simplifications against the product (techcard п. 2, 3): the sheet is tokenised 
 (ADR-0003); fixtures cover prefixes, single quotes, CRLF and whitespace around "=". Codec: raw zlib-9 as a proxy
 for libdeflate-9 (as in pkg_reference.py).
 """
+import html
 import json
 import os
 import re
@@ -59,9 +60,11 @@ SPACE = re.compile(rb"\s*")
 FORMULA = re.compile(rb"<" + NAME + rb"f\b[^>]*?(?:/>|>(.*?)</" + NAME + rb"f\s*>)", re.S)
 CELL_FN = re.compile(rb"(?<![A-Za-z0-9_.])(?:_xlfn\.)?CELL\s*\(\s*(\"|&quot;)?([^\"&,)]*)", re.I)
 # CELL info types that do not read the cell's format; Russian Excel stores the localized names
-CELL_SAFE = {"address", "col", "row", "contents", "filename", "type", "width",
-             "адрес", "столбец", "строка", "содержимое", "имяфайла", "тип", "ширина"}
-GET_CELL = re.compile(rb"GET\.CELL\s*\(", re.I)
+# "protect" reads locked, which is part of the visible key (п. 2.3) and therefore never changes
+CELL_SAFE = {"address", "col", "row", "contents", "filename", "type", "width", "protect",
+             "адрес", "столбец", "строка", "содержимое", "имяфайла", "тип", "ширина", "защита"}
+XLM_FN = re.compile(r"(?<![\w.])(?:GET\.[A-Z.]+|EVALUATE)\s*\(", re.I)
+F_TAG = re.compile(rb"<" + NAME + rb"f\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>")
 INFO_FN = {"indirect": re.compile(rb"(?<![A-Za-z0-9_.])INDIRECT\s*\(", re.I),
            "offset": re.compile(rb"(?<![A-Za-z0-9_.])OFFSET\s*\(", re.I),
            "wholeColumn": re.compile(rb"(?<![A-Za-z0-9_.!$])\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}(?![A-Za-z0-9_(])")}
@@ -441,7 +444,7 @@ def walk_tree(node):
 def sheet_frame(prefix, suffix):
     """What the sheet says outside sheetData: dimension, default dyDescent, cols, merges, hyperlinks, CF, DV."""
     f = {"dimension": None, "dimensionSpan": None, "dyDescent": None, "cols": [], "protected": [],
-         "cf": [], "dv": [], "sheetProtection": False}
+         "cf": [], "dv": [], "sheetProtection": False, "defaultRows": True, "defaultColWidth": None}
     m = re.search(rb"<" + NAME + rb"dimension\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>", prefix)
     if m:
         a = attrs_of(m.group(1))
@@ -451,7 +454,10 @@ def sheet_frame(prefix, suffix):
             f["dimensionSpan"] = (m.start(1) + rm.start(1), m.start(1) + rm.end(1))
     m = re.search(rb"<" + NAME + rb"sheetFormatPr\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>", prefix)
     if m:
-        f["dyDescent"] = one(attrs_of(m.group(1)), "dyDescent")
+        a = attrs_of(m.group(1))
+        f["dyDescent"], f["defaultColWidth"] = one(a, "dyDescent"), one(a, "defaultColWidth")
+        # a missing <row> takes the sheet defaults: with hidden or thick default rows a bare <row> is not redundant
+        f["defaultRows"] = not any(one(a, k, "0") in TRUE for k in ("zeroHeight", "thickTop", "thickBottom"))
     for m in re.finditer(rb"<" + NAME + rb"col\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>", prefix):
         a = attrs_of(m.group(1))
         try:
@@ -469,6 +475,7 @@ def sheet_frame(prefix, suffix):
         # x14 variants keep the range in <xm:sqref> text
         for m in re.finditer(rb"<" + NAME + tag + rb"\b.*?<" + NAME + rb"sqref>([^<]*)<", suffix, re.S):
             f[key].extend(parse_sqref(m.group(1).decode("ascii", "replace")))
+    f["formatFormulaOutside"] = any(format_cell(m) for m in CELL_FN.finditer(suffix))
     f["sheetProtection"] = re.search(rb"<" + NAME + rb"sheetProtection\b", suffix) is not None
     return f
 
@@ -494,6 +501,162 @@ def row_style(rattrs):
     return -1, a
 
 
+class Unresolved(ValueError):
+    """The cell a format-reading formula looks at cannot be determined: the whole workbook is blocked."""
+
+
+FTOKEN = re.compile(r"""(?P<str>"(?:[^"]|"")*")|(?P<quoted>'(?:[^']|'')*')|(?P<word>[^\W\d][\w.]*)|(?P<any>[^"'])""", re.S)
+SHEET_REF = re.compile(r"(?:(?:'((?:[^'\[\]:]|'')+)'|([^\W\d][\w.]*))!)?([$A-Za-z0-9:]+)$")
+NAME_REF = re.compile(r"[^\W\d][\w.\\?]*$")
+
+
+def format_arguments(text):
+    """Reference arguments (text, or None when omitted) of the CELL() calls that read formatting (techcard п. 2.8)."""
+    if "cell" not in text.lower():
+        return []
+    toks, pos = [], 0
+    while pos < len(text):
+        m = FTOKEN.match(text, pos)
+        if not m:
+            raise Unresolved("unreadable formula")
+        toks.append((m.lastgroup, m.group(0)))
+        pos = m.end()
+    out = []
+    for i, (kind, t) in enumerate(toks):
+        if kind != "word" or t.upper() not in ("CELL", "_XLFN.CELL"):
+            continue
+        j = i + 1
+        while j < len(toks) and toks[j][1].isspace():
+            j += 1
+        if j >= len(toks) or toks[j][1] != "(":
+            continue
+        args, depth = [""], 0
+        for kind2, t2 in toks[j + 1:]:
+            if kind2 == "any":
+                if t2 == ")" and depth == 0:
+                    break
+                depth += (t2 in "([{") - (t2 in ")]}")
+                if t2 == "," and depth == 0:
+                    args.append("")
+                    continue
+            args[-1] += t2
+        else:
+            raise Unresolved("unbalanced parentheses")
+        info = args[0].strip()
+        if re.fullmatch(r'"[^"]*"', info) and info[1:-1].strip().lower() in CELL_SAFE:
+            continue
+        out.append(args[1].strip() if len(args) == 2 and args[1].strip() else None)
+    return out
+
+
+def resolve_format_ref(arg, sheet, book, spread=None, in_name=False):
+    """(sheet part, rect) that the argument reads. spread = (master cell, ref rect) of a shared formula."""
+    m = SHEET_REF.match(arg) if arg else None
+    plain = m and re.fullmatch(r"(?:\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?"
+                               r"|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?\d+:\$?\d+)", m.group(3))
+    rects = parse_sqref(m.group(3)) if plain else []         # a bare "abc" is a name, not column ABC
+    if rects and " " not in arg.rpartition("!")[2]:
+        title = m.group(1).replace("''", "'") if m.group(1) else m.group(2)
+        part = sheet if title is None else book["parts"].get(title.lower())
+        relative = re.search(r"(?<![$A-Za-z])[A-Za-z]|(?<![$\d])\d", m.group(3)) is not None
+        if part is None or (in_name and (relative or title is None)):
+            raise Unresolved("sheet or relative name")
+        r = rects[0]
+        if not (1 <= r[0] and r[2] <= 1048576 and 1 <= r[1] and r[3] <= 16384):
+            raise Unresolved("reference out of the sheet")
+        if spread and relative:                              # every shift the shared formula can make, $ ignored
+            (mr, mc), (a, b, c, d) = spread
+            r2 = (r[0] + min(0, a - mr), r[1] + min(0, b - mc), r[2] + max(0, c - mr), r[3] + max(0, d - mc))
+            if r[0] == 1 and r[2] == 1048576:
+                r2 = (1, r2[1], 1048576, r2[3])
+            if r[1] == 1 and r[3] == 16384:
+                r2 = (r2[0], 1, r2[2], 16384)
+            if r2[0] < 1 or r2[1] < 1 or r2[2] > 1048576 or r2[3] > 16384:
+                raise Unresolved("shared formula wraps around the sheet")
+            r = r2
+        return part, r
+    if arg and not in_name and NAME_REF.match(arg):
+        local_no = next((i for i, p in enumerate(book["order"]) if p == sheet), None)
+        body = book["names"].get((local_no, arg.lower()), book["names"].get((None, arg.lower())))
+        if body is not None:
+            return resolve_format_ref(body.lstrip("=").strip(), None, book, in_name=True)
+    raise Unresolved("not a plain reference")
+
+
+def book_index(pkg):
+    """Sheet titles -> parts, defined names, and whether any name uses XLM functions."""
+    book = {"parts": {}, "order": [], "names": {}, "xlm": False}
+    wb = pkg.parts_ci.get((pkg.main or "").lower())
+    if not wb:
+        return book
+    ids = {r[2]: pkg.parts_ci.get((r[4] or "").lower()) for r in pkg.rels
+           if r[1].lower() == pkg.main.lower() and r[3] in RT_SHEET and not r[5]}
+    p, cur = expat.ParserCreate(namespace_separator=" "), []
+
+    def start(tag, a):
+        tag = tag.rpartition(" ")[2]
+        if tag == "sheet":
+            part = next((ids.get(v) for k, v in a.items() if k.endswith("relationships id")), None)
+            book["order"].append(part)
+            book["parts"][a.get("name", "").lower()] = part
+        elif tag == "definedName":
+            cur[:] = [a, ""]
+
+    def text(t):
+        if cur:
+            cur[1] += t
+
+    def end(tag):
+        if cur and tag.rpartition(" ")[2] == "definedName":
+            a, body = cur
+            sheet_no = a.get("localSheetId")
+            book["names"][(int(sheet_no) if sheet_no else None, a.get("name", "").lower())] = body
+            if a.get("xlm", "0") in TRUE or XLM_FN.search(body):
+                book["xlm"] = True
+            cur.clear()
+
+    def dtd(*_a):
+        raise ValueError("DTD is forbidden")
+    p.StartElementHandler, p.CharacterDataHandler, p.EndElementHandler, p.StartDoctypeDeclHandler = start, text, end, dtd
+    p.Parse(pkg.read(wb, MAX_SIDE_PART), True)
+    return book
+
+
+def format_references(pkg, book, scans):
+    """{sheet part: [rects]} read by format-dependent formulas; Unresolved = block the workbook (Р-4 = Б)."""
+    out = {}
+
+    def add(found):
+        out.setdefault(found[0], []).append(found[1] + ("formatReference",))
+    if book["xlm"]:
+        raise Unresolved("XLM function in a defined name")
+    for body in book["names"].values():
+        for arg in format_arguments(body):
+            add(resolve_format_ref(arg, None, book, in_name=True))
+    for sheet, sc in scans.items():
+        if sc["frame"]["formatFormulaOutside"]:
+            raise Unresolved("CELL() in conditional formatting or data validation")
+        shared = {}
+        for row_no, col, fattrs, text in sc["formatFormulas"]:
+            spread = None
+            if one(fattrs, "t") == "shared":
+                area = parse_sqref(one(fattrs, "ref", ""))
+                if len(area) != 1 or not (area[0][0] <= row_no <= area[0][2] and area[0][1] <= col <= area[0][3]):
+                    raise Unresolved("shared formula without its range")
+                spread = ((row_no, col), area[0])
+                shared.setdefault(one(fattrs, "si"), []).append(area[0])
+            for arg in format_arguments(text):
+                add(resolve_format_ref(arg, sheet, book, spread))
+        if shared:                                            # children must lie inside the declared range
+            for _o, row_no, _a, _b, _w, cells, _bo in walk(SheetTokens(entry_chunks(pkg, sheet))):
+                for *_x, col, _s, _k, inner in cells:
+                    fm = F_TAG.search(inner) if inner else None
+                    si = one(attrs_of(fm.group(1)), "si") if fm else None
+                    if si in shared and not any(a <= row_no <= c and b <= col <= d for a, b, c, d in shared[si]):
+                        raise Unresolved("shared formula used outside its range")
+    return out
+
+
 def scan_sheet(pkg, sheet, z9=False):
     """Pass 1: data boundary, frame, formula flags; optional zlib-9 size of the original sheet."""
     comp = zlib.compressobj(9, zlib.DEFLATED, -15, 9) if z9 else None
@@ -511,6 +674,7 @@ def scan_sheet(pkg, sheet, z9=False):
     n_cells = n_content = n_plain_styled = n_rows = 0
     fn = {"cell": 0, "cellSafe": 0, "indirect": 0, "offset": 0, "wholeColumn": 0}
     first = True
+    readers = []                                            # (row, column, f attributes, text) of format readers
     for _off, row_no, _ra, body, _w, cells, _bo in walk(tok):
         if first:
             first = False
@@ -525,8 +689,13 @@ def scan_sheet(pkg, sheet, z9=False):
                 if inner and b"f" in inner:
                     for fm in FORMULA.finditer(inner):
                         text = fm.group(1) or b""
+                        unsafe = False
                         for cm in CELL_FN.finditer(text):
+                            unsafe = unsafe or format_cell(cm)
                             fn["cell" if format_cell(cm) else "cellSafe"] += 1
+                        if unsafe:
+                            readers.append((row_no, col, attrs_of(F_TAG.match(fm.group(0)).group(1)),
+                                            html.unescape(text.decode("utf-8"))))
                         for k, rx in INFO_FN.items():
                             if rx.search(text):
                                 fn[k] += 1
@@ -536,15 +705,17 @@ def scan_sheet(pkg, sheet, z9=False):
         zsize += len(comp.flush())
     frame = sheet_frame(tok.prefix, tok.suffix)
     return {"maxR": max_r, "maxC": max_c, "cells": n_cells, "content": n_content, "emptyStyled": n_plain_styled,
-            "rows": n_rows, "fn": fn, "frame": frame, "z9": zsize, "prefixLen": len(tok.prefix)}
+            "rows": n_rows, "fn": fn, "frame": frame, "z9": zsize, "formatFormulas": readers, "prefixLen": len(tok.prefix)}
 
 
-def decide_sheet(pkg, sheet, styles, scan, keep_cells=False):
-    """Pass 2: which cells and rows go; cut ranges in stream offsets; new dimension (techcard п. 2.4–2.6)."""
+def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row=None, cells_too=True):
+    """Pass 2: which cells and rows go; cut ranges in stream offsets; new dimension (techcard п. 2.4–2.6).
+    extra: rectangles read by format-dependent formulas. RANGE-002 passes strip_row(row, attrs) -> ranges of the
+    row's style attributes to cut (or None) and cells_too=False when it runs without RANGE-001."""
     fr = scan["frame"]
     max_r, max_c = scan["maxR"], scan["maxC"]
     cols = ColStyles(fr["cols"])
-    rects = Rects(fr["protected"] + side_refs(pkg, sheet))
+    rects = Rects(fr["protected"] + side_refs(pkg, sheet) + list(extra))
     default_dy = fr["dyDescent"]
     cuts = []
     st = {"beyond": 0, "removed": 0, "keptVisible": {}, "keptProtected": {}, "keptOther": 0,
@@ -566,12 +737,16 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False):
 
     for off, row_no, rattr, body, whole, cells, body_off in walk(SheetTokens(entry_chunks(pkg, sheet))):
         rstyle, ra = row_style(rattr)
+        stripped = strip_row(row_no, rattr) if strip_row else None
+        for a_, b_ in stripped or ():
+            tag = whole.index(rattr) if rattr else 0
+            add_cut(off + tag + a_, off + tag + b_)
         active = rects.at(row_no) if rects.rects else ()
         row_removed = 0
         kept_here = 0
         for s, e, col, sidx, kind, _inner in cells:
             beyond = row_no > max_r or col > max_c
-            if kind != "plain" or not beyond:
+            if kind != "plain" or not beyond or not cells_too:
                 kept_here += 1
                 if kind == "other" and beyond:
                     st["keptOther"] += 1
@@ -606,14 +781,14 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False):
                     kept_refs.append((f"{col_letters(col)}{row_no}", why))
         if row_no > max_r and rstyle is not None and rstyle > 0:
             st["rowsStyledBeyond"] += 1
-        if row_removed and kept_here == 0:
-            names = set(ra)
+        if (row_removed or stripped) and kept_here == 0:
+            names = set(ra) - ({"s", "customFormat"} if stripped else set())
             dy = one(ra, "dyDescent")
             rest = names - BARE_ROW_ATTRS - ({"dyDescent"} if dy is not None and dy == default_dy else set())
             leftover = body
             for a_, b_ in reversed([(s, e) for s, e, *_ in cells]):
                 leftover = leftover[:a_] + leftover[b_:]
-            if not rest and not leftover.strip():
+            if not rest and not leftover.strip() and fr["defaultRows"]:
                 # the whole row element goes: replace the cell cuts of this row by one cut
                 while cuts and cuts[-1][0] >= off:
                     cuts.pop()
@@ -627,7 +802,8 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False):
             else:
                 why = ("style" if "customFormat" in rest or "s" in rest else
                        "height" if rest & {"ht", "customHeight"} else
-                       "dyDescent" if rest == {"dyDescent"} else "other")
+                       "dyDescent" if rest == {"dyDescent"} else
+                       "hiddenByDefault" if not rest and not fr["defaultRows"] else "other")
                 st["rowsKept"][why] = st["rowsKept"].get(why, 0) + 1
     new_dim = ref_text(*bbox) if bbox else "A1"
     st["colsStyledBeyond"] = sum(1 for a, b, s, _ in fr["cols"] if s and b > max_c)
@@ -696,21 +872,29 @@ def trimmed_sheet(pkg, sheet, decision, scan):
 # ---------------------------------------------------------------- workbook
 
 def workbook_flags(pkg):
-    flags = {"cellFunction": False, "getCell": False, "macroSheet": False, "vba": False}
-    wb = pkg.parts_ci.get((pkg.main or "").lower())
-    if wb:
-        data = pkg.read(wb, MAX_SIDE_PART)
-        for m in re.finditer(rb"<" + NAME + rb"definedName\b[^>]*>([^<]*)<", data):
-            if any(format_cell(cm) for cm in CELL_FN.finditer(m.group(1))):
-                flags["cellFunction"] = True
-            if GET_CELL.search(m.group(1)):
-                flags["getCell"] = True
+    flags = {"macroSheet": False, "vba": False}
     for r in pkg.rels:
         if r[3] in RT_MACROSHEET:
             flags["macroSheet"] = True
         if r[3] in RT_VBA:
             flags["vba"] = True
     return flags
+
+
+def table_formulas_read_format(pkg):
+    """CELL() in calculated column or totals formulas of any table: not resolved, blocks the workbook."""
+    parts = {pkg.parts_ci.get((r[4] or "").lower()) for r in pkg.rels if r[3] in RT_TABLE and not r[5]}
+    return any(format_cell(m) for p in parts if p for m in CELL_FN.finditer(pkg.read(p, MAX_SIDE_PART)))
+
+
+def protected_by_formulas(pkg, flags, scans):
+    """Rectangles to keep per sheet, or None when the workbook is blocked (formatDependentFormulas)."""
+    try:
+        if flags["macroSheet"] or table_formulas_read_format(pkg):
+            return None
+        return format_references(pkg, book_index(pkg), scans)
+    except Unresolved:
+        return None
 
 
 def sheets_of(pkg):
@@ -727,7 +911,7 @@ def styles_of(pkg):
     return Styles(None)
 
 
-def blockers(pkg, flags):
+def blockers(pkg, reads):
     out = []
     if pkg.is_xlsb():
         out.append("binaryWorkbook")
@@ -735,7 +919,7 @@ def blockers(pkg, flags):
         out.append("partWithoutContentType")
     if pkg.broken():
         out.append("brokenRelationship")
-    if flags["cellFunction"] or flags["getCell"] or flags["macroSheet"]:
+    if reads is None:
         out.append("formatDependentFormulas")
     return out
 
@@ -748,19 +932,20 @@ def plan(path, keep_cells=True):
         res["blockers"] = ["binaryWorkbook"]
         return res
     styles = styles_of(pkg)
-    for sheet in sheets_of(pkg):
+    scans = {}
+    for sheet in sheets_of(pkg):                             # all sheets first: a formula may read another sheet
         name = pkg.parts_ci[sheet.lower()]
-        sc = scan_sheet(pkg, name)
-        if sc["fn"]["cell"]:
-            flags["cellFunction"] = True
-        d = decide_sheet(pkg, name, styles, sc, keep_cells)
+        scans[name] = scan_sheet(pkg, name)
+    reads = protected_by_formulas(pkg, flags, scans)
+    for name, sc in scans.items():
+        d = decide_sheet(pkg, name, styles, sc, keep_cells, (reads or {}).get(name, ()))
         res["sheets"][name] = {"boundary": ref_text(1, 1, sc["maxR"], sc["maxC"]) if sc["maxR"] else None,
                                "oldDimension": d["oldDimension"], "newDimension": d["newDimension"],
                                "removedCells": d["removedCells"], "removedRows": d["removedRows"],
                                "keptCells": [list(k) for k in d["keptCells"]],
                                "rowsKept": d["stats"]["rowsKept"], "removedBytes": d["stats"]["removedBytes"],
                                "_cuts": d["cuts"], "_scan": sc}
-    res["blockers"] = blockers(pkg, flags)
+    res["blockers"] = blockers(pkg, reads)
     res["offered"] = not res["blockers"] and any(s["removedCells"] for s in res["sheets"].values())
     return res
 
@@ -850,15 +1035,24 @@ def measure_book(job):
                "colsStyledBeyond": 0, "cfBeyond": 0, "dvBeyond": 0, "fn": {}, "sheetU": 0, "sheetC": 0,
                "editedU": 0, "editedC": 0, "editedZ9": 0, "trimZ9": 0, "removedU": 0, "h1": 0, "h2": 0,
                "dimWhole": 0, "maxSheetGainPct": 0.0}
+        scans = {}
         for sheet in sheets_of(pkg):
             name = pkg.parts_ci[sheet.lower()]
+            try:
+                scans[name] = scan_sheet(pkg, name, z9=True)
+            except (ValueError, zlib.error):
+                scans[name] = None
+        reads = protected_by_formulas(pkg, flags, {k: v for k, v in scans.items() if v})
+        flags["blocked"] = reads is None
+        for name, sc in scans.items():
             e = pkg.by_name[name]
             agg["sheets"] += 1
             agg["sheetU"] += e.usize
             agg["sheetC"] += e.csize
             try:
-                sc = scan_sheet(pkg, name, z9=True)
-                d = decide_sheet(pkg, name, styles, sc)
+                if sc is None:
+                    raise ValueError("unreadable sheet")
+                d = decide_sheet(pkg, name, styles, sc, extra=(reads or {}).get(name, ()))
             except (ValueError, zlib.error):
                 agg["sheetsUnreadable"] += 1
                 continue
@@ -973,8 +1167,7 @@ def summary(paths):
                                   "signedMedian": quantiles(v, (0.5,))["p50"],
                                   "within20": sum(1 for x in v if abs(x) <= 20)} for h, v in errs.items()}
     s["heuristicTotal"] = {h: round(100 * (sum(r[h] for r in ok) - s["rangeShare"]) / tot, 1) for h in errs}
-    flagged = [r for r in ok if r.get("flags", {}).get("cellFunction") or r.get("flags", {}).get("getCell")
-               or r.get("flags", {}).get("macroSheet") or r.get("fn", {}).get("cell")]
+    flagged = [r for r in ok if r.get("flags", {}).get("blocked")]
     s["booksFormatDependent"] = len(flagged)
     s["formatDependentSavings"] = sum(share(r) for r in flagged)
     vba = [r for r in ok if r.get("flags", {}).get("vba")]

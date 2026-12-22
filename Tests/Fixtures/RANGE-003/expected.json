@@ -1,0 +1,492 @@
+{
+ "neg_alternate_content.xlsx": {
+  "blockers": [],
+  "note": "rules in an unexpected place: the sheet is left alone",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     1,
+     "unexpectedMarkup"
+    ],
+    [
+     2,
+     "unexpectedMarkup"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_base_cell_moves.xlsx": {
+  "blockers": [],
+  "note": "the joined range would start at B1 while the formula is written for B4; formulas are never rewritten",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     2,
+     "baseCellMoves"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_binary.xlsb": {
+  "blockers": [
+   "binaryWorkbook"
+  ],
+  "note": ".xlsb is not rewritten",
+  "offered": false
+ },
+ "neg_color_scale.xlsx": {
+  "blockers": [],
+  "note": "colour scales, data bars and icon sets are never touched, exact copies included",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     2,
+     "wholeRangeRule"
+    ],
+    [
+     3,
+     "wholeRangeRule"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_data_bar_pair.xlsx": {
+  "blockers": [],
+  "note": "the pair main rule - x14 rule stays; other rules of the sheet join as usual",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     3,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "B1:B6"
+   }
+  }
+ },
+ "neg_differences.xlsx": {
+  "blockers": [],
+  "note": "not duplicates: another relative reference, another format, stopIfTrue, an absolute row",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_pivot.xlsx": {
+  "blockers": [],
+  "note": "rules of a pivot table are linked to it by priority (MS-OI29500, 18.10.1.18)",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_random.xlsx": {
+  "blockers": [],
+  "note": "two random draws are not one",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_rule_between.xlsx": {
+  "blockers": [],
+  "note": "on A4:A6 rule 2 wins over rule 3; joined with rule 1 the order would change",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     3,
+     "ruleBetween"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_same_priority.xlsx": {
+  "blockers": [],
+  "note": "two rules share priority 2 (forbidden, MS-XLSB 2.4.23): their order is unknown",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     2,
+     "ruleBetween"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_too_many_ranges.xlsx": {
+  "blockers": [],
+  "note": "the joined rule would have 8193 ranges",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     2,
+     "tooManyRanges"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_unreadable_formula.xlsx": {
+  "blockers": [],
+  "note": "external and structured references are not parsed",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_x14_between.xlsx": {
+  "blockers": [],
+  "note": "an x14 rule with priority 2 lies between",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     3,
+     "ruleBetween"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "pos_absolute_formula.xlsx": {
+  "blockers": [],
+  "note": "no relative references: the base cell does not matter",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     2,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "C1:C6"
+   }
+  }
+ },
+ "pos_broken_reference.xlsx": {
+  "blockers": [],
+  "note": "#REF! is ordinary text of the formula: duplicates join, single rules only give a finding",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 2,
+   "kept": [],
+   "removed": [
+    [
+     2,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:A6"
+   }
+  }
+ },
+ "pos_copied_rows.xlsx": {
+  "blockers": [],
+  "note": "a row copied with its two rules: both pairs join, rule 2 lies between 1 and 3 but not on row 2",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     3,
+     1,
+     "extended"
+    ],
+    [
+     4,
+     2,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:C2",
+    "2": "A1:C2"
+   }
+  }
+ },
+ "pos_covered.xlsx": {
+  "blockers": [],
+  "note": "rule 3 repeats rule 1 on cells that have it already: it goes whatever lies between",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     3,
+     1,
+     "covered"
+    ]
+   ],
+   "sqref": {}
+  }
+ },
+ "pos_defaults.xlsx": {
+  "blockers": [],
+  "note": "an attribute with its default value equals a missing one",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     2,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:A6"
+   }
+  }
+ },
+ "pos_exact_copy.xlsx": {
+  "blockers": [],
+  "note": "duplicateValues on exactly the same cells is a copy and goes; on other cells it stays (it looks for repeats inside its own range)",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     3,
+     "wholeRangeRule"
+    ]
+   ],
+   "removed": [
+    [
+     2,
+     1,
+     "exactCopy"
+    ]
+   ],
+   "sqref": {}
+  }
+ },
+ "pos_fragments.xlsx": {
+  "blockers": [],
+  "note": "three pieces of one rule; dxf 0 and 1 have the same content",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     2,
+     1,
+     "extended"
+    ],
+    [
+     3,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:A9"
+   }
+  }
+ },
+ "pos_macro_book.xlsm": {
+  "blockers": [],
+  "flags": {
+   "vba": true
+  },
+  "note": "macros may count FormatConditions",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     2,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:A6"
+   }
+  }
+ },
+ "pos_many_ranges.xlsx": {
+  "blockers": [],
+  "note": "ranges with a common edge are joined",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     2,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:A4 C1:C4"
+   }
+  }
+ },
+ "pos_markup_variants.xlsx": {
+  "blockers": [],
+  "note": "prefix, single quotes, CRLF, attribute order; A1 in quotes is text",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     2,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:A6"
+   }
+  }
+ },
+ "pos_partial_overlap.xlsx": {
+  "blockers": [],
+  "note": "only cells that rule 1 does not have are added: the new ranges do not overlap",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     2,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:A6 B4:B6"
+   }
+  }
+ },
+ "pos_rule_between_elsewhere.xlsx": {
+  "blockers": [],
+  "note": "rule 2 lies between by priority but on other cells",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     3,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:A6"
+   }
+  }
+ },
+ "pos_split_block.xlsx": {
+  "blockers": [],
+  "note": "rule 1 grows, rule 2 of the same element does not: the element is split in two",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     3,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:A9"
+   }
+  }
+ },
+ "pos_strict.xlsx": {
+  "blockers": [],
+  "note": "Strict",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     2,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:A6"
+   }
+  }
+ },
+ "pos_whole_columns.xlsx": {
+  "blockers": [],
+  "note": "whole columns",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     2,
+     1,
+     "extended"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:B1048576"
+   }
+  }
+ }
+}

@@ -7,18 +7,19 @@
   "offered": false,
   "sheets": {}
  },
- "neg_cell_function.xlsx": {
+ "neg_cell_in_cf.xlsx": {
   "blockers": [
    "formatDependentFormulas"
   ],
-  "note": "CELL() reads the number format of a cell: report only (the plan still lists what would go)",
+  "note": "CELL in a conditional formatting formula (the plan still lists what would go)",
   "offered": false,
   "sheets": {
    "xl/worksheets/sheet1.xml": {
     "keptCells": [],
     "newDimension": "A1:C5",
     "removedCells": [
-     "A6"
+     "A6",
+     "B6"
     ],
     "removedRows": [
      6
@@ -27,18 +28,124 @@
    }
   }
  },
- "neg_cell_localized.xlsx": {
+ "neg_cell_indirect.xlsx": {
   "blockers": [
    "formatDependentFormulas"
   ],
-  "note": "Russian CELL(\"формат\") and an info type given by reference both count as reading the format",
+  "note": "INDIRECT (the plan still lists what would go)",
   "offered": false,
   "sheets": {
    "xl/worksheets/sheet1.xml": {
     "keptCells": [],
     "newDimension": "A1:C5",
     "removedCells": [
-     "A6"
+     "A6",
+     "B6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "neg_cell_no_reference.xlsx": {
+  "blockers": [
+   "formatDependentFormulas"
+  ],
+  "note": "no reference: CELL reads the last changed cell (the plan still lists what would go)",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6",
+     "B6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "neg_cell_offset.xlsx": {
+  "blockers": [
+   "formatDependentFormulas"
+  ],
+  "note": "OFFSET (the plan still lists what would go)",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6",
+     "B6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "neg_cell_relative_name.xlsx": {
+  "blockers": [
+   "formatDependentFormulas"
+  ],
+  "note": "a name with a relative reference depends on the cell that uses it (the plan still lists what would go)",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6",
+     "B6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "neg_cell_shared_outside.xlsx": {
+  "blockers": [
+   "formatDependentFormulas"
+  ],
+  "note": "a shared formula is used outside its declared range (the plan still lists what would go)",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6",
+     "B6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "neg_cell_unreadable.xlsx": {
+  "blockers": [
+   "formatDependentFormulas"
+  ],
+  "note": "unbalanced parentheses (the plan still lists what would go)",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6",
+     "B6"
     ],
     "removedRows": [
      6
@@ -51,14 +158,15 @@
   "blockers": [
    "formatDependentFormulas"
   ],
-  "note": "XLM GET.CELL in a defined name reads formatting: report only",
+  "note": "XLM GET.CELL in a defined name (the plan still lists what would go)",
   "offered": false,
   "sheets": {
    "xl/worksheets/sheet1.xml": {
     "keptCells": [],
     "newDimension": "A1:C5",
     "removedCells": [
-     "A6"
+     "A6",
+     "B6"
     ],
     "removedRows": [
      6
@@ -77,6 +185,27 @@
     "newDimension": "A1:C3",
     "removedCells": [],
     "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "neg_macro_sheet.xlsx": {
+  "blockers": [
+   "formatDependentFormulas"
+  ],
+  "note": "XLM macro sheet (the plan still lists what would go)",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6",
+     "B6"
+    ],
+    "removedRows": [
+     6
+    ],
     "rowsKept": {}
    }
   }
@@ -118,6 +247,159 @@
     ],
     "removedRows": [
      6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_cell_function.xlsx": {
+  "blockers": [],
+  "note": "CELL(\"format\",A6) reads A6: only A6 stays, B6 goes",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [
+     [
+      "A6",
+      "formatReference"
+     ]
+    ],
+    "newDimension": "A1:C6",
+    "removedCells": [
+     "B6"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_cell_localized.xlsx": {
+  "blockers": [],
+  "note": "Russian CELL(\"формат\") and an info type given by reference both count as reading the format",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [
+     [
+      "A6",
+      "formatReference"
+     ],
+     [
+      "A7",
+      "formatReference"
+     ]
+    ],
+    "newDimension": "A1:C7",
+    "removedCells": [
+     "B6",
+     "B7",
+     "A8"
+    ],
+    "removedRows": [
+     8
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_cell_protect.xlsx": {
+  "blockers": [],
+  "note": "CELL(\"protect\") reads locked, which is in the visible key; INDIRECT/OFFSET outside CELL read values",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6",
+     "B6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_cell_reference_forms.xlsx": {
+  "blockers": [],
+  "note": "another sheet, whole column D, whole row 5, a name (the workbook-level one: the formula is on Sheet1)",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6",
+     "B6",
+     "A7"
+    ],
+    "removedRows": [
+     6,
+     7
+    ],
+    "rowsKept": {}
+   },
+   "xl/worksheets/sheet2.xml": {
+    "keptCells": [
+     [
+      "B3",
+      "formatReference"
+     ],
+     [
+      "D3",
+      "formatReference"
+     ],
+     [
+      "D4",
+      "formatReference"
+     ],
+     [
+      "A5",
+      "formatReference"
+     ],
+     [
+      "C5",
+      "formatReference"
+     ]
+    ],
+    "newDimension": "A1:D5",
+    "removedCells": [
+     "A3",
+     "C3",
+     "A4"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_cell_shared_formula.xlsx": {
+  "blockers": [],
+  "note": "shared formula over B1:B3 reads A6, A7, A8",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [
+     [
+      "A6",
+      "formatReference"
+     ],
+     [
+      "A7",
+      "formatReference"
+     ],
+     [
+      "A8",
+      "formatReference"
+     ]
+    ],
+    "newDimension": "A1:B8",
+    "removedCells": [
+     "A9"
+    ],
+    "removedRows": [
+     9
     ],
     "rowsKept": {}
    }
@@ -199,6 +481,24 @@
      3
     ],
     "rowsKept": {}
+   }
+  }
+ },
+ "pos_hidden_by_default.xlsx": {
+  "blockers": [],
+  "note": "rows without an element are hidden by default (§18.3.1.81 zeroHeight): removing row 6 would hide it",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6"
+    ],
+    "removedRows": [],
+    "rowsKept": {
+     "hiddenByDefault": 1
+    }
    }
   }
  },

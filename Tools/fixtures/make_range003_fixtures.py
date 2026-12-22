@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Generate fixtures for techcard RANGE-003 (release 0.3) and their expected.json; check them against the reference.
+
+Dev tool only, stdlib only: every fixture is built by hand, nothing is skipped.
+
+  python3 -I Tools/fixtures/make_range003_fixtures.py Tests/Fixtures/RANGE-003           # write fixtures + expected
+  python3 -I Tools/fixtures/make_range003_fixtures.py check Tests/Fixtures/RANGE-003     # reference vs expected
+
+expected.json is written from the descriptions below by hand, not from the reference output. Rules are named by
+priority: removed = [rule, survivor, how], kept = [duplicate that stays, reason], sqref = new ranges of survivors
+(compared as sets of cells: how the set is cut into ranges is not prescribed).
+"""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import make_range001_fixtures as F  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(HERE))
+import range003_measure as C  # noqa: E402
+
+S1 = F.S1
+FIX, EXP = {}, {}
+RED = '<dxf><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>'
+# 0 red fill · 1 the same content · 2 bold
+DXFS = f'<dxfs count="3">{RED}{RED}<dxf><font><b/></font></dxf></dxfs>'
+NS14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+
+
+def rule(p, formula=None, kind="expression", dxf=0, more="", body=""):
+    f = f"<formula>{formula}</formula>" if formula else ""
+    d = f' dxfId="{dxf}"' if dxf is not None else ""
+    return f'<cfRule type="{kind}"{d} priority="{p}"{more}>{f}{body}</cfRule>'
+
+
+def cf(sqref, *rules, more=""):
+    return f'<conditionalFormatting sqref="{sqref}"{more}>{"".join(rules)}</conditionalFormatting>'
+
+
+def x14(sqref, inner):
+    return (f'<extLst><ext xmlns:x14="{NS14}" uri="{{78C0D931-6437-407d-A8EE-F0AAD7539E65}}"><x14:conditionalFormattings>'
+            f'<x14:conditionalFormatting xmlns:xm="{F.NS_XM}">{inner}<xm:sqref>{sqref}</xm:sqref>'
+            "</x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>")
+
+
+def book(after, **kw):
+    ns = F.NS_S if kw.get("strict") else F.NS_T
+    nsr = F.NSR_S if kw.get("strict") else F.NSR_T
+    parts = F.book([after if after.startswith("<?xml") else F.sheet_xml(F.DATA_3x5, ns=ns, nsr=nsr, after=after)], **kw)
+    parts["xl/styles.xml"] = parts["xl/styles.xml"].replace("</styleSheet>", DXFS + "</styleSheet>")
+    return parts
+
+
+def fx(name, parts, note, removed=(), kept=(), sqref=None, broken=0, blockers=(), flags=None):
+    FIX[name] = parts
+    EXP[name] = {"note": note, "offered": bool(removed), "blockers": list(blockers)}
+    if flags:
+        EXP[name]["flags"] = flags
+    if not blockers:
+        EXP[name]["sheet"] = {"removed": [list(r) for r in removed], "kept": [list(k) for k in kept],
+                              "sqref": sqref or {}, "brokenReferences": broken}
+
+
+def build():
+    fx("pos_fragments.xlsx", book(cf("A1:A3", rule(1, "A1&gt;5")) + cf("A4:A6", rule(2, "A4&gt;5", dxf=1))
+                                  + cf("A7:A9", rule(3, "A7&gt;5"))),
+       "three pieces of one rule; dxf 0 and 1 have the same content",
+       [(2, 1, "extended"), (3, 1, "extended")], sqref={"1": "A1:A9"})
+    fx("pos_copied_rows.xlsx",
+       book(cf("A1:C1", rule(1, '$A1="x"'), rule(2, "$B1&gt;0", dxf=2)) + cf("A2:C2", rule(3, '$A2="x"'),
+                                                                               rule(4, "$B2&gt;0", dxf=2))),
+       "a row copied with its two rules: both pairs join, rule 2 lies between 1 and 3 but not on row 2",
+       [(3, 1, "extended"), (4, 2, "extended")], sqref={"1": "A1:C2", "2": "A1:C2"})
+    fx("pos_split_block.xlsx",
+       book(cf("A1:A5", rule(1, "A1&gt;5"), rule(2, "A1&gt;9", dxf=2)) + cf("A6:A9", rule(3, "A6&gt;5"))),
+       "rule 1 grows, rule 2 of the same element does not: the element is split in two",
+       [(3, 1, "extended")], sqref={"1": "A1:A9"})
+    fx("pos_covered.xlsx",
+       book(cf("B1:B10", rule(1, "B1&gt;5")) + cf("B1:B10", rule(2, "B1&gt;9", dxf=2)) + cf("B3:B4", rule(3, "B3&gt;5"))),
+       "rule 3 repeats rule 1 on cells that have it already: it goes whatever lies between",
+       [(3, 1, "covered")])
+    fx("pos_rule_between_elsewhere.xlsx",
+       book(cf("A1:A3", rule(1, "A1&gt;5")) + cf("D1:D9", rule(2, "D1&gt;9", dxf=2)) + cf("A4:A6", rule(3, "A4&gt;5"))),
+       "rule 2 lies between by priority but on other cells", [(3, 1, "extended")], sqref={"1": "A1:A6"})
+    fx("neg_rule_between.xlsx",
+       book(cf("A1:A3", rule(1, "A1&gt;5")) + cf("A1:A9", rule(2, "A1&gt;9", dxf=2)) + cf("A4:A6", rule(3, "A4&gt;5"))),
+       "on A4:A6 rule 2 wins over rule 3; joined with rule 1 the order would change", kept=[(3, "ruleBetween")])
+    fx("neg_same_priority.xlsx",
+       book(cf("A1:A3", rule(1, "A1&gt;5")) + cf("A4:A6", rule(2, "A4&gt;5"), rule(2, "A4&gt;9", dxf=2))),
+       "two rules share priority 2 (forbidden, MS-XLSB 2.4.23): their order is unknown", kept=[(2, "ruleBetween")])
+    fx("neg_x14_between.xlsx",
+       book(cf("A1:A3", rule(1, "A1&gt;5")) + cf("A4:A6", rule(3, "A4&gt;5"))
+            + x14("A4:A6", '<x14:cfRule type="expression" priority="2" id="{00000000-0000-0000-0000-000000000001}">'
+                  "<xm:f>Sheet1!B4&gt;1</xm:f></x14:cfRule>")),
+       "an x14 rule with priority 2 lies between", kept=[(3, "ruleBetween")])
+    fx("neg_differences.xlsx",
+       book(cf("A1:A3", rule(1, "A1&gt;5")) + cf("B1:B3", rule(2, "A1&gt;5")) + cf("A4:A6", rule(3, "A4&gt;5", dxf=2))
+            + cf("A7:A9", rule(4, "A7&gt;5", more=' stopIfTrue="1"')) + cf("C1:C3", rule(5, "C$1&gt;5"))),
+       "not duplicates: another relative reference, another format, stopIfTrue, an absolute row")
+    fx("pos_defaults.xlsx",
+       book(cf("A1:A3", rule(1, "5", kind="cellIs", more=' operator="greaterThan"'))
+            + cf("A4:A6", rule(2, "5", kind="cellIs", more=' operator="greaterThan" stopIfTrue="0"'))),
+       "an attribute with its default value equals a missing one", [(2, 1, "extended")], sqref={"1": "A1:A6"})
+    fx("neg_base_cell_moves.xlsx", book(cf("B4:B6", rule(1, "B4&gt;5")) + cf("B1:B3", rule(2, "B1&gt;5"))),
+       "the joined range would start at B1 while the formula is written for B4; formulas are never rewritten",
+       kept=[(2, "baseCellMoves")])
+    fx("pos_absolute_formula.xlsx",
+       book(cf("C4:C6", rule(1, "$E$1&gt;5")) + cf("C1:C3", rule(2, "$E$1&gt;5"))),
+       "no relative references: the base cell does not matter", [(2, 1, "extended")], sqref={"1": "C1:C6"})
+    fx("pos_many_ranges.xlsx",
+       book(cf("A1:A2 C1:C2", rule(1, "A1&gt;5")) + cf("A3:A4 C3:C4", rule(2, "A3&gt;5"))),
+       "ranges with a common edge are joined", [(2, 1, "extended")], sqref={"1": "A1:A4 C1:C4"})
+    fx("pos_partial_overlap.xlsx", book(cf("A1:A5", rule(1, "A1&gt;5")) + cf("A4:B6", rule(2, "A4&gt;5"))),
+       "only cells that rule 1 does not have are added: the new ranges do not overlap",
+       [(2, 1, "extended")], sqref={"1": "A1:A6 B4:B6"})
+    fx("pos_whole_columns.xlsx",
+       book(cf("A1:A1048576", rule(1, "A1&gt;5")) + cf("B1:B1048576", rule(2, "B1&gt;5"))), "whole columns",
+       [(2, 1, "extended")], sqref={"1": "A1:B1048576"})
+    fx("pos_broken_reference.xlsx",
+       book(cf("A1:A3", rule(1, "#REF!&gt;5")) + cf("A4:A6", rule(2, "#REF!&gt;5"))),
+       "#REF! is ordinary text of the formula: duplicates join, single rules only give a finding",
+       [(2, 1, "extended")], sqref={"1": "A1:A6"}, broken=2)
+    dup = rule(1, kind="duplicateValues"), rule(2, kind="duplicateValues"), rule(3, kind="duplicateValues")
+    fx("pos_exact_copy.xlsx",
+       book(cf("A1:A5", dup[0]) + cf("A1:A3 A4:A5", dup[1]) + cf("A6:A9", dup[2])),
+       "duplicateValues on exactly the same cells is a copy and goes; on other cells it stays (it looks for repeats "
+       "inside its own range)", [(2, 1, "exactCopy")], kept=[(3, "wholeRangeRule")])
+    scale = ('<colorScale><cfvo type="min"/><cfvo type="max"/><color rgb="FFFF0000"/><color rgb="FF00FF00"/>'
+             "</colorScale>")
+    fx("neg_color_scale.xlsx",
+       book(cf("A1:A5", rule(1, kind="colorScale", dxf=None, body=scale))
+            + cf("A1:A5", rule(2, kind="colorScale", dxf=None, body=scale))
+            + cf("A6:A9", rule(3, kind="colorScale", dxf=None, body=scale))),
+       "colour scales, data bars and icon sets are never touched, exact copies included",
+       kept=[(2, "wholeRangeRule"), (3, "wholeRangeRule")])
+    bar = ('<dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar><extLst><ext '
+           f'xmlns:x14="{NS14}" uri="{{B025F937-C7B1-47D3-B67F-A62EFF666E3E}}"><x14:id>{{00000000-0000-0000-0000-'
+           "00000000000A}</x14:id></ext></extLst>")
+    fx("neg_data_bar_pair.xlsx",
+       book(cf("A4:A6", rule(2, kind="dataBar", dxf=None, body=bar)) + cf("B1:B3", rule(1, "B1&gt;5"))
+            + cf("B4:B6", rule(3, "B4&gt;5"))
+            + x14("A4:A6", '<x14:cfRule type="dataBar" id="{00000000-0000-0000-0000-00000000000A}"><x14:dataBar>'
+                  "<x14:cfvo type=\"autoMin\"/><x14:cfvo type=\"autoMax\"/></x14:dataBar></x14:cfRule>")),
+       "the pair main rule - x14 rule stays; other rules of the sheet join as usual",
+       [(3, 1, "extended")], sqref={"1": "B1:B6"})
+    fx("neg_pivot.xlsx",
+       book(cf("A1:A3", rule(1, "A1&gt;5"), more=' pivot="1"') + cf("A4:A6", rule(2, "A4&gt;5"), more=' pivot="1"')),
+       "rules of a pivot table are linked to it by priority (MS-OI29500, 18.10.1.18)")
+    fx("neg_random.xlsx", book(cf("A1:A3", rule(1, "RAND()&gt;0.5")) + cf("A1:A3", rule(2, "RAND()&gt;0.5"))),
+       "two random draws are not one")
+    fx("neg_unreadable_formula.xlsx",
+       book(cf("A1:A3", rule(1, "[1]S!A1&gt;5")) + cf("A4:A6", rule(2, "[1]S!A4&gt;5"))),
+       "external and structured references are not parsed")
+    cells = " ".join(f"A{2 * i + 1}" for i in range(8192))
+    fx("neg_too_many_ranges.xlsx", book(cf(cells, rule(1, "$E$1&gt;5")) + cf("C1", rule(2, "$E$1&gt;5"))),
+       "the joined rule would have 8193 ranges", kept=[(2, "tooManyRanges")])
+    alt = (f'<mc:AlternateContent xmlns:mc="{F.NS_MC}"><mc:Choice Requires="x14">' + cf("C1:C3", rule(3, "C1&gt;5"))
+           + "</mc:Choice></mc:AlternateContent>")
+    fx("neg_alternate_content.xlsx",
+       book(cf("A1:A3", rule(1, "A1&gt;5")) + cf("A4:A6", rule(2, "A4&gt;5")) + alt),
+       "rules in an unexpected place: the sheet is left alone",
+       kept=[(1, "unexpectedMarkup"), (2, "unexpectedMarkup")])
+    ws = (F.XML + f"<x:worksheet xmlns:x='{F.NS_T}'><x:sheetData/>\r\n<x:conditionalFormatting sqref = 'A1:A3'>\r\n"
+          "<x:cfRule type='expression' priority='1' dxfId='0'><x:formula>A1=\"A1\"</x:formula></x:cfRule>\r\n"
+          "</x:conditionalFormatting>\r\n<x:conditionalFormatting sqref='A4:A6'><x:cfRule priority='2' dxfId='1' "
+          "type='expression'><x:formula>A4=\"A1\"</x:formula></x:cfRule></x:conditionalFormatting></x:worksheet>")
+    fx("pos_markup_variants.xlsx", book(ws), "prefix, single quotes, CRLF, attribute order; A1 in quotes is text",
+       [(2, 1, "extended")], sqref={"1": "A1:A6"})
+    two = cf("A1:A3", rule(1, "A1&gt;5")) + cf("A4:A6", rule(2, "A4&gt;5"))
+    fx("pos_strict.xlsx", book(two, strict=True), "Strict", [(2, 1, "extended")], sqref={"1": "A1:A6"})
+    fx("pos_macro_book.xlsm", book(two, ext="xlsm", vba=True), "macros may count FormatConditions",
+       [(2, 1, "extended")], sqref={"1": "A1:A6"}, flags={"vba": True})
+    F.build()
+    fx("neg_binary.xlsb", F.FIX["neg_binary.xlsb"], ".xlsb is not rewritten", blockers=["binaryWorkbook"])
+
+
+def write_all(folder):
+    if folder.startswith("-"):
+        sys.exit(f"unknown option {folder}: use `check <folder>` or `<folder>`")
+    os.makedirs(folder, exist_ok=True)
+    build()
+    for name, parts in FIX.items():
+        F.write(folder, name, parts)
+    with open(os.path.join(folder, "expected.json"), "w") as f:
+        json.dump(EXP, f, ensure_ascii=False, indent=1, sort_keys=True)
+        f.write("\n")
+    print(f"{len(FIX)} fixtures -> {folder}")
+
+
+def forced(path, removed_prio):
+    """L2-style errors when a kept duplicate is joined with rule 1 anyway: the check must notice it."""
+    pkg = C.P.Package(path)
+    dxfs = C.dxfs_of(pkg)
+    s = C.Sheet(pkg.read(S1), dxfs)
+    first, dup = (next(r for r in s.rules if r.priority == p) for p in (1, removed_prio))
+    first.rects, first.changed, dup.alive = first.rects + dup.rects, True, False
+    return C.verify_sheet(C.Sheet(pkg.read(S1), dxfs), C.Sheet(C.edited_sheet(s), dxfs))
+
+
+def check(folder):
+    exp, fails = json.load(open(os.path.join(folder, "expected.json"))), 0
+    for name, e in sorted(exp.items()):
+        path, errs = os.path.join(folder, name), []
+        p = C.plan(path)
+        for k in ("blockers", "offered"):
+            if p[k] != e[k]:
+                errs.append(f"{k}: {p[k]} != {e[k]}")
+        errs += [f"flag {k}" for k, v in e.get("flags", {}).items() if p["flags"].get(k) != v]
+        got = p["sheets"].get(S1, {})
+        for k, v in e.get("sheet", {}).items():
+            if k == "sqref":                                   # the same cells; how they are cut into ranges is free
+                v, got[k] = ({p: C.canonical(C.R.parse_sqref(t)) for p, t in x.items()} for x in (v, got[k]))
+            if got.get(k) != v:
+                errs.append(f"{k}: {got.get(k)} != {v}")
+        if p["offered"]:
+            errs += C.verify(path, p)
+        print(("ok   " if not errs else "FAIL ") + name + ("" if not errs else "\n  " + "\n  ".join(errs)))
+        fails += bool(errs)
+    for name, prio in (("neg_rule_between.xlsx", 3), ("neg_base_cell_moves.xlsx", 2), ("neg_x14_between.xlsx", 3),
+                       ("neg_color_scale.xlsx", 3)):
+        caught = bool(forced(os.path.join(folder, name), prio))
+        print(("ok   " if caught else "FAIL ") + f"forced merge is caught: {name}")
+        fails += not caught
+    print(f"{len(exp)} fixtures, {fails} failures")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) >= 2 and sys.argv[1] == "check":
+        sys.exit(check(sys.argv[2] if len(sys.argv) > 2 else "Tests/Fixtures/RANGE-003"))
+    write_all(sys.argv[1] if len(sys.argv) > 1 else "Tests/Fixtures/RANGE-003")

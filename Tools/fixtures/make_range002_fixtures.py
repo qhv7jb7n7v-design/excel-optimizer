@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Generate fixtures for techcard RANGE-002 (release 0.3) and their expected.json; check them against the reference.
+
+Dev tool only, stdlib only: every fixture is built by hand, nothing is skipped.
+
+  python3 -I Tools/fixtures/make_range002_fixtures.py Tests/Fixtures/RANGE-002           # write fixtures + expected
+  python3 -I Tools/fixtures/make_range002_fixtures.py check Tests/Fixtures/RANGE-002     # reference vs expected
+
+expected.json is written from the descriptions below by hand, not from the reference output. "alone" is RANGE-002
+without RANGE-001, "both" is the two operations together (one pass over the sheet).
+"""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import make_range001_fixtures as F  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(HERE))
+import range002_measure as S  # noqa: E402
+
+cell, row, DATA, S1 = F.cell, F.row, F.DATA_3x5, F.S1
+STYLED = ' s="{}" customFormat="1"'
+FIX, EXP = {}, {}
+
+
+def sheet(rows, cols="", **kw):
+    return F.sheet_xml(rows, **kw).replace("<sheetData>", (f"<cols>{cols}</cols>" if cols else "") + "<sheetData>")
+
+
+def styled(r, s, more="", cells=()):
+    return row(r, list(cells), STYLED.format(s) + more)
+
+
+def fx(name, parts, note, offered=True, blockers=(), flags=None, both=None, **alone):
+    base = {"rows": [], "rowsKept": [], "rowsRemoved": [], "cols": [], "colsDropped": [], "colsKept": [], "removedCells": []}
+    FIX[name] = parts
+    e = {"note": note, "offered": offered, "blockers": list(blockers)}
+    if flags:
+        e["flags"] = flags
+    if alone or both or not blockers:
+        e["alone"] = {**base, **alone}
+        e["both"] = {**e["alone"], **(both or {})}
+    EXP[name] = e
+
+
+def build():
+    fx("pos_row_style.xlsx",
+       F.book([sheet(DATA + [styled(8, 1), styled(9, 1, ' ht="30" customHeight="1"'), styled(10, 2, ' hidden="1"'),
+                             styled(11, 1, cells=[cell("A11", s=1)])], dimension="A1:C11")]),
+       "date and bold row styles below the data go; row 8 becomes bare and is removed; height and hidden stay; row 11 "
+       "goes only when RANGE-001 takes its cell",
+       rows=[8, 9, 10, 11], rowsRemoved=[8], newDimension="A1:C11",
+       both={"rowsRemoved": [8, 11], "removedCells": ["A11"], "newDimension": "A1:C5"})
+    fx("neg_row_visible.xlsx",
+       F.book([sheet(DATA + [styled(8, 3), styled(9, 4), styled(10, 6), styled(11, 5), styled(12, 99)])]),
+       "fill, border, unlocked cells, centerContinuous and an unknown style index stay", offered=False,
+       rowsKept=[[8, "fill"], [9, "border"], [10, "protection"], [11, "alignment"], [12, "unknownStyle"]])
+    fx("neg_row_hides_column_fill.xlsx",
+       F.book([sheet(DATA + [styled(8, 1)], '<col min="5" max="5" width="9" style="3"/>')]),
+       "row 8 has no fill and hides the fill of column E: without the row style E8 would turn yellow", offered=False,
+       rowsKept=[[8, "fill"]], colsKept=[["E:E", "fill"]])
+    fx("pos_row_same_as_columns.xlsx",
+       F.book([sheet(DATA + [styled(8, 3)], '<col min="1" max="16384" width="9" style="3"/>')]),
+       "every column has the row's fill: the row style changes nothing; the column element crosses the data and stays",
+       rows=[8], rowsRemoved=[8], colsKept=[["A:XFD", "crossesData"]])
+    fx("pos_column_style.xlsx",
+       F.book([sheet(DATA, '<col min="1" max="3" width="12" style="1" customWidth="1"/>'
+                     '<col min="4" max="5" width="20" style="1" customWidth="1"/><col min="6" max="6" width="9" style="2" '
+                     'hidden="1"/><col min="7" max="16384" style="1"/>')]),
+       "columns of the data keep their style; D:E keep the width, F stays hidden, G:XFD has nothing left and goes",
+       cols=["D:E", "F:F", "G:XFD"], colsDropped=["G:XFD"])
+    fx("pos_all_columns_dropped.xlsx",
+       F.book([sheet(DATA, '<col min="5" max="5" width="10.5" style="1"/>',
+                     fmt_pr='<sheetFormatPr defaultColWidth="10.5" defaultRowHeight="15"/>')]),
+       "the only col has the default width: the whole <cols> element goes (it must not be empty)",
+       cols=["E:E"], colsDropped=["E:E"])
+    fx("neg_column_kept.xlsx",
+       F.book([sheet(DATA, '<col min="2" max="16384" width="9" style="1"/>')]),
+       "one col element covers data columns and the tail: it is not split", offered=False,
+       colsKept=[["B:XFD", "crossesData"]])
+    fx("neg_input_area.xlsx",
+       F.book([sheet(DATA + [styled(8, 1), styled(30, 1)], '<col min="6" max="6" width="9" style="1"/>'
+                     '<col min="8" max="8" width="9" style="1"/>',
+                     after='<mergeCells count="1"><mergeCell ref="H30:I30"/></mergeCells><dataValidations count="1">'
+                     '<dataValidation type="whole" sqref="F6:F20"><formula1>1</formula1></dataValidation>'
+                     "</dataValidations>")]),
+       "data validation and a merge beyond the data mark an input area: rows and columns that touch it keep the style",
+       offered=False, rowsKept=[[8, "validation"], [30, "merge"]], colsKept=[["F:F", "validation"], ["H:H", "merge"]])
+    fx("neg_no_data.xlsx",
+       F.book([sheet([styled(2, 1)], '<col min="1" max="4" width="9" style="1"/>')]),
+       "a sheet without data is a prepared form: nothing is offered", offered=False)
+    fx("neg_inside_data.xlsx",
+       F.book([sheet([DATA[0], styled(2, 1, cells=[cell("A2", s=1, v=2)])] + DATA[2:])]),
+       "row styles between the data rows are not RANGE-002", offered=False)
+    fx("neg_row_style_ignored.xlsx", F.book([sheet(DATA + [row(8, [], ' s="1"')])]),
+       "s without customFormat has no effect (§18.3.1.73): left as is", offered=False)
+    fx("pos_hidden_by_default.xlsx",
+       F.book([sheet(DATA + [styled(8, 1)], fmt_pr='<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/>')]),
+       "the style goes, the empty row stays: a missing row would be hidden", rows=[8])
+    reader = [row(1, [cell("A1", v=1), cell("B1", f='CELL("format",A8)', v="G", t="str"), cell("C1", v=3)])] + DATA[1:]
+    fx("pos_format_reference.xlsx", F.book([sheet(reader + [styled(8, 1), styled(9, 1)])]),
+       "CELL reads the format of A8: row 8 keeps its style", rows=[9], rowsRemoved=[9], rowsKept=[[8, "formatReference"]])
+    blocked = [row(1, [cell("A1", v=1), cell("B1", f='CELL("format",OFFSET(A1,7,0))', v="G", t="str"),
+                       cell("C1", v=3)])] + DATA[1:]
+    fx("neg_cell_offset.xlsx", F.book([sheet(blocked + [styled(8, 1)])]),
+       "unresolved CELL reference: the workbook is report only", offered=False, blockers=["formatDependentFormulas"])
+    ws = (F.XML + f"<x:worksheet xmlns:x='{F.NS_T}'>\r\n<x:cols>\r\n<x:col min='2' max='2' style = '1' width='30'/>\r\n"
+          "</x:cols><x:sheetData>\r\n<x:row r='1'><x:c r='A1'><x:v>1</x:v></x:c></x:row>\r\n"
+          "<x:row customFormat = 'true' s='1' r='3' ht='30'></x:row></x:sheetData></x:worksheet>")
+    fx("pos_markup_variants.xlsx", F.book([ws]), "prefix, single quotes, spaces, CRLF, customFormat='true'",
+       rows=[3], cols=["B:B"])
+    fx("pos_strict.xlsx", F.book([sheet(DATA + [styled(8, 1)], ns=F.NS_S, nsr=F.NSR_S)], strict=True), "Strict",
+       rows=[8], rowsRemoved=[8])
+    fx("pos_macro_book.xlsm", F.book([sheet(DATA + [styled(8, 1)])], ext="xlsm", vba=True),
+       "macros: the used range changes too", flags={"vba": True}, rows=[8], rowsRemoved=[8])
+    F.build()
+    fx("neg_binary.xlsb", F.FIX["neg_binary.xlsb"], ".xlsb is not rewritten", offered=False, blockers=["binaryWorkbook"])
+
+
+def write_all(folder):
+    if folder.startswith("-"):
+        sys.exit(f"unknown option {folder}: use `check <folder>` or `<folder>`")
+    os.makedirs(folder, exist_ok=True)
+    build()
+    for name, parts in FIX.items():
+        F.write(folder, name, parts)
+    with open(os.path.join(folder, "expected.json"), "w") as f:
+        json.dump(EXP, f, ensure_ascii=False, indent=1, sort_keys=True)
+        f.write("\n")
+    print(f"{len(FIX)} fixtures -> {folder}")
+
+
+def check(folder):
+    exp, fails = json.load(open(os.path.join(folder, "expected.json"))), 0
+    for name, e in sorted(exp.items()):
+        path, errs = os.path.join(folder, name), []
+        for mode in ("alone", "both"):
+            p = S.plan(path, mode == "both")
+            for k in ("blockers", "offered"):
+                if p[k] != e[k]:
+                    errs.append(f"{mode} {k}: {p[k]} != {e[k]}")
+            errs += [f"flag {k}" for k, v in e.get("flags", {}).items() if p["flags"].get(k) != v]
+            got = p["sheets"].get(S1, {})
+            for k, v in e.get(mode, {}).items():
+                if p["blockers"]:
+                    break
+                if got.get(k) != v:
+                    errs.append(f"{mode} {k}: {got.get(k)} != {v}")
+            p["withRange001"] = mode == "both"
+            errs += [f"{mode} {x}" for x in S.verify(path, p)]
+        print(("ok   " if not errs else "FAIL ") + name + ("" if not errs else "\n  " + "\n  ".join(errs)))
+        fails += bool(errs)
+    # the check itself must notice a visible change: pretend that fills are invisible
+    real = S.R.fill_visible
+    S.R.fill_visible = lambda _fill: False
+    p = S.plan(os.path.join(folder, "neg_row_visible.xlsx"))
+    S.R.fill_visible = real
+    caught = any("A8 changed" in x for x in S.verify(os.path.join(folder, "neg_row_visible.xlsx"), p))
+    print("ok   tampered plan is caught" if caught else "FAIL tampered plan is not caught")
+    print(f"{len(exp) - fails}/{len(exp)}")
+    return 1 if fails or not caught else 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) >= 2 and sys.argv[1] == "check":
+        sys.exit(check(sys.argv[2] if len(sys.argv) > 2 else "Tests/Fixtures/RANGE-002"))
+    write_all(sys.argv[1] if len(sys.argv) > 1 else "Tests/Fixtures/RANGE-002")
