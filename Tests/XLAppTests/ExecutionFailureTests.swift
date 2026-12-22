@@ -85,7 +85,7 @@ import XLReport
         #expect(presenter.presentation(error: .replacementDirectoryUnavailable).action == .chooseTargetAgain)
         #expect(presenter.presentation(error: .sourceChanged).action == .reopenSource)
         #expect(presenter.presentation(error: .confirmationMissing([.signedPackage])).action == .confirmAgain)
-        #expect(presenter.presentation(error: .diskFull(needed: 2, available: 1)).action == .backToPlan)
+        #expect(presenter.presentation(error: .diskFull(needed: 2, available: 1)).action == .chooseTargetAgain)
         #expect(presenter.presentation(error: .io(errno: 5)).action == .backToPlan)
         #expect(presenter.presentation(error: .cancelled).action == .backToPlan)
         #expect(presenter.presentation(error: .blocked([.addIn])).action == .backToPlan)

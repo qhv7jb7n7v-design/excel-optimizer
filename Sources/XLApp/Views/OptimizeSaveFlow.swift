@@ -88,7 +88,7 @@ final class AppSavePanel: SavePanel {
                 let done: (NSApplication.ModalResponse) -> Void = { response in
                     continuation.resume(returning: response == .OK ? panel.url : nil)
                 }
-                if let window = NSApp.keyWindow {
+                if let window = AppSavePanel.parentWindow() {
                     panel.beginSheetModal(for: window, completionHandler: done)
                 } else {
                     panel.begin(completionHandler: done)
@@ -99,12 +99,20 @@ final class AppSavePanel: SavePanel {
         }
     }
 
+    /// The window a sheet belongs to. Right after "Continue" the key window is the confirmation sheet that is
+    /// still closing: a panel attached to it would close with it and look like a cancel (review 0.2, M-16). The
+    /// main window is the one under the sheet.
+    static func parentWindow(main: NSWindow? = NSApp.mainWindow, key: NSWindow? = NSApp.keyWindow) -> NSWindow? {
+        if let main { return main }
+        return key?.sheetParent ?? key
+    }
+
     func refuse(title: String, message: String) async {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = title
         alert.informativeText = message
-        if let window = NSApp.keyWindow {
+        if let window = Self.parentWindow() {
             await alert.beginSheetModal(for: window)
         } else {
             alert.runModal()
@@ -134,6 +142,19 @@ struct OptimizeFlow: ViewModifier {
         if case .confirming(let required)? = model?.phase { required } else { nil }
     }
 
+    /// The panel of the model while it waits for a place. Without a place to name the copy by (not reachable now:
+    /// the target and the model live and die together) the model goes back to the plan instead of waiting for a
+    /// panel that never comes (review 0.2, M-19).
+    static func chooseTarget(
+        model: OptimizationModel, target: CopyTarget?, panel: any SavePanel, language: ReportLanguage
+    ) async {
+        guard let target else {
+            model.backToPlan()
+            return
+        }
+        await OptimizeSaveFlow(model: model, target: target, panel: panel, language: language).run()
+    }
+
     /// ⌘S: there only while the plan can be saved (a selection, a sound source, something to gain).
     static func saveAction(for model: OptimizationModel?) -> OptimizeSaveAction? {
         guard let model, model.canSave else { return nil }
@@ -160,8 +181,9 @@ struct OptimizeFlow: ViewModifier {
                 }
             }
             .task(id: isChoosing) {
-                guard isChoosing, let model, let target = session.copyTarget else { return }
-                await OptimizeSaveFlow(model: model, target: target, panel: panel, language: session.language).run()
+                guard isChoosing, let model else { return }
+                await Self.chooseTarget(
+                    model: model, target: session.copyTarget, panel: panel, language: session.language)
             }
             // a write, its end and its error come with no key press: they are said
             .onChange(of: model?.phase.stage) { _, stage in

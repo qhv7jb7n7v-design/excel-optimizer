@@ -69,7 +69,7 @@ public struct ExecutionFailurePresenter: Sendable {
             make("title.target", "targetExists", action: .chooseTargetAgain)
         case .diskFull(let needed, let available):
             make(
-                "title.write", "diskFull", action: .backToPlan,
+                "title.write", "diskFull", action: .chooseTargetAgain,
                 arguments: [.literal(localizer.byteCount(needed)), .literal(localizer.byteCount(available))])
         case .io(let code):
             make(
