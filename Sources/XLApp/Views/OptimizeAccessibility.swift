@@ -49,7 +49,7 @@ enum OptimizeAnnouncement {
     /// The total, said when the figure becomes exact; nil while it is still a guess.
     static func exactTotal(of screen: PlanScreen?) -> String? {
         guard let total = screen?.total, total.status == .exact else { return nil }
-        return total.spoken
+        return OptimizeSpeech.plain(total.spoken)
     }
 
     private static func sentence(_ words: String) -> String {
@@ -73,4 +73,42 @@ struct AnnouncementThrottle {
 @MainActor
 final class ThrottleBox {
     var throttle = AnnouncementThrottle()
+}
+
+/// The words VoiceOver gets where what is drawn would not read well (design 2.7 §7, design 3.2 §7).
+enum OptimizeSpeech {
+    /// The label of a card, its one stop: the name, the risk, what goes and what will be lost. An operation counted
+    /// in things is said as "was N, will be M" in place of the short figure, so that nothing is heard twice.
+    static func card(_ card: PlanCard, counts planned: [String], text: ReportText) -> String {
+        var words = card.spoken
+        if !planned.isEmpty {
+            words = text.localizer.string(
+                UIKey.optimizeCardSpoken.rawValue,
+                [
+                    .literal(card.title), .literal(card.riskLabel),
+                    .literal(planned.joined(separator: ". ")),
+                ])
+            if let detail = card.detail { words += ". " + detail }
+            if let warning = card.warning { words += ". " + warning }
+        }
+        return plain(words)
+    }
+
+    /// What will happen, and the code that the disclosure under the card shows: it is not a stop of its own.
+    static func hint(_ card: PlanCard, text: ReportText) -> String {
+        [card.summary, "\(text(.findingsCode)): \(card.code)"].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// A line of the total with a figure that is still a guess: the word for it, not the name of the sign.
+    static func alone(_ words: String, text: ReportText) -> String {
+        plain(words.replacingOccurrences(of: "≈\u{A0}", with: text(.optimizeStatusRough) + " "))
+    }
+
+    /// Without the signs that are drawn for the eye and read by their names: "≈", "✓", "⚠" and the arrow between
+    /// two sizes. Where the guess matters, the words around it say so.
+    static func plain(_ words: String) -> String {
+        var words = words
+        for sign in ["≈\u{A0}", "✓ ", "⚠ ", "⚠\u{A0}"] { words = words.replacingOccurrences(of: sign, with: "") }
+        return words.replacingOccurrences(of: " → ", with: ", ")
+    }
 }

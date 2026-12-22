@@ -41,6 +41,8 @@ struct OptimizeResultView: View {
         VStack(alignment: .leading, spacing: 6) {
             Label(screen.headline, systemImage: screen.outcome == .saved ? "checkmark.seal" : "equal.circle")
                 .font(.title2.weight(.semibold))
+                // the whole headline, on two lines if it takes them
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($headlineFocused)
             if let explanation = screen.explanation {
@@ -90,6 +92,7 @@ struct OptimizeResultView: View {
                     // one stop for a row: "Recompression of parts, −2.9 MB"
                     VStack(alignment: .leading, spacing: 2) {
                         Text(row.name).foregroundStyle(row.isService ? .secondary : .primary)
+                            .fixedSize(horizontal: false, vertical: true)
                         if let detail = row.detail {
                             Text(detail).font(.caption).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)

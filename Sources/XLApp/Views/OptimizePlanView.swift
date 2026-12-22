@@ -156,9 +156,18 @@ struct OptimizeNotes: View {
     let title: String
     let notes: [PlanNote]
     let text: ReportText
+    @State private var isExpanded: Bool
+
+    /// `isExpanded`: folded on the screen; the render tests draw what is under the title.
+    init(title: String, notes: [PlanNote], text: ReportText, isExpanded: Bool = false) {
+        self.title = title
+        self.notes = notes
+        self.text = text
+        _isExpanded = State(initialValue: isExpanded)
+    }
 
     var body: some View {
-        DisclosureGroup(title) {
+        DisclosureGroup(title, isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(notes) { note in
                     VStack(alignment: .leading, spacing: 2) {
@@ -207,9 +216,10 @@ struct OptimizeTotal: View {
                 SteadyFigure(words: total.savedText).font(.title3.weight(.semibold))
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(total.spoken)
-            if let selected = total.selectedText { alone(selected) }
-            if let gross = total.grossText { alone(gross) }
+            .accessibilityLabel(OptimizeSpeech.plain(total.spoken))
+            // both lines keep their place while a figure is on its way: nothing under them moves
+            alone(total.selectedText)
+            alone(total.grossText)
             if let note = total.sharedNote {
                 Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -223,7 +233,11 @@ struct OptimizeTotal: View {
         .accessibilityElement(children: .contain)
     }
 
-    private func alone(_ words: String) -> some View {
-        Text(words).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
+    private func alone(_ words: String?) -> some View {
+        Text(words ?? " ")
+            .font(.callout.monospacedDigit())
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(words.map { OptimizeSpeech.alone($0, text: text) } ?? "")
+            .accessibilityHidden(words == nil)
     }
 }

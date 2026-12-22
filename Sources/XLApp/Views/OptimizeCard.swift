@@ -54,8 +54,8 @@ struct SteadyFigure: View {
 
 /// One operation of the plan (design 3.2, section 7): the checkbox, its figure with what stands under it, what will
 /// happen, "was N, will be M", the risk in words, and what will be lost.
-/// VoiceOver reads the card as one element ("…, low risk, saving 2.9 MB") with the state as its value and what
-/// happens as its hint.
+/// VoiceOver reads the card as one element ("…, low risk, saving 2.9 MB") with the state as its value; what
+/// happens and the code are its hint.
 struct OptimizeCard: View {
     /// One width for all the cards: the figures stand in a column, and the text beside them never wraps anew.
     static let figureWidth: CGFloat = 170
@@ -105,14 +105,16 @@ struct OptimizeCard: View {
             }
             .toggleStyle(.checkbox)
             .disabled(!isEnabled)
-            .accessibilityLabel(card.spoken)
+            .accessibilityLabel(OptimizeSpeech.card(card, counts: planned, text: text))
             .accessibilityValue(card.spokenState)
-            .accessibilityHint(([card.summary].compactMap { $0 } + planned).joined(separator: " "))
+            .accessibilityHint(OptimizeSpeech.hint(card, text: text))
             DisclosureGroup(text(.details)) {
                 Text("\(text(.findingsCode)): \(card.code)").font(.callout).textSelection(.enabled)
             }
             .foregroundStyle(.secondary)
             .padding(.leading, 20)
+            // one card, one stop: the code it hides is in the hint of the card
+            .accessibilityHidden(true)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
