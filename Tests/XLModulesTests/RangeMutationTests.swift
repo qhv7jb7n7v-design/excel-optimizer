@@ -107,21 +107,35 @@ private func unzip(_ bytes: [UInt8]) -> [Entry]? {
     return entries
 }
 
-/// The archive again with the content of one entry replaced by a stored one, with its right CRC: every other entry
-/// keeps its records, so only that content differs.
-private func rezip(_ entries: [Entry], replacing name: String, with content: [UInt8]) -> [UInt8] {
+/// The archive again with the content of one entry replaced, under its right CRC and sizes. The method and every
+/// other field of its two records stay, so only that content differs: the control of the test sees to it that an
+/// unchanged content passes L1. nil when the content does not compress.
+private func rezip(_ entries: [Entry], replacing name: String, with content: [UInt8]) -> [UInt8]? {
     var out: [UInt8] = []
     var directory: [UInt8] = []
     for entry in entries {
         var local = entry.local
         var central = entry.central
         if entry.name == name {
-            let part = PackagePart(name, bytes: content)
-            // the one-entry archive of the builder holds the two records as they must be
-            let single = zip([part])
-            let localLength = 30 + name.utf8.count + content.count
-            local = Array(single[..<localLength])
-            central = Array(single[localLength..<localLength + 46 + name.utf8.count])
+            var data = content
+            if entry.method != 0 {
+                guard let deflated = try? (Data(content) as NSData).compressed(using: .zlib) else { return nil }
+                data = [UInt8](deflated as Data)
+            }
+            // the builder of the tests computes the CRC: it stands at offset 14 of its local header
+            let fields =
+                Array(zip([PackagePart(name, bytes: content)])[14..<18]) + little(data.count, 4)
+                + little(content.count, 4)
+            let from = 30 + (number(local, 26, 2) ?? 0) + (number(local, 28, 2) ?? 0)
+            var descriptor = Array(local[(from + entry.data.count)...])
+            central.replaceSubrange(16..<28, with: fields)
+            if (number(local, 6, 2) ?? 0) & 8 == 0 {
+                local.replaceSubrange(14..<26, with: fields)
+            } else if descriptor.count >= 12 {
+                let start = descriptor.count >= 16 ? 4 : 0  // after its signature
+                descriptor.replaceSubrange(start..<start + 12, with: fields)
+            }
+            local = Array(local[..<from]) + data + descriptor
         }
         central.replaceSubrange(42..<46, with: little(out.count, 4))
         out += local
@@ -572,8 +586,8 @@ private func damagedCopy(
             guard var content = target.content, !content.isEmpty else { return }
             let before = content
             box.text = "content of \(target.name): \(mutate(&content, &random))"
-            guard content != before else { return }
-            copy = rezip(entries, replacing: target.name, with: content)
+            guard content != before, let again = rezip(entries, replacing: target.name, with: content) else { return }
+            copy = again
         } else {
             let position = random.below(copy.count)
             switch random.below(4) {
@@ -658,6 +672,31 @@ struct RangeMutationTests {
         #expect(
             difference(source: source, copy: book("<row r=\"1\"><c r=\"A1\"><v>2</v></c></row>"), actions: [:]) != nil)
         #expect(difference(source: source, copy: book(""), actions: [:]) != nil)
+    }
+
+    /// Without this the refusals of damaged content would say nothing: the repacking alone could be what L1 refuses.
+    @Test func aCopyRepackedWithTheSameContentIsAccepted() async throws {
+        let repack: @Sendable (URL) -> Void = { url in
+            guard let data = try? Data(contentsOf: url), var entries = unzip([UInt8](data)) else { return }
+            for name in entries.map(\.name).filter(isSheet) {
+                guard let content = entries.first(where: { $0.name == name })?.content,
+                    let again = rezip(entries, replacing: name, with: content), let read = unzip(again)
+                else { return }
+                entries = read
+                try? Data(again).write(to: url)
+            }
+        }
+        var written = 0
+        // every third one: enough for the control, and the set stays short
+        for (index, fixture) in try loadFixtures().enumerated() where index % 3 == 0 {
+            let outcome = try await path(
+                zip(fixture.entries), extension: fixture.pathExtension,
+                damage: repack
+            ) { _, _ in Outcome(kind: "written") }
+            if outcome.kind == "written" { written += 1 }
+            #expect(["written", "refused: nothing offered"].contains(outcome.kind), "\(fixture.name)")
+        }
+        #expect(written >= 12)
     }
 
     @Test func aRefusalOrACopyWithEveryValue() async throws {
