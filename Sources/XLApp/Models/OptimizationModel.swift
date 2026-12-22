@@ -221,13 +221,17 @@ public final class OptimizationModel {
 
     /// The URL of the save panel. The model refuses what Execution would refuse, to say it plainly; the write
     /// goes through `OptimizationService.execute` only.
-    public func save(to target: URL) {
+    /// `facts` are what the caller already asked the disk off the main actor (`CopyTarget.facts(of:)`); without
+    /// them the model asks on the spot.
+    public func save(to target: URL, facts: CopyTarget.TargetFacts? = nil) {
         guard !isShutDown, case .choosingTarget = phase else { return }
-        if target.resolvingSymlinksInPath().pathExtension.lowercased() != source.copyExtension {
+        let real =
+            facts?.realExtension ?? target.resolvingSymlinksInPath().pathExtension.lowercased()
+        if real != source.copyExtension {
             phase = .failed(.targetExtension)
             return
         }
-        if source.isSameFile(as: target) {
+        if facts?.isSource ?? source.isSameFile(as: target) {
             phase = .failed(.targetIsSource)
             return
         }

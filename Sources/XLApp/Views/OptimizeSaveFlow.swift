@@ -47,14 +47,17 @@ struct OptimizeSaveFlow {
                 return
             }
             guard isChoosing, !Task.isCancelled else { return }
+            // the disk may be slow (a network volume): asked off the main actor, so the window stays alive
+            guard let facts = await target.facts(of: url) else { return }
+            guard isChoosing, !Task.isCancelled else { return }
             do throws(CopyTargetError) {
-                try target.check(url)
+                try target.check(facts)
             } catch {
                 await panel.refuse(
                     title: localizer.string(UIKey.optimizeFailureTitleTarget.rawValue), message: target.text(error))
                 continue
             }
-            model.save(to: url)
+            model.save(to: url, facts: facts)
             return
         }
     }

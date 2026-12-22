@@ -45,11 +45,39 @@ public struct CopyTarget: Sendable {
         return stem.isEmpty ? String(suffix.dropFirst()) + ending : stem + suffix + ending
     }
 
+    /// What the disk says about a place the user chose: the extension of its real name and whether it is the
+    /// opened file. Both questions touch the disk, so they are asked off the main actor (`facts(of:)`).
+    public struct TargetFacts: Sendable, Equatable {
+        public let realExtension: String
+        public let isSource: Bool
+    }
+
+    /// The place the user chose in the panel, before anything is written. nil if the task was cancelled while the
+    /// disk had not answered (a network volume that hangs must not freeze the window).
+    public func facts(of target: URL) async -> TargetFacts? {
+        let mark = mark
+        return await OffMain.run { Self.facts(of: target, mark: mark) }
+    }
+
+    /// The same questions, answered on the spot (tests and the model, where nobody waits for a disk).
+    func factsNow(of target: URL) -> TargetFacts {
+        Self.facts(of: target, mark: mark)
+    }
+
+    private static func facts(of target: URL, mark: SourceMark) -> TargetFacts {
+        TargetFacts(
+            realExtension: target.resolvingSymlinksInPath().pathExtension.lowercased(),
+            isSource: mark.isSameFile(as: target))
+    }
+
     /// The place the user chose in the panel, before anything is written.
     public func check(_ target: URL) throws(CopyTargetError) {
-        let real = target.resolvingSymlinksInPath().pathExtension.lowercased()
-        guard real == fileExtension else { throw .wrongExtension(expected: fileExtension) }
-        guard !mark.isSameFile(as: target) else { throw .isSource }
+        try check(factsNow(of: target))
+    }
+
+    public func check(_ facts: TargetFacts) throws(CopyTargetError) {
+        guard facts.realExtension == fileExtension else { throw .wrongExtension(expected: fileExtension) }
+        guard !facts.isSource else { throw .isSource }
     }
 
     /// The words of the refusal.
