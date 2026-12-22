@@ -285,8 +285,9 @@ private enum FormatCall {
             case .function, .definedName, .tableName: break
             default: continue
             }
-            let (name, isValue) = plainName(piece.text)
+            let (name, isValue) = FormatFormulaTest.plainName(piece.text)
             // the function itself as an argument of another one: its arguments are not in the text
+            if isValue, name.hasPrefix("GET.") { throw Refusal(.xlm) }
             if isValue, name == "CELL" { throw Refusal(.unresolvedReference) }
             guard let open = pieces[(index + 1)...].firstIndex(where: { $0.kind != .whitespace }),
                 pieces[open].isOp("(")
@@ -312,17 +313,6 @@ private enum FormatCall {
         return FormulaLexer.tokens(of: formula).map {
             Piece(kind: $0.kind, text: String(decoding: bytes[$0.range], as: UTF8.self))
         }
-    }
-
-    /// `_xlfn.CELL` → `CELL`; `isValue`: the form for a function passed as a value (`_xleta.`, not checked in Excel).
-    private static func plainName(_ text: String) -> (name: String, isValue: Bool) {
-        var name = text.uppercased()[...]
-        var isValue = false
-        while name.hasPrefix("_XL"), let dot = name.firstIndex(of: ".") {
-            if name[..<dot] == "_XLETA" { isValue = true }
-            name = name[name.index(after: dot)...]
-        }
-        return (String(name), isValue)
     }
 
     /// Everything is a token the lexer knows, strings are closed, parentheses are in pairs.

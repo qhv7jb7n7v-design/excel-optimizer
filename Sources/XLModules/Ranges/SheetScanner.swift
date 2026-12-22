@@ -96,11 +96,22 @@ enum FormatFormulaTest {
         }
     }
 
-    /// `CELL`, `GET.…`, with or without `_xlfn.`; `Cell` as a defined name passes too, for `CELL (`.
+    /// `CELL`, `GET.…`, behind any prefixes; `Cell` as a defined name passes too, for `CELL (`.
     private static func isReader(_ name: ArraySlice<UInt8>) -> Bool {
-        var name = String(decoding: name, as: UTF8.self).uppercased()
-        if name.hasPrefix("_XLFN.") { name.removeFirst(6) }
+        let name = plainName(String(decoding: name, as: UTF8.self)).name
         return name == "CELL" || name.hasPrefix("GET.")
+    }
+
+    /// The name in upper case without the prefixes Excel puts in front of functions: `_xlfn.CELL`,
+    /// `_xlfn._xlws.CELL` → `CELL`. `isValue`: `_xleta.`, a function passed as a value (not checked in Excel).
+    static func plainName(_ text: String) -> (name: String, isValue: Bool) {
+        var name = text.uppercased()[...]
+        var isValue = false
+        while name.hasPrefix("_XL"), let dot = name.firstIndex(of: ".") {
+            if name[..<dot] == "_XLETA" { isValue = true }
+            name = name[name.index(after: dot)...]
+        }
+        return (String(name), isValue)
     }
 }
 

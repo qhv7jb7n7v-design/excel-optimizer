@@ -111,9 +111,38 @@ private func areas(_ texts: String...) throws -> [CellArea] {
         ("CELL(\"type\",A6)&\"x", .unreadableFormula), ("CELL(\"type\",A6)&\"", .unreadableFormula),
         ("CELL(\"type\",A6)&'", .unreadableFormula), ("GET.CELL(6,A1)", .xlm),
         ("CELL(\"type\",A6)&MAP(A1,_xleta.CELL)", .unresolvedReference),
+        ("MAP(A1:A3,B1:B3,_xleta.CELL)", .unresolvedReference), ("MAP(A1,_XLETA.Cell)", .unresolvedReference),
+        ("MAP(A1,_xlfn._xleta.CELL)", .unresolvedReference), ("MAP(A1,_xleta.GET.CELL)", .xlm),
+        ("_xlfn.get.cell(6,A1)", .xlm), ("_xlfn._xlws.CELL(\"format\")", .unresolvedReference),
     ])
     func brokenCalls(text: String, expected: FormatReferences.Reason) throws {
         #expect(try reason(resolve([formula(text)], names: names())) == expected)
+    }
+
+    @Test(arguments: ["_xlfn.CELL", "_XLFN.cell", "_xlfn._xlws.CELL", "_xlws.Cell"])
+    func prefixesOfACall(name: String) throws {
+        #expect(try kept(resolve([formula("\(name)(\"format\",A6)")], names: names())) == areas("A6"))
+        #expect(try kept(resolve([formula("\(name)(\"row\",A6)")], names: names())) == [])
+    }
+
+    /// From the bytes of a sheet and of a name to the answer.
+    @Test func functionPassedAsAValue() async throws {
+        let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        for (function, expected) in [
+            ("_xleta.CELL", FormatReferences.Reason.unresolvedReference), ("_xleta.GET.CELL", .xlm),
+            ("_xleta.SUM", nil),
+        ] {
+            let text = "_xlfn.MAP(A1:A3,B1:B3,\(function))"
+            let sheet =
+                "<worksheet xmlns=\"\(main)\"><sheetData><row r=\"1\"><c r=\"C1\"><f>\(text)</f></c></row>"
+                + "</sheetData></worksheet>"
+            try await withFile(zip(smallWorkbook(sheet: sheet)), extension: "xlsx") { url in
+                let (package, context) = try await opened(url)
+                #expect(try await reason(FormatReferenceResolver.load(from: package, context: context)) == expected)
+            }
+            let definition = "<definedName name=\"n\">\(text)</definedName>"
+            #expect(try reason(resolve([], names: names(definition))) == expected)
+        }
     }
 
     // MARK: names

@@ -239,6 +239,9 @@ private func utf16(_ text: String) -> [UInt8] {
     @Test(arguments: [
         ("CELL(\"format\",A1)", true), ("1+cell (\"filename\")", true), ("_xlfn.CELL(A1,B1)", true),
         ("GET.CELL(6,A1)", true),
+        ("_XLFN._xlws.Cell(A1,B1)", true), ("MAP(A1:A3,B1:B3,_xleta.CELL)", true), ("MAP(A1,_XlEta.cell)", true),
+        ("MAP(A1,_xlfn._xleta.CELL)", true), ("MAP(A1,_xleta.GET.CELL)", true), ("_xlfn.get.cell(6,A1)", true),
+        ("MAP(A1,_xleta.SUM)+Cells!A1", false), ("_xlfn.XCELL(1)", false), ("_xlpm.cell+1", true),
         ("IF(A1,\"CELL(\",2)", false), ("SUM(Cells!A1)", false), ("SUM('CELL'!A1)", false), ("XCELL(1)", false),
         ("\"CELL(", true), ("CELL'(1)", true), ("SUM(A1:B2)", false), ("", false), ("CEL", false), ("TARGET.X", false),
     ])
