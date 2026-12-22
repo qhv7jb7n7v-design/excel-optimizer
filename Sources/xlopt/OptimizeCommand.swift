@@ -35,7 +35,9 @@ struct OptimizeCommand {
         }
         // refused before any work, and `Executor` and `OutputFile.write` check once more before the rename
         let workbook = options.out.map {
-            OutputFile(path: $0, input: options.file, keyFile: nil, overwrite: options.overwrite)
+            OutputFile(
+                path: $0, input: options.file, keyFile: nil, keepsExtension: !options.dryRun,
+                overwrite: options.overwrite)
         }
         let reportFile = options.report.map {
             OutputFile(path: $0, input: options.file, keyFile: nil, workbook: options.out)
@@ -107,6 +109,7 @@ struct OptimizeCommand {
         case .notFile:
             let path = (report ? options.report : options.out) ?? ""
             return messages.error(report ? "cli.error.reportNotFile" : "cli.error.outNotFile", [path])
+        case .wrongExtension(let expected): return messages.error("cli.error.outExtension", [".\(expected)"])
         case .exists: return messages.error("cli.error.outExists", [options.out ?? ""])
         }
     }

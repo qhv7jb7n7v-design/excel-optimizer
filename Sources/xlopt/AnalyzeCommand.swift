@@ -116,8 +116,9 @@ struct AnalyzeCommand {
             switch refusal {
             case .isInput: messages.error("cli.error.outIsInput")
             case .isKey: messages.error("cli.error.outIsKey")
-            // only `optimize` asks for these two; the report of `analyze` may replace a file
-            case .notFile, .isWorkbook, .exists: messages.error("cli.error.outNotFile", [options.out ?? ""])
+            // only `optimize` asks for the last three; the report of `analyze` may replace a file
+            case .notFile, .isWorkbook, .wrongExtension, .exists:
+                messages.error("cli.error.outNotFile", [options.out ?? ""])
             }
         return Outcome(exitCode: ExitCode.cannotCreate, errors: [message])
     }

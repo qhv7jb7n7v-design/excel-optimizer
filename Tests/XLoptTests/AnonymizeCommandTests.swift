@@ -271,7 +271,7 @@ private func keyFile(in folder: URL, byte: UInt8 = 7) throws -> URL {
     ])
     func exitCodeFourWhenTheCopyCannotBeMade(name: String, code: String) async throws {
         try await withFolder { folder in
-            let target = folder.appending(path: "o.xlsx")
+            let target = folder.appending(path: "o.\(URL(filePath: name).pathExtension)")
             let outcome = await run([fixture("F-07/\(name)").path, "--out", target.path, "--format", "json"])
             #expect(outcome.exitCode == 4)
             let report = json(outcome)
@@ -301,7 +301,7 @@ private func keyFile(in folder: URL, byte: UInt8 = 7) throws -> URL {
     @Test(arguments: ["neg_vba.xlsm", "neg_vml_unparseable.xlsx"])
     func scrubOpaqueTurnsTheRefusalIntoACopy(name: String) async throws {
         try await withFolder { folder in
-            let target = folder.appending(path: "o.xlsx")
+            let target = folder.appending(path: "o.\(URL(filePath: name).pathExtension)")
             let outcome = await run(
                 [fixture("F-07/\(name)").path, "--out", target.path, "--scrub-opaque", "--format", "json"])
             #expect(outcome.exitCode == 0)
@@ -474,6 +474,19 @@ private func keyFile(in folder: URL, byte: UInt8 = 7) throws -> URL {
     }
 
     private func sha(_ value: Any?) -> String? { value as? String }
+
+    @Test func theCopyKeepsTheExtensionOfTheSource() async throws {
+        try await withFolder { folder in
+            let source = fixture("F-07/pos_cells.xlsx").path
+            for name in ["o.xlsm", "o"] {
+                let out = folder.appending(path: name)
+                let refused = await run([source, "--out", out.path, "--overwrite"])
+                #expect(refused.exitCode == 73 && refused.errors.first?.contains("must end with .xlsx") == true)
+                #expect(!FileManager.default.fileExists(atPath: out.path))
+            }
+            #expect(await run([source, "--out", folder.appending(path: "o.XLSX").path]).exitCode == 0)
+        }
+    }
 
     @Test func aReportInMarkdownForARefusalNamesThePartsAndTheWayOut() async throws {
         try await withFolder { folder in

@@ -10,6 +10,8 @@ struct OutputFile {
         case isInput, isKey, notFile
         /// `--report` leads to the workbook that `--out` writes.
         case isWorkbook
+        /// The copy of a workbook must keep the extension of the source, or Excel may not open it.
+        case wrongExtension(expected: String)
         /// The target exists and `--overwrite` was not given (design 2.2, Р-7).
         case exists
     }
@@ -22,18 +24,37 @@ struct OutputFile {
     private let keyFile: String?
     private let workbook: String?
     private let overwrite: Bool
+    private let expectedExtension: String?
     private let inputAtStart: FileIdentity?
 
     /// - Parameters:
     ///   - workbook: the optimized workbook `--out` names, when this file is `--report`.
+    ///   - keepsExtension: this file is the copy of `input` and needs its extension, as in the App (`CopyTarget`).
     ///   - overwrite: an existing regular file may be replaced; `xlopt optimize --out` says no unless asked.
-    init(path: String, input: String, keyFile: String?, workbook: String? = nil, overwrite: Bool = true) {
+    init(
+        path: String, input: String, keyFile: String?, workbook: String? = nil, keepsExtension: Bool = false,
+        overwrite: Bool = true
+    ) {
         self.path = path
         self.input = input
         self.keyFile = keyFile
         self.workbook = workbook
         self.overwrite = overwrite
         inputAtStart = FileIdentity(path: input)
+        let real = Self.realExtension(input)
+        let source = real.isEmpty ? URL(filePath: input).pathExtension.lowercased() : real
+        // without an extension the source is only analyzed, and preflight says so
+        expectedExtension = keepsExtension && !source.isEmpty ? source : nil
+    }
+
+    private static func realExtension(_ path: String) -> String {
+        URL(filePath: path).resolvingSymlinksInPath().pathExtension.lowercased()
+    }
+
+    private func checkExtension() throws(Refusal) {
+        if let expectedExtension, Self.realExtension(path) != expectedExtension {
+            throw .wrongExtension(expected: expectedExtension)
+        }
     }
 
     func check() throws(Refusal) {
@@ -42,12 +63,13 @@ struct OutputFile {
         if standard(path) == standard(input) { throw .isInput }
         if let keyFile, standard(path) == standard(keyFile) { throw .isKey }
         if let workbook, standard(path) == standard(workbook) { throw .isWorkbook }
-        guard let target = FileIdentity(path: path) else { return }
+        guard let target = FileIdentity(path: path) else { return try checkExtension() }
         if target == inputAtStart || target == FileIdentity(path: input) { throw .isInput }
         if let keyFile, target == FileIdentity(path: keyFile) { throw .isKey }
         if let workbook, target == FileIdentity(path: workbook) { throw .isWorkbook }
         var status = stat()
         guard stat(path, &status) == 0, status.st_mode & S_IFMT == S_IFREG else { throw .notFile }
+        try checkExtension()
         if !overwrite { throw .exists }
     }
 

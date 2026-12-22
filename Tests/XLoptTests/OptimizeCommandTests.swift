@@ -403,6 +403,49 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
         }
     }
 
+    /// The copy keeps the extension of the source, as in the App (`CopyTarget`): code 73 before any work.
+    @Test func theCopyKeepsTheExtensionOfTheSource() async throws {
+        let sources = [
+            "F-01/pos_xlsx_minimal.xlsx", "F-01/pos_xlsm_minimal.xlsm", "F-01/pos_xltx_template.xltx",
+            "F-01/pos_xltm_template.xltm", "F-01/pos_xlsb_skeleton.xlsb",
+        ].map { fixture($0).path }
+        try await withFolder { folder in
+            for source in sources {
+                let own = URL(filePath: source).pathExtension
+                for name in ["a.xlsx", "a.xlsm", "a.xltx", "a.xltm", "a.xlsb", "a.zip", "a", "a.XLSM"] {
+                    let target = folder.appending(path: name)
+                    try? FileManager.default.removeItem(at: target)
+                    let isRight = target.pathExtension.lowercased() == own
+                    for extra in [[], ["--overwrite"]] {
+                        let outcome = await run([source, "--out", target.path] + extra)
+                        #expect((outcome.exitCode == 73) == !isRight, "\(own) \(name) \(outcome.errors)")
+                        guard !isRight else { break }
+                        #expect(
+                            outcome.errors.count == 1 && outcome.errors[0].contains(".\(own),"), "\(outcome.errors)")
+                        #expect(names(in: folder).isEmpty)
+                    }
+                    try? FileManager.default.removeItem(at: target)
+                }
+            }
+            // an existing file of the wrong kind stays, whatever is asked
+            let kept = folder.appending(path: "kept.xlsx")
+            try Data("keep me".utf8).write(to: kept)
+            let refused = await run([sources[1], "--out", kept.path, "--overwrite", "--lang", "ru"])
+            #expect(refused.exitCode == 73 && refused.errors.first?.contains("должен оканчиваться на .xlsm") == true)
+            #expect(bytes(kept) == Data("keep me".utf8))
+            // the name of the source counts as the disk knows it, and its case does not
+            let upper = folder.appending(path: "UPPER.XLSX")
+            try FileManager.default.copyItem(at: URL(filePath: calcChain), to: upper)
+            let link = folder.appending(path: "link.xlsm")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: upper)
+            #expect(await run([upper.path, "--out", folder.appending(path: "b.xlsx").path]).exitCode == 0)
+            // preflight takes the name it was given, and a book under a wrong one is only analyzed
+            #expect(await run([link.path, "--out", folder.appending(path: "c.xlsx").path]).exitCode == 4)
+            #expect(await run([link.path, "--out", folder.appending(path: "d.xlsm").path]).exitCode == 73)
+        }
+        #expect(await run([sources[1], "--dry-run"]).exitCode == 0)
+    }
+
     @Test func aTargetThatIsNotAFileIsRefused() async throws {
         try await withFolder { folder in
             let directory = folder.appending(path: "dir")

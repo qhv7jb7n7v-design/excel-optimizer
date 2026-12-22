@@ -109,7 +109,7 @@ struct ValidateCommand {
         switch refusal {
         case .isInput: messages.error("cli.validate.error.reportIsInput")
         // there is no key and no output workbook here
-        case .notFile, .isKey, .isWorkbook, .exists:
+        case .notFile, .isKey, .isWorkbook, .wrongExtension, .exists:
             messages.error("cli.error.reportNotFile", [options.report ?? ""])
         }
     }

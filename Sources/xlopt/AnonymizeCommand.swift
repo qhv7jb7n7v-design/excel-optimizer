@@ -34,7 +34,8 @@ struct AnonymizeCommand {
         }
         // refused before any work; `Executor` and `OutputFile.write` check once more before the rename
         let workbook = OutputFile(
-            path: options.out, input: options.file, keyFile: options.keyFile, overwrite: options.overwrite)
+            path: options.out, input: options.file, keyFile: options.keyFile, keepsExtension: true,
+            overwrite: options.overwrite)
         let reportFile = options.report.map {
             OutputFile(path: $0, input: options.file, keyFile: options.keyFile, workbook: options.out)
         }
@@ -108,6 +109,7 @@ struct AnonymizeCommand {
         case .notFile:
             let path = (report ? options.report : options.out) ?? ""
             return messages.error(report ? "cli.error.reportNotFile" : "cli.error.outNotFile", [path])
+        case .wrongExtension(let expected): return messages.error("cli.error.outExtension", [".\(expected)"])
         case .exists: return messages.error("cli.error.outExists", [options.out])
         }
     }
