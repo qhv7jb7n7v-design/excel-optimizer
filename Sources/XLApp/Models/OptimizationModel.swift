@@ -222,7 +222,7 @@ public final class OptimizationModel {
     /// goes through `OptimizationService.execute` only.
     public func save(to target: URL) {
         guard !isShutDown, case .choosingTarget = phase else { return }
-        if target.resolvingSymlinksInPath().pathExtension.lowercased() != source.realExtension {
+        if target.resolvingSymlinksInPath().pathExtension.lowercased() != source.copyExtension {
             phase = .failed(.targetExtension)
             return
         }

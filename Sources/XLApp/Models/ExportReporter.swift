@@ -29,11 +29,17 @@ public enum ExportKind: Sendable, CaseIterable {
 public struct SourceMark: Sendable, Equatable {
     let identity: FileIdentity?
     let realExtension: String
+    /// The extension of the optimized copy: that of the real file; when the real file has none (a link with an
+    /// extension to a file without one), the one the user opened it by. The one rule for `CopyTarget` and the
+    /// model (review 0.2, M-18).
+    let copyExtension: String
 
     /// Taken while the access to `file` is open.
     init(_ file: URL) {
         identity = FileIdentity(url: file)
-        realExtension = file.resolvingSymlinksInPath().pathExtension.lowercased()
+        let real = file.resolvingSymlinksInPath().pathExtension.lowercased()
+        realExtension = real
+        copyExtension = real.isEmpty ? file.pathExtension.lowercased() : real
     }
 
     /// Whether `target` leads to the analyzed file: by the same name, a link or a hard link.

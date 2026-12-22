@@ -5,10 +5,39 @@ import XLReport
 
 @testable import XLApp
 
-// Small findings of the review of 0.2 (M-16, M-19, M-20).
+// Small findings of the review of 0.2 (M-16, M-18, M-19, M-20).
 
 @MainActor
 @Suite struct OptimizeSmallFixesTests {
+    /// M-18: a link `book.xlsx` to a file `book` without an extension: the copy is named `.xlsx` by `CopyTarget`
+    /// and the model accepts exactly that, so "choose again" does not lead into the same refusal.
+    @Test func theCopyExtensionIsOneRuleForTheTargetAndTheModel() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let plain = folder.url.appending(path: "book")
+        try FileManager.default.copyItem(at: AnalysisFixtures.url("PKG-003/pos_calcchain.xlsx"), to: plain)
+        let link = folder.url.appending(path: "book.xlsx")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: plain)
+        let (session, found) = await openedSession(link)
+        let model = try #require(found)
+        await model.settle()
+        let target = try #require(session.copyTarget)
+
+        #expect(target.fileExtension == "xlsx")
+        #expect(target.defaultName.hasSuffix(".xlsx"))
+        let place = folder.url.appending(path: "copy.xlsx")
+        try target.check(place)  // the panel's check accepts it …
+        model.requestSave()
+        model.save(to: place)  // … and so does the model
+        if case .failed(.targetExtension) = model.phase { Issue.record("the model refused the extension") }
+        await model.writeTask?.value
+        guard case .result = model.phase else {
+            Issue.record("phase \(model.phase)")
+            return
+        }
+        #expect(FileManager.default.fileExists(atPath: place.path))
+    }
+
     /// M-19: no target to name the copy by → back to the plan, not a wait for a panel that never comes.
     @Test func withoutATargetTheModelGoesBackToThePlan() async throws {
         let folder = try Workfolder()

@@ -31,8 +31,7 @@ public struct CopyTarget: Sendable {
         self.mark = mark
         self.language = language
         displayName = source.lastPathComponent
-        let named = (source.lastPathComponent as NSString).pathExtension.lowercased()
-        fileExtension = mark.realExtension.isEmpty ? named : mark.realExtension
+        fileExtension = mark.copyExtension
         directory = source.deletingLastPathComponent()
     }
 
