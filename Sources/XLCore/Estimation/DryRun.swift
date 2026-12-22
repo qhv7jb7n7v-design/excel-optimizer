@@ -57,7 +57,7 @@ public actor DryRun {
         self.package = package
         self.planner = planner
         xmlLimits = context.limits
-        writer = ZipWriter(source: package.file, index: package.index)
+        writer = ZipWriter(source: package.file, index: package.index, limits: context.limits)
         // reads what SourceIntegrity verified, without the limit of compression ratio (as Execution does, Р-4)
         var unbounded = context.limits
         unbounded.maxCompressionRatio = .max
@@ -129,7 +129,8 @@ public actor DryRun {
         var originalSizes: [String: Int64] = [:]
         for change in originals {
             if let figure = figure(change.part, .recompressIfSmaller) {
-                originalSizes[change.part.asciiLowercased] = figure.compressed
+                originalSizes[change.part.asciiLowercased] = writer.recompressedSize(
+                    of: change.part, compressed: figure.compressed, uncompressed: figure.uncompressed)
             }
         }
         let attributed = Attribution.summarize(

@@ -366,6 +366,7 @@ extension AnonymizeCommand {
             case .plan: return internalError("plan")
             case .partNotInSource: return internalError("partNotInSource")
             case .sourcePartUnreadable: return internalError("sourcePartUnreadable")
+            case .partOverReadLimit: return internalError("partOverReadLimit")
             case .unwritable: return internalError("unwritable")
             case .nothingToGain: return internalError("nothingToGain")
             case .rewriteLengthChanged: return internalError("rewriteLengthChanged")

@@ -756,7 +756,7 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
                 written, row = len(head) + len(tail), 1
                 # numbers that vary like real data: the ratio stays far below the 200:1 of analysis
                 while written < size:
-                    block = "".join(
+                    block = b"<row><c><v>1</v></c></row>" * 10000 if len(sys.argv) > 2 else "".join(
                         f'<row r="{r}"><c r="A{r}"><v>{(r * 2654435761) % 1000003}</v></c>'
                         f'<c r="B{r}"><v>{(r * 40503) % 65521}.{r % 97}</v></c></row>'
                         for r in range(row, row + 10000)).encode()
@@ -765,6 +765,43 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
                     row += 10000
                 sheet.write(tail)
         """
+
+    /// Rows all alike: zlib at level 1 stays within the 200:1 of the reader, level 6 does not (ADR-0002, item 8).
+    @Test(.enabled(if: enabled && ExecutorReferenceTests.available, "XLOPT_EXECUTOR_LARGE=1 and python3"))
+    func aStreamedPartStaysWithinTheRatioLimit() async throws {
+        let space = try Workspace()
+        let source = space.url("large.xlsx")
+        let made = ExecutorReferenceTests.python(
+            ["python3", "-I", "-c", Self.generator, source.path, "alike"], input: Data())
+        try #require(made.status == 0)
+        let result = await open(source)
+        let sheet = PartName(rawValue: "/xl/worksheets/sheet1.xml")
+        let limits = ReadLimits()
+        let before = try #require(result.context?.index.entry(for: sheet))
+        try #require(before.uncompressedSize > Deflater.bufferLimit)
+        try #require(limits.acceptsRatio(uncompressed: before.uncompressedSize, compressed: before.compressedSize))
+
+        let cut = XMLEdit(
+            selector: .pageSetup(relationshipIds: ["rId1"]), removal: .attribute(XMLName(.officeRelationships, "id")),
+            expectedMatches: 1)
+        let edit = OptimizationOpportunity(
+            id: OpportunityID(rawValue: "TEST"), risk: .low,
+            changeSet: ChangeSet([PartChange(part: sheet, action: .edit([cut]))]))
+        for (name, opportunity) in [("recompressed", try recompression(result)), ("edited", edit)] {
+            let planner = try Planner(policy: result.policy, opportunities: [opportunity])
+            let estimate = try await DryRun(source: result, planner: planner).estimateAll()
+            let report = try await run(
+                source, result, plan: try plan(result, [opportunity]),
+                to: .sibling(space.url("\(name).xlsx"), overwrite: false))
+            #expect(report.l1.passed)
+            #expect(estimate.resultSize == report.resultSize && estimate.parts == report.parts)
+            let outcome = try #require(report.parts.first { $0.part == sheet })
+            #expect(outcome.kind == (name == "edited" ? .edited : .notSmaller))
+            #expect(
+                limits.acceptsRatio(
+                    uncompressed: outcome.uncompressedAfter, compressed: outcome.compressedAfter))
+        }
+    }
 
     @Test(.enabled(if: enabled && ExecutorReferenceTests.available, "XLOPT_EXECUTOR_LARGE=1 and python3"))
     func aSheetAboveTheBufferIsStreamed() async throws {

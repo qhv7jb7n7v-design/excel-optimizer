@@ -20,10 +20,14 @@ package enum Deflater {
         size <= bufferLimit ? .libdeflate9 : .zlib6
     }
 
-    /// libdeflate level 9, raw deflate. The output buffer is not zeroed first.
-    package static func compress(_ input: UnsafeRawBufferPointer) -> [UInt8] {
+    /// Tried in this order when an edited part comes out above the ratio limit of the reader (ADR-0002, item 8).
+    package static let weakerLevels: [Int32] = [8, 7, 6, 5, 4, 3, 2, 1]
+    package static let weakerStreamLevels: [Int32] = [5, 4, 3, 2, 1]
+
+    /// libdeflate, raw deflate. The output buffer is not zeroed first.
+    package static func compress(_ input: UnsafeRawBufferPointer, level: Int32 = 9) -> [UInt8] {
         // Out of memory at the allocator is not recoverable here (as everywhere in the process).
-        guard let compressor = libdeflate_alloc_compressor(9) else {
+        guard let compressor = libdeflate_alloc_compressor(level) else {
             preconditionFailure("libdeflate_alloc_compressor failed")
         }
         defer { libdeflate_free_compressor(compressor) }
@@ -34,15 +38,15 @@ package enum Deflater {
         }
     }
 
-    /// zlib level 6, memLevel 8, windowBits -15, streamed. Returns the compressed size written to `sink`.
+    /// zlib, memLevel 8, windowBits -15, streamed. Returns the compressed size written to `sink`.
     /// `cancel` is asked between chunks.
     package static func stream(
-        from source: some ByteSource, to sink: some ByteSink, cancel: () -> Bool
+        from source: some ByteSource, to sink: some ByteSink, level: Int32 = 6, cancel: () -> Bool
     ) throws -> Int64 {
         let state = UnsafeMutablePointer<z_stream>.allocate(capacity: 1)
         state.initialize(to: z_stream())
         let status = deflateInit2_(
-            state, 6, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
+            state, level, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
         guard status == Z_OK else {
             state.deallocate()
             throw DeflaterError.zlib(status)

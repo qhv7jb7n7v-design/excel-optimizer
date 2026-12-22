@@ -260,6 +260,12 @@ struct PKG001Tests {
         #expect(
             RecompressionCandidates.skipReason(method: .deflated, compressed: 10, uncompressed: 2 << 20, limits: limits)
                 == .limitExceeded)
+        // one byte over the limit is over it, as for the reader
+        for (uncompressed, reason) in [(Int64(2_000_000), nil), (2_000_001, SkipReason.limitExceeded)] {
+            #expect(
+                RecompressionCandidates.skipReason(
+                    method: .deflated, compressed: 10_000, uncompressed: uncompressed, limits: limits) == reason)
+        }
         #expect(
             RecompressionCandidates.skipReason(method: .stored, compressed: 10, uncompressed: 10, limits: limits)
                 == .stored)

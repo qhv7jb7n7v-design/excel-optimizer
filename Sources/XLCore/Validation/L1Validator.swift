@@ -91,8 +91,8 @@ final class L1Run {
             return
         }
         // We wrote the result ourselves from checked content, and the source was verified by SourceIntegrity:
-        // both are read without the analysis limit of compression ratio (Р-4, review 2.3 В-1). libdeflate beats
-        // the 200:1 of Excel's zlib on large repetitive parts. The limit of a part (4 GiB), the limits of metadata
+        // both are read without the analysis limit of compression ratio (Р-4): a part above it in the source is
+        // copied as it is. That no other part gets above it is a check of its own (`overReadLimit`). The limit of a part (4 GiB), the limits of metadata
         // and XML, and the budget stay.
         var limits = context.limits
         limits.maxCompressionRatio = .max
@@ -131,6 +131,10 @@ final class L1Run {
             let name = sourcePackage.index.entries[sourcePosition].entryName
             let subject = ObjectRef.part(
                 sourcePackage.index.entries[sourcePosition].part ?? PartName(zipEntryName: name))
+            // L1-2: what analysis reads in the source, it reads in the result
+            if Self.isWithinRatio(sourceEntry, context.limits), !Self.isWithinRatio(resultEntry, context.limits) {
+                fail(.partCRC, .overReadLimit, [subject])
+            }
             if let sourcePart = sourcePackage.index.entries[sourcePosition].part,
                 let kind = rewritten[sourcePart.asciiLowercased]
             {
@@ -182,6 +186,11 @@ final class L1Run {
         try checkCRC(resultReader, index: index)
         checkOPC(resultPreflight, sourceGraph: context.graph)
         try compareBytes(comparisons, sourceFile: sourcePackage.file)
+    }
+
+    private static func isWithinRatio(_ entry: RawZipEntry, _ limits: ReadLimits) -> Bool {
+        limits.acceptsRatio(
+            uncompressed: Int64(clamping: entry.uncompressedSize), compressed: Int64(clamping: entry.compressedSize))
     }
 
     // MARK: L1-1

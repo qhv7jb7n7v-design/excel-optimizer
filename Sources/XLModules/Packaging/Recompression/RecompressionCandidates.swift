@@ -61,10 +61,8 @@ public struct RecompressionCandidates: Sendable, Equatable {
     ) -> SkipReason? {
         if method != .deflated { return .stored }
         if uncompressed >= limits.maxPartUncompressedBytes { return .partTooLargeToReplace }
-        // The ratio rule of the reader (ADR-0009): only parts above `ratioCheckAfterBytes` are measured.
-        if uncompressed > limits.ratioCheckAfterBytes, uncompressed / max(compressed, 1) > limits.maxCompressionRatio {
-            return .limitExceeded
-        }
+        // The ratio rule of the reader (ADR-0009)
+        if !limits.acceptsRatio(uncompressed: uncompressed, compressed: compressed) { return .limitExceeded }
         return nil
     }
 }

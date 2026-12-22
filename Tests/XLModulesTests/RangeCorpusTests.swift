@@ -157,6 +157,7 @@ private func refusal(_ error: ExecutionError) -> [String: Any] {
             "parts": Set(l2.differences.map { bareName($0.part) }).sorted(),
         ]
     case .sourcePartUnreadable(let part): return ["kind": "sourcePartUnreadable", "part": bareName(part)]
+    case .partOverReadLimit(let part): return ["kind": "partOverReadLimit", "part": bareName(part)]
     case .unwritable(let reason): return ["kind": "unwritable", "reasons": [reason]]
     default: return ["kind": String("\(error)".prefix { $0 != "(" })]
     }

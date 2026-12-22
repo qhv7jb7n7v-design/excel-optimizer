@@ -197,7 +197,7 @@ extension Executor {
         }
 
         // 5. The writer
-        let writer = ZipWriter(source: package.file, index: package.index)
+        let writer = ZipWriter(source: package.file, index: package.index, limits: context.limits)
         var unbounded = context.limits
         unbounded.maxCompressionRatio = .max
         unbounded.ratioCheckAfterBytes = .max

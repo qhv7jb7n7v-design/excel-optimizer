@@ -20,6 +20,21 @@ public struct ReadLimits: Codable, Sendable {
     public var maxConcurrentPartReads = 4  // min(4, cores) at runtime (A2-5)
 
     public init() {}
+
+    /// The ratio rule, one for everybody: the reader stops a part by it, the writer never makes a part that breaks
+    /// it, and L1 checks the writer (ADR-0009, item 2). `uncompressed`: what has come out so far, or the whole size.
+    public func acceptsRatio(uncompressed: Int64, compressed: Int64) -> Bool {
+        guard uncompressed > ratioCheckAfterBytes else { return true }
+        let (ceiling, overflow) = max(compressed, 1).multipliedReportingOverflow(by: maxCompressionRatio)
+        return overflow || uncompressed <= ceiling
+    }
+
+    /// The least compressed size `acceptsRatio` takes for this content; 0 if any will do.
+    package func leastCompressedSize(uncompressed: Int64) -> Int64 {
+        guard !acceptsRatio(uncompressed: uncompressed, compressed: 1) else { return 0 }
+        guard maxCompressionRatio > 0 else { return .max }
+        return (uncompressed - 1) / maxCompressionRatio + 1
+    }
 }
 
 /// Thread-safe counter for the total decompression limit.

@@ -324,22 +324,32 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
         #expect(report.failures == [])
     }
 
-    // MARK: compression beyond the analysis limit (review 2.3, В-1)
+    // MARK: compression beyond the analysis limit (review 2.3, В-1; F1 of the fuzzing of 0.3)
 
     /// About 2 MiB of the same row: Excel's zlib stays under 200:1 on real sheets, libdeflate goes far beyond.
     private static let repetitiveRows = String(repeating: "<row><c t=\"n\"><v>1</v></c></row>", count: 70_000)
 
-    @Test func aLargePartCompressedBeyondTheAnalysisRatioPasses() async throws {
+    @Test func aLargePartCompressedBeyondTheAnalysisRatioFails() async throws {
         let source = sourceEntries(sheetRows: Self.repetitiveRows)
         let result = correctResult(source)
         let sheet = result[Name.sheet]
         #expect(sheet.content.count > 1 << 20)
         #expect(sheet.data.count * 200 < sheet.content.count)  // analysis would refuse it: ratio
         let report = try await validate(source: source, result: archive(result))
+        #expect(
+            report.failures == [
+                L1Failure(.partCRC, .overReadLimit, subjects: [subject("/xl/worksheets/sheet1.xml")])
+            ])
+    }
+
+    @Test func aPartBeyondTheAnalysisRatioInTheSourceMayStayThere() async throws {
+        var source = sourceEntries(sheetRows: Self.repetitiveRows)
+        source[Name.sheet].recompress()
+        let report = try await validate(source: source, result: archive(correctResult(source)))
         #expect(report.failures == [])
     }
 
-    @Test func theExecutorWritesALargePartCompressedBeyondTheAnalysisRatio() async throws {
+    @Test func theExecutorKeepsALargePartWithinTheAnalysisRatio() async throws {
         let sourceURL = try temporaryFile(archive(sourceEntries(sheetRows: Self.repetitiveRows)), extension: "xlsx")
         let target = FileManager.default.temporaryDirectory.appending(path: "xlopt-l1-\(UUID().uuidString).xlsx")
         defer {
@@ -352,12 +362,13 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
         let request = ExecutionRequest(
             plan: plan, granted: Set(WriteConfirmation.allCases), destination: .sibling(target, overwrite: false),
             source: sourceURL)
+        // edited, and all alike: every level of libdeflate is beyond the limit, a fast level of zlib is not
         let report = try await Executor.execute(request, source: preflighted, progress: NoExecutionProgress())
         #expect(report.l1.passed)
         let written = try ZipArchiveReader.read(try ReadOnlyFile(url: target), limits: ReadLimits())
         let sheet = try #require(written.entries.first { $0.entryName == "xl/worksheets/sheet1.xml" })
         #expect(sheet.uncompressedSize > 1 << 20)
-        #expect(sheet.compressedSize * 200 < sheet.uncompressedSize)  // the case of В-1, not a milder one
+        #expect(sheet.compressedSize * 200 >= sheet.uncompressedSize)
     }
 
     // MARK: L1-1

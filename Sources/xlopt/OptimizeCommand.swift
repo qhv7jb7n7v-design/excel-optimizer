@@ -521,6 +521,10 @@ extension OptimizeCommand {
             return blockedMapping([])
         case .partNotInSource: return internalMapping("partNotInSource")
         case .sourcePartUnreadable: return internalMapping("sourcePartUnreadable")
+        case .partOverReadLimit(let part):
+            let name = TextSafety.line(String(part.rawValue.drop { $0 == "/" }))
+            return Mapped(
+                code: ExitCode.blocked, errors: [messages.error("cli.optimize.error.partOverReadLimit", [name])])
         case .replacementDirectoryUnavailable: return internalMapping("replacementDirectoryUnavailable")
         case .unwritable: return internalMapping("unwritable")
         case .nothingToGain: return internalMapping("nothingToGain")

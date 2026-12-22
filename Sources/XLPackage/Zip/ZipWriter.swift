@@ -11,7 +11,7 @@ package protocol PositionalByteSink: ByteSink {
 package enum ZipEntryAction: Sendable, Equatable {
     case delete
     /// New data from the replacement provider. With `onlyIfSmaller` (PKG-001) the entry is replaced only if the
-    /// new compressed size is strictly smaller, otherwise copied raw; an edited part is always replaced.
+    /// new compressed size is strictly smaller and still within the ratio limit, otherwise copied raw; an edited part is always replaced.
     case replace(onlyIfSmaller: Bool)
 }
 
@@ -65,10 +65,30 @@ package struct ZipWriter {
 
     package let source: ReadOnlyFile
     package let index: PackageIndex
+    /// The limits the result is read with later: recompression must not take a part over the ratio.
+    private let limits: ReadLimits
 
-    package init(source: ReadOnlyFile, index: PackageIndex) {
+    package init(source: ReadOnlyFile, index: PackageIndex, limits: ReadLimits = ReadLimits()) {
         self.source = source
         self.index = index
+        self.limits = limits
+    }
+
+    /// `replace(onlyIfSmaller: true)` with this outcome copies the entry raw: the new data is not smaller, or a
+    /// reader that takes the source part would refuse the new one (ADR-0009, item 2).
+    package func keepsSource(_ entry: Int, compressed: UInt64, uncompressed: UInt64) -> Bool {
+        let raw = index.raw.entries[entry]
+        if compressed >= raw.compressedSize { return true }
+        return isReadable(entry)
+            && !limits.acceptsRatio(
+                uncompressed: Int64(clamping: uncompressed), compressed: Int64(clamping: compressed))
+    }
+
+    /// The source part is within the ratio limit.
+    package func isReadable(_ entry: Int) -> Bool {
+        let raw = index.raw.entries[entry]
+        return limits.acceptsRatio(
+            uncompressed: Int64(clamping: raw.uncompressedSize), compressed: Int64(clamping: raw.compressedSize))
     }
 
     /// Directory index of a part (ASCII case-insensitive), for building the actions.
@@ -215,7 +235,9 @@ package struct ZipWriter {
         switch data {
         case .compressed(let bytes, let crc32, let uncompressedSize):
             let compressed = UInt64(bytes.count)
-            if onlyIfSmaller, compressed >= rawEntry.compressedSize { return try keepRaw() }
+            if onlyIfSmaller, keepsSource(entry, compressed: compressed, uncompressed: uncompressedSize) {
+                return try keepRaw()
+            }
             try sink.write(try header(crc32: crc32, compressed: compressed, uncompressed: uncompressedSize))
             try sink.write(bytes)
             return replaced(crc32, compressed, uncompressedSize)
@@ -228,7 +250,7 @@ package struct ZipWriter {
                 let dataStart = positional.bytesWritten
                 let summary = try produce(positional)
                 let compressed = UInt64(positional.bytesWritten - dataStart)
-                if onlyIfSmaller, compressed >= rawEntry.compressedSize {
+                if onlyIfSmaller, keepsSource(entry, compressed: compressed, uncompressed: summary.uncompressedSize) {
                     try positional.truncate(to: Int64(offset))
                     return try keepRaw()
                 }
@@ -241,7 +263,9 @@ package struct ZipWriter {
             let counter = CountingSink()
             let measured = try produce(counter)
             let compressed = UInt64(counter.bytesWritten)
-            if onlyIfSmaller, compressed >= rawEntry.compressedSize { return try keepRaw() }
+            if onlyIfSmaller, keepsSource(entry, compressed: compressed, uncompressed: measured.uncompressedSize) {
+                return try keepRaw()
+            }
             try sink.write(
                 try header(crc32: measured.crc32, compressed: compressed, uncompressed: measured.uncompressedSize))
             let dataStart = sink.bytesWritten

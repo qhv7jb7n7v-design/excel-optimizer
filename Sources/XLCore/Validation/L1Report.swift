@@ -45,6 +45,8 @@ public enum L1Reason: String, Codable, Sendable, Comparable {
     case kindChanged, conformanceChanged, mainPartChanged, newWriteBlocker
     // L1-2
     case crcMismatch, sizeMismatch, inflate, unverified
+    /// Above the ratio limit of analysis, which the source part is not: nobody could read the copy with it.
+    case overReadLimit
     // L1-3
     case missingEntry, unexpectedEntry, centralOrderChanged, physicalOrderChanged
     // L1-4, L1-6 (b)

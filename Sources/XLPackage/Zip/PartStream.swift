@@ -148,10 +148,8 @@ public final class PartStream: ByteSource {
         produced += Int64(count)
         guard produced <= declaredSize else { throw PartReadError.sizeMismatch }
         guard produced <= limits.maxPartUncompressedBytes else { throw PartReadError.limitExceeded(.partSize) }
-        if produced > limits.ratioCheckAfterBytes {
-            let (ceiling, overflow) = max(compressedSize, 1)
-                .multipliedReportingOverflow(by: limits.maxCompressionRatio)
-            guard overflow || produced <= ceiling else { throw PartReadError.limitExceeded(.ratio) }
+        guard limits.acceptsRatio(uncompressed: produced, compressed: compressedSize) else {
+            throw PartReadError.limitExceeded(.ratio)
         }
         guard budget.consume(Int64(count)) else { throw PartReadError.limitExceeded(.total) }
     }

@@ -34,6 +34,7 @@ import XLReport
             .sourceNotWritable,
             .partNotInSource(part),
             .sourcePartUnreadable(part),
+            .partOverReadLimit(part),
             .replacementDirectoryUnavailable,
             .unwritable(reason: "a part of 4 GiB"),
             .nothingToGain(report),
@@ -44,7 +45,7 @@ import XLReport
     }
 
     @Test func theListCoversEveryCaseOfExecutionError() async throws {
-        #expect(try await Self.samples().count == 21)
+        #expect(try await Self.samples().count == 22)
     }
 
     @Test(arguments: languages)

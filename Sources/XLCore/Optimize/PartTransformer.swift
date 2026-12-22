@@ -4,7 +4,8 @@ import Foundation
 // and, for a rewrite (ADR-0011), the content a `PartRewriter` streams anew at the same length.
 //
 // Codec (ADR-0002): libdeflate-9 for new content up to `Deflater.bufferLimit`, streamed zlib-6 above. For an
-// edited part the size after the cuts decides; the cuts are located first. Buffered jobs are compressed ahead
+// edited part the size after the cuts decides; the cuts are located first. New content that would come out above the
+// ratio limit of the reader is compressed again at weaker levels (item 8 there), or the write is refused. Buffered jobs are compressed ahead
 // of the writer in a window: up to min(4, cores) parts and 256 MiB of input at once, a part over 64 MiB alone.
 // The writer still writes in the physical order of the source, so the window never changes the output bytes.
 
@@ -21,6 +22,19 @@ struct PartJob: Sendable {
     /// Of the source part: the upper bound of the new content.
     let sourceSize: Int64
     let sourceCRC: UInt32
+    /// New content (an edit, a rewrite) of a part that is within the ratio limit in the source: it must stay
+    /// within. A part that is only recompressed is `ZipWriter.keepsSource`'s to decide.
+    var staysReadable = false
+}
+
+extension ZipWriter {
+    /// `r(orig)`: what recompression alone would leave of the part (design 2.2, 6.2); the source's size if it is kept.
+    func recompressedSize(of part: PartName, compressed: Int64, uncompressed: UInt64) -> Int64 {
+        guard let entry = entry(of: part),
+            keepsSource(entry, compressed: UInt64(clamping: compressed), uncompressed: uncompressed)
+        else { return compressed }
+        return index.entries[entry].compressedSize
+    }
 }
 
 struct PartRewrite: Sendable {
@@ -128,6 +142,7 @@ final class PartTransformer {
             var job = PartJob(
                 entry: entry, part: part, edits: edits, sourceSize: info.uncompressedSize, sourceCRC: info.crc32)
             job.sheet = sheet
+            job.staysReadable = change.action != .recompressIfSmaller && writer.isReadable(entry)
             jobs[entry] = job
         }
         self.init(actions: actions, jobs: jobs, package: package, xmlLimits: xmlLimits)
@@ -150,6 +165,7 @@ final class PartTransformer {
             var job = PartJob(
                 entry: entry, part: part, edits: nil, sourceSize: info.uncompressedSize, sourceCRC: info.crc32)
             job.rewrite = PartRewrite(kind: kind, rewriter: plan.rewriter)
+            job.staysReadable = writer.isReadable(entry)
             jobs[entry] = job
         }
         self.init(actions: actions, jobs: jobs, package: package, xmlLimits: xmlLimits)
@@ -242,9 +258,36 @@ final class PartTransformer {
         }
         guard Int64(content.count) <= Deflater.bufferLimit else { throw .unwritable(reason: "bufferLimit") }
         if Task.isCancelled { throw .cancelled }
-        let bytes = content.withUnsafeBytes { Deflater.compress($0) }
+        var bytes = content.withUnsafeBytes { Deflater.compress($0) }
+        let least = job.staysReadable ? limits.leastCompressedSize(uncompressed: Int64(content.count)) : 0
+        if Int64(bytes.count) < least {
+            guard let weaker = try weaker(content, least: least) else { throw .partOverReadLimit(job.part) }
+            bytes = weaker
+        }
         return CompressedPart(
             bytes: bytes, crc32: crc, uncompressedSize: UInt64(content.count), sheet: changes?.sheet)
+    }
+
+    /// The first weaker compression that gives `least` bytes or more. libdeflate first; on content that is all alike
+    /// even its level 1 goes far beyond the limit, where the fast levels of zlib do not.
+    private static func weaker(_ content: [UInt8], least: Int64) throws(ExecutionError) -> [UInt8]? {
+        for level in Deflater.weakerLevels {
+            if Task.isCancelled { throw .cancelled }
+            let bytes = content.withUnsafeBytes { Deflater.compress($0, level: level) }
+            if Int64(bytes.count) >= least { return bytes }
+        }
+        for level in Deflater.weakerStreamLevels {
+            let sink = MemorySink()
+            do {
+                _ = try Deflater.stream(from: MemoryByteSource(content), to: sink, level: level) { Task.isCancelled }
+            } catch DeflaterError.zlib(let code) {
+                throw .unwritable(reason: "zlib\(code)")
+            } catch {
+                throw .cancelled  // the source and the sink are memory: nothing else can fail
+            }
+            if sink.bytesWritten >= least { return sink.bytes }
+        }
+        return nil
     }
 
     /// The rewriter's content in memory, exactly as long as the source part (ADR-0011).
@@ -304,14 +347,17 @@ final class PartTransformer {
     /// Parts above the buffer: the cuts are located now, the data streams when the writer pulls it.
     private func streamed(_ job: PartJob) throws -> ZipReplacementData {
         let package = package
-        if let rewrite = job.rewrite { return Self.streamedRewrite(job, rewrite, package: package) }
+        if let rewrite = job.rewrite { return Self.streamedRewrite(job, rewrite, package: package, limits: xmlLimits) }
         let changes = try Self.locate(job, package: package, limits: xmlLimits)
         sheetCounts[job.entry] = changes?.sheet
         if let changes, job.sourceSize + changes.sizeChange <= Deflater.bufferLimit {
             // small enough after the cuts: the buffered codec, as the dry run decides it too
             return Self.wrap(try Self.compress(job, package: package, limits: xmlLimits, located: changes))
         }
-        return .stream { sink in
+        let least =
+            job.staysReadable
+            ? xmlLimits.leastCompressedSize(uncompressed: job.sourceSize + (changes?.sizeChange ?? 0)) : 0
+        return Self.stream(job, least: least) { sink, level in
             let stream = try Self.open(job, package)
             let edited = changes?.applied(to: stream)
             let counted =
@@ -321,7 +367,7 @@ final class PartTransformer {
                     CountingSource(stream, checksum: false)
                 }
             do {
-                _ = try Deflater.stream(from: counted, to: sink) { Task.isCancelled }
+                _ = try Deflater.stream(from: counted, to: sink, level: level) { Task.isCancelled }
             } catch let error as PartReadError {
                 if let failure = edited?.failure() { throw Self.map(failure, part: job.part) }
                 throw Self.map(error, part: job.part)
@@ -336,17 +382,18 @@ final class PartTransformer {
     }
 
     /// Above the buffer: the rewriter runs on a thread of its own and the deflate pulls from it (`RewritePipe`).
-    private static func streamedRewrite(_ job: PartJob, _ rewrite: PartRewrite, package: ZipPackage)
-        -> ZipReplacementData
-    {
-        .stream { sink in
+    private static func streamedRewrite(
+        _ job: PartJob, _ rewrite: PartRewrite, package: ZipPackage, limits: ReadLimits
+    ) -> ZipReplacementData {
+        let least = job.staysReadable ? limits.leastCompressedSize(uncompressed: job.sourceSize) : 0
+        return stream(job, least: least) { sink, level in
             let stream = try Self.open(job, package)
             let pipe = RewritePipe(limit: job.sourceSize)
             pipe.start(rewrite.rewriter, part: job.part, kind: rewrite.kind, stream: stream)
             let counted = CountingSource(PipeSource(pipe), checksum: true)
             var deflateFailure: (any Error)?
             do {
-                _ = try Deflater.stream(from: counted, to: sink) { Task.isCancelled }
+                _ = try Deflater.stream(from: counted, to: sink, level: level) { Task.isCancelled }
             } catch {
                 deflateFailure = error
             }
@@ -366,6 +413,22 @@ final class PartTransformer {
                 throw ExecutionError.rewriteLengthChanged(job.part)
             }
             return ZipStreamSummary(crc32: counted.crc32, uncompressedSize: UInt64(counted.count))
+        }
+    }
+
+    /// `attempt` streams the whole content at a level. The first `least` bytes are held back until they are all
+    /// there: only then does the part stay within the ratio limit; otherwise the next level gets its turn.
+    private static func stream(
+        _ job: PartJob, least: Int64,
+        attempt: @escaping (_ sink: any ByteSink, _ level: Int32) throws -> ZipStreamSummary
+    ) -> ZipReplacementData {
+        .stream { sink in
+            for level in [6] + Deflater.weakerStreamLevels {
+                let held = HoldingSink(sink, least: least)
+                let summary = try attempt(held, level)
+                if held.isReleased { return summary }
+            }
+            throw ExecutionError.partOverReadLimit(job.part)
         }
     }
 
@@ -450,6 +513,31 @@ enum PartCompression {
         } catch {
             return .failure(error)
         }
+    }
+}
+
+/// Passes nothing on until `least` bytes have come (at most 1/200 of a part of 4 GiB: 21 MiB), then everything.
+final class HoldingSink: ByteSink {
+    private let sink: any ByteSink
+    private let least: Int64
+    private var held: [UInt8] = []
+    private(set) var isReleased: Bool
+    private(set) var bytesWritten: Int64 = 0
+
+    init(_ sink: any ByteSink, least: Int64) {
+        self.sink = sink
+        self.least = least
+        isReleased = least <= 0
+    }
+
+    func write(_ bytes: UnsafeRawBufferPointer) throws {
+        bytesWritten += Int64(bytes.count)
+        if isReleased { return try sink.write(bytes) }
+        held += bytes
+        guard bytesWritten >= least else { return }
+        isReleased = true
+        try sink.write(held)
+        held = []
     }
 }
 

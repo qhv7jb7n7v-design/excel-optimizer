@@ -87,6 +87,9 @@ public enum ExecutionError: Error, Sendable, Equatable {
     case partNotInSource(PartName)
     /// A part to edit or recompress cannot be read within the limits (XML error, DTD, limit).
     case sourcePartUnreadable(PartName)
+    /// The new content of an edited part compresses beyond the ratio limit at every level: our own reader would
+    /// refuse the copy, so it is not made. Found by the dry run and by the write, before L1.
+    case partOverReadLimit(PartName)
     /// The App's temporary folder on the target's volume is not available (another volume, network drive):
     /// "choose a folder on this Mac" (design 2.2, 4.3).
     case replacementDirectoryUnavailable
@@ -210,7 +213,7 @@ public enum Executor {
         }
 
         // 5. The writer, with the compression window ahead of it
-        let writer = ZipWriter(source: package.file, index: package.index)
+        let writer = ZipWriter(source: package.file, index: package.index, limits: context.limits)
         // reads again what SourceIntegrity verified, so without the limit of compression ratio (Р-4)
         var unbounded = context.limits
         unbounded.maxCompressionRatio = .max
@@ -378,11 +381,14 @@ public enum Executor {
                 if Task.isCancelled { throw ExecutionError.cancelled }
                 hooks.compressed(change.part)
                 switch try await transformer.replacement(entry) {
-                case .compressed(let bytes, _, _): sizes[change.part.asciiLowercased] = Int64(bytes.count)
+                case .compressed(let bytes, _, let size):
+                    sizes[change.part.asciiLowercased] = writer.recompressedSize(
+                        of: change.part, compressed: Int64(bytes.count), uncompressed: size)
                 case .stream(let produce):
                     let counter = CountingSink()
-                    _ = try produce(counter)
-                    sizes[change.part.asciiLowercased] = counter.bytesWritten
+                    let summary = try produce(counter)
+                    sizes[change.part.asciiLowercased] = writer.recompressedSize(
+                        of: change.part, compressed: counter.bytesWritten, uncompressed: summary.uncompressedSize)
                 }
             }
         } catch {
