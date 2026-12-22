@@ -28,8 +28,9 @@ a comparison of the sheets before saving.
   conditional formatting rules, with confirmation.
 - Сравнение листов копии с исходным файлом перед сохранением (L2) и команда `xlopt validate`. / A comparison of the
   sheets of the copy with the original file before saving (L2), and the `xlopt validate` command.
-- `xlopt optimize` и `xlopt anonymize` отказывают с кодом 73, если расширение `--out` не такое, как у исходного файла. /
-  `xlopt optimize` and `xlopt anonymize` refuse with code 73 if `--out` does not have the extension of the original file.
+- **Изменение против 0.2:** `xlopt optimize` и `xlopt anonymize` отказывают с кодом 73, если расширение `--out` не такое,
+  как у исходного файла; раньше копия записывалась. / **Changed since 0.2:** `xlopt optimize` and `xlopt anonymize` refuse
+  with code 73 if `--out` does not have the extension of the original file; before, the copy was written.
 - Анализ диапазонов листов и правил условного форматирования (A-05). / Analysis of sheet ranges and conditional
   formatting rules (A-05).
 - План показывает три числа; отчёт об оптимизации сохраняется из приложения. В отчёте об оптимизации теперь могут быть

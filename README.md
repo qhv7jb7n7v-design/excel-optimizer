@@ -116,7 +116,8 @@ xlopt anonymize книга.xlsx --out обезличенная.xlsx
 ```
 
 - `--out` обязателен: имя копии по умолчанию унесло бы имя исходника. Существующий файл заменяется только с
-  `--overwrite`. С версии 0.3 расширение должно быть как у исходного файла, иначе код 73.
+  `--overwrite`. С версии 0.3 расширение должно быть как у исходного файла, иначе код 73, в том числе
+  с `--overwrite`.
 - `--key-file <путь>` — ключ 32 байта: та же книга и тот же ключ дают ту же копию байт в байт. Без него ключ новый на
   каждый запуск и нигде не сохраняется. У кого есть ключ, тот может проверять догадки по словарю — храните его как
   пароль.
@@ -177,7 +178,8 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 
 `--out` обязателен (кроме `--dry-run`); существующий `--out` не заменяется без `--overwrite`; `--out` — никогда не
 исходный файл, в том числе жёсткая или символическая ссылка на него. С версии 0.3 расширение `--out` должно быть как у
-исходного файла, иначе код 73: книгу с макросами под именем `.xlsx` Excel может не открыть. `--only` и `--skip` принимают операции
+исходного файла, иначе код 73, в том числе с `--overwrite`: книгу с макросами под именем `.xlsx` Excel может не открыть.
+`--only` и `--skip` принимают операции
 (`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings`) или модули (`META-001`). Коды возврата:
 0 — готово, пробный прогон или оптимизировать нечего; 2 — файл отклонён; 4 — книгу нельзя записывать (в том числе
 повреждена часть исходного файла); 5 — нужно подтверждение; 6 — проверка результата не пройдена, файл не записан;
@@ -536,7 +538,8 @@ xlopt anonymize book.xlsx --out anonymized.xlsx
 ```
 
 - `--out` is required: a default name would carry the name of the source. An existing file is replaced only with
-  `--overwrite`. From version 0.3 on, the extension must be that of the original file, otherwise the code is 73.
+  `--overwrite`. From version 0.3 on, the extension must be that of the original file, otherwise the code is 73,
+  with `--overwrite` too.
 - `--key-file <path>` is a 32-byte key: the same book and key give the same copy byte for byte. Without it the key is
   new on every run and is kept nowhere. Whoever has the key can check guesses against a dictionary: keep it like a
   password.
@@ -598,7 +601,8 @@ xlopt optimize Book.xlsx --out Book.small.xlsx --confirm printerSettingsReset --
 
 `--out` is required (except with `--dry-run`); an existing `--out` is not replaced without `--overwrite`; `--out` is
 never the source, not even a hard or symbolic link to it. From version 0.3 on, `--out` must have the extension of the
-original file, otherwise the code is 73: Excel may not open a workbook with macros named `.xlsx`. `--only` and `--skip` take operations (`PKG-001`, `PKG-003`,
+original file, otherwise the code is 73, with `--overwrite` too: Excel may not open a workbook with macros named `.xlsx`.
+`--only` and `--skip` take operations (`PKG-001`, `PKG-003`,
 `META-001.thumbnail`, `META-001.printerSettings`) or modules (`META-001`). Exit codes: 0 — done, dry run, or nothing to
 optimize; 2 — the file is rejected; 4 — the book may not be written (also when a part of the source is damaged); 5 — a
 confirmation is needed; 6 — validation of the result failed, nothing is written; 64 — wrong arguments; 70 — internal
