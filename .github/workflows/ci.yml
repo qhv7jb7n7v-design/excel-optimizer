@@ -217,6 +217,7 @@ jobs:
         run: |
           python3 -I Tools/openxml-check/break-copy.py openxml-pairs/pairs.tsv
           code=0
-          dotnet openxml-check-bin/openxml-check.dll openxml-pairs/broken.tsv | tee broken.log || code=$?
+          dotnet openxml-check-bin/openxml-check.dll openxml-pairs/broken.tsv >broken.log || code=$?
+          cat broken.log
           [[ $code -eq 1 ]] || { echo "exit $code instead of 1"; exit 1; }
           grep -q zzzNotInSchema broken.log
