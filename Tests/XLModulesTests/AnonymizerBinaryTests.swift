@@ -35,10 +35,15 @@ import XLPackage
     }
 
     #if canImport(ImageIO)
-        /// A noisy picture, so that the original is longer than any placeholder.
+        /// A noisy picture, so that no placeholder is longer than the original. The noise is the same on every run:
+        /// an uncompressed BMP is as long as its placeholder, so two keys differ there only in the level of gray, one
+        /// of 96, and a picture that is new each time would make them collide now and then.
         private func noisy(_ uti: String, width: Int = 64, height: Int = 48) -> [UInt8] {
-            var generator = SystemRandomNumberGenerator()
-            var pixels = (0..<width * height * 4).map { _ in UInt8.random(in: 0...255, using: &generator) }
+            var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+            var pixels = (0..<width * height * 4).map { _ in
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return UInt8(truncatingIfNeeded: state >> 56)
+            }
             let image = pixels.withUnsafeMutableBytes { raw -> CGImage? in
                 CGContext(
                     data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
