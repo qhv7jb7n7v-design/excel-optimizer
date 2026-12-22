@@ -3,7 +3,7 @@ import Testing
 import XLModules
 import XLReport
 
-/// Every finding code the modules of release 0.1 can give (techcards A-01…A-03, §14).
+/// Every finding code the analyzers can give (techcards A-01…A-03, §14; RANGE-001…003).
 private let moduleCodes: [String: [String]] = [
     "A-01": ["orphanPart", "noContentType", "brokenRelationship", "overrideWithoutPart", "sheetNamesUnavailable"],
     "A-02": [
@@ -19,6 +19,14 @@ private let moduleCodes: [String: [String]] = [
         "hugePixelCount", "imageTooLarge", "unreadableImageHeader", "unparsedSource", "externalImage",
         "brokenImageReference", "unreferencedImageRelationship", "partUnreadable",
     ],
+    // A-05 (0.3): the codes of the range techcards, and its own for a part that cannot be read
+    "A-05": ["partUnreadable"],
+    "RANGE-001": [
+        "tail", "tailNoData", "formatDependentFormulas", "binaryWorkbook", "unreadableSheet", "unsupportedEncoding",
+        "limitExceeded",
+    ],
+    "RANGE-002": ["rowColumnStyles"],
+    "RANGE-003": ["duplicateRules", "brokenReferences", "unexpectedMarkup"],
 ]
 
 private let allCodes = Set(moduleCodes.flatMap { module, names in names.map { "\(module).\($0)" } })
