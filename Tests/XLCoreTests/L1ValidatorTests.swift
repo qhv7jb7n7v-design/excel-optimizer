@@ -22,6 +22,8 @@ private struct Entry {
     var crc: UInt32
     var localCRC: UInt32?
     var externalAttributes: UInt32 = 0
+    var versionNeeded: UInt16 = 20
+    var optionBits: UInt16 = 0  // general purpose bits 1–2: the level of a deflate stream
     var zip64Offset = false  // the offset moves into a ZIP64 extra of the directory record
     var gapBefore: [UInt8] = []  // bytes that belong to no entry
 
@@ -38,6 +40,17 @@ private struct Entry {
             data += [UInt8(~length & 0xFF), UInt8(~length >> 8)] + block
         } while !rest.isEmpty
         return Entry(name: name, content: content, data: data, descriptor: descriptor, crc: checksum(content))
+    }
+
+    /// For the tests of the header: a switch by key path, so that one loop covers both damages.
+    var versionNeededTo10: Bool {
+        get { versionNeeded == 10 }
+        set { if newValue { versionNeeded = 10 } }
+    }
+
+    var optionBitsSet: Bool {
+        get { optionBits != 0 }
+        set { if newValue { optionBits = 0x6 } }
     }
 
     static func stored(_ name: String, _ bytes: [UInt8]) -> Entry {
@@ -82,11 +95,13 @@ private func archive(_ entries: [Entry], physical: [Int]? = nil) -> [UInt8] {
         out += entry.gapBefore
         offsets[position] = out.count
         let name = Array(entry.name.utf8)
-        let flags: UInt64 = entry.descriptor ? 8 : 0
+        let flags = UInt64((entry.descriptor ? 8 : 0) | entry.optionBits)
         let crc = entry.descriptor ? 0 : UInt64(entry.localCRC ?? entry.crc)
         let compressed = entry.descriptor ? 0 : UInt64(entry.data.count)
         let size = entry.descriptor ? 0 : UInt64(entry.content.count)
-        out += little(0x0403_4b50, 4) + little(20, 2) + little(flags, 2) + little(UInt64(entry.method), 2)
+        out +=
+            little(0x0403_4b50, 4) + little(UInt64(entry.versionNeeded), 2) + little(flags, 2)
+            + little(UInt64(entry.method), 2)
         out += little(UInt64(entry.localTime ?? entry.time), 2) + little(0x5A21, 2)
         out += little(crc, 4) + little(compressed, 4) + little(size, 4)
         out += little(UInt64(name.count), 2) + little(0, 2) + name + entry.data
@@ -99,7 +114,8 @@ private func archive(_ entries: [Entry], physical: [Int]? = nil) -> [UInt8] {
     for (position, entry) in entries.enumerated() {
         let name = Array(entry.name.utf8)
         let extra = entry.zip64Offset ? little(1, 2) + little(8, 2) + little(UInt64(offsets[position]), 8) : []
-        out += little(0x0201_4b50, 4) + little(20, 2) + little(20, 2) + little(entry.descriptor ? 8 : 0, 2)
+        out += little(0x0201_4b50, 4) + little(20, 2) + little(UInt64(entry.versionNeeded), 2)
+        out += little(UInt64((entry.descriptor ? 8 : 0) | entry.optionBits), 2)
         out += little(UInt64(entry.method), 2) + little(UInt64(entry.time), 2) + little(0x5A21, 2)
         out += little(UInt64(entry.crc), 4) + little(UInt64(entry.data.count), 4)
         out += little(UInt64(entry.content.count), 4) + little(UInt64(name.count), 2)
@@ -544,6 +560,30 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
         let report = try await validate(result: archive(result))
         #expect(
             report.failures == [L1Failure(.recompressedParts, .notSmaller, subjects: [subject("/xl/workbook.xml")])])
+    }
+
+    /// M-12: a replaced part is a new deflate stream: version 2.0 at least, bits 1–2 of the flags clear.
+    @Test func aReplacedPartWithAnOldVersionOrTheOptionBitsOfTheSourceIsCaught() async throws {
+        for damage in [\Entry.versionNeededTo10, \Entry.optionBitsSet] {
+            var result = correctResult()
+            result[Name.workbook][keyPath: damage] = true
+            let report = try await validate(result: archive(result))
+            #expect(
+                report.failures == [
+                    L1Failure(.recompressedParts, .headerFieldsDiffer, subjects: [subject("/xl/workbook.xml")])
+                ])
+        }
+    }
+
+    @Test func aStoredSourcePartThatIsReplacedByAVersionTwoDeflateIsAccepted() async throws {
+        var source = sourceEntries()
+        source[Name.workbook].versionNeeded = 10  // stored in the source: 1.0, no level bits
+        source[Name.workbook].optionBits = 0x6  // and a level the old stream had
+        var result = correctResult(source)
+        result[Name.workbook].versionNeeded = 20  // what the writer makes of it
+        result[Name.workbook].optionBits = 0
+        let report = try await validate(source: source, result: archive(result))
+        #expect(report.failures.isEmpty)
     }
 
     @Test func anotherHeaderFieldOfARecompressedPartIsCaught() async throws {
