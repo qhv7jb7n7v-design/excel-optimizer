@@ -16,7 +16,8 @@ import XLModules
 //   XLOPT_RANGE_MUTATION_CASE=<n>        that case only
 //   XLOPT_RANGE_MUTATIONS=<count>        a long run of that many cases (release, one process)
 //   XLOPT_RANGE_MUTATION_SEED=<number>   another seed
-// A case that is running leaves a file named after it in $TMPDIR/xlopt-range-mutation: after a crash it names it.
+// A case that is running leaves a file named after it in $TMPDIR/xlopt-range-mutation-<process>: after a crash it
+// names it. The long run prints the folder; a run that passes removes it.
 
 private let environment = ProcessInfo.processInfo.environment
 private let seed = environment["XLOPT_RANGE_MUTATION_SEED"].flatMap(UInt64.init) ?? 0x3_4A11
@@ -629,7 +630,9 @@ private final class Box: @unchecked Sendable {
     var damaged = false
 }
 
-private let running = FileManager.default.temporaryDirectory.appending(path: "xlopt-range-mutation")
+/// Of this process alone: two runs at once do not touch each other's markers.
+private let running = FileManager.default.temporaryDirectory
+    .appending(path: "xlopt-range-mutation-\(ProcessInfo.processInfo.processIdentifier)")
 
 /// The case under a watchdog, named by a file while it runs.
 private func guarded(_ n: Int, _ fixtures: [Fixture]) async throws -> (n: Int, text: String, outcome: Outcome) {
@@ -717,6 +720,10 @@ struct RangeMutationTests {
         }
         #expect(writable >= 40)
 
+        if longCount != nil {
+            print("MUTATIONS markers in \(running.path)")
+            fflush(stdout)
+        }
         let cases = onlyCase.map { [$0] } ?? Array(0..<(longCount ?? normalCount))
         var counts: [String: Int] = [:]
         var failures: [String] = []
@@ -756,6 +763,8 @@ struct RangeMutationTests {
             for note in notes.sorted().prefix(20) { print("MUTATIONS note \(note)") }
             print("MUTATIONS notes \(notes.count), failures \(failures.count)")
         }
+        // a folder that is already gone is no failure; after a failed run it stays to be looked at
+        if failures.isEmpty { try? FileManager.default.removeItem(at: running) }
         #expect(failures.isEmpty, "\(failures.count):\n\(failures.sorted().prefix(40).joined(separator: "\n"))")
     }
 }
