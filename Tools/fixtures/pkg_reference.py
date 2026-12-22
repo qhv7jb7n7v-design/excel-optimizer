@@ -159,7 +159,9 @@ def write_zip(b, z, deleted, new_data):
         lnl = struct.unpack_from("<H", local, 26)[0]
         if _zip64_values(e.lextra, {"usize", "csize"}):
             local[30 + lnl:] = _patch_zip64(e.lextra, {"usize": usize, "csize": len(comp)}, {"usize", "csize"})
-            struct.pack_into("<II", local, 18, 0xFFFFFFFF, 0xFFFFFFFF)
+            # 32-bit sizes as well, unless the directory record uses the ZIP64 form (Excel needs them to agree)
+            wide = 0xFFFFFFFF in struct.unpack_from("<II", e.cen, 20)
+            struct.pack_into("<II", local, 18, *((0xFFFFFFFF, 0xFFFFFFFF) if wide else (len(comp), usize)))
         else:
             struct.pack_into("<II", local, 18, len(comp), usize)
         out += local + comp

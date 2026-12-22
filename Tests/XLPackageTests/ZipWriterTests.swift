@@ -225,7 +225,10 @@ enum WriterSupport {
 
         let local = index.raw.entries[0].local
         #expect(local.extra.count == sourceIndex.raw.entries[0].local.extra.count)
-        #expect(local.compressedSize == zipSentinel32 && local.uncompressedSize == zipSentinel32)
+        // The directory is 32-bit, so the local header has to be too: Excel repairs the book otherwise.
+        #expect(UInt64(local.compressedSize) == result.entries[0].compressedSize)
+        #expect(UInt64(local.uncompressedSize) == index.raw.entries[0].uncompressedSize)
+        #expect(index.raw.entries[0].central.compressedSize == local.compressedSize)
         let field = try #require(try ZipArchiveReader.zip64Field(in: local.extra))
         #expect(ZipBytes.get64(field, at: 0) == UInt64(index.entries[0].uncompressedSize))
         #expect(ZipBytes.get64(field, at: 8) == result.entries[0].compressedSize)

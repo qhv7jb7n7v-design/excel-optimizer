@@ -147,27 +147,30 @@ enum ZipWriterLayout {
     // MARK: Replaced entry: local header
 
     /// Same name, extra and length; new CRC and sizes, bit 3 cleared, method deflate (design 2.2, 3.1).
-    /// A local ZIP64 field keeps its place and length and gets the new sizes, as `pkg_reference.py` does.
+    /// A local ZIP64 field keeps its place and length and gets the new sizes. The 32-bit fields hold the
+    /// real sizes too, unless the directory record itself uses the ZIP64 form (`directoryUsesZip64Sizes`)
+    /// or a size does not fit: Excel repairs a book whose local header says 0xFFFFFFFF while its directory
+    /// record is 32-bit (L3 0.2).
     static func replacedLocalHeader(
-        _ source: LocalHeader, entry: Int, crc32: UInt32, compressedSize: UInt64, uncompressedSize: UInt64
+        _ source: LocalHeader, directoryUsesZip64Sizes: Bool, entry: Int, crc32: UInt32, compressedSize: UInt64,
+        uncompressedSize: UInt64
     ) throws(ZipWriterError) -> LocalHeader {
         var header = source
         header.flags &= ~0x8
         header.method = 8
         header.crc32 = crc32
+        let fits = compressedSize < UInt64(zipSentinel32) && uncompressedSize < UInt64(zipSentinel32)
+        var sentinel = false
         if let zip64 = zip64Field(in: header.extra), zip64.body.count >= 8 {
             guard zip64.body.count >= 16 else { throw .localZip64FieldTruncated(entry: entry) }
             ZipBytes.put64(uncompressedSize, into: &header.extra, at: zip64.body.lowerBound)
             ZipBytes.put64(compressedSize, into: &header.extra, at: zip64.body.lowerBound + 8)
-            header.compressedSize = zipSentinel32
-            header.uncompressedSize = zipSentinel32
-        } else {
-            guard compressedSize < UInt64(zipSentinel32), uncompressedSize < UInt64(zipSentinel32) else {
-                throw .partTooLargeToReplace(entry: entry)
-            }
-            header.compressedSize = UInt32(compressedSize)
-            header.uncompressedSize = UInt32(uncompressedSize)
+            sentinel = directoryUsesZip64Sizes || !fits
+        } else if !fits {
+            throw .partTooLargeToReplace(entry: entry)
         }
+        header.compressedSize = sentinel ? zipSentinel32 : UInt32(compressedSize)
+        header.uncompressedSize = sentinel ? zipSentinel32 : UInt32(uncompressedSize)
         return header
     }
 

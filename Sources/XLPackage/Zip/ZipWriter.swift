@@ -201,8 +201,10 @@ package struct ZipWriter {
         func header(crc32: UInt32, compressed: UInt64, uncompressed: UInt64) throws -> [UInt8] {
             ZipWriterLayout.encode(
                 try ZipWriterLayout.replacedLocalHeader(
-                    rawEntry.local, entry: entry, crc32: crc32, compressedSize: compressed,
-                    uncompressedSize: uncompressed))
+                    rawEntry.local,
+                    directoryUsesZip64Sizes: rawEntry.central.compressedSize == zipSentinel32
+                        || rawEntry.central.uncompressedSize == zipSentinel32,
+                    entry: entry, crc32: crc32, compressedSize: compressed, uncompressedSize: uncompressed))
         }
         func replaced(_ crc32: UInt32, _ compressed: UInt64, _ uncompressed: UInt64) -> ZipWrittenEntry {
             ZipWrittenEntry(
