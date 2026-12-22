@@ -82,6 +82,7 @@ struct RulesDelegate: XMLRewriteDelegate {
     private let dataAttributes: [String: [String: AttributeRule]]
     private let typeID: XMLNameID?
     private let targetModeID: XMLNameID?
+    private let builtinID: XMLNameID?
 
     private var top: Frame?
     /// The rules of the attributes of the element just started.
@@ -110,6 +111,7 @@ struct RulesDelegate: XMLRewriteDelegate {
         dataAttributes = Rules.attributes(plan.family)
         typeID = vocabulary.id(of: Rules.typeAttribute)
         targetModeID = vocabulary.id(of: Rules.targetModeAttribute)
+        builtinID = vocabulary.id(of: Rules.builtinIdAttribute)
     }
 
     // MARK: XMLRewriteDelegate
@@ -129,7 +131,7 @@ struct RulesDelegate: XMLRewriteDelegate {
         let text: TextRule =
             known
             ? Rules.text(family, namespace: element.namespace, local: local, parent: top)
-            : (family == .vml ? .vmlSetting : (family == .customXML ? .everything : .unknown))
+            : (family == .customXML ? .everything : .unknown)
         top = Frame(
             parent: top, depth: element.depth, local: local, namespace: element.namespace, known: known, text: text,
             cellType: cellType)
@@ -138,6 +140,8 @@ struct RulesDelegate: XMLRewriteDelegate {
         currentUnknown = !known
         if known {
             current = local.flatMap { dataAttributes[$0] } ?? dataAttributes["*"] ?? [:]
+            // a built-in cell style keeps its name (`Normal`, `Обычный`: Excel finds it by `builtinId`)
+            if local == "cellStyle", let builtinID, element.attribute(builtinID) != nil { current = [:] }
             if family == .relationships {
                 external = targetModeID.flatMap { element.attribute($0) } == "External"
                 if !external { current = [:] }
@@ -264,7 +268,9 @@ struct RulesDelegate: XMLRewriteDelegate {
         case .customValue(let type):
             return customValue(bytes, type: type)
         case .vmlSetting:
-            return looksLikeFormula(bytes) ? formula(bytes, numbers: false) : nil
+            return formula(bytes, numbers: false)
+        case .formatCode:
+            return formatCode(bytes)
         case .unknown:
             return unknown(bytes, qualifiedNames: false)
         case .everything:
@@ -274,7 +280,7 @@ struct RulesDelegate: XMLRewriteDelegate {
 
     private func cdata(_ bytes: [UInt8], rule: TextRule) -> [UInt8] {
         switch rule {
-        case .keep, .vmlSetting: return bytes
+        case .keep, .vmlSetting, .formatCode: return bytes
         case .everything: return pseudonymizer.text(bytes)
         case .unknown where StructuralForm.matches(bytes, qualifiedNames: false): return bytes
         default:
@@ -315,7 +321,18 @@ struct RulesDelegate: XMLRewriteDelegate {
         case .encoded:
             return changed(
                 bytes, EncodedData.placeholder(bytes, pseudonymizer: pseudonymizer) ?? pseudonymizer.text(bytes))
+        case .formatCode:
+            return formatCode(bytes)
+        case .styleName:
+            if BuiltinStyle.isBuiltin(bytes) { return nil }
+            return Pseudonymizer.isGUID(bytes) ? nil : changed(bytes, pseudonymizer.text(bytes))
         }
+    }
+
+    /// A number format: its literal text is replaced, its codes stay (`FormatCode`).
+    private mutating func formatCode(_ bytes: [UInt8]) -> [UInt8]? {
+        let pseudonymizer = pseudonymizer
+        return rewritten(bytes) { FormatCode.rewrite($0) { pseudonymizer.text($0) } }
     }
 
     /// The policy of unknown XML: structure stays, a formula keeps its references, a location keeps its form.

@@ -14,6 +14,10 @@ enum PartFamily: String, Sendable, CaseIterable {
     case drawing
     /// Legacy VML of comments and form controls.
     case vml
+    /// `styles.xml`: names of styles and the literal text of number formats (owner, 22.12.2026: F-07, 2.4).
+    case styles
+    /// Themes and theme overrides: the names of the theme and of its schemes.
+    case theme
     case coreProperties
     case appProperties
     case customProperties
@@ -43,8 +47,10 @@ enum TextRule: Sendable, Equatable {
     case author
     /// `vt:*` of a custom property: by its type.
     case customValue(type: String)
-    /// VML `x:ClientData` settings: they stay, except references to cells.
+    /// The formula of a VML control (`x:FmlaLink`, `x:FmlaRange`, …): references and numbers stay.
     case vmlSetting
+    /// A number format (`c:formatCode`): only its literal text is replaced (`FormatCode`).
+    case formatCode
     /// The policy of unknown XML.
     case unknown
     /// `customXml`: everything.
@@ -69,6 +75,11 @@ enum AttributeRule: Sendable, Equatable {
     case everything
     /// Base64 data (`o:gfxdata` of VML): a placeholder of the same length (`EncodedData`).
     case encoded
+    /// A number format (`numFmt/@formatCode`): only its literal text is replaced (`FormatCode`).
+    case formatCode
+    /// The name of a style or a reference to one: a built-in name stays (`BuiltinStyle`), any other is replaced as
+    /// text, the same everywhere, so that a table still finds its style.
+    case styleName
 }
 
 enum Rules {
@@ -76,7 +87,7 @@ enum Rules {
         .spreadsheetML, .officeRelationships, .drawingML, .spreadsheetDrawing, .chart, .picture,
         .extendedProperties, .customProperties, .docPropsVTypes, .contentTypes, .packageRelationships,
         .coreProperties, .digitalSignature, .markupCompatibility, .vml, .vmlOffice, .svg2016, .drawing2010,
-        .spreadsheetML2009, .spreadsheetML2010, .threadedComments,
+        .spreadsheetML2009, .spreadsheetML2010, .threadedComments, .vmlExcel,
     ]
 
     /// Whether elements in `namespace` are known to the rules of `family` (nil: no namespace).
@@ -97,6 +108,8 @@ enum Rules {
         case .spreadsheet: spreadsheetAttributes
         case .drawing: drawingAttributes
         case .vml: vmlAttributes
+        case .styles: stylesAttributes
+        case .theme: themeAttributes
         case .relationships: ["Relationship": ["Target": .location]]
         case .coreProperties, .appProperties, .customProperties, .customXML, .unknown: [:]
         }
@@ -163,10 +176,13 @@ enum Rules {
         // slicers and timelines (the `name` is a defined name, АН-1 = Б); a pivot table named by the cache
         "slicerCacheDefinition": ["sourceName": .text],
         "timelineCacheDefinition": ["sourceName": .text],
-        "slicer": ["caption": .text],
-        "timeline": ["caption": .text],
+        "slicer": ["caption": .text, "style": .styleName],
+        "timeline": ["caption": .text, "style": .styleName],
         "pivotTable": ["name": .text],
         "i": ["n": .text],
+        // references to styles by name (22.12.2026): tables, pivot tables, slicers, timelines
+        "tableStyleInfo": ["name": .styleName],
+        "pivotTableStyleInfo": ["name": .styleName],
         // threaded comments
         "person": ["displayName": .text, "userId": .location],
         // shared workbooks: revision headers and users (found by A-3 on the open corpus, 20.12.2026)
@@ -174,8 +190,30 @@ enum Rules {
         "userInfo": ["name": .text],
     ]
 
+    /// `styles.xml` (ECMA-376 Part 1, §18.8†; `x14:slicerStyles` — [MS-XLSX] 2.6.?, `x15:timelineStyles` — not
+    /// checked). `cellStyle` with `builtinId` keeps its name (`RulesDelegate.start`).
+    private static let stylesAttributes: [String: [String: AttributeRule]] = [
+        "cellStyle": ["name": .styleName],
+        "tableStyles": ["defaultTableStyle": .styleName, "defaultPivotStyle": .styleName],
+        "tableStyle": ["name": .styleName],
+        "slicerStyles": ["defaultSlicerStyle": .styleName],
+        "slicerStyle": ["name": .styleName],
+        "timelineStyles": ["defaultTimelineStyle": .styleName],
+        "timelineStyle": ["name": .styleName],
+        "numFmt": ["formatCode": .formatCode],
+    ]
+
+    /// `a:theme`, `a:themeOverride` (ECMA-376 Part 1, §20.1.6†): names only; fonts and colours stay.
+    private static let themeAttributes: [String: [String: AttributeRule]] = [
+        "theme": ["name": .text],
+        "clrScheme": ["name": .text],
+        "fontScheme": ["name": .text],
+        "fmtScheme": ["name": .text],
+    ]
+
     private static let drawingAttributes: [String: [String: AttributeRule]] = [
         "cNvPr": ["name": .text, "descr": .text, "title": .text],
+        "numFmt": ["formatCode": .formatCode],
         "sp": ["textlink": .formula],
         "hlinkClick": ["tooltip": .text],
         "hlinkHover": ["tooltip": .text],
@@ -196,6 +234,8 @@ enum Rules {
     /// Elements whose `t`/`TargetMode` the rules read through SAX2.
     static let typeAttribute = XMLName(nil, "t")
     static let targetModeAttribute = XMLName(nil, "TargetMode")
+    /// `cellStyle/@builtinId`: a built-in style keeps its name.
+    static let builtinIdAttribute = XMLName(nil, "builtinId")
 
     // MARK: Text, by element
 
@@ -220,7 +260,7 @@ enum Rules {
                 "rowOff" where namespace == .spreadsheetDrawing:
                 return .keep
             case "f": return .formula
-            case "formatCode": return .keep
+            case "formatCode": return .formatCode
             case "v":
                 return isNumericCache(parent) ? .number : .text
             default: return .text
@@ -240,7 +280,11 @@ enum Rules {
             return ["lastPrinted", "revision", "version"].contains(local) ? .keep : .text
         case .customProperties:
             return namespace == .docPropsVTypes ? .customValue(type: local) : .text
-        case .vml, .relationships:
+        case .vml:
+            guard namespace == .vmlExcel else { return .text }
+            if vmlStructure.contains(local) { return .keep }
+            return local.hasPrefix("Fmla") ? .vmlSetting : .text
+        case .styles, .theme, .relationships:
             return .text
         case .customXML: return .everything
         case .unknown: return .unknown
@@ -268,7 +312,7 @@ enum Rules {
 
     /// The names the vocabulary of `family` needs: every element of the text rules and of the attribute rules.
     static func vocabulary(_ family: PartFamily) -> [XMLName] {
-        var names: [XMLName] = [typeAttribute, targetModeAttribute]
+        var names: [XMLName] = [typeAttribute, targetModeAttribute, builtinIdAttribute]
         let elementNamespaces: [XMLNamespace]
         let locals: [String]
         switch family {
@@ -292,10 +336,19 @@ enum Rules {
         case .customProperties:
             elementNamespaces = [.docPropsVTypes]
             locals = customValueTypes
+        case .styles:
+            elementNamespaces = [.spreadsheetML, .spreadsheetML2009, .spreadsheetML2010]
+            locals = Array(stylesAttributes.keys)
+        case .theme:
+            elementNamespaces = [.drawingML]
+            locals = Array(themeAttributes.keys)
+        case .vml:
+            elementNamespaces = [.vmlExcel]
+            locals = ["ClientData"] + Array(vmlStructure) + vmlFormulas + ["ListItem", "ScriptText"]
         case .relationships:
             elementNamespaces = [.packageRelationships]
             locals = ["Relationship"]
-        case .vml, .customXML, .unknown:
+        case .customXML, .unknown:
             elementNamespaces = []
             locals = []
         }
@@ -313,6 +366,23 @@ enum Rules {
     private static let drawingTextElements = [
         "f", "formatCode", "v", "numCache", "numLit", "strCache", "strLit", "ser", "col", "row", "colOff", "rowOff",
     ]
+
+    /// Settings of `x:ClientData` (ECMA-376 Part 4, VML, the namespace `urn:schemas-microsoft-com:office:excel`,
+    /// `CT_ClientData`; the list is the schema's, section not checked): numbers, flags and enumerations of a note or
+    /// a control, which stay. Not here, and so replaced as text: `x:ListItem` (an item of a list), `x:ScriptText` and
+    /// any element the list does not name; `x:Fmla*` are formulas (`vmlSetting`).
+    static let vmlStructure: Set<String> = [
+        "MoveWithCells", "SizeWithCells", "Anchor", "Locked", "DefaultSize", "PrintObject", "Disabled", "AutoFill",
+        "AutoLine", "AutoPict", "TextHAlign", "TextVAlign", "LockText", "JustLastX", "SecretEdit", "Default", "Help",
+        "Cancel", "Dismiss", "Accel", "Accel2", "Row", "Column", "Visible", "RowHidden", "ColHidden", "VTEdit",
+        "MultiLine", "VScroll", "ValidIds", "WidthMin", "Sel", "NoThreeD2", "SelType", "MultiSel", "LCT",
+        "DropStyle", "Colored", "DropLines", "Checked", "NoThreeD", "FirstButton", "Val", "Min", "Max", "Inc", "Page",
+        "Horiz", "Dx", "MapOCX", "CF", "Camera", "RecalcAlways", "AutoScale", "DDE", "UIObj", "ScriptExtended",
+        "ScriptLanguage", "ScriptLocation",
+    ]
+
+    /// `x:FmlaMacro`, `x:FmlaLink`, …: formulas of a control.
+    static let vmlFormulas = ["FmlaMacro", "FmlaRange", "FmlaLink", "FmlaPict", "FmlaGroup", "FmlaTxbx"]
 
     /// `vt:*` of custom properties (ECMA-376 Part 1, §22.4†).
     static let customValueTypes = [

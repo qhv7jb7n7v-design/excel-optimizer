@@ -336,6 +336,9 @@ def pos_comments():
           '<x:ClientData ObjectType="Note"><x:Anchor>1, 15, 0, 2, 3, 15, 4, 16</x:Anchor><x:Row>0</x:Row><x:Column>0</x:Column><x:Visible/></x:ClientData></v:shape></xml>')
     b.defaults["vml"] = "application/vnd.openxmlformats-officedocument.vmlDrawing"
     b.keeps(V, "<x:Anchor>1, 15, 0, 2, 3, 15, 4, 16</x:Anchor>")
+    # x:ClientData: its attributes and its structural settings stay (22.12.2026)
+    b.keeps(V, '<x:ClientData ObjectType="Note">')
+    b.keeps(V, "<x:Row>0</x:Row><x:Column>0</x:Column><x:Visible/>")
     b.add(T, XML + '<ThreadedComments xmlns="http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments">'
           '<threadedComment ref="B2" dT="2026-01-01T10:00:00.00" personId="{AAAAAAAA-1111-4222-8333-444455556666}" id="{BBBBBBBB-1111-4222-8333-444455556666}">'
           f'<text>{b.m("latin", "threaded", T)} @{b.m("cyr", "mention", T)}</text></threadedComment></ThreadedComments>', "application/vnd.ms-excel.threadedcomments+xml")
@@ -347,6 +350,134 @@ def pos_comments():
     b.rel(SH, "rId2", RT + "vmlDrawing", "../drawings/vmlDrawing1.vml")
     b.rel(SH, "rId3", MS_T + "threadedComment", "../threadedComments/threadedComment1.xml")
     b.rel(WB, "rId70", MS_T + "person", "persons/person.xml")
+    finish(b)
+
+
+# ------------------------------------------------------------------ pos_vml_controls
+
+def pos_vml_controls():
+    """Form controls in VML (22.12.2026): `x:ClientData` keeps its attributes and settings; a list item, a script
+    and any `x:` element the rules do not name are text; `x:Fmla*` are formulas; text of other namespaces is text."""
+    b = new_book("pos_vml_controls.xlsx")
+    WB, SH, V = "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/drawings/vmlDrawing1.vml"
+    name = b.m("latin", "vmlsheet", WB)
+    b.markers.append({"marker": name, "kind": "latin", "part": V})
+    b.sheet(name, sheet_xml('<row r="1"><c r="A1"><v>1</v></c></row>', '<legacyDrawing r:id="rId1"/>'))
+    b.add(V, '<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" '
+          'xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:w10="urn:schemas-microsoft-com:office:word">'
+          '<v:shape id="_x0000_s1026" type="#_x0000_t201" style="position:absolute"><w10:wrap anchorx="page"/>'
+          f'<w10:note>{b.m("latin", "vmlword", V)}</w10:note>'
+          '<x:ClientData ObjectType="Drop"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>2, 0, 1, 0, 4, 0, 2, 0</x:Anchor>'
+          '<x:PrintObject>False</x:PrintObject><x:AutoFill>False</x:AutoFill>'
+          f'<x:FmlaRange>{name}!$A$1:$A$3</x:FmlaRange><x:FmlaLink>$B$1</x:FmlaLink>'
+          '<x:Sel>0</x:Sel><x:Val>0</x:Val><x:DropLines>8</x:DropLines><x:DropStyle>Combo</x:DropStyle><x:LCT>Normal</x:LCT>'
+          f'<x:ListItem>{b.m("cyr", "vmlitem", V)}</x:ListItem><x:ScriptText>{b.m("latin", "vmlscript", V)}</x:ScriptText>'
+          f'<x:Zqfuture>{b.m("latin", "vmlfuture", V)}</x:Zqfuture></x:ClientData></v:shape></xml>')
+    b.defaults["vml"] = "application/vnd.openxmlformats-officedocument.vmlDrawing"
+    b.keeps(V, '<x:ClientData ObjectType="Drop"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>2, 0, 1, 0, 4, 0, 2, 0</x:Anchor>')
+    b.keeps(V, "<x:PrintObject>False</x:PrintObject><x:AutoFill>False</x:AutoFill>")
+    b.keeps(V, "!$A$1:$A$3</x:FmlaRange><x:FmlaLink>$B$1</x:FmlaLink>")
+    b.keeps(V, "<x:Sel>0</x:Sel><x:Val>0</x:Val><x:DropLines>8</x:DropLines><x:DropStyle>Combo</x:DropStyle><x:LCT>Normal</x:LCT>")
+    b.rel(SH, "rId1", RT + "vmlDrawing", "../drawings/vmlDrawing1.vml")
+    finish(b)
+
+
+# ------------------------------------------------------------------ pos_styles_theme
+
+def pos_styles_theme():
+    """Styles and theme (owner, 22.12.2026: F-07, 2.4 revised): names of custom styles and of the theme, literals of
+    number formats are replaced; built-in styles, codes of formats, fonts and colours stay. A table refers to its
+    custom style by name: the reference is replaced the same way (checked by the Swift test, not by markers)."""
+    b = new_book("pos_styles_theme.xlsx")
+    SH, ST, TH, TB, TB2 = ("xl/worksheets/sheet1.xml", "xl/styles.xml", "xl/theme/theme1.xml", "xl/tables/table1.xml",
+                           "xl/tables/table2.xml")
+    CH, D = "xl/charts/chart1.xml", "xl/drawings/drawing1.xml"
+    X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+    tstyle = b.m("latin", "tablestyle", ST)
+    b.markers.append({"marker": tstyle, "kind": "latin", "part": TB})
+    sstyle = b.m("latin", "slicerstyle", ST)
+    rows = ('<row r="1"><c r="A1" t="inlineStr"><is><t>H</t></is></c><c r="B1" t="inlineStr"><is><t>J</t></is></c>'
+            '<c r="D1" t="inlineStr"><is><t>K</t></is></c></row><row r="2"><c r="A2" s="1"><v>1</v></c><c r="B2" s="2"><v>2</v></c>'
+            '<c r="D2"><v>3</v></c></row>')
+    b.sheet("Sheet1", sheet_xml(rows, '<drawing r:id="rId3"/><tableParts count="2"><tablePart r:id="rId1"/><tablePart r:id="rId2"/></tableParts>'))
+    lit = b.m("cyr", "fmtlit", ST)
+    esc = b.m("latin", "fmtesc", ST)
+    escaped = "".join("\\" + ch for ch in esc)
+    fmt1 = f'#,##0.00\\ &quot;{lit}&quot;;[Red]\\-#,##0.00\\ &quot;{lit}&quot;'
+    fmt2 = f'0{escaped}'
+    b.markers[-1]["as"] = escaped
+    b.add(ST, XML + f'<styleSheet xmlns="{NS}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+          f'xmlns:x14ac="http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac" mc:Ignorable="x14ac" x14ac:knownFonts="1">'
+          f'<numFmts count="3"><numFmt numFmtId="164" formatCode="{fmt1}"/><numFmt numFmtId="165" formatCode="{fmt2}"/>'
+          '<numFmt numFmtId="166" formatCode="[$-F800]dddd\\,\\ mmmm\\ dd\\,\\ yyyy"/></numFmts>'
+          '<fonts count="1"><font><sz val="11"/><name val="Calibri"/><family val="2"/><scheme val="minor"/></font></fonts>'
+          '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+          '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+          '<cellStyleXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+          '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="1" applyNumberFormat="1"/>'
+          '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
+          f'<cellStyles count="3"><cellStyle name="Normal" xfId="0" builtinId="0"/><cellStyle name="{b.m("latin", "cellstyle", ST)}" xfId="1"/>'
+          f'<cellStyle name="{b.m("cyr", "cellstylecyr", ST)}" xfId="1" customBuiltin="0"/></cellStyles>'
+          '<dxfs count="1"><dxf><font><b/></font></dxf></dxfs>'
+          f'<tableStyles count="1" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16">'
+          f'<tableStyle name="{tstyle}" pivot="0" count="1"><tableStyleElement type="wholeTable" dxfId="0"/></tableStyle></tableStyles>'
+          f'<extLst><ext uri="{{EB79DEF2-80B8-43e5-95BD-54CBDDF9020C}}" xmlns:x14="{X14}"><x14:slicerStyles defaultSlicerStyle="SlicerStyleLight1">'
+          f'<x14:slicerStyle name="{sstyle}"/></x14:slicerStyles></ext></extLst></styleSheet>', CT + "styles+xml")
+    b.keeps(ST, '<cellStyle name="Normal" xfId="0" builtinId="0"/>')
+    b.keeps(ST, 'defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"')
+    b.keeps(ST, 'defaultSlicerStyle="SlicerStyleLight1"')
+    b.keeps(ST, 'formatCode="#,##0.00\\ &quot;')
+    b.keeps(ST, '&quot;;[Red]\\-#,##0.00\\ &quot;')
+    b.keeps(ST, 'formatCode="[$-F800]dddd\\,\\ mmmm\\ dd\\,\\ yyyy"')
+    b.keeps(ST, '<name val="Calibri"/>')
+    b.rel("xl/workbook.xml", "rId91", RT + "styles", "styles.xml")
+    b.add(TB, XML + f'<table xmlns="{NS}" id="1" name="Table1" displayName="Table1" ref="A1:B2"><tableColumns count="2">'
+          f'<tableColumn id="1" name="H"/><tableColumn id="2" name="J"/></tableColumns>'
+          f'<tableStyleInfo name="{tstyle}" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>',
+          CT + "table+xml")
+    b.add(TB2, XML + f'<table xmlns="{NS}" id="2" name="Table2" displayName="Table2" ref="D1:D2"><tableColumns count="1">'
+          '<tableColumn id="1" name="K"/></tableColumns>'
+          '<tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>',
+          CT + "table+xml")
+    b.keeps(TB2, '<tableStyleInfo name="TableStyleMedium2"')
+    b.rel(SH, "rId1", RT + "table", "../tables/table1.xml")
+    b.rel(SH, "rId2", RT + "table", "../tables/table2.xml")
+    A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    b.add(TH, XML + f'<a:theme xmlns:a="{A}" name="{b.m("latin", "theme", TH)}"><a:themeElements>'
+          f'<a:clrScheme name="{b.m("latin", "clrscheme", TH)}"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1>'
+          '<a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="44546A"/></a:dk2><a:lt2><a:srgbClr val="E7E6E6"/></a:lt2>'
+          '<a:accent1><a:srgbClr val="4472C4"/></a:accent1><a:accent2><a:srgbClr val="ED7D31"/></a:accent2><a:accent3><a:srgbClr val="A5A5A5"/></a:accent3>'
+          '<a:accent4><a:srgbClr val="FFC000"/></a:accent4><a:accent5><a:srgbClr val="5B9BD5"/></a:accent5><a:accent6><a:srgbClr val="70AD47"/></a:accent6>'
+          '<a:hlink><a:srgbClr val="0563C1"/></a:hlink><a:folHlink><a:srgbClr val="954F72"/></a:folHlink></a:clrScheme>'
+          f'<a:fontScheme name="{b.m("cyr", "fontscheme", TH)}"><a:majorFont><a:latin typeface="Calibri Light" panose="020F0302020204030204"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
+          '<a:minorFont><a:latin typeface="Calibri" panose="020F0502020204030204"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>'
+          f'<a:fmtScheme name="{b.m("latin", "fmtscheme", TH)}"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst>'
+          '<a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst>'
+          '<a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>'
+          '<a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst>'
+          '</a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>', "application/vnd.openxmlformats-officedocument.theme+xml")
+    b.keeps(TH, '<a:latin typeface="Calibri Light" panose="020F0302020204030204"/>')
+    b.keeps(TH, '<a:srgbClr val="4472C4"/>')
+    b.rel("xl/workbook.xml", "rId92", RT + "theme", "theme/theme1.xml")
+    clit = b.m("latin", "chartfmt", CH)
+    ctext = b.m("cyr", "chartfmtcode", CH)
+    b.add(D, XML + '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" '
+          f'xmlns:a="{A}" xmlns:r="{NSR}" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+          '<xdr:twoCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
+          '<xdr:to><xdr:col>9</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>9</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
+          '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Chart 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>'
+          '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+          '<c:chart r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>', CT_DRAW)
+    b.rel(D, "rId1", RT + "chart", "../charts/chart1.xml")
+    b.rel(SH, "rId3", RT + "drawing", "../drawings/drawing1.xml")
+    b.add(CH, XML + '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" '
+          f'xmlns:a="{A}"><c:chart><c:plotArea><c:barChart><c:ser><c:idx val="0"/>'
+          '<c:val><c:numRef><c:f>Sheet1!$A$2:$B$2</c:f><c:numCache>'
+          f'<c:formatCode>0.0&quot;{ctext}&quot;</c:formatCode><c:ptCount val="2"/><c:pt idx="0"><c:v>1</c:v></c:pt><c:pt idx="1"><c:v>0</c:v></c:pt></c:numCache></c:numRef></c:val>'
+          f'</c:ser><c:axId val="1"/><c:axId val="2"/></c:barChart><c:valAx><c:axId val="2"/><c:numFmt formatCode="0&quot;{clit}&quot;" sourceLinked="0"/></c:valAx>'
+          '</c:plotArea></c:chart></c:chartSpace>', CT_CHART)
+    b.keeps(CH, "<c:formatCode>0.0&quot;")
+    b.keeps(CH, '<c:numFmt formatCode="0&quot;')
     finish(b)
 
 
@@ -846,6 +977,7 @@ def neg_out_is_source():
 def main():
     for f in (pos_cells, pos_formulas, pos_sheet_names, pos_comments, pos_docprops, pos_links, pos_drawing_chart,
               pos_pivot_table, pos_images, pos_devmode, pos_unknown_ext, pos_entities, pos_customxml_utf16, pos_vml_gfxdata,
+              pos_vml_controls, pos_styles_theme,
               neg_xlsb, neg_utf16, neg_vba, neg_vml_unparseable, neg_signed_unconfirmed, neg_out_is_source):
         f()
     exp = {"_readme": "markers: every place of techcard F-07 (item 2). 'as' = as-written form when it differs from the marker (entities, %HH, _xHHHH_, CDATA); "

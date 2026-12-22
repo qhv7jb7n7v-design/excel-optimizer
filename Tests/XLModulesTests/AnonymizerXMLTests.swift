@@ -566,6 +566,134 @@ private func isXML(_ part: String) -> Bool {
         #expect(out.contains("@"))
     }
 
+    // MARK: VML of notes and controls, styles, themes, number formats (22.12.2026)
+
+    @Test func clientDataKeepsItsSettingsAndReplacesItsText() throws {
+        let xml =
+            "<xml \(vml) xmlns:x=\"urn:schemas-microsoft-com:office:excel\" xmlns:w=\"urn:z:word\"><v:shape>"
+            + "<w:note>Secret word</w:note><x:ClientData ObjectType=\"Drop\"><x:Anchor>1, 15, 0, 2</x:Anchor>"
+            + "<x:Row>4</x:Row><x:Column>2</x:Column><x:DropStyle>Combo</x:DropStyle><x:LCT>Normal</x:LCT>"
+            + "<x:FmlaLink>Sheet1!$B$1</x:FmlaLink><x:FmlaRange>Sheet1!$A$1:$A$3</x:FmlaRange>"
+            + "<x:ListItem>Ivanov</x:ListItem><x:ScriptText>Petrov</x:ScriptText><x:Future>Sidorov</x:Future>"
+            + "</x:ClientData></v:shape></xml>"
+        let out = try rewrite(xml, family: .vml)
+        #expect(out.contains("<x:ClientData ObjectType=\"Drop\"><x:Anchor>1, 15, 0, 2</x:Anchor>"))
+        #expect(out.contains("<x:Row>4</x:Row><x:Column>2</x:Column><x:DropStyle>Combo</x:DropStyle>"))
+        #expect(out.contains("<x:LCT>Normal</x:LCT>"))
+        #expect(out.contains("!$B$1</x:FmlaLink>") && out.contains("!$A$1:$A$3</x:FmlaRange>"))
+        for secret in ["Sheet1", "Ivanov", "Petrov", "Sidorov", "Secret"] {
+            #expect(!out.contains(secret), "\(secret)")
+        }
+    }
+
+    @Test func clientDataOfTheFixtureKeepsItsTypeEndToEnd() async throws {
+        let workspace = try Workspace()
+        let run = try await anonymize("pos_comments.xlsx", into: workspace)
+        let before = try await parts(of: Fixtures.url("F-07/pos_comments.xlsx"))
+        let after = try await parts(of: try #require(run.url))
+        let structure = /<x:ClientData[^>]*>.*<\/x:ClientData>/
+        let original = String(decoding: before["xl/drawings/vmlDrawing1.vml"] ?? [], as: UTF8.self)
+        let copy = String(decoding: after["xl/drawings/vmlDrawing1.vml"] ?? [], as: UTF8.self)
+        let kept = try #require(try? structure.firstMatch(in: original)).output
+        #expect(try structure.firstMatch(in: copy)?.output == kept)
+        #expect(copy.contains("ObjectType=\"Note\""))
+    }
+
+    private let styles = "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
+
+    @Test func namesOfCustomStylesAreReplacedAndBuiltInOnesStay() throws {
+        let xml =
+            "\(styles) xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><cellStyles>"
+            + "<cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/><cellStyle name=\"Обычный_Отчёт ООО Ромашка\" xfId=\"1\"/>"
+            + "</cellStyles><tableStyles defaultTableStyle=\"Romashka Table\" defaultPivotStyle=\"PivotStyleLight16\">"
+            + "<tableStyle name=\"Romashka Table\" pivot=\"0\"/></tableStyles><x14:slicerStyles "
+            + "defaultSlicerStyle=\"SlicerStyleLight1\"><x14:slicerStyle name=\"Romashka Slicer\"/></x14:slicerStyles>"
+            + "</styleSheet>"
+        let out = try rewrite(xml, family: .styles)
+        #expect(out.contains("<cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>"))
+        #expect(out.contains("defaultPivotStyle=\"PivotStyleLight16\"") && out.contains("\"SlicerStyleLight1\""))
+        for secret in ["Отчёт", "Ромашка", "Romashka"] {
+            #expect(!out.contains(secret), "\(secret)")
+        }
+        // the default and the definition of a table style are one name, replaced the same
+        let names = out.matches(of: /Style="([^"]*)" defaultPivot|tableStyle name="([^"]*)"/)
+        let replaced = names.compactMap { ($0.output.1 ?? $0.output.2).map(String.init) }
+        #expect(replaced.count == 2 && replaced[0] == replaced[1])
+        // a table that refers to it by name, in its own part, gets the same replacement
+        let table =
+            "<table xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><tableStyleInfo "
+            + "name=\"Romashka Table\" showRowStripes=\"1\"/></table>"
+        #expect(try rewrite(table, family: .spreadsheet).contains("name=\"\(replaced[0])\""))
+        let builtIn = table.replacingOccurrences(of: "Romashka Table", with: "TableStyleMedium2")
+        #expect(try rewrite(builtIn, family: .spreadsheet) == builtIn)
+    }
+
+    @Test func styleReferencesOfTheFixtureAgreeEndToEnd() async throws {
+        let workspace = try Workspace()
+        let run = try await anonymize("pos_styles_theme.xlsx", into: workspace)
+        let plan = try #require(run.plan)
+        #expect(plan.families[PartName(rawValue: "/xl/styles.xml")] == PartFamily.styles.rawValue)
+        #expect(plan.families[PartName(rawValue: "/xl/theme/theme1.xml")] == PartFamily.theme.rawValue)
+        let result = try await parts(of: try #require(run.url))
+        let styles = String(decoding: result["xl/styles.xml"] ?? [], as: UTF8.self)
+        let table = String(decoding: result["xl/tables/table1.xml"] ?? [], as: UTF8.self)
+        let name = String(try #require(try? /<tableStyle name="([^"]*)"/.firstMatch(in: styles)).output.1)
+        #expect(name != "Zqsecretlatintablestyle")
+        #expect(table.contains("<tableStyleInfo name=\"\(name)\""))
+    }
+
+    @Test(arguments: [
+        ("#,##0\\ \"руб.\";[Red]\\-#,##0\\ \"руб.\"", "#,##0\\ \"???.\";[Red]\\-#,##0\\ \"???.\""),
+        ("0\\k\\g", "0\\?\\?"),
+        ("[$-F800]dddd\\,\\ mmmm\\ dd", "[$-F800]dddd\\,\\ mmmm\\ dd"),
+        ("[$руб.-419]#,##0;@\" Ivanov\"", "[$руб.-419]#,##0;@\" ??????\""),
+        ("General", "General"),
+        ("0.0\"", "0.0\""),
+    ])
+    func numberFormatsLoseTheirLiteralsOnly(format: String, shape: String) {
+        let out = FormatCode.rewrite(format) { text in String(text.map { $0.isLetter ? "?" : $0 }) }
+        #expect(out == shape)
+    }
+
+    @Test func formatCodesOfStylesAndChartsKeepTheirCodes() throws {
+        let xml =
+            "\(styles)><numFmts><numFmt numFmtId=\"164\" formatCode=\"#,##0&quot;ООО Ромашка&quot;\"/>"
+            + "<numFmt numFmtId=\"165\" formatCode=\"0\\I\\v\\a\\n\"/></numFmts></styleSheet>"
+        let out = try rewrite(xml, family: .styles)
+        #expect(!out.contains("Ромашка") && !out.contains("\\I\\v\\a\\n"))
+        #expect(out.contains("formatCode=\"#,##0&quot;") && out.contains("formatCode=\"0\\"))
+        let chart =
+            "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:numCache>"
+            + "<c:formatCode>0\"Ivanov\"</c:formatCode></c:numCache><c:numFmt formatCode=\"General\" "
+            + "sourceLinked=\"0\"/><c:numFmt formatCode=\"0&quot;Petrov&quot;\"/></c:chartSpace>"
+        let drawn = try rewrite(chart, family: .drawing)
+        #expect(!drawn.contains("Ivanov") && !drawn.contains("Petrov"))
+        #expect(drawn.contains("<c:formatCode>0\"") && drawn.contains("formatCode=\"General\""))
+    }
+
+    @Test func themeNamesAreReplacedAndFontsStay() throws {
+        let xml =
+            "<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"Romashka\">"
+            + "<a:themeElements><a:clrScheme name=\"Romashka colours\"><a:dk1><a:srgbClr val=\"000000\"/></a:dk1>"
+            + "</a:clrScheme><a:fontScheme name=\"Romashka fonts\"><a:majorFont><a:latin typeface=\"Calibri Light\"/>"
+            + "</a:majorFont></a:fontScheme><a:fmtScheme name=\"Romashka\"/></a:themeElements></a:theme>"
+        let out = try rewrite(xml, family: .theme)
+        #expect(!out.contains("Romashka"))
+        #expect(out.contains("typeface=\"Calibri Light\"") && out.contains("val=\"000000\""))
+    }
+
+    @Test func builtInStyleNames() {
+        for name in [
+            "TableStyleMedium2", "TableStyleLight21", "PivotStyleDark28", "SlicerStyleOther2",
+            "TimeSlicerStyleLight6",
+        ] {
+            #expect(BuiltinStyle.isBuiltin(Array(name.utf8)), "\(name)")
+        }
+        for name in ["TableStyleMedium2 2", "TableStyle", "TableStyleMedium", "MyTableStyleMedium2", "Normal"] {
+            #expect(!BuiltinStyle.isBuiltin(Array(name.utf8)), "\(name)")
+        }
+    }
+
     @Test func scannerSeesForeignPrefixesAndTheDeclaration() {
         var scanner = TagScan.Scanner()
         let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"

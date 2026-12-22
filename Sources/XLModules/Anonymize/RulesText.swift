@@ -226,3 +226,80 @@ enum HeaderCodes {
         return String(result)
     }
 }
+
+/// Number formats (ECMA-376 Part 1, §18.8.31†): only their literal text is data — a string in `"…"` and the
+/// characters escaped by `\` (a run of them is one word: `\р\у\б`). Codes, colours, conditions and `[…]` stay.
+enum FormatCode {
+    /// The decoded format with every literal replaced by `replace` (which keeps the number of characters).
+    static func rewrite(_ text: String, _ replace: (String) -> String) -> String {
+        let scalars = Array(text.unicodeScalars)
+        var result = String.UnicodeScalarView()
+        var index = 0
+        while index < scalars.count {
+            let scalar = scalars[index]
+            switch scalar {
+            case "\"":
+                var end = index + 1
+                while end < scalars.count, scalars[end] != "\"" { end += 1 }
+                result.append(scalar)
+                result.append(contentsOf: replaced(scalars[(index + 1)..<end], replace))
+                if end < scalars.count { result.append(scalars[end]) }
+                index = end + 1
+            case "\\":
+                // a run of escaped characters, replaced as one word, written back behind its backslashes
+                var escaped: [Unicode.Scalar] = []
+                var end = index
+                while end + 1 < scalars.count, scalars[end] == "\\" {
+                    escaped.append(scalars[end + 1])
+                    end += 2
+                }
+                guard !escaped.isEmpty else {
+                    result.append(scalar)
+                    index += 1
+                    continue
+                }
+                for new in replaced(escaped[...], replace) {
+                    result.append("\\")
+                    result.append(new)
+                }
+                index = end
+            case "[":
+                // `[Red]`, `[>=100]`, `[$-419]`, `[h]`: codes, copied as they are
+                var end = index
+                while end < scalars.count, scalars[end] != "]" { end += 1 }
+                result.append(contentsOf: scalars[index..<min(end + 1, scalars.count)])
+                index = end + 1
+            default:
+                result.append(scalar)
+                index += 1
+            }
+        }
+        return String(result)
+    }
+
+    /// The scalars replaced, or as they are if the replacement does not keep their number.
+    private static func replaced(_ scalars: ArraySlice<Unicode.Scalar>, _ replace: (String) -> String)
+        -> [Unicode.Scalar]
+    {
+        guard !scalars.isEmpty else { return [] }
+        var view = String.UnicodeScalarView()
+        view.append(contentsOf: scalars)
+        let new = Array(replace(String(view)).unicodeScalars)
+        return new.count == scalars.count ? new : Array(scalars)
+    }
+}
+
+/// Names of the built-in table, pivot, slicer and timeline styles (`TableStyleMedium2`, `PivotStyleLight16`,
+/// `SlicerStyleLight1`, `TimeSlicerStyleLight1`; ECMA-376 Part 1, §18.8.40 and the predefined styles of Excel —
+/// the list is not checked against a text, the form is): they stay, so that a table keeps its look.
+enum BuiltinStyle {
+    static func isBuiltin(_ raw: some Collection<UInt8>) -> Bool {
+        let text = String(decoding: raw, as: UTF8.self)
+        guard let kind = ["TimeSlicerStyle", "TableStyle", "PivotStyle", "SlicerStyle"].first(where: text.hasPrefix)
+        else { return false }
+        let rest = text.dropFirst(kind.count)
+        guard let tone = ["Light", "Medium", "Dark", "Other"].first(where: rest.hasPrefix) else { return false }
+        let digits = rest.dropFirst(tone.count)
+        return !digits.isEmpty && digits.count <= 3 && digits.allSatisfy(\.isASCII) && digits.allSatisfy(\.isNumber)
+    }
+}

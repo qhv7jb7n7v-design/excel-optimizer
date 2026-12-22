@@ -208,6 +208,9 @@ package enum Anonymizer {
         if type.contains("vmldrawing") { return .xml(.vml) }
         let isXML = type.hasSuffix("+xml") || type.hasSuffix("/xml")
         guard isXML else { return .opaque }
+        // names of styles and themes, literals of number formats (owner, 22.12.2026: F-07, 2.4 revised)
+        if type.contains("spreadsheetml.styles+xml") { return .xml(.styles) }
+        if type.contains("theme+xml") || type.contains("themeoverride+xml") { return .xml(.theme) }
         for keep in untouchedTypes where type.contains(keep) { return .untouched }
         if type.contains("xmlsignature") { return .opaque }
         // custom XML, and XML whose type says nothing of its schema: everything is data
@@ -231,9 +234,9 @@ package enum Anonymizer {
         "image/png", "image/jpeg", "image/jpg", "image/pjpeg", "image/gif", "image/bmp", "image/x-bmp", "image/tiff",
     ]
 
-    /// No data in them (F-07, 2.4): styles, themes, the calculation chain, metadata, properties of custom XML.
+    /// No data in them (F-07, 2.4): the calculation chain, metadata, properties of custom XML, styles of charts.
     static let untouchedTypes = [
-        "spreadsheetml.styles+xml", "theme+xml", "themeoverride+xml", "spreadsheetml.calcchain+xml",
+        "spreadsheetml.calcchain+xml",
         "spreadsheetml.sheetmetadata+xml", "spreadsheetml.volatiledependencies+xml", "customxmlproperties+xml",
         "ms-office.chartstyle+xml", "ms-office.chartcolorstyle+xml", "digital-signature-origin",
     ]

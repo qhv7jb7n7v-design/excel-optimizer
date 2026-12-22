@@ -5,6 +5,7 @@ public enum XMLNamespace: Hashable, Sendable {
     case extendedProperties, customProperties, docPropsVTypes
     case contentTypes, packageRelationships, coreProperties, digitalSignature, markupCompatibility
     case vml, vmlOffice, svg2016, drawing2010  // legacy VML and Microsoft extensions (A-03)
+    case vmlExcel  // `x:` of VML: notes and form controls (`x:ClientData`)
     case spreadsheetML2009, spreadsheetML2010, threadedComments  // slicers, timelines, comment threads (A-02)
     case other(UInt32)  // interned id of an unknown URI, stable within one parse
 
@@ -49,6 +50,7 @@ public enum XMLNamespace: Hashable, Sendable {
         let microsoft: [(XMLNamespace, String)] = [
             (.vml, "urn:schemas-microsoft-com:vml"),
             (.vmlOffice, "urn:schemas-microsoft-com:office:office"),
+            (.vmlExcel, "urn:schemas-microsoft-com:office:excel"),
             (.svg2016, "http://schemas.microsoft.com/office/drawing/2016/SVG/main"),
             (.drawing2010, "http://schemas.microsoft.com/office/drawing/2010/main"),
             // target namespaces of the schemas of [MS-XLSX] 5.4 (slicers), 5.3 (timelines), 5.23

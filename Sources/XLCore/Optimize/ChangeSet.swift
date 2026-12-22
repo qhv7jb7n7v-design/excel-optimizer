@@ -216,6 +216,7 @@ extension XMLNamespace {
         case .markupCompatibility: "markupCompatibility"
         case .vml: "vml"
         case .vmlOffice: "vmlOffice"
+        case .vmlExcel: "vmlExcel"
         case .svg2016: "svg2016"
         case .drawing2010: "drawing2010"
         case .spreadsheetML2009: "spreadsheetML2009"
@@ -229,7 +230,7 @@ extension XMLNamespace {
         .spreadsheetML, .officeRelationships, .drawingML, .spreadsheetDrawing, .chart, .picture,
         .extendedProperties, .customProperties, .docPropsVTypes, .contentTypes, .packageRelationships,
         .coreProperties, .digitalSignature, .markupCompatibility, .vml, .vmlOffice, .svg2016, .drawing2010,
-        .spreadsheetML2009, .spreadsheetML2010, .threadedComments,
+        .spreadsheetML2009, .spreadsheetML2010, .threadedComments, .vmlExcel,
     ]
 
     static func token(_ token: String) -> XMLNamespace? {

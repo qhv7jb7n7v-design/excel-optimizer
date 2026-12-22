@@ -200,6 +200,14 @@
      "text": "<x:Anchor>1, 15, 0, 2, 3, 15, 4, 16</x:Anchor>"
     },
     {
+     "part": "xl/drawings/vmlDrawing1.vml",
+     "text": "<x:ClientData ObjectType=\"Note\">"
+    },
+    {
+     "part": "xl/drawings/vmlDrawing1.vml",
+     "text": "<x:Row>0</x:Row><x:Column>0</x:Column><x:Visible/>"
+    },
+    {
      "part": "xl/threadedComments/threadedComment1.xml",
      "text": "personId=\"{AAAAAAAA-1111-4222-8333-444455556666}\""
     }
@@ -1180,6 +1188,127 @@
    ],
    "note": "markers of kind 'name' (sheet names) must disappear from every part where they were used (audit A-2); the replacement of 'A1' must not look like a cell reference"
   },
+  "pos_styles_theme.xlsx": {
+   "keep": [
+    {
+     "part": "xl/styles.xml",
+     "text": "<cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>"
+    },
+    {
+     "part": "xl/styles.xml",
+     "text": "defaultTableStyle=\"TableStyleMedium2\" defaultPivotStyle=\"PivotStyleLight16\""
+    },
+    {
+     "part": "xl/styles.xml",
+     "text": "defaultSlicerStyle=\"SlicerStyleLight1\""
+    },
+    {
+     "part": "xl/styles.xml",
+     "text": "formatCode=\"#,##0.00\\ &quot;"
+    },
+    {
+     "part": "xl/styles.xml",
+     "text": "&quot;;[Red]\\-#,##0.00\\ &quot;"
+    },
+    {
+     "part": "xl/styles.xml",
+     "text": "formatCode=\"[$-F800]dddd\\,\\ mmmm\\ dd\\,\\ yyyy\""
+    },
+    {
+     "part": "xl/styles.xml",
+     "text": "<name val=\"Calibri\"/>"
+    },
+    {
+     "part": "xl/tables/table2.xml",
+     "text": "<tableStyleInfo name=\"TableStyleMedium2\""
+    },
+    {
+     "part": "xl/theme/theme1.xml",
+     "text": "<a:latin typeface=\"Calibri Light\" panose=\"020F0302020204030204\"/>"
+    },
+    {
+     "part": "xl/theme/theme1.xml",
+     "text": "<a:srgbClr val=\"4472C4\"/>"
+    },
+    {
+     "part": "xl/charts/chart1.xml",
+     "text": "<c:formatCode>0.0&quot;"
+    },
+    {
+     "part": "xl/charts/chart1.xml",
+     "text": "<c:numFmt formatCode=\"0&quot;"
+    }
+   ],
+   "kind": "pos",
+   "markers": [
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatintablestyle",
+     "part": "xl/styles.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatintablestyle",
+     "part": "xl/tables/table1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinslicerstyle",
+     "part": "xl/styles.xml"
+    },
+    {
+     "kind": "cyr",
+     "marker": "Секретовкириллицаfmtlit",
+     "part": "xl/styles.xml"
+    },
+    {
+     "as": "\\Z\\q\\s\\e\\c\\r\\e\\t\\l\\a\\t\\i\\n\\f\\m\\t\\e\\s\\c",
+     "kind": "latin",
+     "marker": "Zqsecretlatinfmtesc",
+     "part": "xl/styles.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatincellstyle",
+     "part": "xl/styles.xml"
+    },
+    {
+     "kind": "cyr",
+     "marker": "Секретовкириллицаcellstylecyr",
+     "part": "xl/styles.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatintheme",
+     "part": "xl/theme/theme1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinclrscheme",
+     "part": "xl/theme/theme1.xml"
+    },
+    {
+     "kind": "cyr",
+     "marker": "Секретовкириллицаfontscheme",
+     "part": "xl/theme/theme1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinfmtscheme",
+     "part": "xl/theme/theme1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinchartfmt",
+     "part": "xl/charts/chart1.xml"
+    },
+    {
+     "kind": "cyr",
+     "marker": "Секретовкириллицаchartfmtcode",
+     "part": "xl/charts/chart1.xml"
+    }
+   ]
+  },
   "pos_unknown_ext.xlsx": {
    "keep": [
     {
@@ -1229,6 +1358,59 @@
     }
    ],
    "note": "unknown elements follow the default rule: text replaced, structural-looking values (GUID, small numbers, true/false, refs) kept"
+  },
+  "pos_vml_controls.xlsx": {
+   "keep": [
+    {
+     "part": "xl/drawings/vmlDrawing1.vml",
+     "text": "<x:ClientData ObjectType=\"Drop\"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>2, 0, 1, 0, 4, 0, 2, 0</x:Anchor>"
+    },
+    {
+     "part": "xl/drawings/vmlDrawing1.vml",
+     "text": "<x:PrintObject>False</x:PrintObject><x:AutoFill>False</x:AutoFill>"
+    },
+    {
+     "part": "xl/drawings/vmlDrawing1.vml",
+     "text": "!$A$1:$A$3</x:FmlaRange><x:FmlaLink>$B$1</x:FmlaLink>"
+    },
+    {
+     "part": "xl/drawings/vmlDrawing1.vml",
+     "text": "<x:Sel>0</x:Sel><x:Val>0</x:Val><x:DropLines>8</x:DropLines><x:DropStyle>Combo</x:DropStyle><x:LCT>Normal</x:LCT>"
+    }
+   ],
+   "kind": "pos",
+   "markers": [
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinvmlsheet",
+     "part": "xl/workbook.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinvmlsheet",
+     "part": "xl/drawings/vmlDrawing1.vml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinvmlword",
+     "part": "xl/drawings/vmlDrawing1.vml"
+    },
+    {
+     "kind": "cyr",
+     "marker": "Секретовкириллицаvmlitem",
+     "part": "xl/drawings/vmlDrawing1.vml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinvmlscript",
+     "part": "xl/drawings/vmlDrawing1.vml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinvmlfuture",
+     "part": "xl/drawings/vmlDrawing1.vml"
+    }
+   ]
   },
   "pos_vml_gfxdata.xlsx": {
    "keep": [

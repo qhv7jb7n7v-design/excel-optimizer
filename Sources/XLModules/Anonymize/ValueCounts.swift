@@ -44,7 +44,7 @@ package struct ReplacedValues: Sendable, Equatable {
         case .formula, .vmlSetting: .formula
         case .location: .location
         case .titleOfPart: .sheetName
-        case .keep, .text, .header, .author, .customValue, .unknown, .everything: .text
+        case .keep, .text, .header, .author, .customValue, .unknown, .everything, .formatCode: .text
         }
     }
 
@@ -55,7 +55,7 @@ package struct ReplacedValues: Sendable, Equatable {
         case .formula, .fieldFormula: .formula
         case .location: .location
         case .sheetName: .sheetName
-        case .text, .date, .unknown, .everything, .encoded: .text
+        case .text, .date, .unknown, .everything, .encoded, .formatCode, .styleName: .text
         }
     }
 }
