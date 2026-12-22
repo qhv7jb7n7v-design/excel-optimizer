@@ -1,0 +1,135 @@
+import Foundation
+import Testing
+import XLCore
+import XLReport
+
+@testable import XLApp
+
+// The findings of the final review of 0.3 in the app (T36: В-3, М-1, М-2, М-5, М-6, М-7).
+
+/// The model after a real write of `fixture`, with `toggled` clicked in the plan first.
+@MainActor private func written(
+    _ fixture: String, toggled: [String], in folder: Workfolder
+) async throws -> (session: AnalysisSession, model: OptimizationModel, report: ExecutionReport) {
+    let (session, found) = await openedSession(try folder.copy(fixture))
+    let model = try #require(found)
+    await model.settle()
+    for id in toggled {
+        model.toggle(try #require(model.id(id)))
+        await model.settle()
+    }
+    model.requestSave()
+    if case .confirming(let asked) = model.phase { model.confirm(Set(asked)) }
+    model.save(to: folder.url.appending(path: "copy.xlsx"))
+    await model.writeTask?.value
+    guard case .result(let report) = model.phase else { throw ExportError.noReport }
+    return (session, model, report)
+}
+
+private let source = PlanSource(name: "book.xlsx", size: 40_000)
+
+@MainActor
+@Suite(.serialized) struct ResultReviewTests {
+    /// The section is made again when the user comes back to it: nothing of the result may live in the view.
+    @Test(arguments: ReportLanguage.allCases)
+    func theResultKeepsItsPlanAndAnotherBookDoesNotGetIt(language: ReportLanguage) async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let run = try await written("RANGE-002/pos_row_style.xlsx", toggled: ["RANGE-002", "PKG-001"], in: folder)
+        func again() -> ResultScreen {
+            OptimizeSection.resultScreen(
+                run.report, outcome: .saved, context: OptimizeContext(model: run.model, source: source),
+                language: language)
+        }
+        let first = again()
+        let row = try #require(first.rows.first { $0.id == "RANGE-002" })
+        #expect(row.detail?.contains(language == .ru ? "было 4, стало 0" : "4 before, 0 now") == true)
+        #expect(!first.notDone.isEmpty)
+        #expect(again() == first)
+
+        run.session.open([try folder.copy("PKG-003/pos_calcchain.xlsx")])
+        await run.session.task?.value
+        let next = try #require(run.session.optimization)
+        #expect(next !== run.model)
+        await next.settle()
+        #expect(next.savedPlanScreen(source: source, language: language) == nil)
+        #expect(run.model.savedPlanScreen(source: source, language: language) == nil)
+    }
+
+    /// М-1: the menu saves from any section, so the panel itself carries the warning of the result screen.
+    @Test func theExportOfAResultWarnsInThePanel() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let run = try await written("PKG-003/pos_calcchain.xlsx", toggled: [], in: folder)
+        for kind in ExportKind.allCases {
+            #expect(try run.session.exportOptimization(kind).warning == .optimizeExportWarning)
+            #expect(try run.session.export(kind).warning == nil)
+        }
+    }
+
+    /// М-2: the parts table says "changed" of a sheet, so the line under the check may not say it was not.
+    @Test(arguments: ReportLanguage.allCases)
+    func aSheetEditedWithoutL2IsNotSaidToBeUnchanged(language: ReportLanguage) async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let run = try await written(
+            "META-001/pos_printer_settings.xlsx", toggled: ["META-001.printerSettings"], in: folder)
+        #expect(run.report.l2 == nil)
+        let screen = ResultPresenter(language: language).screen(run.report, outcome: .saved, plan: nil)
+        #expect(screen.semanticsPassed == nil)
+        #expect(screen.semantics.contains(language == .ru ? "настройки принтера" : "printer settings"))
+    }
+
+    /// М-5: one operation shares its saving with nobody.
+    @Test func theSharedPartIsSaidOfTwoOperationsOnly() async throws {
+        let book = try await PlannedBook("PKG-003/pos_calcchain.xlsx")
+        let size = try #require(book.size)
+        for count in [1, 2] {
+            let chosen = Set(book.proposal.opportunities.map(\.id).sorted().prefix(count))
+            try #require(chosen.count == count)
+            let estimate = try SavingsEstimateSample.make(
+                selected: chosen, sourceSize: size, resultSize: size - 10)
+            let screen = PlanPresenter(language: .en).screen(
+                await book.input(
+                    selection: chosen, status: .exact, chosen: estimate,
+                    selected: PlanAmount(bytes: 1_000, isApproximate: false)))
+            #expect((screen.total?.sharedNote != nil) == (count > 1), "\(count)")
+        }
+    }
+
+    /// М-6: Execution does not name the damaged parts.
+    @Test(arguments: ReportLanguage.allCases)
+    func damageWithoutNamedPartsIsNotZeroParts(language: ReportLanguage) async throws {
+        let book = try await PlannedBook("PKG-003/pos_calcchain.xlsx")
+        let screen = PlanPresenter(language: language).screen(await book.input(integrity: .damaged([])))
+        let banner = try #require(screen.banners.first)
+        #expect(banner.kind == .error && banner.details.isEmpty)
+        #expect(!banner.text.contains("0"), "\(banner.text)")
+    }
+
+    /// М-7: 99.6 % saved is not the whole file.
+    @Test(arguments: ReportLanguage.allCases)
+    func allButTheWholeFileIsNotOneHundredPercent(language: ReportLanguage) async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let run = try await written("PKG-003/pos_calcchain.xlsx", toggled: [], in: folder)
+        var object = try #require(
+            JSONSerialization.jsonObject(with: try JSONEncoder().encode(run.report)) as? [String: Any])
+        object["sourceSize"] = 1_000
+        object["resultSize"] = 4
+        let report = try JSONDecoder().decode(
+            ExecutionReport.self, from: JSONSerialization.data(withJSONObject: object))
+        let expected = language == .ru ? "99\u{A0}%" : "99%"
+
+        let result = ResultPresenter(language: language).screen(report, outcome: .saved, plan: nil)
+        #expect(result.savedText.hasSuffix("(\u{2212}" + expected + ")"), "\(result.savedText)")
+        #expect(result.spoken.contains(expected))
+
+        let book = try await PlannedBook("PKG-003/pos_calcchain.xlsx")
+        let all = Set(book.proposal.opportunities.map(\.id))
+        let estimate = try SavingsEstimateSample.make(selected: all, sourceSize: 1_000, resultSize: 4)
+        let plan = PlanPresenter(language: language).screen(
+            await book.input(selection: all, status: .exact, chosen: estimate))
+        #expect(plan.total?.savedText.hasSuffix("(\u{2212}" + expected + ")") == true)
+    }
+}

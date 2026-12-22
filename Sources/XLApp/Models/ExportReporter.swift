@@ -51,6 +51,8 @@ public struct ReportFile: Sendable {
     let source: SourceMark?
     /// The optimized copy the report tells about: the report may not replace it either.
     var copy: SourceMark? = nil
+    /// What the save panel says before the file is written.
+    var warning: UIKey? = nil
 }
 
 public enum ExportError: Error, Equatable {
@@ -236,6 +238,7 @@ extension AnalysisSession {
             report, of: result.file.name.value, as: kind, language: language)
         return ReportFile(
             kind: file.kind, data: file.data, defaultName: file.defaultName, source: source,
-            copy: run.outcome == .written ? SourceMark(run.report.target) : nil)
+            copy: run.outcome == .written ? SourceMark(run.report.target) : nil,
+            warning: .optimizeExportWarning)
     }
 }

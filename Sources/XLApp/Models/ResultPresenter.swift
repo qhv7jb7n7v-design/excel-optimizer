@@ -105,10 +105,22 @@ public struct ResultPresenter: Sendable {
 
     /// Without a sheet changed by rule L2 did not run: that is not "passed".
     private func semantics(_ report: ExecutionReport) -> String {
-        guard let l2 = report.l2 else { return localizer.string(UIKey.optimizeResultSemanticsNotNeeded.rawValue) }
+        guard let l2 = report.l2 else {
+            // without L2 only META-001 edits a sheet: it drops the reference to the settings of a printer
+            let key: UIKey =
+                report.parts.contains(where: Self.isEditedSheet)
+                ? .optimizeResultSemanticsPrinterSettings : .optimizeResultSemanticsNotNeeded
+            return localizer.string(key.rawValue)
+        }
         guard l2.passed else { return localizer.string(UIKey.optimizeResultSemanticsFailed.rawValue) }
         return localizer.string(
             UIKey.optimizeResultSemanticsPassed.rawValue, [.integer(Int64(l2.sheetsChecked))])
+    }
+
+    /// The other edited parts are relationships and content types.
+    private static func isEditedSheet(_ outcome: PartOutcome) -> Bool {
+        let name = outcome.part.rawValue
+        return outcome.kind == .edited && !name.hasSuffix(".rels") && name != "/[Content_Types].xml"
     }
 
     private func details(_ report: ExecutionReport) -> ResultDetails {
@@ -202,7 +214,9 @@ public struct ResultPresenter: Sendable {
     private func percentUnsigned(_ saved: Int64, of whole: Int64) -> String {
         let space = localizer.language == .ru ? "\u{A0}%" : "%"
         guard whole > 0, saved != 0 else { return "0" + space }
-        let rounded = (abs(saved) * 100 + whole / 2) / whole
+        var rounded = (abs(saved) * 100 + whole / 2) / whole
+        // 100 % is the whole file; a copy is never empty
+        if saved > 0, saved < whole { rounded = min(rounded, 99) }
         return rounded < 1 ? "<\u{A0}1" + space : "\(rounded)" + space
     }
 

@@ -273,7 +273,7 @@ public struct PlanPresenter: Sendable {
         // two operations on one sheet share a part of the saving
         let shares = exact?.savings.reduce(Int64(0)) { $0 + max(0, $1.bytes) }
         var sharedNote: String?
-        if let shares, let alone = input.selected, !alone.isApproximate, alone.bytes > shares {
+        if selection.count > 1, let shares, let alone = input.selected, !alone.isApproximate, alone.bytes > shares {
             sharedNote = localizer.string(
                 UIKey.optimizeTotalShared.rawValue, [.literal(localizer.byteCount(alone.bytes))])
         }
@@ -291,7 +291,9 @@ public struct PlanPresenter: Sendable {
     private func percent(_ saved: Int64, of whole: Int64) -> String {
         let space = localizer.language == .ru ? "\u{A0}%" : "%"
         guard saved != 0, whole > 0 else { return "0" + space }
-        let rounded = (abs(saved) * 100 + whole / 2) / whole
+        var rounded = (abs(saved) * 100 + whole / 2) / whole
+        // 100 % is the whole file; a copy is never empty
+        if saved > 0, saved < whole { rounded = min(rounded, 99) }
         if rounded < 1 { return "<\u{A0}1" + space }
         return (saved > 0 ? "\u{2212}" : "+") + "\(rounded)" + space
     }
@@ -316,7 +318,10 @@ public struct PlanPresenter: Sendable {
     private func damaged(_ parts: [PartName]) -> PlanBanner {
         PlanBanner(
             kind: .error,
-            text: localizer.string(UIKey.optimizeBannerDamaged.rawValue, [.integer(Int64(parts.count))]),
+            // Execution says that a checksum is wrong, not of which part
+            text: parts.isEmpty
+                ? localizer.string(UIKey.optimizeBannerDamagedUnknown.rawValue)
+                : localizer.string(UIKey.optimizeBannerDamaged.rawValue, [.integer(Int64(parts.count))]),
             details: parts.map { safe($0.rawValue) })
     }
 

@@ -5,6 +5,15 @@ import XLReport
 // the phase and the unavailable reasons turn into `PlanScreen.availability` and the banners there, because the
 // presenter reads them from the same proposal. No SwiftUI here.
 
+extension PlanInput {
+    func with(source: PlanSource) -> PlanInput {
+        PlanInput(
+            proposal: proposal, source: source, selection: selection, status: status, chosen: chosen,
+            separate: separate, selected: selected, gross: gross, heuristic: heuristic, integrity: integrity,
+            counts: counts, reasons: reasons)
+    }
+}
+
 extension OptimizationModel {
     /// nil while the plan is on its way (`.loading`): the proposal is not there yet.
     func planInput(source: PlanSource) -> PlanInput? {

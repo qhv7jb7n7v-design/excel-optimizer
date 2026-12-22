@@ -92,6 +92,11 @@ public final class OptimizationModel {
     /// Why the range operations do not reach some sheet or the workbook, from the analysis.
     public private(set) var reasons: [Finding] = []
 
+    /// The plan the copy was made from, kept for the screen of the result ("what was not done", "was N"): the views
+    /// are made again when the user leaves the section, and late figures may change the plan. Without the source,
+    /// which the screen gives. It goes with the model, so another book never sees it.
+    private var writtenPlan: PlanInput?
+
     @ObservationIgnored private let service: any OptimizationService
     @ObservationIgnored private let source: SourceMark
     @ObservationIgnored private let analyzed: AnalyzedRanges
@@ -163,6 +168,13 @@ public final class OptimizationModel {
         }
         if case .damaged = integrity { return false }
         return !notOffered.contains(id)
+    }
+
+    // MARK: Result
+
+    /// The plan as it was when the write started; nil before the first write.
+    func savedPlanScreen(source: PlanSource, language: ReportLanguage) -> PlanScreen? {
+        writtenPlan.map { PlanPresenter(language: language).screen($0.with(source: source)) }
     }
 
     // MARK: Plan
@@ -245,6 +257,7 @@ public final class OptimizationModel {
         guard !isShutDown else { return }
         isShutDown = true
         phase = .loading  // a held reference (an open panel, a sheet) sees nothing to save any more
+        writtenPlan = nil
         generation += 1
         writeRun += 1
         prepareTask?.cancel()
@@ -367,6 +380,7 @@ public final class OptimizationModel {
     private func write(to target: URL) {
         let chosen = selection
         let confirmed = granted
+        writtenPlan = planInput(source: PlanSource(name: "", size: nil))
         writeRun += 1
         let run = writeRun
         phase = .writing(WriteProgress(phase: .verifyingSource, done: 0, total: 0))

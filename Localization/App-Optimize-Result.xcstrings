@@ -1670,13 +1670,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "column width, hiding or grouping"
+            "value": "column width, hiding, grouping, or a font that row heights depend on"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "ширина, скрытие или группировка столбцов"
+            "value": "ширина, скрытие, группировка столбцов или шрифт, от которого зависит высота строк"
           }
         }
       }
@@ -2214,13 +2214,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The content and look of the sheets were not changed, so there was nothing to compare."
+            "value": "No comparison of the sheets was needed: cells, rows, columns and rules were not changed."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Содержимое и вид листов не менялись, сравнивать было нечего."
+            "value": "Сравнение листов не требовалось: ячейки, строки, столбцы и правила не менялись."
           }
         }
       }
@@ -2237,6 +2237,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Листы показывают то же, что и в исходном файле. Проверено листов: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.semantics.printerSettings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No comparison of the sheets was needed: cells, rows, columns and rules were not changed, only the references to printer settings were removed from the sheets."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сравнение листов не требовалось: ячейки, строки, столбцы и правила не менялись, из листов убраны только ссылки на настройки принтера."
           }
         }
       }

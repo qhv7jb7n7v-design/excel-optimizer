@@ -172,7 +172,7 @@ private struct DamagedLate: OptimizationService {
         }
         let result = ResultPresenter(language: language).screen(report, outcome: .saved, plan: nil)
         #expect(result.semanticsPassed == nil)
-        #expect(result.semantics.contains(language == .ru ? "сравнивать было нечего" : "nothing to compare"))
+        #expect(result.semantics.contains(language == .ru ? "не требовалось" : "No comparison"))
     }
 
     /// The plan takes "was N" and the reasons from the report of the analysis: a pure function of it.

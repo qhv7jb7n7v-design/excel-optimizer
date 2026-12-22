@@ -62,6 +62,8 @@ struct ReportExporting: ViewModifier {
     private func save(_ report: ReportFile) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = report.defaultName
+        // the menu leads here from any section, past the warning of the result screen
+        if let warning = report.warning { panel.message = localizer.t(warning) }
         panel.allowedContentTypes = [report.kind.contentType]
         self.panel = panel
         let done: (NSApplication.ModalResponse) -> Void = { response in

@@ -101,6 +101,22 @@
         }
       }
     },
+    "ui.optimize.banner.damagedUnknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is damaged: a checksum does not match. An optimized copy would carry the damage over, so it cannot be saved. Open the workbook in Excel and save it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл повреждён: контрольная сумма не совпадает. Оптимизированная копия перенесла бы повреждение, поэтому сохранить её нельзя. Откройте и пересохраните книгу в Excel."
+          }
+        }
+      }
+    },
     "ui.optimize.banner.moduleFailed": {
       "localizations": {
         "en": {
@@ -298,13 +314,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The format set in advance for empty rows below the data and empty columns to the right of it will be removed. The sheet looks the same now. But data entered there later may get the default format: for example, a date will show as a number, and a code will lose its leading zeros. Column widths, row heights, fills and borders are kept."
+            "value": "The format set in advance for empty rows below the data and for some of the empty columns to the right of it will be removed. The sheet looks the same now. But data entered there later may get the default format: for example, a date will show as a number, and a code will lose its leading zeros. Column widths, row heights, fills and borders are kept."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Будет убран формат, заранее заданный для пустых строк ниже данных и пустых столбцов правее данных. Сейчас лист выглядит так же. Но если позже ввести туда данные, они могут получить обычный формат: например, дата отобразится как число, а код потеряет ведущие нули. Ширина столбцов, высота строк, заливка и границы останутся."
+            "value": "Будет убран формат, заранее заданный для пустых строк ниже данных и части пустых столбцов правее данных. Сейчас лист выглядит так же. Но если позже ввести туда данные, они могут получить обычный формат: например, дата отобразится как число, а код потеряет ведущие нули. Ширина столбцов, высота строк, заливка и границы останутся."
           }
         }
       }
@@ -874,13 +890,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The format set in advance for empty rows and columns past the data is removed. Column widths, row heights, fills and borders are kept."
+            "value": "The format set in advance for empty rows past the data is removed; for empty columns, only if the row heights do not depend on it. Column widths, row heights, fills and borders are kept."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Убирается формат, заранее заданный для пустых строк и столбцов за данными. Ширина столбцов, высота строк, заливка и границы остаются."
+            "value": "Убирается формат, заранее заданный для пустых строк за данными, а для пустых столбцов — только если от него не зависит высота строк. Ширина столбцов, высота строк, заливка и границы остаются."
           }
         }
       }
@@ -890,13 +906,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Identical rules are merged, the cells look the same. Color scales, data bars and icon sets do not change."
+            "value": "Identical rules are merged, the cells look the same. Color scales, data bars and icon sets do not change; of the rules for duplicates, top and bottom, above and below average, only exact copies are removed."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Одинаковые правила объединяются, ячейки выглядят так же. Цветовые шкалы, гистограммы и наборы значков не меняются."
+            "value": "Одинаковые правила объединяются, ячейки выглядят так же. Цветовые шкалы, гистограммы и наборы значков не меняются; у правил о повторах, первых и последних, выше и ниже среднего удаляются только точные копии."
           }
         }
       }

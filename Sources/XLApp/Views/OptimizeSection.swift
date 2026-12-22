@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import XLCore
 import XLReport
 
 /// The model of the file and what the plan needs to name it.
@@ -12,19 +13,11 @@ struct OptimizeContext {
     var showInFinder: @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
 }
 
-/// The last plan the user saw: the result keeps "what was not done and why" from it, and the model may have
-/// dropped its estimate by then. A reference, not state: writing it must not redraw the view.
-@MainActor
-final class LastPlan {
-    var screen: PlanScreen?
-}
-
 /// The section "Optimization": the plan, the write, the result or the error of the model (design 2.7 §3).
 /// The sheet of confirmations and the save panel belong to the window (`OptimizeFlow`).
 struct OptimizeSection: View {
     let context: OptimizeContext
     let text: ReportText
-    @State private var lastPlan = LastPlan()
     @State private var throttle = ThrottleBox()
     /// Set by the buttons that lead back to the plan: VoiceOver continues from the plan, not from nowhere.
     @State private var focusPlan = false
@@ -42,16 +35,15 @@ struct OptimizeSection: View {
             switch model.phase {
             case .result(let report):
                 OptimizeResultView(
-                    screen: ResultPresenter(language: language).screen(
-                        report, outcome: .saved, plan: lastPlan.screen),
+                    screen: Self.resultScreen(report, outcome: .saved, context: context, language: language),
                     showInFinder: { context.showInFinder(report.target) },
                     toPlan: { backToPlan() }, toPlanLabel: text(.optimizeResultToPlan),
                     finderLabel: text(.optimizeResultFinder),
                     checkWords: (text(.optimizeA11yCheckPassed), text(.optimizeA11yCheckFailed)))
             case .nothingToOptimize(let report):
                 OptimizeResultView(
-                    screen: ResultPresenter(language: language).screen(
-                        report, outcome: .nothingToOptimize, plan: lastPlan.screen),
+                    screen: Self.resultScreen(
+                        report, outcome: .nothingToOptimize, context: context, language: language),
                     showInFinder: nil, toPlan: { backToPlan() }, toPlanLabel: text(.optimizeResultToPlan),
                     finderLabel: text(.optimizeResultFinder),
                     checkWords: (text(.optimizeA11yCheckPassed), text(.optimizeA11yCheckFailed)))
@@ -91,7 +83,6 @@ struct OptimizeSection: View {
     @ViewBuilder private var plan: some View {
         let model = context.model
         if let screen = model.planScreen(source: context.source, language: language) {
-            let _ = remember(screen)
             OptimizePlanView(
                 screen: screen, text: text, isActive: model.isPlanActive, takesFocus: focusPlan,
                 toggle: { model.toggle($0) }, save: { model.requestSave() })
@@ -107,8 +98,13 @@ struct OptimizeSection: View {
         }
     }
 
-    private func remember(_ screen: PlanScreen) {
-        lastPlan.screen = screen
+    /// Everything from the report and the model: a section made again shows the same.
+    static func resultScreen(
+        _ report: ExecutionReport, outcome: ResultScreen.Outcome, context: OptimizeContext, language: ReportLanguage
+    ) -> ResultScreen {
+        ResultPresenter(language: language).screen(
+            report, outcome: outcome,
+            plan: context.model.savedPlanScreen(source: context.source, language: language))
     }
 
     /// The button of an error: a way back that the text of the error names.
