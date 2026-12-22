@@ -46,6 +46,65 @@
   "note": "one col element covers data columns and the tail: it is not split",
   "offered": false
  },
+ "neg_fill_alignment.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "alignment"
+    ],
+    [
+     "F:F",
+     "fill"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "alignment"
+    ],
+    [
+     9,
+     "border"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "alignment"
+    ],
+    [
+     "F:F",
+     "fill"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "alignment"
+    ],
+    [
+     9,
+     "border"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "note": "fill alignment repeats the text of a cell over empty ones (§18.18.40); a border and a fill of a rotated cell",
+  "offered": false
+ },
  "neg_input_area.xlsx": {
   "alone": {
    "cols": [],
@@ -281,6 +340,45 @@
   },
   "note": "fill, border, unlocked cells, centerContinuous and an unknown style index stay",
   "offered": false
+ },
+ "pos_alignment.xlsx": {
+  "alone": {
+   "cols": [
+    "E:E"
+   ],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    8,
+    9
+   ],
+   "rowsKept": [],
+   "rowsRemoved": [
+    8,
+    9
+   ]
+  },
+  "blockers": [],
+  "both": {
+   "cols": [
+    "E:E"
+   ],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    8,
+    9
+   ],
+   "rowsKept": [],
+   "rowsRemoved": [
+    8,
+    9
+   ]
+  },
+  "note": "right, wrapped, indented or rotated: nothing to see on an empty cell",
+  "offered": true
  },
  "pos_all_columns_dropped.xlsx": {
   "alone": {

@@ -348,6 +348,10 @@ private let styled = "<row r=\"3\" s=\"0\" customFormat=\"1\"><c r=\"A3\" t=\"n\
 /// SHA-256 of the sheet as the reference edits it (`plan` of range002_measure.py and `trimmed_sheet`), alone and
 /// with RANGE-001. The fixtures have one sheet.
 private let referenceSheets: [String: (alone: String, both: String)] = [
+    "pos_alignment.xlsx": (
+        "8048df47f6a4f5b3b9567ea5538a16213bd68589396603339e15fa1f2a3a739c",
+        "8048df47f6a4f5b3b9567ea5538a16213bd68589396603339e15fa1f2a3a739c"
+    ),
     "pos_all_columns_dropped.xlsx": (
         "be789adc4311e78cc1b1660fd7ef26678a1eb8e392515dfb8ca5612428903dcf",
         "be789adc4311e78cc1b1660fd7ef26678a1eb8e392515dfb8ca5612428903dcf"

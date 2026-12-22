@@ -1533,6 +1533,61 @@
    }
   }
  },
+ "pos_fill_alignment.xlsx": {
+  "blockers": [],
+  "note": "fill alignment is visible on an empty cell like centerContinuous, and the two differ; right, vertical, wrap, indent and rotation alone are not; rotation counts with a border or a fill",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:A5",
+    "keptCells": [
+     [
+      "B5",
+      "alignment"
+     ],
+     [
+      "C5",
+      "alignment"
+     ],
+     [
+      "D5",
+      "alignment"
+     ],
+     [
+      "B6",
+      "alignment"
+     ],
+     [
+      "C6",
+      "alignment"
+     ],
+     [
+      "A7",
+      "alignment"
+     ],
+     [
+      "C7",
+      "border"
+     ],
+     [
+      "B8",
+      "alignment"
+     ]
+    ],
+    "newDimension": "A1:D8",
+    "removedCells": [
+     "E5",
+     "F5",
+     "A6",
+     "D6",
+     "B7",
+     "A8"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
  "pos_formatting_only.xlsx": {
   "blockers": [],
   "note": "no data at all: every invisible cell and bare row goes",

@@ -58,8 +58,20 @@ STYLES_BODY = (
     '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>')
 
 
-def styles_xml(ns):
-    return XML + f'<styleSheet xmlns="{ns}">' + STYLES_BODY + "</styleSheet>"
+def styles_xml(ns, more_xfs=()):
+    """more_xfs follow the nine above: the other fixtures keep their bytes."""
+    body = STYLES_BODY.replace('<cellXfs count="9">', f'<cellXfs count="{9 + len(more_xfs)}">')
+    return XML + f'<styleSheet xmlns="{ns}">' + body.replace("</cellXfs>", "".join(more_xfs) + "</cellXfs>") + "</styleSheet>"
+
+
+def aligned(attrs, fill=0, border=0):
+    return (f'<xf numFmtId="0" fontId="0" fillId="{fill}" borderId="{border}" xfId="0" applyAlignment="1">'
+            f"<alignment {attrs}/></xf>")
+
+
+#  9 fill alignment · 10 right, wrapped, indented · 11 rotated 45 · 12 left border, rotated 45 · 13 yellow, rotated 45
+ALIGNED = [aligned('horizontal="fill"'), aligned('horizontal="right" vertical="top" wrapText="1" indent="2"'),
+           aligned('textRotation="45"'), aligned('textRotation="45"', border=1), aligned('textRotation="45"', fill=2)]
 
 
 def rels(items):
@@ -105,7 +117,7 @@ def sheet_xml(rows, ns=NS_T, nsr=NSR_T, dimension=None, cols=None, after="", fmt
     return s + "<sheetData>" + "".join(rows) + "</sheetData>" + after + "</worksheet>"
 
 
-def book(sheets, ext="xlsx", strict=False, names="", sheet_rels=None, extra_parts=None, vba=False):
+def book(sheets, ext="xlsx", strict=False, names="", sheet_rels=None, extra_parts=None, vba=False, more_xfs=()):
     """sheets: list of sheet XML strings. sheet_rels: {index: [(id, type, target)]}. extra_parts: {name: (ct, data)}."""
     ns, nsr = (NS_S, NSR_S) if strict else (NS_T, NSR_T)
     rt = nsr + "/"
@@ -122,7 +134,7 @@ def book(sheets, ext="xlsx", strict=False, names="", sheet_rels=None, extra_part
     over = {"xl/workbook.xml": CT_MAIN[ext], "xl/styles.xml": CT + "styles+xml"}
     parts = {"_rels/.rels": rels([("rId1", (PKG if not strict else rt) + "officeDocument" if not strict
                                    else rt + "officeDocument", "xl/workbook.xml")]),
-             "xl/workbook.xml": wb, "xl/_rels/workbook.xml.rels": rels(wb_rels), "xl/styles.xml": styles_xml(ns)}
+             "xl/workbook.xml": wb, "xl/_rels/workbook.xml.rels": rels(wb_rels), "xl/styles.xml": styles_xml(ns, more_xfs)}
     parts["_rels/.rels"] = rels([("rId1", rt + "officeDocument", "xl/workbook.xml")])
     for i, sx in enumerate(sheets):
         parts[f"xl/worksheets/sheet{i + 1}.xml"] = sx
@@ -203,6 +215,21 @@ def build():
        {S1: sx("A1:H5", ["I5"], [("D5", "fill"), ("E5", "border"), ("F5", "alignment"), ("G5", "protection"),
                                  ("H5", "fill")])},
        note="only the bold cell goes; the dimension shrinks to the kept visible cells")
+
+    # 3a. alignment: the text of A5 is repeated over B5:D5 as long as they have fill alignment too (§18.18.40); a
+    # rotated cell slants its border and fill, a rotated cell without either shows nothing
+    rows = [row(r, [cell(f"A{r}", v=r)]) for r in range(1, 5)] + [
+        row(5, [cell("A5", s=9, v=5), cell("B5", s=9), cell("C5", s=9), cell("D5", s=9), cell("E5", s=10),
+                cell("F5", s=11)]),
+        row(6, [cell("A6", s=9), cell("B6", s=5), cell("C6"), cell("D6", s=9)], ' s="9" customFormat="1"'),
+        row(7, [cell("A7", s=12), cell("B7", s=4), cell("C7", s=10)], ' s="4" customFormat="1"'),
+        row(8, [cell("A8", s=13), cell("B8", s=3)], ' s="13" customFormat="1"')]
+    fx("pos_fill_alignment.xlsx", book([sheet_xml(rows, dimension="A1:F8")], more_xfs=ALIGNED),
+       {S1: sx("A1:D8", ["E5", "F5", "A6", "D6", "B7", "A8"],
+               [("B5", "alignment"), ("C5", "alignment"), ("D5", "alignment"), ("B6", "alignment"),
+                ("C6", "alignment"), ("A7", "alignment"), ("C7", "border"), ("B8", "alignment")], boundary="A1:A5")},
+       note="fill alignment is visible on an empty cell like centerContinuous, and the two differ; right, vertical, "
+            "wrap, indent and rotation alone are not; rotation counts with a border or a fill")
 
     # 4. fallback is the row style when customFormat=1, else the column style
     rows = DATA_3x5 + [row(6, [cell("A6", s=3), cell("B6", s=1)], ' s="3" customFormat="1"'),

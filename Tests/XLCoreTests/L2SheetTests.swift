@@ -850,6 +850,64 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
 // MARK: - parts
 
 @Suite struct L2PartTests {
+    /// The looks of L2 are read by code of its own: the same table as for the visible keys of the module.
+    @Test func looksOfAlignments() throws {
+        let alignments = [
+            "horizontal=\"general\"", "horizontal=\"right\" vertical=\"top\" wrapText=\"1\" indent=\"2\"",
+            "textRotation=\"45\"", "horizontal=\"centerContinuous\"", "horizontal=\"fill\"", "horizontal=\"wide\"",
+            "textRotation=\"up\"",
+        ]
+        let bordered = ["", "textRotation=\"0\"", "textRotation=\"45\"", "textRotation=\"90\""]
+        let formats =
+            alignments.map { "<xf><alignment \($0)/></xf>" }
+            + bordered.map { "<xf borderId=\"1\"><alignment \($0)/></xf>" }
+        let styles = try styles(
+            "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fills><fill/></fills>"
+                + "<borders><border/><border><left style=\"thin\"/></border></borders><cellXfs>"
+                + "\(formats.joined())</cellXfs></styleSheet>")
+        let looks = formats.indices.map(styles.look)
+        #expect(looks[1] == looks[0] && looks[2] == looks[0])
+        #expect(looks[5] < 0 && looks[6] < 0)  // unknown
+        #expect(looks[8] == looks[7])
+        #expect(Set([0, 3, 4, 7, 9, 10].map { looks[$0] }).count == 6)
+    }
+
+    /// A module that takes `style` for the default format plans to remove such a cell, a row style and a column
+    /// style. Every count agrees with the plan, and the change of the look is still found.
+    @Test(arguments: ["horizontal=\"fill\"", "horizontal=\"centerContinuous\""])
+    func aMistakeOfTheModuleAboutAlignmentIsFound(alignment: String) async throws {
+        let styles = try styles(
+            "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><cellXfs><xf/>"
+                + "<xf><alignment \(alignment)/></xf></cellXfs></styleSheet>")
+        let data = "<row r=\"1\"><c r=\"A1\" s=\"1\"><v>7</v></c>"
+        let wrong = SheetBasis(boundary: DataBoundary(maxRow: 1, maxColumn: 1), styleClasses: [0, 0], keep: [])
+        func found(_ source: String, _ copy: String, _ cells: CellTrimCounts?, _ lines: LineStyleCounts?) async throws
+            -> [L2Difference]
+        {
+            let edit = SheetEdit(
+                basis: wrong, cells: cells.map { CellTrim(expected: $0) },
+                lines: lines.map { LineStyleTrim(input: [], expected: $0) })
+            return try await check(
+                Case(
+                    part: sheetPart, source: Array((head + source + "</worksheet>").utf8),
+                    copy: Array((head + copy + "</worksheet>").utf8), edit: edit, styles: styles, related: []))
+        }
+        let cell = try await found(
+            "<sheetData>\(data)<c r=\"B1\" s=\"1\"/></row></sheetData>", "<sheetData>\(data)</row></sheetData>",
+            CellTrimCounts(cells: 1, rows: 0), nil)
+        #expect(cell == [L2Difference(part: sheetPart, check: .visibleStyle, row: 1)])
+        let row = try await found(
+            "<sheetData>\(data)</row><row r=\"2\" s=\"1\" customFormat=\"1\" ht=\"9\"/></sheetData>",
+            "<sheetData>\(data)</row><row r=\"2\" ht=\"9\"/></sheetData>", nil,
+            LineStyleCounts(rows: 1, columns: 0, removedColumns: 0, removedRowsAlone: 0, removedRowsWithCells: 0))
+        #expect(row == [L2Difference(part: sheetPart, check: .visibleStyle, row: 2)])
+        let column = try await found(
+            "<cols><col min=\"2\" max=\"2\" width=\"9\" style=\"1\"/></cols><sheetData>\(data)</row></sheetData>",
+            "<cols><col min=\"2\" max=\"2\" width=\"9\"/></cols><sheetData>\(data)</row></sheetData>", nil,
+            LineStyleCounts(rows: 0, columns: 1, removedColumns: 0, removedRowsAlone: 0, removedRowsWithCells: 0))
+        #expect(column.map(\.check) == [.visibleStyle])
+    }
+
     @Test func looksOfStyles() throws {
         let styles = try styles()
         #expect(styles.look(1) == styles.look(0))

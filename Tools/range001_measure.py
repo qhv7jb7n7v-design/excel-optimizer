@@ -179,6 +179,9 @@ def child(node, tag):
 # ---------------------------------------------------------------- styles: visible key of a cellXfs entry
 
 TRUE = {"1", "true"}
+SPREADING = {"centerContinuous", "fill"}
+HORIZONTAL = SPREADING | {"general", "left", "center", "right", "justify", "distributed"}   # ST_HorizontalAlignment
+PLAIN_KEY = ("", "", ("", 0), True, False)
 
 
 def fill_visible(fill):
@@ -206,7 +209,7 @@ class Styles:
     def __init__(self, data):
         self.keys, self.raw_count = [], 0
         if data is None:
-            self.keys = [("", "", False, True, False)]     # no styles part: index 0 = default, nothing visible
+            self.keys = [PLAIN_KEY]     # no styles part: index 0 = default, nothing visible
             return
         root = tree(data)
         ss = child(root, "styleSheet")
@@ -228,14 +231,21 @@ class Styles:
                 self.keys.append(None)
                 continue
             al, pr = child(xf, "alignment"), child(xf, "protection")
-            center = al is not None and al.attrs.get("horizontal") == "centerContinuous"
+            horizontal = al.attrs.get("horizontal", "general") if al is not None else "general"
+            rotation = al.attrs.get("textRotation", "0") if al is not None else "0"
+            if horizontal not in HORIZONTAL or not rotation.isdigit():
+                self.keys.append(None)
+                continue
+            # the text of a cell goes on over empty cells aligned alike (ECMA-376 Part 1, 18.18.40); rotation slants
+            # the sides and the fill of a cell, so it counts only where one of them is visible
+            spread = (horizontal if horizontal in SPREADING else "", int(rotation) if fill[1] or border[1] else 0)
             locked = pr is None or pr.attrs.get("locked", "1") in TRUE
             hidden = pr is not None and pr.attrs.get("hidden", "0") in TRUE
-            self.keys.append((fill[0] if fill[1] else "", border[0] if border[1] else "", center, locked, hidden))
+            self.keys.append((fill[0] if fill[1] else "", border[0] if border[1] else "", spread, locked, hidden))
 
     def key(self, index):
         if index == 0 and not self.keys:
-            return ("", "", False, True, False)
+            return PLAIN_KEY
         return self.keys[index] if 0 <= index < len(self.keys) else None
 
     @staticmethod

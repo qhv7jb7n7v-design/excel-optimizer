@@ -69,7 +69,8 @@ struct L2Styles: Sendable, Equatable {
     private struct Key: Hashable {
         let fill: Int
         let border: Int
-        let isCentered: Bool
+        let spread: UInt8
+        let rotation: Int
         let isLocked: Bool
         let isHidden: Bool
     }
@@ -98,14 +99,18 @@ struct L2Styles: Sendable, Equatable {
         var digests: [[UInt8]] = []
         var looks: [Look] = []
         for (index, format) in tables.formats.enumerated() {
-            guard let fillID = format.fill, let borderID = format.border, let isCentered = format.isCentered,
+            guard let fillID = format.fill, let borderID = format.border, let spread = format.spread,
+                let rotation = format.rotation,
                 let isLocked = format.isLocked, let isHidden = format.isHidden,
                 let fill = number(fillID, in: fills.byIndex), let border = number(borderID, in: borders.byIndex)
             else {
                 looks.append(Self.unknown(index))
                 continue
             }
-            let key = Key(fill: fill, border: border, isCentered: isCentered, isLocked: isLocked, isHidden: isHidden)
+            // rotation slants the sides and the fill of a cell; without either there is nothing to slant
+            let key = Key(
+                fill: fill, border: border, spread: spread, rotation: fill == 0 && border == 0 ? 0 : rotation,
+                isLocked: isLocked, isHidden: isHidden)
             if let known = classes[key] {
                 looks.append(known)
                 continue
@@ -117,7 +122,8 @@ struct L2Styles: Sendable, Equatable {
             }
             hasher.update(data: fills.texts[fill])
             hasher.update(data: borders.texts[border])
-            hasher.update(data: [isCentered ? 1 : 0, isLocked ? 1 : 0, isHidden ? 1 : 0] as [UInt8])
+            hasher.update(data: [spread, isLocked ? 1 : 0, isHidden ? 1 : 0] as [UInt8])
+            withUnsafeBytes(of: Int64(key.rotation).littleEndian) { hasher.update(bufferPointer: $0) }
             classes[key] = digests.count
             looks.append(digests.count)
             digests.append(Array(hasher.finalize().prefix(16)))
@@ -141,7 +147,10 @@ private final class L2StylesHandler: XMLTagHandler {
     struct Format {
         var fill: Int? = 0
         var border: Int? = 0
-        var isCentered: Bool? = false
+        /// 1 and 2 for the two alignments that take the text of a cell on over empty cells to its right, if these
+        /// are aligned alike (ECMA-376 Part 1, §18.18.40): an empty cell of another alignment ends it.
+        var spread: UInt8? = 0
+        var rotation: Int? = 0
         var isLocked: Bool? = true
         var isHidden: Bool? = false
     }
@@ -155,7 +164,7 @@ private final class L2StylesHandler: XMLTagHandler {
         "extLst",
     ].map(main)
     private static let attributes = [
-        "fillId", "borderId", "horizontal", "locked", "hidden", "patternType", "style",
+        "fillId", "borderId", "horizontal", "textRotation", "locked", "hidden", "patternType", "style",
     ].map { XMLName(nil, $0) }
     static let vocabulary = XMLVocabulary(elements + attributes)
     static let tracked = elements
@@ -178,6 +187,7 @@ private final class L2StylesHandler: XMLTagHandler {
     private let fillID = attributeID("fillId")
     private let borderID = attributeID("borderId")
     private let horizontal = attributeID("horizontal")
+    private let textRotation = attributeID("textRotation")
     private let locked = attributeID("locked")
     private let hidden = attributeID("hidden")
     private let patternType = attributeID("patternType")
@@ -324,8 +334,15 @@ private final class L2StylesHandler: XMLTagHandler {
 
     private func readFormatChild(_ element: borrowing XMLStartElement) {
         guard let name = element.name else { return }
-        if name == alignment, let horizontal {
-            current.isCentered = element.attribute(horizontal) == "centerContinuous"
+        if name == alignment, let horizontal, let textRotation {
+            current.spread =
+                switch element.attribute(horizontal) {
+                case "centerContinuous": 1
+                case "fill": 2
+                case nil, "general", "left", "center", "right", "justify", "distributed": 0
+                default: nil
+                }
+            current.rotation = Self.index(element.integer(textRotation))
         } else if name == protection, let locked, let hidden {
             current.isLocked = Self.boolean(element.attribute(locked), default: true)
             current.isHidden = Self.boolean(element.attribute(hidden), default: false)

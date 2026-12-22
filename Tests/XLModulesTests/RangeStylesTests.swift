@@ -70,7 +70,11 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
 
     /// `Styles` of range001_measure.py and `dxfs_of` of range003_measure.py give these partitions; -1 = unknown.
     private static let usual: [Int] = [0, 0, 0, 1, 2, 3, 4, 5, 0]
+    private static let aligned = usual + [6, 0, 0, 7, 8]
     private static let cellStyles: [String: [Int]] = [
+        "RANGE-001/pos_fill_alignment.xlsx": aligned,
+        "RANGE-002/neg_fill_alignment.xlsx": aligned,
+        "RANGE-002/pos_alignment.xlsx": aligned,
         "RANGE-001/excel_cf_tail.xlsx": [0, 0],
         "RANGE-001/excel_merge_border_tail.xlsx": [0, 1, 2, 3, 4, 0, 5, 6, 7, 8, 0],
         "RANGE-001/excel_tail_after_delete.xlsx": [0, 0],
@@ -140,6 +144,46 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         #expect(read.whyKept(style: 0, insteadOf: 14) == nil)
         #expect(read.whyKept(style: 0, insteadOf: 99) == .unknownStyle)
         #expect(read.whyKept(style: 99, insteadOf: 99) == nil)  // the same index
+    }
+
+    /// `ST_HorizontalAlignment`: two values take the text of a cell on over empty ones, each in its own way.
+    @Test func horizontalAlignment() throws {
+        let values = [
+            "general", "left", "center", "right", "justify", "distributed", "centerContinuous", "fill", "fill", "wide",
+            "",
+        ]
+        let read = try styles(xfs: [xf()] + values.map { xf("", "<alignment horizontal=\"\($0)\"/>") })
+        let unknown = VisibleStyles.unknownClass
+        #expect(read.classes == [0, 0, 0, 0, 0, 0, 0, 1, 2, 2, unknown, unknown])
+        #expect(read.whyKept(style: 8, insteadOf: 0) == .alignment)
+        #expect(read.whyKept(style: 8, insteadOf: 7) == .alignment)
+        #expect(read.whyKept(style: 8, insteadOf: 9) == nil)
+        // `applyAlignment` is not asked, as for the other parts of an `xf`
+        let applied = try styles(xfs: [xf(), xf("applyAlignment=\"0\"", "<alignment horizontal=\"fill\"/>")])
+        #expect(applied.classes == [0, 1])
+    }
+
+    /// The other attributes of an alignment say how a cell shows its own text: nothing on an empty cell.
+    @Test(arguments: [
+        "vertical=\"top\"", "wrapText=\"1\"", "indent=\"3\"", "relativeIndent=\"1\"", "justifyLastLine=\"1\"",
+        "shrinkToFit=\"1\"", "readingOrder=\"2\"", "textRotation=\"45\"", "textRotation=\"255\"",
+    ])
+    func alignmentOfTheOwnText(attribute: String) throws {
+        #expect(try styles(xfs: [xf(), xf("", "<alignment \(attribute)/>")]).classes == [0, 0])
+    }
+
+    /// Rotation slants the sides and the fill of a cell.
+    @Test func rotationCountsWithABorderOrAFill() throws {
+        let read = try styles(
+            fills: ["<fill><patternFill patternType=\"solid\"/></fill>"],
+            borders: ["<border><left style=\"thin\"/></border>"],
+            xfs: ["fillId=\"1\"", "borderId=\"1\""].flatMap { visible in
+                ["", "0", "45", "45", "90"].map {
+                    xf(visible, $0.isEmpty ? "" : "<alignment textRotation=\"\($0)\"/>")
+                }
+            } + [xf("", "<alignment textRotation=\"up\"/>")])
+        #expect(read.classes == [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, VisibleStyles.unknownClass])
+        #expect(read.whyKept(style: 2, insteadOf: 0) == .alignment)
     }
 
     @Test(arguments: [

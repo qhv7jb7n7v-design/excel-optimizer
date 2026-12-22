@@ -57,6 +57,17 @@ def build():
        F.book([sheet(DATA + [styled(8, 3), styled(9, 4), styled(10, 6), styled(11, 5), styled(12, 99)])]),
        "fill, border, unlocked cells, centerContinuous and an unknown style index stay", offered=False,
        rowsKept=[[8, "fill"], [9, "border"], [10, "protection"], [11, "alignment"], [12, "unknownStyle"]])
+    fx("neg_fill_alignment.xlsx",
+       F.book([sheet(DATA + [styled(8, 9), styled(9, 12)],
+                     '<col min="5" max="5" width="9" style="9"/><col min="6" max="6" width="9" style="13"/>')],
+              more_xfs=F.ALIGNED),
+       "fill alignment repeats the text of a cell over empty ones (§18.18.40); a border and a fill of a rotated cell",
+       offered=False, rowsKept=[[8, "alignment"], [9, "border"]], colsKept=[["E:E", "alignment"], ["F:F", "fill"]])
+    fx("pos_alignment.xlsx",
+       F.book([sheet(DATA + [styled(8, 10), styled(9, 11)], '<col min="5" max="5" width="9" style="10"/>')],
+              more_xfs=F.ALIGNED),
+       "right, wrapped, indented or rotated: nothing to see on an empty cell",
+       rows=[8, 9], rowsRemoved=[8, 9], cols=["E:E"])
     fx("neg_row_hides_column_fill.xlsx",
        F.book([sheet(DATA + [styled(8, 1)], '<col min="5" max="5" width="9" style="3"/>')]),
        "row 8 has no fill and hides the fill of column E: without the row style E8 would turn yellow", offered=False,

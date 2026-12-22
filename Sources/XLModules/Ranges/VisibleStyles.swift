@@ -11,12 +11,21 @@ struct VisibleStyleKey: Hashable, Sendable {
     let fill: String?
     /// Canonical text of the borders when one of the sides is visible.
     let border: String?
-    let centerContinuous: Bool
+    let spread: Spread
+    /// `textRotation` when the fill or a border is visible, else 0: Excel slants the sides of a rotated cell.
+    let rotation: UInt32
     let locked: Bool
     let hidden: Bool
 
+    /// `alignment/@horizontal` that carries the text of a cell over the empty ones to its right, as long as they
+    /// have the same value (ECMA-376 Part 1, §18.18.40).
+    enum Spread: Sendable {
+        case none, centerContinuous, fill
+    }
+
     /// The key of the default format: nothing visible, locked.
-    static let plain = VisibleStyleKey(fill: nil, border: nil, centerContinuous: false, locked: true, hidden: false)
+    static let plain = VisibleStyleKey(
+        fill: nil, border: nil, spread: .none, rotation: 0, locked: true, hidden: false)
 }
 
 /// The visible keys of `cellXfs` and their classes.
@@ -57,7 +66,7 @@ struct VisibleStyles: Sendable {
         guard let own = key(style), let other = key(fallback) else { return .unknownStyle }
         if own.fill != other.fill { return .fill }
         if own.border != other.border { return .border }
-        if own.centerContinuous != other.centerContinuous { return .alignment }
+        if own.spread != other.spread || own.rotation != other.rotation { return .alignment }
         return own == other ? nil : .protection
     }
 }
@@ -323,12 +332,24 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
         let protections = xf.children.filter { $0.name == "protection" }
         guard alignments.count <= 1, protections.count <= 1,
             let locked = flag(protections.first?.attribute("locked"), otherwise: true),
-            let hidden = flag(protections.first?.attribute("hidden"), otherwise: false)
+            let hidden = flag(protections.first?.attribute("hidden"), otherwise: false),
+            let spread = spread(alignments.first?.attribute("horizontal")),
+            let rotation = alignments.first?.attribute("textRotation").map(XMLValues.uint32) ?? 0
         else { return nil }
         return VisibleStyleKey(
             fill: fill, border: border,
-            centerContinuous: alignments.first?.attribute("horizontal") == "centerContinuous",
+            spread: spread, rotation: fill == nil && border == nil ? 0 : rotation,
             locked: locked, hidden: hidden)
+    }
+
+    /// nil: no value of `ST_HorizontalAlignment`.
+    private static func spread(_ horizontal: String?) -> VisibleStyleKey.Spread? {
+        switch horizontal {
+        case nil, "general", "left", "center", "right", "justify", "distributed": VisibleStyleKey.Spread.none
+        case "centerContinuous": .centerContinuous
+        case "fill": .fill
+        default: nil
+        }
     }
 
     /// The entry an id names; the outer nil: it names none. A missing id is 0, and 0 of an empty list is nothing.
