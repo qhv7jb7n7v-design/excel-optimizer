@@ -435,12 +435,31 @@ private enum Reference {
                 "<row r=\"3\" x14ac:dyDescent=\"0.3\"><c r=\"A3\"/></row>",
                 "<row r=\"3\" x14ac:dyDescent=\"0.3\"></row>"
             ),
+            (
+                "<row r=\"3\" x14ac:dyDescent=\"0.25\" xmlns:x14ac=\"urn:y\"><c r=\"A3\"/></row>",
+                "<row r=\"3\" x14ac:dyDescent=\"0.25\" xmlns:x14ac=\"urn:y\"></row>"
+            ),
             ("<row r=\"3\"><c r=\"A3\" s=\"x\"/></row>", "<row r=\"3\"><c r=\"A3\" s=\"x\"/></row>"),
             ("<row r=\"3\"><c r=\"A3\" s=\"4\"/><c r=\"B3\" s=\"99\"/></row>", nil),
         ] as [(String, String?)])
     func aRowGoesOnlyWhenNothingIsLeft(row: String, expected: String?) throws {
         let frame = "<sheetFormatPr defaultRowHeight=\"15\" x14ac:dyDescent=\"0.25\"/><sheetData>\(Self.data)"
         #expect(try cut(frame + row + "</sheetData>", .cells) == frame + (expected ?? row) + "</sheetData>")
+    }
+
+    /// The default is known by the namespace of its name, not by the prefix: another name keeps the row.
+    @Test(arguments: [
+        ("x14ac:dyDescent", "", "", true), ("b:dyDescent", " xmlns:b=\"urn:y\"", "", false),
+        ("dyDescent", "", "", false), ("b:dyDescent", " xmlns:b=\"\(descentNamespace)\"", "", false),
+        ("x14ac:dyDescent", " xmlns:x14ac=\"urn:y\"", "", false),
+        ("x14ac:dyDescent", "", " xmlns:x14ac=\"urn:y\"", false),
+    ])
+    func theDefaultOfTheRowsIsKnownByItsNamespace(name: String, format: String, data: String, goes: Bool) throws {
+        let frame = "<sheetFormatPr\(format) \(name)=\"0.25\"/><sheetData\(data)>\(Self.data)"
+        let row = "<row r=\"3\" x14ac:dyDescent=\"0.25\">"
+        #expect(
+            try cut("\(frame)\(row)<c r=\"A3\"/></row></sheetData>", .cells)
+                == frame + (goes ? "" : row + "</row>") + "</sheetData>")
     }
 
     @Test(arguments: ["zeroHeight=\"1\"", "thickTop=\"true\"", "thickBottom=\"yes\""])
@@ -740,6 +759,11 @@ private enum Reference {
         "<cols><col min=\"1\" max=\"1\" style=\"-1\"/></cols><sheetData/>",
         "<cols><x/></cols><sheetData/>",
         "<cols><col min=\"1\" max=\"1\"/></cols><sheetFormatPr/><sheetData/>",
+        "<sheetData><row r=\"1\" s=\"&#51;\"/></sheetData>", "<dimension ref=\"&#65;1\"/><sheetData/>",
+        "<sheetData><row r=\"00000000001\"/></sheetData>",
+        "<cols><col min=\"00000000001\" max=\"1\"/></cols><sheetData/>",
+        "<sheetFormatPr defaultColWidth=\"&#57;\"/><sheetData/>",
+        "<cols><col min=\"1\" max=\"1\" style=\"&#51;\"/></cols><sheetData/>",
         "<dimension ref=\"A1\"/><dimension ref=\"A1\"/><sheetData/>",
     ])
     func unexpectedMarkupIsRefused(body: String) {

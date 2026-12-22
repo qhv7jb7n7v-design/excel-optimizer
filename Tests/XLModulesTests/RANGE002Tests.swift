@@ -188,9 +188,9 @@ private func sha256(_ bytes: [UInt8]) -> String {
 }
 
 private func withBook<Result>(
-    sheet: String, extension type: String = "xlsx", _ body: (Book) async throws -> Result
+    sheet: String, root: String = "", extension type: String = "xlsx", _ body: (Book) async throws -> Result
 ) async throws -> Result {
-    let xml = "<worksheet xmlns=\"\(main)\">\(sheet)</worksheet>"
+    let xml = "<worksheet xmlns=\"\(main)\"\(root)>\(sheet)</worksheet>"
     var parts = smallWorkbook(sheet: xml)
     if type == "xlsm" {
         let types = String(decoding: parts[0].data, as: UTF8.self)
@@ -346,6 +346,87 @@ private let styled = "<row r=\"3\" s=\"0\" customFormat=\"1\"><c r=\"A3\" t=\"n\
                 }
             }
         }
+    }
+
+    /// Every attribute the cut takes for a usual one, and look-alikes of it in another namespace or written in an
+    /// unusual way: what is offered, alone and together, passes L2.
+    @Test func attributesAreTheOnesL2Knows() async throws {
+        let ac = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac"
+        let root = " xmlns:x14ac=\"\(ac)\" xmlns:b=\"\(ac)\" xmlns:z=\"urn:z\" xmlns:m=\"\(main)\""
+        let own = " x14ac:dyDescent=\"0.25\""
+        let format = "<sheetFormatPr defaultColWidth=\"9\" defaultRowHeight=\"15\""
+        let same = "<row r=\"3\"\(own)><c r=\"A3\"/></row>"
+        let first = "<col min=\"5\" max=\"5\" style=\"0\"/>"
+        /// With one more attribute; an attribute twice is no XML.
+        func tag(_ start: String, _ text: String) -> String {
+            start.contains("\(text.prefix { $0 != "=" })=") ? start : start + text
+        }
+        var sheets: [(root: String, sheet: String)] = []
+        func lines(_ text: String) {
+            let rows =
+                "\(tag("<row r=\"3\"", text))><c r=\"A3\"/></row>"
+                + "\(tag("<row r=\"4\" s=\"0\" customFormat=\"1\"", text))/>"
+                + "<row r=\"5\">\(tag("<c r=\"A5\"", text))/></row>"
+            let column = tag("<col min=\"6\" max=\"6\" style=\"0\"", text)
+            sheets.append(
+                (root, "\(format)\(own)/><cols>\(first)\(column)/></cols><sheetData>\(data)\(same)</sheetData>"))
+            sheets.append((root, "\(format)\(own)/><cols>\(first)</cols><sheetData>\(data)\(rows)</sheetData>"))
+        }
+        func frame(_ text: String) {
+            let columns = "<cols>\(first)<col min=\"6\" max=\"6\" style=\"0\" width=\"9\"/></cols>"
+            for own in ["", own] {
+                sheets.append((root, "\(tag(format + own, text))/>\(columns)<sheetData>\(data)\(same)</sheetData>"))
+            }
+            sheets.append((root, "\(format)\(own)/>\(tag("<sheetData", text))>\(data)\(same)</sheetData>"))
+        }
+        let values = ["0", "3", " 3 ", "&#51;", "00000000003", "0.25", "9", "true", "n", ""]
+        for name in ["r", "s", "t", "spans", "customFormat", "min", "max", "style", "width", "cm", "ht", "dyDescent"] {
+            for value in values { lines(" \(name)=\"\(value)\"") }
+            for prefix in ["z", "m", "x14ac", "b"] {
+                lines(" \(prefix):\(name)=\"\(name == "dyDescent" ? "0.25" : "0")\"")
+            }
+        }
+        // the number of the row and the range of the column are there already
+        for value in values {
+            sheets.append((root, "<sheetData>\(data)<row r=\"\(value)\"><c/></row></sheetData>"))
+            for column in [
+                "min=\"\(value)\" max=\"9\" style=\"0\"", "min=\"3\" max=\"\(value)\" style=\"0\"",
+                "min=\"3\" max=\"3\" style=\"\(value)\"",
+            ] {
+                sheets.append((root, "<cols><col \(column)/></cols><sheetData>\(data)</sheetData>"))
+            }
+            let row = "<row r=\"3\" s=\"\(value)\" customFormat=\"1\"/><row r=\"4\" s=\"0\" customFormat=\"\(value)\"/>"
+            sheets.append((root, "<sheetData>\(data)\(row)\(same)</sheetData>"))
+        }
+        for name in ["z:dyDescent", "b:dyDescent", "dyDescent", "zeroHeight", "z:zeroHeight", "z:defaultColWidth"] {
+            for value in ["0", "0.25", "&#48;"] { frame(" \(name)=\"\(value)\"") }
+        }
+        for text in [
+            " xmlns:z=\"urn:y\"", " xmlns:x14ac=\"urn:y\"", " xmlns:x14ac=\"\(ac)\"", " xml:space=\"preserve\"",
+        ] {
+            lines(text)
+            frame(text)
+        }
+        for uri in ["urn:y", "&#104;ttp" + ac.dropFirst(4), ac] {
+            sheets.append((" xmlns:x14ac=\"\(uri)\"", "\(format)\(own)/><sheetData>\(data)\(same)</sheetData>"))
+        }
+
+        let checked = try await forEachPart(sheets, width: 4) { root, sheet in
+            try await withBook(sheet: sheet, root: root) { book in
+                let cells = try await RangeTrimOptimizer(declined: []).propose(book.package, context: book.context)
+                let lines = try await book.lines()
+                var offered = 0
+                for outputs in [[cells], [lines], [cells, lines]] {
+                    for (part, edit) in edits(try book.plan(outputs)) {
+                        offered += 1
+                        let found = try await book.differences(part, edit)
+                        #expect(found == [], "\(root) \(sheet)")
+                    }
+                }
+                return offered
+            }
+        }
+        #expect(checked.reduce(0, +) > 500)
     }
 
     @Test func theSameEveryTime() async throws {

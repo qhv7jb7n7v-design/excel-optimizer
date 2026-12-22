@@ -187,9 +187,18 @@ enum RawTag {
         name.elementsEqual(UnsafeBufferPointer(start: text.utf8Start, count: text.utf8CodeUnitCount))
     }
 
-    static func hasLocalName(_ name: Name, _ text: StaticString) -> Bool {
-        guard let colon = name.firstIndex(of: UInt8(ascii: ":")) else { return `is`(name, text) }
-        return `is`(name[(colon + 1)...], text)
+    /// The prefix a declaration `xmlns:prefix` binds; nil: another attribute.
+    static func declaredPrefix(_ name: Name) -> Name? {
+        let start: StaticString = "xmlns:"
+        guard name.count > start.utf8CodeUnitCount, isPrefix(start, of: name) else { return nil }
+        return name.dropFirst(start.utf8CodeUnitCount)
+    }
+
+    /// `xmlns` or `xmlns:prefix`.
+    static func declaresNamespace(_ name: Name) -> Bool { `is`(name, "xmlns") || declaredPrefix(name) != nil }
+
+    private static func isPrefix(_ text: StaticString, of name: Name) -> Bool {
+        name.starts(with: UnsafeBufferPointer(start: text.utf8Start, count: text.utf8CodeUnitCount))
     }
 }
 
@@ -253,7 +262,9 @@ final class SheetCutPass: XMLTagHandler {
     private var sawDimension = false
     private var keepsBareRows = false
     private var defaultWidth: [UInt8]?
-    private var defaultDescent: (name: [UInt8], value: [UInt8])?
+    /// The names `x14ac:dyDescent` has with the prefixes the root binds to its namespace ([MS-XLSX] 2.3.2).
+    private var descentNames: [[UInt8]] = []
+    private var defaultDescent: [UInt8]?
 
     // columns
     private struct Column {
@@ -483,6 +494,29 @@ final class SheetCutPass: XMLTagHandler {
         range.isEmpty || window.withBytes(range) { $0.allSatisfy(RawTag.isSpace) } ?? false
     }
 
+    /// L2 reads the numbers of rows and columns, and the defaults, as they are written: with a character reference in
+    /// such a tag (`s="&#51;"`) it could not check a copy.
+    private func refuseReferences(_ tag: XMLTagSpan, _ window: XMLTagWindow) {
+        if window.withBytes(tag.range, { $0.contains(UInt8(ascii: "&")) }) != false { fail(.unexpectedMarkup) }
+    }
+
+    /// It also takes no more than ten digits for a number of a row or a column.
+    private func refuseLongNumbers(_ tag: XMLTagSpan, _ window: XMLTagWindow) {
+        // shorter tags have no room for one
+        guard tag.end - tag.start > Self.longNumberTag else { return }
+        var isLong = false
+        let isRead = window.withBytes(tag.range) { bytes in
+            RawTag.forEachAttribute(bytes) { name, value in
+                guard value.count > 10, value.reduce(0, { $0 + ($1 == 0x20 ? 0 : 1) }) > 10 else { return }
+                if RawTag.is(name, "r") || RawTag.is(name, "min") || RawTag.is(name, "max") { isLong = true }
+                if RawTag.is(name, "s") || RawTag.is(name, "style") { isLong = true }
+            }
+        }
+        if isRead != true || isLong { fail(.unexpectedMarkup) }
+    }
+
+    private static let longNumberTag = Int64("<row r=\"\"".utf8.count + 10)
+
     // MARK: events
 
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
@@ -545,6 +579,7 @@ final class SheetCutPass: XMLTagHandler {
     private func startOutside(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
         guard element.depth > 0 else {
             if element.name != ids.worksheet { fail(.unexpectedMarkup) }
+            readPrefixes(tag, window)
             return
         }
         guard let name = element.name else { return }
@@ -554,6 +589,7 @@ final class SheetCutPass: XMLTagHandler {
             guard isChild, !sawData else { return fail(.unexpectedMarkup) }
             sawData = true
             place = .data
+            forgetDescentIfRedeclared(tag, window)
             endOfColumns()
         case ids.columns:
             guard isChild, !sawData else { return fail(.unexpectedMarkup) }
@@ -572,6 +608,7 @@ final class SheetCutPass: XMLTagHandler {
             guard isChild else { return }
             guard !sawDimension else { return fail(.unexpectedMarkup) }
             sawDimension = true
+            refuseReferences(tag, window)
             if let ref = ids.ref, let text = element.attribute(ref) {
                 guard let span = window.attribute(ref, of: element, tag) else { return }
                 dimension = (text, span.value)
@@ -581,15 +618,47 @@ final class SheetCutPass: XMLTagHandler {
         }
     }
 
+    private static let descentNamespace: StaticString =
+        "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac"
+
+    private func readPrefixes(_ tag: XMLTagSpan, _ window: XMLTagWindow) {
+        let isRead = window.withBytes(tag.range) { bytes in
+            RawTag.forEachAttribute(bytes) { name, value in
+                guard let prefix = RawTag.declaredPrefix(name), RawTag.is(value, Self.descentNamespace) else { return }
+                descentNames.append(Array(prefix) + Array(":dyDescent".utf8))
+            }
+        }
+        if isRead != true { fail(.splice(.desync)) }
+    }
+
+    /// Below the root a declaration could give the prefix another meaning: then no row has the default for sure. One
+    /// in the tag of the row itself keeps the row anyway.
+    private func forgetDescentIfRedeclared(_ tag: XMLTagSpan, _ window: XMLTagWindow) {
+        var redeclares = false
+        let isRead = window.withBytes(tag.range) { bytes in
+            RawTag.forEachAttribute(bytes) { name, _ in
+                if RawTag.declaresNamespace(name) { redeclares = true }
+            }
+        }
+        if isRead != true { fail(.splice(.desync)) }
+        guard redeclares else { return }
+        descentNames = []
+        defaultDescent = nil
+    }
+
+    private func isDescent(_ name: RawTag.Name) -> Bool { descentNames.contains { name.elementsEqual($0) } }
+
     private func readDefaults(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
         for id in ids.rowDefaults {
             // a value that is no boolean keeps the rows too
             if let text = element.text(id), Self.boolean(text) != false { keepsBareRows = true }
         }
+        refuseReferences(tag, window)
+        forgetDescentIfRedeclared(tag, window)
         let isRead = window.withBytes(tag.range) { bytes in
             RawTag.forEachAttribute(bytes) { name, value in
                 if RawTag.is(name, "defaultColWidth") { defaultWidth = Array(value) }
-                if RawTag.hasLocalName(name, "dyDescent") { defaultDescent = (Array(name), Array(value)) }
+                if isDescent(name) { defaultDescent = Array(value) }
             }
         }
         if isRead != true { fail(.splice(.desync)) }
@@ -607,6 +676,8 @@ final class SheetCutPass: XMLTagHandler {
 
     private func startColumn(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
         guard element.depth == 2, element.name == ids.column else { return fail(.unexpectedMarkup) }
+        refuseReferences(tag, window)
+        refuseLongNumbers(tag, window)
         let styleValue = element.number(ids.style)
         guard let first = element.number(ids.min).value, let last = element.number(ids.max).value, first >= 1,
             first <= last, last <= XMLCellAddress.maxColumn, styleValue != .invalid,
@@ -738,6 +809,8 @@ final class SheetCutPass: XMLTagHandler {
     }
 
     private func startRow(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
+        refuseReferences(tag, window)
+        refuseLongNumbers(tag, window)
         let last = row
         rowIsUnnumbered = false
         switch element.number(ids.r) {
@@ -843,9 +916,7 @@ final class SheetCutPass: XMLTagHandler {
                     if RawTag.is(name, "r") || RawTag.is(name, "spans") { return }
                     if RawTag.is(name, "s") || RawTag.is(name, "customFormat") {
                         hasStyle = true
-                    } else if let descent = defaultDescent, name.elementsEqual(descent.name),
-                        value.elementsEqual(descent.value)
-                    {
+                    } else if let defaultDescent, value.elementsEqual(defaultDescent), isDescent(name) {
                         return
                     } else {
                         hasOther = true
