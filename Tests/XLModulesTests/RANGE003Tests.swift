@@ -783,6 +783,132 @@ extension PartName {
     }
 }
 
+// MARK: - sheets L2 cannot read
+
+/// `Tests/Fixtures/RANGE-003-unreadable`: something is wrong with the first sheet, or with the styles.
+@Suite struct RANGE003UnreadableTests {
+    private static let folder = "RANGE-003-unreadable"
+    private static let bad = PartName(rawValue: "/xl/worksheets/sheet1.xml")
+    private static let good = PartName(rawValue: "/xl/worksheets/sheet2.xml")
+
+    /// The sheet is left alone with a finding, the other one is cleaned, and the copy passes L1 and L2.
+    @Test func theRestOfTheBookIsWritten() async throws {
+        let fixtures = try expectations(Self.folder)
+        #expect(fixtures.count == 20)
+        for (file, expected) in fixtures {
+            let source = Fixtures.url("\(Self.folder)/\(file)")
+            let gate = await preflight(source, limits: ReadLimits(), log: SilentLog())
+            let context = try #require(gate.context, "\(file)")
+            let package = try #require(gate.package, "\(file)")
+            let output = try await RuleMergeOptimizer().propose(package, context: context)
+            if expected["unreadable"]?.string == "styles" {
+                #expect(output.opportunities.isEmpty, "\(file)")
+                #expect(output.findings.map(\.code.rawValue) == ["A-05.partUnreadable"], "\(file)")
+                continue
+            }
+            #expect(output.findings.map(\.code.rawValue) == ["RANGE-003.unreadableSheet"], "\(file)")
+            #expect(output.findings.first?.subjects == [.sheet(.part(Self.bad))], "\(file)")
+            #expect(Array(edits(output).keys) == [Self.good], "\(file)")
+            guard let opportunity = output.opportunities.first else { continue }
+
+            let target = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).xlsx")
+            defer { try? FileManager.default.removeItem(at: target) }
+            let report = try await Executor.execute(
+                ExecutionRequest(
+                    plan: try Planner(policy: context.policy, opportunities: output.opportunities)
+                        .plan(selection: [opportunity.id]),
+                    granted: Set(WriteConfirmation.allCases), destination: .sibling(target, overwrite: false),
+                    source: source),
+                source: gate, progress: NoExecutionProgress())
+            #expect(report.l1.passed && report.l2?.differences.isEmpty == true, "\(file)")
+            let (written, _) = try #require(await opened(target))
+            #expect(try digest(written.stream(Self.bad)) == digest(package.stream(Self.bad)), "\(file)")
+            #expect(try digest(written.stream(Self.good)) != digest(package.stream(Self.good)), "\(file)")
+        }
+    }
+
+    /// Not one sheet is left out for nothing: written all the same, it is refused by the cutter or by L2.
+    @Test func eachOfThemWouldBeRefused() async throws {
+        for (file, _) in try expectations(Self.folder) {
+            let (package, context) = try #require(await opened(Fixtures.url("\(Self.folder)/\(file)")))
+            let sheet = try #require(
+                try await RuleMergeOptimizer.sheets(package, context).first { $0.part == Self.bad }, "\(file)")
+            #expect(!sheet.plan.edits.isEmpty, "\(file)")
+            let edit = SheetEdit(formats: sheet.plan.edits)
+            #expect(try await !isAccepted(edit, package, context), "\(file)")
+        }
+    }
+
+    private func isAccepted(
+        _ edit: SheetEdit, _ package: any ReadOnlyPackage, _ context: AnalysisContext
+    ) async throws -> Bool {
+        let limits = context.limits
+        do {
+            let cut = try SheetCutter.locate(edit, in: package.stream(Self.bad), limits: limits)
+            let part = try L2Styles.part(graph: context.graph, mainPart: #require(context.format.mainPart))
+            let styles = try L2Styles.read(part.map { try package.stream($0) }, limits: limits)
+            let related = try L2Areas.related(
+                to: Self.bad, graph: context.graph, package: package, limits: limits)
+            let copy = L2SheetSource { () throws(PartReadError) -> any ByteSource in
+                PatchedSource(try package.stream(Self.bad), patches: cut.patches)
+            }
+            return try await DeclaredChanges.check(
+                Self.bad, source: L2SheetSource(Self.bad, in: package), copy: copy, sourceStyles: styles,
+                copyStyles: styles, related: related, edit: edit, limits: limits
+            ).isEmpty
+        } catch is SheetCutError {
+            return false
+        } catch is PartReadError {
+            return false
+        }
+    }
+
+    /// Nothing to merge on the sheet: nobody needs to hear of its markup.
+    @Test func noFindingWithoutDuplicates() async throws {
+        let xml =
+            "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><dimension/><sheetData/>"
+            + "<conditionalFormatting sqref=\"A1\"><cfRule type=\"expression\" priority=\"1\"><formula>A1&gt;5</formula>"
+            + "</cfRule><cfRule type=\"expression\" priority=\"2\"><formula>A1&gt;6</formula></cfRule>"
+            + "</conditionalFormatting></worksheet>"
+        try await withFile(zip(smallWorkbook(sheet: xml)), extension: "xlsx") { url in
+            let (package, context) = try #require(await opened(url))
+            let output = try await RuleMergeOptimizer().propose(package, context: context)
+            #expect(output.opportunities.isEmpty && output.findings.isEmpty)
+        }
+    }
+
+    /// Names past the limit, and a memo that is full: the workbook is too large, said by both modules.
+    @Test(arguments: [true, false])
+    func aWorkbookOverTheLimits(byNames: Bool) async throws {
+        let text = String(repeating: "1", count: 1_000_000)
+        let names = (0..<(byNames ? 34 : 1)).map { "<definedName name=\"n_\($0)\">\(text)</definedName>" }.joined()
+        let main = "http://schemas.openxmlformats.org/"
+        let workbook =
+            "<workbook xmlns=\"\(main)spreadsheetml/2006/main\" xmlns:r=\"\(main)officeDocument/2006/relationships\">"
+            + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"r1\"/></sheets><definedNames>\(names)</definedNames></workbook>"
+        func block(_ row: Int) -> String {
+            "<conditionalFormatting sqref=\"A\(row)\"><cfRule type=\"expression\" priority=\"\(row)\">"
+                + "<formula>A\(row)&gt;5</formula></cfRule></conditionalFormatting>"
+        }
+        let entries = smallWorkbook(
+            workbook: workbook,
+            sheet: "<worksheet xmlns=\"\(main)spreadsheetml/2006/main\"><sheetData/>\(block(1))\(block(2))</worksheet>")
+        try await withFile(zip(entries), extension: "xlsx") { url in
+            let (package, whole) = try #require(await opened(url))
+            let context = AnalysisContext(
+                format: whole.format, policy: whole.policy, index: whole.index, graph: whole.graph,
+                ownership: whole.ownership, sheets: whole.sheets, limits: whole.limits, budget: whole.budget,
+                log: whole.log, memo: AnalysisMemo(limit: byNames ? .bookLimit : MemoCost(areas: 1)))
+            let output = try await RuleMergeOptimizer().propose(package, context: context)
+            #expect(output.opportunities.isEmpty)
+            #expect(output.findings.map(\.code.rawValue) == ["RANGE-001.limitExceeded"])
+            let analysis = try await RangeAnalyzer().analyze(package, context: context)
+            #expect(analysis.findings == output.findings)
+            #expect(analysis.report.sheets.map(\.formatting) == [.limitExceeded])
+        }
+    }
+}
+
 // MARK: - the corpus run
 
 // XLOPT_MERGE_LIST: one book per line, "corpus<TAB>absolute path<TAB>name" (private names are cNNN only).
@@ -818,6 +944,7 @@ private func row(_ sheet: RuleMergeOptimizer.Sheet) throws -> [String: Any] {
         "ranges": digest(lines), "how": sheet.plan.merged.map(\.how.rawValue),
         "why": sheet.plan.kept.map(\.reason.rawValue),
         "pairs": sheet.pairs(limit: .max), "limit": sheet.limit?.rawValue ?? "",
+        "readable": sheet.isReadable,
         "groups": sheet.plan.edits.reduce(0) { $0 + max(0, $1.groups.count - 1) },
     ]
 }
@@ -847,6 +974,8 @@ private func row(_ sheet: RuleMergeOptimizer.Sheet) throws -> [String: Any] {
                 let sheets = try await RuleMergeOptimizer.sheets(package, context)
                 book["milliseconds"] = (ContinuousClock.now - start) / .milliseconds(1)
                 book["named"] = try sheets.map(row)
+                let analysis = try await RangeAnalyzer().analyze(package, context: context)
+                book["repeated"] = analysis.report.sheets.reduce(0) { $0 + ($1.rules?.repeated ?? 0) }
                 book["offered"] = try await RuleMergeOptimizer().propose(package, context: context).opportunities.count
             }
             rows.append(try JSONSerialization.data(withJSONObject: book, options: [.sortedKeys]))

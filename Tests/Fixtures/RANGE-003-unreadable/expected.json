@@ -1,0 +1,82 @@
+{
+ "cells_out_of_order.xlsx": {
+  "note": "B1 stands before A1",
+  "unreadable": "sheet"
+ },
+ "columns_overlap.xlsx": {
+  "note": "two col hold B:C",
+  "unreadable": "sheet"
+ },
+ "columns_twice.xlsx": {
+  "note": "two cols elements",
+  "unreadable": "sheet"
+ },
+ "comment_between_rules.xlsx": {
+  "note": "the second element goes with its comment: the write refuses that",
+  "unreadable": "sheet"
+ },
+ "comment_in_scale.xlsx": {
+  "note": "a comment inside a colour scale",
+  "unreadable": "sheet"
+ },
+ "defaults_after_columns.xlsx": {
+  "note": "sheetFormatPr stands after cols",
+  "unreadable": "sheet"
+ },
+ "dimension_without_ref.xlsx": {
+  "note": "dimension names no range",
+  "unreadable": "sheet"
+ },
+ "page_setup_reference.xlsx": {
+  "note": "the id of the printer settings as a reference",
+  "unreadable": "sheet"
+ },
+ "pivot_without_priority.xlsx": {
+  "note": "a rule of a pivot table has no priority",
+  "unreadable": "sheet"
+ },
+ "priority_negative.xlsx": {
+  "note": "a priority below zero",
+  "unreadable": "sheet"
+ },
+ "priority_reference.xlsx": {
+  "note": "a priority as a reference",
+  "unreadable": "sheet"
+ },
+ "row_style_reference.xlsx": {
+  "note": "a style of a row as a reference",
+  "unreadable": "sheet"
+ },
+ "sqref_reference.xlsx": {
+  "note": "a blank in sqref as a reference",
+  "unreadable": "sheet"
+ },
+ "sqref_reference_elsewhere.xlsx": {
+  "note": "as before, in an element that would not change",
+  "unreadable": "sheet"
+ },
+ "styles_comment_in_dxf.xlsx": {
+  "note": "a comment inside a dxf",
+  "unreadable": "styles"
+ },
+ "styles_dxfs_twice.xlsx": {
+  "note": "two lists of dxf: which one the rules mean is not known",
+  "unreadable": "styles"
+ },
+ "table_without_range.xlsx": {
+  "note": "a table names no range",
+  "unreadable": "sheet"
+ },
+ "text_after_root.xlsx": {
+  "note": "5000 line ends after the root element",
+  "unreadable": "sheet"
+ },
+ "x14_sqref_reference.xlsx": {
+  "note": "a blank in xm:sqref as a reference",
+  "unreadable": "sheet"
+ },
+ "x14_without_sqref.xlsx": {
+  "note": "an x14 element names no range",
+  "unreadable": "sheet"
+ }
+}

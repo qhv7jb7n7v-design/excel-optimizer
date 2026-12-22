@@ -1,7 +1,7 @@
 // RANGE-003 — duplicate rules of conditional formatting (techcard RANGE-003, design 3.2, ADR-0012).
 //
-// Detection only: `SheetCutter` edits the sheets. What is found, and why a sheet is left alone, A-05 reports; only a
-// sheet over a limit of the merge itself is a finding of this module.
+// Detection only: `SheetCutter` edits the sheets. What is found A-05 reports; findings of this module say why a sheet
+// with something to merge is left alone.
 
 import XLCore
 import XLPackage
@@ -45,16 +45,18 @@ public struct RuleMergeOptimizer: Optimizer {
             context.format.kind != .xlsb, !declined.contains(.conditionalFormatMerge)
         else { return OptimizerOutput() }
 
-        let sheets = try await Self.sheets(package, context, limits: limits)
-        let factory = FindingFactory(module: id)
-        let findings = sheets.compactMap { sheet in
-            sheet.limit.map {
-                factory.finding(
-                    "limitExceeded", .warning, arguments: [sheet.name, .literal($0.rawValue)],
-                    subjects: [.sheet(.part(sheet.part))])
-            }
+        guard case .sheets(let sheets) = try await Self.plans(package, context, limits: limits) else {
+            // the finding of A-05 for the same reason: nothing of the workbook is checked
+            let factory = FindingFactory(module: RangeTrimOptimizer.moduleID)
+            return OptimizerOutput(findings: [factory.finding("limitExceeded", .warning)])
         }
-        let changes = sheets.filter { $0.limit == nil && !$0.plan.edits.isEmpty }
+        var findings = sheets.compactMap(Self.finding)
+        var changes = sheets.filter { $0.limit == nil && $0.isReadable && !$0.plan.edits.isEmpty }
+        if !changes.isEmpty, let styles = try FormatBlockCheck.unreadableStyles(of: package, context: context) {
+            findings.append(
+                FindingFactory(module: RangeAnalyzer().id).partUnreadable(styles, .xml(line: 0, column: 0, offset: 0)))
+            changes = []
+        }
         guard !changes.isEmpty else { return OptimizerOutput(findings: findings) }
         let bytes = changes.reduce(Int64(0)) { $0 + $1.savedBytes(context) }
         let opportunity = OptimizationOpportunity(
@@ -67,6 +69,17 @@ public struct RuleMergeOptimizer: Optimizer {
         return OptimizerOutput(opportunities: [opportunity], findings: findings)
     }
 
+    private static func finding(_ sheet: Sheet) -> Finding? {
+        let factory = FindingFactory(module: moduleID)
+        let subjects: [ObjectRef] = [.sheet(.part(sheet.part))]
+        if let limit = sheet.limit {
+            return factory.finding(
+                "limitExceeded", .warning, arguments: [sheet.name, .literal(limit.rawValue)], subjects: subjects)
+        }
+        if sheet.isReadable { return nil }
+        return factory.finding("unreadableSheet", .warning, arguments: [sheet.name], subjects: subjects)
+    }
+
     struct Sheet: Sendable {
         let part: PartName
         let name: TextArgument
@@ -74,6 +87,8 @@ public struct RuleMergeOptimizer: Optimizer {
         let plan: RuleMergePlan
         /// Why the plan is not offered.
         var limit: LimitReason?
+        /// False: there is something to merge, but L2 could not read the sheet, or the write would refuse it.
+        var isReadable = true
 
         /// The pairs "zone × rule" L2 goes through. It cuts the zones of both versions at the edges of both, so they
         /// are counted together: one by one they could come out too few.
@@ -103,21 +118,35 @@ public struct RuleMergeOptimizer: Optimizer {
         }
     }
 
-    /// The plan of every worksheet that may be edited, or the limit it is over, in the order of the workbook. Empty when the styles cannot be
-    /// read or the workbook is over the limits.
-    static func sheets(
+    enum Plans: Sendable {
+        case sheets([Sheet])
+        /// The workbook holds more names, ranges or rules than are kept.
+        case limitExceeded
+    }
+
+    /// The plan of every worksheet with rules, in the order of the workbook; `limit` and `isReadable` say whether it
+    /// may be offered. None when the styles or the names cannot be read.
+    static func plans(
         _ package: any ReadOnlyPackage, _ context: AnalysisContext, limits: Limits = Limits(), checksNames: Bool = true
-    ) async throws -> [Sheet] {
+    ) async throws -> Plans {
         let maker: ConditionalRuleKeyMaker
         let names: WorkbookNames
         do {
             maker = ConditionalRuleKeyMaker(
                 formats: try await RangeStyles.load(from: package, context: context).formats)
-            names = try await WorkbookNames.load(from: package, context: context)
         } catch is PartReadError {
-            return []
+            return .sheets([])
         } catch is AnalysisMemoError {
-            return []
+            return .limitExceeded
+        }
+        do {
+            names = try await WorkbookNames.load(from: package, context: context)
+        } catch PartReadError.limitExceeded(_) {
+            return .limitExceeded
+        } catch is PartReadError {
+            return .sheets([])
+        } catch is AnalysisMemoError {
+            return .limitExceeded
         }
         var seen: Set<PartName> = []
         let entries = context.sheets.entries.filter { entry in
@@ -133,21 +162,21 @@ public struct RuleMergeOptimizer: Optimizer {
                     scan.formats.ruleCount > 1
                 else { return nil }
                 let related = try await KeepAreas.load(sheet: part, from: package, context: context)
-                let pivots = related.pivotPrioritiesUnknown ? nil : related.pivotPriorities
-                var random = RandomNames(names: names, localSheetId: names.localSheetId(of: part))
-                let outcomes = scan.formats.blocks.map { block in
-                    block.rules.map { rule in
-                        let outcome = maker.outcome(of: rule, in: block, pivotPriorities: pivots)
-                        guard checksNames, case .key = outcome, let refusal = random.refusal(of: rule.formulas)
-                        else { return outcome }
-                        return .refused(refusal)
-                    }
-                }
+                let outcomes = outcomes(
+                    of: scan.formats, on: part, related, maker, names: checksNames ? names : nil)
                 do {
                     let plan = try RuleMerger.plan(scan.formats, outcomes, workLimit: limits.work)
                     var sheet = Sheet(part: part, name: name, formats: scan.formats, plan: plan)
                     if !plan.edits.isEmpty, sheet.pairs(limit: limits.pairs) > limits.pairs {
                         sheet.limit = .tooManyZones
+                    }
+                    // a cancelled count comes out too small
+                    try Task.checkCancellation()
+                    if !plan.edits.isEmpty, sheet.limit == nil {
+                        sheet.isReadable =
+                            try scan.cellProblem == nil
+                            && FormatBlockCheck.passes(
+                                part, edits: plan.edits, related: related, of: package, context: context)
                     }
                     return sheet
                 } catch is WorkBudget.Exceeded {
@@ -162,8 +191,35 @@ public struct RuleMergeOptimizer: Optimizer {
             }
         }
         // which read met the limit depends on their order: one answer for all
-        if await context.memo.isLimitExceeded { return [] }
-        return sheets.compactMap { $0 }
+        if await context.memo.isLimitExceeded { return .limitExceeded }
+        return .sheets(sheets.compactMap { $0 })
+    }
+
+    /// The sheets of `plans`; none for a workbook over the limits.
+    static func sheets(
+        _ package: any ReadOnlyPackage, _ context: AnalysisContext, limits: Limits = Limits(), checksNames: Bool = true
+    ) async throws -> [Sheet] {
+        guard case .sheets(let sheets) = try await plans(package, context, limits: limits, checksNames: checksNames)
+        else { return [] }
+        return sheets
+    }
+
+    /// What may be compared with what, by block and rule. A-05 counts by the same answers.
+    ///
+    /// - Parameter names: nil: rules whose names draw a random number are not told apart (the reference script).
+    static func outcomes(
+        of formats: SheetFormats, on part: PartName, _ related: KeepAreas, _ maker: ConditionalRuleKeyMaker,
+        names: WorkbookNames?
+    ) -> [[ConditionalRuleKey.Outcome]] {
+        let pivots = related.pivotPrioritiesUnknown ? nil : related.pivotPriorities
+        var random = names.map { RandomNames(names: $0, localSheetId: $0.localSheetId(of: part)) }
+        return formats.blocks.map { block in
+            block.rules.map { rule in
+                let outcome = maker.outcome(of: rule, in: block, pivotPriorities: pivots)
+                guard case .key = outcome, let refusal = random?.refusal(of: rule.formulas) else { return outcome }
+                return .refused(refusal)
+            }
+        }
     }
 }
 

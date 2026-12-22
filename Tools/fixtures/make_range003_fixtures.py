@@ -5,6 +5,10 @@ Dev tool only, stdlib only: every fixture is built by hand, nothing is skipped.
 
   python3 -I Tools/fixtures/make_range003_fixtures.py Tests/Fixtures/RANGE-003           # write fixtures + expected
   python3 -I Tools/fixtures/make_range003_fixtures.py check Tests/Fixtures/RANGE-003     # reference vs expected
+  python3 -I Tools/fixtures/make_range003_fixtures.py unreadable Tests/Fixtures/RANGE-003-unreadable
+
+The last ones are workbooks with something to merge on a sheet that L2 cannot read, or the write refuses. The
+reference knows nothing of L2, so `check` does not take them; the Swift tests do.
 
 expected.json is written from the descriptions below by hand, not from the reference output. Rules are named by
 priority: removed = [rule, survivor, how], kept = [duplicate that stays, reason], sqref = new ranges of survivors
@@ -198,6 +202,82 @@ def write_all(folder):
     print(f"{len(FIX)} fixtures -> {folder}")
 
 
+def build_unreadable():
+    """Sheet1 of each has two rules to merge and one oddity; Sheet2 has two rules to merge and nothing else."""
+    out, exp = {}, {}
+    two = cf("A1:A3", rule(1, "A1&gt;5")) + cf("A4:A6", rule(2, "A4&gt;5"))
+    good = F.sheet_xml(F.DATA_3x5, after=two)
+
+    def ux(name, first, note, why="sheet", dxfs=DXFS, **kw):
+        parts = F.book([first, good], **kw)
+        parts["xl/styles.xml"] = parts["xl/styles.xml"].replace("</styleSheet>", dxfs + "</styleSheet>")
+        out[name], exp[name] = parts, {"note": note, "unreadable": why}
+
+    def swapped(old, new):
+        assert good.count(old) == 1, old
+        return good.replace(old, new)
+
+    ux("cells_out_of_order.xlsx", F.sheet_xml(
+        [F.row(1, [F.cell("B1", v=1), F.cell("A1", v=2)])], after=two), "B1 stands before A1")
+    ux("columns_overlap.xlsx", F.sheet_xml(F.DATA_3x5, cols=[(1, 3, 0), (2, 4, 0)], after=two), "two col hold B:C")
+    ux("columns_twice.xlsx", swapped("<sheetData>", '<cols><col min="1" max="1" width="9"/></cols><cols><col min="2" '
+                                     'max="2" width="9"/></cols><sheetData>'), "two cols elements")
+    ux("dimension_without_ref.xlsx", swapped("<sheetViews>", "<dimension/><sheetViews>"), "dimension names no range")
+    ux("defaults_after_columns.xlsx", swapped('<sheetFormatPr defaultRowHeight="15"/>', "").replace(
+        "<sheetData>", '<cols><col min="1" max="1" width="9"/></cols><sheetFormatPr defaultRowHeight="15"/><sheetData>'),
+       "sheetFormatPr stands after cols")
+    ux("row_style_reference.xlsx", swapped('<row r="2"', '<row s="&#49;" r="2"'), "a style of a row as a reference")
+    ux("sqref_reference.xlsx", swapped('sqref="A1:A3"', 'sqref="A1:A2&#32;A3"'), "a blank in sqref as a reference")
+    ux("sqref_reference_elsewhere.xlsx", F.sheet_xml(F.DATA_3x5, after=two + cf(
+        "C1&#32;D1", rule(3, "$F$1&gt;5"))), "as before, in an element that would not change")
+    ux("priority_reference.xlsx", swapped('priority="2"', 'priority="&#50;"'), "a priority as a reference")
+    ux("priority_negative.xlsx", swapped('priority="1"', 'priority="-1"'), "a priority below zero")
+    ux("comment_between_rules.xlsx", F.sheet_xml(F.DATA_3x5, after=cf(
+        "A1:A3", rule(1, "A1&gt;5"), rule(2, "A1&gt;9", dxf=2)) + cf(
+        "A4:A6", rule(3, "A4&gt;5"), "<!-- 1 -->", rule(4, "A4&gt;9", dxf=2))),
+       "the second element goes with its comment: the write refuses that")
+    ux("comment_in_scale.xlsx", F.sheet_xml(F.DATA_3x5, after=two + cf("C1:C5", rule(
+        3, kind="colorScale", dxf=None, body='<colorScale><!-- 1 --><cfvo type="min"/><cfvo type="max"/><color '
+        'rgb="FFFF0000"/><color rgb="FF00FF00"/></colorScale>'))), "a comment inside a colour scale")
+    inner = ('<x14:cfRule type="expression" priority="9" id="{00000000-0000-0000-0000-000000000001}">'
+             "<xm:f>Sheet1!B4&gt;1</xm:f></x14:cfRule>")
+    ux("x14_without_sqref.xlsx", F.sheet_xml(F.DATA_3x5, after=two + x14("D4:D6", inner).replace(
+        "<xm:sqref>D4:D6</xm:sqref>", "")), "an x14 element names no range")
+    ux("x14_sqref_reference.xlsx", F.sheet_xml(F.DATA_3x5, after=two + x14("D4&#32;D6", inner)),
+       "a blank in xm:sqref as a reference")
+    ux("page_setup_reference.xlsx", F.sheet_xml(F.DATA_3x5, after=two + '<pageSetup r:id="rId&#49;"/>'),
+       "the id of the printer settings as a reference",
+       sheet_rels={0: [("rId1", F.NSR_T + "/printerSettings", "../printerSettings/printerSettings1.bin")]},
+       extra_parts={"xl/printerSettings/printerSettings1.bin": (F.CT + "printerSettings", b"\0" * 8)})
+    ux("text_after_root.xlsx", good + "\n" * 5000, "5000 line ends after the root element")
+    ux("pivot_without_priority.xlsx", good, "a rule of a pivot table has no priority",
+       sheet_rels={0: [("rId1", F.NSR_T + "/pivotTable", "../pivotTables/pivotTable1.xml")]},
+       extra_parts={"xl/pivotTables/pivotTable1.xml": (F.CT + "pivotTable+xml", F.XML + (
+           f'<pivotTableDefinition xmlns="{F.NS_T}" name="P" cacheId="1"><location ref="H1:I5" firstHeaderRow="1" '
+           'firstDataRow="1" firstDataCol="1"/><conditionalFormats count="1"><conditionalFormat/></conditionalFormats>'
+           "</pivotTableDefinition>"))})
+    ux("table_without_range.xlsx", good, "a table names no range",
+       sheet_rels={0: [("rId1", F.NSR_T + "/table", "../tables/table1.xml")]},
+       extra_parts={"xl/tables/table1.xml": (F.CT + "table+xml", F.XML + (
+           f'<table xmlns="{F.NS_T}" id="1" name="T" displayName="T"/>'))})
+    ux("styles_dxfs_twice.xlsx", good, "two lists of dxf: which one the rules mean is not known", why="styles",
+       dxfs=DXFS + DXFS)
+    ux("styles_comment_in_dxf.xlsx", good, "a comment inside a dxf", why="styles",
+       dxfs=DXFS.replace("<b/>", "<b/><!-- 1 -->"))
+    return out, exp
+
+
+def write_unreadable(folder):
+    os.makedirs(folder, exist_ok=True)
+    out, exp = build_unreadable()
+    for name, parts in out.items():
+        F.write(folder, name, parts)
+    with open(os.path.join(folder, "expected.json"), "w") as f:
+        json.dump(exp, f, ensure_ascii=False, indent=1, sort_keys=True)
+        f.write("\n")
+    print(f"{len(out)} fixtures -> {folder}")
+
+
 def forced(path, removed_prio):
     """L2-style errors when a kept duplicate is joined with rule 1 anyway: the check must notice it."""
     pkg = C.P.Package(path)
@@ -239,4 +319,6 @@ def check(folder):
 if __name__ == "__main__":
     if len(sys.argv) >= 2 and sys.argv[1] == "check":
         sys.exit(check(sys.argv[2] if len(sys.argv) > 2 else "Tests/Fixtures/RANGE-003"))
+    if len(sys.argv) >= 2 and sys.argv[1] == "unreadable":
+        sys.exit(write_unreadable(sys.argv[2] if len(sys.argv) > 2 else "Tests/Fixtures/RANGE-003-unreadable"))
     write_all(sys.argv[1] if len(sys.argv) > 1 else "Tests/Fixtures/RANGE-003")

@@ -84,6 +84,47 @@ private let sheetName = TextArgument.sensitive(SensitiveText(value: "S", sensiti
         #expect(arguments(found.findings, "RANGE-003.duplicateRules") == [sheetName, .integer(9), .integer(2)])
     }
 
+    /// Counted is what RANGE-003 merges: not two draws of a random number behind a name, nor a name nobody defined.
+    @Test func repeatedRulesWithNames() async throws {
+        let schemas = "http://schemas.openxmlformats.org/"
+        let workbook =
+            "<workbook xmlns=\"\(main)\" xmlns:r=\"\(schemas)officeDocument/2006/relationships\">"
+            + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"r1\"/></sheets><definedNames>"
+            + "<definedName name=\"limit_a\">5</definedName><definedName name=\"draw_a\">RAND()</definedName>"
+            + "</definedNames></workbook>"
+        for (name, count) in [("limit_a", 1), ("draw_a", 0), ("nobody_a", 0)] {
+            let blocks = (1...2).map {
+                "<conditionalFormatting sqref=\"A\($0)\"><cfRule type=\"expression\" priority=\"\($0)\">"
+                    + "<formula>A\($0)&gt;\(name)</formula></cfRule></conditionalFormatting>"
+            }
+            let parts = smallWorkbook(
+                workbook: workbook, sheet: "<worksheet xmlns=\"\(main)\"><sheetData/>\(blocks.joined())</worksheet>")
+            try await withFile(zip(parts), extension: "xlsx") { url in
+                let found = try await analyzed(url)
+                #expect(found.report.sheets.first?.rules?.repeated == count, "\(name)")
+                #expect(found.codes == (count > 0 ? ["RANGE-003.duplicateRules"] : []), "\(name)")
+                let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
+                let sheets = try await RuleMergeOptimizer.sheets(#require(gate.package), #require(gate.context))
+                #expect(sheets.first?.plan.merged.count == count, "\(name)")
+            }
+        }
+    }
+
+    /// On every fixture the figure of A-05 is what the plan takes away, also where the order keeps equal rules apart.
+    @Test func repeatedRulesAreThoseThatGo() async throws {
+        var kept = 0
+        for file in try expectations("RANGE-003").keys {
+            let url = Fixtures.url("RANGE-003/\(file)")
+            let found = try await analyzed(url)
+            let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
+            let sheets = try await RuleMergeOptimizer.sheets(#require(gate.package), #require(gate.context))
+            let planned = sheets.reduce(0) { $0 + $1.plan.merged.count }
+            #expect(found.report.sheets.reduce(0) { $0 + ($1.rules?.repeated ?? 0) } == planned, "\(file)")
+            kept += sheets.reduce(0) { $0 + $1.plan.kept.count }
+        }
+        #expect(kept > 0)
+    }
+
     @Test func aCellFormulaNobodyCanFollowBlocksTheWorkbook() async throws {
         let found = try await analyzed("RANGE-001/neg_cell_indirect.xlsx")
         #expect(found.report.formatBlock == .unresolvedReference)

@@ -27,7 +27,7 @@ private let moduleCodes: [String: [String]] = [
         "limitExceeded", "keptVisible", "keptProtected",
     ],
     "RANGE-002": ["rowColumnStyles", "keptVisible", "keptProtected"],
-    "RANGE-003": ["duplicateRules", "brokenReferences", "unexpectedMarkup", "limitExceeded"],
+    "RANGE-003": ["duplicateRules", "brokenReferences", "unexpectedMarkup", "unreadableSheet", "limitExceeded"],
 ]
 
 private let allCodes = Set(moduleCodes.flatMap { module, names in names.map { "\(module).\($0)" } })

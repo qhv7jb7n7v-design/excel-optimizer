@@ -48,13 +48,14 @@ private struct RangeRun {
         guard !entries.isEmpty else { return AnalyzerOutput(report: RangeReport(), findings: []) }
         let maker = try await ruleKeys()
         let reads = try await read(entries.compactMap(\.part))
+        guard case .read(let names) = try await workbookNames() else { return overLimit(entries) }
         // which read met the limit depends on their order, so nothing of the sheets is reported then
         if await context.memo.isLimitExceeded { return overLimit(entries) }
 
         var sheets: [RangeSheet] = []
         for (entry, read) in zip(entries, reads) {
             try Task.checkCancellation()
-            sheets.append(sheet(entry, read, maker))
+            sheets.append(try sheet(entry, read, maker, names))
         }
         var block: RangeFormatBlock?
         if sheets.contains(where: { $0.tail.map(Self.hasSomething) ?? false }) {
@@ -118,6 +119,24 @@ private struct RangeRun {
         }
     }
 
+    private enum Names {
+        /// nil: the workbook part cannot be read, so no two rules are known to be equal.
+        case read(WorkbookNames?)
+        case limitExceeded
+    }
+
+    private func workbookNames() async throws -> Names {
+        do {
+            return .read(try await WorkbookNames.load(from: package, context: context))
+        } catch PartReadError.limitExceeded(_) {
+            return .limitExceeded
+        } catch is PartReadError {
+            return .read(nil)
+        } catch is AnalysisMemoError {
+            return .limitExceeded
+        }
+    }
+
     private func read(_ parts: [PartName]) async throws -> [SheetRead] {
         let package = package
         let context = context
@@ -137,8 +156,9 @@ private struct RangeRun {
 
     // MARK: one sheet
 
-    private mutating func sheet(_ entry: SheetEntry, _ read: SheetRead, _ maker: ConditionalRuleKeyMaker?) -> RangeSheet
-    {
+    private mutating func sheet(
+        _ entry: SheetEntry, _ read: SheetRead, _ maker: ConditionalRuleKeyMaker?, _ names: WorkbookNames?
+    ) throws -> RangeSheet {
         guard let part = entry.part, let scan = read.scan, let related = read.related else {
             if let part = entry.part, let failure = read.failure {
                 findings.append(factory.partUnreadable(part, failure))
@@ -178,7 +198,11 @@ private struct RangeRun {
                 formatRules.finding("unexpectedMarkup", .warning, arguments: [name], subjects: subjects))
         }
         let rules =
-            formatting == .checked ? rules(of: scan.formats, related, maker, name, subjects) : nil
+            formatting == .checked
+            ? try rules(
+                of: scan.formats, repeated: try repeated(in: scan.formats, on: part, related, maker, names), name,
+                subjects)
+            : nil
 
         return RangeSheet(
             part: part, name: entry.name, cells: cells, lastRow: data.lastRow, lastColumn: data.lastColumn,
@@ -222,10 +246,8 @@ private struct RangeRun {
     }
 
     private mutating func rules(
-        of formats: SheetFormats, _ related: KeepAreas, _ maker: ConditionalRuleKeyMaker?, _ name: TextArgument,
-        _ subjects: [ObjectRef]
+        of formats: SheetFormats, repeated: Int?, _ name: TextArgument, _ subjects: [ObjectRef]
     ) -> RangeRules {
-        let repeated = maker.map { Self.repeated(in: formats, related, $0) }
         let broken = formats.blocks.reduce(0) { sum, block in
             sum + block.rules.count { $0.formulas.contains(where: Self.hasBrokenReference) }
         }
@@ -244,28 +266,21 @@ private struct RangeRun {
         return rules
     }
 
-    /// Rules that say what an earlier one of the sheet says: the same key, and for the rules that look at their
-    /// whole range the same ranges as well (RANGE-003, 2.2 and 2.5). Scales, bars and icons are never counted.
-    private static func repeated(
-        in formats: SheetFormats, _ related: KeepAreas, _ maker: ConditionalRuleKeyMaker
-    ) -> Int {
-        struct Same: Hashable {
-            let key: ConditionalRuleKey
-            let areas: [CellArea]
+    /// Rules RANGE-003 would merge into another one: its own plan, made of what is already read. An equal rule that
+    /// the order of the others keeps in place is not counted. nil: the styles or the names cannot be read, or there
+    /// is too much to compare.
+    private func repeated(
+        in formats: SheetFormats, on part: PartName, _ related: KeepAreas, _ maker: ConditionalRuleKeyMaker?,
+        _ names: WorkbookNames?
+    ) throws -> Int? {
+        guard let maker, let names else { return nil }
+        guard formats.ruleCount > 1 else { return 0 }
+        let outcomes = RuleMergeOptimizer.outcomes(of: formats, on: part, related, maker, names: names)
+        do {
+            return try RuleMerger.plan(formats, outcomes).merged.count
+        } catch is WorkBudget.Exceeded {
+            return nil
         }
-        let pivots = related.pivotPrioritiesUnknown ? nil : related.pivotPriorities
-        var seen: Set<Same> = []
-        var repeated = 0
-        for block in formats.blocks {
-            let areas = block.areas.sorted()
-            for rule in block.rules {
-                guard case .key(let key) = maker.outcome(of: rule, in: block, pivotPriorities: pivots),
-                    key.ruleClass != .drawing
-                else { continue }
-                if !seen.insert(Same(key: key, areas: key.ruleClass == .range ? areas : [])).inserted { repeated += 1 }
-            }
-        }
-        return repeated
     }
 
     /// `#REF!` as a value of the formula, not as letters inside a string.

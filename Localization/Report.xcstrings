@@ -1130,13 +1130,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet “%1$@”: conditional formatting rules: %2$lld, of them repeating another rule: %3$lld."
+            "value": "Sheet “%1$@”: conditional formatting rules: %2$lld, of them can be merged with an equal one: %3$lld."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист «%1$@»: правил условного форматирования: %2$lld, из них повторяют другое правило: %3$lld."
+            "value": "Лист «%1$@»: правил условного форматирования: %2$lld, из них можно объединить с такими же: %3$lld."
           }
         }
       }
@@ -1169,6 +1169,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Лист «%1$@»: условное форматирование нельзя разобрать надёжно, повторы правил не проверены."
+          }
+        }
+      }
+    },
+    "finding.RANGE-003.unreadableSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: its markup is unexpected and a copy could not be checked; repeated conditional formatting rules are not merged."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: разметка не такая, как ожидается, и проверить копию было бы нельзя; повторяющиеся правила условного форматирования не объединяются."
           }
         }
       }
