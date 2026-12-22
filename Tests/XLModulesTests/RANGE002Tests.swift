@@ -274,18 +274,19 @@ private let styled = "<row r=\"3\" s=\"0\" customFormat=\"1\"><c r=\"A3\" t=\"n\
         #expect(opportunity.confirmations == [.futureInputFormat])
     }
 
-    /// With macros the used range is asked about only when cells go too (RANGE-002, 10).
+    /// With macros the used range is asked about as well, also without RANGE-001 (RANGE-002, 13).
     @Test func workbookWithMacros() async throws {
         let book = try await Book(Fixtures.url("RANGE-002/pos_macro_book.xlsm"))
         let lines = try await book.lines()
-        #expect(lines.opportunities.first?.confirmations == [.futureInputFormat])
-        #expect(try book.plan([lines]).requiredConfirmations == [.futureInputFormat])
+        #expect(lines.opportunities.first?.confirmations == [.futureInputFormat, .usedRangeChange])
+        #expect(try book.plan([lines]).requiredConfirmations == [.futureInputFormat, .usedRangeChange])
         try await withBook(sheet: "<sheetData>\(data)\(styled)</sheetData>", extension: "xlsm") { book in
             let lines = try await book.lines()
             let cells = try await RangeTrimOptimizer().propose(book.package, context: book.context)
             #expect(try book.plan([lines, cells]).requiredConfirmations == [.futureInputFormat, .usedRangeChange])
-            // RANGE-002 does not depend on the answer about the used range
-            #expect(try await book.lines(declined: [.usedRangeChange]).opportunities.count == 1)
+            for refused in [WriteConfirmation.usedRangeChange, .futureInputFormat] {
+                #expect(try await book.lines(declined: [refused]).opportunities.isEmpty, "\(refused)")
+            }
         }
     }
 
@@ -313,7 +314,7 @@ private let styled = "<row r=\"3\" s=\"0\" customFormat=\"1\"><c r=\"A3\" t=\"n\
         }
     }
 
-    /// A sheet that is left as it is belongs to RANGE-001, unless that one was refused as a whole.
+    /// A sheet that is left as it is belongs to RANGE-001.
     @Test func skippedSheets() async throws {
         let sheet =
             "<sheetData>\(data)\(styled)</sheetData><cols><col min=\"5\" max=\"5\" style=\"1\"/></cols>"
@@ -325,9 +326,7 @@ private let styled = "<row r=\"3\" s=\"0\" customFormat=\"1\"><c r=\"A3\" t=\"n\
             sheet: "<sheetFormatPr zeroHeight=\"x\"/><sheetData>\(data)\(styled)</sheetData>", extension: "xlsm"
         ) { book in
             let alone = try await book.lines()
-            let refused = try await book.lines(declined: [.usedRangeChange])
-            #expect(alone.findings.isEmpty)
-            #expect(codes(refused) == ["RANGE-001.unreadableSheet"])
+            #expect(alone.opportunities.isEmpty && alone.findings.isEmpty)
         }
     }
 

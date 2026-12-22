@@ -419,7 +419,7 @@ extension OptimizeCommand {
 
         // MARK: The choice
 
-        /// Without `--only`: every LOW operation, and every MEDIUM one whose confirmation was given. With it:
+        /// Without `--only`: every LOW operation, and every MEDIUM one with all its confirmations given. With it:
         /// the operations it names, whatever their risk (a missing confirmation is then asked for). `--skip`
         /// removes from either.
         func choose(from offered: [OptimizationOpportunity]) -> Set<OpportunityID> {
@@ -431,7 +431,8 @@ extension OptimizeCommand {
                 if !options.only.isEmpty {
                     if options.only.contains(where: { operation(id, matches: $0) }) { chosen.insert(id) }
                 } else if opportunity.selectedByDefault
-                    || (opportunity.risk == .medium && !granted.isDisjoint(with: opportunity.confirmations))
+                    || (opportunity.risk == .medium && !opportunity.confirmations.isEmpty
+                        && granted.isSuperset(of: opportunity.confirmations))
                 {
                     chosen.insert(id)
                 }

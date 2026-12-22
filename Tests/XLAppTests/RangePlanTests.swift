@@ -91,6 +91,24 @@ private struct DamagedLate: OptimizationService {
         #expect(planRawKeys(in: try screen(found.model, language)) == [])
     }
 
+    /// With macros RANGE-002 alone asks about the used range as well; nothing is ticked or saved without the answer.
+    @Test func formatsOfRowsWithMacros() async throws {
+        let found = try await plan("RANGE-002/pos_macro_book.xlsm", .en)
+        let card = try #require(found.screen.cards.first { $0.id == range2 })
+        #expect(!card.isSelected && card.risk == .medium)
+        found.model.toggle(range2)
+        await found.model.settle()
+        #expect(!found.model.selection.contains(range1))
+        #expect(found.model.requiredConfirmations == [.futureInputFormat, .usedRangeChange])
+        found.model.requestSave()
+        guard case .confirming(let asked) = found.model.phase else {
+            Issue.record("phase \(found.model.phase)")
+            return
+        }
+        #expect(Set(asked) == [.futureInputFormat, .usedRangeChange])
+        #expect(planRawKeys(in: try screen(found.model, .en)) == [])
+    }
+
     @Test(arguments: ReportLanguage.allCases)
     func equalRulesAreCountedBeforeAndAfter(language: ReportLanguage) async throws {
         let found = try await plan("RANGE-003/pos_fragments.xlsx", language)

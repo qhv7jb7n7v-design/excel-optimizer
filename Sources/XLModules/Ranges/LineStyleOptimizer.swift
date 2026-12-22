@@ -7,7 +7,8 @@ import XLCore
 import XLPackage
 
 /// Offers to take the format off empty rows and columns past the data where it cannot be seen. MEDIUM in every
-/// format: what is typed there later gets the plain format (decision Р-8). Worth writing for the tidiness alone.
+/// format: what is typed there later gets the plain format (decision Р-8). In a workbook that can hold macros the used
+/// range may get smaller too, so it asks for `usedRangeChange` as RANGE-001 does. Worth writing for the tidiness alone.
 ///
 /// What A-05 and RANGE-001 have already said is not repeated: the styles past the data, a blocked workbook, a sheet
 /// that is left as it is.
@@ -15,8 +16,7 @@ public struct LineStyleOptimizer: Optimizer {
     public static let moduleID = ModuleID(rawValue: "RANGE-002")
     public var id: ModuleID { Self.moduleID }
 
-    /// Confirmations the user has refused. Without `futureInputFormat` nothing is offered; without
-    /// `usedRangeChange` RANGE-001 is silent, so the sheets left as they are are named here.
+    /// Confirmations the user has refused: without any one of those it needs nothing is offered.
     private let declined: Set<WriteConfirmation>
 
     public init(declined: Set<WriteConfirmation> = []) {
@@ -33,14 +33,15 @@ public struct LineStyleOptimizer: Optimizer {
 
     public func propose(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> OptimizerOutput {
         try Task.checkCancellation()
+        let holdsMacros = context.format.kind == .xlsm || context.format.kind == .xltm
+        let confirmations: [WriteConfirmation] =
+            holdsMacros ? [.futureInputFormat, .usedRangeChange] : [.futureInputFormat]
         guard context.policy.writeScope == .full, context.policy.writeBlockers.isEmpty,
-            context.format.kind != .xlsb, !declined.contains(.futureInputFormat)
+            context.format.kind != .xlsb, declined.isDisjoint(with: confirmations)
         else { return OptimizerOutput() }
 
         let tallies = try await RangeTallies.load(from: package, context: context)
-        let holdsMacros = context.format.kind == .xlsm || context.format.kind == .xltm
-        var findings = Self.kept(tallies)
-        if holdsMacros, declined.contains(.usedRangeChange) { findings += Self.skipped(tallies) }
+        let findings = Self.kept(tallies)
         // no `input`: the sheet has no data, or a validation range nobody can read
         let changes = tallies.sheets.compactMap { sheet -> (sheet: RangeTallies.Sheet, input: [CellArea])? in
             guard let input = sheet.input, sheet.tally.styledRows > 0 || sheet.tally.styledColumns > 0 else {
@@ -50,10 +51,9 @@ public struct LineStyleOptimizer: Optimizer {
         }
         guard !changes.isEmpty else { return OptimizerOutput(findings: findings) }
         let bytes = changes.reduce(Int64(0)) { $0 + Self.savedBytes($1.sheet, context) }
-        // `usedRangeChange` is the confirmation of RANGE-001: it is asked when the two are taken together
         let opportunity = OptimizationOpportunity(
             id: OpportunityID(rawValue: id.rawValue), module: id, risk: .medium,
-            confirmations: [.futureInputFormat],
+            confirmations: confirmations,
             heuristic: SizeEstimate(bytes: bytes, confidence: Self.heuristicConfidence),
             changeSet: ChangeSet(
                 changes.map { sheet, input in
@@ -118,20 +118,6 @@ public struct LineStyleOptimizer: Optimizer {
         switch KeptReason(rawValue: reason) {
         case .fill, .border, .alignment, .protection, .unknownStyle, .rowHeight: true
         case .merge, .hyperlink, .comment, .table, .pivot, .formatReference, .formulaRange, .otherMarkup, nil: false
-        }
-    }
-
-    /// The findings RANGE-001 gives for the sheets it cannot edit, when it is not there to give them.
-    private static func skipped(_ tallies: RangeTallies) -> [Finding] {
-        let factory = FindingFactory(module: RangeTrimOptimizer.moduleID)
-        return tallies.skipped.map { sheet in
-            switch sheet.reason {
-            case .unexpectedMarkup:
-                factory.finding(
-                    "unreadableSheet", .warning, arguments: [sheet.name], subjects: [.sheet(.part(sheet.part))])
-            case .unreadable(let error):
-                FindingFactory(module: RangeAnalyzer().id).partUnreadable(sheet.part, error)
-            }
         }
     }
 }

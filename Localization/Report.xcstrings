@@ -1466,13 +1466,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the used range of the sheets gets smaller, and macros may go through fewer rows"
+            "value": "the used range of the sheets may get smaller, and macros may go through fewer rows"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "используемый диапазон листов станет меньше, и макросы могут обработать меньше строк"
+            "value": "используемый диапазон листов может стать меньше, и макросы могут обработать меньше строк"
           }
         }
       }

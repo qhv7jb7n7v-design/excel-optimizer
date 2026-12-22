@@ -263,6 +263,28 @@ private func withBook(_ body: (URL, URL) async throws -> Void) async throws {
         }
     }
 
+    /// So does RANGE-002, also without RANGE-001: one word of the two is not enough.
+    @Test func rowFormatsInAWorkbookWithMacros() async throws {
+        let book = fixture("RANGE-002/pos_macro_book.xlsm")
+        for (words, isSelected) in [
+            ("futureInputFormat", false), ("usedRangeChange", false), ("futureInputFormat,usedRangeChange", true),
+        ] {
+            let dry = json(
+                await run([book, "--dry-run", "--skip", "RANGE-001", "--confirm", words, "--format", "json"]))
+            #expect(entry(dry, "RANGE-002")["selected"] as? Bool == isSelected, "\(words)")
+        }
+        try await withFolder { folder in
+            let out = folder.appending(path: "out.xlsm")
+            let arguments = [book, "--out", out.path, "--only", "RANGE-002", "--format", "json", "--confirm"]
+            let refused = await run(arguments + ["futureInputFormat"])
+            #expect(refused.exitCode == 5 && json(refused)["outcome"] as? String == "confirmationRequired")
+            #expect(refused.errors.joined().contains("usedRangeChange"))
+            #expect(size(out) == nil)
+            let written = await run(arguments + ["futureInputFormat,usedRangeChange"])
+            #expect(written.exitCode == 0 && json(written)["outcome"] as? String == "written", "\(written.errors)")
+        }
+    }
+
     @Test func aMissingConfirmationNamesItsWord() async throws {
         try await withBook { source, folder in
             let out = folder.appending(path: "out.xlsx")
