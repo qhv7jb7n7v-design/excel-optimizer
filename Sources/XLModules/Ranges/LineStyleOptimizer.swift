@@ -116,7 +116,7 @@ public struct LineStyleOptimizer: Optimizer {
     /// The style stays for how it looks, not for what it meets.
     private static func isVisible(_ reason: String) -> Bool {
         switch KeptReason(rawValue: reason) {
-        case .fill, .border, .alignment, .protection, .unknownStyle: true
+        case .fill, .border, .alignment, .protection, .unknownStyle, .rowHeight: true
         case .merge, .hyperlink, .comment, .table, .pivot, .formatReference, .formulaRange, .otherMarkup, nil: false
         }
     }

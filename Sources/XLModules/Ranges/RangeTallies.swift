@@ -147,7 +147,8 @@ struct RangeTallies: Sendable {
         let keep = Set(scan.protected + candidate.related.areas + references).filter {
             $0.area.lastRow > boundary.maxRow || $0.area.lastColumn > boundary.maxColumn
         }
-        let basis = SheetBasis(boundary: boundary, styleClasses: visible.classes, keep: Array(keep))
+        let basis = SheetBasis(
+            boundary: boundary, styleClasses: visible.classes, fonts: visible.fonts, keep: Array(keep))
         let input = scan.inputIsUnreadable || boundary.maxRow == 0 ? nil : scan.input.sorted()
         do {
             guard try SheetFrameCheck.passes(try open(), limits: limits) else { return skipped(.unexpectedMarkup) }

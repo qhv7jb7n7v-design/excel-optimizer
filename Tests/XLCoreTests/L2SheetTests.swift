@@ -202,10 +202,19 @@ private func basis(_ source: Markup, styles: L2Styles, formatReferences: [CellAr
         let look = styles.look(index)
         return look < 0 ? .max : UInt32(look + 7)
     }
+    let faces = Array(Set(styles.fonts.dropFirst().map(\.face)))
+    let fonts = (0..<64).map { index -> StyleFont in
+        let line = styles.line(index)
+        guard line > 0 else { return line == 0 ? .quiet : .unknown }
+        let font = styles.fonts[line]
+        return StyleFont(
+            face: UInt32((faces.firstIndex(of: font.face) ?? 0) + 1), size: UInt32((font.size * 100).rounded()))
+    }
     return SheetBasis(
         boundary: DataBoundary(
             maxRow: content.map(\.row).max() ?? 0, maxColumn: content.map(\.column).max() ?? 0),
-        styleClasses: classes, keep: formatReferences.map { KeepArea(area: $0, reason: .formatReference) })
+        styleClasses: classes, fonts: fonts, keep: formatReferences.map { KeepArea(area: $0, reason: .formatReference) }
+    )
 }
 
 /// The copy that `outcome` describes, cut out of the source.
@@ -484,15 +493,15 @@ private let sourceText =
     head + """
         <dimension ref="A1:H9"/><sheetFormatPr defaultColWidth="9" defaultRowHeight="15" x14ac:dyDescent="0.25"/>\
         <cols><col min="1" max="1" width="12" style="1" customWidth="1"/><col min="10" max="11" width="20" style="1"/>\
-        <col min="12" max="12" width="9" style="2"/><col min="13" max="13" style="2"/></cols><sheetData>
+        <col min="12" max="12" width="9" style="1"/><col min="13" max="13" style="1"/></cols><sheetData>
         <row r="1" spans="1:3" x14ac:dyDescent="0.25"><c r="A1" t="s"><v>0</v></c><c r="B1" s="1"/><c r="C1" s="4"/></row>
         <row r="2" ht="30" customHeight="1"><c r="A2"><v>10</v></c><c r="B2" s="1"><f>A2*2</f><v>20</v></c>\
         <c r="E2" s="1"/><c r="F2" s="3"/></row>
         <row r="3"><c r="C3" t="inlineStr"><is><t>x &amp; y</t></is></c><c r="H3" s="2"/></row>
-        <row r="6" x14ac:dyDescent="0.25"><c r="A6" s="1"/><c r="B6" s="2"/></row>
+        <row r="6" x14ac:dyDescent="0.25"><c r="A6" s="1"/><c r="B6" s="1"/></row>
         <row r="7"><c r="A7" s="1"/><c r="B7" s="1"/></row>
         <row r="8" s="1" customFormat="1" ht="40"/>
-        <row r="9" s="2" customFormat="1"/>
+        <row r="9" s="1" customFormat="1"/>
         </sheetData><mergeCells count="1"><mergeCell ref="A7:B7"/></mergeCells>\
         <conditionalFormatting sqref="A1:A3"><cfRule type="expression" priority="1"><formula>A1&gt;5</formula></cfRule>\
         </conditionalFormatting><conditionalFormatting sqref="B1:B3"><cfRule type="expression" priority="2">\
@@ -504,7 +513,7 @@ private let copyText =
     head + """
         <dimension ref="A1:H7"/><sheetFormatPr defaultColWidth="9" defaultRowHeight="15" x14ac:dyDescent="0.25"/>\
         <cols><col min="1" max="1" width="12" style="1" customWidth="1"/><col min="10" max="11" width="20"/>\
-        <col min="13" max="13" style="2"/></cols><sheetData>
+        <col min="13" max="13" style="1"/></cols><sheetData>
         <row r="1" spans="1:3" x14ac:dyDescent="0.25"><c r="A1" t="s"><v>0</v></c><c r="B1" s="1"/><c r="C1" s="4"/></row>
         <row r="2" ht="30" customHeight="1"><c r="A2"><v>10</v></c><c r="B2" s="1"><f>A2*2</f><v>20</v></c>\
         <c r="F2" s="3"/></row>
@@ -543,7 +552,8 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
                 selector: .pageSetup(relationshipIds: ["rId1"]),
                 removal: .attribute(XMLName(.officeRelationships, "id")), expectedMatches: knobs.pageSetups)
         ],
-        basis: SheetBasis(boundary: knobs.boundary, styleClasses: known.styleClasses, keep: known.keep),
+        basis: SheetBasis(
+            boundary: knobs.boundary, styleClasses: known.styleClasses, fonts: known.fonts, keep: known.keep),
         cells: CellTrim(expected: CellTrimCounts(cells: knobs.cells, rows: knobs.rowsOfCells)),
         lines: LineStyleTrim(
             input: [],
@@ -615,10 +625,10 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
         .init(name: "column width", find: "width=\"12\"", put: "width=\"13\"", expected: .columnAttributes),
         .init(name: "width of an empty column", find: "width=\"20\"", put: "width=\"21\"", expected: .columnAttributes),
         .init(
-            name: "column without a width", find: "<col min=\"13\" max=\"13\" style=\"2\"/>", put: "",
+            name: "column without a width", find: "<col min=\"13\" max=\"13\" style=\"1\"/>", put: "",
             expected: .columnAttributes),
         .init(
-            name: "style of a column without a width", find: "max=\"13\" style=\"2\"", put: "max=\"13\"",
+            name: "style of a column without a width", find: "max=\"13\" style=\"1\"", put: "max=\"13\"",
             expected: .undeclaredChange),
         .init(name: "column range", find: "max=\"11\"", put: "max=\"12\"", expected: .columnAttributes),
         .init(name: "column fill", find: "width=\"20\"", put: "width=\"20\" style=\"3\"", expected: .visibleStyle),
@@ -765,8 +775,10 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
             let sheet = Case(
                 part: sheetPart, source: try edited(source, [("s=\"3\"", "s=\"\(style)\"")]), copy: copy, edit: edit,
                 styles: try styles(), related: [])
+            // of a style that is not there the font is not known either
+            let checks: [L2Check] = style == 60 ? [.visibleStyle, .rowAttributes] : [.visibleStyle]
             #expect(
-                try await check(sheet) == [L2Difference(part: sheetPart, check: .visibleStyle, row: 5)], "\(style)")
+                try await check(sheet) == checks.map { L2Difference(part: sheetPart, check: $0, row: 5) }, "\(style)")
         }
     }
 
@@ -935,7 +947,8 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
     func reservedFills(first: [String], fill: Int) async throws {
         let fills = (first + [first[0]]).map { "<fill>\($0)</fill>" }.joined()
         let styles = try styles(
-            "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fills>\(fills)</fills>"
+            "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts><font/><font><color rgb=\"FFFF0000\"/></font></fonts>"
+                + "<fills>\(fills)</fills>"
                 + "<cellXfs><xf/><xf fillId=\"\(fill)\"/><xf fillId=\"0\" fontId=\"1\"/></cellXfs></styleSheet>")
         #expect(styles.look(1) != styles.look(0) && styles.look(1) >= 0)
         #expect(styles.look(2) == styles.look(0))
@@ -1160,7 +1173,7 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
             var kept = "<row r=\"\(row)\" spans=\"1:20\" ht=\"15\">"
             for column in 1...10 { kept += "<c r=\"\(columnName(column))\(row)\" s=\"1\"><v>\(row * column)</v></c>" }
             var gone = ""
-            for column in 0..<tail { gone += "<c r=\"\(columnName(11 + column))\(row)\" s=\"\(1 + column % 2)\"/>" }
+            for column in 0..<tail { gone += "<c r=\"\(columnName(11 + column))\(row)\" s=\"\(column % 2)\"/>" }
             cells += Int64(tail)
             source += (kept + gone + "</row>").utf8
             copy += (kept + "</row>").utf8

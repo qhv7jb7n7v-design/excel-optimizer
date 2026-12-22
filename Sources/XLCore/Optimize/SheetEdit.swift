@@ -20,6 +20,26 @@ public enum KeptReason: String, Codable, Sendable, Hashable, CaseIterable {
     case formatReference  // CELL() reads its format (§2.8)
     case formulaRange  // an array formula or a data table writes its results there
     case otherMarkup
+    case rowHeight  // its font may hold up the row (§2.3a)
+}
+
+/// What the font of a `cellXfs` entry does to the height of a row (RANGE-001 §2.3a): Excel measures the rows by the
+/// fonts of their cells, the empty ones too, when it opens a book.
+public struct StyleFont: Codable, Sendable, Hashable {
+    /// Equal numbers: the same name and everything else that may change the line but the size.
+    public let face: UInt32
+    /// In hundredths of a point.
+    public let size: UInt32
+
+    public init(face: UInt32, size: UInt32) {
+        self.face = face
+        self.size = size
+    }
+
+    /// The face of the Normal style, no larger: it raises no row.
+    public static let quiet = StyleFont(face: 0, size: 0)
+    /// Equal to nothing, itself included.
+    public static let unknown = StyleFont(face: .max, size: .max)
 }
 
 /// A rectangle of cells, 1-based, both corners included. Ordered by first row, then first column, then the end.
@@ -59,12 +79,15 @@ public struct SheetBasis: Codable, Sendable, Hashable {
     public let boundary: DataBoundary
     /// `cellXfs` index → class of the visible key; `UInt32.max` = unknown.
     public let styleClasses: [UInt32]
+    /// By `cellXfs` index; an index past the end is `.unknown`.
+    public let fonts: [StyleFont]
     /// Merges, links, comments, tables, pivots, format references; sorted.
     public let keep: [KeepArea]
 
-    public init(boundary: DataBoundary, styleClasses: [UInt32], keep: [KeepArea]) {
+    public init(boundary: DataBoundary, styleClasses: [UInt32], fonts: [StyleFont], keep: [KeepArea]) {
         self.boundary = boundary
         self.styleClasses = styleClasses
+        self.fonts = fonts
         self.keep = keep.sorted()
     }
 }

@@ -47,9 +47,9 @@ def fx(name, parts, note, offered=True, blockers=(), flags=None, both=None, **al
 
 def build():
     fx("pos_row_style.xlsx",
-       F.book([sheet(DATA + [styled(8, 1), styled(9, 1, ' ht="30" customHeight="1"'), styled(10, 2, ' hidden="1"'),
+       F.book([sheet(DATA + [styled(8, 1), styled(9, 1, ' ht="30" customHeight="1"'), styled(10, 1, ' hidden="1"'),
                              styled(11, 1, cells=[cell("A11", s=1)])], dimension="A1:C11")]),
-       "date and bold row styles below the data go; row 8 becomes bare and is removed; height and hidden stay; row 11 "
+       "date row styles below the data go; row 8 becomes bare and is removed; height and hidden stay; row 11 "
        "goes only when RANGE-001 takes its cell",
        rows=[8, 9, 10, 11], rowsRemoved=[8], newDimension="A1:C11",
        both={"rowsRemoved": [8, 11], "removedCells": ["A11"], "newDimension": "A1:C5"})
@@ -110,7 +110,7 @@ def build():
        rows=[8], rowsRemoved=[8], colsKept=[["A:XFD", "crossesData"]])
     fx("pos_column_style.xlsx",
        F.book([sheet(DATA, '<col min="1" max="3" width="12" style="1" customWidth="1"/>'
-                     '<col min="4" max="5" width="20" style="1" customWidth="1"/><col min="6" max="6" width="9" style="2" '
+                     '<col min="4" max="5" width="20" style="1" customWidth="1"/><col min="6" max="6" width="9" style="1" '
                      'hidden="1"/><col min="7" max="16384" style="1"/>')]),
        "columns of the data keep their style; D:E keep the width, F stays hidden, G:XFD has no width: Excel shows no such "
        "columns, so the col is not touched",
@@ -119,6 +119,18 @@ def build():
        F.book([sheet(DATA, '<col min="5" max="5" style="1"/><col min="7" max="8" style="1" customWidth="1"/>')]),
        "Excel takes a col without width for a column of no width: with the element gone it would show again",
        offered=False)
+    fx("pos_row_height.xlsx",
+       F.book([sheet(DATA + [styled(8, 9), styled(9, 9, ' ht="50" customHeight="1"'), styled(10, 10),
+                             styled(11, 11, ' hidden="1"'), styled(12, 9, ' ht="50"')],
+                     '<col min="5" max="5" width="9" style="10"/>')], more_xfs=F.FONTS_XFS, more_fonts=F.FONTS),
+       "a row style of size 28 or of another face may hold up the row unless its height is fixed; a smaller size of the "
+       "Normal font raises nothing", rows=[9, 10], rowsRemoved=[10], cols=["E:E"],
+       rowsKept=[[8, "rowHeight"], [11, "rowHeight"], [12, "rowHeight"]])
+    fx("neg_column_height.xlsx",
+       F.book([sheet(DATA + [styled(8, 1), styled(9, 9)], '<col min="5" max="6" width="9" style="9"/>'
+                     '<col min="7" max="7" width="9" style="12"/>')], more_xfs=F.FONTS_XFS, more_fonts=F.FONTS),
+       "the font of a column style raises every row of the sheet; row 8 covers it, row 9 has it all over", offered=False,
+       rowsKept=[[8, "rowHeight"], [9, "rowHeight"]], colsKept=[["E:F", "rowHeight"], ["G:G", "rowHeight"]])
     fx("pos_all_columns_dropped.xlsx",
        F.book([sheet(DATA, '<col min="5" max="5" width="10.5" style="1"/>',
                      fmt_pr='<sheetFormatPr defaultColWidth="10.5" defaultRowHeight="15"/>')]),
@@ -205,7 +217,12 @@ def check(folder):
     S.R.fill_visible = lambda _fill: False
     p = S.plan(os.path.join(folder, "neg_row_visible.xlsx"))
     S.R.fill_visible = real
-    caught = any("A8 changed" in x for x in S.verify(os.path.join(folder, "neg_row_visible.xlsx"), p))
+    p2 = os.path.join(folder, "pos_row_height.xlsx")
+    real, S.R.Styles.font = S.R.Styles.font, lambda _self, _index: S.R.QUIET
+    q = S.plan(p2)
+    S.R.Styles.font = real
+    lost = S.verify(p2, q)
+    caught = all(any(f"height of row {r} changed" in x for x in lost) for r in (8, 11, 12)) and any("A8 changed" in x for x in S.verify(os.path.join(folder, "neg_row_visible.xlsx"), p))
     print("ok   tampered plan is caught" if caught else "FAIL tampered plan is not caught")
     print(f"{len(exp) - fails}/{len(exp)}")
     return 1 if fails or not caught else 0

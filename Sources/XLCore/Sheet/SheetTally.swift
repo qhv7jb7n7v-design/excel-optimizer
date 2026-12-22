@@ -103,6 +103,42 @@ struct StyleClasses {
     }
 }
 
+/// The fonts of `SheetBasis`, and the ones that hold up the row being read: of its style and of the cells that stay.
+struct RowFonts {
+    private let fonts: [StyleFont]
+    private var held: [StyleFont] = []
+
+    init(_ fonts: [StyleFont]) { self.fonts = fonts }
+
+    func font(_ style: Int) -> StyleFont {
+        fonts.indices.contains(style) ? fonts[style] : .unknown
+    }
+
+    func isSame(_ style: Int, _ other: Int) -> Bool {
+        let own = font(style)
+        return own != .unknown && own == font(other)
+    }
+
+    mutating func startRow() {
+        if !held.isEmpty { held.removeAll(keepingCapacity: true) }
+    }
+
+    mutating func hold(_ style: Int) {
+        let font = font(style)
+        guard font != .quiet, font != .unknown, !holds(font) else { return }
+        held.removeAll { $0.face == font.face }
+        // past so many faces the row has no memory for more: its cells stay
+        if held.count < 64 { held.append(font) }
+    }
+
+    /// The row is as high without a cell of this style.
+    func holds(_ style: Int) -> Bool { holds(font(style)) }
+
+    private func holds(_ font: StyleFont) -> Bool {
+        font == .quiet || font != .unknown && held.contains { $0.face == font.face && $0.size >= font.size }
+    }
+}
+
 /// Counts patches as `SplicePatchList` joins them, without keeping any: a cut goes on where the last one of its kind
 /// ended. The cuts must come in the order of the document.
 struct PatchCounter {

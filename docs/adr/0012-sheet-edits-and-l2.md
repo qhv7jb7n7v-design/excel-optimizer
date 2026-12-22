@@ -43,9 +43,11 @@ public struct SheetEdit: Codable, Sendable, Hashable {
 public struct SheetBasis: Codable, Sendable, Hashable {
     public let boundary: DataBoundary       // RANGE-001 §2.1
     public let styleClasses: [UInt32]       // cellXfs index → class of the visible key; UInt32.max = unknown
+    public let fonts: [StyleFont]           // cellXfs index → what its font does to the height of a row (RANGE-001 §2.3a)
     public let keep: [KeepArea]             // merges, links, comments, tables, pivots, formatReference; sorted
 }
 
+public struct StyleFont: Codable, Sendable, Hashable { public let face, size: UInt32 }   // .quiet, .unknown
 public struct KeepArea: Codable, Sendable, Hashable { public let area: CellArea; public let reason: KeptReason }
 public struct CellArea: Codable, Sendable, Hashable { public let firstRow, firstColumn, lastRow, lastColumn: Int }
 
@@ -129,6 +131,7 @@ public enum L2Check: String, Codable, Sendable {
 - Любое расхождение или ошибка самой проверки – `ExecutionError.semanticsChanged(L2Report)`, временный файл удаляется, код CLI 6.
 - `ExecutionReport.l2: L2Report?`; `nil`, если `editSheet` не было.
 - Код L2 не использует `SheetCutter`, ключи стилей и слияние правил модулей. Общие с ними только SAX2, ZIP и `FormulaLexer`.
+- **Высота строк (дополнение 22.12.2026).** Excel при открытии измеряет строки по шрифтам их ячеек, пустых тоже (проверено, RANGE-001 п. 2.3а). Поэтому нормальная форма строки без закреплённой высоты включает набор шрифтов, которые её поднимают: самый крупный размер каждого начертания среди ячеек, стиля строки и стилей столбцов на свободных местах; форма столбцов — такой же набор для отсутствующей строки. Потеря или смена шрифта в наборе — отличие `rowAttributes` (`columnAttributes` у столбцов). Шрифты L2 читает из `styles.xml` своим кодом; `SheetBasis.fonts` нужен ему только для повторения объявленного правила.
 
 ### 7. Общие данные анализа
 

@@ -290,6 +290,7 @@ extension DeclaredEdit {
         stripsLines = edit.lines != nil
         boundary = basis.boundary
         styleClasses = basis.styleClasses
+        fonts = basis.fonts
         keep = basis.keep.map(\.area) + related
         keepLines = keep + (edit.lines?.input ?? [])
     }

@@ -88,6 +88,10 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         "RANGE-001/excel_tail_after_delete.xlsx": [0, 0],
         "RANGE-001/excel_tail_column_format.xlsx": [0, 0],
         "RANGE-003/excel_cf_base.xlsx": [0],
+        "RANGE-001/pos_row_height.xlsx": usual + [0, 0, 0, 0],
+        "RANGE-001/pos_row_height_of_sheet.xlsx": usual + [0, 0, 0, 0],
+        "RANGE-002/neg_column_height.xlsx": usual + [0, 0, 0, 0],
+        "RANGE-002/pos_row_height.xlsx": usual + [0, 0, 0, 0],
     ]
 
     private static func formatClasses(_ fixture: String) -> [Int] {
@@ -152,6 +156,63 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         #expect(read.whyKept(style: 0, insteadOf: 14) == nil)
         #expect(read.whyKept(style: 0, insteadOf: 99) == .unknownStyle)
         #expect(read.whyKept(style: 99, insteadOf: 99) == .unknownStyle)
+    }
+
+    // MARK: fonts
+
+    /// The fonts are read once more by the check of the copy, with code of its own: both must tell the same ones
+    /// apart.
+    @Test func fontsThatHoldUpARow() throws {
+        func fonts(_ fonts: [String], _ rest: String = "", listed: Bool = true) throws -> [StyleFont] {
+            let list = listed ? "<fonts>\(fonts.map { "<font>\($0)</font>" }.joined())</fonts>" : ""
+            let formats = (0..<max(fonts.count, 2)).map { "<xf fontId=\"\($0)\"/>" }.joined()
+            let xml = "<styleSheet xmlns=\"\(main)\">\(list)<cellXfs>\(formats)</cellXfs>\(rest)</styleSheet>"
+            let bytes = Array(xml.utf8)
+            let read = try RangeStyles.read(MemoryByteSource(bytes), limits: ReadLimits()).visible.fonts
+            let check = try L2Styles.read(MemoryByteSource(bytes), limits: ReadLimits())
+            for (index, font) in read.enumerated() {
+                #expect((font == .quiet) == (check.line(index) == 0), "\(index) \(rest)")
+                #expect((font == .unknown) == (check.line(index) < 0), "\(index) \(rest)")
+                for other in read.indices where font != .unknown {
+                    #expect((font == read[other]) == (check.line(index) == check.line(other)), "\(index), \(other)")
+                }
+            }
+            return read
+        }
+        func font(_ size: String, _ name: String = "A", _ more: String = "") -> String {
+            "\(more)<sz val=\"\(size)\"/><name val=\"\(name)\"/>"
+        }
+        let read = try fonts([
+            font("11"), font("8"),
+            font("11.0", "A", "<color theme=\"1\"/><strike/><u/><b val=\"0\"/><scheme val=\"minor\"/>"),
+            font("12"), font("11", "B"), font("11", "A", "<b/>"), font("11", "A", "<b val=\"true\"/><i val=\"0\"/>"),
+            font("11", "A", "<i/>"), font("11", "A", "<u val=\"singleAccounting\"/>"),
+            font("11", "A", "<vertAlign val=\"superscript\"/>"), "<name val=\"A\"/>", font("11", "A", "<any/>"),
+            font("11", "A", "<b/><b/>"), font("11", "A", "<b val=\"x\"/>"), font("x"), font("-1"),
+            font("11", "A", "<x:b xmlns:x=\"u\"/>"), font("12.5"),
+        ])
+        #expect(read[0..<3].allSatisfy { $0 == .quiet })
+        #expect(read[3].size == 1200 && read[3].face == read[17].face && read[17].size == 1250)
+        #expect(read[5] == read[6])
+        #expect(Set([read[3], read[4], read[5], read[7], read[8], read[9], read[10]].map(\.face)).count == 7)
+        #expect(read[11..<17].allSatisfy { $0 == .unknown })
+
+        // the Normal style says which font raises nothing
+        let three = [font("11"), font("20"), font("8", "B")]
+        func normal(_ styles: String, _ records: String = "<xf fontId=\"0\"/><xf fontId=\"1\"/>") -> String {
+            "<cellStyleXfs>\(records)</cellStyleXfs><cellStyles>\(styles)</cellStyles>"
+        }
+        let second = "<cellStyle name=\"n\" xfId=\"1\" builtinId=\"0\"/>"
+        #expect(try fonts(three, normal(second))[0..<2].allSatisfy { $0 == .quiet })
+        #expect(try fonts(three, normal("<cellStyle name=\"n\" xfId=\"1\" builtinId=\"3\"/>"))[1] != .quiet)
+        // which one it is cannot be told: no font raises nothing for certain
+        for styles in [
+            normal(second + "<cellStyle name=\"m\" xfId=\"0\" builtinId=\"0\"/>"),
+            normal("<cellStyle name=\"n\" xfId=\"7\" builtinId=\"0\"/>"), normal(second, "<xf fontId=\"9\"/>"),
+        ] {
+            #expect(try fonts(three, styles).allSatisfy { $0 != .quiet && $0 != .unknown }, "\(styles)")
+        }
+        #expect(try fonts([], listed: false) == [.quiet, .unknown])
     }
 
     /// `ST_HorizontalAlignment`: two values take the text of a cell on over empty ones, each in its own way.

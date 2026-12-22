@@ -238,6 +238,41 @@ def border_visible(border):
     return any(k.attrs.get("style", "none") != "none" for k in border.kids if k.tag != "extLst")
 
 
+QUIET, NO_FONT = "quiet", None      # a font that raises no row; one that cannot be told
+FACE_FLAGS = ("b", "i", "outline", "shadow", "condense", "extend")
+FONT_PARTS = {"name", "sz", "color", "family", "charset", "scheme", "strike", "u", "vertAlign", *FACE_FLAGS}
+
+
+def font_of(node):
+    """(face, size) of a font; the face is all that may change the height of a line but the size."""
+    tags = [k.tag for k in node.kids]
+    if node.foreign or node.text or any(k.foreign or k.text or k.kids for k in node.kids) or set(tags) - FONT_PARTS or len(set(tags)) != len(tags):
+        return NO_FONT
+    face = []
+    for tag in FACE_FLAGS:
+        k = child(node, tag)
+        value = "0" if k is None else k.attrs.get("val", "1")
+        if value not in ("0", "1", "true", "false"):
+            return NO_FONT
+        face.append(value in TRUE)
+    name, size, under, vert = (child(node, t) for t in ("name", "sz", "u", "vertAlign"))
+    face.append(name.attrs.get("val", "") if name is not None else "")
+    line = under.attrs.get("val", "single") if under is not None else "none"
+    face.append(line if line.endswith("Accounting") else "")            # drawn lower than the ordinary lines
+    face.append(vert.attrs.get("val", "") if vert is not None else "baseline")
+    face.append(size is not None)
+    try:
+        points = float(size.attrs["val"]) if size is not None else 0.0
+    except (KeyError, ValueError):
+        return NO_FONT
+    return (tuple(face), points) if 0 <= points <= 10000 else NO_FONT
+
+
+def same_height(a, b):
+    """Two cells hold a row up alike (techcard п. 2.3a)."""
+    return a is not NO_FONT and a == b
+
+
 class Styles:
     """Visible key per cellXfs index: what an EMPTY cell shows or how it behaves (techcard п. 2.3)."""
 
@@ -245,6 +280,7 @@ class Styles:
         self.keys, self.raw_count = [], 0
         if data is None:
             self.keys = [PLAIN_KEY]     # no styles part: index 0 = default, nothing visible
+            self.fonts = [QUIET]
             return
         root = tree(data)
         ss = child(root, "styleSheet")
@@ -264,6 +300,27 @@ class Styles:
         for i, unusual in enumerate((lambda f: fill_visible(f), lambda f: not plain_gray(f))):
             if i < len(fills) and unusual(listed("fills", "fill")[i]):
                 fills[i] = (f"#{i}", True)
+        fonts = [font_of(f) for f in listed("fonts", "font")]
+
+        def font_at(xf):
+            i = xf.attrs.get("fontId", "0")
+            if not fonts and i == "0":
+                return ((), 0.0)
+            return fonts[int(i)] if i.isdigit() and int(i) < len(fonts) else NO_FONT
+
+        # Excel measures an empty row by the font of the Normal style; without one by font 0
+        normal = {x.attrs.get("xfId", "0") for x in listed("cellStyles", "cellStyle") if x.attrs.get("builtinId") == "0"}
+        records = listed("cellStyleXfs", "xf")
+        if normal:
+            i = normal.pop()
+            base = font_at(records[int(i)]) if not normal and i.isdigit() and int(i) < len(records) else NO_FONT
+        else:
+            base = fonts[0] if fonts else ((), 0.0)
+
+        def quiet(f):
+            return f is not NO_FONT and base is not NO_FONT and f[0] == base[0] and f[1] <= base[1]
+
+        self.fonts = [QUIET if quiet(f) else f for f in map(font_at, listed("cellXfs", "xf"))] or [QUIET]
         for xf in listed("cellXfs", "xf"):
             self.raw_count += 1
             try:
@@ -294,6 +351,9 @@ class Styles:
         if index == 0 and not self.keys:
             return PLAIN_KEY
         return self.keys[index] if 0 <= index < len(self.keys) else None
+
+    def font(self, index):
+        return self.fonts[index] if index is not None and 0 <= index < len(self.fonts) else NO_FONT
 
     @staticmethod
     def why_different(a, b):
@@ -517,7 +577,7 @@ def walk_tree(node):
 def sheet_frame(prefix, suffix):
     """What the sheet says outside sheetData: dimension, default dyDescent, cols, merges, hyperlinks, CF, DV."""
     f = {"dimension": None, "dimensionSpan": None, "dyDescent": None, "cols": [], "protected": [],
-         "cf": [], "dv": [], "sheetProtection": False, "defaultRows": True, "defaultColWidth": None}
+         "cf": [], "dv": [], "sheetProtection": False, "defaultRows": True, "defaultColWidth": None, "customHeight": False}
     m = re.search(rb"<" + NAME + rb"dimension\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>", prefix)
     if m:
         a = attrs_of(m.group(1))
@@ -529,6 +589,7 @@ def sheet_frame(prefix, suffix):
     if m:
         a = attrs_of(m.group(1))
         f["dyDescent"], f["defaultColWidth"] = one(a, "dyDescent"), one(a, "defaultColWidth")
+        f["customHeight"] = one(a, "customHeight", "0") in TRUE
         # a missing <row> takes the sheet defaults: with hidden or thick default rows a bare <row> is not redundant
         f["defaultRows"] = not any(one(a, k, "0") in TRUE for k in ("zeroHeight", "thickTop", "thickBottom"))
     for m in re.finditer(rb"<" + NAME + rb"col\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>", prefix):
@@ -793,6 +854,28 @@ def scan_sheet(pkg, sheet, z9=False):
             "rows": n_rows, "fn": fn, "frame": frame, "z9": zsize, "formatFormulas": readers, "prefixLen": len(tok.prefix)}
 
 
+def height_is_fixed(attrs, frame):
+    """Excel does not measure the row by its fonts when the file is opened (techcard п. 2.3a)."""
+    if one(attrs, "ht") is None:
+        return frame["customHeight"]
+    return one(attrs, "customHeight", "0") in TRUE
+
+
+class RowFonts:
+    """The fonts that hold up the row being read: of its style and of the cells that stay, in their order."""
+
+    def __init__(self, row_font):
+        self.top = {}
+        self.put(row_font)
+
+    def put(self, font):
+        if font is not NO_FONT and font != QUIET and (font[0] in self.top or len(self.top) < 64):
+            self.top[font[0]] = max(self.top.get(font[0], 0), font[1])
+
+    def holds(self, font):
+        return font == QUIET or font is not NO_FONT and font[1] <= self.top.get(font[0], -1)
+
+
 def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row=None, cells_too=True):
     """Pass 2: which cells and rows go; cut ranges in stream offsets; new dimension (techcard п. 2.4–2.6).
     extra: rectangles read by format-dependent formulas. RANGE-002 passes strip_row(row, attrs) -> ranges of the
@@ -829,10 +912,13 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
         active = rects.at(row_no) if rects.rects else ()
         row_removed = 0
         kept_here = 0
+        fixed = height_is_fixed(ra, fr)
+        fonts = RowFonts(styles.font(rstyle) if rstyle is not None and rstyle >= 0 else QUIET)
         for s, e, col, sidx, kind, _inner in cells:
             beyond = row_no > max_r or col > max_c
             if kind != "plain" or not beyond or not cells_too:
                 kept_here += 1
+                fonts.put(styles.font(sidx))
                 if kind == "other" and beyond:
                     st["keptOther"] += 1
                     if keep_cells:
@@ -843,6 +929,7 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
             hit = next((r[4] for r in active if r[1] <= col <= r[3]), None)
             if hit:
                 st["keptProtected"][hit] = st["keptProtected"].get(hit, 0) + 1
+                fonts.put(styles.font(sidx))
                 kept_here += 1
                 bbox = grow(bbox, row_no, col)
                 if keep_cells:
@@ -850,7 +937,9 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
                 continue
             fb = rstyle if rstyle is not None and rstyle >= 0 else cols.style(col) if rstyle == -1 else None
             a, b = vkey(sidx), (vkey(fb) if fb is not None else None)
-            if a is not None and a == b:
+            own, behind = styles.font(sidx), styles.font(fb)
+            still = fixed or same_height(own, behind) or fonts.holds(own) and fonts.holds(behind)
+            if a is not None and a == b and still:
                 st["removed"] += 1
                 row_removed += 1
                 st["removedBytes"] += e - s
@@ -858,7 +947,8 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
                 if keep_cells:
                     removed_refs.append(f"{col_letters(col)}{row_no}")
             else:
-                why = Styles.why_different(a, b)
+                why = "rowHeight" if a is not None and a == b else Styles.why_different(a, b)
+                fonts.put(own)
                 st["keptVisible"][why] = st["keptVisible"].get(why, 0) + 1
                 kept_here += 1
                 bbox = grow(bbox, row_no, col)
@@ -1044,6 +1134,44 @@ def public_plan(p):
 
 # ---------------------------------------------------------------- L2-style self-check (small books only)
 
+def row_heights(styles, cells, rows, cols, frame):
+    """row -> the fonts that hold it up, the smaller ones of a face left out; key 0: a row without an element. Rows
+    of a fixed height are left out."""
+    def tops(fonts):
+        best = {}
+        for f in fonts:
+            if f != QUIET:
+                k = f if f is NO_FONT else f[0]
+                best[k] = max(best.get(k, 0), 0 if f is NO_FONT else f[1])
+        return frozenset(best.items())
+    width = {}
+    for a, b, s in cols.cols:
+        width[s] = width.get(s, 0) + b - a + 1
+    width[0] = width.get(0, 0) + 16384 - sum(width.values())
+    out = {0: tops(styles.font(s) for s, n in width.items() if n)}
+    of_row = {}
+    for (r, c), v in cells.items():
+        of_row.setdefault(r, []).append((c, v[0]))
+    for r, a in rows.items():
+        if height_is_fixed(a, frame):
+            continue
+        rs, _ = row_style(b" ".join(f'{k}="{v[0]}"'.encode() for k, v in a.items()))
+        here = of_row.get(r, [])
+        if rs == -1:
+            left = dict(width)
+            for c, _s in here:
+                left[cols.style(c)] -= 1
+            behind = [s for s, n in left.items() if n]
+        else:
+            behind = [rs]
+        out[r] = tops([styles.font(s) for _c, s in here] + [styles.font(s) for s in behind])
+    return out
+
+
+def height_errors(name, old, new):
+    return [f"{name}: height of row {r} changed" for r in sorted(set(old) | set(new))
+            if old.get(r, old[0]) != new.get(r, new[0])]
+
 def cell_map(data):
     tok = SheetTokens([data])
     cells, rows = {}, {}
@@ -1074,6 +1202,7 @@ def verify(path, p):
             rs, _ = row_style(b" ".join(f'{k}="{v[0]}"'.encode() for k, v in rows.get(rc[0], {}).items()))
             return styles.key(rs if rs is not None and rs >= 0 else cols.style(rc[1]))
 
+        errors += height_errors(name, *(row_heights(styles, c, r, cols, sp["_scan"]["frame"]) for c, r in ((oc, orows), (nc, nrows))))
         for rc, v in oc.items():
             if v[1] != "plain" and nc.get(rc) != v:
                 errors.append(f"{name}: cell {col_letters(rc[1])}{rc[0]} changed")

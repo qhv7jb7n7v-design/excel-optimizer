@@ -87,9 +87,12 @@ GRAY_RED = '<fill><patternFill patternType="gray125"><fgColor rgb="FFFF0000"/></
 FILL_3 = '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>'
 
 
-def styles_xml(ns, more_xfs=(), fills=()):
-    """more_xfs follow the nine above, fills replace the three: the other fixtures keep their bytes."""
+def styles_xml(ns, more_xfs=(), fills=(), more_fonts=()):
+    """more_xfs follow the nine above, more_fonts the three, fills replace the three: other fixtures keep their bytes."""
     body = STYLES_BODY.replace('<cellXfs count="9">', f'<cellXfs count="{9 + len(more_xfs)}">')
+    if more_fonts:
+        body = body.replace('<fonts count="3">', f'<fonts count="{3 + len(more_fonts)}">')
+        body = body.replace("</fonts>", "".join(more_fonts) + "</fonts>")
     if fills:
         a, b = body.index("<fills "), body.index("</fills>")
         body = body[:a] + f'<fills count="{len(fills)}">' + "".join(fills) + body[b:]
@@ -111,6 +114,12 @@ EXTENDED = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><extLs
             '<xf xmlns:v="urn:any" numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" v:any="1"/>']
 ALIGNED = [aligned('horizontal="fill"'), aligned('horizontal="right" vertical="top" wrapText="1" indent="2"'),
            aligned('textRotation="45"'), aligned('textRotation="45"', border=1), aligned('textRotation="45"', fill=2)]
+
+
+# xf 9 size 28 · 10 size 8, both of the Normal face · 11 Courier New 11 · 12 a font with something unknown
+FONTS = ['<font><sz val="28"/><name val="Calibri"/></font>', '<font><sz val="8"/><name val="Calibri"/></font>',
+         '<font><sz val="11"/><name val="Courier New"/></font>', '<font><sz val="8"/><name val="Calibri"/><any/></font>']
+FONTS_XFS = [f'<xf numFmtId="0" fontId="{i}" fillId="0" borderId="0" xfId="0" applyFont="1"/>' for i in range(3, 7)]
 
 
 def rels(items):
@@ -156,7 +165,8 @@ def sheet_xml(rows, ns=NS_T, nsr=NSR_T, dimension=None, cols=None, after="", fmt
     return s + "<sheetData>" + "".join(rows) + "</sheetData>" + after + "</worksheet>"
 
 
-def book(sheets, ext="xlsx", strict=False, names="", sheet_rels=None, extra_parts=None, vba=False, more_xfs=(), fills=()):
+def book(sheets, ext="xlsx", strict=False, names="", sheet_rels=None, extra_parts=None, vba=False, more_xfs=(), fills=(),
+         more_fonts=()):
     """sheets: list of sheet XML strings. sheet_rels: {index: [(id, type, target)]}. extra_parts: {name: (ct, data)}."""
     ns, nsr = (NS_S, NSR_S) if strict else (NS_T, NSR_T)
     rt = nsr + "/"
@@ -173,7 +183,7 @@ def book(sheets, ext="xlsx", strict=False, names="", sheet_rels=None, extra_part
     over = {"xl/workbook.xml": CT_MAIN[ext], "xl/styles.xml": CT + "styles+xml"}
     parts = {"_rels/.rels": rels([("rId1", (PKG if not strict else rt) + "officeDocument" if not strict
                                    else rt + "officeDocument", "xl/workbook.xml")]),
-             "xl/workbook.xml": wb, "xl/_rels/workbook.xml.rels": rels(wb_rels), "xl/styles.xml": styles_xml(ns, more_xfs, fills)}
+             "xl/workbook.xml": wb, "xl/_rels/workbook.xml.rels": rels(wb_rels), "xl/styles.xml": styles_xml(ns, more_xfs, fills, more_fonts)}
     parts["_rels/.rels"] = rels([("rId1", rt + "officeDocument", "xl/workbook.xml")])
     for i, sx in enumerate(sheets):
         parts[f"xl/worksheets/sheet{i + 1}.xml"] = sx
@@ -228,8 +238,10 @@ def build():
     rows = [row(r, [cell(f"A{r}", v=r), cell(f"B{r}", v=r * 2), cell(f"C{r}", v=r * 3),
                     cell(f"D{r}", s=1), cell(f"E{r}", s=2), cell(f"F{r}", s=8)]) for r in range(1, 6)]
     fx("pos_tail_columns.xlsx", book([sheet_xml(rows, dimension="A1:F5")]),
-       {S1: sx("A1:C5", [f"{c}{r}" for r in range(1, 6) for c in "DEF"], boundary="A1:C5")},
-       note="number format, bold, size 20 on empty cells right of the data: removed; dimension A1:F5 -> A1:C5")
+       {S1: sx("A1:F5", [f"D{r}" for r in range(1, 6)], [(f"{c}{r}", "rowHeight") for r in range(1, 6) for c in "EF"],
+               boundary="A1:C5")},
+       note="date cells right of the data go; bold and size 20 may hold up the row, Excel measures it when it opens the "
+            "book")
 
     # 2. rows below the data: bare rows go with their cells; dyDescent equal to the default too, other one stays
     hd = f' xmlns:mc="{NS_MC}" xmlns:x14ac="{NS_X14AC}" mc:Ignorable="x14ac"'
@@ -241,19 +253,19 @@ def build():
     fx("pos_tail_rows.xlsx",
        book([sheet_xml(DATA_3x5 + tail, dimension="A1:C10", head_ns=hd,
                        fmt_pr='<sheetFormatPr defaultRowHeight="15" x14ac:dyDescent="0.25"/>')]),
-       {S1: sx("A1:C5", ["A6", "B6", "A7", "A8", "A9", "A10"], rows_removed=[6, 7, 8, 10],
+       {S1: sx("A1:C7", ["A6", "B6", "A8", "A9", "A10"], [("A7", "rowHeight")], rows_removed=[6, 8, 10],
                rows_kept={"dyDescent": 1})},
-       note="rows 6-8, 10 become empty and bare (dyDescent 0.25 = sheet default) -> removed; row 9 has its own "
-            "dyDescent -> the row stays empty")
+       note="rows 6, 8, 10 become empty and bare (dyDescent 0.25 = sheet default) -> removed; row 9 has its own "
+            "dyDescent -> the row stays empty; bold A7 may hold up its row")
 
     # 3. visible formats stay: fill, border, centerContinuous, unlocked, gray125
     rows = DATA_3x5[:4] + [row(5, [cell("A5", v=5), cell("B5", v=10), cell("C5", v=15), cell("D5", s=3),
                                    cell("E5", s=4), cell("F5", s=5), cell("G5", s=6), cell("H5", s=7),
-                                   cell("I5", s=2)])]
+                                   cell("I5", s=1)])]
     fx("pos_visible_kept.xlsx", book([sheet_xml(rows, dimension="A1:I5")]),
        {S1: sx("A1:H5", ["I5"], [("D5", "fill"), ("E5", "border"), ("F5", "alignment"), ("G5", "protection"),
                                  ("H5", "fill")])},
-       note="only the bold cell goes; the dimension shrinks to the kept visible cells")
+       note="only the date cell goes; the dimension shrinks to the kept visible cells")
 
     # 3a. alignment: the text of A5 is repeated over B5:D5 as long as they have fill alignment too (§18.18.40); a
     # rotated cell slants its border and fill, a rotated cell without either shows nothing
@@ -367,7 +379,7 @@ def build():
     px = "x"
     nl = "\r\n"
     rows_x = (f"<{px}:row r='1'>{nl}<{px}:c r = 'A1'><{px}:v>1</{px}:v></{px}:c>{nl}<{px}:c s='1'></{px}:c>{nl}"
-              f"<{px}:c s=\"2\"/>{nl}</{px}:row>{nl}"
+              f"<{px}:c s=\"1\"/>{nl}</{px}:row>{nl}"
               f"<{px}:row r='2'><{px}:c r='A2' t='s'/><{px}:c r='B2'><{px}:v></{px}:v></{px}:c></{px}:row>{nl}"
               f"<{px}:row r='3'><{px}:c r='A3' s='1'/></{px}:row>")
     ws = (XML + f"<{px}:worksheet xmlns:{px}='{NS_T}' xmlns:r='{NSR_T}'>{nl}<{px}:dimension ref='A1:C3'/>{nl}"
@@ -409,6 +421,30 @@ def build():
        {S1: sx("A1:C5", ["A6", "A7", "A8", "A9", "A10"],
                rows_kept={"height": 2, "other": 2, "style": 1})},
        note="cells go, rows with height, hidden, outline or a row style stay (RANGE-002 reports row styles)")
+
+    # 11a. Excel measures a row by the fonts of its cells, the empty ones too, when it opens the book
+    rows = [row(1, [cell("A1", v=1), cell("B1", s=8, v=2), cell("C1", v=3), cell("D1", s=8), cell("E1", s=9), cell("F1", s=9)])]
+    rows += DATA_3x5[1:] + [
+        row(6, [cell("A6", s=1), cell("B6", s=8), cell("C6", s=8), cell("D6", s=9), cell("E6", s=8)]),
+        row(7, [cell("A7", s=9)], ' ht="50" customHeight="1"'), row(8, [cell("A8", s=9)], ' ht="50"'),
+        row(9, [cell("A9", s=9)], ' customHeight="1"'), row(10, [cell("A10", s=10)]), row(11, [cell("A11", s=11)]),
+        row(12, [cell("A12", s=9), cell("B12", s=1), cell("C12", s=8)], ' s="9" customFormat="1"'),
+        row(13, [cell("G13", s=1), cell("H13", s=1), cell("I13", s=1)]),
+        row(14, [cell("G14", s=1), cell("H14", s=8)], ' ht="15" customHeight="1"'), row(15, [cell("A15", s=12)])]
+    fx("pos_row_height.xlsx",
+       book([sheet_xml(rows, dimension="A1:I15", cols=[(7, 8, 8)])], more_xfs=FONTS_XFS, more_fonts=FONTS),
+       {S1: sx("A1:H15", ["D1", "F1", "A6", "C6", "E6", "A7", "A10", "A12", "B12", "C12", "I13", "G14", "H14"],
+               [(r, "rowHeight") for r in ("E1", "B6", "D6", "A8", "A9", "A11", "G13", "H13", "A15")],
+               rows_removed=[10], rows_kept={"height": 2, "style": 1}, boundary="A1:C5")},
+       note="one cell of a font stays, the largest size of a face counts; a row of a fixed height needs none, ht alone "
+            "fixes nothing; the row style holds up its row; G13 and H13 cover the large font of their columns; a smaller size of "
+            "the Normal font raises nothing, a font with something unknown is equal to itself only")
+    rows = DATA_3x5 + [row(6, [cell("A6", s=9)]), row(7, [cell("A7", s=9)], ' ht="50"')]
+    fx("pos_row_height_of_sheet.xlsx",
+       book([sheet_xml(rows, dimension="A1:C7", fmt_pr='<sheetFormatPr defaultRowHeight="15" customHeight="1"/>')],
+            more_xfs=FONTS_XFS, more_fonts=FONTS),
+       {S1: sx("A1:C7", ["A6"], [("A7", "rowHeight")], rows_removed=[6], boundary="A1:C5")},
+       note="sheetFormatPr/@customHeight: rows without ht are not measured")
 
     # 12. zeroHeight: a missing row is hidden, a bare <row> is visible -> the row stays (п. 2.6)
     rows = DATA_3x5 + [row(6, [cell("A6", s=1)])]
@@ -595,8 +631,15 @@ def check(folder):
                 errs += R.verify(path, p)
         print(("ok   " if not errs else "FAIL ") + name + ("" if not errs else "\n  " + "\n  ".join(errs)))
         fails += bool(errs)
+    # the check itself must notice a lost height: pretend that no font raises a row
+    real, path = R.Styles.font, os.path.join(folder, "pos_row_height.xlsx")
+    R.Styles.font = lambda _self, _index: R.QUIET
+    p = R.plan(path)
+    R.Styles.font = real
+    caught = [f"{S1}: height of row {r} changed" in R.verify(path, p) for r in (1, 6, 8, 9, 11, 13, 15)]
+    print("ok   tampered plan is caught" if all(caught) else f"FAIL tampered plan is not caught {caught}")
     print(f"{len(exp) - fails}/{len(exp)}")
-    return 1 if fails else 0
+    return 1 if fails or not all(caught) else 0
 
 
 if __name__ == "__main__":

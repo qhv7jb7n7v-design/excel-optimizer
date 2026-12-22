@@ -14,6 +14,39 @@ struct L2Styles: Sendable, Equatable {
     private let digests: [[UInt8]]
     /// By `dxfId`.
     private let differential: [[UInt8]]
+    /// By `cellXfs` index.
+    private let lines: [Line]
+    /// By line: what makes the height of the font, 0 is "raises nothing".
+    let fonts: [LineFont]
+
+    /// The font of a style as the height of a row sees it: Excel measures rows by the fonts of their cells when it
+    /// opens a book (RANGE-001 §2.3a). 0: the font of the Normal style, or a smaller one. Below 0: unknown.
+    typealias Line = Int
+
+    struct LineFont: Hashable {
+        /// Name, bold and italic and the like; empty for 0.
+        var face: [UInt8]
+        var size: Double
+    }
+
+    func line(_ index: Int) -> Line {
+        lines.indices.contains(index) ? lines[index] : -1 - index
+    }
+
+    /// Bytes for the fonts that make a row as high as it is. A smaller size of a face counts for nothing.
+    func height(of found: [Line]) -> [UInt8] {
+        var texts: Set<[UInt8]> = []
+        var tallest: [[UInt8]: Double] = [:]
+        for line in found where line != 0 {
+            if fonts.indices.contains(line) {
+                tallest[fonts[line].face] = max(tallest[fonts[line].face] ?? 0, fonts[line].size)
+            } else {
+                texts.insert(Array("?\(line)".utf8))
+            }
+        }
+        for (face, size) in tallest { texts.insert(face + Array("\(size)".utf8)) }
+        return Array(texts.sorted { $0.lexicographicallyPrecedes($1) }.joined(separator: [0]))
+    }
 
     /// 16 bytes for the content of `dxfs/dxf[index]`; nil: there is no such format.
     func differentialFormat(_ index: Int) -> [UInt8]? {
@@ -129,6 +162,33 @@ struct L2Styles: Sendable, Equatable {
             looks.append(digests.count)
             digests.append(Array(hasher.finalize().prefix(16)))
         }
+        // the font Excel measures an empty row by: of the Normal style, font 0 without such a style
+        func font(_ index: Int?) -> LineFont? {
+            guard let index, !tables.fontsAreUnknown else { return nil }
+            if tables.fonts.isEmpty, index == 0 { return LineFont(face: [], size: 0) }
+            return tables.fonts.indices.contains(index) ? tables.fonts[index] : nil
+        }
+        let normal = Set(tables.normalRecords)
+        let base: LineFont? =
+            switch normal.count {
+            case 0: font(0)
+            case 1:
+                normal.first.flatMap { $0 }.flatMap {
+                    tables.records.indices.contains($0) ? font(tables.records[$0]) : nil
+                }
+            default: nil
+            }
+        var fonts = [LineFont(face: [], size: 0)]
+        var known: [LineFont: Line] = [:]
+        lines = tables.formats.enumerated().map { index, format in
+            guard let font = font(format.font) else { return -1 - index }
+            if let base, font.face == base.face, font.size <= base.size { return 0 }
+            if let line = known[font] { return line }
+            known[font] = fonts.count
+            fonts.append(font)
+            return fonts.count - 1
+        }
+        self.fonts = fonts
         differential = tables.differential
         self.looks = looks
         self.digests = digests
@@ -142,12 +202,20 @@ private final class L2StylesHandler: XMLTagHandler {
         var borders: [[UInt8]?] = []
         var formats: [Format] = []
         var differential: [[UInt8]] = []
+        /// nil: something in the font is not known.
+        var fonts: [L2Styles.LineFont?] = []
+        /// `cellStyleXfs`: the number of the font.
+        var records: [Int?] = []
+        /// `xfId` of every built-in style 0.
+        var normalRecords: [Int?] = []
+        var fontsAreUnknown = false
     }
 
     /// nil: a value that means nothing here, so the whole format is unknown.
     struct Format {
         var fill: Int? = 0
         var border: Int? = 0
+        var font: Int? = 0
         /// 1 and 2 for the two alignments that take the text of a cell on over empty cells to its right, if these
         /// are aligned alike (ECMA-376 Part 1, §18.18.40): an empty cell of another alignment ends it.
         var spread: UInt8? = 0
@@ -193,16 +261,17 @@ private final class L2StylesHandler: XMLTagHandler {
         "fgColor": colorRule, "bgColor": colorRule, "color": colorRule,
     ]
 
-    private enum Section { case fills, borders, formats, differential }
+    private enum Section { case fills, borders, formats, differential, fonts, records, names }
 
     private static func main(_ name: String) -> XMLName { XMLName(.spreadsheetML, name) }
     private static let elements = [
         "styleSheet", "fills", "fill", "borders", "border", "cellXfs", "xf", "dxfs", "dxf", "alignment", "protection",
         "patternFill",
-        "extLst",
+        "extLst", "fonts", "font", "cellStyleXfs", "cellStyles", "cellStyle",
     ].map(main)
     private static let attributes = [
         "fillId", "borderId", "pivotButton", "horizontal", "textRotation", "locked", "hidden", "patternType", "style",
+        "fontId", "xfId", "builtinId",
     ].map { XMLName(nil, $0) }
     static let vocabulary = XMLVocabulary(elements + attributes)
     static let tracked = elements
@@ -231,6 +300,14 @@ private final class L2StylesHandler: XMLTagHandler {
     private let hidden = attributeID("hidden")
     private let patternType = attributeID("patternType")
     private let lineStyle = attributeID("style")
+    private let fonts = id("fonts")
+    private let font = id("font")
+    private let records = id("cellStyleXfs")
+    private let styleNames = id("cellStyles")
+    private let styleName = id("cellStyle")
+    private let fontID = attributeID("fontId")
+    private let recordID = attributeID("xfId")
+    private let builtinID = attributeID("builtinId")
 
     /// A style of Excel takes far less than a kilobyte.
     private static let itemLimit = 1_000_000
@@ -254,6 +331,8 @@ private final class L2StylesHandler: XMLTagHandler {
     private var isPlainGray = false
     private var childrenOfFill = 0
     private var tagAttributes: [L2Attribute] = []
+    /// The parts of the open font by name; nil: one of them is not known.
+    private var fontParts: [String: String]?
 
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
         switch element.depth {
@@ -262,19 +341,40 @@ private final class L2StylesHandler: XMLTagHandler {
             return sawRoot ? .proceed : .stop
         case 1:
             section = nil
+            // lists inside `mc:AlternateContent` depend on the reader
+            if element.namespace == .markupCompatibility { tables.fontsAreUnknown = true }
             guard let name = element.name else { return .skipChildren }
             switch name {
             case fills: section = .fills
             case borders: section = .borders
             case formats: section = .formats
             case differentials: section = .differential
+            case fonts: section = .fonts
+            case records: section = .records
+            case styleNames: section = .names
             default: return .skipChildren
             }
             // a second list would shift every index
-            return seen.insert(name.rawValue).inserted ? .proceed : .stop
+            if seen.insert(name.rawValue).inserted { return .proceed }
+            guard name == fonts || name == records || name == styleNames else { return .stop }
+            tables.fontsAreUnknown = true
+            section = nil
+            return .skipChildren
         default: break
         }
         guard let section else { return .skipChildren }
+        switch section {
+        case .fonts: return readFont(element, tag, window)
+        case .records:
+            tables.records.append(element.name == format ? fontID.flatMap { Self.index(element.integer($0)) } : nil)
+            return tables.records.count <= Self.itemLimit ? .skipChildren : .stop
+        case .names:
+            if element.name == styleName, let builtinID, let recordID, element.attribute(builtinID) == "0" {
+                tables.normalRecords.append(Self.index(element.integer(recordID)))
+            }
+            return tables.normalRecords.count <= Self.itemLimit ? .skipChildren : .stop
+        default: break
+        }
         if section != .differential {
             guard let isNamed = follow(element, tag, window) else { return .stop }
             if element.depth == 2 { isForeign = false }
@@ -287,7 +387,7 @@ private final class L2StylesHandler: XMLTagHandler {
             if isForeign { return .skipChildren }
             if element.depth == 3 { readFormatChild(element) }
             return .proceed
-        case .differential: return .skipChildren
+        case .differential, .fonts, .records, .names: return .skipChildren
         case .fills:
             isPlainGray = false
             if element.depth == 3 {
@@ -320,6 +420,11 @@ private final class L2StylesHandler: XMLTagHandler {
 
     func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
         guard let section, element.depth >= 2 else { return .proceed }
+        if section == .records || section == .names { return .proceed }
+        if section == .fonts {
+            if element.depth == 2 { endFont() }
+            return tables.fonts.count <= Self.itemLimit ? .proceed : .stop
+        }
         if section == .differential {
             // everything a rule may show, whatever it is
             guard element.depth == 2 else { return .proceed }
@@ -347,7 +452,7 @@ private final class L2StylesHandler: XMLTagHandler {
         case .formats:
             current.isKnown = !isForeign
             tables.formats.append(current)
-        case .differential: break
+        case .differential, .fonts, .records, .names: break
         }
         textBytes += isVisible ? text.count : 0
         let count = max(tables.fills.count, tables.borders.count, tables.formats.count)
@@ -357,12 +462,13 @@ private final class L2StylesHandler: XMLTagHandler {
     private func startItem(
         _ element: borrowing XMLStartElement, _ section: Section, _ tag: XMLTagSpan, _ window: XMLTagWindow
     ) -> XMLDirective {
-        let expected =
+        let expected: XMLNameID? =
             switch section {
             case .fills: fill
             case .borders: border
             case .formats: format
             case .differential: differential
+            case .fonts, .records, .names: nil
             }
         // any other child would leave the numbers of the ones after it to a guess
         guard element.name != nil, element.name == expected else { return .stop }
@@ -373,6 +479,7 @@ private final class L2StylesHandler: XMLTagHandler {
                 current.fill = Self.index(element.integer(fillID))
                 current.border = Self.index(element.integer(borderID))
             }
+            current.font = fontID.flatMap { Self.index(element.integer($0)) }
             return .proceed
         }
         if section == .differential {
@@ -385,6 +492,74 @@ private final class L2StylesHandler: XMLTagHandler {
         isPlainGray = false
         childrenOfFill = 0
         return describe(element, tag, window) ? .proceed : .stop
+    }
+
+    // MARK: fonts
+
+    /// What may change the height of a line, and what may not: colours, the family and the character set.
+    private static let heightParts: Set<String> = [
+        "name", "b", "i", "outline", "shadow", "condense", "extend", "u", "vertAlign", "sz",
+    ]
+    private static let otherParts: Set<String> = ["color", "family", "charset", "scheme", "strike"]
+
+    private func readFont(
+        _ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow
+    ) -> XMLDirective {
+        let isMain = element.namespace == .spreadsheetML
+        let read = window.withBytes(tag.range) { bytes -> (name: String, value: String?)? in
+            guard L2Tag.scan(bytes, into: &tagAttributes) else { return nil }
+            func text(_ range: Range<Int>) -> String { String(decoding: bytes[range], as: UTF8.self) }
+            var value: String?
+            for attribute in tagAttributes {
+                let name = text(attribute.name)
+                if name.contains(":"), !name.hasPrefix("xmlns:") { return nil }
+                if name == "val" { value = text(attribute.value) }
+            }
+            return (text(L2Tag.local(L2Tag.name(bytes), in: bytes)), value)
+        }
+        guard element.depth > 2 else {
+            fontParts = isMain && element.name == font && read ?? nil != nil ? [:] : nil
+            return .proceed
+        }
+        guard fontParts != nil else { return .skipChildren }
+        guard element.depth == 3, isMain, let (name, value) = read ?? nil,
+            Self.heightParts.contains(name) || Self.otherParts.contains(name), fontParts?[name] == nil
+        else {
+            fontParts = nil
+            return .skipChildren
+        }
+        // without `val` a flag is on, a line is single
+        fontParts?[name] = value ?? (["u", "sz", "name", "vertAlign"].contains(name) ? "" : "1")
+        return .proceed
+    }
+
+    private func endFont() {
+        tables.fonts.append(fontParts.flatMap(Self.lineFont))
+        fontParts = nil
+    }
+
+    private static func lineFont(_ parts: [String: String]) -> L2Styles.LineFont? {
+        var face: [String] = []
+        for name in heightParts.sorted() {
+            guard let value = parts[name] else {
+                if name == "sz" { face.append("no size") }
+                continue
+            }
+            switch name {
+            case "sz": break
+            case "name", "vertAlign": face.append("\(name)=\(value)")
+            case "u": if value.hasSuffix("Accounting") { face.append("u=\(value)") }
+            default:
+                guard let isOn = boolean(value, default: true) else { return nil }
+                if isOn { face.append(name) }
+            }
+        }
+        var size = 0.0
+        if let text = parts["sz"] {
+            guard let value = Double(text), value >= 0, value <= 10_000 else { return nil }
+            size = value
+        }
+        return L2Styles.LineFont(face: Array(face.joined(separator: "\u{1}").utf8), size: size)
     }
 
     /// Whether the rules name the element at its place, and all its attributes; nil: its tag cannot be read.

@@ -87,12 +87,12 @@ private struct CutIDs {
     ].map { XMLName(.spreadsheetML, $0) }
     static let attributes = [
         "r", "s", "t", "cm", "vm", "customFormat", "ref", "min", "max", "style", "zeroHeight", "thickTop",
-        "thickBottom",
+        "thickBottom", "ht", "customHeight",
     ].map { XMLName(nil, $0) }
 
     let cell, value, formula, row, inlineString, worksheet, sheetData, formatDefaults, columns, column: XMLNameID?
     let dimension, pageSetup: XMLNameID?
-    let r, s, t, cm, vm, customFormat, ref, min, max, style: XMLNameID?
+    let r, s, t, cm, vm, customFormat, ref, min, max, style, height, customHeight: XMLNameID?
     let rowDefaults: [XMLNameID?]
     let relationship: XMLNameID?
 
@@ -121,6 +121,8 @@ private struct CutIDs {
         min = attribute("min")
         max = attribute("max")
         style = attribute("style")
+        height = attribute("ht")
+        customHeight = attribute("customHeight")
         rowDefaults = ["zeroHeight", "thickTop", "thickBottom"].map(attribute)
         relationship = vocabulary.id(of: XMLName(.officeRelationships, "id"))
     }
@@ -261,6 +263,8 @@ final class SheetCutPass: XMLTagHandler {
     private var dimension: (text: String, value: Range<Int64>)?
     private var sawDimension = false
     private var keepsBareRows = false
+    /// `sheetFormatPr/@customHeight`: Excel does not measure the rows without `ht`.
+    private var fixesHeights = false
     private var defaultWidth: [UInt8]?
     /// The names `x14ac:dyDescent` has with the prefixes the root binds to its namespace ([MS-XLSX] 2.3.2).
     private var descentNames: [[UInt8]] = []
@@ -282,11 +286,15 @@ final class SheetCutPass: XMLTagHandler {
     private var fallbacks: [Int] = []
     /// By style of a row: the first fallback that looks different.
     private var differing: [Int: Int?] = [:]
+    /// By style of a row: every fallback has the same font.
+    private var fontIsBehind: [Int: Bool] = [:]
 
     // the open row
     private var row = 0
     private var column = 0
     private var rowStyle: Int?
+    private var fonts: RowFonts
+    private var heightIsFixed = false
     private var isStripped = false
     private var styleCuts: [Range<Int64>] = []
     private var rowStays = false
@@ -357,6 +365,7 @@ final class SheetCutPass: XMLTagHandler {
         self.cutsLines = cutsLines
         countsLines = input != nil
         classes = StyleClasses(basis?.styleClasses ?? [])
+        fonts = RowFonts(basis?.fonts ?? [])
         let maxRow = basis?.boundary.maxRow ?? 0
         let maxColumn = basis?.boundary.maxColumn ?? 0
         self.maxRow = maxRow
@@ -412,6 +421,7 @@ final class SheetCutPass: XMLTagHandler {
         uniqueKeysWithValues: KeptReason.allCases.enumerated().map { ($1, UInt8($0)) })
     private static func code(_ reason: KeptReason) -> UInt8 { reasonCodes[reason] ?? 0 }
     private static let otherMarkup = Int(code(.otherMarkup))
+    private static let rowHeight = Int(code(.rowHeight))
 
     // MARK: result
 
@@ -653,6 +663,7 @@ final class SheetCutPass: XMLTagHandler {
             // a value that is no boolean keeps the rows too
             if let text = element.text(id), Self.boolean(text) != false { keepsBareRows = true }
         }
+        fixesHeights = element.text(ids.customHeight).flatMap(Self.boolean) == true
         refuseReferences(tag, window)
         forgetDescentIfRedeclared(tag, window)
         let isRead = window.withBytes(tag.range) { bytes in
@@ -735,6 +746,11 @@ final class SheetCutPass: XMLTagHandler {
         }
         guard classes.looksSame(style, 0) else {
             keptColumnStyles.add(style, insteadOf: 0, classes)
+            return false
+        }
+        // the font of a column raises every row of the sheet
+        guard fonts.isSame(style, 0) else {
+            keptColumnCodes[Self.rowHeight] += 1
             return false
         }
         return true
@@ -851,6 +867,11 @@ final class SheetCutPass: XMLTagHandler {
             case nil: rowStyle = StyleClasses.unreadable
             }
         }
+        heightIsFixed =
+            element.has(ids.height)
+            ? element.text(ids.customHeight).flatMap(Self.boolean) == true : fixesHeights
+        fonts.startRow()
+        if let rowStyle { fonts.hold(rowStyle) }
         openAreas()
         window.hold(from: tag.start)  // until the row is known to stay
 
@@ -902,7 +923,11 @@ final class SheetCutPass: XMLTagHandler {
             keptRowStyles.add(style, insteadOf: other, classes)
             return false
         }
-        return true
+        if heightIsFixed { return true }
+        let isBehind = fontIsBehind[style] ?? fallbacks.allSatisfy { fonts.isSame(style, $0) }
+        fontIsBehind[style] = isBehind
+        if !isBehind { keptRowCodes[Self.rowHeight] += 1 }
+        return isBehind
     }
 
     /// Something in the row stays, so the row does.
@@ -1025,6 +1050,7 @@ final class SheetCutPass: XMLTagHandler {
         }
         inCell = true
         rowHasCells = true
+        cellStyle = element.styleIndex(ids.s)
         if rowHasContent, row <= maxRow, column <= contentColumn, column <= maxColumn {
             // inside the data, and the boundary is this far already: whatever it holds, it stays
             cellHasContent = true
@@ -1038,7 +1064,6 @@ final class SheetCutPass: XMLTagHandler {
         // text or a comment between the cells
         if !rowStays, !isBlank(childEnd..<tag.start, window) { stay(window) }
         guard row > maxRow || column > maxColumn else { return }
-        cellStyle = element.styleIndex(ids.s)
         // its text, if any, is looked at when it ends
         if rowStays, tag.kind == .start { window.hold(from: tag.start) }
     }
@@ -1067,6 +1092,7 @@ final class SheetCutPass: XMLTagHandler {
             }
         } else {
             use(column)
+            if !heightIsFixed { fonts.hold(cellStyle) }
             stay(window)
         }
         if rowStays { window.release() }
@@ -1091,6 +1117,12 @@ final class SheetCutPass: XMLTagHandler {
         let fallback = rowStyle ?? columnStyles[column]
         guard classes.looksSame(cellStyle, fallback) else {
             keptCellStyles.add(cellStyle, insteadOf: fallback, classes)
+            return false
+        }
+        // Without the cell its font goes and the one behind it comes. The row is as high if they are the same, or if
+        // others hold it up; the cells to the right are not known yet.
+        if !heightIsFixed, !fonts.isSame(cellStyle, fallback), !fonts.holds(cellStyle) || !fonts.holds(fallback) {
+            keptCodes[Self.rowHeight] += 1
             return false
         }
         return true

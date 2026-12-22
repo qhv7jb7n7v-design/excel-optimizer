@@ -1980,6 +1980,101 @@
    }
   }
  },
+ "pos_row_height.xlsx": {
+  "blockers": [],
+  "note": "one cell of a font stays, the largest size of a face counts; a row of a fixed height needs none, ht alone fixes nothing; the row style holds up its row; G13 and H13 cover the large font of their columns; a smaller size of the Normal font raises nothing, a font with something unknown is equal to itself only",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "E1",
+      "rowHeight"
+     ],
+     [
+      "B6",
+      "rowHeight"
+     ],
+     [
+      "D6",
+      "rowHeight"
+     ],
+     [
+      "A8",
+      "rowHeight"
+     ],
+     [
+      "A9",
+      "rowHeight"
+     ],
+     [
+      "A11",
+      "rowHeight"
+     ],
+     [
+      "G13",
+      "rowHeight"
+     ],
+     [
+      "H13",
+      "rowHeight"
+     ],
+     [
+      "A15",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:H15",
+    "removedCells": [
+     "D1",
+     "F1",
+     "A6",
+     "C6",
+     "E6",
+     "A7",
+     "A10",
+     "A12",
+     "B12",
+     "C12",
+     "I13",
+     "G14",
+     "H14"
+    ],
+    "removedRows": [
+     10
+    ],
+    "rowsKept": {
+     "height": 2,
+     "style": 1
+    }
+   }
+  }
+ },
+ "pos_row_height_of_sheet.xlsx": {
+  "blockers": [],
+  "note": "sheetFormatPr/@customHeight: rows without ht are not measured",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "A7",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:C7",
+    "removedCells": [
+     "A6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
  "pos_strict.xlsx": {
   "blockers": [],
   "note": "Strict namespaces and relationship types",
@@ -2035,29 +2130,60 @@
  },
  "pos_tail_columns.xlsx": {
   "blockers": [],
-  "note": "number format, bold, size 20 on empty cells right of the data: removed; dimension A1:F5 -> A1:C5",
+  "note": "date cells right of the data go; bold and size 20 may hold up the row, Excel measures it when it opens the book",
   "offered": true,
   "sheets": {
    "xl/worksheets/sheet1.xml": {
     "boundary": "A1:C5",
-    "keptCells": [],
-    "newDimension": "A1:C5",
+    "keptCells": [
+     [
+      "E1",
+      "rowHeight"
+     ],
+     [
+      "F1",
+      "rowHeight"
+     ],
+     [
+      "E2",
+      "rowHeight"
+     ],
+     [
+      "F2",
+      "rowHeight"
+     ],
+     [
+      "E3",
+      "rowHeight"
+     ],
+     [
+      "F3",
+      "rowHeight"
+     ],
+     [
+      "E4",
+      "rowHeight"
+     ],
+     [
+      "F4",
+      "rowHeight"
+     ],
+     [
+      "E5",
+      "rowHeight"
+     ],
+     [
+      "F5",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:F5",
     "removedCells": [
      "D1",
-     "E1",
-     "F1",
      "D2",
-     "E2",
-     "F2",
      "D3",
-     "E3",
-     "F3",
      "D4",
-     "E4",
-     "F4",
-     "D5",
-     "E5",
-     "F5"
+     "D5"
     ],
     "removedRows": [],
     "rowsKept": {}
@@ -2066,23 +2192,26 @@
  },
  "pos_tail_rows.xlsx": {
   "blockers": [],
-  "note": "rows 6-8, 10 become empty and bare (dyDescent 0.25 = sheet default) -> removed; row 9 has its own dyDescent -> the row stays empty",
+  "note": "rows 6, 8, 10 become empty and bare (dyDescent 0.25 = sheet default) -> removed; row 9 has its own dyDescent -> the row stays empty; bold A7 may hold up its row",
   "offered": true,
   "sheets": {
    "xl/worksheets/sheet1.xml": {
-    "keptCells": [],
-    "newDimension": "A1:C5",
+    "keptCells": [
+     [
+      "A7",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:C7",
     "removedCells": [
      "A6",
      "B6",
-     "A7",
      "A8",
      "A9",
      "A10"
     ],
     "removedRows": [
      6,
-     7,
      8,
      10
     ],
@@ -2094,7 +2223,7 @@
  },
  "pos_visible_kept.xlsx": {
   "blockers": [],
-  "note": "only the bold cell goes; the dimension shrinks to the kept visible cells",
+  "note": "only the date cell goes; the dimension shrinks to the kept visible cells",
   "offered": true,
   "sheets": {
    "xl/worksheets/sheet1.xml": {

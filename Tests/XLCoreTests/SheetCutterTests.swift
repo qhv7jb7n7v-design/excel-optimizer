@@ -134,6 +134,8 @@ private struct ReferenceSheet: Decodable, CustomTestStringConvertible, Sendable 
     let maxRow, maxColumn: Int
     /// Visible keys, `nil` = unknown.
     let keys: [[String]?]
+    /// Number of the face, 0 is the quiet font, and hundredths of a point; `nil` = unknown.
+    let fonts: [[UInt32]?]
     let keep: [Area]
     let input: [Area]
     let cells, lines, both: Result
@@ -158,6 +160,7 @@ private struct ReferenceSheet: Decodable, CustomTestStringConvertible, Sendable 
         }
         return SheetBasis(
             boundary: DataBoundary(maxRow: maxRow, maxColumn: maxColumn), styleClasses: classes,
+            fonts: fonts.map { $0.map { StyleFont(face: $0[0], size: $0[1]) } ?? .unknown },
             keep: keep.compactMap { area in
                 KeptReason(rawValue: area.reason).map { KeepArea(area: area.area, reason: $0) }
             })
@@ -204,6 +207,10 @@ private enum Reference {
         import range002_measure as L
         limit = int(sys.argv[2])
         def count(pairs): return dict(collections.Counter(why for _, why in pairs))
+        def fonts(styles):
+            faces = {}
+            return [None if f is R.NO_FONT else [0, 0] if f == R.QUIET
+                    else [faces.setdefault(f[0], len(faces) + 1), round(f[1] * 100)] for f in styles.fonts]
         def area(r): return {"rows": [r[0], r[2]], "columns": [r[1], r[3]], "reason": r[4]}
         def result(pkg, name, sc, d, lines):
             h = hashlib.sha256()
@@ -243,7 +250,7 @@ private enum Reference {
                     continue
                 keep = sc["frame"]["protected"] + R.side_refs(pkg, name) + list(extra)
                 keys = [None if k is None else [str(x) for x in k] for k in styles.keys] or [["", "", "False", "True", "False", "False"]]
-                out.update(file=path, part=name, maxRow=sc["maxR"], maxColumn=sc["maxC"], keys=keys,
+                out.update(file=path, part=name, maxRow=sc["maxR"], maxColumn=sc["maxC"], keys=keys, fonts=fonts(styles),
                            keep=[area(r) for r in keep], input=[area(r + ("validation",)) for r in sc["frame"]["dv"]])
                 print(json.dumps(out), flush=True)
         """

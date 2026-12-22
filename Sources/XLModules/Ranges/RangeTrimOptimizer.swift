@@ -103,7 +103,7 @@ public struct RangeTrimOptimizer: Optimizer {
     /// The cells stay for how they look, not for where they are.
     private static func isVisible(_ reason: KeptReason) -> Bool {
         switch reason {
-        case .fill, .border, .alignment, .protection, .unknownStyle: true
+        case .fill, .border, .alignment, .protection, .unknownStyle, .rowHeight: true
         case .merge, .hyperlink, .comment, .table, .pivot, .formatReference, .formulaRange, .otherMarkup: false
         }
     }

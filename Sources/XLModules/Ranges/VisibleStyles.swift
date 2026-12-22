@@ -39,9 +39,12 @@ struct VisibleStyles: Sendable {
     /// `SheetBasis.styleClasses`: equal keys, equal class, numbered in the order of `cellXfs`;
     /// `unknownClass` for an unknown key. An index past the end is unknown too.
     let classes: [UInt32]
+    /// `SheetBasis.fonts`.
+    let fonts: [StyleFont]
 
-    init(keys: [VisibleStyleKey?]) {
+    init(keys: [VisibleStyleKey?], fonts: [StyleFont]) {
         self.keys = keys
+        self.fonts = fonts
         var numbers: [VisibleStyleKey: UInt32] = [:]
         classes = keys.map { key in
             guard let key else { return Self.unknownClass }
@@ -53,7 +56,7 @@ struct VisibleStyles: Sendable {
     }
 
     /// A workbook without a styles part, or with an empty `cellXfs`: index 0 is the default format.
-    static let byDefault = VisibleStyles(keys: [.plain])
+    static let byDefault = VisibleStyles(keys: [.plain], fonts: [.quiet])
 
     func key(_ index: Int) -> VisibleStyleKey? {
         keys.indices.contains(index) ? keys[index] : nil
@@ -70,6 +73,72 @@ struct VisibleStyles: Sendable {
         if own.spread != other.spread || own.rotation != other.rotation { return .alignment }
         if own.locked != other.locked || own.hidden != other.hidden { return .protection }
         return own == other ? nil : .pivot
+    }
+}
+
+/// A `font` with what may change the height of a line of text; colours, the family and the character set do not.
+private struct LineFont {
+    struct Face: Hashable {
+        let name: String
+        let underline: String
+        let position: String
+        let flags: [Bool]
+        let hasSize: Bool
+    }
+
+    let face: Face
+    /// In hundredths of a point.
+    let size: UInt32
+
+    /// The font of a book without any.
+    static let missing = LineFont(
+        face: Face(name: "", underline: "", position: "", flags: [], hasSize: false), size: 0)
+
+    private init(face: Face, size: UInt32) {
+        self.face = face
+        self.size = size
+    }
+
+    private static let flags = ["b", "i", "outline", "shadow", "condense", "extend"]
+    private static let parts = Set(
+        flags + ["name", "sz", "color", "family", "charset", "scheme", "strike", "u", "vertAlign"])
+
+    /// nil: something in it is not known, or a value cannot be read.
+    init?(_ font: StyleElement) {
+        func isPlain(_ element: StyleElement) -> Bool {
+            !element.hasText
+                && element.attributes.allSatisfy { !$0.name.contains(":") || $0.name.hasPrefix("xmlns:") }
+        }
+        var parts: [String: StyleElement] = [:]
+        guard isPlain(font) else { return nil }
+        for child in font.children {
+            guard let name = child.name, Self.parts.contains(name), child.children.isEmpty, isPlain(child),
+                parts.updateValue(child, forKey: name) == nil
+            else { return nil }
+        }
+        var flags: [Bool] = []
+        for name in Self.flags {
+            guard let part = parts[name] else {
+                flags.append(false)
+                continue
+            }
+            guard let value = part.attribute("val").map(XMLValues.boolean) ?? true else { return nil }
+            flags.append(value)
+        }
+        // the accounting lines stand lower than the ordinary ones
+        let underline = parts["u"]?.attribute("val") ?? ""
+        var size: UInt32 = 0
+        if let part = parts["sz"] {
+            guard let points = part.attribute("val").flatMap({ Double($0) }), points >= 0, points <= 10_000 else {
+                return nil
+            }
+            size = UInt32((points * 100).rounded(.up))
+        }
+        face = Face(
+            name: parts["name"]?.attribute("val") ?? "", underline: underline.hasSuffix("Accounting") ? underline : "",
+            position: parts["vertAlign"].map { $0.attribute("val") ?? "" } ?? "baseline", flags: flags,
+            hasSize: parts["sz"] != nil)
+        self.size = size
     }
 }
 
@@ -228,8 +297,12 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
         "left", "right", "top", "bottom", "diagonal", "vertical", "horizontal", "start", "end",
         "alignment", "protection", "extLst", "numFmt", "font", "b", "i", "strike", "condense", "extend",
         "outline", "shadow", "u", "vertAlign", "sz", "name", "family", "charset", "scheme",
+        "fonts", "cellStyleXfs", "cellStyles", "cellStyle",
     ]
-    private static let collections = ["fills": "fill", "borders": "border", "cellXfs": "xf", "dxfs": "dxf"]
+    private static let collections = [
+        "fills": "fill", "borders": "border", "cellXfs": "xf", "dxfs": "dxf", "fonts": "font", "cellStyleXfs": "xf",
+        "cellStyles": "cellStyle",
+    ]
 
     let vocabulary = XMLVocabulary(locals.map { XMLName(.spreadsheetML, $0) })
     let attributeElements = locals
@@ -325,12 +398,51 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
     }
 
     private var visible: VisibleStyles {
-        if untrusted.contains("cellXfs") { return VisibleStyles(keys: [nil]) }
+        if untrusted.contains("cellXfs") { return VisibleStyles(keys: [nil], fonts: [.unknown]) }
         let xfs = items["cellXfs"] ?? []
         if xfs.isEmpty { return .byDefault }
         let fills = untrusted.contains("fills") ? nil : Self.parts(items["fills"] ?? [], Self.isVisibleFill)
         let borders = untrusted.contains("borders") ? nil : Self.parts(items["borders"] ?? [], Self.isVisibleBorder)
-        return VisibleStyles(keys: xfs.map { Self.key($0, fills: fills, borders: borders) })
+        return VisibleStyles(
+            keys: xfs.map { Self.key($0, fills: fills, borders: borders) }, fonts: styleFonts(of: xfs))
+    }
+
+    /// The font of each format as a row sees it (RANGE-001, 2.3a).
+    private func styleFonts(of formats: [StyleElement]) -> [StyleFont] {
+        if untrusted.contains("fonts") { return formats.map { _ in .unknown } }
+        let fonts = (items["fonts"] ?? []).map(LineFont.init)
+        let base = normalFont(fonts)
+        // 0 is the face that raises nothing
+        var faces: [LineFont.Face: UInt32] = [:]
+        if let base { faces[base.face] = 0 }
+        return formats.map { format in
+            guard let font = Self.font(of: format, in: fonts) else { return .unknown }
+            if let base, font.face == base.face, font.size <= base.size { return .quiet }
+            let number = faces[font.face] ?? UInt32(faces.count + 1)
+            faces[font.face] = number
+            return StyleFont(face: number, size: font.size)
+        }
+    }
+
+    /// The font Excel measures an empty row by: of the Normal style, and font 0 without one. nil: cannot be told.
+    private func normalFont(_ fonts: [LineFont?]) -> LineFont? {
+        guard !untrusted.contains("cellStyles"), !untrusted.contains("cellStyleXfs") else { return nil }
+        let normal = Set(
+            (items["cellStyles"] ?? []).filter { $0.attribute("builtinId") == "0" }
+                .map { $0.attribute("xfId") ?? "0" })
+        guard let id = normal.first else { return fonts.isEmpty ? LineFont.missing : fonts[0] }
+        let records = items["cellStyleXfs"] ?? []
+        guard normal.count == 1, let index = XMLValues.uint32(id).map({ Int($0) }), records.indices.contains(index)
+        else { return nil }
+        return Self.font(of: records[index], in: fonts)
+    }
+
+    private static func font(of format: StyleElement, in fonts: [LineFont?]) -> LineFont? {
+        guard let index = format.attribute("fontId").map({ XMLValues.uint32($0).map { Int($0) } }) ?? 0 else {
+            return nil
+        }
+        if fonts.isEmpty, index == 0 { return LineFont.missing }
+        return fonts.indices.contains(index) ? fonts[index] : nil
     }
 
     /// The text of every fill or border when it is visible, nil when it is not.

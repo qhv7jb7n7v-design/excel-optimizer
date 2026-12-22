@@ -56,6 +56,10 @@ def decide(pkg, sheet, styles, scan, extra=(), with_range001=False):
                 seen[style] = next((R.Styles.why_different(k, styles.key(f)) for f in sorted(fallbacks)
                                     if k is None or k != styles.key(f)), None)
             hit = seen[style]
+            # the cells of the row show the style of their columns then; their fonts must hold it up alike
+            if hit is None and not R.height_is_fixed(R.attrs_of(rattr), fr) and not all(
+                    R.same_height(styles.font(style), styles.font(f)) for f in fallbacks):
+                hit = "rowHeight"
         if hit:
             out["rowsKept"].append([row_no, hit])
             return None
@@ -87,6 +91,8 @@ def decide(pkg, sheet, styles, scan, extra=(), with_range001=False):
         if not why:
             k = styles.key(int(style)) if style.isdigit() else None
             why = R.Styles.why_different(k, styles.key(0)) if k is None or k != styles.key(0) else None
+            if why is None and not R.same_height(styles.font(int(style)), styles.font(0)):
+                why = "rowHeight"                              # a font of a column raises every row of the sheet
         if why:
             if style != "0":
                 out["colsKept"].append([name, why])
@@ -165,6 +171,9 @@ def verify(path, p):
             left = nt[k][1] if k in nt else {"width": sc["frame"]["defaultColWidth"]}
             if left != rest:
                 errors.append(f"{name}: attributes of columns {k} changed")
+
+        errors += R.height_errors(name, R.row_heights(styles, oc, orows, ocols, sc["frame"]),
+                                  R.row_heights(styles, nc, nrows, ncols, sc["frame"]))
 
         def eff(cells, rows, cols, r, c):
             if (r, c) in cells:

@@ -1829,6 +1829,22 @@
         }
       }
     },
+    "md.kept.rowHeight": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "row height (font)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "высота строк (шрифт)"
+          }
+        }
+      }
+    },
     "md.kept.table": {
       "localizations": {
         "en": {

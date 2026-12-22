@@ -13,6 +13,65 @@
   "note": "unresolved CELL reference: the workbook is report only",
   "offered": false
  },
+ "neg_column_height.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:F",
+     "rowHeight"
+    ],
+    [
+     "G:G",
+     "rowHeight"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "rowHeight"
+    ],
+    [
+     9,
+     "rowHeight"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:F",
+     "rowHeight"
+    ],
+    [
+     "G:G",
+     "rowHeight"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "rowHeight"
+    ],
+    [
+     9,
+     "rowHeight"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "note": "the font of a column style raises every row of the sheet; row 8 covers it, row 9 has it all over",
+  "offered": false
+ },
  "neg_column_kept.xlsx": {
   "alone": {
    "cols": [],
@@ -937,6 +996,69 @@
   "note": "report filters in rows 7 and 8 above the table E10:F12",
   "offered": true
  },
+ "pos_row_height.xlsx": {
+  "alone": {
+   "cols": [
+    "E:E"
+   ],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    9,
+    10
+   ],
+   "rowsKept": [
+    [
+     8,
+     "rowHeight"
+    ],
+    [
+     11,
+     "rowHeight"
+    ],
+    [
+     12,
+     "rowHeight"
+    ]
+   ],
+   "rowsRemoved": [
+    10
+   ]
+  },
+  "blockers": [],
+  "both": {
+   "cols": [
+    "E:E"
+   ],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [
+    9,
+    10
+   ],
+   "rowsKept": [
+    [
+     8,
+     "rowHeight"
+    ],
+    [
+     11,
+     "rowHeight"
+    ],
+    [
+     12,
+     "rowHeight"
+    ]
+   ],
+   "rowsRemoved": [
+    10
+   ]
+  },
+  "note": "a row style of size 28 or of another face may hold up the row unless its height is fixed; a smaller size of the Normal font raises nothing",
+  "offered": true
+ },
  "pos_row_same_as_columns.xlsx": {
   "alone": {
    "cols": [],
@@ -1017,7 +1139,7 @@
     11
    ]
   },
-  "note": "date and bold row styles below the data go; row 8 becomes bare and is removed; height and hidden stay; row 11 goes only when RANGE-001 takes its cell",
+  "note": "date row styles below the data go; row 8 becomes bare and is removed; height and hidden stay; row 11 goes only when RANGE-001 takes its cell",
   "offered": true
  },
  "pos_strict.xlsx": {
