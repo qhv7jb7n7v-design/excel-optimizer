@@ -18,6 +18,12 @@ a comparison of the sheets before saving.
 - RANGE-002: снятие формата, заранее заданного для пустых строк за данными, с подтверждением; у пустых столбцов — только
   если от него не зависит высота строк. / RANGE-002: removal of the format set in advance for empty rows past the data,
   with confirmation; for empty columns, only if the row heights do not depend on it.
+- Листы без данных по умолчанию не меняются; их очистка — отдельная операция `RANGE-001.noData` с подтверждением
+  `blankSheetFormats`: форматы бланков и шаблонов пропадут. / Sheets without data are not changed by default; clearing
+  them is a separate operation, `RANGE-001.noData`, with the confirmation `blankSheetFormats`: blank forms and templates
+  lose their formats.
+- В книгах с макросами удаление пустых ячеек и снятие формата требуют и подтверждения `usedRangeChange`. / In workbooks
+  with macros the removal of empty cells and of formats also needs the confirmation `usedRangeChange`.
 - RANGE-003: объединение одинаковых правил условного форматирования, с подтверждением. / RANGE-003: merging of identical
   conditional formatting rules, with confirmation.
 - Сравнение листов копии с исходным файлом перед сохранением (L2) и команда `xlopt validate`. / A comparison of the

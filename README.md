@@ -42,6 +42,12 @@
 - **отчёт об оптимизации** можно сохранить из приложения в Markdown или JSON;
 - **`xlopt validate`** сравнивает две книги.
 
+Листы без данных по умолчанию не меняются. Их очистка — отдельная операция с подтверждением: если лист — бланк или
+шаблон, его заготовленные форматы пропадут.
+
+В книгах с макросами удаление ячеек и снятие формата требуют ещё одного подтверждения: макросы могут обработать меньше
+строк.
+
 В `.xlsb` диапазоны и правила не проверяются и не меняются, `xlopt validate` такие книги не сравнивает.
 
 ## Системные требования
@@ -182,8 +188,9 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 
 | Операция | Что делает | Подтверждение (`--confirm`) |
 | --- | --- | --- |
-| `RANGE-001` | удаляет пустые ячейки за данными, в которых ничего не видно | в книгах с макросами — `usedRangeChange`: макросы могут обработать меньше строк |
-| `RANGE-002` | убирает формат, заранее заданный для пустых строк за данными; у пустых столбцов — только если от него не зависит высота строк | `futureInputFormat`: данные, введённые туда позже, могут получить обычный формат |
+| `RANGE-001` | удаляет пустые ячейки за данными, в которых ничего не видно | только в книгах с макросами — `usedRangeChange`: макросы могут обработать меньше строк |
+| `RANGE-001.noData` | удаляет такие же пустые ячейки на листах без данных | `blankSheetFormats`: если лист — бланк, его форматы (даты, числа, ведущие нули) пропадут; в книгах с макросами — ещё и `usedRangeChange` |
+| `RANGE-002` | убирает формат, заранее заданный для пустых строк за данными; у пустых столбцов — только если от него не зависит высота строк | `futureInputFormat`: данные, введённые туда позже, могут получить обычный формат; в книгах с макросами — ещё и `usedRangeChange` |
 | `RANGE-003` | объединяет одинаковые правила условного форматирования | `conditionalFormatMerge`: правка общего правила изменит весь его диапазон |
 
 **Новое поведение по умолчанию.** С версии 0.3 `xlopt optimize` без `--only` удаляет и пустые ячейки за данными
@@ -195,9 +202,27 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --skip RANGE-001
 xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm futureInputFormat,conditionalFormatMerge
 ```
 
-Подтверждённая операция выбирается сама, если её не исключили `--skip` или `--only`. `RANGE-003` не объединяет правила
-«повторяющиеся» и «уникальные значения», «первые и последние», «выше и ниже среднего»: удаляются только точные копии на
-том же диапазоне. Макросы, которые обращаются к правилам по номеру, после объединения проверьте.
+В книге с макросами (.xlsm, .xltm) `RANGE-001` и `RANGE-002` ждут и `usedRangeChange`:
+
+```bash
+xlopt optimize Книга.xlsm --out Книга.small.xlsm --confirm usedRangeChange                      # RANGE-001
+xlopt optimize Книга.xlsm --out Книга.small.xlsm --confirm futureInputFormat,usedRangeChange    # RANGE-001 и RANGE-002
+```
+
+На листах без данных `RANGE-001` и `RANGE-002` ничего не меняют: в бланке или шаблоне заготовленный формат нужен. Если
+бланков в книге нет, а пустых ячеек много, подтвердите очистку отдельно: файл может стать меньше.
+
+```bash
+xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm blankSheetFormats
+```
+
+`--skip RANGE-001` исключает и `RANGE-001.noData`. С `--only RANGE-001` она выбирается, только если дано её
+подтверждение.
+
+Операция среднего риска выбирается сама, когда даны все её подтверждения и её не исключили `--skip` или `--only`.
+`RANGE-003` не объединяет правила «повторяющиеся» и «уникальные значения», «первые и последние», «выше и ниже
+среднего»: удаляются только точные копии на том же диапазоне. Макросы, которые обращаются к правилам по номеру, после
+объединения проверьте.
 
 `RANGE-002` и `RANGE-003` наводят порядок и могут не уменьшить файл. Если вы их подтвердили, копия сохраняется и без
 экономии; план и отчёт скажут, на сколько она больше. `--dry-run` считает размер копии точно, а экономию `RANGE-002` и
@@ -440,6 +465,11 @@ It is in the source code, but not in the files on the Releases page:
 - **the optimization report** can be saved from the app as Markdown or JSON;
 - **`xlopt validate`** compares two workbooks.
 
+Sheets without data are not changed by default. Clearing them is a separate operation with a confirmation: if a sheet is
+a blank form or a template, its formats set in advance are lost.
+
+In workbooks with macros, removing cells and formats needs one more confirmation: macros may go through fewer rows.
+
 In `.xlsb` the ranges and rules are neither checked nor changed, and `xlopt validate` does not compare such workbooks.
 
 ### Requirements
@@ -578,8 +608,9 @@ Version 0.3 (not released yet) adds these operations:
 
 | Operation | What it does | Confirmation (`--confirm`) |
 | --- | --- | --- |
-| `RANGE-001` | removes empty cells past the data that show nothing | in workbooks with macros, `usedRangeChange`: macros may go through fewer rows |
-| `RANGE-002` | removes the format set in advance for empty rows past the data; for empty columns, only if the row heights do not depend on it | `futureInputFormat`: data entered there later may get the default format |
+| `RANGE-001` | removes empty cells past the data that show nothing | only in workbooks with macros, `usedRangeChange`: macros may go through fewer rows |
+| `RANGE-001.noData` | removes the same kind of empty cells on sheets without data | `blankSheetFormats`: if a sheet is a blank form, its formats (dates, numbers, leading zeros) are lost; in workbooks with macros, `usedRangeChange` as well |
+| `RANGE-002` | removes the format set in advance for empty rows past the data; for empty columns, only if the row heights do not depend on it | `futureInputFormat`: data entered there later may get the default format; in workbooks with macros, `usedRangeChange` as well |
 | `RANGE-003` | merges identical conditional formatting rules | `conditionalFormatMerge`: editing a merged rule changes its whole range |
 
 **New default behavior.** From version 0.3 on, `xlopt optimize` without `--only` also removes empty cells past the data
@@ -591,9 +622,26 @@ xlopt optimize Book.xlsx --out Book.small.xlsx --skip RANGE-001
 xlopt optimize Book.xlsx --out Book.small.xlsx --confirm futureInputFormat,conditionalFormatMerge
 ```
 
-A confirmed operation is selected by itself unless `--skip` or `--only` leaves it out. `RANGE-003` does not merge rules for
-duplicate and unique values, top and bottom, above and below average: only exact copies on the same range are removed.
-Check macros that refer to rules by number after a merge.
+In a workbook with macros (.xlsm, .xltm) both `RANGE-001` and `RANGE-002` wait for `usedRangeChange`:
+
+```bash
+xlopt optimize Book.xlsm --out Book.small.xlsm --confirm usedRangeChange                      # RANGE-001
+xlopt optimize Book.xlsm --out Book.small.xlsm --confirm futureInputFormat,usedRangeChange    # RANGE-001 and RANGE-002
+```
+
+On sheets without data `RANGE-001` and `RANGE-002` change nothing: a blank form or a template needs its formats. If the
+workbook has no blank forms but many empty cells, confirm the clearing separately: the file may get smaller.
+
+```bash
+xlopt optimize Book.xlsx --out Book.small.xlsx --confirm blankSheetFormats
+```
+
+`--skip RANGE-001` leaves out `RANGE-001.noData` too. With `--only RANGE-001` it is selected only if its confirmation is
+given.
+
+A medium-risk operation is selected by itself once all its confirmations are given, unless `--skip` or `--only` leaves it
+out. `RANGE-003` does not merge rules for duplicate and unique values, top and bottom, above and below average: only exact
+copies on the same range are removed. Check macros that refer to rules by number after a merge.
 
 `RANGE-002` and `RANGE-003` tidy the workbook up and may not make the file smaller. Once you confirm them, the copy is
 saved even without a saving; the plan and the report say by how much it is larger. `--dry-run` gives the exact size of the
