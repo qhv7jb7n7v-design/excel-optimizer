@@ -14,6 +14,8 @@ public enum L1Check: String, Codable, Sendable, CaseIterable, Comparable {
     /// L1-5: a recompressed entry has the same content, is strictly smaller, has no descriptor, same other fields.
     case recompressedParts
     /// L1-6: an edited XML part is the source without the cuts, parses, and its selectors match nothing.
+    /// A sheet changed by rule (ADR-0012) is the source with the patches of the rule; it is parsed only when it
+    /// also loses a relationship or an element by selector.
     case editedParts
     /// L1-7: OPC of the result (П-1): every part has a type, no broken relationships, no new orphans.
     case opcIntegrity

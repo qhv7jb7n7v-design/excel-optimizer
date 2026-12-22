@@ -158,9 +158,15 @@ final class L1Run {
                 } else {
                     checkRecompressed(sourceEntry, resultEntry, subject: subject)
                 }
-            case .editSheet?:
-                // until T15 (design 3.2): L1 cannot prove a sheet edit, so it fails closed
-                fail(.editedParts, .modelDiffers, [subject])
+            case .editSheet(let edit)?:
+                checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
+                if let sourcePart = sourcePackage.index.entries[sourcePosition].part,
+                    let resultPart = index.entries[resultPosition].part
+                {
+                    try checkSheet(
+                        sourcePart, resultPart, edit: edit, sourceReader: sourceReader, resultReader: resultReader,
+                        limits: limits, subject: subject)
+                }
             case .edit(let edits)?:
                 checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
                 if let sourcePart = sourcePackage.index.entries[sourcePosition].part,
@@ -422,29 +428,16 @@ final class L1Run {
             case .different: fail(.editedParts, .bytesDiffer, [subject])
             case .expectedFailed: fail(.editedParts, .sourceUnreadable, [subject])
             case .actualFailed: fail(.editedParts, .resultUnreadable, [subject])
+            case .cancelled: throw .cancelled
             }
         } else {
             fail(.editedParts, .resultUnreadable, [subject])
         }
 
         // (c) no selector matches any more
-        if let actual = try? resultReader.stream(resultPart) {
-            let none = spliceEdits.map { SpliceEdit(selector: $0.selector, removal: $0.removal, expectedMatches: 0) }
-            do throws(SpliceError) {
-                _ = try XMLSplice.locate(none, in: actual, limits: limits)
-            } catch {
-                switch error {
-                case .cancelled: throw .cancelled
-                case .matchCount: fail(.editedParts, .selectorStillMatches, [subject])
-                case .read(.xml), .read(.dtdForbidden), .unsupportedEncoding:
-                    fail(.editedParts, .malformedXML, [subject])
-                case .read: fail(.editedParts, .resultUnreadable, [subject])
-                case .desync, .overlap: fail(.editedParts, .lexerDesync, [subject])
-                }
-            }
-        } else {
-            fail(.editedParts, .resultUnreadable, [subject])
-        }
+        try checkNoSelectorMatches(
+            spliceEdits, in: resultPart, resultReader: resultReader, limits: limits,
+            subject: subject)
 
         // (a), (d): it parses; its model is the source's minus what was removed; same root
         let expectedModel: XMLModel
@@ -493,19 +486,112 @@ final class L1Run {
             }
         } else {
             // a sheet: no reference may name a relationship the plan removed (META-001, 11.5)
-            var removed = pageSetupIds
-            if case .edit(let relationshipEdits)? = actions[sourcePart.relationshipsPart.asciiLowercased] {
-                for edit in relationshipEdits {
-                    if case .relationship(let id) = edit.selector { removed.insert(Array(id.utf8)) }
-                }
-            }
+            let removed = pageSetupIds.union(removedRelationshipIds(of: sourcePart))
             if !actualModel.references.isDisjoint(with: removed) {
                 fail(.editedParts, .removedIdReferenced, [subject])
             }
         }
     }
 
-    private enum Agreement { case same, different, expectedFailed, actualFailed }
+    private func checkNoSelectorMatches(
+        _ edits: [SpliceEdit], in resultPart: PartName, resultReader: ZipPackage, limits: ReadLimits,
+        subject: ObjectRef
+    ) throws(L1ValidationError) {
+        guard let actual = try? resultReader.stream(resultPart) else {
+            fail(.editedParts, .resultUnreadable, [subject])
+            return
+        }
+        let none = edits.map { SpliceEdit(selector: $0.selector, removal: $0.removal, expectedMatches: 0) }
+        do throws(SpliceError) {
+            _ = try XMLSplice.locate(none, in: actual, limits: limits)
+        } catch {
+            switch error {
+            case .cancelled: throw .cancelled
+            case .matchCount: fail(.editedParts, .selectorStillMatches, [subject])
+            case .read(.xml), .read(.dtdForbidden), .unsupportedEncoding:
+                fail(.editedParts, .malformedXML, [subject])
+            case .read: fail(.editedParts, .resultUnreadable, [subject])
+            case .desync, .overlap: fail(.editedParts, .lexerDesync, [subject])
+            }
+        }
+    }
+
+    /// Ids of the relationships the plan cuts from the `.rels` of a part.
+    private func removedRelationshipIds(of part: PartName) -> Set<[UInt8]> {
+        guard case .edit(let edits)? = actions[part.relationshipsPart.asciiLowercased] else { return [] }
+        var ids: Set<[UInt8]> = []
+        for edit in edits {
+            if case .relationship(let id) = edit.selector { ids.insert(Array(id.utf8)) }
+        }
+        return ids
+    }
+
+    // MARK: L1-6, a sheet changed by rule (ADR-0012)
+
+    /// The result is the source with the patches `SheetCutter` makes of the rule, byte for byte: the plan is
+    /// applied again and both streams are compared chunk by chunk, so no sheet is held in memory. Whether the
+    /// rule itself keeps what the user sees is for L2. A sheet that also loses a relationship or an element by
+    /// selector (META-001) is checked like any other such sheet on top of that.
+    func checkSheet(
+        _ sourcePart: PartName, _ resultPart: PartName, edit: SheetEdit, sourceReader: ZipPackage,
+        resultReader: ZipPackage, limits: ReadLimits, subject: ObjectRef
+    ) throws(L1ValidationError) {
+        guard let located = try? sourceReader.stream(sourcePart) else {
+            fail(.editedParts, .sourceUnreadable, [subject])
+            return
+        }
+        let patches: SplicePatchList
+        do throws(SheetCutError) {
+            patches = try SheetCutter.locate(edit, in: located, limits: limits).patches
+        } catch {
+            switch error {
+            case .splice(.cancelled): throw .cancelled
+            case .splice: fail(.editedParts, .sourceUnreadable, [subject])
+            // the source does not give what the plan says it would
+            case .countsDiffer, .unexpectedMarkup, .tooManyPatches, .tooManyRules, .invalidEdit:
+                fail(.editedParts, .modelDiffers, [subject])
+            }
+            return
+        }
+        guard let source = try? sourceReader.stream(sourcePart) else {
+            fail(.editedParts, .sourceUnreadable, [subject])
+            return
+        }
+        guard let actual = try? resultReader.stream(resultPart) else {
+            fail(.editedParts, .resultUnreadable, [subject])
+            return
+        }
+        let expected = PatchedSource(source, patches: patches)
+        switch Self.compare(expected, actual) {
+        case .same: break
+        case .different: fail(.editedParts, .bytesDiffer, [subject])
+        case .expectedFailed:
+            fail(.editedParts, expected.spliceFailure == nil ? .sourceUnreadable : .lexerDesync, [subject])
+        case .actualFailed: fail(.editedParts, .resultUnreadable, [subject])
+        case .cancelled: throw .cancelled
+        }
+
+        let relationships = removedRelationshipIds(of: sourcePart)
+        guard !edit.elements.isEmpty || !relationships.isEmpty else { return }
+        try checkNoSelectorMatches(
+            edit.elements.map(\.spliceEdit), in: resultPart, resultReader: resultReader, limits: limits,
+            subject: subject)
+        var removed = relationships
+        for element in edit.elements {
+            if case .pageSetup(let ids) = element.selector { removed.formUnion(ids.map { Array($0.utf8) }) }
+        }
+        switch XMLModel.read(resultPart, from: resultReader, limits: limits) {
+        case .success(let model):
+            if !model.references.isDisjoint(with: removed) {
+                fail(.editedParts, .removedIdReferenced, [subject])
+            }
+        case .failure(.xml), .failure(.dtdForbidden): fail(.editedParts, .malformedXML, [subject])
+        case .failure: fail(.editedParts, .resultUnreadable, [subject])
+        }
+        try checkCancellation()
+    }
+
+    private enum Agreement { case same, different, expectedFailed, actualFailed, cancelled }
 
     /// Streams both sources and compares them chunk by chunk.
     private static func compare(_ expected: some ByteSource, _ actual: some ByteSource) -> Agreement {
@@ -513,6 +599,7 @@ final class L1Run {
         var left = [UInt8](repeating: 0, count: size)
         var right = [UInt8](repeating: 0, count: size)
         while true {
+            if Task.isCancelled { return .cancelled }
             guard let count = try? pull(expected, into: &left, count: size) else { return .expectedFailed }
             guard let got = try? pull(actual, into: &right, count: count == 0 ? 1 : count) else { return .actualFailed }
             if count == 0 { return got == 0 ? .same : .different }

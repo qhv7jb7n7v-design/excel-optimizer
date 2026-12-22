@@ -562,15 +562,6 @@ private func cells(_ sqref: String) -> Set<String> {
             })
     }
 
-    /// Until T15 `L1Validator` refuses every `editSheet`. Only that one failure is taken out here.
-    private static var withoutTheClosedDoor: Executor.Hooks {
-        Executor.Hooks(l1: { report in
-            let closed = L1Failure(.editedParts, .modelDiffers, subjects: [.part(part)])
-            let rest = report.failures.filter { $0 != closed }
-            return L1Report(failures: rest, partsChecked: report.partsChecked, duration: report.duration)
-        })
-    }
-
     @Test(.enabled(if: ExecutorReferenceTests.available, "python3 is not available"))
     func everyCombinationIsWrittenAsEstimated() async throws {
         let space = try Space(sheet(Self.body))
@@ -588,7 +579,7 @@ private func cells(_ sqref: String) -> Set<String> {
                 ExecutionRequest(
                     plan: plan, granted: Set(WriteConfirmation.allCases),
                     destination: .sibling(target, overwrite: true), source: space.source),
-                source: result, integrity: nil, progress: NoExecutionProgress(), hooks: Self.withoutTheClosedDoor)
+                source: result, integrity: nil, progress: NoExecutionProgress())
             let estimate = try await dryRun.estimate(selection: selection)
             #expect(estimate.resultSize == report.resultSize && estimate.parts == report.parts, "\(selection)")
             #expect(estimate.savings == report.savings && estimate.overhead == report.overhead, "\(selection)")
@@ -625,8 +616,7 @@ private func cells(_ sqref: String) -> Set<String> {
             destination: .sibling(space.folder.appending(path: "result.xlsx"), overwrite: false), source: space.source)
         await #expect(throws: expected) {
             _ = try await Executor.execute(
-                request, source: result, integrity: nil, progress: NoExecutionProgress(),
-                hooks: Self.withoutTheClosedDoor)
+                request, source: result, integrity: nil, progress: NoExecutionProgress())
         }
         await #expect(throws: expected) {
             _ = try await DryRun(source: result, planner: planner).estimate(selection: selection)
