@@ -266,7 +266,6 @@ private final class SheetFormHandler: XMLTagHandler {
     private var foreignInRow = false
     private var keepCells: L2AreaCursor
     private var merges: L2AreaCursor
-    private var mergeIndex = 0
     private var cellIsAside = false
     private var keepLines: L2AreaCursor
     private let keptColumns: [ClosedRange<Int>]
@@ -278,7 +277,6 @@ private final class SheetFormHandler: XMLTagHandler {
     private var cellKind = CellKind.plain
 
     // walk along the row: areas, column segments, runs of a look
-    private var keepIndex = 0
     private var segment = 0
     private var nextColumn = 1
     private var run: (first: Int, last: Int, look: L2Styles.Look)?
@@ -959,18 +957,16 @@ private final class SheetFormHandler: XMLTagHandler {
         if let rowStyle { hold(edit.font(rowStyle), isEmpty: true) }
         if edit.removesCells { keepCells.move(to: position) }
         merges.move(to: position)
-        mergeIndex = 0
         // RANGE-002 §2.1–2.3
         rowIsStripped = false
         if edit.stripsLines, edit.boundary.maxRow > 0, position > edit.boundary.maxRow {
             keepLines.move(to: position)
             rowIsStripped =
-                rowStyle != nil && rowClass != .max && rowClass == rowFallback && keepLines.columns.isEmpty
+                rowStyle != nil && rowClass != .max && rowClass == rowFallback && keepLines.isEmpty
                 && (heightIsFixed || rowStyle.map(edit.font) == rowFallbackFont)
         }
         if rowIsStripped { form.tally.styledRows += 1 } else { rowCuts.removeAll(keepingCapacity: true) }
 
-        keepIndex = 0
         segment = 0
         nextColumn = 1
         run = nil
@@ -1053,20 +1049,14 @@ private final class SheetFormHandler: XMLTagHandler {
 
     /// §2.3a: Excel does not measure the row by a cell merged with one of another row. `L2Styles.holds` says the same
     /// of a style.
-    private func isLeftOut() -> Bool {
-        let merged = merges.columns
-        while mergeIndex < merged.count, merged[mergeIndex].upperBound < cellColumn { mergeIndex += 1 }
-        return mergeIndex < merged.count && merged[mergeIndex].lowerBound <= cellColumn
-    }
+    private func isLeftOut() -> Bool { merges.covers(cellColumn) }
 
     /// RANGE-001 §2.2 for an empty plain cell; `show` has moved `segment` to its column.
     private func goes() -> Bool {
         // §2.1: a sheet without data is cleared by an operation of its own, and by nothing else
         guard edit.clearsSheetWithoutData == (edit.boundary.maxRow == 0) else { return false }
         guard rowNumber > edit.boundary.maxRow || cellColumn > edit.boundary.maxColumn else { return false }
-        let kept = keepCells.columns
-        while keepIndex < kept.count, kept[keepIndex].upperBound < cellColumn { keepIndex += 1 }
-        if keepIndex < kept.count, kept[keepIndex].lowerBound <= cellColumn { return false }
+        if keepCells.covers(cellColumn) { return false }
         let fallback = rowStyle != nil ? rowClass : segments[segment].styleClass
         guard fallback != .max, edit.styleClass(cellStyle) == fallback else { return false }
         // §2.3a: the row stays as high

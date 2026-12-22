@@ -179,15 +179,17 @@ enum L2Reference {
 
 // MARK: - areas row by row
 
-/// The columns that areas cover in one row, for rows asked in ascending order. Only the areas of the current row
-/// are held apart, so thousands of merges elsewhere on the sheet cost a cell nothing.
+/// The columns that areas cover in one row, for rows asked in ascending order: for each column the last row it is
+/// covered to. An area costs its width once, a row and a cell nothing, however the areas overlap.
 struct L2AreaCursor {
     private let areas: [CellArea]  // sorted by first row
     private var next = 0
-    private var active: [CellArea] = []
-    private var earliestEnd = Int.max
-    /// Sorted and disjoint.
-    private(set) var columns: [ClosedRange<Int>] = []
+    private var row = 0
+    /// By column; empty until the first area is reached.
+    private var lastRows: [Int32] = []
+    private var lastRowOfAll = 0
+    /// Columns written so far: what the areas cost.
+    private(set) var steps = 0
 
     init(_ areas: [CellArea]) {
         self.areas = areas.sorted()
@@ -195,23 +197,34 @@ struct L2AreaCursor {
 
     /// `row` must be larger than in the call before.
     mutating func move(to row: Int) {
-        var changed = false
-        if earliestEnd < row {
-            active.removeAll { $0.lastRow < row }
-            changed = true
-        }
+        self.row = row
         while next < areas.count, areas[next].firstRow <= row {
-            if areas[next].lastRow >= row {
-                active.append(areas[next])
-                changed = true
-            }
+            if areas[next].lastRow >= row { cover(areas[next]) }
             next += 1
         }
-        guard changed else { return }
-        earliestEnd = active.map(\.lastRow).min() ?? .max
-        columns = L2AreaCursor.columns(of: active)
     }
 
+    private mutating func cover(_ area: CellArea) {
+        let first = max(area.firstColumn, 1)
+        let last = min(area.lastColumn, L2Reference.lastColumn)
+        guard first <= last else { return }
+        if lastRows.isEmpty { lastRows = [Int32](repeating: 0, count: L2Reference.lastColumn + 1) }
+        let end = Int32(clamping: area.lastRow)
+        lastRows.withUnsafeMutableBufferPointer { rows in
+            for column in first...last where rows[column] < end { rows[column] = end }
+        }
+        steps += last - first + 1
+        lastRowOfAll = max(lastRowOfAll, Int(end))
+    }
+
+    /// Nothing is covered in the row.
+    var isEmpty: Bool { lastRowOfAll < row }
+
+    func covers(_ column: Int) -> Bool {
+        lastRows.indices.contains(column) && Int(lastRows[column]) >= row
+    }
+
+    /// The columns of all areas, sorted and disjoint, whatever their rows.
     static func columns(of areas: [CellArea]) -> [ClosedRange<Int>] {
         var merged: [ClosedRange<Int>] = []
         for area in areas.sorted(by: { $0.firstColumn < $1.firstColumn }) where area.firstColumn <= area.lastColumn {

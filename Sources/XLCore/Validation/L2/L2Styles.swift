@@ -57,6 +57,11 @@ struct L2Styles: Sendable, Equatable {
         fonts.indices.contains(line) ? Array(fonts[line].manner.utf8) : []
     }
 
+    /// Of a fixed length and equal for equal texts.
+    fileprivate static func shortened(_ text: String) -> String {
+        "other " + SHA256.hash(data: Array(text.utf8)).prefix(16).map { String($0, radix: 16) }.joined(separator: ".")
+    }
+
     func digest(ofFace face: Int) -> [UInt8] {
         if faceDigests.indices.contains(face) { return faceDigests[face] }
         var bytes = [UInt8](repeating: 0xFF, count: 8)
@@ -660,9 +665,12 @@ private final class L2StylesHandler: XMLTagHandler {
             let down = vertical.flatMap { element.attribute($0) } ?? "bottom"
             let isWide = across == "justify" || across == "distributed"
             let isUsual = down == "top" || down == "center" || down == "bottom"
+            // every row says it again: no longer than a word, whatever the file has here
+            let isWord = isUsual || down == "justify" || down == "distributed"
+            let manner = isWord ? down : L2Styles.shortened(down)
             current.stretch =
                 isUsual && !isWide && !isWrapped
-                ? "" : "\(isWrapped ? "wrapped" : "") \(isWide ? across ?? "" : "") \(isUsual ? "" : down)"
+                ? "" : "\(isWrapped ? "wrapped" : "") \(isWide ? across ?? "" : "") \(isUsual ? "" : manner)"
         } else if name == protection, let locked, let hidden {
             current.isLocked = Self.boolean(element.attribute(locked), default: true)
             current.isHidden = Self.boolean(element.attribute(hidden), default: false)

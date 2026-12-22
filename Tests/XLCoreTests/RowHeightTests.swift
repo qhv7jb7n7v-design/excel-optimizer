@@ -114,6 +114,30 @@ import Testing
         }
     }
 
+    /// Nor does it grow with an alignment nobody knows. Equal ones stay equal, others differ.
+    @Test func aRowTakesFewBytesOfAnAlignment() throws {
+        func rows(_ values: [String]) throws -> [[UInt8]] {
+            let formats = values.map { "<xf fontId=\"1\"><alignment vertical=\"\($0)\"/></xf>" }.joined()
+            let text =
+                "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts><font>"
+                + "<sz val=\"11\"/><name val=\"A\"/></font><font><sz val=\"20\"/><name val=\"A\"/></font></fonts>"
+                + "<cellXfs><xf/>\(formats)</cellXfs></styleSheet>"
+            let styles = try L2Styles.read(MemoryByteSource(Array(text.utf8)), limits: ReadLimits())
+            return values.indices.map { index in
+                var heights = L2RowHeights(styles)
+                _ = heights.finishColumns()
+                heights.startRow(isFixed: false, line: nil)
+                heights.add(cell: styles.line(index + 1), isAside: false, isEmpty: true, slot: nil)
+                return heights.endRow()
+            }
+        }
+        let long = String(repeating: "q", count: 100_000)
+        let found = try rows([long, long, long + "r", "justify", "distributed", "center"])
+        #expect(found.allSatisfy { !$0.isEmpty && $0.count < 120 }, "\(found.map(\.count))")
+        #expect(found[0] == found[1] && Set(found).count == 5)
+        #expect(try rows([long])[0] == found[0])
+    }
+
     /// Many fonts of columns: a row costs what its own cells cost. The steps are counted, not the time.
     @Test func rowsDoNotPayForTheColumns() throws {
         let count = 1_000

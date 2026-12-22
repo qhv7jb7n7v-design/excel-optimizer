@@ -1117,13 +1117,60 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
         var seen: [Int: [ClosedRange<Int>]] = [:]
         for row in [1, 2, 3, 4, 5, 9, 21] {
             cursor.move(to: row)
-            seen[row] = cursor.columns
+            let covered = (1...16_384).filter { cursor.covers($0) }
+            seen[row] = covered.reduce(into: []) { ranges, column in
+                if let last = ranges.last, last.upperBound == column - 1 {
+                    ranges[ranges.count - 1] = last.lowerBound...column
+                } else {
+                    ranges.append(column...column)
+                }
+            }
+            #expect(cursor.isEmpty == covered.isEmpty)
         }
         #expect(
             seen == [
                 1: [6...6], 2: [2...3, 6...6], 3: [2...4, 6...6], 4: [2...3, 6...6], 5: [6...6], 9: [1...1, 6...6],
                 21: [],
             ])
+    }
+
+    /// Areas with a common start, each a row longer than the one before: every row ends one. The columns written are
+    /// counted, not the time.
+    @Test func overlappingAreasCostTheirWidthOnce() {
+        let count = 50_000
+        var cursor = L2AreaCursor(
+            (1...count).map { CellArea(firstRow: 1, firstColumn: 2, lastRow: $0, lastColumn: 2 + $0 % 3) })
+        for row in 1...count {
+            cursor.move(to: row)
+            if row % 5_000 == 0 { #expect(cursor.covers(2) && !cursor.covers(1) && !cursor.covers(5)) }
+        }
+        #expect(cursor.steps == (1...count).reduce(0) { $0 + 1 + $1 % 3 })
+        cursor.move(to: count + 1)
+        #expect(cursor.isEmpty && !cursor.covers(2))
+    }
+
+    /// The same by a check against every area, for areas of any shape.
+    @Test func randomAreasRowByRow() {
+        var numbers = SystemRandomNumberGenerator()
+        for _ in 0..<200 {
+            let areas = (0..<Int.random(in: 0...12, using: &numbers)).map { _ in
+                let row = Int.random(in: 1...12, using: &numbers)
+                let column = Int.random(in: 1...8, using: &numbers)
+                return CellArea(
+                    firstRow: row, firstColumn: column, lastRow: row + Int.random(in: 0...9, using: &numbers),
+                    lastColumn: column + Int.random(in: 0...4, using: &numbers))
+            }
+            var cursor = L2AreaCursor(areas)
+            for row in (1...22).filter({ _ in Bool.random(using: &numbers) }) {
+                cursor.move(to: row)
+                let here = areas.filter { $0.firstRow <= row && row <= $0.lastRow }
+                #expect(cursor.isEmpty == here.isEmpty, "\(areas) \(row)")
+                for column in 1...14 {
+                    let isCovered = here.contains { $0.firstColumn <= column && column <= $0.lastColumn }
+                    #expect(cursor.covers(column) == isCovered, "\(areas) \(row) \(column)")
+                }
+            }
+        }
     }
 
     @Test func aReportThatHidesDifferencesIsNotDecoded() {
