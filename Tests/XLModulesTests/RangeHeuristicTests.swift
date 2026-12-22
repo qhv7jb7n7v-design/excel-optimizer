@@ -56,7 +56,8 @@ struct RangeHeuristicTests {
         #expect(offers >= 2, "\(card)")
     }
 
-    /// A tail long enough for compression to tell: the guess is within a factor of two of the dry run.
+    /// A tail long enough for compression to tell, in a sheet the source stores deflated, as Excel does: the guess is
+    /// within a factor of two of the dry run, either way.
     @Test func aLongTail() async throws {
         let rows = (2...4000).map { row in
             "<row r=\"\(row)\">" + ["A", "B", "C", "D"].map { "<c r=\"\($0)\(row)\"/>" }.joined() + "</row>"
@@ -64,13 +65,26 @@ struct RangeHeuristicTests {
         let sheet =
             "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
             + "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>" + rows.joined() + "</sheetData></worksheet>"
-        try await withFile(zip(smallWorkbook(sheet: sheet)), extension: "xlsx") { url in
+        let text = Array(sheet.utf8)
+        // raw deflate, as method 8 of ZIP wants it
+        let deflated = [UInt8](try (Data(text) as NSData).compressed(using: .zlib) as Data)
+        // the builder of the tests computes the CRC of what it is given: take it from a header of the text itself
+        let crc = zip([PackagePart("c", bytes: text)])[14..<18].reversed().reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+        var parts = smallWorkbook(sheet: sheet)
+        for index in parts.indices where parts[index].name == "xl/worksheets/sheet1.xml" {
+            parts[index].data = deflated
+            parts[index].method = 8
+            parts[index].declaredSize = text.count
+            parts[index].crc = crc
+        }
+        try await withFile(zip(parts), extension: "xlsx") { url in
             let found = try #require(try await estimates(url))
             let id = OpportunityID(rawValue: "RANGE-001")
             let guess = try #require(found.guess.perOpportunity[id]).bytes
             let measured = try #require(found.measured.savings.first { $0.id == id }).bytes
-            // the part is stored in this package: h1 takes the ratio 1, the dry run compresses it
+            print("aLongTail: guess \(guess), dry run \(measured), sheet \(deflated.count) of \(text.count)")
             #expect(guess > 0 && measured > 0)
+            #expect(guess <= 2 * measured && measured <= 2 * guess, "\(guess) against \(measured)")
         }
     }
 
