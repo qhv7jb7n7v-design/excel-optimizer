@@ -1,4 +1,5 @@
 import Synchronization
+import XLPackage
 
 /// How many values of the XML parts were replaced, by kind (design 2.6, 7: «сколько строк, чисел, имён заменено»).
 /// Counted in the one pass of the write, by the rule that decided each value: the plan itself cannot know them,
@@ -60,15 +61,19 @@ package struct ReplacedValues: Sendable, Equatable {
     }
 }
 
-/// The counts of the last run of a plan: the parts add theirs as they finish, possibly on several threads.
+/// The counts of the last run of a plan: the parts record theirs as they finish, possibly on several threads.
+/// By part, the last pass counts: a part above the buffer is rewritten again for every weaker level of compression
+/// it needs (ADR-0002, item 8), and its values are replaced once all the same.
 package final class ReplacedValuesOutcome: Sendable {
-    private let value = Mutex(ReplacedValues())
+    private let parts = Mutex<[String: ReplacedValues]>([:])
 
     package init() {}
 
-    package var result: ReplacedValues { value.withLock { $0 } }
+    package var result: ReplacedValues {
+        parts.withLock { $0.values.reduce(into: ReplacedValues()) { $0.add($1) } }
+    }
 
-    func add(_ part: ReplacedValues) {
-        value.withLock { $0.add(part) }
+    func record(_ part: PartName, _ values: ReplacedValues) {
+        parts.withLock { $0[part.asciiLowercased] = values }
     }
 }

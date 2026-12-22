@@ -37,7 +37,7 @@ struct XMLPartRewriter: Sendable {
     let sheetNames: Set<String>
     let limits: ReadLimits
     let observer: (any AnonymizerObserver)?
-    /// The counts of replaced values (T10), added once a part is rewritten whole.
+    /// The counts of replaced values (T10), recorded once a part is rewritten whole.
     var counts: ReplacedValuesOutcome? = nil
 
     func rewrite(_ part: PartName, plan: XMLPartPlan, from source: some ByteSource, to sink: some ByteSink)
@@ -52,7 +52,7 @@ struct XMLPartRewriter: Sendable {
             throw Self.map(error)
         }
         if delegate.failed { throw .unparseable }
-        counts?.add(delegate.replaced)
+        counts?.record(part, delegate.replaced)
     }
 
     /// T1: a sink that refused is `.cancelled`; nothing of the part's content goes into an error.

@@ -282,6 +282,31 @@ private let books: [Book] = [
         #expect(again == counts["pos_cells.xlsx"])
     }
 
+    /// A streamed part is rewritten again at every weaker level it needs (ADR-0002, item 8).
+    @Test func aPartRewrittenAgainIsCountedOnce() throws {
+        let xml = Array(
+            ("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row>"
+                + "<c><v>12</v></c><c><v>34</v></c></row></sheetData></worksheet>").utf8)
+        let pseudonymizer = Pseudonymizer(key: key)
+        var scanner = TagScan.Scanner()
+        scanner.feed(xml[...])
+        let plan = XMLPartPlan(
+            family: .spreadsheet, attributeElements: Anonymizer.attributeElements(.spreadsheet, scanner.finish()))
+        let outcome = ReplacedValuesOutcome()
+        let rewriter = XMLPartRewriter(
+            pseudonymizer: pseudonymizer, sheets: try SheetNameTable(pseudonymizer, names: ["Sheet1"]),
+            sheetNames: ["sheet1"], limits: ReadLimits(), observer: nil, counts: outcome)
+        for _ in 1...3 {
+            try rewriter.rewrite(
+                PartName(rawValue: "/xl/worksheets/sheet1.xml"), plan: plan, from: MemoryByteSource(xml),
+                to: MemorySink())
+        }
+        #expect(outcome.result.numbers == 2)
+        try rewriter.rewrite(
+            PartName(rawValue: "/xl/worksheets/sheet2.xml"), plan: plan, from: MemoryByteSource(xml), to: MemorySink())
+        #expect(outcome.result.numbers == 4)
+    }
+
     /// A formula that cannot be written back token by token is replaced as text, but its error values stay: a private
     /// book lost three `#REF!` of its defined names, and `analyze` counts those names.
     @Test func errorValuesStayInAFormulaReplacedAsText() throws {
