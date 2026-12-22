@@ -227,14 +227,21 @@ struct L2AreaCursor {
 
 // MARK: - areas that other parts put on a sheet
 
+/// What the parts related to a sheet say about it.
+struct L2Related: Sendable {
+    var areas: [CellArea] = []
+    /// Priorities by which pivot tables find their rules on the sheet ([MS-OI29500] 18.10.1.18).
+    var pivotPriorities: Set<Int> = []
+}
+
 enum L2Areas {
     /// Notes, comment threads, tables and pivot tables of `sheet` (RANGE-001 §2.5), read from the source. Merges,
     /// links and data validation are on the sheet itself: `SheetFormReader` collects them.
     /// A part that cannot be read, or that names no area, throws: a cell it protects could go unnoticed.
     static func related(
         to sheet: PartName, graph: PackageGraph, package: any ReadOnlyPackage, limits: ReadLimits
-    ) throws(PartReadError) -> [CellArea] {
-        var areas: [CellArea] = []
+    ) throws(PartReadError) -> L2Related {
+        var related = L2Related()
         for relationship in graph.relationships(from: sheet) {
             guard let element = L2AreaHandler.elements[relationship.kind.rawValue] else { continue }
             guard case .part(let part) = relationship.target else {
@@ -245,9 +252,10 @@ enum L2Areas {
             let summary = try XMLReader(vocabulary: handler.vocabulary, limits: limits)
                 .parse(try package.stream(part), handler: handler)
             guard !summary.cancelled, !summary.stoppedEarly else { throw .xml(line: 0, column: 0, offset: 0) }
-            areas += handler.areas
+            related.areas += handler.areas
+            related.pivotPriorities.formUnion(handler.priorities)
         }
-        return areas
+        return related
     }
 }
 
@@ -262,16 +270,28 @@ private final class L2AreaHandler: XMLEventHandler {
     let vocabulary: XMLVocabulary
     private let element: XMLNameID?
     private let reference: XMLNameID?
+    private let formatName: XMLNameID?
+    private let priority: XMLNameID?
     private(set) var areas: [CellArea] = []
+    private(set) var priorities: Set<Int> = []
 
     init(_ name: XMLName) {
-        vocabulary = XMLVocabulary([name, XMLName(nil, "ref")])
+        let format = XMLName(.spreadsheetML, "conditionalFormat")
+        vocabulary = XMLVocabulary([name, format, XMLName(nil, "ref"), XMLName(nil, "priority")])
+        formatName = vocabulary.id(of: format)
+        priority = vocabulary.id(of: XMLName(nil, "priority"))
         element = vocabulary.id(of: name)
         reference = vocabulary.id(of: XMLName(nil, "ref"))
     }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
-        guard element.name != nil, element.name == self.element else { return .proceed }
+        guard element.name != nil else { return .proceed }
+        if element.name == formatName {
+            guard let priority, let number = element.integer(priority).value else { return .stop }
+            priorities.insert(number)
+            return .proceed
+        }
+        guard element.name == self.element else { return .proceed }
         guard let reference, let text = element.attribute(reference), let found = L2Reference.areas(Array(text.utf8)),
             !found.isEmpty
         else { return .stop }

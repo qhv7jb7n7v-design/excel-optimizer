@@ -48,6 +48,8 @@ struct SheetForm: Sendable {
     /// `dimension/@ref` as written; nil without the element.
     var dimension: [UInt8]?
     var formatBlocks: [FormatBlock] = []
+    /// `conditionalFormatting` somewhere below a child of the root, as in `mc:AlternateContent`.
+    var hasNestedFormatting = false
     /// The bytes outside the rows, for the source without the declared cuts.
     var declaredOutside: [UInt8] = []
     var tally = Tally()
@@ -57,7 +59,7 @@ struct SheetForm: Sendable {
     /// Data validation, the x14 kind too; nil: a reference could not be read.
     var inputAreas: [CellArea]?
 
-    /// For the comparison of rules (T27): a small document with the root tag of the sheet, every
+    /// For `FormatRules`: a small document with the root tag of the sheet, every
     /// `conditionalFormatting` child and `extLst`. Only if asked for.
     var formatting: [UInt8]?
 
@@ -65,7 +67,7 @@ struct SheetForm: Sendable {
 
     /// The checks of the normal form alone, without a plan (also for `xlopt validate`). `groupIsRow` tells what
     /// the numbers of the groups are. Conditional formatting is compared by its bytes unless `comparesFormatting`
-    /// is false: then the caller compares the rules.
+    /// is false: then `FormatRules` compares the rules.
     func differences(
         in copy: SheetForm, part: PartName, groupIsRow: Bool = false, comparesFormatting: Bool = true
     ) -> [L2Difference] {

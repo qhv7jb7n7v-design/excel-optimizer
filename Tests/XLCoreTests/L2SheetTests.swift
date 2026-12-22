@@ -18,7 +18,7 @@ private let sheetPart = PartName(rawValue: "/xl/worksheets/sheet1.xml")
 // MARK: - a sheet as the tests see it
 
 /// Finds elements by their local names, enough for the markup of the fixtures.
-private struct Markup {
+struct Markup {
     struct Element {
         let range: Range<Int>
         let tag: Range<Int>  // of the start tag
@@ -299,7 +299,8 @@ private func fixtureCases() async throws -> [(name: String, sheet: Case)] {
                     basis: basis(source, styles: styles, formatReferences: references),
                     cells: mode == .lines ? nil : cells, lines: mode == .cells ? nil : lines)
                 let related = try L2Areas.related(
-                    to: part, graph: context.graph, package: package, limits: ReadLimits())
+                    to: part, graph: context.graph, package: package, limits: ReadLimits()
+                ).areas
                 cases.append(
                     (
                         "\(folder)/\(name) \(path) \(mode.rawValue)",
@@ -332,7 +333,7 @@ private func read(_ part: PartName, in package: any ReadOnlyPackage) throws -> [
 }
 
 /// Hands out at most `size` bytes at a time, so that every tag is cut somewhere.
-private final class SmallChunks: ByteSource {
+final class SmallChunks: ByteSource {
     private let source: MemoryByteSource
     private let size: Int
     init(_ bytes: [UInt8], size: Int) {
@@ -344,7 +345,7 @@ private final class SmallChunks: ByteSource {
     }
 }
 
-private func memory(_ bytes: [UInt8], chunk: Int? = nil) -> L2SheetSource {
+func memory(_ bytes: [UInt8], chunk: Int? = nil) -> L2SheetSource {
     L2SheetSource { () throws(PartReadError) -> any ByteSource in
         if let chunk { SmallChunks(bytes, size: chunk) } else { MemoryByteSource(bytes) }
     }
@@ -355,17 +356,16 @@ private func check(
 ) async throws -> [L2Difference] {
     try await DeclaredChanges.check(
         sheet.part, source: memory(sheet.source, chunk: chunk), copy: memory(copy ?? sheet.copy, chunk: chunk),
-        sourceStyles: sheet.styles, copyStyles: sheet.styles, related: sheet.related, edit: edit ?? sheet.edit,
-        limits: ReadLimits()
-    ).differences
+        sourceStyles: sheet.styles, copyStyles: sheet.styles, related: L2Related(areas: sheet.related),
+        edit: edit ?? sheet.edit,
+        limits: ReadLimits())
 }
 
 /// The normal form alone, as `xlopt validate` compares two books.
 private func compareForms(_ sheet: Case, copy: [UInt8]? = nil) async throws -> [L2Difference] {
     try await DeclaredChanges.check(
         sheet.part, source: memory(sheet.source), copy: memory(copy ?? sheet.copy), sourceStyles: sheet.styles,
-        copyStyles: sheet.styles, related: [], edit: nil, limits: ReadLimits()
-    ).differences
+        copyStyles: sheet.styles, related: L2Related(), edit: nil, limits: ReadLimits())
 }
 
 // MARK: - fixtures
@@ -790,10 +790,10 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
             #expect(try await check(broken).contains { $0.check == .unreadable }, "\(index)")
         }
         let missing = L2SheetSource { () throws(PartReadError) -> any ByteSource in throw .crcMismatch }
-        let result = try await DeclaredChanges.check(
+        let found = try await DeclaredChanges.check(
             sheetPart, source: memory(sheet.source), copy: missing, sourceStyles: sheet.styles,
-            copyStyles: sheet.styles, related: [], edit: sheet.edit, limits: ReadLimits())
-        #expect(result.differences == [L2Difference(part: sheetPart, check: .unreadable)])
+            copyStyles: sheet.styles, related: L2Related(), edit: sheet.edit, limits: ReadLimits())
+        #expect(found == [L2Difference(part: sheetPart, check: .unreadable)])
     }
 
     @Test func aPlanThisCheckDoesNotKnowIsRefused() async throws {
@@ -827,23 +827,6 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
         #expect(await task.value)
     }
 
-    /// The small document for the comparison of rules (T27) parses by itself.
-    @Test func formattingIsHandedOverAsADocument() async throws {
-        let sheet = try everything()
-        let result = try await DeclaredChanges.check(
-            sheetPart, source: memory(sheet.source), copy: memory(sheet.copy), sourceStyles: sheet.styles,
-            copyStyles: sheet.styles, related: [], edit: sheet.edit, collectsFormatting: true, limits: ReadLimits())
-        #expect(result.differences == [])
-        let formatting = try #require(result.formatting)
-        for (bytes, rules) in [(formatting.source, 2), (formatting.copy, 1)] {
-            let markup = Markup(bytes)
-            #expect(markup.elements("cfRule").count == rules)
-            #expect(markup.elements("sheetData").isEmpty)
-            _ = try XMLReader(vocabulary: XMLVocabulary([]), limits: ReadLimits())
-                .parse(MemoryByteSource(bytes), handler: Ignoring())
-        }
-    }
-
     /// Differences in many blocks of rows: rows by name first, then one entry per block.
     @Test func manyDifferencesAreCounted() async throws {
         let rows = (1...40_000).map { "<row r=\"\($0)\"><c r=\"A\($0)\"><v>1</v></c></row>" }.joined()
@@ -862,10 +845,6 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
         let decoded = try JSONDecoder().decode(L2Report.self, from: JSONEncoder().encode(report))
         #expect(decoded == report)
     }
-}
-
-private final class Ignoring: XMLEventHandler {
-    func start(_ element: borrowing XMLStartElement) -> XMLDirective { .proceed }
 }
 
 // MARK: - parts

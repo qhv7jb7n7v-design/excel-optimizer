@@ -17,12 +17,6 @@ struct L2SheetSource: Sendable {
     }
 }
 
-struct L2SheetResult: Sendable {
-    var differences: [L2Difference]
-    /// `SheetForm.formatting` of the source and of the copy, if it was asked for and both were read.
-    var formatting: (source: [UInt8], copy: [UInt8])?
-}
-
 /// The two comparisons of design 3.2, sections 5.2 and 5.3: the normal forms of the source and the copy, and the
 /// copy against the source without exactly what the plan declares.
 ///
@@ -36,20 +30,21 @@ enum DeclaredChanges {
 
     /// - Parameters:
     ///   - related: `L2Areas.related` of the source.
-    ///   - edit: nil compares the forms alone (`xlopt validate`), conditional formatting by its bytes.
-    ///   - collectsFormatting: also returns the formatting of both versions for the comparison of rules. The
-    ///     bytes of the blocks are then not compared if there is no edit, and only the undeclared ones if there is.
+    ///   - edit: nil compares the forms alone (`xlopt validate`).
+    ///
+    /// Conditional formatting is compared by its rules if the edit changes it or there is no edit, else by its bytes.
     static func check(
         _ part: PartName, source: L2SheetSource, copy: L2SheetSource, sourceStyles: L2Styles, copyStyles: L2Styles,
-        related: [CellArea], edit: SheetEdit?, collectsFormatting: Bool = false, limits: ReadLimits
-    ) async throws(L2Error) -> L2SheetResult {
+        related: L2Related, edit: SheetEdit?, limits: ReadLimits
+    ) async throws(L2Error) -> [L2Difference] {
+        let collectsFormatting = edit.map { !$0.formats.isEmpty } ?? true
         var sourceOptions = SheetFormReader.Options()
         sourceOptions.collectsFormatting = collectsFormatting
         sourceOptions.readsDeclared = edit != nil
         if let edit {
-            guard let declared = DeclaredEdit(edit, related: related) else {
+            guard let declared = DeclaredEdit(edit, related: related.areas) else {
                 // the plan asks for something this check does not know: it cannot be proven
-                return L2SheetResult(differences: [L2Difference(part: part, check: .undeclaredChange)])
+                return [L2Difference(part: part, check: .undeclaredChange)]
             }
             sourceOptions.edit = declared
             sourceOptions.excludesDimension = declared.removesCells
@@ -63,12 +58,12 @@ enum DeclaredChanges {
         let new: SheetForm
         switch try forms(first, part: part) {
         case .success(let pair): (old, new) = pair
-        case .failure(let failure): return L2SheetResult(differences: failure.differences)
+        case .failure(let failure): return failure.differences
         }
 
         if let declared = sourceOptions.edit {
             guard let missed = missedAreas(old, declared: declared) else {
-                return L2SheetResult(differences: [L2Difference(part: part, check: .unreadable)])
+                return [L2Difference(part: part, check: .unreadable)]
             }
             if !missed.isEmpty {
                 // areas the plan does not name: read again with them, and see whether anything was cut there
@@ -80,13 +75,12 @@ enum DeclaredChanges {
                 case .success(let form): old = form
                 case .failure(.cancelled): throw .cancelled
                 case .failure(.unreadable(let row)):
-                    return L2SheetResult(differences: [L2Difference(part: part, check: .unreadable, row: row)])
+                    return [L2Difference(part: part, check: .unreadable, row: row)]
                 }
             }
         }
 
-        var found = old.differences(
-            in: new, part: part, comparesFormatting: !collectsFormatting && edit?.formats.isEmpty ?? true)
+        var found = old.differences(in: new, part: part, comparesFormatting: !collectsFormatting)
         if let edit { found += declaredDifferences(old, new, edit: edit, part: part) }
 
         // name the rows
@@ -106,9 +100,19 @@ enum DeclaredChanges {
                 }
             }
         }
-        var result = L2SheetResult(differences: Set(found).sorted())
-        if let source = old.formatting, let copy = new.formatting { result.formatting = (source, copy) }
-        return result
+        if collectsFormatting {
+            guard let before = old.formatting, let after = new.formatting else {
+                return [L2Difference(part: part, check: .unreadable)]
+            }
+            // rules in an unexpected place would be left out of the order; such a sheet is not edited (RANGE-003 §2.6)
+            if edit != nil, old.hasNestedFormatting { found.append(L2Difference(part: part, check: .formatRules)) }
+            if before != after || sourceStyles != copyStyles {
+                found += try FormatRules.differences(
+                    source: before, copy: after, sourceStyles: sourceStyles, copyStyles: copyStyles,
+                    pivotPriorities: related.pivotPriorities, edits: edit?.formats, part: part, limits: limits)
+            }
+        }
+        return Set(found).sorted()
     }
 
     // MARK: reading
@@ -227,8 +231,8 @@ enum DeclaredChanges {
         return true
     }
 
-    /// The blocks the edit does not name are the same bytes; a named one became its groups, in their order. What
-    /// the rules then do is compared by T27.
+    /// The blocks the edit does not name are the same bytes; a named one became its groups, in their order. The
+    /// rules themselves are compared by `FormatRules`.
     private static func blocksAgree(
         _ old: [SheetForm.FormatBlock], _ new: [SheetForm.FormatBlock], edits: [FormatBlockEdit]
     ) -> Bool {

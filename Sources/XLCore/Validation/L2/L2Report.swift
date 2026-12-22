@@ -20,7 +20,7 @@ public enum L2Check: String, Codable, Sendable, CaseIterable, Comparable {
     case undeclaredChange
     /// The numbers of the plan are not the numbers of what goes.
     case counts
-    /// Conditional formatting: the blocks, or (T27) the rules that apply to a cell.
+    /// Conditional formatting: the blocks, or the rules that apply to a cell.
     case formatRules
     /// Something could not be read or decided: nothing is proven, so it is a difference.
     case unreadable

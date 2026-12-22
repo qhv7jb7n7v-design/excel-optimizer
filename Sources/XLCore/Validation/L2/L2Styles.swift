@@ -3,7 +3,7 @@ import XLPackage
 
 /// What an empty place of a sheet shows (RANGE-001 §2.3), read from `styles.xml` by code of its own: the module
 /// has another reader, and one mistake must not hide the other. Everything unclear makes two styles different.
-struct L2Styles: Sendable {
+struct L2Styles: Sendable, Equatable {
     /// A visible key. 0 and up: a known key, equal numbers mean equal looks within one `L2Styles`. Below 0: a style
     /// that cannot be resolved; it equals only itself.
     typealias Look = Int
@@ -12,6 +12,13 @@ struct L2Styles: Sendable {
     private let looks: [Look]
     /// By look: 16 bytes of the key's digest, so that two books can be compared.
     private let digests: [[UInt8]]
+    /// By `dxfId`.
+    private let differential: [[UInt8]]
+
+    /// 16 bytes for the content of `dxfs/dxf[index]`; nil: there is no such format.
+    func differentialFormat(_ index: Int) -> [UInt8]? {
+        differential.indices.contains(index) ? differential[index] : nil
+    }
 
     static func unknown(_ index: Int) -> Look { -1 - index }
 
@@ -115,6 +122,7 @@ struct L2Styles: Sendable {
             looks.append(digests.count)
             digests.append(Array(hasher.finalize().prefix(16)))
         }
+        differential = tables.differential
         self.looks = looks
         self.digests = digests
     }
@@ -126,6 +134,7 @@ private final class L2StylesHandler: XMLTagHandler {
         var fills: [[UInt8]?] = []
         var borders: [[UInt8]?] = []
         var formats: [Format] = []
+        var differential: [[UInt8]] = []
     }
 
     /// nil: a value that means nothing here, so the whole format is unknown.
@@ -137,11 +146,12 @@ private final class L2StylesHandler: XMLTagHandler {
         var isHidden: Bool? = false
     }
 
-    private enum Section { case fills, borders, formats }
+    private enum Section { case fills, borders, formats, differential }
 
     private static func main(_ name: String) -> XMLName { XMLName(.spreadsheetML, name) }
     private static let elements = [
-        "styleSheet", "fills", "fill", "borders", "border", "cellXfs", "xf", "alignment", "protection", "patternFill",
+        "styleSheet", "fills", "fill", "borders", "border", "cellXfs", "xf", "dxfs", "dxf", "alignment", "protection",
+        "patternFill",
         "extLst",
     ].map(main)
     private static let attributes = [
@@ -159,6 +169,8 @@ private final class L2StylesHandler: XMLTagHandler {
     private let border = id("border")
     private let formats = id("cellXfs")
     private let format = id("xf")
+    private let differentials = id("dxfs")
+    private let differential = id("dxf")
     private let alignment = id("alignment")
     private let protection = id("protection")
     private let patternFill = id("patternFill")
@@ -199,6 +211,7 @@ private final class L2StylesHandler: XMLTagHandler {
             case fills: section = .fills
             case borders: section = .borders
             case formats: section = .formats
+            case differentials: section = .differential
             default: return .skipChildren
             }
             // a second list would shift every index
@@ -212,6 +225,7 @@ private final class L2StylesHandler: XMLTagHandler {
             guard element.depth == 3 else { return .skipChildren }
             readFormatChild(element)
             return .skipChildren
+        case .differential: return .skipChildren
         case .fills:
             if element.depth == 3 {
                 untypedPattern = false
@@ -239,12 +253,22 @@ private final class L2StylesHandler: XMLTagHandler {
 
     func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
         guard let section, element.depth >= 2 else { return .proceed }
+        if section == .differential {
+            // everything a rule may show, whatever it is
+            guard element.depth == 2 else { return .proceed }
+            text.removeAll(keepingCapacity: true)
+            let isReadable = window.withBytes(element.range) { L2Canonical.append($0, to: &text) }
+            window.release()
+            tables.differential.append(Array(SHA256.hash(data: text).prefix(16)))
+            return isReadable == true && tables.differential.count <= Self.itemLimit ? .proceed : .stop
+        }
         if section != .formats { text.append(UInt8(ascii: ">")) }
         guard element.depth == 2 else { return .proceed }
         switch section {
         case .fills: tables.fills.append(isVisible ? text : nil)
         case .borders: tables.borders.append(isVisible ? text : nil)
         case .formats: tables.formats.append(current)
+        case .differential: break
         }
         textBytes += isVisible ? text.count : 0
         let count = max(tables.fills.count, tables.borders.count, tables.formats.count)
@@ -259,6 +283,7 @@ private final class L2StylesHandler: XMLTagHandler {
             case .fills: fill
             case .borders: border
             case .formats: format
+            case .differential: differential
             }
         // any other child would leave the numbers of the ones after it to a guess
         guard element.name != nil, element.name == expected else { return .stop }
@@ -269,6 +294,10 @@ private final class L2StylesHandler: XMLTagHandler {
                 current.border = Self.index(element.integer(borderID))
             }
             return .proceed
+        }
+        if section == .differential {
+            window.hold(from: tag.start)
+            return .skipChildren
         }
         text.removeAll(keepingCapacity: true)
         isVisible = false

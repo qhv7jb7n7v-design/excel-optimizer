@@ -545,6 +545,7 @@ private final class SheetFormHandler: XMLTagHandler {
         if let name = element.name {
             switch name {
             case names.pageSetup: return startPageSetup(element, tag, window)
+            case names.formatBlock: form.hasNestedFormatting = true
             case names.merge, names.hyperlink:
                 collect(element.attribute(names.reference), into: \.areas)
             case names.validation:
