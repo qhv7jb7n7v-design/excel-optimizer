@@ -1034,13 +1034,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet “%1$@” has no data. Its empty cells (%2$lld, %3$@ uncompressed) and the formats set in advance stay unless their clearing is confirmed separately."
+            "value": "Sheet “%1$@” has no data; its empty cells: %2$lld (%3$@ uncompressed). If it is a blank form or a template, their formats are needed for input, so they stay unless you confirm their removal separately."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист «%1$@» не содержит данных. Без отдельного подтверждения его пустые ячейки (%2$lld, %3$@ без сжатия) и заготовленный формат остаются."
+            "value": "Лист «%1$@» не содержит данных, пустых ячеек на нём: %2$lld (%3$@ без сжатия). Если это бланк или шаблон, их форматы нужны для ввода, поэтому без отдельного подтверждения они остаются."
           }
         }
       }
@@ -1402,13 +1402,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "sheets without data will lose the formats set in advance: data entered there later gets the default format"
+            "value": "the formats of empty cells on sheets without data will be removed; in a blank form, dates and codes with leading zeros entered later may show as plain numbers"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "листы без данных потеряют заготовленный формат: введённые туда позже данные получат обычный"
+            "value": "форматы пустых ячеек на листах без данных будут удалены; в бланке даты и коды с ведущими нулями, введённые позже, могут отобразиться как обычные числа"
           }
         }
       }

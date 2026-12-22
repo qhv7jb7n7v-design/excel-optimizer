@@ -44,7 +44,7 @@ private func stays(_ notes: [PlanNote]) -> [PlanNote] {
         let plan = try screen(run.model, language)
         let card = try #require(plan.cards.first { $0.id == noData })
         #expect(!card.isSelected && card.risk == .medium)
-        #expect(card.title == (language == .ru ? "Очистка листов без данных" : "Clearing of sheets without data"))
+        #expect(card.title == (language == .ru ? "Очистка листов без данных" : "Cleaning of sheets without data"))
         #expect(card.summary != nil)
         #expect(card.warning?.contains(language == .ru ? "бланки" : "blank forms") == true)
         let names = run.model.sheetNames.values
