@@ -260,6 +260,22 @@
           }
         }
       }
+    },
+    "ui.analyze.opening": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the disk to answer about “%1$@”…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём ответа диска про «%1$@»…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

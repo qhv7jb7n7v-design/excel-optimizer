@@ -15,6 +15,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case analyzeCancel = "ui.analyze.cancel"
     case analyzeFinished = "ui.analyze.finished"
     case analyzeModule = "ui.analyze.module"
+    case analyzeOpening = "ui.analyze.opening"
     case analyzePreflight = "ui.analyze.preflight"
     case details = "ui.details"
     case exportButton = "ui.export.button"

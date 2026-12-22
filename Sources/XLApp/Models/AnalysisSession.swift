@@ -30,6 +30,9 @@ public final class AnalysisSession {
     public private(set) var openedFirstOf: Int?
     /// Something that is not a file came over a report or a running analysis, which stay.
     public private(set) var refused: IntakeNotice?
+    /// The name of a file the disk has not answered about for a while (a network volume that is slow or hung):
+    /// the screen says so and offers "Cancel"; what is on the screen stays until the answer (review small-0.3.1, В-2).
+    public private(set) var opening: String?
     /// Which file the report on the screen is of.
     @ObservationIgnored private(set) var source: SourceMark?
     /// The optimization of the file of the report on the screen: made when the report has an open package, gone
@@ -56,6 +59,10 @@ public final class AnalysisSession {
     @ObservationIgnored private var probeTask: Task<Void, Never>?
     /// The number of the last `open`: a look at the file that is not the last is dropped.
     @ObservationIgnored private var probeTicket = 0
+    /// Raises `opening` when the look at the file takes longer than `openingDelay`.
+    @ObservationIgnored private var openingTimer: Task<Void, Never>?
+    @ObservationIgnored private let openingDelay: Duration
+    @ObservationIgnored private let look: @Sendable (URL) -> FileFacts
     /// The last `open` with everything it started; tests wait for it.
     @ObservationIgnored var task: Task<Void, Never>? { probeTask ?? analysisTask }
 
@@ -65,8 +72,11 @@ public final class AnalysisSession {
 
     init(
         service: any AnalysisService, language: ReportLanguage, access: @escaping Access,
-        optimization: @escaping OptimizationFactory = { SessionService(preflight: $0, sourceURL: $1) }
+        optimization: @escaping OptimizationFactory = { SessionService(preflight: $0, sourceURL: $1) },
+        openingDelay: Duration = .milliseconds(300), look: @escaping @Sendable (URL) -> FileFacts = { FileFacts($0) }
     ) {
+        self.openingDelay = openingDelay
+        self.look = look
         self.service = service
         self.language = language
         self.access = access
@@ -78,6 +88,7 @@ public final class AnalysisSession {
     isolated deinit {
         analysisTask?.cancel()
         probeTask?.cancel()
+        openingTimer?.cancel()
         optimization?.shutDown()
         release?()
     }
@@ -98,9 +109,18 @@ public final class AnalysisSession {
         probeTicket += 1
         let ticket = probeTicket
         let count = urls.count
+        opening = nil
+        openingTimer?.cancel()
+        let delay = openingDelay
+        openingTimer = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, ticket == probeTicket else { return }
+            opening = file.lastPathComponent
+        }
+        let look = look
         probeTask = Task { [weak self] in
             // the questions to the disk (folder? size? which file?) are answered off the main actor
-            let facts = await OffMain.run { FileFacts(file) }
+            let facts = await OffMain.run { look(file) }
             // the window is not held while the analysis runs: a closed window must be freed and stop it
             guard let analysis = self?.proceed(facts, file: file, count: count, ticket: ticket, release: release)
             else {
@@ -115,8 +135,18 @@ public final class AnalysisSession {
     private func proceed(
         _ facts: FileFacts?, file: URL, count: Int, ticket: Int, release: @escaping @Sendable () -> Void
     ) -> Task<Void, Never>? {
-        guard let facts, ticket == probeTicket else {
-            release()  // cancelled, or overtaken by a later file
+        guard ticket == probeTicket else {
+            release()  // overtaken by a later file, which owns the waiting now
+            return nil
+        }
+        openingTimer?.cancel()
+        opening = nil
+        guard let facts else {
+            release()  // cancelled
+            return nil
+        }
+        if let optimization, optimization.isChoosing {
+            release()  // the user is at a sheet or a panel of the copy: it is not taken away from them
             return nil
         }
         if optimization?.isWriting == true {
@@ -137,10 +167,16 @@ public final class AnalysisSession {
     }
 
     /// What the disk says about a file that is opened: a folder or not, its size, which file it is.
-    private struct FileFacts: Sendable {
+    struct FileFacts: Sendable {
         let isDirectory: Bool
         let size: Int64?
         let mark: SourceMark
+
+        init(isDirectory: Bool, size: Int64?, mark: SourceMark) {
+            self.isDirectory = isDirectory
+            self.size = size
+            self.mark = mark
+        }
 
         init(_ file: URL) {
             let values = try? file.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
@@ -152,6 +188,14 @@ public final class AnalysisSession {
 
     /// Stops a running analysis or closes a notice. A report stays.
     public func cancel() {
+        if opening != nil {
+            // the disk is still being asked: forget the file, the screen stays as it was
+            probeTicket += 1
+            probeTask?.cancel()
+            openingTimer?.cancel()
+            opening = nil
+            return
+        }
         switch state {
         case .analyzing, .notice:
             probeTicket += 1  // a look at a file that is on its way is dropped

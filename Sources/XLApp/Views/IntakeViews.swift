@@ -81,6 +81,28 @@ struct IntakeProgressView: View {
     }
 }
 
+/// What stands over the screen while the disk has not answered about a dropped file (review small-0.3.1, В-2).
+struct IntakeOpeningView: View {
+    let localizer: Localizer
+    let name: String
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ProgressView()
+            Text(localizer.t(.analyzeOpening, [.literal(TextSafety.line(name))]))
+                .multilineTextAlignment(.center)
+            Button(localizer.t(.analyzeCancel), role: .cancel, action: cancel)
+                .keyboardShortcut(.cancelAction)
+        }
+        .padding(24)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black.opacity(0.08))  // takes the clicks: the screen under it is not worked with meanwhile
+        .accessibilityElement(children: .contain)
+    }
+}
+
 /// A line above the content, such as "Opened the first of 3 files."
 struct IntakeBanner: View {
     let text: String

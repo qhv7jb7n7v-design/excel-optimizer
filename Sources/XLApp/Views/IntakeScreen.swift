@@ -36,6 +36,12 @@ struct IntakeScreen: View {
             .focusedSceneValue(\.intakeOpen, IntakeOpenAction { isChoosing = true })
             // ⇧⌘E, the toolbar button and the save panel of the report
             .exportingReport(of: session)
+            // a disk that is slow to answer about a file that was dropped: the wait is seen and can be cancelled
+            .overlay {
+                if let name = session.opening {
+                    IntakeOpeningView(localizer: localizer, name: name, cancel: session.cancel)
+                }
+            }
             // the sheet of confirmations, the save panel of the copy, ⌘S
             .optimizeFlow(of: session)
             // the end of an analysis is spoken: the screen changes with no action of the user

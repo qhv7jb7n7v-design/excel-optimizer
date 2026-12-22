@@ -146,6 +146,14 @@ public final class OptimizationModel {
         if case .writing = phase { true } else { false }
     }
 
+    /// A sheet of confirmations or a panel of the copy is open: the user is in the middle of saving.
+    var isChoosing: Bool {
+        switch phase {
+        case .confirming, .choosingTarget: true
+        default: false
+        }
+    }
+
     /// Operations the dry run found useless: shown as "not offered", not selectable.
     public var notOffered: Set<OpportunityID> {
         PlanPresenter.notOffered(separate)
