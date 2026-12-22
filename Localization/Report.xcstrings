@@ -949,6 +949,38 @@
         }
       }
     },
+    "finding.RANGE-001.keptProtected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty cells past the data are kept because something relies on them: %1$@. Cells: %2$lld, sheets: %3$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пустые ячейки за данными оставлены, потому что на них что-то держится: %1$@. Ячеек: %2$lld, листов: %3$lld."
+          }
+        }
+      }
+    },
+    "finding.RANGE-001.keptVisible": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty cells past the data are kept because of their formatting: %1$@. Cells: %2$lld, sheets: %3$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пустые ячейки за данными оставлены из-за оформления: %1$@. Ячеек: %2$lld, листов: %3$lld."
+          }
+        }
+      }
+    },
     "finding.RANGE-001.limitExceeded": {
       "localizations": {
         "en": {
@@ -1553,6 +1585,198 @@
           "stringUnit": {
             "state": "translated",
             "value": "Находок нет."
+          }
+        }
+      }
+    },
+    "md.kept.alignment": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "alignment"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "выравнивание"
+          }
+        }
+      }
+    },
+    "md.kept.border": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "borders"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "границы"
+          }
+        }
+      }
+    },
+    "md.kept.comment": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "notes or comments"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "примечания или комментарии"
+          }
+        }
+      }
+    },
+    "md.kept.fill": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fill"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "заливка"
+          }
+        }
+      }
+    },
+    "md.kept.formatReference": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "formulas that read cell formats"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "формулы, читающие формат ячеек"
+          }
+        }
+      }
+    },
+    "md.kept.hyperlink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hyperlinks"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "гиперссылки"
+          }
+        }
+      }
+    },
+    "md.kept.merge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "merged cells"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "объединённые ячейки"
+          }
+        }
+      }
+    },
+    "md.kept.otherMarkup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "extra data stored with the cells"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "дополнительные данные ячеек в файле"
+          }
+        }
+      }
+    },
+    "md.kept.pivot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PivotTables"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сводные таблицы"
+          }
+        }
+      }
+    },
+    "md.kept.protection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cell protection settings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "параметры защиты ячеек"
+          }
+        }
+      }
+    },
+    "md.kept.table": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tables"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "таблицы"
+          }
+        }
+      }
+    },
+    "md.kept.unknownStyle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a style that could not be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "стиль, который не удалось прочитать"
           }
         }
       }

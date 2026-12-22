@@ -24,7 +24,7 @@ private let moduleCodes: [String: [String]] = [
     "A-05": ["partUnreadable"],
     "RANGE-001": [
         "tail", "tailNoData", "formatDependentFormulas", "binaryWorkbook", "unreadableSheet", "unsupportedEncoding",
-        "limitExceeded",
+        "limitExceeded", "keptVisible", "keptProtected",
     ],
     "RANGE-002": ["rowColumnStyles"],
     "RANGE-003": ["duplicateRules", "brokenReferences", "unexpectedMarkup", "limitExceeded"],
@@ -49,6 +49,27 @@ private func report(of url: URL) async throws -> AnalysisReport {
                 #expect(localizer.hasText(for: "finding.\(module).\(name)"), "\(language) \(module).\(name)")
             }
         }
+    }
+
+    /// RANGE-001 puts the reason cells stay into the finding as a code; the text says it in words.
+    @Test(arguments: ReportLanguage.allCases)
+    func everyReasonOfTheKeptCellsIsWorded(language: ReportLanguage) {
+        let localizer = Localizer(language: language)
+        let visible: Set<KeptReason> = [.fill, .border, .alignment, .protection, .unknownStyle]
+        let texts = KeptReason.allCases.map { reason in
+            localizer.text(
+                LocalizedText(
+                    key: "finding.RANGE-001.\(visible.contains(reason) ? "keptVisible" : "keptProtected")",
+                    arguments: [.literal(reason.rawValue), .integer(4_321), .integer(7)]),
+                redaction: testRedaction(.userJSON))
+        }
+        for (reason, text) in zip(KeptReason.allCases, texts) {
+            let words = localizer.string("md.kept.\(reason.rawValue)")
+            #expect(localizer.hasText(for: "md.kept.\(reason.rawValue)"), "\(language) \(reason.rawValue)")
+            #expect(text.contains(words) && !text.hasPrefix("finding."), "\(text)")
+            #expect(text.contains("7") && !text.contains("%"), "\(text)")
+        }
+        #expect(Set(texts).count == KeptReason.allCases.count)
     }
 
     /// RANGE-003 puts the reason into the finding as a code; the text says it in words.
