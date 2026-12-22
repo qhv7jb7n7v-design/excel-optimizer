@@ -314,6 +314,57 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
+          "code" : "RANGE-001.unreadableSheet",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "sensitive",
+                "text" : {
+                  "sensitivity" : "userName",
+                  "value" : "Tabelle1"
+                }
+              }
+            ],
+            "key" : "finding.RANGE-001.unreadableSheet"
+          },
+          "severity" : "warning",
+          "subjects" : [
+            {
+              "kind" : "sheet",
+              "sheet" : {
+                "kind" : "part",
+                "part" : "/xl/worksheets/sheet1.xml"
+              }
+            }
+          ]
+        }
+      ],
+      "module" : "A-05",
+      "report" : {
+        "sheets" : [
+          {
+            "cells" : "unexpectedMarkup",
+            "formatting" : "checked",
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Tabelle1"
+            },
+            "part" : "/xl/worksheets/sheet1.xml",
+            "rules" : {
+              "brokenReferences" : 0,
+              "repeated" : 0,
+              "total" : 0
+            }
+          }
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -331,10 +382,10 @@
     "findings" : {
       "error" : 0,
       "info" : 0,
-      "warning" : 0
+      "warning" : 1
     },
     "modules" : {
-      "completed" : 3,
+      "completed" : 4,
       "failed" : 0,
       "skipped" : 0
     },

@@ -15,7 +15,7 @@
 ## Summary
 
 - Errors: 0, warnings: 0, notes: 1
-- Modules completed: 3, failed: 0, skipped: 0
+- Modules completed: 4, failed: 0, skipped: 0
 
 ## File findings
 
@@ -118,3 +118,17 @@ Extra copies in all groups take: 196 B
 
 - `A-03.exactDuplicates` — Copies of one image: 2; the extra ones take 196 B.
   - Objects: /xl/media/image1.png; /xl/media/image2.png
+
+### A-05
+
+Completed
+
+#### Past the data
+
+No empty cells or formats set ahead past the data on the checked sheets.
+
+#### Conditional formatting
+
+No conditional formatting on the checked sheets.
+
+No findings.

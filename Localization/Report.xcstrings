@@ -705,6 +705,22 @@
         }
       }
     },
+    "finding.A-05.partUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ cannot be read (%2$@): the ranges that depend on it are not checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ не читается (%2$@): связанные с ней диапазоны не проверены."
+          }
+        }
+      }
+    },
     "finding.F-01.addIn": {
       "localizations": {
         "en": {
@@ -897,6 +913,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "Некоторые файлы связей не читаются, поэтому связи между частями известны не полностью."
+          }
+        }
+      }
+    },
+    "finding.RANGE-001.binaryWorkbook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binary workbook (.xlsb): sheet ranges and conditional formatting are not checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двоичная книга (.xlsb): диапазоны листов и условное форматирование не проверялись."
+          }
+        }
+      }
+    },
+    "finding.RANGE-001.formatDependentFormulas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas read cell formats (CELL or Excel 4.0 macro functions) in a way that cannot be followed: formats past the data will not be cleaned."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы читают формат ячеек (CELL или функции макросов Excel 4.0), и проследить это нельзя: формат за данными очищаться не будет."
+          }
+        }
+      }
+    },
+    "finding.RANGE-001.limitExceeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook holds too many ranges, rules or formulas: sheet ranges and conditional formatting are not checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге слишком много диапазонов, правил или формул: диапазоны листов и условное форматирование не проверены."
+          }
+        }
+      }
+    },
+    "finding.RANGE-001.tail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: empty cells past the data: %2$lld (%3$@ uncompressed); the data ends at %4$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: пустых ячеек за данными: %2$lld (%3$@ без сжатия), данные заканчиваются на %4$@."
+          }
+        }
+      }
+    },
+    "finding.RANGE-001.tailNoData": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@” has no data, but empty cells: %2$lld (%3$@ uncompressed)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На листе «%1$@» нет данных, а пустых ячеек: %2$lld (%3$@ без сжатия)."
+          }
+        }
+      }
+    },
+    "finding.RANGE-001.unreadableSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: the order or markup of its cells is unexpected; its ranges are not checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: порядок или разметка ячеек не такие, как ожидается; диапазоны не проверены."
+          }
+        }
+      }
+    },
+    "finding.RANGE-001.unsupportedEncoding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@” is not in UTF-8; its ranges and rules are not checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@» записан не в UTF-8; диапазоны и правила не проверены."
+          }
+        }
+      }
+    },
+    "finding.RANGE-002.rowColumnStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: formats set ahead past the data — rows: %2$lld, column groups: %3$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: заготовленный формат за данными — строк: %2$lld, групп столбцов: %3$lld."
+          }
+        }
+      }
+    },
+    "finding.RANGE-003.brokenReferences": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: conditional formatting rules with #REF! in a formula: %2$lld. They probably never apply."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: правил условного форматирования с #REF! в формуле: %2$lld. Вероятно, они не срабатывают."
+          }
+        }
+      }
+    },
+    "finding.RANGE-003.duplicateRules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: conditional formatting rules: %2$lld, of them repeating another rule: %3$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: правил условного форматирования: %2$lld, из них повторяют другое правило: %3$lld."
+          }
+        }
+      }
+    },
+    "finding.RANGE-003.unexpectedMarkup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: the conditional formatting cannot be analysed reliably; its rules are not checked for repeats."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: условное форматирование нельзя разобрать надёжно, повторы правил не проверены."
           }
         }
       }

@@ -619,6 +619,99 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
+          "code" : "RANGE-001.tail",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "sensitive",
+                "text" : {
+                  "sensitivity" : "userName",
+                  "value" : "Data"
+                }
+              },
+              {
+                "kind" : "integer",
+                "value" : 199
+              },
+              {
+                "bytes" : 3965,
+                "kind" : "byteCount"
+              },
+              {
+                "kind" : "literal",
+                "token" : "C2001"
+              }
+            ],
+            "key" : "finding.RANGE-001.tail"
+          },
+          "severity" : "info",
+          "subjects" : [
+            {
+              "kind" : "sheet",
+              "sheet" : {
+                "kind" : "part",
+                "part" : "/xl/worksheets/sheet1.xml"
+              }
+            }
+          ]
+        }
+      ],
+      "module" : "A-05",
+      "report" : {
+        "sheets" : [
+          {
+            "cells" : "checked",
+            "formatting" : "checked",
+            "lastColumn" : 3,
+            "lastRow" : 2001,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Data"
+            },
+            "part" : "/xl/worksheets/sheet1.xml",
+            "rules" : {
+              "brokenReferences" : 0,
+              "repeated" : 0,
+              "total" : 0
+            },
+            "tail" : {
+              "emptyCellBytes" : 3965,
+              "emptyCells" : 199,
+              "formattedColumns" : 0,
+              "formattedRows" : 0
+            }
+          },
+          {
+            "cells" : "checked",
+            "formatting" : "checked",
+            "lastColumn" : 1,
+            "lastRow" : 1,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Hidden"
+            },
+            "part" : "/xl/worksheets/sheet2.xml",
+            "rules" : {
+              "brokenReferences" : 0,
+              "repeated" : 0,
+              "total" : 0
+            },
+            "tail" : {
+              "emptyCellBytes" : 0,
+              "emptyCells" : 0,
+              "formattedColumns" : 0,
+              "formattedRows" : 0
+            }
+          }
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -635,11 +728,11 @@
   "summary" : {
     "findings" : {
       "error" : 0,
-      "info" : 1,
+      "info" : 2,
       "warning" : 0
     },
     "modules" : {
-      "completed" : 3,
+      "completed" : 4,
       "failed" : 0,
       "skipped" : 0
     },

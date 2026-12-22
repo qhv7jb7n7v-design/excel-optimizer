@@ -306,6 +306,49 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
+          "code" : "RANGE-001.binaryWorkbook",
+          "message" : {
+            "arguments" : [
+
+            ],
+            "key" : "finding.RANGE-001.binaryWorkbook"
+          },
+          "severity" : "info",
+          "subjects" : [
+
+          ]
+        }
+      ],
+      "module" : "A-05",
+      "report" : {
+        "sheets" : [
+          {
+            "cells" : "binaryPart",
+            "formatting" : "binaryPart",
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Sheet1"
+            },
+            "part" : "/xl/worksheets/sheet1.bin"
+          },
+          {
+            "cells" : "binaryPart",
+            "formatting" : "binaryPart",
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Sheet2"
+            },
+            "part" : "/xl/worksheets/sheet2.bin"
+          }
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -322,11 +365,11 @@
   "summary" : {
     "findings" : {
       "error" : 0,
-      "info" : 1,
+      "info" : 2,
       "warning" : 0
     },
     "modules" : {
-      "completed" : 3,
+      "completed" : 4,
       "failed" : 0,
       "skipped" : 0
     },

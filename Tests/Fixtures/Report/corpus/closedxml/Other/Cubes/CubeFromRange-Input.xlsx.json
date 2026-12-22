@@ -455,6 +455,63 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-05",
+      "report" : {
+        "sheets" : [
+          {
+            "cells" : "checked",
+            "formatting" : "checked",
+            "lastColumn" : 3,
+            "lastRow" : 4,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Data"
+            },
+            "part" : "/xl/worksheets/sheet1.xml",
+            "rules" : {
+              "brokenReferences" : 0,
+              "repeated" : 0,
+              "total" : 0
+            },
+            "tail" : {
+              "emptyCellBytes" : 0,
+              "emptyCells" : 0,
+              "formattedColumns" : 0,
+              "formattedRows" : 0
+            }
+          },
+          {
+            "cells" : "checked",
+            "formatting" : "checked",
+            "lastColumn" : 3,
+            "lastRow" : 7,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Cube"
+            },
+            "part" : "/xl/worksheets/sheet2.xml",
+            "rules" : {
+              "brokenReferences" : 0,
+              "repeated" : 0,
+              "total" : 0
+            },
+            "tail" : {
+              "emptyCellBytes" : 0,
+              "emptyCells" : 0,
+              "formattedColumns" : 0,
+              "formattedRows" : 0
+            }
+          }
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -475,7 +532,7 @@
       "warning" : 0
     },
     "modules" : {
-      "completed" : 3,
+      "completed" : 4,
       "failed" : 0,
       "skipped" : 0
     },

@@ -19,7 +19,7 @@ An optimized copy cannot be saved because:
 ## Summary
 
 - Errors: 0, warnings: 1, notes: 0
-- Modules completed: 3, failed: 0, skipped: 0
+- Modules completed: 4, failed: 0, skipped: 0
 
 ## File findings
 
@@ -96,5 +96,19 @@ No findings.
 Completed
 
 No images.
+
+No findings.
+
+### A-05
+
+Completed
+
+#### Past the data
+
+No empty cells or formats set ahead past the data on the checked sheets.
+
+#### Conditional formatting
+
+No conditional formatting on the checked sheets.
 
 No findings.

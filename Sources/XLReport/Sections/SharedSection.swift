@@ -3,7 +3,9 @@ import XLModules
 
 /// The sections of release 0.1, for `MarkdownRenderer`.
 public enum ReportSections {
-    public static let release01: [any ModuleSection] = [WeightMapSection(), StructureSection(), ImagesSection()]
+    public static let release01: [any ModuleSection] = [
+        WeightMapSection(), StructureSection(), ImagesSection(), RangeSection(),
+    ]
 }
 
 /// The names that the screen and the Markdown report share, as plain text: whoever puts them into Markdown

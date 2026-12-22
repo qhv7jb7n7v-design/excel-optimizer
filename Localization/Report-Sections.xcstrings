@@ -641,6 +641,326 @@
         }
       }
     },
+    "md.a05.block.outsideCells": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats past the data will not be cleaned: CELL is used in conditional formatting, data validation or a table."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат за данными очищаться не будет: CELL используется в условном форматировании, проверке данных или таблице."
+          }
+        }
+      }
+    },
+    "md.a05.block.unreadableFormula": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats past the data will not be cleaned: a formula with CELL cannot be read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат за данными очищаться не будет: формулу с CELL не удалось разобрать."
+          }
+        }
+      }
+    },
+    "md.a05.block.unreadablePart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats past the data will not be cleaned: a part that may hold CELL formulas cannot be read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат за данными очищаться не будет: не читается часть, где могут быть формулы CELL."
+          }
+        }
+      }
+    },
+    "md.a05.block.unresolvedReference": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats past the data will not be cleaned: a CELL formula reads cells that cannot be named in advance."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат за данными очищаться не будет: формула CELL читает ячейки, которые нельзя определить заранее."
+          }
+        }
+      }
+    },
+    "md.a05.block.xlm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats past the data will not be cleaned: the workbook uses Excel 4.0 macro functions."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат за данными очищаться не будет: книга использует функции макросов Excel 4.0."
+          }
+        }
+      }
+    },
+    "md.a05.cells": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ranges: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "диапазоны: %1$@"
+          }
+        }
+      }
+    },
+    "md.a05.formatting": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rules: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "правила: %1$@"
+          }
+        }
+      }
+    },
+    "md.a05.noCheckedSheets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sheet was checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ни один лист не проверен."
+          }
+        }
+      }
+    },
+    "md.a05.noData": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нет данных"
+          }
+        }
+      }
+    },
+    "md.a05.noRules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No conditional formatting on the checked sheets."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На проверенных листах нет условного форматирования."
+          }
+        }
+      }
+    },
+    "md.a05.noTails": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No empty cells or formats set ahead past the data on the checked sheets."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На проверенных листах за данными нет пустых ячеек и заготовленного формата."
+          }
+        }
+      }
+    },
+    "md.a05.notChecked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не проверено"
+          }
+        }
+      }
+    },
+    "md.a05.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are facts about the structure. What can be removed without changing the look, and how much it saves, is shown by the optimization plan."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это факты о структуре. Что из этого можно убрать без изменения вида и сколько это сэкономит, покажет план оптимизации."
+          }
+        }
+      }
+    },
+    "md.a05.reason.binaryPart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "binary .xlsb sheet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "двоичный лист .xlsb"
+          }
+        }
+      }
+    },
+    "md.a05.reason.limitExceeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "over the limits of the analysis"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сверх пределов анализа"
+          }
+        }
+      }
+    },
+    "md.a05.reason.unexpectedMarkup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unexpected markup"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "неожиданная разметка"
+          }
+        }
+      }
+    },
+    "md.a05.reason.unreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cannot be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не читается"
+          }
+        }
+      }
+    },
+    "md.a05.reason.unsupportedEncoding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not UTF-8"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не UTF-8"
+          }
+        }
+      }
+    },
+    "md.a05.rules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conditional formatting"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Условное форматирование"
+          }
+        }
+      }
+    },
+    "md.a05.tails": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Past the data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "За пределами данных"
+          }
+        }
+      }
+    },
     "md.category.calcChain": {
       "localizations": {
         "en": {
@@ -1009,6 +1329,22 @@
         }
       }
     },
+    "md.column.brokenRules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With #REF!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С #REF!"
+          }
+        }
+      }
+    },
     "md.column.category": {
       "localizations": {
         "en": {
@@ -1073,6 +1409,54 @@
         }
       }
     },
+    "md.column.dataEnd": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data ends at"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Конец данных"
+          }
+        }
+      }
+    },
+    "md.column.emptyCells": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty cells"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пустых ячеек"
+          }
+        }
+      }
+    },
+    "md.column.emptyWeight": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Their XML"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Их XML"
+          }
+        }
+      }
+    },
     "md.column.format": {
       "localizations": {
         "en": {
@@ -1085,6 +1469,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Формат"
+          }
+        }
+      }
+    },
+    "md.column.formattedColumns": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Column groups"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Групп столбцов"
+          }
+        }
+      }
+    },
+    "md.column.formattedRows": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formatted rows"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строк с форматом"
           }
         }
       }
@@ -1229,6 +1645,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Связь"
+          }
+        }
+      }
+    },
+    "md.column.repeatedRules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeated"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторов"
+          }
+        }
+      }
+    },
+    "md.column.rules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правил"
           }
         }
       }

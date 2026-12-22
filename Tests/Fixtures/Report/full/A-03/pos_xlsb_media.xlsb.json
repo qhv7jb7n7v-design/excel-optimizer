@@ -467,6 +467,39 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
+          "code" : "RANGE-001.binaryWorkbook",
+          "message" : {
+            "arguments" : [
+
+            ],
+            "key" : "finding.RANGE-001.binaryWorkbook"
+          },
+          "severity" : "info",
+          "subjects" : [
+
+          ]
+        }
+      ],
+      "module" : "A-05",
+      "report" : {
+        "sheets" : [
+          {
+            "cells" : "binaryPart",
+            "formatting" : "binaryPart",
+            "name" : {
+              "unavailable" : "malformed"
+            },
+            "part" : "/xl/worksheets/sheet1.bin"
+          }
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -483,11 +516,11 @@
   "summary" : {
     "findings" : {
       "error" : 0,
-      "info" : 2,
+      "info" : 3,
       "warning" : 0
     },
     "modules" : {
-      "completed" : 3,
+      "completed" : 4,
       "failed" : 0,
       "skipped" : 0
     },

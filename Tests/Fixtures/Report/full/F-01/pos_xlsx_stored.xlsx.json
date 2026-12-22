@@ -233,6 +233,41 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-05",
+      "report" : {
+        "sheets" : [
+          {
+            "cells" : "checked",
+            "formatting" : "checked",
+            "lastColumn" : 1,
+            "lastRow" : 1,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Sheet1"
+            },
+            "part" : "/xl/worksheets/sheet1.xml",
+            "rules" : {
+              "brokenReferences" : 0,
+              "repeated" : 0,
+              "total" : 0
+            },
+            "tail" : {
+              "emptyCellBytes" : 0,
+              "emptyCells" : 0,
+              "formattedColumns" : 0,
+              "formattedRows" : 0
+            }
+          }
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -253,7 +288,7 @@
       "warning" : 0
     },
     "modules" : {
-      "completed" : 3,
+      "completed" : 4,
       "failed" : 0,
       "skipped" : 0
     },

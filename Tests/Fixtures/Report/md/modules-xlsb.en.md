@@ -18,8 +18,8 @@ An optimized copy cannot be saved because:
 
 ## Summary
 
-- Errors: 0, warnings: 7, notes: 3
-- Modules completed: 3, failed: 0, skipped: 0
+- Errors: 0, warnings: 7, notes: 4
+- Modules completed: 4, failed: 0, skipped: 0
 
 ## File findings
 
@@ -139,3 +139,25 @@ Completed
 No images.
 
 No findings.
+
+### A-05
+
+Completed
+
+#### Past the data
+
+No sheet was checked.
+
+#### Conditional formatting
+
+No sheet was checked.
+
+#### Not checked
+
+- Данные: ranges: binary .xlsb sheet; rules: binary .xlsb sheet
+- Скрытый: ranges: binary .xlsb sheet; rules: binary .xlsb sheet
+- Very hidden xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx: ranges: binary .xlsb sheet; rules: binary .xlsb sheet
+
+#### Notes
+
+- `RANGE-001.binaryWorkbook` — Binary workbook (.xlsb): sheet ranges and conditional formatting are not checked.
