@@ -150,7 +150,7 @@ private func threeInOneParts() -> [(name: String, text: String)] {
         ),
         (
             "xl/worksheets/sheet1.xml",
-            "<worksheet \(spreadsheet)><cols><col min=\"5\" max=\"8\" style=\"1\"/></cols><sheetData>\(data)"
+            "<worksheet \(spreadsheet)><cols><col min=\"5\" max=\"8\" width=\"9\" style=\"1\"/></cols><sheetData>\(data)"
                 + "\(empty.joined())\(styled.joined())</sheetData>\(rules.joined())</worksheet>"
         ),
     ]

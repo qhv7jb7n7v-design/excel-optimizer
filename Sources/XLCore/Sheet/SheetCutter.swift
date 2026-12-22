@@ -689,8 +689,10 @@ final class SheetCutPass: XMLTagHandler {
         guard countsLines else { return }
         if !columnsHaveText, !isBlank(childEnd..<tag.start, window) { columnsHaveText = true }
 
+        // Excel takes a `col` without `width` for a column of no width: without the element it would show again, so it
+        // is not touched at all
         guard let id = ids.style, styleValue != .absent, maxColumn > 0, last > maxColumn,
-            canLoseStyle(first...last, style: style)
+            hasWidth(tag, window), canLoseStyle(first...last, style: style)
         else {
             columns.append(Column(fate: .stays, style: nil))
             return
@@ -706,6 +708,15 @@ final class SheetCutPass: XMLTagHandler {
         }
         if isRead != true { fail(.splice(.desync)) }
         columns.append(Column(fate: isBare ? .goes : .losesStyle, style: span.range))
+    }
+
+    private func hasWidth(_ tag: XMLTagSpan, _ window: XMLTagWindow) -> Bool {
+        var isFound = false
+        let isRead = window.withBytes(tag.range) { bytes in
+            RawTag.forEachAttribute(bytes) { name, _ in if RawTag.is(name, "width") { isFound = true } }
+        }
+        if isRead != true { fail(.splice(.desync)) }
+        return isFound
     }
 
     /// Counts the reason if not.

@@ -478,12 +478,13 @@ private let head = """
     """
 
 /// Data in A1:C3; the tail: E2 and row 6 go, F2 (fill), row 7 (merge) and H3 (read by CELL) stay; row 8 has a
-/// style and a height, row 9 only a style; column J:K has a style and a width, L:L only a style.
+/// style and a height, row 9 only a style; column J:K has a style and a width, L:L only a style
+/// and the default width, M:M no width: Excel hides it.
 private let sourceText =
     head + """
-        <dimension ref="A1:H9"/><sheetFormatPr defaultRowHeight="15" x14ac:dyDescent="0.25"/>\
+        <dimension ref="A1:H9"/><sheetFormatPr defaultColWidth="9" defaultRowHeight="15" x14ac:dyDescent="0.25"/>\
         <cols><col min="1" max="1" width="12" style="1" customWidth="1"/><col min="10" max="11" width="20" style="1"/>\
-        <col min="12" max="12" style="2"/></cols><sheetData>
+        <col min="12" max="12" width="9" style="2"/><col min="13" max="13" style="2"/></cols><sheetData>
         <row r="1" spans="1:3" x14ac:dyDescent="0.25"><c r="A1" t="s"><v>0</v></c><c r="B1" s="1"/><c r="C1" s="4"/></row>
         <row r="2" ht="30" customHeight="1"><c r="A2"><v>10</v></c><c r="B2" s="1"><f>A2*2</f><v>20</v></c>\
         <c r="E2" s="1"/><c r="F2" s="3"/></row>
@@ -501,9 +502,9 @@ private let sourceText =
 
 private let copyText =
     head + """
-        <dimension ref="A1:H7"/><sheetFormatPr defaultRowHeight="15" x14ac:dyDescent="0.25"/>\
-        <cols><col min="1" max="1" width="12" style="1" customWidth="1"/><col min="10" max="11" width="20"/></cols>\
-        <sheetData>
+        <dimension ref="A1:H7"/><sheetFormatPr defaultColWidth="9" defaultRowHeight="15" x14ac:dyDescent="0.25"/>\
+        <cols><col min="1" max="1" width="12" style="1" customWidth="1"/><col min="10" max="11" width="20"/>\
+        <col min="13" max="13" style="2"/></cols><sheetData>
         <row r="1" spans="1:3" x14ac:dyDescent="0.25"><c r="A1" t="s"><v>0</v></c><c r="B1" s="1"/><c r="C1" s="4"/></row>
         <row r="2" ht="30" customHeight="1"><c r="A2"><v>10</v></c><c r="B2" s="1"><f>A2*2</f><v>20</v></c>\
         <c r="F2" s="3"/></row>
@@ -613,6 +614,12 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
             expected: .undeclaredChange, row: 20),
         .init(name: "column width", find: "width=\"12\"", put: "width=\"13\"", expected: .columnAttributes),
         .init(name: "width of an empty column", find: "width=\"20\"", put: "width=\"21\"", expected: .columnAttributes),
+        .init(
+            name: "column without a width", find: "<col min=\"13\" max=\"13\" style=\"2\"/>", put: "",
+            expected: .columnAttributes),
+        .init(
+            name: "style of a column without a width", find: "max=\"13\" style=\"2\"", put: "max=\"13\"",
+            expected: .undeclaredChange),
         .init(name: "column range", find: "max=\"11\"", put: "max=\"12\"", expected: .columnAttributes),
         .init(name: "column fill", find: "width=\"20\"", put: "width=\"20\" style=\"3\"", expected: .visibleStyle),
         .init(

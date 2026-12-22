@@ -112,8 +112,13 @@ def build():
        F.book([sheet(DATA, '<col min="1" max="3" width="12" style="1" customWidth="1"/>'
                      '<col min="4" max="5" width="20" style="1" customWidth="1"/><col min="6" max="6" width="9" style="2" '
                      'hidden="1"/><col min="7" max="16384" style="1"/>')]),
-       "columns of the data keep their style; D:E keep the width, F stays hidden, G:XFD has nothing left and goes",
-       cols=["D:E", "F:F", "G:XFD"], colsDropped=["G:XFD"])
+       "columns of the data keep their style; D:E keep the width, F stays hidden, G:XFD has no width: Excel shows no such "
+       "columns, so the col is not touched",
+       cols=["D:E", "F:F"])
+    fx("neg_column_without_width.xlsx",
+       F.book([sheet(DATA, '<col min="5" max="5" style="1"/><col min="7" max="8" style="1" customWidth="1"/>')]),
+       "Excel takes a col without width for a column of no width: with the element gone it would show again",
+       offered=False)
     fx("pos_all_columns_dropped.xlsx",
        F.book([sheet(DATA, '<col min="5" max="5" width="10.5" style="1"/>',
                      fmt_pr='<sheetFormatPr defaultColWidth="10.5" defaultRowHeight="15"/>')]),

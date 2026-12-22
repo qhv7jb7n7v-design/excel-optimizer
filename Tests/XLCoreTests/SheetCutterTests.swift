@@ -506,27 +506,30 @@ private enum Reference {
         arguments: [
             // every `col` goes, and `cols` with them
             (
-                "<cols><col min=\"3\" max=\"4\" style=\"1\"/> <col min=\"5\" max=\"5\" width=\"9\" style=\"3\"/></cols>",
+                "<cols><col min=\"3\" max=\"4\" width=\"9\" style=\"1\"/> <col min=\"5\" max=\"5\" width=\"9\" style=\"3\"/></cols>",
                 ""
             ),
             // a comment is not ours to remove
             (
-                "<cols><!-- x --><col min=\"3\" max=\"4\" style=\"1\"/></cols>",
-                "<cols><!-- x --><col min=\"3\" max=\"4\"/></cols>"
+                "<cols><!-- x --><col min=\"3\" max=\"4\" width=\"9\" style=\"1\"/></cols>",
+                "<cols><!-- x --><col min=\"3\" max=\"4\" width=\"9\"/></cols>"
             ),
             (
-                "<cols><col min=\"1\" max=\"1\" width=\"5\"/><col min=\"3\" max=\"4\" style=\"1\"/></cols>",
+                "<cols><col min=\"1\" max=\"1\" width=\"5\"/><col min=\"3\" max=\"4\" width=\"9\" style=\"1\"/></cols>",
                 "<cols><col min=\"1\" max=\"1\" width=\"5\"/></cols>"
             ),
             (
                 "<cols><col min=\"3\" max=\"4\" width=\"5\" style='1' hidden=\"1\"/></cols>",
                 "<cols><col min=\"3\" max=\"4\" width=\"5\" hidden=\"1\"/></cols>"
             ),
+            // Excel shows no column that has a `col` without a width, and one without a `col`
+            ("<cols><col min=\"3\" max=\"4\" style=\"1\"/></cols>", nil),
+            ("<cols><col min=\"3\" max=\"4\" style=\"1\" customWidth=\"1\"/></cols>", nil),
             // the data and the tail in one element
             ("<cols><col min=\"1\" max=\"4\" style=\"1\"/></cols>", nil),
             // two elements `cols` are allowed
             (
-                "<cols><col min=\"1\" max=\"1\" width=\"5\"/></cols><cols><col min=\"3\" max=\"3\" style=\"1\"/></cols>",
+                "<cols><col min=\"1\" max=\"1\" width=\"5\"/></cols><cols><col min=\"3\" max=\"3\" width=\"9\" style=\"1\"/></cols>",
                 "<cols><col min=\"1\" max=\"1\" width=\"5\"/></cols>"
             ),
         ] as [(String, String?)])
@@ -548,7 +551,8 @@ private enum Reference {
         let rows = (2...10).map { row in
             "<row r=\"\(row)\" s=\"1\" customFormat=\"1\"><c r=\"A\(row)\" s=\"1\"/><c r=\"B\(row)\" s=\"1\"/></row>"
         }.joined()
-        let columns = "<cols><col min=\"3\" max=\"3\" style=\"1\"/><col min=\"5\" max=\"5\" style=\"1\"/></cols>"
+        let columns =
+            "<cols><col min=\"3\" max=\"3\" width=\"9\" style=\"1\"/><col min=\"5\" max=\"5\" width=\"9\" style=\"1\"/></cols>"
         let tally = try count(
             sheet("\(columns)<sheetData>\(Self.data)\(rows)</sheetData>"), basis(keep: keep),
             input: [area(10, 5, 10, 5)])

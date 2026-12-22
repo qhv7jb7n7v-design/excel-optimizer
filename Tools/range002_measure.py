@@ -80,6 +80,8 @@ def decide(pkg, sheet, styles, scan, extra=(), with_range001=False):
         lo, hi, style = int(R.one(a, "min", "0")), int(R.one(a, "max", "0")), R.one(a, "style")
         if style is None or hi <= max_c or lo > hi or not max_c:
             continue
+        if "width" not in a:
+            continue                                           # Excel: a column of no width; without the col it would show
         name = f"{R.col_letters(lo)}:{R.col_letters(hi)}"
         why = "crossesData" if lo <= max_c else next((g[4] for g in guard if g[1] <= hi and lo <= g[3]), None)
         if not why:
@@ -91,7 +93,7 @@ def decide(pkg, sheet, styles, scan, extra=(), with_range001=False):
             continue
         out["cols"].append(name)
         rest = set(a) - {"min", "max", "style"}
-        if not rest or (rest == {"width"} and R.one(a, "width") == fr["defaultColWidth"]):
+        if rest == {"width"} and R.one(a, "width") == fr["defaultColWidth"]:
             out["colsDropped"].append(name)                    # nothing but the default is left
             n_dropped += 1
             cuts.append(m.span())
@@ -159,8 +161,9 @@ def verify(path, p):
         if osuf != nsuf or without_styles(opre, 0) != without_styles(npre, 0):
             errors.append(f"{name}: other bytes changed")
         for k, (_, rest) in ot.items():
-            left = nt[k][1] if k in nt else {}
-            if left != rest and not (k not in nt and rest == {"width": sc["frame"]["defaultColWidth"]}):
+            # a column without a col has the default width, a col without width has none
+            left = nt[k][1] if k in nt else {"width": sc["frame"]["defaultColWidth"]}
+            if left != rest:
                 errors.append(f"{name}: attributes of columns {k} changed")
 
         def eff(cells, rows, cols, r, c):

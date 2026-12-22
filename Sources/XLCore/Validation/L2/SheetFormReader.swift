@@ -209,6 +209,8 @@ private final class SheetFormHandler: XMLTagHandler {
         let first, last: Int
         let style: Int?
         let hasOnlyDefaults: Bool
+        /// Without `width` Excel shows no column at all.
+        let hasWidth: Bool
         let attributes: [UInt8]
         let styleRange: Range<Int64>?
     }
@@ -714,7 +716,9 @@ private final class SheetFormHandler: XMLTagHandler {
                     L2Tag.equals(attribute.name, in: bytes, "width")
                         && defaultWidth.map { bytes[attribute.value].elementsEqual($0) } == true
                 }
-            var text: [UInt8] = []
+            let hasWidth = rest.contains { L2Tag.equals($0.name, in: bytes, "width") }
+            // a column of no width is unlike one without a `col`
+            var text: [UInt8] = hasWidth ? [] : [UInt8(ascii: "-")]
             if !isDefaultWidth {
                 rest.sort { bytes[$0.name].lexicographicallyPrecedes(bytes[$1.name]) }
                 for attribute in rest {
@@ -726,8 +730,8 @@ private final class SheetFormHandler: XMLTagHandler {
             }
             columnItems.append(
                 ColumnItem(
-                    first: first, last: last, style: style, hasOnlyDefaults: text.isEmpty, attributes: text,
-                    styleRange: styleRange))
+                    first: first, last: last, style: style, hasOnlyDefaults: text.isEmpty, hasWidth: hasWidth,
+                    attributes: text, styleRange: styleRange))
             return true
         } ?? false
     }
@@ -735,7 +739,7 @@ private final class SheetFormHandler: XMLTagHandler {
     /// RANGE-002 §2.1–2.4 for one `col`.
     private func endColumn(_ element: XMLElementSpan, _ window: XMLTagWindow) -> Bool {
         guard let item = columnItems.last else { return false }
-        guard edit.stripsLines, let style = item.style, let styleRange = item.styleRange,
+        guard edit.stripsLines, item.hasWidth, let style = item.style, let styleRange = item.styleRange,
             edit.boundary.maxColumn > 0, item.first > edit.boundary.maxColumn,
             !keptColumns.contains(where: { $0.lowerBound <= item.last && item.first <= $0.upperBound }),
             isBlank(element.content, window)

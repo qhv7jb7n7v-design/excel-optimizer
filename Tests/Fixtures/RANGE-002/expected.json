@@ -46,6 +46,29 @@
   "note": "one col element covers data columns and the tail: it is not split",
   "offered": false
  },
+ "neg_column_without_width.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [],
+   "rowsRemoved": []
+  },
+  "note": "Excel takes a col without width for a column of no width: with the element gone it would show again",
+  "offered": false
+ },
  "neg_fill_alignment.xlsx": {
   "alone": {
    "cols": [],
@@ -638,12 +661,9 @@
   "alone": {
    "cols": [
     "D:E",
-    "F:F",
-    "G:XFD"
+    "F:F"
    ],
-   "colsDropped": [
-    "G:XFD"
-   ],
+   "colsDropped": [],
    "colsKept": [],
    "removedCells": [],
    "rows": [],
@@ -654,19 +674,16 @@
   "both": {
    "cols": [
     "D:E",
-    "F:F",
-    "G:XFD"
+    "F:F"
    ],
-   "colsDropped": [
-    "G:XFD"
-   ],
+   "colsDropped": [],
    "colsKept": [],
    "removedCells": [],
    "rows": [],
    "rowsKept": [],
    "rowsRemoved": []
   },
-  "note": "columns of the data keep their style; D:E keep the width, F stays hidden, G:XFD has nothing left and goes",
+  "note": "columns of the data keep their style; D:E keep the width, F stays hidden, G:XFD has no width: Excel shows no such columns, so the col is not touched",
   "offered": true
  },
  "pos_format_reference.xlsx": {

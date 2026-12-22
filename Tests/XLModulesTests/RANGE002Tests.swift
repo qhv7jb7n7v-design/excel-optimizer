@@ -455,8 +455,8 @@ private let referenceSheets: [String: (alone: String, both: String)] = [
         "be789adc4311e78cc1b1660fd7ef26678a1eb8e392515dfb8ca5612428903dcf"
     ),
     "pos_column_style.xlsx": (
-        "8a7eda687bdadbc8b9f0b7526c36568d4ad639140be91b2e6731d9ce6fb54c78",
-        "8a7eda687bdadbc8b9f0b7526c36568d4ad639140be91b2e6731d9ce6fb54c78"
+        "bdb927aa25defd222cec1b4bf0f6c1d24f88a28f7a3b1c40985eda72e8f6bb9f",
+        "bdb927aa25defd222cec1b4bf0f6c1d24f88a28f7a3b1c40985eda72e8f6bb9f"
     ),
     "pos_formula_ranges.xlsx": (
         "1081410df27625374c8703e0557218b3dd4411dd87dfe2a01a64bfb943f4e0f0",
