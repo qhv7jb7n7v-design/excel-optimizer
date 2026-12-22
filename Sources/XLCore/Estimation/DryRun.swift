@@ -210,8 +210,7 @@ public actor DryRun {
             let kind: PartOutcome.Kind =
                 switch (change.action, result?.outcome) {
                 case (.delete, _): .deleted
-                case (.edit, _): .edited
-                case (.editSheet, _): throw .unwritable(reason: "editSheetNotImplemented")  // T3
+                case (.edit, _), (.editSheet, _): .edited
                 case (.recompressIfSmaller, .replaced?): .recompressed
                 case (.recompressIfSmaller, _): .notSmaller
                 }

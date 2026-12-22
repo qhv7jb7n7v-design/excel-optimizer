@@ -16,6 +16,8 @@ struct PartJob: Sendable {
     let edits: [SpliceEdit]?
     /// A rewrite (ADR-0011): `edits` is nil, the new content is the rewriter's and as long as the source's.
     var rewrite: PartRewrite? = nil
+    /// A sheet edit (ADR-0012): `edits` is nil, `SheetCutter` finds the patches.
+    var sheet: SheetEdit? = nil
     /// Of the source part: the upper bound of the new content.
     let sourceSize: Int64
     let sourceCRC: UInt32
@@ -24,6 +26,32 @@ struct PartJob: Sendable {
 struct PartRewrite: Sendable {
     let kind: RewriteKind
     let rewriter: any PartRewriter
+}
+
+/// Where an edited part changes, found by its first pass.
+enum LocatedChanges: Sendable {
+    case cuts([SpliceRange])
+    case patches(SplicePatchList)
+
+    /// How many bytes longer the new content is than the source; negative: shorter.
+    var sizeChange: Int64 {
+        switch self {
+        case .cuts(let ranges): -ranges.reduce(0) { $0 + $1.length }
+        case .patches(let patches): patches.sizeChange
+        }
+    }
+
+    /// The new content, and why it could not be read if the edges of a change were not where they should be.
+    func applied(to stream: some ByteSource) -> (source: any ByteSource, failure: () -> SpliceError?) {
+        switch self {
+        case .cuts(let ranges):
+            let source = SplicedSource(stream, ranges: ranges)
+            return (source, { source.spliceFailure })
+        case .patches(let patches):
+            let source = PatchedSource(stream, patches: patches)
+            return (source, { source.spliceFailure })
+        }
+    }
 }
 
 /// Compressed data ready for the writer.
@@ -67,23 +95,25 @@ final class PartTransformer {
                         change.contributions.first?.opportunity ?? OpportunityID(rawValue: ""), .duplicatePart))
             }
             let info = package.index.entries[entry]
-            let edits: [SpliceEdit]?
+            var edits: [SpliceEdit]?
+            var sheet: SheetEdit?
             switch change.action {
             case .delete:
                 actions[entry] = .delete
                 continue
             case .recompressIfSmaller:
                 actions[entry] = .replace(onlyIfSmaller: true)
-                edits = nil
             case .edit(let list):
                 actions[entry] = .replace(onlyIfSmaller: false)
                 edits = list.map(\.spliceEdit)
-            case .editSheet:
-                // until T3 (design 3.2): refused, never written without the edit
-                throw .unwritable(reason: "editSheetNotImplemented")
+            case .editSheet(let edit):
+                actions[entry] = .replace(onlyIfSmaller: false)
+                sheet = edit
             }
-            jobs[entry] = PartJob(
+            var job = PartJob(
                 entry: entry, part: part, edits: edits, sourceSize: info.uncompressedSize, sourceCRC: info.crc32)
+            job.sheet = sheet
+            jobs[entry] = job
         }
         self.init(actions: actions, jobs: jobs, package: package, xmlLimits: xmlLimits)
     }
@@ -172,19 +202,23 @@ final class PartTransformer {
     // MARK: Buffered: libdeflate-9
 
     /// The whole new content in memory, then one libdeflate call (≤ 256 MiB, ADR-0002).
-    static func compress(_ job: PartJob, package: ZipPackage, limits: ReadLimits) throws(ExecutionError)
-        -> CompressedPart
-    {
+    /// `located`: the changes, if they are known already.
+    static func compress(
+        _ job: PartJob, package: ZipPackage, limits: ReadLimits, located: LocatedChanges? = nil
+    ) throws(ExecutionError) -> CompressedPart {
         if Task.isCancelled { throw .cancelled }
+        var changes = located
+        if changes == nil { changes = try locate(job, package: package, limits: limits) }
         let content: [UInt8]
         let crc: UInt32
         if let rewrite = job.rewrite {
             content = try rewritten(job, rewrite, package: package)
             crc = PartChecksum.crc32(content)
-        } else if let edits = job.edits {
-            let ranges = try locate(edits, job: job, package: package, limits: limits)
-            let spliced = SplicedSource(try open(job, package), ranges: ranges)
-            content = try drain(spliced, job: job, capacity: job.sourceSize) { spliced.spliceFailure }
+        } else if let changes {
+            let edited = changes.applied(to: try open(job, package))
+            content = try drain(edited.source, job: job, capacity: job.sourceSize + changes.sizeChange) {
+                edited.failure()
+            }
             crc = PartChecksum.crc32(content)
         } else {
             content = try drain(try open(job, package), job: job, capacity: job.sourceSize) { nil }
@@ -254,33 +288,24 @@ final class PartTransformer {
     private func streamed(_ job: PartJob) throws -> ZipReplacementData {
         let package = package
         if let rewrite = job.rewrite { return Self.streamedRewrite(job, rewrite, package: package) }
-        var located: [SpliceRange]?
-        if let edits = job.edits {
-            let cuts = try Self.locate(edits, job: job, package: package, limits: xmlLimits)
-            let size = job.sourceSize - cuts.reduce(0) { $0 + $1.length }
-            if size <= Deflater.bufferLimit {
-                // small enough after the cuts: the buffered codec, as the dry run decides it too
-                return Self.wrap(try Self.compress(job, package: package, limits: xmlLimits))
-            }
-            located = cuts
+        let changes = try Self.locate(job, package: package, limits: xmlLimits)
+        if let changes, job.sourceSize + changes.sizeChange <= Deflater.bufferLimit {
+            // small enough after the cuts: the buffered codec, as the dry run decides it too
+            return Self.wrap(try Self.compress(job, package: package, limits: xmlLimits, located: changes))
         }
-        let ranges = located
         return .stream { sink in
             let stream = try Self.open(job, package)
-            let counted: CountingSource
-            let spliced: SplicedSource?
-            if let ranges {
-                let source = SplicedSource(stream, ranges: ranges)
-                spliced = source
-                counted = CountingSource(source, checksum: true)
-            } else {
-                spliced = nil
-                counted = CountingSource(stream, checksum: false)
-            }
+            let edited = changes?.applied(to: stream)
+            let counted =
+                if let edited {
+                    CountingSource(edited.source, checksum: true)
+                } else {
+                    CountingSource(stream, checksum: false)
+                }
             do {
                 _ = try Deflater.stream(from: counted, to: sink) { Task.isCancelled }
             } catch let error as PartReadError {
-                if let failure = spliced?.spliceFailure { throw Self.map(failure, part: job.part) }
+                if let failure = edited?.failure() { throw Self.map(failure, part: job.part) }
                 throw Self.map(error, part: job.part)
             } catch DeflaterError.cancelled {
                 throw ExecutionError.cancelled
@@ -288,7 +313,7 @@ final class PartTransformer {
                 throw ExecutionError.unwritable(reason: "zlib\(code)")
             }
             return ZipStreamSummary(
-                crc32: spliced == nil ? job.sourceCRC : counted.crc32, uncompressedSize: UInt64(counted.count))
+                crc32: edited == nil ? job.sourceCRC : counted.crc32, uncompressedSize: UInt64(counted.count))
         }
     }
 
@@ -340,14 +365,33 @@ final class PartTransformer {
         }
     }
 
+    /// The first pass over an edited part; nil if the job edits nothing.
     private static func locate(
-        _ edits: [SpliceEdit], job: PartJob, package: ZipPackage, limits: ReadLimits
-    ) throws(ExecutionError) -> [SpliceRange] {
+        _ job: PartJob, package: ZipPackage, limits: ReadLimits
+    ) throws(ExecutionError) -> LocatedChanges? {
+        if let sheet = job.sheet {
+            let stream = try open(job, package)
+            do throws(SheetCutError) {
+                return .patches(try SheetCutter.locate(sheet, in: stream, limits: limits).patches)
+            } catch {
+                throw map(error, part: job.part)
+            }
+        }
+        guard let edits = job.edits else { return nil }
         let stream = try open(job, package)
         do throws(SpliceError) {
-            return try XMLSplice.locate(edits, in: stream, limits: limits)
+            return .cuts(try XMLSplice.locate(edits, in: stream, limits: limits))
         } catch {
             throw map(error, part: job.part)
+        }
+    }
+
+    /// The plan is not of this sheet, whatever the way it shows (ADR-0012, item 2).
+    static func map(_ error: SheetCutError, part: PartName) -> ExecutionError {
+        switch error {
+        case .splice(let splice): map(splice, part: part)
+        case .countsDiffer, .unexpectedMarkup, .tooManyPatches, .tooManyRules, .invalidEdit:
+            .plan(.spliceFailed(part: part, .countsDiffer))
         }
     }
 

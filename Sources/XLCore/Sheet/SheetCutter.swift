@@ -4,6 +4,8 @@ import XLPackage
 package struct SheetCut: Sendable {
     package let patches: SplicePatchList
     package let tally: SheetTally
+    /// RANGE-003; all zero if the edit has no `formats`.
+    package let formats: FormatTally
 }
 
 package enum SheetCutError: Error, Sendable, Equatable {
@@ -15,7 +17,9 @@ package enum SheetCutError: Error, Sendable, Equatable {
     case unexpectedMarkup
     /// More than `SplicePatchList` holds.
     case tooManyPatches
-    /// The edit asks for what the cutter does not do, or lacks the basis its rules need.
+    /// More rules of conditional formatting, or more text of them, than one sheet may have (ADR-0012, item 2).
+    case tooManyRules
+    /// The edit contradicts itself, lacks the basis its rules need, or names an element the sheet does not have.
     case invalidEdit
 }
 
@@ -38,14 +42,13 @@ package enum SheetCutter {
     package static func locate(
         _ edit: SheetEdit, in source: some ByteSource, limits: ReadLimits
     ) throws(SheetCutError) -> SheetCut {
-        // T3: the blocks of conditional formatting
-        guard edit.formats.isEmpty, edit.basis != nil || (edit.cells == nil && edit.lines == nil),
+        guard edit.basis != nil || (edit.cells == nil && edit.lines == nil),
             edit.elements.allSatisfy({ $0.expectedMatches >= 0 })
         else { throw .invalidEdit }
         let isRuled = edit.cells != nil || edit.lines != nil
         let pass = SheetCutPass(
             basis: isRuled ? edit.basis : nil, input: edit.lines?.input, elements: edit.elements.map(\.spliceEdit),
-            cutsCells: edit.cells != nil, cutsLines: edit.lines != nil)
+            cutsCells: edit.cells != nil, cutsLines: edit.lines != nil, formats: edit.formats)
         try run(pass, over: source, limits: limits)
         let cut = try pass.finish()
         if let cells = edit.cells, cells.expected != cut.tally.cellCounts { throw .countsDiffer }
@@ -56,10 +59,11 @@ package enum SheetCutter {
     private static func run(
         _ pass: SheetCutPass, over source: some ByteSource, limits: ReadLimits
     ) throws(SheetCutError) {
+        if let failure = pass.failure { throw failure }  // the edit itself
         do throws(SpliceError) {
             _ = try XMLTagWalk.run(
-                pass, over: source, vocabulary: pass.vocabulary, tracked: SheetCutPass.tracked,
-                detailed: SheetCutPass.detailed, limits: limits)
+                pass, over: source, vocabulary: pass.vocabulary, tracked: pass.tracked, detailed: pass.detailed,
+                limits: limits)
         } catch {
             throw pass.failure ?? .splice(error)
         }
@@ -133,7 +137,7 @@ extension XMLStartElement {
 // MARK: - the bytes of a tag
 
 /// Attributes of a start tag as written, namespace declarations included. SAX2 has accepted the tag already.
-private enum RawTag {
+enum RawTag {
     typealias Name = Slice<UnsafeBufferPointer<UInt8>>
 
     static let equals = UInt8(ascii: "=")
@@ -191,6 +195,9 @@ final class SheetCutPass: XMLTagHandler {
     static let detailed = ["row", "col", "dimension", "pageSetup"].map { XMLName(.spreadsheetML, $0) }
 
     let vocabulary: XMLVocabulary
+    /// Those names, and the ones of `formats` if there are any: a sheet has millions of tags to compare.
+    let tracked: [XMLName]
+    let detailed: [XMLName]
     private(set) var failure: SheetCutError?
 
     private let ids: CutIDs
@@ -225,6 +232,9 @@ final class SheetCutPass: XMLTagHandler {
     }
     private var elementCuts: [ElementCut] = []
     private var openCuts: [(edit: Int, depth: Int)] = []
+
+    /// RANGE-003; nil without it.
+    private var formats: FormatBlockCutter?
 
     // the frame of the sheet
     private enum Place { case outside, columns, data }
@@ -290,13 +300,16 @@ final class SheetCutPass: XMLTagHandler {
     private var keptColumnCodes = [Int64](repeating: 0, count: KeptReason.allCases.count)
     private var keptColumnStyles = KeptStyleCounter()
 
-    /// Without `basis` only `elements` are cut and the sheet is not judged.
+    /// Without `basis` only `elements` and `formats` are applied: rows, cells and columns are not judged.
     init(
         basis: SheetBasis?, input: [CellArea]?, elements: [SpliceEdit] = [], cutsCells: Bool = false,
-        cutsLines: Bool = false
+        cutsLines: Bool = false, formats: [FormatBlockEdit] = []
     ) {
         var names = CutIDs.elements + CutIDs.attributes + [XMLName(.officeRelationships, "id")]
         for case .attribute(let name) in elements.map(\.removal) where !names.contains(name) { names.append(name) }
+        if !formats.isEmpty { names += FormatBlockCutter.names.filter { !names.contains($0) } }
+        tracked = Self.tracked + (formats.isEmpty ? [] : [FormatBlockCutter.block, FormatBlockCutter.rule])
+        detailed = Self.detailed + (formats.isEmpty ? [] : [FormatBlockCutter.block])
         let vocabulary = XMLVocabulary(names)
         self.vocabulary = vocabulary
         ids = CutIDs(vocabulary)
@@ -324,6 +337,10 @@ final class SheetCutPass: XMLTagHandler {
         tally.elementBytes = [Int64](repeating: 0, count: elements.count)
         if basis != nil { cellCover = AreaCover(count: XMLCellAddress.maxColumn + 1) }
         if countsLines { coverColumns() }
+        if !formats.isEmpty {
+            self.formats = FormatBlockCutter(formats, vocabulary: vocabulary)
+            if self.formats == nil { failure = .invalidEdit }
+        }
     }
 
     private static func normal(_ area: CellArea) -> CellArea {
@@ -378,8 +395,9 @@ final class SheetCutPass: XMLTagHandler {
                 if area != dimension.text { add(.value, dimension.value, replacement: Array(area.utf8)) }
             }
         }
+        if let error = formats?.finish() { throw error }
         if let failure { throw failure }
-        return SheetCut(patches: patches, tally: tally)
+        return SheetCut(patches: patches, tally: tally, formats: formats?.tally ?? FormatTally())
     }
 
     private func kept(_ codes: [Int64], _ styles: KeptStyleCounter, _ rest: SheetTally.Kept) -> SheetTally.Kept {
@@ -432,6 +450,7 @@ final class SheetCutPass: XMLTagHandler {
 
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
         if !elementCuts.isEmpty, element.name == ids.pageSetup { select(element, tag, window) }
+        if let formats, let error = formats.start(element, tag, window) { fail(error) }
         if basis != nil {
             switch place {
             case .data: startInData(element, tag, window)
@@ -447,6 +466,12 @@ final class SheetCutPass: XMLTagHandler {
             openCuts.removeLast()
             add(.element, element.range)
             tally.elementBytes[open.edit] += element.end - element.start
+        }
+        if let formats {
+            if let error = formats.end(element, window) { fail(error) }
+            if formats.hasPatches {
+                for patch in formats.takePatches() { add(patch.kind, patch.range, replacement: patch.replacement) }
+            }
         }
         switch place {
         case .data: endInData(element, window)
