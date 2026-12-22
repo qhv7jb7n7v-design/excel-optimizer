@@ -203,6 +203,30 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
         #expect(space.names == ["chosen.xlsx"])
     }
 
+    @Test func aLongTargetNameStillWritesInBothDestinations() async throws {
+        let space = try Workspace()
+        let source = Fixtures.url(weak)
+        let result = await open(source)
+        let plan = try plan(result, [try recompression(result)])
+        // 245 bytes: legal on APFS, but the suffix of the temporary name would not fit (M-11)
+        let long = String(repeating: "я", count: 120) + "abcde.xlsx"
+        #expect(long.utf8.count == 250)
+
+        let app = space.url(long)
+        _ = try await run(source, result, plan: plan, to: .replacementDirectory(app))
+        let cli = space.url(String(long.dropFirst(10)))
+        _ = try await run(source, result, plan: plan, to: .sibling(cli, overwrite: false))
+        #expect(FileManager.default.fileExists(atPath: app.path))
+        #expect(FileManager.default.fileExists(atPath: cli.path))
+        #expect(space.names.count == 2)  // no temporary file is left
+    }
+
+    @Test func theTemporaryNameBaseIsCutBetweenCharacters() {
+        #expect(TemporaryFile.shortened("a.xlsx") == "a.xlsx")
+        let cut = TemporaryFile.shortened(String(repeating: "я", count: 120))
+        #expect(cut.utf8.count <= 100 && cut == String(repeating: "я", count: 50))
+    }
+
     @Test func anExistingTargetIsReplacedOnlyWithOverwrite() async throws {
         let space = try Workspace()
         let source = Fixtures.url(weak)

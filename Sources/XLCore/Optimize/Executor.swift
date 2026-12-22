@@ -496,15 +496,16 @@ struct TemporaryFile {
     static func make(for destination: OutputDestination) throws(ExecutionError) -> TemporaryFile {
         let target = destination.target
         let unique = "xlopt-\(UUID().uuidString).tmp"
+        let base = shortened(target.lastPathComponent)
         switch destination {
         case .sibling:
             // a recognizable name: a crash leaves it, the CLI removes it on a second SIGINT
-            let name = ".\(target.lastPathComponent).\(unique)"
+            let name = ".\(base).\(unique)"
             return TemporaryFile(url: target.deletingLastPathComponent().appending(path: name), folder: nil)
         case .replacementDirectory:
             #if !canImport(Darwin)
                 // the App is macOS only; elsewhere the folder of the target is on its volume for certain
-                let name = ".\(target.lastPathComponent).\(unique)"
+                let name = ".\(base).\(unique)"
                 return TemporaryFile(url: target.deletingLastPathComponent().appending(path: name), folder: nil)
             #endif
             let folder: URL
@@ -514,8 +515,22 @@ struct TemporaryFile {
             } catch {
                 throw .replacementDirectoryUnavailable
             }
-            return TemporaryFile(url: folder.appending(path: "\(target.lastPathComponent).\(unique)"), folder: folder)
+            return TemporaryFile(url: folder.appending(path: "\(base).\(unique)"), folder: folder)
         }
+    }
+
+    /// The name of the target as the base of the temporary name: at most 100 bytes of UTF-8, cut between
+    /// characters. The target name may be 255 bytes; the 48 bytes of the suffix would not fit (`ENAMETOOLONG`).
+    static func shortened(_ name: String) -> String {
+        guard name.utf8.count > 100 else { return name }
+        var result = ""
+        var size = 0
+        for character in name {
+            size += String(character).utf8.count
+            if size > 100 { break }
+            result.append(character)
+        }
+        return result
     }
 
     func remove() {
