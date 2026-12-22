@@ -145,6 +145,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case optimizeFigureColumns = "ui.optimize.figure.columns"
     case optimizeFigureRows = "ui.optimize.figure.rows"
     case optimizeFigureRules = "ui.optimize.figure.rules"
+    case optimizeFigureRulesRemoved = "ui.optimize.figure.rulesRemoved"
     case optimizeFigureSpokenIfSelected = "ui.optimize.figure.spoken.ifSelected"
     case optimizeFigureSpokenIfSelectedRough = "ui.optimize.figure.spoken.ifSelectedRough"
     case optimizeFigureSpokenNone = "ui.optimize.figure.spoken.none"

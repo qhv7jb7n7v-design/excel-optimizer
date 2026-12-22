@@ -64,7 +64,7 @@ public struct PlanPresenter: Sendable {
             signedNote: signed && writable ? localizer.string(UIKey.optimizeSignedNote.rawValue) : nil,
             cards: writable ? cards : [],
             notOffered: writable ? notOffered(input, hidden: hidden) : [],
-            notDone: notDone(proposal.findings),
+            notDone: notDone(proposal.findings + input.reasons.filter { !proposal.findings.contains($0) }),
             total: total,
             risk: risk,
             riskText: risk.map {
@@ -101,8 +101,10 @@ public struct PlanPresenter: Sendable {
         let counts = input.counts[opportunity.id] ?? []
         let sized = cardFigure(opportunity, input: input, selected: selected, status: status)
         // a tidy operation is measured in things: they come first, the bytes under them
-        let counted = opportunity.benefit == .tidy && !counts.isEmpty
-        let figure = counted ? countFigure(counts, ifSelected: !selected) : sized
+        // the plan alone says what goes, so the card has a number even when the analysis gave no "was N"
+        let removed = OptimizationCounts.removed(by: opportunity)
+        let counted = opportunity.benefit == .tidy && !removed.isEmpty
+        let figure = counted ? countFigure(removed, counts, ifSelected: !selected) : sized
         let detail = counted ? sizeChange(sized) : cells(opportunity)
         let sheets = input.proposal.printerSheetCount(for: [opportunity.id])
         let warnings = opportunity.confirmations.compactMap { confirmations.warning($0, sheets: sheets) }
@@ -140,18 +142,20 @@ public struct PlanPresenter: Sendable {
             spoken: localizer.string(UIKey.optimizeFigureSpokenNone.rawValue))
     }
 
-    /// "rows: 20, column groups: 1"; "rules: 8 → 3".
-    private func countFigure(_ counts: [OptimizationCount], ifSelected: Bool) -> PlanFigure {
-        let text = counts.map { count in
-            switch count.what {
-            case .rows:
-                localizer.string(
-                    UIKey.optimizeFigureRows.rawValue, [.literal(localizer.integer(count.before - count.after))])
-            case .columns:
-                localizer.string(
-                    UIKey.optimizeFigureColumns.rawValue, [.literal(localizer.integer(count.before - count.after))])
+    /// "rows: 20, column groups: 1"; "rules: 8 → 3", or the rules that go when the analysis did not count them.
+    private func countFigure(
+        _ removed: [OptimizationCounts.Removed], _ counts: [OptimizationCount], ifSelected: Bool
+    ) -> PlanFigure {
+        let text = removed.map { item in
+            let number = TextArgument.literal(localizer.integer(item.number))
+            switch item.what {
+            case .rows: return localizer.string(UIKey.optimizeFigureRows.rawValue, [number])
+            case .columns: return localizer.string(UIKey.optimizeFigureColumns.rawValue, [number])
             case .rules:
-                localizer.string(
+                guard let count = counts.first(where: { $0.what == .rules }) else {
+                    return localizer.string(UIKey.optimizeFigureRulesRemoved.rawValue, [number])
+                }
+                return localizer.string(
                     UIKey.optimizeFigureRules.rawValue,
                     [.literal(localizer.integer(count.before)), .literal(localizer.integer(count.after))])
             }

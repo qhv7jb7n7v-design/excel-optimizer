@@ -1,7 +1,23 @@
 import Foundation
 import XLCore
 import XLModules
-import XLReport
+
+/// What the analysis of the file already knows about the sheets (the report of A-05): the plan takes "was N" and
+/// the reasons from it and reads nothing again.
+public struct AnalyzedRanges: Sendable {
+    public let sheets: [RangeSheet]
+    public let findings: [Finding]
+
+    public init(sheets: [RangeSheet] = [], findings: [Finding] = []) {
+        self.sheets = sheets
+        self.findings = findings
+    }
+
+    public init(_ snapshot: WorkbookSnapshot) {
+        let module = snapshot.modules.first { $0.module == RangeAnalyzer().id }
+        self.init(sheets: (module?.report as? RangeReport)?.sheets ?? [], findings: module?.findings ?? [])
+    }
+}
 
 /// A sum of the plan screen: the figure and whether it is still a guess ("≈").
 public struct PlanAmount: Sendable, Equatable {
@@ -76,8 +92,6 @@ public protocol OptimizationService: Sendable {
     /// The figures of the selection, better with every element. A new call ends the stream before it; a write only
     /// holds it back. A stream that ends early was cancelled, which is no error.
     func figures(for selection: Set<OpportunityID>) async -> AsyncStream<PlanFigures>
-    /// "Was N, will be M" of the operations counted in things.
-    func counts() async -> [OpportunityID: [OptimizationCount]]
     /// Writes the copy to `target` (the URL of the save panel) after L1; `requireSaving: true`.
     /// `progress` is called from any task.
     func execute(
@@ -91,12 +105,10 @@ public protocol OptimizationService: Sendable {
 /// `OptimizationSession` with the optimizers of the release: the only way the App writes a workbook.
 public struct SessionService: OptimizationService {
     private let session: OptimizationSession
-    private let preflight: PreflightResult
 
     public init(
         preflight: PreflightResult, sourceURL: URL, optimizers: [any Optimizer] = ModuleCatalog.optimizers03
     ) {
-        self.preflight = preflight
         session = OptimizationSession(preflight: preflight, optimizers: optimizers, sourceURL: sourceURL)
     }
 
@@ -122,13 +134,6 @@ public struct SessionService: OptimizationService {
         // the consumer that stops listening stops the work behind the stream
         continuation.onTermination = { _ in forward.cancel() }
         return stream
-    }
-
-    public func counts() async -> [OpportunityID: [OptimizationCount]] {
-        let offered = await session.proposals().opportunities
-        guard let package = preflight.package, let context = preflight.context else { return [:] }
-        // without them the cards show bytes, so a failure is not shown
-        return (try? await OptimizationCounts.read(of: offered, package: package, context: context)) ?? [:]
     }
 
     public func execute(

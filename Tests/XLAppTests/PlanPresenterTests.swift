@@ -316,12 +316,12 @@ struct PlannedBook {
     let proposal: PlanProposal
     let size: Int64?
 
-    init(_ path: String) async throws {
+    init(_ path: String, optimizers: [any Optimizer] = ModuleCatalog.optimizers02) async throws {
         url = AnalysisFixtures.url(path)
         let result = try await RunnerService().run(url) { _ in }
         guard let preflight = result.preflight else { throw PlannedBookError.noPackage(path) }
         size = result.file.size
-        session = OptimizationSession(preflight: preflight, optimizers: ModuleCatalog.optimizers02, sourceURL: url)
+        session = OptimizationSession(preflight: preflight, optimizers: optimizers, sourceURL: url)
         proposal = await session.proposals()
     }
 

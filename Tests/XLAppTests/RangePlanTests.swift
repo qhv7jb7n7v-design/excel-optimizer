@@ -1,10 +1,10 @@
 import Foundation
 import Testing
-import XLCore
 import XLModules
 import XLReport
 
 @testable import XLApp
+@testable import XLCore
 
 // The plan and the report of the three operations of 0.3 (design 3.2, section 7, T21), on the real optimizers.
 
@@ -25,6 +25,34 @@ private let range3 = opportunityID("RANGE-003")
 
 @MainActor private func screen(_ model: OptimizationModel, _ language: ReportLanguage) throws -> PlanScreen {
     try #require(model.planScreen(source: PlanSource(name: "book.xlsx", size: 40_000), language: language))
+}
+
+/// The real service whose check of the source waits at a door and then finds a damaged part.
+private struct DamagedLate: OptimizationService {
+    let inner: any OptimizationService
+    let gate: Latch
+
+    func proposals() async -> PlanProposal { await inner.proposals() }
+    func verifySource() async throws(ExecutionError) -> SourceIntegrityReport {
+        await gate.wait()
+        let report = try await inner.verifySource()
+        return SourceIntegrityReport(
+            sha256: report.sha256, partsChecked: report.partsChecked,
+            damaged: [PartName(rawValue: "/xl/workbook.xml")], unverified: [], findings: [])
+    }
+    func heuristic(selection: Set<OpportunityID>) async -> HeuristicEstimate {
+        await inner.heuristic(selection: selection)
+    }
+    func figures(for selection: Set<OpportunityID>) async -> AsyncStream<PlanFigures> {
+        await inner.figures(for: selection)
+    }
+    func execute(
+        _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
+        progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void
+    ) async throws(ExecutionError) -> ExecutionReport {
+        try await inner.execute(selection, granted: granted, to: target, progress: progress)
+    }
+    func cancel() async { await inner.cancel() }
 }
 
 @MainActor
@@ -145,6 +173,56 @@ private let range3 = opportunityID("RANGE-003")
         let result = ResultPresenter(language: language).screen(report, outcome: .saved, plan: nil)
         #expect(result.semanticsPassed == nil)
         #expect(result.semantics.contains(language == .ru ? "не менялись" : "No sheet was changed"))
+    }
+
+    /// The plan takes "was N" and the reasons from the report of the analysis: a pure function of it.
+    @Test func theReasonsOfTheAnalysisAreOnThePlan() async throws {
+        let found = try await plan("RANGE-001/neg_cell_indirect.xlsx", .ru)
+        #expect(found.model.reasons.map(\.code.rawValue) == ["RANGE-001.formatDependentFormulas"])
+        #expect(found.screen.notDone.contains { $0.text.contains("на листе «Sheet1»") }, "\(found.screen.notDone)")
+        #expect(planRawKeys(in: found.screen) == [])
+    }
+
+    /// Without "was N" from the analysis a card still says how much goes.
+    @Test func aCardWithoutTheCountsOfTheAnalysisStillHasANumber() async throws {
+        let book = try await PlannedBook("RANGE-003/pos_fragments.xlsx", optimizers: ModuleCatalog.optimizers03)
+        let screen = PlanPresenter(language: .ru).screen(await book.input())
+        let card = try #require(screen.cards.first { $0.id == range3 })
+        #expect(card.figure.text.hasPrefix("правил убирается: "), "\(card.figure.text)")
+    }
+
+    /// An analysis without a report of A-05 (the module failed): the card says how much goes, without "was N".
+    @Test func withoutTheReportOfTheAnalysisACardSaysWhatGoes() async throws {
+        let others = ModuleCatalog.release01.filter { $0.id != RangeAnalyzer().id }
+        let session = AnalysisSession(service: RunnerService(analyzers: others), language: .ru)
+        session.open([AnalysisFixtures.url("RANGE-003/pos_fragments.xlsx")])
+        await session.task?.value
+        let model = try #require(session.optimization)
+        await model.settle()
+        #expect(model.counts.isEmpty && model.reasons.isEmpty)
+        let card = try #require(try screen(model, .ru).cards.first { $0.id == range3 })
+        #expect(card.figure.text.hasPrefix("правил убирается: "), "\(card.figure.text)")
+        #expect(card.counts.isEmpty)
+    }
+
+    /// A source found damaged while a click waits for the check: the figures give up, they do not stay "refining".
+    @Test func aDamagedSourceDoesNotLeaveTheTotalRefining() async throws {
+        let gate = Latch()
+        let (session, found) = await openedSession(AnalysisFixtures.url("PKG-003/pos_calcchain.xlsx")) {
+            DamagedLate(inner: $0, gate: gate)
+        }
+        let model = try #require(found)
+        _ = try await until { model.isSelectable(opportunityID("PKG-003")) }
+        model.toggle(opportunityID("PKG-003"))
+        await gate.open()
+        await model.settle()
+        guard case .damaged = model.integrity else {
+            Issue.record("integrity \(model.integrity)")
+            return
+        }
+        #expect(model.estimateStatus != .refining)
+        #expect(!model.canSave)
+        _ = session
     }
 
     /// A dry run of an operation alone that takes nothing off takes it out; a figure of its module does not.

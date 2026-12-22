@@ -533,6 +533,22 @@
         }
       }
     },
+    "ui.optimize.figure.rulesRemoved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rules removed: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "правил убирается: %1$@"
+          }
+        }
+      }
+    },
     "ui.optimize.figure.spoken.ifSelected": {
       "localizations": {
         "en": {

@@ -17,9 +17,10 @@ public struct OptimizationRenderer: Sendable {
         lines += policy(report)
         lines += sizes(report)
         lines += operations(report)
+        lines += notOffered(report.findings, redaction)
         lines += checks(report)
         lines += ["## " + text("md.optimize.section.findings"), ""]
-        lines += findings(report.findings, redaction)
+        lines += findings(report.findings.filter { !Self.isReason($0) }, redaction)
         return lines.joined(separator: "\n")
     }
 
@@ -110,6 +111,23 @@ public struct OptimizationRenderer: Sendable {
                             "md.optimize.count.\(count.what.rawValue).\(done)",
                             [.literal(localizer.integer(count.before)), .literal(localizer.integer(count.after))]))
             }
+        }
+        return lines + [""]
+    }
+
+    private static func isReason(_ finding: Finding) -> Bool {
+        OptimizationCounts.reasonCodes.contains(finding.code.rawValue)
+    }
+
+    /// "Not offered, and why" (design 3.2, section 7): a line for each reason.
+    private func notOffered(_ findings: [Finding], _ redaction: Redaction) -> [String] {
+        let reasons = findings.filter(Self.isReason)
+        guard !reasons.isEmpty else { return [] }
+        var lines = ["## " + text("md.optimize.section.notOffered"), ""]
+        for finding in reasons {
+            let message = TextSafety.markdown(localizer.text(finding.message, redaction: redaction))
+            let code = TextSafety.line(finding.code.rawValue).replacing("`", with: "'")
+            lines.append("- `\(code)` — \(message)")
         }
         return lines + [""]
     }

@@ -27,7 +27,7 @@ extension OptimizationModel {
         return PlanInput(
             proposal: proposal, source: source, selection: selection, status: status, chosen: estimate,
             separate: separate, selected: selected, gross: gross, heuristic: heuristic ?? proposal.heuristic,
-            integrity: checked, counts: counts)
+            integrity: checked, counts: counts, reasons: reasons)
     }
 
     /// What the section shows; nil while loading.

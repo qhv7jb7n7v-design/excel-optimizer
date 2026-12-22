@@ -657,6 +657,22 @@
         }
       }
     },
+    "finding.RANGE-001.formatDependentFormulas.sheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A formula on the sheet “%1$@” reads cell formats (CELL or an Excel 4.0 macro function) in a way that cannot be followed: formats past the data will not be cleaned."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формула на листе «%1$@» читает формат ячеек (CELL или функция макросов Excel 4.0), и проследить это нельзя: формат за данными очищаться не будет."
+          }
+        }
+      }
+    },
     "md.optimize.codecs": {
       "localizations": {
         "en": {
@@ -1549,6 +1565,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Проверка результата"
+          }
+        }
+      }
+    },
+    "md.optimize.section.notOffered": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not offered, and why"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не предлагается и почему"
           }
         }
       }

@@ -180,7 +180,9 @@ public final class AnalysisSession {
         state = outcome
         if case .report(let result) = outcome, let preflight = result.preflight, result.snapshot.policy.canAnalyze {
             // the access stays: the copy is read from the file (O-1)
-            optimization = OptimizationModel(service: makeOptimization(preflight, file), source: mark)
+            // the report of A-05 goes with it: the plan reads no sheet for what the analysis already knows
+            optimization = OptimizationModel(
+                service: makeOptimization(preflight, file), source: mark, analyzed: AnalyzedRanges(result.snapshot))
             sourceURL = file
         } else {
             once.call()

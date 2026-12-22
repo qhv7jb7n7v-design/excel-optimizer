@@ -227,7 +227,12 @@ extension OptimizeCommand {
             }
             let offered = planner.opportunities
             do {
-                counts = try await OptimizationCounts.read(of: offered, package: package, context: context)
+                // one run of A-05 for both: it reads nothing the optimizers have not read
+                if command.optimizers.contains(where: { $0.id.rawValue.hasPrefix("RANGE-") }) {
+                    let analysis = try await RangeAnalyzer().analyze(package, context: context)
+                    counts = OptimizationCounts.counts(of: offered, sheets: analysis.report.sheets)
+                    findings += OptimizationCounts.reasons(in: analysis.findings, sheets: analysis.report.sheets)
+                }
             } catch is CancellationError {
                 return RunResult(outcome: command.interrupted)
             } catch {

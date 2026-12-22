@@ -66,7 +66,6 @@ struct DoorService: OptimizationService {
         }
         return stream
     }
-    func counts() async -> [OpportunityID: [OptimizationCount]] { await inner.counts() }
     func execute(
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
         progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void
@@ -250,7 +249,6 @@ struct FailingEstimate: OptimizationService {
             continuation.finish()
         }
     }
-    func counts() async -> [OpportunityID: [OptimizationCount]] { await inner.counts() }
     func execute(
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
         progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void

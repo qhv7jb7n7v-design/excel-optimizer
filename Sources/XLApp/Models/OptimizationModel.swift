@@ -89,9 +89,12 @@ public final class OptimizationModel {
     public private(set) var gross: PlanAmount?
     /// "Was N, will be M" of the operations counted in things.
     public private(set) var counts: [OpportunityID: [OptimizationCount]] = [:]
+    /// Why the range operations do not reach some sheet or the workbook, from the analysis.
+    public private(set) var reasons: [Finding] = []
 
     @ObservationIgnored private let service: any OptimizationService
     @ObservationIgnored private let source: SourceMark
+    @ObservationIgnored private let analyzed: AnalyzedRanges
     @ObservationIgnored private let debounce: Duration
     /// Changes with every new estimate request and at shutdown: older answers are dropped.
     @ObservationIgnored private var generation = 0
@@ -104,9 +107,13 @@ public final class OptimizationModel {
     @ObservationIgnored private(set) var estimateTask: Task<Void, Never>?
     @ObservationIgnored private(set) var writeTask: Task<Void, Never>?
 
-    public init(service: any OptimizationService, source: SourceMark, debounce: Duration = .milliseconds(250)) {
+    public init(
+        service: any OptimizationService, source: SourceMark, analyzed: AnalyzedRanges = AnalyzedRanges(),
+        debounce: Duration = .milliseconds(250)
+    ) {
         self.service = service
         self.source = source
+        self.analyzed = analyzed
         self.debounce = debounce
         prepareTask = Task { [weak self] in await self?.prepare() }
     }
@@ -253,13 +260,12 @@ public final class OptimizationModel {
         let offered = await service.proposals()
         guard !Task.isCancelled, !isShutDown else { return }
         proposal = offered
+        counts = OptimizationCounts.counts(of: offered.opportunities, sheets: analyzed.sheets)
+        reasons = OptimizationCounts.reasons(in: analyzed.findings, sheets: analyzed.sheets)
         guard offered.canWrite else {
             phase = .unavailable(Self.reason(for: offered))
             return
         }
-        let found = await service.counts()
-        guard !Task.isCancelled, !isShutDown else { return }
-        counts = found
         selection = offered.defaultSelection
         heuristic = offered.heuristic
         phase = .plan
@@ -304,12 +310,22 @@ public final class OptimizationModel {
             self?.apply(heuristic: figure, run: run)
             if wait > .zero { try? await Task.sleep(for: wait) }
             await self?.prepareTask?.value
-            guard !Task.isCancelled, self?.generation == run, self?.mayEstimate == true else { return }
+            guard !Task.isCancelled, self?.generation == run else { return }
+            guard self?.mayEstimate == true else {
+                self?.giveUp(run)
+                return
+            }
             // a write holds the stream back and lets it go on: nothing is asked again after it
             for await figures in await service.figures(for: wanted) {
                 self?.apply(figures, run: run, wanted: wanted)
             }
         }
+    }
+
+    /// Nothing is going to answer (the source turned out damaged): the figures stop being "refining".
+    private func giveUp(_ run: Int) {
+        guard run == generation, !isShutDown else { return }
+        estimateStatus = .unavailable
     }
 
     private var mayEstimate: Bool {

@@ -473,7 +473,6 @@ struct Throwing: OptimizationService {
     func figures(for selection: Set<OpportunityID>) async -> AsyncStream<PlanFigures> {
         await inner.figures(for: selection)
     }
-    func counts() async -> [OpportunityID: [OptimizationCount]] { await inner.counts() }
     func execute(
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
         progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void
@@ -497,7 +496,6 @@ struct Waiting: OptimizationService {
     func figures(for selection: Set<OpportunityID>) async -> AsyncStream<PlanFigures> {
         await inner.figures(for: selection)
     }
-    func counts() async -> [OpportunityID: [OptimizationCount]] { await inner.counts() }
     func execute(
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
         progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void

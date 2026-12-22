@@ -28,7 +28,7 @@ extension Localizer {
             }
         case "finding.F-01.extensionMismatch":
             word(0, named("md.kind."))
-        case "finding.A-02.partUnreadable", "finding.A-03.partUnreadable":
+        case "finding.A-02.partUnreadable", "finding.A-03.partUnreadable", "finding.A-05.partUnreadable":
             word(1, named("md.reason."))
         case "finding.RANGE-001.keptVisible", "finding.RANGE-001.keptProtected", "finding.RANGE-002.keptVisible",
             "finding.RANGE-002.keptProtected":

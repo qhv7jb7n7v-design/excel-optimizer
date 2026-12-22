@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import XLModules
 import XLPackage
 import XLReport
 
@@ -57,10 +58,15 @@ private func size(_ url: URL) -> Int? {
     (try? Data(contentsOf: url))?.count
 }
 
+private struct Quiet: CoreLog {
+    func debug(_ message: @autoclosure () -> String) {}
+    func warning(_ message: @autoclosure () -> String) {}
+}
+
 // MARK: - a workbook that all three operations work on
 
 /// A ZIP of stored entries.
-private func zip(_ parts: [(name: String, text: String)]) -> Data {
+private func zip(_ parts: [(name: String, text: String)], deflating: String? = nil) -> Data {
     func little(_ value: Int, _ width: Int) -> [UInt8] {
         (0..<width).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) }
     }
@@ -76,10 +82,13 @@ private func zip(_ parts: [(name: String, text: String)]) -> Data {
     var central: [UInt8] = []
     for part in parts {
         let name = Array(part.name.utf8)
-        let data = Array(part.text.utf8)
+        let text = Array(part.text.utf8)
+        // our own codec, so that only an edit changes the size of the entry
+        let isDeflated = part.name == deflating
+        let data = isDeflated ? text.withUnsafeBytes { Deflater.compress($0) } : text
         let fields =
-            little(20, 2) + little(0, 2) + little(0, 2) + little(0, 4) + little(crc(data), 4) + little(data.count, 4)
-            + little(data.count, 4) + little(name.count, 2) + little(0, 2)
+            little(20, 2) + little(0, 2) + little(isDeflated ? 8 : 0, 2) + little(0, 4) + little(crc(text), 4)
+            + little(data.count, 4) + little(text.count, 4) + little(name.count, 2) + little(0, 2)
         central += little(0x0201_4b50, 4) + little(20, 2) + fields + little(0, 10) + little(out.count, 4) + name
         out += little(0x0403_4b50, 4) + fields + name + data
     }
@@ -93,6 +102,10 @@ private func zip(_ parts: [(name: String, text: String)]) -> Data {
 /// Three rows of data; below them empty formatted cells and a formatted row, to the right a formatted column, and
 /// one rule of conditional formatting written twice.
 private func threeInOne() -> Data {
+    zip(threeInOneParts())
+}
+
+private func threeInOneParts() -> [(name: String, text: String)] {
     let main = "http://schemas.openxmlformats.org/"
     let spreadsheet = "xmlns=\"\(main)spreadsheetml/2006/main\""
     func relationships(_ targets: [(String, String)]) -> String {
@@ -110,7 +123,7 @@ private func threeInOne() -> Data {
         "<conditionalFormatting sqref=\"\(sqref)\"><cfRule type=\"expression\" dxfId=\"0\" "
             + "priority=\"\(priority)\"><formula>\(cell)&gt;1</formula></cfRule></conditionalFormatting>"
     }
-    return zip([
+    return [
         (
             "[Content_Types].xml",
             "<Types xmlns=\"\(main)package/2006/content-types\">"
@@ -140,7 +153,24 @@ private func threeInOne() -> Data {
             "<worksheet \(spreadsheet)><cols><col min=\"5\" max=\"8\" style=\"1\"/></cols><sheetData>\(data)"
                 + "\(empty.joined())\(styled.joined())</sheetData>\(rules.joined())</worksheet>"
         ),
-    ])
+    ]
+}
+
+/// A row below the data that repeats the rows of the data, style and all: the compressor gets it for almost nothing
+/// as it is, so without its style the sheet is longer.
+private func growing() -> Data {
+    let attributes = "ht=\"20\" s=\"0\" customFormat=\"1\" customHeight=\"1\""
+    let rows = (1...9).map { "<row r=\"\($0)\" \(attributes)><c r=\"A\($0)\"><v>\($0)</v></c></row>" }
+    let sheet = "xl/worksheets/sheet1.xml"
+    let parts = threeInOneParts().map { part in
+        guard part.name == sheet else { return part }
+        return (
+            name: sheet,
+            text: "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+                + "\(rows.joined())<row r=\"11\" \(attributes)/></sheetData></worksheet>"
+        )
+    }
+    return zip(parts, deflating: sheet)
 }
 
 private func withBook(_ body: (URL, URL) async throws -> Void) async throws {
@@ -244,29 +274,94 @@ private func withBook(_ body: (URL, URL) async throws -> Void) async throws {
         }
     }
 
-    /// A tidy operation that takes no bytes off "applies": it is not "nothing to gain", and a copy that grew is
-    /// shown with a plus.
+    /// A tidy operation that takes no bytes off "applies": it is not "nothing to gain", the copy is written, and a
+    /// file that grew is shown with a plus. By a real dry run and a real write.
     @Test(arguments: ["ru_RU.UTF-8", "en_US.UTF-8"])
-    func aTidyOperationWithoutASavingApplies(locale: String) {
-        let entry = OptimizationEntry(
-            id: OpportunityID(rawValue: "RANGE-003"), risk: .medium, confirmations: [.conditionalFormatMerge],
-            selected: true, heuristic: nil, estimate: nil, actual: -12, verdict: .applies,
-            counts: [OptimizationCount(what: .rules, before: 8, after: 3)])
-        let report = OptimizationReport(
-            xloptVersion: "0.0.0-test", outcome: .written,
-            format: FormatInfo(verdict: .spreadsheet, kind: .xlsx, conformance: .transitional, isSigned: false),
-            policy: OptimizationPolicyEntry(
-                verdict: .supported, writeScope: .full, writeBlockers: [], confirmationsRequired: [],
-                confirmationsGranted: []),
-            selected: [entry.id], opportunities: [entry],
-            sizes: OptimizationSizes(before: 1_000, after: 1_012, overhead: 0), sourceSHA256: nil, l1: nil,
-            codecs: nil, parts: [], findings: [])
-        let language = ReportLanguage(environment: ["LANG": locale])
-        let text = OptimizationRenderer(language: language).render(report, redaction: .random(profile: .userJSON))
-        #expect(!text.contains("md."), "\(text)")
-        #expect(text.contains(language == .ru ? "Размер вырос: +12" : "The file grew: +12"), "\(text)")
-        #expect(text.contains(language == .ru ? "размер растёт на +12" : "grows by +12"), "\(text)")
-        #expect(text.contains(language == .ru ? "было 8, стало 3" : "8 before, 3 now"), "\(text)")
+    func aTidyOperationWithoutASavingApplies(locale: String) async throws {
+        try await withFolder { folder in
+            let source = folder.appending(path: "source.xlsx")
+            try growing().write(to: source)
+            let out = folder.appending(path: "out.xlsx")
+            let arguments = [source.path, "--only", "RANGE-002", "--confirm", "futureInputFormat"]
+            let dry = json(await run(arguments + ["--dry-run", "--format", "json"]))
+            #expect(dry["outcome"] as? String == "dryRun")
+            #expect(entry(dry, "RANGE-002")["verdict"] as? String == "applies")
+
+            let outcome = await run(arguments + ["--out", out.path, "--format", "json"], locale: locale)
+            let written = json(outcome)
+            #expect(outcome.exitCode == 0 && written["outcome"] as? String == "written", "\(outcome.errors)")
+            #expect(entry(written, "RANGE-002")["verdict"] as? String == "applies")
+            #expect(number(written, "sizes", "after") == size(out))
+            let grown = try #require(size(out)) - #require(size(source))
+            #expect(grown > 0, "\(grown)")
+            #expect(number(dry, "sizes", "after") == size(out))
+
+            try FileManager.default.removeItem(at: out)
+            let words = output(await run(arguments + ["--out", out.path], locale: locale))
+            let isRussian = locale.hasPrefix("ru")
+            #expect(words.contains(isRussian ? "Размер вырос: +" : "The file grew: +"), "\(words)")
+            #expect(words.contains(isRussian ? "было 1, стало 0" : "1 before, 0 now"), "\(words)")
+        }
+    }
+
+    /// A `CELL` formula nobody can follow: nothing of the formats is offered, and the report says why, with the
+    /// sheet, in one line.
+    @Test(arguments: ["ru_RU.UTF-8", "en_US.UTF-8"])
+    func aBlockByFormulasIsSaidInTheReport(locale: String) async throws {
+        let book = fixture("RANGE-001/neg_cell_indirect.xlsx")
+        let report = json(await run([book, "--dry-run", "--format", "json"], locale: locale))
+        #expect(entry(report, "RANGE-001").isEmpty && entry(report, "RANGE-002").isEmpty)
+        let codes = (report["findings"] as? [[String: Any]] ?? []).compactMap { $0["code"] as? String }
+        #expect(codes.filter { $0 == "RANGE-001.formatDependentFormulas" }.count == 1, "\(codes)")
+        let text = output(await run([book, "--dry-run"], locale: locale))
+        let isRussian = locale.hasPrefix("ru")
+        let section = text.components(separatedBy: isRussian ? "## Не предлагается" : "## Not offered")
+        #expect(section.count == 2, "\(text)")
+        #expect(section.last?.contains(isRussian ? "на листе «Sheet1»" : "the sheet “Sheet1”") == true, "\(text)")
+        // said once: not again among the other findings
+        #expect(text.components(separatedBy: "formatDependentFormulas").count == 2)
+    }
+
+    @Test func aBinaryWorkbookSaysWhyNothingOfItsSheetsIsOffered() async {
+        let text = output(await run([fixture("RANGE-001/neg_binary.xlsb"), "--dry-run"], locale: "ru_RU.UTF-8"))
+        #expect(text.contains("## Не предлагается") && text.contains("RANGE-001.binaryWorkbook"), "\(text)")
+    }
+
+    @Test func aPartNobodyCanReadIsNamedInWords() {
+        for language in ReportLanguage.allCases {
+            let text = Localizer(language: language).text(
+                LocalizedText(
+                    key: "finding.A-05.partUnreadable",
+                    arguments: [.part(PartName(rawValue: "/xl/styles.xml")), .literal("malformed")]),
+                redaction: .random(profile: .userJSON))
+            #expect(!text.contains("malformed") || language == .en, "\(text)")
+        }
+    }
+
+    /// What the analysis counts is never less than what a plan takes away, on every workbook of the fixtures.
+    @Test(arguments: ["RANGE-001", "RANGE-002", "RANGE-003"])
+    func theAnalysisCountsAtLeastWhatThePlanTakes(set: String) async throws {
+        let folder = URL(filePath: fixture(set))
+        let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            .filter { $0 != "expected.json" && !$0.hasPrefix(".") }.sorted()
+        var counted = 0
+        for file in files {
+            let gate = await preflight(folder.appending(path: file), limits: ReadLimits(), log: Quiet())
+            guard let package = gate.package, let context = gate.context else { continue }
+            var offered: [OptimizationOpportunity] = []
+            for optimizer in ModuleCatalog.optimizers03 {
+                offered += try await optimizer.propose(package, context: context).opportunities
+            }
+            let sheets = try await RangeAnalyzer().analyze(package, context: context).report.sheets
+            let counts = OptimizationCounts.counts(of: offered, sheets: sheets)
+            for opportunity in offered {
+                let removed = OptimizationCounts.removed(by: opportunity)
+                // a count that is missing means the analysis saw fewer than the plan takes
+                #expect(counts[opportunity.id]?.map(\.what) ?? [] == removed.map(\.what), "\(file) \(opportunity.id)")
+                counted += removed.count
+            }
+        }
+        #expect(set == "RANGE-001" || counted > 0, "\(set)")
     }
 
     @Test(arguments: ["ru_RU.UTF-8", "en_US.UTF-8"])

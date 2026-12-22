@@ -50,6 +50,8 @@ public struct PlanInput: Sendable {
     /// Everything offered alone, summed.
     public let gross: PlanAmount?
     public let counts: [OpportunityID: [OptimizationCount]]
+    /// Why the range operations do not reach some sheet or the workbook.
+    public let reasons: [Finding]
     /// The rough figure of `selection`.
     public let heuristic: HeuristicEstimate
     public let integrity: PlanIntegrity
@@ -58,7 +60,7 @@ public struct PlanInput: Sendable {
         proposal: PlanProposal, source: PlanSource, selection: Set<OpportunityID>, status: PlanEstimateStatus,
         chosen: SavingsEstimate?, separate: [OpportunityID: PlanSeparate] = [:], selected: PlanAmount? = nil,
         gross: PlanAmount? = nil, heuristic: HeuristicEstimate, integrity: PlanIntegrity,
-        counts: [OpportunityID: [OptimizationCount]] = [:]
+        counts: [OpportunityID: [OptimizationCount]] = [:], reasons: [Finding] = []
     ) {
         self.proposal = proposal
         self.source = source
@@ -69,6 +71,7 @@ public struct PlanInput: Sendable {
         self.selected = selected
         self.gross = gross
         self.counts = counts
+        self.reasons = reasons
         self.heuristic = heuristic
         self.integrity = integrity
     }

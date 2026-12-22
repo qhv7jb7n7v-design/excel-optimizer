@@ -1,57 +1,91 @@
 import XLCore
 import XLModules
 
-/// "Was N, will be M" of the operations that are counted in things, not only in bytes (design 3.2, section 7):
-/// shared by `xlopt optimize` and the App, so that both say the same numbers.
+/// What `xlopt optimize` and the App say about the range operations from the report of A-05, so that both say the
+/// same: "was N, will be M" and why something is not offered (design 3.2, section 7). Nothing is read here.
 public enum OptimizationCounts {
-    /// Reads how many there are now with A-05, which reads nothing the optimizers have not read. Nothing is read when
-    /// no offered operation is counted so.
-    public static func read(
-        of offered: [OptimizationOpportunity], package: any ReadOnlyPackage, context: AnalysisContext
-    ) async throws -> [OpportunityID: [OptimizationCount]] {
-        guard offered.contains(where: isCounted) else { return [:] }
-        let sheets = try await RangeAnalyzer().analyze(package, context: context).report.sheets
-        return counts(of: offered, sheets: sheets)
+    /// What one operation takes away, as its plan says.
+    public struct Removed: Sendable, Equatable {
+        public let what: OptimizationCount.What
+        public let number: Int64
+        /// The sheets whose rules change; empty for rows and columns.
+        public let sheets: Set<PartName>
     }
 
-    /// What RANGE-002 and RANGE-003 take away is in their plans, how many there are now is in the report of A-05.
+    /// The rows, columns and rules RANGE-002 and RANGE-003 take away; empty for every other operation.
+    public static func removed(by opportunity: OptimizationOpportunity) -> [Removed] {
+        guard
+            opportunity.module == LineStyleOptimizer.moduleID || opportunity.module == RuleMergeOptimizer().id
+        else { return [] }
+        var rows: Int64 = 0
+        var columns: Int64 = 0
+        var rules: Int64 = 0
+        var ruledSheets: Set<PartName> = []
+        for change in opportunity.changeSet.changes {
+            guard case .editSheet(let edit) = change.action else { continue }
+            rows += edit.lines?.expected.rows ?? 0
+            columns += edit.lines?.expected.columns ?? 0
+            for block in edit.formats {
+                rules += Int64(block.rules - block.groups.reduce(0) { $0 + $1.rules.count })
+                ruledSheets.insert(change.part)
+            }
+        }
+        return [
+            Removed(what: .rows, number: rows, sheets: []),
+            Removed(what: .columns, number: columns, sheets: []),
+            Removed(what: .rules, number: rules, sheets: ruledSheets),
+        ].filter { $0.number > 0 }
+    }
+
+    /// How many there are now, from the report of A-05, against what the plan takes. An analysis that counts fewer
+    /// than the plan removes is wrong: no "was N" is made of it.
     public static func counts(
         of offered: [OptimizationOpportunity], sheets: [RangeSheet]
     ) -> [OpportunityID: [OptimizationCount]] {
         var found: [OpportunityID: [OptimizationCount]] = [:]
-        for opportunity in offered where isCounted(opportunity) {
-            var rows: Int64 = 0
-            var columns: Int64 = 0
-            var rules: Int64 = 0
-            var ruledSheets: Set<PartName> = []
-            for change in opportunity.changeSet.changes {
-                guard case .editSheet(let edit) = change.action else { continue }
-                rows += edit.lines?.expected.rows ?? 0
-                columns += edit.lines?.expected.columns ?? 0
-                for block in edit.formats {
-                    rules += Int64(block.rules - block.groups.reduce(0) { $0 + $1.rules.count })
-                    ruledSheets.insert(change.part)
-                }
+        for opportunity in offered {
+            let counts = removed(by: opportunity).compactMap { removed -> OptimizationCount? in
+                let total = total(removed, sheets)
+                guard total >= removed.number else { return nil }
+                return OptimizationCount(what: removed.what, before: total, after: total - removed.number)
             }
-            let totals: [(OptimizationCount.What, Int64, Int64)] = [
-                (.rows, sheets.reduce(0) { $0 + ($1.tail?.formattedRows ?? 0) }, rows),
-                (.columns, sheets.reduce(0) { $0 + Int64($1.tail?.formattedColumns ?? 0) }, columns),
-                (
-                    .rules,
-                    sheets.filter { ruledSheets.contains($0.part) }.reduce(0) { $0 + Int64($1.rules?.total ?? 0) },
-                    rules
-                ),
-            ]
-            found[opportunity.id] = totals.compactMap { what, total, taken in
-                guard taken > 0 else { return nil }
-                let before = max(total, taken)
-                return OptimizationCount(what: what, before: before, after: before - taken)
-            }
+            if !counts.isEmpty { found[opportunity.id] = counts }
         }
         return found
     }
 
-    private static func isCounted(_ opportunity: OptimizationOpportunity) -> Bool {
-        opportunity.module == LineStyleOptimizer.moduleID || opportunity.module == RuleMergeOptimizer().id
+    /// How many of the kind the analysis counts where `removed` takes from.
+    static func total(_ removed: Removed, _ sheets: [RangeSheet]) -> Int64 {
+        switch removed.what {
+        case .rows: sheets.reduce(0) { $0 + ($1.tail?.formattedRows ?? 0) }
+        case .columns: sheets.reduce(0) { $0 + Int64($1.tail?.formattedColumns ?? 0) }
+        case .rules:
+            sheets.filter { removed.sheets.contains($0.part) }.reduce(0) { $0 + Int64($1.rules?.total ?? 0) }
+        }
+    }
+
+    // MARK: what is not offered, and why
+
+    /// The findings that say why an operation does not reach a sheet or the workbook.
+    public static let reasonCodes: Set<String> = [
+        "RANGE-001.formatDependentFormulas", "RANGE-001.binaryWorkbook", "RANGE-001.unsupportedEncoding",
+        "RANGE-001.unreadableSheet", "RANGE-001.limitExceeded", "RANGE-002.unreadableSheet",
+        "RANGE-003.unreadableSheet", "RANGE-003.unexpectedMarkup", "RANGE-003.limitExceeded", "A-05.partUnreadable",
+    ]
+
+    /// The reasons among the findings of A-05, each naming its sheet where it is known.
+    public static func reasons(in findings: [Finding], sheets: [RangeSheet]) -> [Finding] {
+        findings.filter { reasonCodes.contains($0.code.rawValue) }.map { finding in
+            guard finding.code.rawValue == "RANGE-001.formatDependentFormulas",
+                case .sheet(.part(let part)) = finding.subjects.first
+            else { return finding }
+            let sheet = sheets.first { $0.part == part }
+            let name: TextArgument =
+                if case .value(let value) = sheet?.name { .sensitive(value) } else { .part(part) }
+            return Finding(
+                code: finding.code, severity: finding.severity,
+                message: LocalizedText(key: finding.message.key + ".sheet", arguments: [name]),
+                subjects: finding.subjects)
+        }
     }
 }
