@@ -394,7 +394,8 @@ public struct XMLStartElement: ~Copyable {
     public let namespace: XMLNamespace?
     public let conformance: Conformance?  // of the element's namespace
     public let depth: Int  // root = 0
-    private let attributeCount: Int
+    /// Attributes in the tag, namespace declarations not counted.
+    package let attributeCount: Int
     private let attributes: UnsafeMutablePointer<UnsafePointer<xmlChar>?>?
 
     fileprivate init(
@@ -430,5 +431,27 @@ public struct XMLStartElement: ~Copyable {
     public func hasAttribute(_ name: XMLNameID) -> Bool {
         guard let attributes else { return false }
         return state.takeUnretainedValue().attributeIndex(name, count: attributeCount, attributes: attributes) != nil
+    }
+
+    /// A non-negative whole number, read without a copy of the value.
+    package func integer(_ name: XMLNameID) -> XMLAttributeValueOf<Int> {
+        guard let bytes = rawValue(name) else { return .absent }
+        return XMLNumber.integer(bytes).map { .value($0) } ?? .invalid
+    }
+
+    /// A cell address (`B12`), read without a copy of the value.
+    package func cellAddress(_ name: XMLNameID) -> XMLAttributeValueOf<XMLCellAddress> {
+        guard let bytes = rawValue(name) else { return .absent }
+        return XMLCellAddress(bytes).map { .value($0) } ?? .invalid
+    }
+
+    /// The value as SAX2 holds it, valid only inside this call of `start(_:)`: references are replaced, but "&"
+    /// is still "&#38;" (see `decodeAttribute`), so neither a number nor an address can contain it.
+    private func rawValue(_ name: XMLNameID) -> UnsafeBufferPointer<UInt8>? {
+        guard let attributes,
+            let index = state.takeUnretainedValue().attributeIndex(name, count: attributeCount, attributes: attributes),
+            let begin = attributes[index * 5 + 3], let end = attributes[index * 5 + 4]
+        else { return nil }
+        return UnsafeBufferPointer(start: begin, count: max(end - begin, 0))
     }
 }

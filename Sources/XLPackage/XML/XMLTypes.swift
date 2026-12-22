@@ -54,3 +54,79 @@ public struct XMLParseSummary: Sendable, Equatable {
     public let cancelled: Bool  // Task.isCancelled between chunks; the caller calls checkCancellation()
     public let bytesConsumed: Int64  // pulled from the source
 }
+
+/// A number read straight from the bytes of an attribute. `invalid` is never taken for `absent`: a caller that
+/// cannot read a value refuses the part instead of guessing.
+package enum XMLAttributeValueOf<Value: Sendable & Equatable>: Sendable, Equatable {
+    case absent, invalid
+    case value(Value)
+
+    package var value: Value? {
+        if case .value(let value) = self { value } else { nil }
+    }
+}
+
+/// The address of one cell, both numbers from 1, within the limits of a worksheet (1 048 576 rows, 16 384 columns).
+package struct XMLCellAddress: Sendable, Hashable {
+    package static let maxRow = 1_048_576
+    package static let maxColumn = 16_384
+
+    package let row: Int
+    package let column: Int
+
+    package init(row: Int, column: Int) {
+        self.row = row
+        self.column = column
+    }
+
+    /// `A1` form: one to three letters of either case, then the row without leading zeros; `$` may stand before
+    /// each part, as the reference prototype of RANGE-001 reads it. nil: anything else, or off the sheet.
+    package init?(_ bytes: UnsafeBufferPointer<UInt8>) {
+        var index = 0
+        let dollar = UInt8(ascii: "$")
+        if index < bytes.count, bytes[index] == dollar { index += 1 }
+        var column = 0
+        while index < bytes.count {
+            let letter = bytes[index] & 0xDF  // upper case
+            guard letter >= UInt8(ascii: "A"), letter <= UInt8(ascii: "Z") else { break }
+            column = column * 26 + Int(letter - UInt8(ascii: "A")) + 1
+            guard column <= Self.maxColumn else { return nil }
+            index += 1
+        }
+        guard column > 0 else { return nil }
+        if index < bytes.count, bytes[index] == dollar { index += 1 }
+        guard index < bytes.count, bytes[index] != UInt8(ascii: "0") else { return nil }
+        var row = 0
+        while index < bytes.count {
+            let digit = bytes[index] &- UInt8(ascii: "0")
+            guard digit <= 9 else { return nil }
+            row = row * 10 + Int(digit)
+            guard row <= Self.maxRow else { return nil }
+            index += 1
+        }
+        self.init(row: row, column: column)
+    }
+}
+
+enum XMLNumber {
+    /// `xsd:unsignedInt` and the like as Office writes them: decimal digits only, spaces around allowed
+    /// (white space collapses, XML Schema Part 2, §4.3.6). A sign, a fraction or a number past `Int` give nil.
+    static func integer(_ bytes: UnsafeBufferPointer<UInt8>) -> Int? {
+        var first = 0
+        var last = bytes.count
+        while first < last, bytes[first] == 0x20 { first += 1 }
+        while last > first, bytes[last - 1] == 0x20 { last -= 1 }
+        guard first < last else { return nil }
+        var value = 0
+        while first < last {
+            let digit = bytes[first] &- UInt8(ascii: "0")
+            guard digit <= 9 else { return nil }
+            let (product, tooLarge) = value.multipliedReportingOverflow(by: 10)
+            let (sum, overflow) = product.addingReportingOverflow(Int(digit))
+            guard !tooLarge, !overflow else { return nil }
+            value = sum
+            first += 1
+        }
+        return value
+    }
+}

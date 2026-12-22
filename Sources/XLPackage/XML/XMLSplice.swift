@@ -258,20 +258,17 @@ private final class SpliceSession: ByteSource, XMLEventHandler {
         let attribute: SpliceRange?  // nil: the whole element, known once its end tag is lexed
     }
 
-    private let source: any ByteSource
     let vocabulary: XMLVocabulary
     private let plans: [Plan]
     private let edits: [SpliceEdit]
-    private var lexer: XMLTagLexer
+    private var feed: XMLLexerFeed
     private var started = 0
     private var matches: [Match] = []
     private var counts: [Int]
-    private var head: [UInt8] = []
     private(set) var failure: SpliceError?
     var tamper: ((inout [XMLTagLexer.Tag], inout [Int: XMLTagLexer.Detail]) -> Void)?
 
     init(edits: [SpliceEdit], source: some ByteSource, limits: ReadLimits) {
-        self.source = source
         self.edits = edits
         counts = [Int](repeating: 0, count: edits.count)
         var names: [XMLName] = []
@@ -321,57 +318,44 @@ private final class SpliceSession: ByteSource, XMLEventHandler {
                 if !attributeNames.contains(local) { attributeNames.append(local) }
             }
         }
-        lexer = XMLTagLexer(
-            interestingNames: elementNames, interestingAttributes: attributeNames,
-            valueLimit: min(limits.maxTextAccumulationBytes, Self.valueLimit))
+        // ids and part names are short; a longer value fails its tag, not the memory
+        feed = XMLLexerFeed(
+            source,
+            lexer: XMLTagLexer(
+                interestingNames: elementNames, interestingAttributes: attributeNames,
+                valueLimit: min(limits.maxTextAccumulationBytes, 64 << 10)))
     }
 
-    /// Ids and part names are short; a longer value fails its tag, not the memory.
-    private static let valueLimit = 64 << 10
-
-    var declaresForeignEncoding: Bool {
-        lexer.declaration.map { !Self.declaresUTF8($0) } ?? false
-    }
+    var declaresForeignEncoding: Bool { feed.declaresForeignEncoding }
 
     // MARK: ByteSource — the tee
 
     func read(into buffer: UnsafeMutableRawBufferPointer) throws(PartReadError) -> Int {
-        let count = try source.read(into: buffer)
-        guard count > 0 else { return 0 }
-        let bytes = UnsafeRawBufferPointer(rebasing: buffer[..<count])
-        if head.count < 4 {
-            head.append(contentsOf: bytes.prefix(4 - head.count))
-            if Self.isForeignEncoding(head) {
-                failure = .unsupportedEncoding
-                // libxml2 would read this part in another encoding; give it nothing it can parse as such
-                throw .xml(line: 0, column: 0, offset: 0)
-            }
+        let count: Int
+        do {
+            count = try feed.read(into: buffer)
+        } catch {
+            if feed.isForeign { failure = .unsupportedEncoding }
+            throw error
         }
-        lexer.feed(bytes)
-        if let tamper { lexer.tamper(tamper) }
+        if count > 0, let tamper { feed.lexer.tamper(tamper) }
         return count
-    }
-
-    /// UTF-16 and UTF-32 in either byte order, with or without a byte order mark, and EBCDIC (XML 1.0, appendix F).
-    private static func isForeignEncoding(_ head: [UInt8]) -> Bool {
-        let signatures: [[UInt8]] = [
-            [0xFE, 0xFF], [0xFF, 0xFE], [0x00, 0x00], [0x00, 0x3C], [0x3C, 0x00], [0x4C, 0x6F, 0xA7, 0x94],
-        ]
-        return signatures.contains { head.count >= $0.count && head.starts(with: $0) }
     }
 
     // MARK: XMLEventHandler — the check
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
         guard failure == nil else { return .stop }
-        guard let tag = lexer.next(), tag.ordinal == started, tag.depth == element.depth else {
+        guard let tag = feed.lexer.next(), tag.ordinal == started, tag.depth == element.depth else {
             return desync()
         }
         started += 1
         let name = element.name
         let planned = name.map { id in plans.indices.filter { plans[$0].element == id } } ?? []
         // a vocabulary element is always one the lexer keeps; an interesting tag in another namespace is not
-        guard planned.isEmpty || (tag.interest != nil && lexer.details[tag.ordinal] != nil) else { return desync() }
+        guard planned.isEmpty || (tag.interest != nil && feed.lexer.details[tag.ordinal] != nil) else {
+            return desync()
+        }
         var marked = false
         for index in planned {
             let plan = plans[index]
@@ -381,7 +365,7 @@ private final class SpliceSession: ByteSource, XMLEventHandler {
                 guard let found = element.attribute(removed.id) else { continue }
                 removedValue = found
             }
-            guard let detail = lexer.details[tag.ordinal], detail.localName == plan.elementLocal, !detail.overflow,
+            guard let detail = feed.lexer.details[tag.ordinal], detail.localName == plan.elementLocal, !detail.overflow,
                 Self.attribute(plan.keyName, value: value, in: detail) != nil
             else { return desync() }
             var cut: SpliceRange?
@@ -400,7 +384,7 @@ private final class SpliceSession: ByteSource, XMLEventHandler {
             matches.append(Match(edit: index, ordinal: tag.ordinal, attribute: cut))
             marked = true
         }
-        if !marked { lexer.forget(tag.ordinal) }
+        if !marked { feed.lexer.forget(tag.ordinal) }
         return .proceed
     }
 
@@ -432,7 +416,7 @@ private final class SpliceSession: ByteSource, XMLEventHandler {
 
     func finish() throws(SpliceError) -> [SpliceRange] {
         // every start tag of the lexer was a start element of SAX2, and the input ended where a document may
-        guard lexer.finishedCleanly, lexer.tagCount == started, lexer.next() == nil else { throw .desync }
+        guard feed.agrees(startTags: started), feed.lexer.next() == nil else { throw .desync }
         for (index, edit) in edits.enumerated() where counts[index] != edit.expectedMatches {
             throw .matchCount(edit: index, expected: edit.expectedMatches, found: counts[index])
         }
@@ -442,12 +426,60 @@ private final class SpliceSession: ByteSource, XMLEventHandler {
                 ranges.append(attribute)
                 continue
             }
-            guard let detail = lexer.details[match.ordinal], let end = detail.end else { throw .desync }
+            guard let detail = feed.lexer.details[match.ordinal], let end = detail.end else { throw .desync }
             ranges.append(SpliceRange(offset: detail.start, length: end - detail.start, kind: .element))
         }
         ranges.sort()
         for (first, second) in zip(ranges, ranges.dropFirst()) where second.offset < first.end { throw .overlap }
         return ranges
+    }
+}
+
+/// What `XMLSplice` and `XMLTagWalk` share: the source that gives the lexer every chunk it hands to libxml2, so
+/// the lexer is always ahead of SAX2 by at most what libxml2 holds back.
+struct XMLLexerFeed {
+    private let source: any ByteSource
+    var lexer: XMLTagLexer
+    private var head: [UInt8] = []
+    /// The first bytes are those of UTF-16, UTF-32 or EBCDIC; `read` has thrown.
+    private(set) var isForeign = false
+
+    init(_ source: some ByteSource, lexer: XMLTagLexer) {
+        self.source = source
+        self.lexer = lexer
+    }
+
+    mutating func read(into buffer: UnsafeMutableRawBufferPointer) throws(PartReadError) -> Int {
+        let count = try source.read(into: buffer)
+        guard count > 0 else { return 0 }
+        let bytes = UnsafeRawBufferPointer(rebasing: buffer[..<count])
+        if head.count < 4 {
+            head.append(contentsOf: bytes.prefix(4 - head.count))
+            if Self.isForeignEncoding(head) {
+                isForeign = true
+                // libxml2 would read this part in another encoding; give it nothing it can parse as such
+                throw .xml(line: 0, column: 0, offset: 0)
+            }
+        }
+        lexer.feed(bytes)
+        return count
+    }
+
+    /// Every start tag of the lexer was a start element of SAX2, and the input ended where a document may.
+    func agrees(startTags: Int) -> Bool {
+        lexer.finishedCleanly && lexer.tagCount == startTags
+    }
+
+    var declaresForeignEncoding: Bool {
+        lexer.declaration.map { !Self.declaresUTF8($0) } ?? false
+    }
+
+    /// UTF-16 and UTF-32 in either byte order, with or without a byte order mark, and EBCDIC (XML 1.0, appendix F).
+    private static func isForeignEncoding(_ head: [UInt8]) -> Bool {
+        let signatures: [[UInt8]] = [
+            [0xFE, 0xFF], [0xFF, 0xFE], [0x00, 0x00], [0x00, 0x3C], [0x3C, 0x00], [0x4C, 0x6F, 0xA7, 0x94],
+        ]
+        return signatures.contains { head.count >= $0.count && head.starts(with: $0) }
     }
 
     /// The `encoding` of an XML declaration is absent or names UTF-8 (XML 1.0 §4.3.3: absent means UTF-8 or 16,

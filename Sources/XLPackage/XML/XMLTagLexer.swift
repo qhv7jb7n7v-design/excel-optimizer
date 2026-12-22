@@ -9,6 +9,11 @@
 /// Memory: one record per start tag that SAX2 has not taken yet (one chunk of input at most); names and
 /// attributes are kept only for tags whose local name is one of `interestingNames`, and of those only the
 /// attributes whose local name is in `interestingAttributes`.
+///
+/// Span mode (`init(spansOf:…)`, design 3.2, section 2.1) is for sheets with millions of cells: every start and end
+/// tag gives one plain record, and the attributes of detailed tags go to one shared buffer, so no tag allocates.
+/// A tag that lies whole inside a chunk and has the usual form is read by `quickTag`; anything else goes through
+/// the same automaton, byte by byte, and gives the same records.
 struct XMLTagLexer {
     /// One start tag, in document order. `ordinal` is its number among all start tags, from 0.
     struct Tag {
@@ -55,6 +60,16 @@ struct XMLTagLexer {
         let decisive: Bool
     }
 
+    /// Span mode: one attribute of a detailed tag. Its bytes are in `spanBytes`: the name, then the raw value.
+    struct SpanAttribute: Equatable {
+        var start: Int64  // the white space before the name
+        var valueStart: Int64  // after the opening quote
+        var bytes: Int  // position in the stream of `spanBytes`
+        var nameLength: Int
+        var valueLength: Int
+        var end: Int64 { valueStart + Int64(valueLength) + 1 }
+    }
+
     private enum State {
         case text
         case open  // after "<"
@@ -78,6 +93,9 @@ struct XMLTagLexer {
     private let valueLimit: Int
     /// Capture mode: events instead of tags, every attribute of an interesting tag, the text nodes.
     private let capturesNodes: Bool
+    /// Span mode: `interestingNames` are the tracked names, the first `detailedCount` of them keep attributes.
+    private let recordsSpans: Bool
+    private let detailedCount: Int
     private static let nameLimit = 256  // longer names are never interesting
     private static let attributeLimit = 64  // kept attributes of one tag; more fail the tag if it matches
 
@@ -119,6 +137,20 @@ struct XMLTagLexer {
     /// A text node, comment or CDATA section longer than `valueLimit`: the part is refused, not truncated.
     private(set) var overflowed = false
 
+    // span mode; the attributes and bytes of taken spans are dropped, `…Base` counts them
+    private var spans: [XMLTagSpan] = []
+    private var spanHead = 0
+    private var spanAttributes: [SpanAttribute] = []
+    private var spanAttributeBase = 0
+    private var spanBytes: [UInt8] = []
+    private var spanByteBase = 0
+    // the tag being read
+    private var spanName: Int?
+    private var spanIsDetailed = false
+    private var spanOverflow = false
+    private var spanFirstAttribute = 0
+    private var openAttribute: SpanAttribute?
+
     init(
         interestingNames: [[UInt8]], interestingAttributes: [[UInt8]], valueLimit: Int, capturesNodes: Bool = false
     ) {
@@ -126,6 +158,89 @@ struct XMLTagLexer {
         self.interestingAttributes = interestingAttributes
         self.valueLimit = valueLimit
         self.capturesNodes = capturesNodes
+        recordsSpans = false
+        detailedCount = 0
+    }
+
+    /// Span mode. `detailed`: local names whose tags keep their attributes; `tracked`: names only recognised.
+    init(spansOf detailed: [[UInt8]], tracked: [[UInt8]], valueLimit: Int) {
+        interestingNames = detailed + tracked.filter { !detailed.contains($0) }
+        interestingAttributes = []
+        self.valueLimit = valueLimit
+        capturesNodes = false
+        recordsSpans = true
+        detailedCount = detailed.count
+    }
+
+    // MARK: spans (span mode)
+
+    /// The next start or end tag in document order, nil if the lexer has not seen its end yet.
+    mutating func nextSpan() -> XMLTagSpan? {
+        guard spanHead < spans.count else { return nil }
+        let span = spans[spanHead]
+        spanHead += 1
+        return span
+    }
+
+    /// The first byte of the oldest tag not taken yet, or of the tag being read: a caller that copies bytes of
+    /// tags keeps the input from here on.
+    var spanHoldOffset: Int64 {
+        if spanHead < spans.count { return spans[spanHead].start }
+        switch state {
+        case .text, .comment, .cdata, .instruction: return position
+        default: return tagStart
+        }
+    }
+
+    /// The attributes of a detailed span; valid until the next `feed`.
+    func attributes(of span: XMLTagSpan) -> ArraySlice<SpanAttribute> {
+        let first = span.firstAttribute - spanAttributeBase
+        guard first >= 0, first + span.attributeCount <= spanAttributes.count else { return [] }
+        return spanAttributes[first..<(first + span.attributeCount)]
+    }
+
+    func name(of attribute: SpanAttribute) -> ArraySlice<UInt8> {
+        let first = attribute.bytes - spanByteBase
+        guard first >= 0, first + attribute.nameLength <= spanBytes.count else { return [] }
+        return spanBytes[first..<(first + attribute.nameLength)]
+    }
+
+    func rawValue(of attribute: SpanAttribute) -> ArraySlice<UInt8> {
+        let first = attribute.bytes - spanByteBase + attribute.nameLength
+        guard first >= 0, first + attribute.valueLength <= spanBytes.count else { return [] }
+        return spanBytes[first..<(first + attribute.valueLength)]
+    }
+
+    /// Lets a test break the lexer on purpose: SAX2 must notice.
+    mutating func tamperSpans(_ body: (inout [XMLTagSpan]) -> Void) {
+        spans.removeFirst(spanHead)
+        spanHead = 0
+        body(&spans)
+    }
+
+    /// Drops the taken spans. SAX2 has taken nearly all of the previous chunk, so what moves is short.
+    private mutating func compactSpans() {
+        guard spanHead > 0 else { return }
+        if spanHead == spans.count {
+            spans.removeAll(keepingCapacity: true)
+        } else {
+            spans.removeFirst(spanHead)
+        }
+        spanHead = 0
+        // the attributes of the tag being read are after those of every finished one
+        let inTag = if case .text = state { false } else { true }
+        let keep = spans.first?.firstAttribute ?? (inTag && spanIsDetailed ? spanFirstAttribute : nil)
+        let attributes = keep.map { $0 - spanAttributeBase } ?? spanAttributes.count
+        guard attributes > 0 else { return }
+        // bytes of an attribute that is still being read are not in `spanAttributes` yet
+        let bytes =
+            attributes < spanAttributes.count
+            ? spanAttributes[attributes].bytes - spanByteBase
+            : (openAttribute.map { $0.bytes - spanByteBase } ?? spanBytes.count)
+        spanAttributes.removeFirst(attributes)
+        spanAttributeBase += attributes
+        spanBytes.removeFirst(bytes)
+        spanByteBase += bytes
     }
 
     // MARK: events (capture mode)
@@ -217,6 +332,7 @@ struct XMLTagLexer {
         guard !failed else { return }
         let count = bytes.count
         var index = 0
+        if recordsSpans { compactSpans() }
         while index < count {
             // runs that change nothing but the position: text, and attribute values that are not kept
             var stop: UInt8?
@@ -256,6 +372,13 @@ struct XMLTagLexer {
                 position += Int64(next - index)
                 index = next
                 if index == count { return }
+            }
+            if recordsSpans, case .text = state {
+                let length = quickTag(bytes, at: index)
+                if length > 0 {
+                    index += length
+                    continue
+                }
             }
             step(bytes[index])
             position += 1
@@ -326,7 +449,7 @@ struct XMLTagLexer {
                 } else {
                     failed = true
                 }
-            } else if detail != nil {
+            } else if detail != nil || spanIsDetailed {
                 appendName(byte)
             }
         case .beforeEquals:
@@ -338,6 +461,7 @@ struct XMLTagLexer {
         case .afterEquals:
             if byte == UInt8(ascii: "\"") || byte == UInt8(ascii: "'") {
                 state = .value(byte)
+                openAttribute?.valueStart = position + 1
             } else if !Self.isSpace(byte) {
                 failed = true
             }
@@ -347,6 +471,15 @@ struct XMLTagLexer {
                 state = .inTag
             } else if byte == UInt8(ascii: "<") {
                 failed = true
+            } else if keepsAttribute, recordsSpans {
+                if openAttribute?.valueLength ?? 0 < valueLimit {
+                    spanBytes.append(byte)
+                    openAttribute?.valueLength += 1
+                } else {
+                    spanOverflow = true
+                    keepsAttribute = false
+                    dropOpenAttributeBytes()
+                }
             } else if keepsAttribute {
                 if attribute?.rawValue.count ?? 0 < valueLimit {
                     attribute?.rawValue.append(byte)
@@ -481,6 +614,12 @@ struct XMLTagLexer {
     // MARK: start tags
 
     private mutating func beginTag() {
+        if recordsSpans {
+            beginSpan()
+            whitespaceStart = nil
+            state = .inTag
+            return
+        }
         detail = nil
         let (prefix, local) = Self.split(name)
         if !nameTooLong, interestingNames.contains(local) {
@@ -507,13 +646,31 @@ struct XMLTagLexer {
                 return
             }
             resetName()
-            if detail != nil { appendName(byte) }
-            attribute = Attribute(prefix: [], localName: [], rawValue: [], start: start, end: 0)
+            if detail != nil || spanIsDetailed { appendName(byte) }
+            if recordsSpans {
+                if spanIsDetailed {
+                    openAttribute = SpanAttribute(
+                        start: start, valueStart: 0, bytes: spanByteBase + spanBytes.count, nameLength: 0,
+                        valueLength: 0)
+                }
+            } else {
+                attribute = Attribute(prefix: [], localName: [], rawValue: [], start: start, end: 0)
+            }
             state = .attributeName
         }
     }
 
     private mutating func endAttributeName() {
+        if recordsSpans {
+            keepsAttribute = spanIsDetailed && !nameTooLong
+            if keepsAttribute {
+                openAttribute?.nameLength = name.count
+                spanBytes.append(contentsOf: name)
+            } else if spanIsDetailed {
+                spanOverflow = true
+            }
+            return
+        }
         let (prefix, local) = Self.split(name)
         keepsAttribute =
             detail != nil && !nameTooLong && (capturesNodes || interestingAttributes.contains(local))
@@ -523,6 +680,20 @@ struct XMLTagLexer {
     }
 
     private mutating func endAttribute() {
+        if recordsSpans {
+            if keepsAttribute, let finished = openAttribute {
+                if spanAttributeBase + spanAttributes.count - spanFirstAttribute < Self.attributeLimit {
+                    spanAttributes.append(finished)
+                } else {
+                    spanOverflow = true
+                    dropOpenAttributeBytes()
+                }
+            }
+            openAttribute = nil
+            keepsAttribute = false
+            whitespaceStart = nil
+            return
+        }
         if keepsAttribute, var finished = attribute {
             finished.end = position + 1
             if detail?.attributes.count ?? 0 < Self.attributeLimit {
@@ -537,6 +708,11 @@ struct XMLTagLexer {
     }
 
     private mutating func endStartTag(empty: Bool) {
+        if recordsSpans {
+            finishSpan(empty: empty, end: position + 1)
+            enterText()
+            return
+        }
         let tagOrdinal = ordinal
         ordinal += 1
         let interest = detail.flatMap { interestingNames.firstIndex(of: $0.localName) }
@@ -568,6 +744,11 @@ struct XMLTagLexer {
             failed = true
             return
         }
+        if recordsSpans {
+            finishEndSpan(name: nameTooLong ? nil : name.withUnsafeBytes { trackedName($0) }, end: position + 1)
+            enterText()
+            return
+        }
         if let open = openDetails.last, open.depth == depth {
             openDetails.removeLast()
             if var found = details[open.ordinal] {
@@ -589,6 +770,147 @@ struct XMLTagLexer {
                     decisive: false))
         }
         enterText()
+    }
+
+    // MARK: tags of span mode
+
+    /// Index in `interestingNames` of the local part of a raw name, without a copy of it.
+    private func trackedName(_ qname: UnsafeRawBufferPointer) -> Int? {
+        var first = 0
+        while first < qname.count, qname[first] != UInt8(ascii: ":") { first += 1 }
+        first = first == qname.count ? 0 : first + 1
+        let length = qname.count - first
+        for index in interestingNames.indices where interestingNames[index].count == length {
+            var offset = 0
+            while offset < length, interestingNames[index][offset] == qname[first + offset] { offset += 1 }
+            if offset == length { return index }
+        }
+        return nil
+    }
+
+    private mutating func beginSpan() {
+        spanName = nameTooLong ? nil : name.withUnsafeBytes { trackedName($0) }
+        spanIsDetailed = spanName.map { $0 < detailedCount } ?? false
+        spanOverflow = false
+        spanFirstAttribute = spanAttributeBase + spanAttributes.count
+        openAttribute = nil
+    }
+
+    /// The bytes of an attribute that will not be recorded: nothing would ever free them.
+    private mutating func dropOpenAttributeBytes() {
+        guard let first = openAttribute.map({ $0.bytes - spanByteBase }), first <= spanBytes.count else { return }
+        spanBytes.removeLast(spanBytes.count - first)
+    }
+
+    /// Records the start tag from `tagStart` to `end`.
+    private mutating func finishSpan(empty: Bool, end: Int64) {
+        spans.append(
+            XMLTagSpan(
+                kind: empty ? .empty : .start, isComplete: spanIsDetailed && !spanOverflow, depth: depth,
+                ordinal: ordinal, nameIndex: spanName, start: tagStart, end: end, firstAttribute: spanFirstAttribute,
+                attributeCount: spanAttributeBase + spanAttributes.count - spanFirstAttribute))
+        ordinal += 1
+        rootSeen = true
+        spanIsDetailed = false
+        if !empty { depth += 1 }
+        if empty, depth == 0 { rootClosed = true }
+    }
+
+    /// Records the end tag from `tagStart` to `end`; `depth` is already that of its element.
+    private mutating func finishEndSpan(name: Int?, end: Int64) {
+        spans.append(
+            XMLTagSpan(
+                kind: .end, isComplete: false, depth: depth, ordinal: -1, nameIndex: name, start: tagStart, end: end,
+                firstAttribute: spanAttributeBase + spanAttributes.count, attributeCount: 0))
+        if depth == 0 { rootClosed = true }
+    }
+
+    /// Reads the whole start or end tag at the "<" at `index`. 0: it does not end in this chunk, or is not a plain
+    /// tag, or something in it is unusual. Then nothing has changed, and the automaton reads it instead.
+    private mutating func quickTag(_ bytes: UnsafeRawBufferPointer, at index: Int) -> Int {
+        let count = bytes.count
+        let base = position - Int64(index)  // offset of the chunk's first byte
+        var next = index + 1
+        guard next < count else { return 0 }
+        if bytes[next] == UInt8(ascii: "/") {
+            next += 1
+            let nameStart = next
+            while next < count, !Self.endsName(bytes[next]) { next += 1 }
+            guard next < count, bytes[next] == UInt8(ascii: ">"), next - nameStart <= Self.nameLimit, depth > 0 else {
+                return 0
+            }
+            tagStart = position
+            depth -= 1
+            finishEndSpan(
+                name: trackedName(UnsafeRawBufferPointer(rebasing: bytes[nameStart..<next])),
+                end: base + Int64(next) + 1)
+            position = base + Int64(next) + 1
+            return next + 1 - index
+        }
+        guard !rootClosed, !Self.endsName(bytes[next]), bytes[next] != UInt8(ascii: "!"),
+            bytes[next] != UInt8(ascii: "?")
+        else { return 0 }
+        let nameStart = next
+        while next < count, !Self.endsName(bytes[next]) { next += 1 }
+        guard next < count, next - nameStart <= Self.nameLimit else { return 0 }
+        let tracked = trackedName(UnsafeRawBufferPointer(rebasing: bytes[nameStart..<next]))
+        let detailed = tracked.map { $0 < detailedCount } ?? false
+        let attributesBefore = spanAttributes.count
+        let bytesBefore = spanBytes.count
+        var empty = false
+        scan: while true {
+            let spaceStart = next
+            while next < count, Self.isSpace(bytes[next]) { next += 1 }
+            guard next < count else { break scan }
+            if bytes[next] == UInt8(ascii: ">") || bytes[next] == UInt8(ascii: "/") {
+                if bytes[next] == UInt8(ascii: "/") {
+                    next += 1
+                    guard next < count, bytes[next] == UInt8(ascii: ">") else { break scan }
+                    empty = true
+                }
+                tagStart = position
+                spanName = tracked
+                spanIsDetailed = detailed
+                spanOverflow = false
+                spanFirstAttribute = spanAttributeBase + attributesBefore
+                finishSpan(empty: empty, end: base + Int64(next) + 1)
+                position = base + Int64(next) + 1
+                return next + 1 - index
+            }
+            let attributeStart = next
+            guard spaceStart < next else { break scan }
+            while next < count, !Self.endsName(bytes[next]) { next += 1 }
+            let attributeEnd = next
+            guard attributeEnd > attributeStart else { break scan }
+            while next < count, Self.isSpace(bytes[next]) { next += 1 }
+            guard next < count, bytes[next] == UInt8(ascii: "=") else { break scan }
+            next += 1
+            while next < count, Self.isSpace(bytes[next]) { next += 1 }
+            guard next < count, bytes[next] == UInt8(ascii: "\"") || bytes[next] == UInt8(ascii: "'") else {
+                break scan
+            }
+            let quote = bytes[next]
+            next += 1
+            let valueStart = next
+            while next < count, bytes[next] != quote, bytes[next] != UInt8(ascii: "<") { next += 1 }
+            guard next < count, bytes[next] == quote else { break scan }
+            if detailed {
+                guard attributeEnd - attributeStart <= Self.nameLimit, next - valueStart <= valueLimit,
+                    spanAttributes.count - attributesBefore < Self.attributeLimit
+                else { break scan }
+                spanAttributes.append(
+                    SpanAttribute(
+                        start: base + Int64(spaceStart), valueStart: base + Int64(valueStart),
+                        bytes: spanByteBase + spanBytes.count, nameLength: attributeEnd - attributeStart,
+                        valueLength: next - valueStart))
+                spanBytes.append(contentsOf: UnsafeRawBufferPointer(rebasing: bytes[attributeStart..<attributeEnd]))
+                spanBytes.append(contentsOf: UnsafeRawBufferPointer(rebasing: bytes[valueStart..<next]))
+            }
+            next += 1
+        }
+        spanAttributes.removeLast(spanAttributes.count - attributesBefore)
+        spanBytes.removeLast(spanBytes.count - bytesBefore)
+        return 0
     }
 
     // MARK: nodes (capture mode)
@@ -620,4 +942,27 @@ struct XMLTagLexer {
         }
         enterText()
     }
+}
+
+/// One start or end tag of a part: where its bytes are. A plain value: nothing is allocated for it.
+package struct XMLTagSpan: Sendable, Hashable {
+    package enum Kind: Sendable, Hashable { case start, empty, end }
+
+    package let kind: Kind
+    /// The attributes of the tag were all kept (`XMLTagWindow.attribute`).
+    let isComplete: Bool
+    /// Of the element, root 0.
+    package let depth: Int
+    /// The number among all start tags, from 0; −1 for an end tag.
+    package let ordinal: Int
+    /// Index in the lexer's list of names, nil for any other local name.
+    let nameIndex: Int?
+    /// The "<".
+    package let start: Int64
+    /// After the ">".
+    package let end: Int64
+    let firstAttribute: Int
+    let attributeCount: Int
+
+    package var range: Range<Int64> { start..<end }
 }
