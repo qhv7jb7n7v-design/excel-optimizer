@@ -133,13 +133,46 @@ private func expectUnknownKind<Value: Decodable>(_ type: Value.Type, sourceLocat
     @Test func planErrorsAndConfirmations() throws {
         #expect(
             WriteConfirmation.allCases.map(\.rawValue) == [
-                "signedPackage", "iterativeCalculation", "printerSettingsReset",
+                "signedPackage", "iterativeCalculation", "printerSettingsReset", "usedRangeChange",
+                "futureInputFormat", "conditionalFormatMerge",
             ])
         try expectRoundTrip(
             PlanConflict(
                 part: part, opportunities: [OpportunityID(rawValue: "B"), OpportunityID(rawValue: "A")],
                 reason: .sameSelector),
             #"{"opportunities":["A","B"],"part":"/xl/worksheets/sheet1.xml","reason":"sameSelector"}"#)
+    }
+
+    @Test func sheetEditAction() throws {
+        try expectRoundTrip(
+            PartAction.editSheet(SheetEdit(formats: [FormatBlockEdit(block: 0, rules: 1, groups: [])])),
+            #"{"kind":"editSheet","sheet":{"elements":[],"formats":[{"block":0,"groups":[],"rules":1}]}}"#)
+        let full = PartAction.editSheet(
+            SheetEdit(
+                basis: SheetBasis(
+                    boundary: DataBoundary(maxRow: 2, maxColumn: 3), styleClasses: [0, .max],
+                    keep: [
+                        KeepArea(
+                            area: CellArea(firstRow: 4, firstColumn: 1, lastRow: 4, lastColumn: 2), reason: .merge)
+                    ]),
+                cells: CellTrim(expected: CellTrimCounts(cells: 7, rows: 2)),
+                lines: LineStyleTrim(
+                    input: [CellArea(firstRow: 5, firstColumn: 1, lastRow: 9, lastColumn: 1)],
+                    expected: LineStyleCounts(
+                        rows: 1, columns: 2, removedColumns: 3, removedRowsAlone: 4, removedRowsWithCells: 5)),
+                formats: [FormatBlockEdit(block: 1, rules: 2, groups: [FormatGroup(sqref: "A1", rules: [0, 1])])]))
+        #expect(try JSONDecoder().decode(PartAction.self, from: Data(encoded(full).utf8)) == full)
+    }
+
+    @Test func benefitAndConflictReasons() throws {
+        #expect(ConflictReason.basisDiffers.rawValue == "basisDiffers")
+        #expect(ConflictReason.sameSheetField.rawValue == "sameSheetField")
+        let tidy = OptimizationOpportunity(
+            id: OpportunityID(rawValue: "RANGE-002"), risk: .low,
+            changeSet: ChangeSet([PartChange(part: part, action: .recompressIfSmaller)]), benefit: .tidy)
+        let json = try encoded(tidy)
+        #expect(json.contains(#""benefit":"tidy""#))
+        #expect(try JSONDecoder().decode(OptimizationOpportunity.self, from: Data(json.utf8)) == tidy)
     }
 
     @Test func anUnknownKindIsRejected() {

@@ -158,6 +158,9 @@ final class L1Run {
                 } else {
                     checkRecompressed(sourceEntry, resultEntry, subject: subject)
                 }
+            case .editSheet?:
+                // until T15 (design 3.2): L1 cannot prove a sheet edit, so it fails closed
+                fail(.editedParts, .modelDiffers, [subject])
             case .edit(let edits)?:
                 checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
                 if let sourcePart = sourcePackage.index.entries[sourcePosition].part,

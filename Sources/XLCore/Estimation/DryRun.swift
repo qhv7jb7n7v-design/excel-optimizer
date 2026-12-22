@@ -119,7 +119,7 @@ public actor DryRun {
         }
 
         // 4. The report, as Execution builds it
-        let parts = outcomes(of: plan, written: written)
+        let parts = try outcomes(of: plan, written: written)
         var originalSizes: [String: Int64] = [:]
         for change in originals {
             if let figure = figure(change.part, .recompressIfSmaller) {
@@ -197,7 +197,9 @@ public actor DryRun {
     // MARK: The report
 
     /// The same rows `Executor` reports (step 9): by the plan, from what the writer did.
-    private func outcomes(of plan: ExecutionPlan, written: ZipWriteResult) -> [PartOutcome] {
+    private func outcomes(of plan: ExecutionPlan, written: ZipWriteResult)
+        throws(ExecutionError) -> [PartOutcome]
+    {
         var after: [Int: ZipWrittenEntry] = [:]
         for entry in written.entries { after[entry.sourceIndex] = entry }
         var parts: [PartOutcome] = []
@@ -209,6 +211,7 @@ public actor DryRun {
                 switch (change.action, result?.outcome) {
                 case (.delete, _): .deleted
                 case (.edit, _): .edited
+                case (.editSheet, _): throw .unwritable(reason: "editSheetNotImplemented")  // T3
                 case (.recompressIfSmaller, .replaced?): .recompressed
                 case (.recompressIfSmaller, _): .notSmaller
                 }

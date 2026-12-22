@@ -18,9 +18,13 @@ public struct ChangeSet: Codable, Sendable, Hashable {
     /// touch content. Anything else edited (a sheet's `pageSetup`) is a content change.
     static func scope(of changes: [PartChange]) -> WriteScope {
         for change in changes {
-            guard case .edit(let edits) = change.action else { continue }
-            if !change.part.isPackageMetadata { return .full }
-            if edits.contains(where: { if case .pageSetup = $0.selector { true } else { false } }) { return .full }
+            switch change.action {
+            case .delete, .recompressIfSmaller: continue
+            case .editSheet: return .full
+            case .edit(let edits):
+                if !change.part.isPackageMetadata { return .full }
+                if edits.contains(where: { if case .pageSetup = $0.selector { true } else { false } }) { return .full }
+            }
         }
         return .packageOnly
     }
@@ -54,6 +58,8 @@ public enum PartAction: Sendable, Hashable {
     case recompressIfSmaller
     /// Content changes; always re-deflated (ADR-0002).
     case edit([XMLEdit])
+    /// A worksheet changed by rule (ADR-0012); always re-deflated, like `edit`.
+    case editSheet(SheetEdit)
 }
 
 /// One cut: every element the selector matches, or one attribute of each.
@@ -96,8 +102,8 @@ extension PartName {
 // MARK: - JSON: `{"kind": <case>, <named fields>}` (ADR-0008 §7, ADR-0010 §8)
 
 extension PartAction: Codable {
-    private enum Kind: String, Codable { case delete, recompressIfSmaller, edit }
-    private enum CodingKeys: String, CodingKey { case kind, edits }
+    private enum Kind: String, Codable { case delete, recompressIfSmaller, edit, editSheet }
+    private enum CodingKeys: String, CodingKey { case kind, edits, sheet }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -105,6 +111,7 @@ extension PartAction: Codable {
         case .delete: self = .delete
         case .recompressIfSmaller: self = .recompressIfSmaller
         case .edit: self = .edit(try container.decode([XMLEdit].self, forKey: .edits))
+        case .editSheet: self = .editSheet(try container.decode(SheetEdit.self, forKey: .sheet))
         }
     }
 
@@ -116,6 +123,9 @@ extension PartAction: Codable {
         case .edit(let edits):
             try container.encode(Kind.edit, forKey: .kind)
             try container.encode(edits, forKey: .edits)
+        case .editSheet(let sheet):
+            try container.encode(Kind.editSheet, forKey: .kind)
+            try container.encode(sheet, forKey: .sheet)
         }
     }
 }

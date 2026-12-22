@@ -181,6 +181,38 @@
         }
       }
     },
+    "ui.optimize.confirm.conditionalFormatMerge.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identical conditional formatting rules will be merged. Cells will look the same and the order of the rules is kept. Editing a merged rule changes its whole range at once. If macros refer to rules by number, check that they still work."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одинаковые правила условного форматирования будут собраны. Ячейки будут выглядеть так же, порядок правил сохранится. Правка общего правила изменит сразу весь его диапазон. Если макросы обращаются к правилам по номеру, проверьте их работу."
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.conditionalFormatMerge.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conditional formatting rules"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила условного форматирования"
+          }
+        }
+      }
+    },
     "ui.optimize.confirm.continue": {
       "localizations": {
         "en": {
@@ -193,6 +225,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Продолжить…"
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.futureInputFormat.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The format prepared for empty rows below the data and empty columns to the right of it will be removed. The sheet looks the same now. But data entered there later gets the default format: for example, a date or a code with leading zeros will show as a number. Column widths, row heights, fills and borders are kept."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Будет убран заготовленный формат пустых строк ниже данных и пустых столбцов правее данных. Сейчас лист выглядит так же. Но если позже ввести туда данные, они получат обычный формат: например, дата или код с ведущими нулями отобразятся как число. Ширина столбцов, высота строк, заливка и границы останутся."
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.futureInputFormat.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format for future input"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат для будущего ввода"
           }
         }
       }
@@ -305,6 +369,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Цифровая подпись"
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.usedRangeChange.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workbook has macros, and the used range of its sheets will get smaller. UsedRange, SpecialCells(xlLastCell) and End(xlDown) over empty cells may see a smaller area, so a macro may go through fewer rows."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге есть макросы, а используемый диапазон листов станет меньше. UsedRange, SpecialCells(xlLastCell) и End(xlDown) по пустым ячейкам могут увидеть меньшую область, и макрос пройдёт меньше строк."
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.usedRangeChange.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used range"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используемый диапазон"
           }
         }
       }
@@ -1093,6 +1189,38 @@
         }
       }
     },
+    "ui.optimize.warn.conditionalFormatMerge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editing a merged rule changes its whole range."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правка общего правила изменит весь его диапазон."
+          }
+        }
+      }
+    },
+    "ui.optimize.warn.futureInputFormat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data entered later beyond the current data gets the default format."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные, введённые позже за пределами нынешних, получат обычный формат."
+          }
+        }
+      }
+    },
     "ui.optimize.warn.iterativeCalculation": {
       "localizations": {
         "en": {
@@ -1121,6 +1249,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "⚠ Сбросятся настройки драйвера принтера на листах: %1$lld."
+          }
+        }
+      }
+    },
+    "ui.optimize.warn.usedRangeChange": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Macros will see a smaller used range."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Макросы увидят меньший используемый диапазон."
           }
         }
       }

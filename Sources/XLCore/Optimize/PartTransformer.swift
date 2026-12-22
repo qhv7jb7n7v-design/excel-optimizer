@@ -78,6 +78,9 @@ final class PartTransformer {
             case .edit(let list):
                 actions[entry] = .replace(onlyIfSmaller: false)
                 edits = list.map(\.spliceEdit)
+            case .editSheet:
+                // until T3 (design 3.2): refused, never written without the edit
+                throw .unwritable(reason: "editSheetNotImplemented")
             }
             jobs[entry] = PartJob(
                 entry: entry, part: part, edits: edits, sourceSize: info.uncompressedSize, sourceCRC: info.crc32)

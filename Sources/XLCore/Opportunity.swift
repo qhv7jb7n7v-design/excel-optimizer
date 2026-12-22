@@ -27,6 +27,10 @@ public struct SizeEstimate: Codable, Sendable, Hashable {
     }
 }
 
+/// What an opportunity is worth (ADR-0012 §4). `tidy` (RANGE-002, RANGE-003) is worth writing even when the
+/// copy is no smaller.
+public enum Benefit: String, Codable, Sendable { case size, tidy }
+
 /// "PKG-001", "PKG-003", "META-001.thumbnail", "META-001.printerSettings".
 public struct OpportunityID: RawRepresentable, Codable, Sendable, Hashable, Comparable {
     public let rawValue: String
@@ -50,7 +54,9 @@ public struct OptimizationOpportunity: Codable, Sendable, Hashable, Identifiable
     public let id: OpportunityID
     public let module: ModuleID
     public let risk: RiskLevel
-    /// Its own confirmations (`iterativeCalculation`, `printerSettingsReset`); policy ones are added by the plan.
+    public let benefit: Benefit
+    /// Its own confirmations (`iterativeCalculation`, `printerSettingsReset`, …); policy ones are added by
+    /// the plan.
     public let confirmations: [WriteConfirmation]
     /// LOW → true; MEDIUM and HIGH → false (НФТ-5).
     public let selectedByDefault: Bool
@@ -59,11 +65,12 @@ public struct OptimizationOpportunity: Codable, Sendable, Hashable, Identifiable
 
     public init(
         id: OpportunityID, module: ModuleID? = nil, risk: RiskLevel, confirmations: [WriteConfirmation] = [],
-        heuristic: SizeEstimate? = nil, changeSet: ChangeSet
+        heuristic: SizeEstimate? = nil, changeSet: ChangeSet, benefit: Benefit = .size
     ) {
         self.id = id
         self.module = module ?? id.module
         self.risk = risk
+        self.benefit = benefit
         self.confirmations = Array(Set(confirmations)).sorted()
         selectedByDefault = risk == .low
         self.heuristic = heuristic

@@ -3,8 +3,11 @@
 // Merge table: `delete` absorbs `recompressIfSmaller`; `edit` absorbs `recompressIfSmaller` (an edited part is
 // always re-deflated, ADR-0002); `edit` + `edit` are joined. `delete` + `edit`, a part deleted twice, a repeated
 // selector and selectors that can match the same element are conflicts: an optimizer error, not the user's.
-// All edits of 0.2 cut disjoint ranges, so the result does not depend on order; the plan is canonical
-// (contributions by opportunity id, edits by selector) whatever order the opportunities came in.
+// Sheets (ADR-0012 §3): `editSheet` + `editSheet` unite their fields, `edit` goes into `elements`, `delete`
+// absorbs `editSheet`; two different bases or one field from two opportunities are conflicts.
+// The order of edits inside a sheet is the order of its bytes, so the result does not depend on order; the plan
+// is canonical (contributions by opportunity id, edits by selector, blocks by number) whatever order the
+// opportunities came in.
 
 public enum PlanError: Error, Sendable, Hashable {
     /// `policy.writeBlockers`, in policy order: the workbook is analysis-only.
@@ -33,6 +36,9 @@ public enum InvalidOpportunityReason: String, Codable, Sendable, Hashable {
     case selectorOutsidePart  // a relationship selector outside a `.rels` part, and so on
     /// Only `pageSetup` may lose an attribute: a `Relationship` or `Override` without one is invalid.
     case removalNotAllowed
+    /// A sheet edit without the basis its `cells` or `lines` need, with `elements` of its own (the Planner
+    /// fills them) or with one format block twice.
+    case malformedSheetEdit
     case mediumWithoutConfirmation  // MEDIUM only with the user's confirmation (НФТ-5)
 }
 
@@ -42,6 +48,7 @@ public enum SpliceFailure: String, Codable, Sendable, Hashable {
     case overlappingRanges  // two cuts intersect
     case notUTF8  // only UTF-8 parts are edited (design 2.2 §2.2, item 4)
     case conformanceMismatch  // the part's root is not of the main part's variant
+    case countsDiffer  // a sheet rule removed other than it expected (ADR-0012 §2)
 }
 
 public struct PlanConflict: Codable, Sendable, Hashable {
@@ -59,6 +66,8 @@ public struct PlanConflict: Codable, Sendable, Hashable {
 
 public enum ConflictReason: String, Codable, Sendable, Hashable {
     case deleteAndEdit, deletedTwice, sameSelector, overlappingSelectors
+    case basisDiffers  // two sheet edits of one part rely on different bases: a code error
+    case sameSheetField  // two opportunities set the same field of a sheet edit
 }
 
 /// What one selected opportunity asked for on one part, kept for attribution (design 2.2 §6.2).
@@ -70,7 +79,7 @@ public struct Contribution: Codable, Sendable, Hashable {
 /// The single resulting action on a part.
 public struct PlannedChange: Codable, Sendable, Hashable {
     public let part: PartName
-    /// `.edit` holds the joined edits in canonical order.
+    /// `.edit` holds the joined edits in canonical order; `.editSheet` the united sheet edit.
     public let action: PartAction
     /// Sorted by opportunity.
     public let contributions: [Contribution]
@@ -178,10 +187,21 @@ public struct Planner: Sendable {
         let sorted = contributions.sorted { $0.opportunity < $1.opportunity }
         let deleters = sorted.filter { $0.action == .delete }.map(\.opportunity)
         var edits: [(edit: XMLEdit, by: OpportunityID)] = []
+        var sheets: [(sheet: SheetEdit, by: OpportunityID)] = []
         for contribution in sorted {
-            if case .edit(let list) = contribution.action { edits += list.map { ($0, contribution.opportunity) } }
+            switch contribution.action {
+            case .delete, .recompressIfSmaller: break
+            case .edit(let list): edits += list.map { ($0, contribution.opportunity) }
+            case .editSheet(let sheet):
+                sheets.append((sheet, contribution.opportunity))
+                edits += sheet.elements.map { ($0, contribution.opportunity) }
+            }
         }
-        if !deleters.isEmpty, !edits.isEmpty {
+        // checked even when the part is deleted: a disagreement is a code error either way
+        let sheet = try unite(part: part, sheets)
+        // `delete` absorbs a sheet edit (ADR-0012 §3), but not a cut by selector, as before
+        let isCutBySelector = sorted.contains { if case .edit = $0.action { true } else { false } }
+        if !deleters.isEmpty, isCutBySelector {
             throw .conflict(PlanConflict(part: part, opportunities: deleters + edits.map(\.by), reason: .deleteAndEdit))
         }
         if deleters.count > 1 {
@@ -191,13 +211,56 @@ public struct Planner: Sendable {
         let action: PartAction
         if !deleters.isEmpty {
             action = .delete
-        } else if !edits.isEmpty {
+        } else if !edits.isEmpty || sheet != nil {
             try checkDisjoint(part: part, edits)
-            action = .edit(edits.map(\.edit).sorted { $0.sortKey.lexicographicallyPrecedes($1.sortKey) })
+            let joined = edits.map(\.edit).sorted { $0.sortKey.lexicographicallyPrecedes($1.sortKey) }
+            if let sheet {
+                action = .editSheet(
+                    SheetEdit(
+                        elements: joined, basis: sheet.basis, cells: sheet.cells, lines: sheet.lines,
+                        formats: sheet.formats))
+            } else {
+                action = .edit(joined)
+            }
         } else {
             action = .recompressIfSmaller
         }
         return PlannedChange(part: part, action: action, contributions: sorted)
+    }
+
+    /// The fields of every sheet edit of a part, without `elements`; nil when there is none. Each field comes
+    /// from one opportunity at most, and every basis given is the same one.
+    private static func unite(part: PartName, _ sheets: [(sheet: SheetEdit, by: OpportunityID)])
+        throws(PlanError) -> SheetEdit?
+    {
+        guard !sheets.isEmpty else { return nil }
+        func conflict(_ first: OpportunityID, _ second: OpportunityID, _ reason: ConflictReason) -> PlanError {
+            .conflict(PlanConflict(part: part, opportunities: [first, second], reason: reason))
+        }
+        var basis: (value: SheetBasis, by: OpportunityID)?
+        var cells: (value: CellTrim, by: OpportunityID)?
+        var lines: (value: LineStyleTrim, by: OpportunityID)?
+        var formats: (value: [FormatBlockEdit], by: OpportunityID)?
+        for (sheet, id) in sheets {
+            if let value = sheet.basis {
+                if let basis, basis.value != value { throw conflict(basis.by, id, .basisDiffers) }
+                basis = (value, id)
+            }
+            if let value = sheet.cells {
+                if let cells { throw conflict(cells.by, id, .sameSheetField) }
+                cells = (value, id)
+            }
+            if let value = sheet.lines {
+                if let lines { throw conflict(lines.by, id, .sameSheetField) }
+                lines = (value, id)
+            }
+            if !sheet.formats.isEmpty {
+                if let formats { throw conflict(formats.by, id, .sameSheetField) }
+                formats = (sheet.formats, id)
+            }
+        }
+        return SheetEdit(
+            basis: basis?.value, cells: cells?.value, lines: lines?.value, formats: formats?.value ?? [])
     }
 
     /// Two edits may not match one element: the cut ranges would intersect or repeat.
@@ -242,6 +305,14 @@ public struct Planner: Sendable {
                     if edit.expectedMatches < 1 { throw invalid(.nonPositiveMatches) }
                     try validate(edit.selector, edit.removal, in: change.part, invalid)
                 }
+            case .editSheet(let sheet):
+                if change.part.isPackageMetadata { throw invalid(.selectorOutsidePart) }
+                if !sheet.elements.isEmpty { throw invalid(.malformedSheetEdit) }
+                if sheet.cells == nil, sheet.lines == nil, sheet.formats.isEmpty { throw invalid(.emptyEdit) }
+                if sheet.cells != nil || sheet.lines != nil, sheet.basis == nil {
+                    throw invalid(.malformedSheetEdit)
+                }
+                if Set(sheet.formats.map(\.block)).count != sheet.formats.count { throw invalid(.malformedSheetEdit) }
             }
         }
     }

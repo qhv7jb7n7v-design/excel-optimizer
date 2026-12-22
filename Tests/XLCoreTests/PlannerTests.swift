@@ -60,6 +60,39 @@ private let printerOpportunity = opportunity(
     ])
 private let all = [pkg001, pkg003, thumbnailOpportunity, printerOpportunity]
 
+/// Range operations of 0.3 on one sheet (ADR-0012).
+private let basis = SheetBasis(
+    boundary: DataBoundary(maxRow: 10, maxColumn: 3), styleClasses: [0, 1],
+    keep: [KeepArea(area: CellArea(firstRow: 12, firstColumn: 1, lastRow: 12, lastColumn: 2), reason: .merge)])
+private let otherBasis = SheetBasis(boundary: DataBoundary(maxRow: 11, maxColumn: 3), styleClasses: [0, 1], keep: [])
+private let cellTrim = CellTrim(expected: CellTrimCounts(cells: 5, rows: 1))
+private let lineTrim = LineStyleTrim(
+    input: [],
+    expected: LineStyleCounts(rows: 2, columns: 1, removedColumns: 0, removedRowsAlone: 0, removedRowsWithCells: 1))
+private func block(_ number: Int) -> FormatBlockEdit {
+    FormatBlockEdit(block: number, rules: 2, groups: [FormatGroup(sqref: "A1:B2", rules: [0])])
+}
+
+private func sheetOpportunity(
+    _ id: String, _ sheet: SheetEdit, part: PartName = sheet1, confirmations: [WriteConfirmation] = [],
+    benefit: Benefit = .size
+) -> OptimizationOpportunity {
+    OptimizationOpportunity(
+        id: OpportunityID(rawValue: id), risk: confirmations.isEmpty ? .low : .medium, confirmations: confirmations,
+        changeSet: ChangeSet([PartChange(part: part, action: .editSheet(sheet))]), benefit: benefit)
+}
+
+private let range001 = sheetOpportunity(
+    "RANGE-001", SheetEdit(basis: basis, cells: cellTrim), confirmations: [.usedRangeChange])
+private let range002 = sheetOpportunity(
+    "RANGE-002", SheetEdit(basis: basis, lines: lineTrim), confirmations: [.futureInputFormat], benefit: .tidy)
+private let range003 = sheetOpportunity(
+    "RANGE-003", SheetEdit(formats: [block(2), block(0)]), confirmations: [.conditionalFormatMerge], benefit: .tidy)
+
+private func plan(_ opportunities: [OptimizationOpportunity]) throws -> ExecutionPlan {
+    try Planner(policy: policy(), opportunities: opportunities).plan(selection: Set(opportunities.map(\.id)))
+}
+
 private func ids(_ values: String...) -> Set<OpportunityID> {
     Set(values.map(OpportunityID.init(rawValue:)))
 }
@@ -168,6 +201,128 @@ private func planned(_ plan: ExecutionPlan, _ part: PartName) -> PlannedChange? 
         #expect(
             planned(plan, workbookRels)?.action
                 == .edit([edit(.relationship(id: "RID1")), edit(.relationship(id: "rId1"))]))
+    }
+
+    // MARK: sheet edits (ADR-0012 §3)
+
+    @Test func theFieldsOfThreeOperationsAreUnited() throws {
+        let result = try plan([range003, range001, pkg001, printerOpportunity, range002])
+        let change = try #require(planned(result, sheet1))
+        #expect(
+            change.action
+                == .editSheet(
+                    SheetEdit(
+                        elements: [edit(.pageSetup(relationshipIds: ["rId1"]), .attribute(rId))], basis: basis,
+                        cells: cellTrim, lines: lineTrim, formats: [block(0), block(2)])))
+        #expect(
+            change.changedBy.map(\.rawValue) == ["META-001.printerSettings", "RANGE-001", "RANGE-002", "RANGE-003"])
+        #expect(change.recompressionRequested)
+        #expect(result.scope == .full)
+        #expect(
+            result.requiredConfirmations
+                == [.conditionalFormatMerge, .futureInputFormat, .printerSettingsReset, .usedRangeChange])
+    }
+
+    @Test func aSheetEditAloneStaysAsItIs() throws {
+        let change = try #require(planned(try plan([range001]), sheet1))
+        #expect(change.action == .editSheet(SheetEdit(basis: basis, cells: cellTrim)))
+    }
+
+    @Test func oneSheetPlanWhateverTheOrder() throws {
+        let all = [pkg001, printerOpportunity, range001, range002, range003]
+        let reference = try plan(all)
+        #expect(try plan(all.reversed()) == reference)
+        for shift in all.indices {
+            #expect(try plan(Array(all[shift...] + all[..<shift])) == reference)
+        }
+    }
+
+    @Test func differentBasesConflict() {
+        let other = sheetOpportunity("X", SheetEdit(basis: otherBasis, lines: lineTrim))
+        #expect(
+            throws: PlanError.conflict(
+                PlanConflict(part: sheet1, opportunities: [range001.id, other.id], reason: .basisDiffers))
+        ) { try plan([range001, other]) }
+    }
+
+    @Test(arguments: [
+        SheetEdit(basis: basis, cells: cellTrim), SheetEdit(basis: basis, lines: lineTrim),
+        SheetEdit(formats: [block(1)]),
+    ])
+    func oneFieldFromTwoOperationsConflicts(sheet: SheetEdit) {
+        let first = sheetOpportunity("A", sheet)
+        let second = sheetOpportunity("B", sheet)
+        #expect(
+            throws: PlanError.conflict(
+                PlanConflict(part: sheet1, opportunities: [first.id, second.id], reason: .sameSheetField))
+        ) { try plan([first, second]) }
+    }
+
+    @Test func theSameCutInASheetEditAndAnEditConflicts() {
+        let again = opportunity(
+            "X",
+            [PartChange(part: sheet1, action: .edit([edit(.pageSetup(relationshipIds: ["rId1"]), .attribute(rId))]))])
+        #expect(
+            throws: PlanError.conflict(
+                PlanConflict(
+                    part: sheet1, opportunities: [printerOpportunity.id, again.id], reason: .sameSelector))
+        ) { try plan([printerOpportunity, range001, again]) }
+    }
+
+    @Test func deleteAbsorbsASheetEdit() throws {
+        let deleter = opportunity("X", [PartChange(part: sheet1, action: .delete)])
+        let change = try #require(planned(try plan([range001, deleter]), sheet1))
+        #expect(change.action == .delete)
+        // but not a cut by selector
+        #expect(
+            throws: PlanError.conflict(
+                PlanConflict(
+                    part: sheet1, opportunities: [printerOpportunity.id, deleter.id],
+                    reason: .deleteAndEdit))
+        ) { try plan([printerOpportunity, range001, deleter]) }
+    }
+
+    @Test(arguments: [
+        (SheetEdit(), InvalidOpportunityReason.emptyEdit),
+        (SheetEdit(basis: basis), .emptyEdit),
+        (SheetEdit(cells: cellTrim), .malformedSheetEdit),
+        (SheetEdit(lines: lineTrim), .malformedSheetEdit),
+        (SheetEdit(formats: [block(1), block(1)]), .malformedSheetEdit),
+        (
+            SheetEdit(elements: [edit(.pageSetup(relationshipIds: ["rId1"]))], basis: basis, cells: cellTrim),
+            .malformedSheetEdit
+        ),
+    ])
+    func malformedSheetEditsAreRejected(sheet: SheetEdit, reason: InvalidOpportunityReason) {
+        let bad = sheetOpportunity("X", sheet)
+        #expect(throws: PlanError.invalidOpportunity(bad.id, reason)) {
+            try Planner(policy: policy(), opportunities: [bad])
+        }
+    }
+
+    @Test func aSheetEditOfPackageMetadataIsRejected() {
+        let bad = sheetOpportunity("X", SheetEdit(formats: [block(0)]), part: workbookRels)
+        #expect(throws: PlanError.invalidOpportunity(bad.id, .selectorOutsidePart)) {
+            try Planner(policy: policy(), opportunities: [bad])
+        }
+    }
+
+    @Test func aSheetEditNeedsTheFullScope() throws {
+        #expect(range001.changeSet.scope == .full)
+        let planner = try Planner(policy: policy(scope: .packageOnly), opportunities: [range001])
+        #expect(throws: PlanError.scopeNotAllowed(range001.id, needed: .full, allowed: .packageOnly)) {
+            try planner.plan(selection: [range001.id])
+        }
+    }
+
+    @Test func theNewConfirmationsAreAskedFor() throws {
+        let planner = try Planner(policy: policy(), opportunities: [range001, range002, range003])
+        #expect(planner.defaultSelection.isEmpty)
+        let result = try planner.plan(selection: [range001.id, range002.id, range003.id])
+        #expect(
+            throws: PlanError.confirmationMissing([.conditionalFormatMerge, .futureInputFormat, .usedRangeChange])
+        ) { try planner.authorize(result, granted: []) }
+        try planner.authorize(result, granted: [.conditionalFormatMerge, .futureInputFormat, .usedRangeChange])
     }
 
     // MARK: order

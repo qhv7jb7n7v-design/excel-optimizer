@@ -1,0 +1,167 @@
+// The sheet edit of ADR-0012 §1: a rule and the counts it must give, never byte offsets or a list of cells.
+// `SheetCutter` applies it at dry-run, at write time and in L1. It holds addresses of the workbook, so it
+// never goes into a report or a JSON export.
+
+/// The last row and column with content (RANGE-001 §2.1); 0 = no content.
+public struct DataBoundary: Codable, Sendable, Hashable {
+    public let maxRow: Int
+    public let maxColumn: Int
+
+    public init(maxRow: Int, maxColumn: Int) {
+        self.maxRow = maxRow
+        self.maxColumn = maxColumn
+    }
+}
+
+/// Why an empty cell past the data stays (RANGE-001).
+public enum KeptReason: String, Codable, Sendable, Hashable, CaseIterable {
+    case fill, border, alignment, protection, unknownStyle  // visible key differs from the fallback
+    case merge, hyperlink, comment, table, pivot  // protected areas
+    case formatReference  // CELL() reads its format (§2.8)
+    case otherMarkup
+}
+
+/// A rectangle of cells, 1-based, both corners included. Ordered by first row, then first column, then the end.
+public struct CellArea: Codable, Sendable, Hashable, Comparable {
+    public let firstRow, firstColumn, lastRow, lastColumn: Int
+
+    public init(firstRow: Int, firstColumn: Int, lastRow: Int, lastColumn: Int) {
+        self.firstRow = firstRow
+        self.firstColumn = firstColumn
+        self.lastRow = lastRow
+        self.lastColumn = lastColumn
+    }
+
+    public static func < (lhs: CellArea, rhs: CellArea) -> Bool {
+        (lhs.firstRow, lhs.firstColumn, lhs.lastRow, lhs.lastColumn)
+            < (rhs.firstRow, rhs.firstColumn, rhs.lastRow, rhs.lastColumn)
+    }
+}
+
+public struct KeepArea: Codable, Sendable, Hashable, Comparable {
+    public let area: CellArea
+    public let reason: KeptReason
+
+    public init(area: CellArea, reason: KeptReason) {
+        self.area = area
+        self.reason = reason
+    }
+
+    public static func < (lhs: KeepArea, rhs: KeepArea) -> Bool {
+        if lhs.area != rhs.area { return lhs.area < rhs.area }
+        return lhs.reason.rawValue < rhs.reason.rawValue
+    }
+}
+
+/// What both range operations rely on. Two opportunities on one sheet must carry equal bases.
+public struct SheetBasis: Codable, Sendable, Hashable {
+    public let boundary: DataBoundary
+    /// `cellXfs` index → class of the visible key; `UInt32.max` = unknown.
+    public let styleClasses: [UInt32]
+    /// Merges, links, comments, tables, pivots, format references; sorted.
+    public let keep: [KeepArea]
+
+    public init(boundary: DataBoundary, styleClasses: [UInt32], keep: [KeepArea]) {
+        self.boundary = boundary
+        self.styleClasses = styleClasses
+        self.keep = keep.sorted()
+    }
+}
+
+public struct CellTrimCounts: Codable, Sendable, Hashable {
+    public let cells, rows: Int64
+
+    public init(cells: Int64, rows: Int64) {
+        self.cells = cells
+        self.rows = rows
+    }
+}
+
+/// RANGE-001 on one sheet.
+public struct CellTrim: Codable, Sendable, Hashable {
+    public let expected: CellTrimCounts
+
+    public init(expected: CellTrimCounts) {
+        self.expected = expected
+    }
+}
+
+public struct LineStyleCounts: Codable, Sendable, Hashable {
+    public let rows, columns, removedColumns: Int64
+    /// Rows gone when RANGE-001 is not selected.
+    public let removedRowsAlone: Int64
+    /// All rows gone when both are selected.
+    public let removedRowsWithCells: Int64
+
+    public init(
+        rows: Int64, columns: Int64, removedColumns: Int64, removedRowsAlone: Int64, removedRowsWithCells: Int64
+    ) {
+        self.rows = rows
+        self.columns = columns
+        self.removedColumns = removedColumns
+        self.removedRowsAlone = removedRowsAlone
+        self.removedRowsWithCells = removedRowsWithCells
+    }
+}
+
+/// RANGE-002 on one sheet.
+public struct LineStyleTrim: Codable, Sendable, Hashable {
+    /// Data validation: keeps a line style, not a cell. Sorted.
+    public let input: [CellArea]
+    public let expected: LineStyleCounts
+
+    public init(input: [CellArea], expected: LineStyleCounts) {
+        self.input = input.sorted()
+        self.expected = expected
+    }
+}
+
+public struct FormatGroup: Codable, Sendable, Hashable {
+    public let sqref: String
+    public let rules: [Int]
+
+    public init(sqref: String, rules: [Int]) {
+        self.sqref = sqref
+        self.rules = rules
+    }
+}
+
+/// RANGE-003 on one `conditionalFormatting` element.
+public struct FormatBlockEdit: Codable, Sendable, Hashable {
+    /// Ordinal of the `conditionalFormatting` child of the worksheet.
+    public let block: Int
+    /// `cfRule` count in the source block, checked.
+    public let rules: Int
+    /// Empty = the block goes; one = `sqref` replaced; more = split.
+    public let groups: [FormatGroup]
+
+    public init(block: Int, rules: Int, groups: [FormatGroup]) {
+        self.block = block
+        self.rules = rules
+        self.groups = groups
+    }
+}
+
+public struct SheetEdit: Codable, Sendable, Hashable {
+    /// Cuts by selector on the same sheet (META-001 `pageSetup`): filled by the Planner only.
+    public let elements: [XMLEdit]
+    /// Required by `cells` and `lines`.
+    public let basis: SheetBasis?
+    /// RANGE-001.
+    public let cells: CellTrim?
+    /// RANGE-002.
+    public let lines: LineStyleTrim?
+    /// RANGE-003, sorted by `block`.
+    public let formats: [FormatBlockEdit]
+
+    public init(
+        elements: [XMLEdit] = [], basis: SheetBasis? = nil, cells: CellTrim? = nil, lines: LineStyleTrim? = nil,
+        formats: [FormatBlockEdit] = []
+    ) {
+        self.elements = elements
+        self.basis = basis
+        self.cells = cells
+        self.lines = lines
+        self.formats = formats.sorted { $0.block < $1.block }
+    }
+}

@@ -261,6 +261,7 @@ public enum Executor {
                 switch (change.action, after?.outcome) {
                 case (.delete, _): .deleted
                 case (.edit, _): .edited
+                case (.editSheet, _): throw ExecutionError.unwritable(reason: "editSheetNotImplemented")  // T3
                 case (.recompressIfSmaller, .replaced?): .recompressed
                 case (.recompressIfSmaller, _): .notSmaller
                 }
