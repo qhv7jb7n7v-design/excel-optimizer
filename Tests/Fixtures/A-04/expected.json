@@ -1,0 +1,120 @@
+{
+ "neg_dxf_out_of_range.xlsx": {
+  "expect": {
+   "dxfs": {
+    "outOfRange": 1,
+    "total": 1,
+    "unused": 1
+   }
+  },
+  "note": "a reference past the list is counted, not an error"
+ },
+ "neg_empty_styles.xlsx": {
+  "expect": {
+   "cellXfs": {
+    "total": 0,
+    "unused": 0
+   },
+   "dxfs": {
+    "total": 0,
+    "unused": 0
+   },
+   "named": {
+    "total": 0,
+    "unused": 0
+   }
+  },
+  "note": "no lists in styles.xml: all zeros, no findings"
+ },
+ "pos_cellxf_unused.xlsx": {
+  "expect": {
+   "cellXfs": {
+    "duplicates": 2,
+    "total": 3,
+    "unused": 1
+   }
+  },
+  "note": "index 0 counts as used; xf 2 is not used; the three are equal"
+ },
+ "pos_dxf_duplicates.xlsx": {
+  "expect": {
+   "dxfs": {
+    "distinct": 2,
+    "duplicates": 3,
+    "total": 5,
+    "unused": 0
+   }
+  },
+  "note": "five dxfs of two contents"
+ },
+ "pos_dxf_kinds.xlsx": {
+  "expect": {
+   "dxfs": {
+    "references": {
+     "cfRule": 1,
+     "filter": 1,
+     "pivotFormat": 1,
+     "table": 1,
+     "tableStyle": 1
+    },
+    "total": 5,
+    "unused": 0
+   }
+  },
+  "note": "one reference of each kind"
+ },
+ "pos_named_by_table.xlsx": {
+  "expect": {
+   "named": {
+    "heldByTables": 1,
+    "unused": 0
+   }
+  },
+  "note": "Foo is held by a table, not unused"
+ },
+ "pos_named_duplicates.xlsx": {
+  "expect": {
+   "named": {
+    "duplicateExtra": 2,
+    "duplicateGroups": 1
+   }
+  },
+  "note": "A, B, C have equal content: one group, two extra"
+ },
+ "pos_overview.xlsx": {
+  "expect": {
+   "cellXfs": {
+    "duplicates": 0,
+    "total": 2,
+    "unused": 0
+   },
+   "dxfs": {
+    "distinct": 2,
+    "duplicates": 0,
+    "references": {
+     "cfRule": 2
+    },
+    "total": 2,
+    "unused": 0
+   },
+   "named": {
+    "builtin": 1,
+    "custom": 2,
+    "heldByTables": 0,
+    "total": 3,
+    "unused": 1
+   }
+  },
+  "note": "Foo is used, Bar not; both dxfs are used by rules"
+ },
+ "pos_unused_named.xlsx": {
+  "expect": {
+   "named": {
+    "custom": 3,
+    "total": 4,
+    "unused": 2
+   }
+  },
+  "note": "three user styles, one used"
+ }
+}

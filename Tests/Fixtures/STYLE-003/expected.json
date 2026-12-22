@@ -1,0 +1,255 @@
+{
+ "neg_extension.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "extension"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "an element with an extension is left alone",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
+ },
+ "neg_invalid_reference.xlsx": {
+  "blockers": [
+   "invalidReference"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [],
+  "note": "a cell format points past cellStyleXfs",
+  "offered": false,
+  "removed": []
+ },
+ "neg_no_style_lists.xlsx": {
+  "blockers": [
+   "noStyleSheet"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [],
+  "note": "no cellStyleXfs",
+  "offered": false,
+  "removed": []
+ },
+ "neg_normal.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Normal",
+    "builtin"
+   ],
+   [
+    "Normal 2",
+    "normal"
+   ]
+  ],
+  "note": "a custom name that points to the sample 0 stays",
+  "offered": false,
+  "removed": []
+ },
+ "neg_nothing.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "only Normal: nothing to do",
+  "offered": false,
+  "removed": []
+ },
+ "neg_shared_sample_used.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByCellXf"
+   ],
+   [
+    "Foo2",
+    "referencedByCellXf"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "a cell format uses the sample: both names stay",
+  "offered": false,
+  "removed": []
+ },
+ "pos_basic.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByCellXf"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "three user styles, only Foo has a cell format: Bar and Baz and their samples go",
+  "offered": true,
+  "removed": [
+   "Bar",
+   "Baz"
+  ],
+  "samplesAfter": 2
+ },
+ "pos_builtin_kept.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Hyperlink",
+    "builtin"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "a built-in style nobody uses stays",
+  "offered": true,
+  "removed": [
+   "Foo"
+  ],
+  "samplesAfter": 2
+ },
+ "pos_macro_book.xlsm": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": true
+  },
+  "kept": [
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "macros: the operation asks to be confirmed",
+  "offered": true,
+  "removed": [
+   "Bar",
+   "Foo"
+  ],
+  "samplesAfter": 1
+ },
+ "pos_renumber.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Bar",
+    "referencedByCellXf"
+   ],
+   [
+    "Baz",
+    "referencedByCellXf"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "the first user style goes: xfId of the cell formats 2, 3 become 1, 2",
+  "offered": true,
+  "removed": [
+   "Foo"
+  ],
+  "samplesAfter": 3
+ },
+ "pos_shared_sample.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "two names for one sample, nobody uses it: both names and the sample go",
+  "offered": true,
+  "removed": [
+   "Foo",
+   "Foo2"
+  ],
+  "samplesAfter": 1
+ },
+ "pos_table_by_name.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByTable"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "Foo is named by a table column (case does not matter), nothing else uses it",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
+ },
+ "pos_unreferenced_cellxf.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByCellXf"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "a cell format that no cell uses still keeps its style",
+  "offered": false,
+  "removed": []
+ }
+}

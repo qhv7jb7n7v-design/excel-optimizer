@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""Reference of the style techcards A-04, STYLE-003 and O-06 (release 0.5). Dev tool, stdlib only, not shipped.
+
+  analyze(parts)            the numbers of A-04
+  plan_named / apply_named  STYLE-003: unused named styles
+  plan_dxf / apply_dxf      O-06: unused and duplicate dxfs, all dxfId references renumbered
+  verify_named / verify_dxf the L2 (V-07) rules: allowed style (content), not the index; written apart from the plans
+
+parts: {part name: bytes}, as read from the package. Nothing here writes a file.
+"""
+import re
+import zipfile
+import xml.etree.ElementTree as ET
+
+NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+ET.register_namespace("", NS)
+ET.register_namespace("x14", "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main")
+ET.register_namespace("r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
+ET.register_namespace("mc", "http://schemas.openxmlformats.org/markup-compatibility/2006")
+Q = lambda t: "{%s}%s" % (NS, t)
+LOC = lambda t: t.rsplit("}", 1)[-1]
+STYLES = "xl/styles.xml"
+ATTR_DXF = re.compile(rb'\b([\w:]*[dD]xf[iI]d)="(\d+)"')
+# every place that holds a dxf number (O-06 section 2.1); anything else that ends in DxfId blocks the operation
+KNOWN_DXF = {("cfRule", "dxfId"), ("colorFilter", "dxfId"), ("sortCondition", "dxfId"),
+             ("table", "dataDxfId"), ("table", "headerRowDxfId"), ("table", "totalsRowDxfId"),
+             ("table", "headerRowBorderDxfId"), ("table", "tableBorderDxfId"), ("table", "totalsRowBorderDxfId"),
+             ("tableColumn", "dataDxfId"), ("tableColumn", "headerRowDxfId"), ("tableColumn", "totalsRowDxfId"),
+             ("format", "dxfId"), ("tableStyleElement", "dxfId"), ("slicerStyleElement", "dxfId"),
+             ("timelineStyleElement", "dxfId")}
+TABLE_NAME_ATTRS = ("headerRowCellStyle", "dataCellStyle", "totalsRowCellStyle")
+
+
+def load(path):
+    with zipfile.ZipFile(path) as z:
+        return {i.filename: z.read(i.filename) for i in z.infolist()}
+
+
+def canon(e):
+    return "<%s %s>%s</>" % (LOC(e.tag), " ".join("%s=%s" % (LOC(k), v) for k, v in sorted(e.attrib.items())),
+                             "".join(canon(c) for c in e))
+
+
+def sheet_styles(parts):
+    """-> (root, dict of lists) or None."""
+    if STYLES not in parts:
+        return None
+    root = ET.fromstring(parts[STYLES])
+    g = lambda t: list(root.find(Q(t))) if root.find(Q(t)) is not None else []
+    return root, {k: g(k) for k in ("fonts", "fills", "borders", "numFmts", "cellStyleXfs", "cellXfs", "cellStyles", "dxfs")}
+
+
+def is_xml(name):
+    return name.endswith((".xml", ".rels")) and not name.startswith("[")
+
+
+def table_names(parts):
+    out = set()
+    for n, d in parts.items():
+        if n.startswith("xl/tables/") and n.endswith(".xml"):
+            for m in re.finditer(rb'\b(headerRowCellStyle|dataCellStyle|totalsRowCellStyle)="([^"]*)"', d):
+                out.add(m.group(2).decode().lower())
+    return out
+
+
+# --------------------------------------------------------------------------- content of a style (the allowed style)
+
+def resolved(root_lists, xf):
+    """What an xf looks like: number format code, font, fill, border, children, apply flags. No indices."""
+    L = root_lists
+    nf = {e.get("numFmtId"): e.get("formatCode") for e in L["numFmts"]}
+    pick = lambda k, lst: canon(lst[int(xf.get(k, "0"))]) if int(xf.get(k, "0")) < len(lst) else "BAD"
+    fid = xf.get("numFmtId", "0")
+    return "|".join([nf.get(fid, "builtin" + fid), pick("fontId", L["fonts"]), pick("fillId", L["fills"]),
+                     pick("borderId", L["borders"]), "".join(canon(c) for c in xf),
+                     ",".join("%s=%s" % (k, xf.get(k)) for k in sorted(xf.attrib) if k.startswith("apply"))])
+
+
+# --------------------------------------------------------------------------- A-04
+
+def dxf_references(parts):
+    """-> (list of (part, ordinal, element, attr, value), unknown list). Document order inside a part."""
+    refs, unknown = [], []
+    for n in sorted(parts):
+        if not is_xml(n):
+            continue
+        d = parts[n]
+        if b"xfId" not in d and b"XfId" not in d:
+            continue
+        i = 0
+        for m in re.finditer(rb"<((?:[\w.-]+:)?[\w.-]+)\s([^>]*)>", d):
+            for a in ATTR_DXF.finditer(m.group(2)):
+                el, at = m.group(1).decode().split(":")[-1], a.group(1).decode().split(":")[-1]
+                if at.lower() == "xfid":
+                    continue
+                item = (n, i, el, at, int(a.group(2)))
+                (refs if (el, at) in KNOWN_DXF else unknown).append(item)
+                i += 1
+    return refs, unknown
+
+
+def analyze(parts):
+    st = sheet_styles(parts)
+    if st is None:
+        return {"noStyleSheet": True}
+    root, L = st
+    xfs = L["cellXfs"]
+    used = {0}
+    for n, d in parts.items():
+        if n.startswith(("xl/worksheets/", "xl/chartsheets/")) and n.endswith(".xml"):
+            for rx in (rb'<c\s[^>]*?\bs="(\d+)"', rb'<row\s[^>]*?\bs="(\d+)"', rb'<col\s[^>]*?\bstyle="(\d+)"'):
+                used.update(int(x) for x in re.findall(rx, d))
+    cx_keys = [resolved(L, x) + "|" + str(x.get("xfId", "0")) for x in xfs]
+    byname = table_names(parts)
+    R = {int(x.get("xfId", "0")) for x in xfs}
+    named = L["cellStyles"]
+    custom = [s for s in named if s.get("builtinId") is None]
+    unused = [s for s in custom if int(s.get("xfId", "0")) != 0 and int(s.get("xfId", "0")) not in R
+              and s.get("name").lower() not in byname]
+    held = [s for s in custom if int(s.get("xfId", "0")) not in R and s.get("name").lower() in byname]
+    groups = {}
+    for s in named:
+        j = int(s.get("xfId", "0"))
+        if j < len(L["cellStyleXfs"]):
+            groups.setdefault(resolved(L, L["cellStyleXfs"][j]), []).append(s)
+    dup_groups = [g for g in groups.values() if len(g) > 1]
+    refs, unknown = dxf_references(parts)
+    dused = {r[4] for r in refs if r[4] < len(L["dxfs"])}
+    dfp = [canon(e) for e in L["dxfs"]]
+    kinds = {}
+    for r in refs:
+        k = {"cfRule": "cfRule", "colorFilter": "filter", "sortCondition": "filter", "table": "table", "tableColumn": "table",
+             "format": "pivotFormat", "tableStyleElement": "tableStyle", "slicerStyleElement": "slicerStyle",
+             "timelineStyleElement": "timelineStyle"}[r[2]]
+        kinds[k] = kinds.get(k, 0) + 1
+    ref_xf = lambda k: {int(x.get(k, "0")) for x in L["cellXfs"] + L["cellStyleXfs"]}
+    return {
+        "cellXfs": {"total": len(xfs), "unused": len([i for i in range(len(xfs)) if i not in used]),
+                    "duplicates": len(xfs) - len(set(cx_keys))},
+        "named": {"total": len(named), "builtin": len(named) - len(custom), "custom": len(custom), "unused": len(unused),
+                  "heldByTables": len(held), "duplicateGroups": len(dup_groups),
+                  "duplicateExtra": sum(len(g) - 1 for g in dup_groups)},
+        "dxfs": {"total": len(dfp), "unused": len([i for i in range(len(dfp)) if i not in dused]),
+                 "distinct": len(set(dfp)), "duplicates": len(dfp) - len(set(dfp)), "references": dict(sorted(kinds.items())),
+                 "outOfRange": len([r for r in refs if r[4] >= len(dfp)]), "unknownReferences": len(unknown)},
+        "fonts": {"total": len(L["fonts"]), "unused": len([i for i in range(len(L["fonts"])) if i not in ref_xf("fontId")])},
+    }
+
+
+# --------------------------------------------------------------------------- STYLE-003
+
+def plan_named(parts, macros=False):
+    st = sheet_styles(parts)
+    if st is None or not st[1]["cellStyleXfs"]:
+        return {"offered": False, "blockers": ["noStyleSheet"], "removed": [], "kept": [], "flags": {"macrosMayUseStyleNames": False}}
+    root, L = st
+    if any(int(x.get("xfId", "0")) >= len(L["cellStyleXfs"]) for x in L["cellXfs"] + L["cellStyles"]):
+        return {"offered": False, "blockers": ["invalidReference"], "removed": [], "kept": [], "flags": {"macrosMayUseStyleNames": False}}
+    R = {int(x.get("xfId", "0")) for x in L["cellXfs"]}
+    N = table_names(parts)
+    removed, kept = [], []
+    for s in L["cellStyles"]:
+        x, name = int(s.get("xfId", "0")), s.get("name")
+        if s.get("builtinId") is not None:
+            kept.append([name, "builtin"])
+        elif x == 0:
+            kept.append([name, "normal"])
+        elif x in R:
+            kept.append([name, "referencedByCellXf"])
+        elif name.lower() in N:
+            kept.append([name, "referencedByTable"])
+        elif len(s) or set(s.attrib) - {"name", "xfId", "builtinId", "customBuiltin", "iLevel", "hidden"}:
+            kept.append([name, "extension"])
+        else:
+            removed.append(name)
+    return {"offered": bool(removed), "blockers": [], "removed": removed, "kept": kept,
+            "flags": {"macrosMayUseStyleNames": bool(macros and removed)}}
+
+
+def apply_named(parts, plan):
+    root, L = sheet_styles(parts)
+    gone = set(plan["removed"])
+    cs_sec, csx_sec, cx_sec = root.find(Q("cellStyles")), root.find(Q("cellStyleXfs")), root.find(Q("cellXfs"))
+    drop_cs = [s for s in L["cellStyles"] if s.get("name") in gone]
+    for s in drop_cs:
+        cs_sec.remove(s)
+    still = {int(s.get("xfId", "0")) for s in cs_sec} | {int(x.get("xfId", "0")) for x in cx_sec}
+    drop_xf = {int(s.get("xfId", "0")) for s in drop_cs} - still
+    keep = [i for i in range(len(L["cellStyleXfs"])) if i not in drop_xf]
+    new = {old: n for n, old in enumerate(keep)}
+    for i in sorted(drop_xf, reverse=True):
+        csx_sec.remove(L["cellStyleXfs"][i])
+    for e in list(cs_sec) + list(cx_sec):
+        if e.get("xfId") is not None:
+            e.set("xfId", str(new[int(e.get("xfId"))]))
+    csx_sec.set("count", str(len(csx_sec)))
+    cs_sec.set("count", str(len(cs_sec)))
+    out = dict(parts)
+    out[STYLES] = ET.tostring(root, xml_declaration=True, encoding="UTF-8")
+    return out
+
+
+def verify_named(old, new):
+    """V-07 for STYLE-003. Returns a list of problems; [] means the copy is allowed."""
+    problems = []
+    a, b = sheet_styles(old), sheet_styles(new)
+    (ra, La), (rb, Lb) = a, b
+    if len(La["cellXfs"]) != len(Lb["cellXfs"]):
+        return ["cellXfs count changed"]
+    name_of = lambda L, j: next((s.get("name") for s in L["cellStyles"] if int(s.get("xfId", "0")) == j), None)
+    for i, (x, y) in enumerate(zip(La["cellXfs"], Lb["cellXfs"])):
+        ja, jb = int(x.get("xfId", "0")), int(y.get("xfId", "0"))
+        if resolved(La, x) != resolved(Lb, y):
+            problems.append(f"cellXf {i}: own content differs")
+        if resolved(La, La["cellStyleXfs"][ja]) != resolved(Lb, Lb["cellStyleXfs"][jb]):
+            problems.append(f"cellXf {i}: sample of the style differs")
+        if name_of(La, ja) != name_of(Lb, jb):
+            problems.append(f"cellXf {i}: style name differs")
+    names_a = {s.get("name"): s for s in La["cellStyles"]}
+    names_b = {s.get("name"): s for s in Lb["cellStyles"]}
+    R, N = {int(x.get("xfId", "0")) for x in La["cellXfs"]}, table_names(old)
+    for n in set(names_a) - set(names_b):
+        s = names_a[n]
+        if s.get("builtinId") is not None or int(s.get("xfId", "0")) == 0:
+            problems.append(f"{n}: builtin or Normal removed")
+        if int(s.get("xfId", "0")) in R:
+            problems.append(f"{n}: a cellXf uses it")
+        if n.lower() in N:
+            problems.append(f"{n}: a table uses it by name")
+        if len(s) or set(s.attrib) - {"name", "xfId", "builtinId", "customBuiltin", "iLevel", "hidden"}:
+            problems.append(f"{n}: has an extension")
+    for n in set(names_b) - set(names_a):
+        problems.append(f"{n}: a new style")
+    for n in set(names_a) & set(names_b):
+        if resolved(La, La["cellStyleXfs"][int(names_a[n].get("xfId", "0"))]) != resolved(Lb, Lb["cellStyleXfs"][int(names_b[n].get("xfId", "0"))]):
+            problems.append(f"{n}: content differs")
+    rest = lambda root: "".join(canon(c) for c in root if LOC(c.tag) not in ("cellStyleXfs", "cellStyles", "cellXfs"))
+    if rest(ra) != rest(rb):
+        problems.append("the rest of styles.xml differs")
+    for n in set(old) | set(new):
+        if n != STYLES and old.get(n) != new.get(n):
+            problems.append(f"{n} differs")
+    for tag, lst in (("cellStyleXfs", Lb["cellStyleXfs"]), ("cellStyles", Lb["cellStyles"])):
+        if rb.find(Q(tag)).get("count") != str(len(lst)):
+            problems.append(f"{tag} count")
+    return problems
+
+
+# --------------------------------------------------------------------------- O-06
+
+def plan_dxf(parts):
+    st = sheet_styles(parts)
+    if st is None:
+        return {"offered": False, "blockers": ["noStyleSheet"]}
+    root, L = st
+    refs, unknown = dxf_references(parts)
+    n = len(L["dxfs"])
+    if unknown:
+        return {"offered": False, "blockers": ["unknownReference"]}
+    if any(r[4] >= n for r in refs):
+        return {"offered": False, "blockers": ["invalidReference"]}
+    used = sorted({r[4] for r in refs})
+    fp = [canon(e) for e in L["dxfs"]]
+    ext = [i for i, e in enumerate(L["dxfs"]) if any(LOC(c.tag) == "extLst" for c in e)]
+    rep, first = {}, {}
+    for i in used:
+        key = fp[i] if i not in ext else ("ext", i)
+        first.setdefault(key, i)
+        rep[i] = first[key]
+    keep = sorted(set(rep.values()))
+    new = {old: k for k, old in enumerate(keep)}
+    mapping = {i: new[rep[i]] for i in used}
+    unused = [i for i in range(n) if i not in used]
+    merged = len(used) - len(keep)
+    return {"offered": bool(unused or merged), "blockers": [], "map": {str(k): v for k, v in sorted(mapping.items())},
+            "newCount": len(keep), "unused": unused, "merged": merged, "references": len(refs),
+            "kept": [["extension", i] for i in ext]}
+
+
+def _rewrite_values(data, mapping):
+    out, pos = bytearray(), 0
+    for m in re.finditer(rb"<((?:[\w.-]+:)?[\w.-]+)\s([^>]*)>", data):
+        tag = m.group(0)
+        if ATTR_DXF.search(m.group(2)):
+            tag = ATTR_DXF.sub(lambda a: a.group(0) if a.group(1).decode().split(":")[-1].lower() == "xfid"
+                               else b'%s="%d"' % (a.group(1), mapping[int(a.group(2))]), tag)
+        out += data[pos:m.start()] + tag
+        pos = m.end()
+    return bytes(out + data[pos:])
+
+
+def apply_dxf(parts, plan):
+    mapping = {int(k): v for k, v in plan["map"].items()}
+    out = {}
+    for n, d in parts.items():
+        out[n] = _rewrite_values(d, mapping) if (is_xml(n) and n != STYLES and (b"xfId" in d or b"XfId" in d)) else d
+    root, L = sheet_styles(parts)
+    sec = root.find(Q("dxfs"))
+    keep_old = sorted({min(i for i, v in mapping.items() if v == k) for k in set(mapping.values())})
+    items = L["dxfs"]
+    if sec is not None:
+        for e in list(sec):
+            sec.remove(e)
+        for i in keep_old:
+            sec.append(items[i])
+        sec.set("count", str(len(sec)))
+    for e in root.iter():                                                # dxfId inside styles.xml itself
+        if LOC(e.tag) == "dxf":
+            continue
+        for k in list(e.attrib):
+            if k.lower().endswith("dxfid"):
+                e.set(k, str(mapping[int(e.get(k))]))
+    out[STYLES] = ET.tostring(root, xml_declaration=True, encoding="UTF-8")
+    return out
+
+
+def _mask(data):
+    return ATTR_DXF.sub(lambda a: a.group(0) if a.group(1).decode().split(":")[-1].lower() == "xfid" else b'%s="*"' % a.group(1), data)
+
+
+def verify_dxf(old, new):
+    """V-07 for O-06: the reference lists match, the content behind every reference is the same, the rest is untouched."""
+    problems = []
+    (ra, La), (rb, Lb) = sheet_styles(old), sheet_styles(new)
+    refs_a, unk_a = dxf_references(old)
+    refs_b, unk_b = dxf_references(new)
+    if unk_a or unk_b:
+        problems.append("unknown references")
+    key = lambda r: r[:4]
+    if [key(r) for r in refs_a] != [key(r) for r in refs_b]:
+        problems.append("the places of the references differ")
+    else:
+        for x, y in zip(refs_a, refs_b):
+            if x[4] >= len(La["dxfs"]) or y[4] >= len(Lb["dxfs"]):
+                problems.append(f"{x[:4]}: out of range")
+            elif canon(La["dxfs"][x[4]]) != canon(Lb["dxfs"][y[4]]):
+                problems.append(f"{x[:4]}: another dxf behind the reference")
+    for n in set(old) | set(new):
+        if n == STYLES:
+            continue
+        if n not in old or n not in new:
+            problems.append(f"{n}: part added or removed")
+        elif is_xml(n) and _mask(old[n]) != _mask(new[n]):
+            problems.append(f"{n}: changed beyond dxf numbers")
+        elif not is_xml(n) and old[n] != new[n]:
+            problems.append(f"{n}: changed")
+    used = {r[4] for r in refs_b if r[4] < len(Lb["dxfs"])}
+    fps = [canon(e) for e in Lb["dxfs"]]
+    if any(i not in used for i in range(len(fps))):
+        problems.append("an unused dxf is left")
+    plain = [f for e, f in zip(Lb["dxfs"], fps) if not any(LOC(c.tag) == "extLst" for c in e)]
+    if len(plain) != len(set(plain)):
+        problems.append("duplicate dxfs are left")
+    if rb.find(Q("dxfs")) is not None and rb.find(Q("dxfs")).get("count") != str(len(fps)):
+        problems.append("dxfs count")
+    strip = lambda root: "".join(canon(c) for c in root if LOC(c.tag) != "dxfs")
+    mask = lambda s: re.sub(r"(\w*[dD]xf[iI]d)=\d+", r"\1=*", s)
+    if mask(strip(ra)) != mask(strip(rb)):
+        problems.append("the rest of styles.xml differs")
+    return problems

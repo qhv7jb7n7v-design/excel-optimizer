@@ -1,0 +1,222 @@
+{
+ "neg_color_variants.xlsx": {
+  "blockers": [],
+  "kept": [],
+  "map": {
+   "0": 0,
+   "1": 1
+  },
+  "merged": 0,
+  "newCount": 2,
+  "note": "rgb and theme colours are different contents",
+  "offered": false,
+  "references": 2,
+  "unused": []
+ },
+ "neg_extension.xlsx": {
+  "blockers": [],
+  "kept": [
+   [
+    "extension",
+    0
+   ],
+   [
+    "extension",
+    1
+   ]
+  ],
+  "map": {
+   "0": 0,
+   "1": 1,
+   "2": 2
+  },
+  "merged": 0,
+  "newCount": 3,
+  "note": "dxfs with an extension are never joined",
+  "offered": false,
+  "references": 3,
+  "unused": []
+ },
+ "neg_nothing.xlsx": {
+  "blockers": [],
+  "kept": [],
+  "map": {
+   "0": 0,
+   "1": 1
+  },
+  "merged": 0,
+  "newCount": 2,
+  "note": "distinct and used: nothing to do",
+  "offered": false,
+  "references": 2,
+  "unused": []
+ },
+ "neg_out_of_range.xlsx": {
+  "blockers": [
+   "invalidReference"
+  ],
+  "note": "a rule points past the list",
+  "offered": false
+ },
+ "neg_unknown_reference.xlsx": {
+  "blockers": [
+   "unknownReference"
+  ],
+  "note": "a DxfId attribute of a kind the list does not know",
+  "offered": false
+ },
+ "pos_color_filter.xlsx": {
+  "blockers": [],
+  "kept": [],
+  "map": {
+   "1": 0
+  },
+  "merged": 0,
+  "newCount": 1,
+  "note": "colorFilter of a sheet autoFilter",
+  "offered": true,
+  "references": 1,
+  "unused": [
+   0
+  ]
+ },
+ "pos_duplicates.xlsx": {
+  "blockers": [],
+  "kept": [],
+  "map": {
+   "0": 0,
+   "1": 0,
+   "2": 1
+  },
+  "merged": 1,
+  "newCount": 2,
+  "note": "two equal formats: both rules point to one",
+  "offered": true,
+  "references": 3,
+  "unused": []
+ },
+ "pos_macro_book.xlsm": {
+  "blockers": [],
+  "kept": [],
+  "map": {
+   "0": 0,
+   "1": 0
+  },
+  "merged": 1,
+  "newCount": 1,
+  "note": "the same as pos_duplicates in a macro book (a line of the card warns)",
+  "offered": true,
+  "references": 2,
+  "unused": []
+ },
+ "pos_only_last_used.xlsx": {
+  "blockers": [],
+  "kept": [],
+  "map": {
+   "3": 0
+  },
+  "merged": 0,
+  "newCount": 1,
+  "note": "after RANGE-003 only the last of four equal formats is left in use",
+  "offered": true,
+  "references": 1,
+  "unused": [
+   0,
+   1,
+   2
+  ]
+ },
+ "pos_pivot_format.xlsx": {
+  "blockers": [],
+  "kept": [],
+  "map": {
+   "1": 0,
+   "2": 0
+  },
+  "merged": 1,
+  "newCount": 1,
+  "note": "two pivot formats with equal content (1 and 2) join; the unused one before goes",
+  "offered": true,
+  "references": 2,
+  "unused": [
+   0
+  ]
+ },
+ "pos_slicer_style.xlsx": {
+  "blockers": [],
+  "kept": [],
+  "map": {
+   "1": 0
+  },
+  "merged": 0,
+  "newCount": 1,
+  "note": "slicer style in the styles extension",
+  "offered": true,
+  "references": 1,
+  "unused": [
+   0
+  ]
+ },
+ "pos_sort_condition.xlsx": {
+  "blockers": [],
+  "kept": [],
+  "map": {
+   "1": 0
+  },
+  "merged": 0,
+  "newCount": 1,
+  "note": "sortCondition (in the specification; not in the corpora)",
+  "offered": true,
+  "references": 1,
+  "unused": [
+   0
+  ]
+ },
+ "pos_table.xlsx": {
+  "blockers": [],
+  "kept": [],
+  "map": {
+   "1": 0,
+   "2": 1
+  },
+  "merged": 0,
+  "newCount": 2,
+  "note": "table and tableColumn references; the first format has none",
+  "offered": true,
+  "references": 2,
+  "unused": [
+   0
+  ]
+ },
+ "pos_table_style.xlsx": {
+  "blockers": [],
+  "kept": [],
+  "map": {
+   "1": 0
+  },
+  "merged": 0,
+  "newCount": 1,
+  "note": "a custom table style in styles.xml refers to a dxf",
+  "offered": true,
+  "references": 1,
+  "unused": [
+   0
+  ]
+ },
+ "pos_unused.xlsx": {
+  "blockers": [],
+  "kept": [],
+  "map": {
+   "0": 0,
+   "2": 1
+  },
+  "merged": 0,
+  "newCount": 2,
+  "note": "the middle format has no references: it goes, the next one moves up",
+  "offered": true,
+  "references": 2,
+  "unused": [
+   1
+  ]
+ }
+}
