@@ -1061,6 +1061,38 @@
         }
       }
     },
+    "finding.RANGE-002.keptProtected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Row and column styles past the data are kept because something relies on them: %1$@. Rows: %2$lld, column ranges: %3$lld, sheets: %4$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили строк и столбцов за данными оставлены, потому что на них что-то держится: %1$@. Строк: %2$lld, диапазонов столбцов: %3$lld, листов: %4$lld."
+          }
+        }
+      }
+    },
+    "finding.RANGE-002.keptVisible": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Row and column styles past the data are kept because of their formatting: %1$@. Rows: %2$lld, column ranges: %3$lld, sheets: %4$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили строк и столбцов за данными оставлены из-за оформления: %1$@. Строк: %2$lld, диапазонов столбцов: %3$lld, листов: %4$lld."
+          }
+        }
+      }
+    },
     "finding.RANGE-002.rowColumnStyles": {
       "localizations": {
         "en": {
@@ -1637,6 +1669,22 @@
         }
       }
     },
+    "md.kept.crossesData": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the column style starts within the data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "стиль столбцов начинается внутри данных"
+          }
+        }
+      }
+    },
     "md.kept.fill": {
       "localizations": {
         "en": {
@@ -1777,6 +1825,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "стиль, который не удалось прочитать"
+          }
+        }
+      }
+    },
+    "md.kept.validation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "data validation ranges"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "диапазоны проверки данных"
           }
         }
       }

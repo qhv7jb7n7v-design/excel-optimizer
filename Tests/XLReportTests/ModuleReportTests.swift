@@ -26,7 +26,7 @@ private let moduleCodes: [String: [String]] = [
         "tail", "tailNoData", "formatDependentFormulas", "binaryWorkbook", "unreadableSheet", "unsupportedEncoding",
         "limitExceeded", "keptVisible", "keptProtected",
     ],
-    "RANGE-002": ["rowColumnStyles"],
+    "RANGE-002": ["rowColumnStyles", "keptVisible", "keptProtected"],
     "RANGE-003": ["duplicateRules", "brokenReferences", "unexpectedMarkup", "limitExceeded"],
 ]
 
@@ -70,6 +70,30 @@ private func report(of url: URL) async throws -> AnalysisReport {
             #expect(text.contains("7") && !text.contains("%"), "\(text)")
         }
         #expect(Set(texts).count == KeptReason.allCases.count)
+    }
+
+    /// RANGE-002 says the same of rows and ranges of columns, and has two reasons of its own.
+    @Test(arguments: ReportLanguage.allCases)
+    func everyReasonOfTheKeptLinesIsWorded(language: ReportLanguage) {
+        let localizer = Localizer(language: language)
+        let visible: Set<KeptReason> = [.fill, .border, .alignment, .protection, .unknownStyle]
+        let reasons =
+            KeptReason.allCases.map { (code: $0.rawValue, isVisible: visible.contains($0)) }
+            + [LineStyleOptimizer.validation, LineStyleOptimizer.crossesData].map { (code: $0, isVisible: false) }
+        let texts = reasons.map { reason in
+            localizer.text(
+                LocalizedText(
+                    key: "finding.RANGE-002.\(reason.isVisible ? "keptVisible" : "keptProtected")",
+                    arguments: [.literal(reason.code), .integer(5), .integer(6), .integer(8)]),
+                redaction: testRedaction(.userJSON))
+        }
+        for (reason, text) in zip(reasons, texts) {
+            let words = localizer.string("md.kept.\(reason.code)")
+            #expect(localizer.hasText(for: "md.kept.\(reason.code)"), "\(language) \(reason.code)")
+            #expect(text.contains(words) && !text.hasPrefix("finding."), "\(text)")
+            #expect(["5", "6", "8"].allSatisfy(text.contains) && !text.contains("%"), "\(text)")
+        }
+        #expect(Set(texts).count == reasons.count)
     }
 
     /// RANGE-003 puts the reason into the finding as a code; the text says it in words.

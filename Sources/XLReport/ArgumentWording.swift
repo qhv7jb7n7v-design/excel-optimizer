@@ -30,7 +30,8 @@ extension Localizer {
             word(0, named("md.kind."))
         case "finding.A-02.partUnreadable", "finding.A-03.partUnreadable":
             word(1, named("md.reason."))
-        case "finding.RANGE-001.keptVisible", "finding.RANGE-001.keptProtected":
+        case "finding.RANGE-001.keptVisible", "finding.RANGE-001.keptProtected", "finding.RANGE-002.keptVisible",
+            "finding.RANGE-002.keptProtected":
             word(0, named("md.kept."))
         case "finding.RANGE-003.limitExceeded":
             word(1, named("md.ruleLimit."))
