@@ -77,6 +77,8 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         "RANGE-002/neg_fill_alignment.xlsx": aligned,
         "RANGE-002/pos_alignment.xlsx": aligned,
         "RANGE-001/pos_style_extension.xlsx": extended,
+        "RANGE-001/pos_reserved_fill_1_colour.xlsx": usual + [6],
+        "RANGE-002/neg_reserved_fill_1_colour.xlsx": usual + [6],
         "RANGE-002/neg_style_extension.xlsx": extended,
         "RANGE-001/excel_cf_tail.xlsx": [0, 0],
         "RANGE-001/excel_merge_border_tail.xlsx": [0, 1, 2, 3, 4, 0, 5, 6, 7, 8, 0],
@@ -206,6 +208,33 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
     func somethingUnknownInAnXfIsUnknown(child: String) throws {
         let read = try styles(xfs: [xf(), xf("", child)])
         #expect(read.classes == [0, VisibleStyles.unknownClass])
+    }
+
+    /// Fills 0 and 1 are Excel's own: nothing and `gray125` ([MS-OI29500], 18.8.21 b). With other contents each is
+    /// visible and equal to its number only, whatever the text; with the usual ones they are fills like the others.
+    @Test func reservedFills() throws {
+        func classes(_ first: String, _ second: String, _ third: String) throws -> [UInt32] {
+            try styleSheet(
+                "<fills>\([first, second, third].map { "<fill>\($0)</fill>" }.joined())</fills><borders><border/></borders>"
+                    + "<cellXfs>\((0...2).map { xf("fillId=\"\($0)\"") }.joined())\(xf("fillId=\"0\" numFmtId=\"14\""))</cellXfs>"
+            ).visible.classes
+        }
+        let none = "<patternFill patternType=\"none\"/>"
+        let gray = "<patternFill patternType=\"gray125\"/>"
+        let red = "<patternFill patternType=\"gray125\"><fgColor rgb=\"FFFF0000\"/></patternFill>"
+        let yellow = "<patternFill patternType=\"solid\"><fgColor rgb=\"FFFFFF00\"/></patternFill>"
+        #expect(try classes(none, gray, gray) == [0, 1, 1, 0])
+        #expect(try classes(none, gray, none) == [0, 1, 0, 0])
+        for usual in ["", "<patternFill/>", "<patternFill patternType=\"none\"><fgColor theme=\"1\"/></patternFill>"] {
+            #expect(try classes(usual, gray, none) == [0, 1, 0, 0], "\(usual)")
+        }
+        // the same text under another number is another fill
+        #expect(try classes(yellow, gray, yellow) == [0, 1, 2, 0])
+        #expect(try classes(yellow, yellow, yellow) == [0, 1, 2, 0])
+        for unusual in [none, "", "<patternFill/>", red, yellow, gray + gray, "<gradientFill/>"] {
+            #expect(try classes(none, unusual, unusual)[1] == 1, "\(unusual)")
+            #expect(try classes(none, unusual, unusual)[2] != 1, "\(unusual)")
+        }
     }
 
     /// НФТ-3: an attribute nobody knows. The ones of the standard are ordinary, whatever they say.

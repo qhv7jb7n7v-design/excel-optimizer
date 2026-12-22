@@ -872,6 +872,51 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
         #expect(Set([0, 3, 4, 7, 9, 10].map { looks[$0] }).count == 6)
     }
 
+    /// Fills 0 and 1 with contents Excel does not respect ([MS-OI29500], 18.8.21 b): each is itself only, and a
+    /// module that believes the file is found out though every count agrees with its plan.
+    @Test(arguments: [
+        // fills, the number of the fill of the empty cell
+        (["<patternFill patternType=\"solid\"/>", "<patternFill patternType=\"gray125\"/>"], 2),
+        (["<patternFill patternType=\"none\"/>", "<patternFill patternType=\"none\"/>"], 1), (["", ""], 1),
+        (["", "<patternFill patternType=\"gray125\"><fgColor rgb=\"FFFF0000\"/></patternFill>"], 1),
+    ])
+    func reservedFills(first: [String], fill: Int) async throws {
+        let fills = (first + [first[0]]).map { "<fill>\($0)</fill>" }.joined()
+        let styles = try styles(
+            "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fills>\(fills)</fills>"
+                + "<cellXfs><xf/><xf fillId=\"\(fill)\"/><xf fillId=\"0\" fontId=\"1\"/></cellXfs></styleSheet>")
+        #expect(styles.look(1) != styles.look(0) && styles.look(1) >= 0)
+        #expect(styles.look(2) == styles.look(0))
+        let data = "<row r=\"1\"><c r=\"A1\"><v>7</v></c>"
+        let edit = SheetEdit(
+            basis: SheetBasis(boundary: DataBoundary(maxRow: 1, maxColumn: 1), styleClasses: [0, 0, 0], keep: []),
+            cells: CellTrim(expected: CellTrimCounts(cells: 1, rows: 0)))
+        let copy = Array((head + "<sheetData>\(data)</row></sheetData></worksheet>").utf8)
+        for (style, expected) in [(1, [L2Difference(part: sheetPart, check: .visibleStyle, row: 1)]), (2, [])] {
+            let source = head + "<sheetData>\(data)<c r=\"B1\" s=\"\(style)\"/></row></sheetData></worksheet>"
+            let found = try await check(
+                Case(part: sheetPart, source: Array(source.utf8), copy: copy, edit: edit, styles: styles, related: []))
+            #expect(found == expected, "\(style)")
+        }
+    }
+
+    /// Two reserved fills of one text are two fills; the usual ones are like any other of their text.
+    @Test func looksOfReservedFills() throws {
+        func looks(_ fills: [String]) throws -> [Int] {
+            let styles = try styles(
+                "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fills>"
+                    + fills.map { "<fill>\($0)</fill>" }.joined() + "</fills><cellXfs>"
+                    + fills.indices.map { "<xf fillId=\"\($0)\"/>" }.joined() + "</cellXfs></styleSheet>")
+            return fills.indices.map(styles.look)
+        }
+        let gray = "<patternFill patternType=\"gray125\"/>"
+        let usual = try looks(["<patternFill/>", gray, gray, ""])
+        #expect(usual[1] == usual[2] && usual[0] == usual[3] && usual[0] != usual[1])
+        let solid = "<patternFill patternType=\"solid\"/>"
+        #expect(try Set(looks([solid, solid, solid])).count == 3)
+        #expect(try Set(looks(["", gray + gray, gray])).count == 3)
+    }
+
     /// A module that takes `style` for the default format plans to remove such a cell, a row style and a column
     /// style. Every count agrees with the plan, and the change of the look is still found.
     @Test(arguments: [
@@ -964,11 +1009,12 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
         func fill(_ text: String) -> String { "<fill>\(text)</fill>" }
         let text =
             "<x:styleSheet xmlns:x=\"http://purl.oclc.org/ooxml/spreadsheetml/main\"><x:fills>"
+            + "<x:fill/><x:fill><x:patternFill patternType='gray125'/></x:fill>"  // 0 and 1 are Excel's own
             + "<x:fill><x:patternFill patternType='solid'><x:fgColor rgb='FF00FF00' tint='0'/></x:patternFill></x:fill>"
             + "<x:fill>\n<x:patternFill patternType=\"solid\"><x:fgColor tint=\"0\" rgb=\"FF00FF00\"></x:fgColor>"
             + "</x:patternFill></x:fill><x:fill><x:patternFill><x:fgColor/></x:patternFill></x:fill>"
             + "<x:fill><x:patternFill/></x:fill><x:fill><x:gradientFill/></x:fill></x:fills><x:cellXfs>"
-            + (0..<5).map { "<x:xf fillId='\($0)'/>" }.joined() + "</x:cellXfs></x:styleSheet>"
+            + (2..<7).map { "<x:xf fillId='\($0)'/>" }.joined() + "</x:cellXfs></x:styleSheet>"
         let styles = try styles(text)
         #expect(styles.look(0) == styles.look(1))
         #expect(Set([0, 2, 3, 4].map(styles.look)).count == 4)

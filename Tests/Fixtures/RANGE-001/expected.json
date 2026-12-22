@@ -1726,6 +1726,76 @@
    }
   }
  },
+ "pos_reserved_fill_0.xlsx": {
+  "blockers": [],
+  "note": "fill 0 says yellow, Excel shows none: yellow A6 is not the same as the default format",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "A6",
+      "fill"
+     ]
+    ],
+    "newDimension": "A1:C6",
+    "removedCells": [
+     "B6"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_reserved_fill_1_colour.xlsx": {
+  "blockers": [],
+  "note": "fills 1 and 3 have the same text, a red gray125; Excel shows fill 1 without the colour",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "A6",
+      "fill"
+     ],
+     [
+      "C6",
+      "fill"
+     ]
+    ],
+    "newDimension": "A1:C6",
+    "removedCells": [
+     "B6"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_reserved_fill_1_none.xlsx": {
+  "blockers": [],
+  "note": "fill 1 says none, Excel shows gray125",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "A6",
+      "fill"
+     ]
+    ],
+    "newDimension": "A1:C6",
+    "removedCells": [
+     "B6"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
  "pos_row_attributes.xlsx": {
   "blockers": [],
   "note": "cells go, rows with height, hidden, outline or a row style stay (RANGE-002 reports row styles)",

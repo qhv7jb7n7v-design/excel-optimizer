@@ -68,6 +68,19 @@ def build():
               more_xfs=F.EXTENDED),
        "extLst or a foreign attribute in an xf: what it shows is not known", offered=False,
        rowsKept=[[8, "unknownStyle"], [9, "unknownStyle"]], colsKept=[["E:E", "unknownStyle"]])
+    col = '<col min="5" max="5" width="9" style="{}"/>'
+    fx("neg_reserved_fill_0.xlsx",
+       F.book([sheet(DATA + [styled(8, 3)], col.format(3))], fills=[F.YELLOW, F.GRAY, F.YELLOW]),
+       "fill 0 says yellow, Excel shows none ([MS-OI29500], 18.8.21 b): yellow is not the default format", offered=False,
+       rowsKept=[[8, "fill"]], colsKept=[["E:E", "fill"]])
+    fx("neg_reserved_fill_1_none.xlsx",
+       F.book([sheet(DATA + [styled(8, 7)], col.format(7))], fills=[F.NO_FILL, F.NO_FILL, F.YELLOW]),
+       "fill 1 says none, Excel shows gray125", offered=False, rowsKept=[[8, "fill"]], colsKept=[["E:E", "fill"]])
+    fx("neg_reserved_fill_1_colour.xlsx",
+       F.book([sheet(DATA + [styled(8, 7)], '<col min="1" max="16384" width="9" style="9"/>')], more_xfs=[F.FILL_3],
+              fills=[F.NO_FILL, F.GRAY_RED, F.YELLOW, F.GRAY_RED]),
+       "the row has fill 1, every column fill 3 of the same text; Excel shows fill 1 without its colour", offered=False,
+       rowsKept=[[8, "fill"]], colsKept=[["A:XFD", "crossesData"]])
     fx("pos_alignment.xlsx",
        F.book([sheet(DATA + [styled(8, 10), styled(9, 11)], '<col min="5" max="5" width="9" style="10"/>')],
               more_xfs=F.ALIGNED),

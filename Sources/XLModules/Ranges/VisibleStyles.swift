@@ -335,7 +335,23 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
         items.enumerated().map { index, item in
             // one with something unknown is equal to itself only
             guard item.isKnown else { return "?\(index)" }
+            if item.name == "fill", isUnusual(item, at: index) { return "#\(index)" }
             return isVisible(item) ? item.canonical : nil
+        }
+    }
+
+    /// Excel has fills 0 and 1 of its own, nothing and `gray125`, and does not respect other contents in the file
+    /// ([MS-OI29500] 2.1, Part 1 Section 18.8.21, b; not checked in Excel). Which of the two shows is not decided here:
+    /// such a fill is visible and equal to its own number only, not to another fill with the same text.
+    private static func isUnusual(_ fill: StyleElement, at index: Int) -> Bool {
+        switch index {
+        case 0: return isVisibleFill(fill)
+        case 1:
+            guard fill.children.count == 1, let pattern = fill.children.first, pattern.name == "patternFill" else {
+                return true
+            }
+            return pattern.attribute("patternType") != "gray125" || !pattern.children.isEmpty
+        default: return false
         }
     }
 

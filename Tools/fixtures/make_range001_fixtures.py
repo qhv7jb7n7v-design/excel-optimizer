@@ -58,9 +58,19 @@ STYLES_BODY = (
     '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>')
 
 
-def styles_xml(ns, more_xfs=()):
-    """more_xfs follow the nine above: the other fixtures keep their bytes."""
+YELLOW = '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill>'
+NO_FILL = '<fill><patternFill patternType="none"/></fill>'
+GRAY = '<fill><patternFill patternType="gray125"/></fill>'
+GRAY_RED = '<fill><patternFill patternType="gray125"><fgColor rgb="FFFF0000"/></patternFill></fill>'
+FILL_3 = '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>'
+
+
+def styles_xml(ns, more_xfs=(), fills=()):
+    """more_xfs follow the nine above, fills replace the three: the other fixtures keep their bytes."""
     body = STYLES_BODY.replace('<cellXfs count="9">', f'<cellXfs count="{9 + len(more_xfs)}">')
+    if fills:
+        a, b = body.index("<fills "), body.index("</fills>")
+        body = body[:a] + f'<fills count="{len(fills)}">' + "".join(fills) + body[b:]
     return XML + f'<styleSheet xmlns="{ns}">' + body.replace("</cellXfs>", "".join(more_xfs) + "</cellXfs>") + "</styleSheet>"
 
 
@@ -124,7 +134,7 @@ def sheet_xml(rows, ns=NS_T, nsr=NSR_T, dimension=None, cols=None, after="", fmt
     return s + "<sheetData>" + "".join(rows) + "</sheetData>" + after + "</worksheet>"
 
 
-def book(sheets, ext="xlsx", strict=False, names="", sheet_rels=None, extra_parts=None, vba=False, more_xfs=()):
+def book(sheets, ext="xlsx", strict=False, names="", sheet_rels=None, extra_parts=None, vba=False, more_xfs=(), fills=()):
     """sheets: list of sheet XML strings. sheet_rels: {index: [(id, type, target)]}. extra_parts: {name: (ct, data)}."""
     ns, nsr = (NS_S, NSR_S) if strict else (NS_T, NSR_T)
     rt = nsr + "/"
@@ -141,7 +151,7 @@ def book(sheets, ext="xlsx", strict=False, names="", sheet_rels=None, extra_part
     over = {"xl/workbook.xml": CT_MAIN[ext], "xl/styles.xml": CT + "styles+xml"}
     parts = {"_rels/.rels": rels([("rId1", (PKG if not strict else rt) + "officeDocument" if not strict
                                    else rt + "officeDocument", "xl/workbook.xml")]),
-             "xl/workbook.xml": wb, "xl/_rels/workbook.xml.rels": rels(wb_rels), "xl/styles.xml": styles_xml(ns, more_xfs)}
+             "xl/workbook.xml": wb, "xl/_rels/workbook.xml.rels": rels(wb_rels), "xl/styles.xml": styles_xml(ns, more_xfs, fills)}
     parts["_rels/.rels"] = rels([("rId1", rt + "officeDocument", "xl/workbook.xml")])
     for i, sx in enumerate(sheets):
         parts[f"xl/worksheets/sheet{i + 1}.xml"] = sx
@@ -246,6 +256,21 @@ def build():
                                        ("B7", "unknownStyle")], rows_removed=[8], boundary="A1:C5")},
        note="extLst or a foreign attribute in an xf: the cell stays, also in a row of the same style; quotePrefix, "
             "pivotButton and apply* are ordinary")
+
+    # 3c. fills 0 and 1 are Excel's own ([MS-OI29500], 18.8.21 b): other contents are neither trusted nor ignored
+    rows = DATA_3x5 + [row(6, [cell("A6", s=3), cell("B6", s=1)])]
+    fx("pos_reserved_fill_0.xlsx", book([sheet_xml(rows, dimension="A1:C6")], fills=[YELLOW, GRAY, YELLOW]),
+       {S1: sx("A1:C6", ["B6"], [("A6", "fill")], boundary="A1:C5")},
+       note="fill 0 says yellow, Excel shows none: yellow A6 is not the same as the default format")
+    rows = DATA_3x5 + [row(6, [cell("A6", s=7), cell("B6", s=1)])]
+    fx("pos_reserved_fill_1_none.xlsx", book([sheet_xml(rows, dimension="A1:C6")], fills=[NO_FILL, NO_FILL, YELLOW]),
+       {S1: sx("A1:C6", ["B6"], [("A6", "fill")], boundary="A1:C5")},
+       note="fill 1 says none, Excel shows gray125")
+    rows = DATA_3x5 + [row(6, [cell("A6", s=7), cell("B6", s=9), cell("C6", s=1)], ' s="9" customFormat="1"')]
+    fx("pos_reserved_fill_1_colour.xlsx",
+       book([sheet_xml(rows, dimension="A1:C6")], more_xfs=[FILL_3], fills=[NO_FILL, GRAY_RED, YELLOW, GRAY_RED]),
+       {S1: sx("A1:C6", ["B6"], [("A6", "fill"), ("C6", "fill")], boundary="A1:C5")},
+       note="fills 1 and 3 have the same text, a red gray125; Excel shows fill 1 without the colour")
 
     # 4. fallback is the row style when customFormat=1, else the column style
     rows = DATA_3x5 + [row(6, [cell("A6", s=3), cell("B6", s=1)], ' s="3" customFormat="1"'),

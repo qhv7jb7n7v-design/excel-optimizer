@@ -210,6 +210,135 @@
   "note": "a sheet without data is a prepared form: nothing is offered",
   "offered": false
  },
+ "neg_reserved_fill_0.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "fill"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "fill"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "fill"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "fill"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "note": "fill 0 says yellow, Excel shows none ([MS-OI29500], 18.8.21 b): yellow is not the default format",
+  "offered": false
+ },
+ "neg_reserved_fill_1_colour.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "A:XFD",
+     "crossesData"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "fill"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "A:XFD",
+     "crossesData"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "fill"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "note": "the row has fill 1, every column fill 3 of the same text; Excel shows fill 1 without its colour",
+  "offered": false
+ },
+ "neg_reserved_fill_1_none.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "fill"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "fill"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "fill"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "fill"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "note": "fill 1 says none, Excel shows gray125",
+  "offered": false
+ },
  "neg_row_hides_column_fill.xlsx": {
   "alone": {
    "cols": [],

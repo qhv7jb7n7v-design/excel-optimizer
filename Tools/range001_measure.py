@@ -230,6 +230,10 @@ def fill_visible(fill):
     return False
 
 
+def plain_gray(fill):
+    return [(k.tag, k.attrs, k.kids) for k in fill.kids] == [("patternFill", {"patternType": "gray125"}, [])]
+
+
 def border_visible(border):
     return any(k.attrs.get("style", "none") != "none" for k in border.kids if k.tag != "extLst")
 
@@ -255,6 +259,11 @@ class Styles:
             return [(x.canon(), visible(x)) if named(x) else (f"?{i}", True) for i, x in enumerate(items)]
 
         fills, borders = shown(listed("fills", "fill"), fill_visible), shown(listed("borders", "border"), border_visible)
+        # Excel has fills 0 (nothing) and 1 (gray125) of its own and does not respect other contents of the file
+        # ([MS-OI29500], Part 1 Section 18.8.21, b): with other contents each is visible and equal to its number only
+        for i, unusual in enumerate((lambda f: fill_visible(f), lambda f: not plain_gray(f))):
+            if i < len(fills) and unusual(listed("fills", "fill")[i]):
+                fills[i] = (f"#{i}", True)
         for xf in listed("cellXfs", "xf"):
             self.raw_count += 1
             try:

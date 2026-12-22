@@ -246,6 +246,9 @@ private final class L2StylesHandler: XMLTagHandler {
     private var path: [String?] = []
     /// The open fill or border holds something the rules do not name.
     private var isForeign = false
+    /// The open fill is `gray125` and nothing else, no colours either.
+    private var isPlainGray = false
+    private var childrenOfFill = 0
     private var tagAttributes: [L2Attribute] = []
 
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
@@ -282,7 +285,12 @@ private final class L2StylesHandler: XMLTagHandler {
             return .proceed
         case .differential: return .skipChildren
         case .fills:
+            isPlainGray = false
             if element.depth == 3 {
+                childrenOfFill += 1
+                if childrenOfFill == 1, element.name != nil, element.name == patternFill, let patternType {
+                    isPlainGray = element.attribute(patternType) == "gray125"
+                }
                 untypedPattern = false
                 if element.name != nil, element.name == patternFill, let patternType {
                     if let type = element.attribute(patternType) {
@@ -319,7 +327,12 @@ private final class L2StylesHandler: XMLTagHandler {
         }
         if section != .formats { text.append(UInt8(ascii: ">")) }
         guard element.depth == 2 else { return .proceed }
-        if isForeign, section != .formats {
+        // [MS-OI29500], Part 1 Section 18.8.21, b: Excel takes fills 0 (nothing) and 1 (`gray125`) for its own whatever
+        // the file says. With other contents the file and Excel differ, so such a fill is no fill but itself.
+        let isReplaced =
+            section == .fills
+            && (tables.fills.isEmpty ? isVisible : tables.fills.count == 1 && !isPlainGray)
+        if isReplaced || (isForeign && section != .formats) {
             // equal to itself only
             isVisible = true
             text += Array("#\(section == .fills ? tables.fills.count : tables.borders.count)".utf8)
@@ -364,6 +377,8 @@ private final class L2StylesHandler: XMLTagHandler {
         text.removeAll(keepingCapacity: true)
         isVisible = false
         untypedPattern = false
+        isPlainGray = false
+        childrenOfFill = 0
         return describe(element, tag, window) ? .proceed : .stop
     }
 
