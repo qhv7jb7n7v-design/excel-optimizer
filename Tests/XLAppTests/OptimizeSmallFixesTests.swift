@@ -175,4 +175,67 @@ import XLReport
         }
         #expect(FileManager.default.fileExists(atPath: target.path))
     }
+
+    /// В-1: the window of the write is closed, the write still cleans up: the program waits for it, silently.
+    @Test func aWriteOfAClosedWindowIsAwaitedWithoutAQuestion() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let name = "closed-\(UUID().uuidString).xlsx"
+        let (model, target, source, _, go) = try await blockedWrite(folder, name: name)
+        let before = try sha(source)
+        model.shutDown()  // what the closed window does
+        #expect(!model.isWriting)
+
+        let asked = Flag()
+        let done = Flag()
+        let quit = Task { @MainActor in
+            let may = await QuitGuard.shared.prepareToQuit(among: [model]) {
+                asked.raise()
+                return true
+            }
+            done.raise()
+            return may
+        }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!done.raised)  // the writer is still inside its check, the temporary file is on the disk
+        go.signal()
+
+        #expect(await quit.value)
+        #expect(!asked.raised)
+        #expect(!FileManager.default.fileExists(atPath: target.path))
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: folder.url.path)) ?? []
+        #expect(left.sorted() == ["pos_calcchain.xlsx"])
+        #expect(try sha(source) == before)
+    }
+
+    /// М-1: a job that is not a write of a model (the export of a report) is awaited too.
+    @Test func aGuardedJobIsAwaitedByTheQuit() async throws {
+        let guardian = QuitGuard()  // its own list: the jobs of the other tests are not waited for
+        let finished = Flag()
+        let gate = Latch()
+        _ = guardian.guarded {
+            await gate.wait()
+            finished.raise()
+        }
+        let asked = Flag()
+        let waiting = Task { @MainActor in
+            await guardian.prepareToQuit {
+                asked.raise()
+                return true
+            }
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!finished.raised)
+        await gate.open()
+        #expect(await waiting.value)
+        #expect(!asked.raised)
+        #expect(finished.raised)
+    }
+}
+
+private final class Flag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var raised: Bool { lock.withLock { value } }
+    func raise() { lock.withLock { value = true } }
 }

@@ -411,7 +411,7 @@ public final class OptimizationModel {
         let reader = Task { [weak self] in
             for await event in events { self?.receive(event, of: run) }
         }
-        writeTask = Task { [weak self, service] in
+        writeTask = QuitGuard.shared.guarded(owner: self) { [weak self, service] in
             let outcome: Result<ExecutionReport, ExecutionError>
             do throws(ExecutionError) {
                 outcome = .success(

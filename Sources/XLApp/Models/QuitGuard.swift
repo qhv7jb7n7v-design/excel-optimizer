@@ -13,12 +13,27 @@ public final class QuitGuard {
     }
 
     private var models: [Weak] = []
+    /// What is in flight and writes a file: held strongly from the start to the end, whether or not the window
+    /// or the model of the write is still there (review small-0.3.1, В-1, М-1).
+    private var jobs: [UUID: (owner: ObjectIdentifier?, task: Task<Void, Never>)] = [:]
 
     init() {}
 
     func register(_ model: OptimizationModel) {
         models.removeAll { $0.model == nil }
         models.append(Weak(model: model))
+    }
+
+    /// Starts `work` as a job the end of the program waits for. The job leaves the list when it ends.
+    func guarded(owner: AnyObject? = nil, _ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let id = UUID()
+        // the task runs on the main actor: it cannot begin before it is in the list
+        let task = Task { @MainActor [weak self] in
+            await work()
+            self?.jobs[id] = nil
+        }
+        jobs[id] = (owner.map(ObjectIdentifier.init), task)
+        return task
     }
 
     /// The models of all windows that are writing now.
@@ -37,10 +52,20 @@ public final class QuitGuard {
 
     func prepareToQuit(among only: [OptimizationModel]?, ask: () async -> Bool) async -> Bool {
         let watched = { only ?? self.models.compactMap(\.model) }
-        guard watched().contains(where: \.isWriting) else { return true }
-        guard await ask() else { return false }
-        // the answer took time: a write may have ended, or another may have begun, in the meantime
-        for model in watched() { await model.cancelWriteAndWait() }
+        // only a write the user can see is asked about; a write of a closed window and an export of a report
+        // are awaited without a question (they are short, atomic, and nobody could answer for them)
+        if watched().contains(where: \.isWriting) {
+            guard await ask() else { return false }
+            // the answer took time: a write may have ended, or another may have begun, in the meantime
+            for model in watched() { await model.cancelWriteAndWait() }
+        }
+        // a call for given models (tests) waits for the jobs of those models only
+        let owners = only.map { Set($0.map(ObjectIdentifier.init)) }
+        while let job = jobs.values.first(where: {
+            owners == nil || $0.owner.map { owners?.contains($0) == true } == true
+        }) {
+            await job.task.value
+        }
         return true
     }
 }

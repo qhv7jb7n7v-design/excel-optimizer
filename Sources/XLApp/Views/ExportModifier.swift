@@ -69,7 +69,7 @@ struct ReportExporting: ViewModifier {
         let done: (NSApplication.ModalResponse) -> Void = { response in
             self.panel = nil
             guard response == .OK, let target = panel.url else { return }
-            Task { @MainActor in
+            _ = QuitGuard.shared.guarded {
                 do {
                     try await ReportWriter.writeOffMain(report, to: target)
                 } catch is CancellationError {
