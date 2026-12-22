@@ -520,7 +520,8 @@ struct TemporaryFile {
     }
 
     /// The name of the target as the base of the temporary name: at most 100 bytes of UTF-8, cut between
-    /// characters. The target name may be 255 bytes; the 48 bytes of the suffix would not fit (`ENAMETOOLONG`).
+    /// characters. A file name may be up to 255 characters (macOS counts characters, not bytes); the 48 characters of the
+    /// suffix would not fit (`ENAMETOOLONG`).
     static func shortened(_ name: String) -> String {
         guard name.utf8.count > 100 else { return name }
         var result = ""

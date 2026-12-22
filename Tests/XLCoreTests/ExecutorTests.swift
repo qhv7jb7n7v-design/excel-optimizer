@@ -208,9 +208,10 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
         let source = Fixtures.url(weak)
         let result = await open(source)
         let plan = try plan(result, [try recompression(result)])
-        // 245 bytes: legal on APFS, but the suffix of the temporary name would not fit (M-11)
-        let long = String(repeating: "я", count: 120) + "abcde.xlsx"
-        #expect(long.utf8.count == 250)
+        // 225 characters: legal on APFS (255), but the 48 characters of the suffix of the temporary name would
+        // not fit (M-11); the limit counts characters, not bytes, so the name is Latin
+        let long = String(repeating: "a", count: 220) + ".xlsx"
+        #expect(long.count == 225)
 
         let app = space.url(long)
         _ = try await run(source, result, plan: plan, to: .replacementDirectory(app))
