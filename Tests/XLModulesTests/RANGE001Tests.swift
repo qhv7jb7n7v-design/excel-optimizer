@@ -1,0 +1,367 @@
+import Foundation
+import Testing
+import XLPackage
+
+@testable import XLCore
+@testable import XLModules
+
+private struct SilentLog: CoreLog {
+    func debug(_ message: @autoclosure () -> String) {}
+    func warning(_ message: @autoclosure () -> String) {}
+}
+
+private let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+private let sheet1 = PartName(rawValue: "/xl/worksheets/sheet1.xml")
+
+private struct Book {
+    let package: any ReadOnlyPackage
+    let context: AnalysisContext
+
+    init(_ url: URL) async throws {
+        let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
+        package = try #require(gate.package)
+        context = try #require(gate.context)
+    }
+
+    func propose(declined: Set<WriteConfirmation> = []) async throws -> OptimizerOutput {
+        try await RangeTrimOptimizer(declined: declined).propose(package, context: context)
+    }
+
+    func bytes(_ source: some ByteSource) throws -> [UInt8] {
+        var result: [UInt8] = []
+        var buffer = [UInt8](repeating: 0, count: 64 << 10)
+        while true {
+            let count = try buffer.withUnsafeMutableBytes { try source.read(into: $0) }
+            if count == 0 { return result }
+            result += buffer[..<count]
+        }
+    }
+
+    /// The sheet as the write would make it.
+    func edited(_ part: PartName, _ edit: SheetEdit) throws -> [UInt8] {
+        let cut = try SheetCutter.locate(edit, in: package.stream(part), limits: context.limits)
+        return try bytes(PatchedSource(package.stream(part), patches: cut.patches))
+    }
+
+    /// What L2 says about that copy.
+    func differences(_ part: PartName, _ edit: SheetEdit) async throws -> [L2Difference] {
+        let copy = try edited(part, edit)
+        let relationship = try #require(context.graph.relationships(from: nil).first { $0.kind == .officeDocument })
+        guard case .part(let workbook) = relationship.target else { return [] }
+        let stylesPart = try L2Styles.part(graph: context.graph, mainPart: workbook)
+        let styles = try L2Styles.read(stylesPart.map { try package.stream($0) }, limits: context.limits)
+        return try await DeclaredChanges.check(
+            part, source: L2SheetSource(part, in: package),
+            copy: L2SheetSource { () throws(PartReadError) -> any ByteSource in MemoryByteSource(copy) },
+            sourceStyles: styles, copyStyles: styles,
+            related: L2Areas.related(to: part, graph: context.graph, package: package, limits: context.limits),
+            edit: edit, limits: context.limits)
+    }
+}
+
+/// Addresses of all cells and rows, and the text of `dimension`.
+private final class CellList: XMLEventHandler {
+    private static let names = Names(
+        ["c", "row", "dimension"].map { XMLName(.spreadsheetML, $0) } + ["r", "ref"].map { XMLName(nil, $0) })
+    private static let address = XMLName(nil, "r")
+
+    var cells: [String] = []
+    var rows: [Int] = []
+    var dimension: String?
+    private var column = 0
+
+    init(_ bytes: [UInt8]) throws {
+        _ = try readXML(
+            MemoryByteSource(bytes), vocabulary: Self.names.vocabulary, limits: ReadLimits(), handler: self)
+    }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        let address = Self.names.attribute(Self.address, of: element)
+        if element.name == Self.names[XMLName(.spreadsheetML, "dimension")] {
+            dimension = Self.names.attribute(XMLName(nil, "ref"), of: element)
+        } else if element.name == Self.names[XMLName(.spreadsheetML, "row")] {
+            rows.append(address.flatMap { Int($0) } ?? (rows.last ?? 0) + 1)
+            column = 0
+        } else if element.name == Self.names[XMLName(.spreadsheetML, "c")] {
+            column = address.flatMap(KeepAreas.area)?.firstColumn ?? column + 1
+            let row = rows.last ?? 0
+            cells.append(CellArea(firstRow: row, firstColumn: column, lastRow: row, lastColumn: column).reference)
+        }
+        return .proceed
+    }
+}
+
+private func edits(_ output: OptimizerOutput) -> [PartName: SheetEdit] {
+    var found: [PartName: SheetEdit] = [:]
+    for change in output.opportunities.first?.changeSet.changes ?? [] {
+        if case .editSheet(let edit) = change.action { found[change.part] = edit }
+    }
+    return found
+}
+
+private func codes(_ output: OptimizerOutput) -> [String] { output.findings.map(\.code.rawValue).sorted() }
+
+private func arguments(_ output: OptimizerOutput, _ code: String) -> [[TextArgument]] {
+    output.findings.filter { $0.code.rawValue == code }.map(\.message.arguments)
+}
+
+private func withBook<Result>(
+    sheet: String, extension type: String = "xlsx", _ body: (Book) async throws -> Result
+) async throws -> Result {
+    let xml = "<worksheet xmlns=\"\(main)\">\(sheet)</worksheet>"
+    return try await withFile(zip(smallWorkbook(sheet: xml)), extension: type) { try await body(Book($0)) }
+}
+
+private let data = "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>"
+private let tail = "<row r=\"2\"><c r=\"A2\" t=\"n\"/></row>"
+
+// MARK: - fixtures
+
+@Suite struct RANGE001FixtureTests {
+    /// The plan, applied, removes the cells and rows the reference names, and L2 accepts every copy.
+    @Test func fixtures() async throws {
+        var compared = 0
+        var offered = 0
+        for (file, expected) in try expectations("RANGE-001") {
+            let book = try await Book(Fixtures.url("RANGE-001/\(file)"))
+            let output = try await book.propose()
+            let isOffered = expected["offered"]?.bool ?? false
+            #expect(output.opportunities.count == (isOffered ? 1 : 0), "\(file)")
+            guard isOffered else { continue }
+            offered += 1
+            let edits = edits(output)
+            for (name, sheet) in expected["sheets"]?.object ?? [:] {
+                let part = PartName(rawValue: "/\(name)")
+                let removed = sheet["removedCells"]?.strings ?? []
+                #expect((edits[part] != nil) == !removed.isEmpty, "\(file) \(name)")
+                guard let edit = edits[part] else { continue }
+                let before = try CellList(book.bytes(book.package.stream(part)))
+                let after = try CellList(book.edited(part, edit))
+                #expect(Set(before.cells).subtracting(after.cells) == Set(removed), "\(file) \(name)")
+                #expect(before.cells.filter { !removed.contains($0) } == after.cells, "\(file) \(name)")
+                let rows = sheet["removedRows"]?.array?.compactMap(\.int) ?? []
+                #expect(before.rows.filter { !rows.contains($0) } == after.rows, "\(file) \(name)")
+                #expect(before.dimension == nil || after.dimension == sheet["newDimension"]?.string, "\(file) \(name)")
+                #expect(before.dimension != nil || after.dimension == nil, "\(file) \(name)")
+                #expect(edit.cells?.expected == CellTrimCounts(cells: Int64(removed.count), rows: Int64(rows.count)))
+                #expect(try await book.differences(part, edit) == [], "\(file) \(name)")
+                compared += 1
+            }
+        }
+        #expect(offered >= 18 && compared >= 20)
+    }
+
+    /// The reasons of the cells that stay, summed over the workbook.
+    @Test func keptCells() async throws {
+        var seen: Set<String> = []
+        for (file, expected) in try expectations("RANGE-001") where expected["blockers"]?.strings == [] {
+            // nothing but `otherMarkup` past the data: there is nothing to remove, so the sheet is not read again
+            if file == "neg_other_markup.xlsx" { continue }
+            let output = try await Book(Fixtures.url("RANGE-001/\(file)")).propose()
+            var counts: [String: Int] = [:]
+            for sheet in (expected["sheets"]?.object ?? [:]).values {
+                for cell in sheet["keptCells"]?.array ?? [] { counts[cell.array?.last?.string ?? "?", default: 0] += 1 }
+            }
+            var found: [String: Int] = [:]
+            for list in arguments(output, "RANGE-001.keptVisible") + arguments(output, "RANGE-001.keptProtected") {
+                guard list.count == 3, case .literal(let reason) = list[0], case .integer(let count) = list[1] else {
+                    Issue.record("\(file): arguments")
+                    continue
+                }
+                found[reason] = Int(count)
+            }
+            #expect(found == counts, "\(file)")
+            seen.formUnion(counts.keys)
+        }
+        #expect(
+            seen.isSuperset(of: ["fill", "border", "alignment", "protection", "merge", "table", "formatReference"]))
+    }
+
+    /// A blocked workbook has the finding of A-05 and nothing of this module.
+    @Test func blockedWorkbooks() async throws {
+        var blocked = 0
+        for (file, expected) in try expectations("RANGE-001") {
+            guard let blockers = expected["blockers"]?.strings, !blockers.isEmpty else { continue }
+            let book = try await Book(Fixtures.url("RANGE-001/\(file)"))
+            let output = try await book.propose()
+            #expect(output.opportunities.isEmpty && output.findings.isEmpty, "\(file)")
+            let analysis = try await RangeAnalyzer().analyze(book.package, context: book.context)
+            for blocker in blockers {
+                #expect(analysis.findings.contains { $0.code.rawValue == "RANGE-001.\(blocker)" }, "\(file)")
+            }
+            blocked += 1
+        }
+        #expect(blocked == 10)
+    }
+
+    @Test func workbookWithMacros() async throws {
+        let book = try await Book(Fixtures.url("RANGE-001/pos_macro_book.xlsm"))
+        let opportunity = try #require(try await book.propose().opportunities.first)
+        #expect(opportunity.risk == .medium && !opportunity.selectedByDefault)
+        #expect(opportunity.confirmations == [.usedRangeChange])
+        #expect(try await book.propose(declined: [.usedRangeChange]).opportunities.isEmpty)
+        #expect(try await book.propose(declined: [.futureInputFormat]).opportunities.count == 1)
+    }
+
+    @Test func workbookWithoutMacros() async throws {
+        let book = try await Book(Fixtures.url("RANGE-001/pos_tail_rows.xlsx"))
+        let opportunity = try #require(try await book.propose(declined: [.usedRangeChange]).opportunities.first)
+        #expect(opportunity.id.rawValue == "RANGE-001" && opportunity.module.rawValue == "RANGE-001")
+        #expect(opportunity.risk == .low && opportunity.selectedByDefault && opportunity.benefit == .size)
+        #expect(opportunity.confirmations.isEmpty)
+        #expect(opportunity.changeSet.scope == .full)
+        #expect(try #require(opportunity.heuristic).bytes > 0)
+    }
+
+    /// The same bytes of the plan, whatever the order in which the sheets are read.
+    @Test(arguments: ["pos_cell_reference_forms.xlsx", "pos_protected_regions.xlsx", "pos_visible_kept.xlsx"])
+    func deterministic(file: String) async throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        var plans: Set<Data> = []
+        var findings: Set<[Finding]> = []
+        for _ in 0..<8 {
+            let output = try await Book(Fixtures.url("RANGE-001/\(file)")).propose()
+            plans.insert(try encoder.encode(output.opportunities))
+            findings.insert(output.findings)
+        }
+        #expect(plans.count == 1 && findings.count == 1)
+    }
+}
+
+// MARK: - sheets that are left alone
+
+@Suite struct RANGE001RefusalTests {
+    @Test func aPlainTail() async throws {
+        try await withBook(sheet: "<dimension ref=\"A1:A2\"/><sheetData>\(data)\(tail)</sheetData>") { book in
+            let output = try await book.propose()
+            #expect(output.findings.isEmpty)
+            let edit = try #require(edits(output)[sheet1])
+            #expect(edit.basis?.boundary == DataBoundary(maxRow: 1, maxColumn: 1))
+            #expect(edit.lines == nil && edit.formats.isEmpty && edit.elements.isEmpty)
+            #expect(try await book.differences(sheet1, edit) == [])
+        }
+    }
+
+    /// What `SheetCutter` or L2 refuses is not offered, and said. L2 is asked directly about the ones it refuses.
+    @Test(arguments: [
+        "<sheetFormatPr defaultRowHeight=\"15\" zeroHeight=\"yes\"/><sheetData>%</sheetData>",
+        "<dimension/><sheetData>%</sheetData>",
+        "<dimension ref=\"A1\"/><dimension ref=\"A1\"/><sheetData>%</sheetData>",
+        "<cols><col min=\"1\" max=\"1\"/></cols><cols><col min=\"2\" max=\"2\"/></cols><sheetData>%</sheetData>",
+        "<cols><col min=\"2\" max=\"2\"/><col min=\"1\" max=\"1\"/></cols><sheetData>%</sheetData>",
+        "<cols><col min=\"1\" max=\"1\"/></cols><sheetFormatPr defaultRowHeight=\"15\"/><sheetData>%</sheetData>",
+        "<sheetData>%</sheetData><cols><col min=\"1\" max=\"1\"/></cols>",
+        "<sheetData>%<row r=\"3\"><c r=\"A3\" s=\"x\"/></row></sheetData>",
+        "<sheetData>%<row r=\"3\" s=\"1\" customFormat=\"maybe\"><c r=\"A3\"/></row></sheetData>",
+    ])
+    func refusedSheets(sheet: String) async throws {
+        try await withBook(sheet: sheet.replacingOccurrences(of: "%", with: data + tail)) { book in
+            let output = try await book.propose()
+            #expect(output.opportunities.isEmpty)
+            #expect(codes(output) == ["RANGE-001.unreadableSheet"])
+            #expect(
+                arguments(output, "RANGE-001.unreadableSheet")
+                    == [[.sensitive(SensitiveText(value: "S", sensitivity: .userName))]])
+            // the check is not stricter than it has to be: one of the two really refuses
+            let tallies = try await RangeTallies.load(from: book.package, context: book.context)
+            #expect(tallies.sheets.isEmpty && tallies.skipped.map(\.reason) == [.unexpectedMarkup])
+            let basis = SheetBasis(boundary: DataBoundary(maxRow: 1, maxColumn: 1), styleClasses: [0], keep: [])
+            let source = try book.package.stream(sheet1)
+            guard let tally = try? SheetCutter.count(basis: basis, input: nil, in: source, limits: ReadLimits()) else {
+                return
+            }
+            let edit = SheetEdit(basis: basis, cells: CellTrim(expected: tally.cellCounts))
+            #expect(try await book.differences(sheet1, edit) != [])
+        }
+    }
+
+    /// A-05 has said it: overlapping columns, rows out of order, addresses off the sheet, a merge nobody can read.
+    @Test(arguments: [
+        "<cols><col min=\"1\" max=\"3\"/><col min=\"2\" max=\"4\"/></cols><sheetData>%</sheetData>",
+        "<sheetData>%<row r=\"2\"/></sheetData>", "<sheetData>%<row r=\"3\"><c r=\"XFE3\"/></row></sheetData>",
+        "<sheetData>%</sheetData><mergeCells><mergeCell ref=\"#REF!\"/></mergeCells>",
+    ])
+    func sheetsOfA05(sheet: String) async throws {
+        try await withBook(sheet: sheet.replacingOccurrences(of: "%", with: data + tail)) { book in
+            let output = try await book.propose()
+            #expect(output.opportunities.isEmpty && output.findings.isEmpty)
+            let analysis = try await RangeAnalyzer().analyze(book.package, context: book.context)
+            #expect(analysis.findings.map(\.code.rawValue) == ["RANGE-001.unreadableSheet"])
+        }
+    }
+
+    @Test func nothingToRemove() async throws {
+        for sheet in ["<sheetData>\(data)</sheetData>", "<sheetData/>"] {
+            try await withBook(sheet: sheet) { book in
+                let output = try await book.propose()
+                #expect(output.opportunities.isEmpty && output.findings.isEmpty)
+            }
+        }
+    }
+
+    @Test func limitsAreAskedLast() async throws {
+        let book = try await Book(Fixtures.url("RANGE-001/pos_tail_rows.xlsx"))
+        #expect(try await book.propose().opportunities.count == 1)
+        await #expect(throws: AnalysisMemoError.limitExceeded) {
+            try await book.context.memo.value(
+                for: MemoKey<Int>("test"), cost: { _ in MemoCost(rules: MemoCost.bookLimit.rules + 1) }, compute: { 1 })
+        }
+        let output = try await book.propose()
+        #expect(output.opportunities.isEmpty && output.findings.isEmpty)
+    }
+
+    @Test func cancellationIsNotARefusal() async throws {
+        let book = try await Book(Fixtures.url("RANGE-001/pos_tail_rows.xlsx"))
+        let task = Task {
+            while !Task.isCancelled { await Task.yield() }
+            return try await book.propose()
+        }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        // and nothing of it is remembered
+        #expect(try await book.propose().opportunities.count == 1)
+    }
+}
+
+// MARK: - for RANGE-002
+
+@Suite struct RangeTalliesTests {
+    /// The figures of RANGE-002 come with the same reading, for every fixture of it.
+    @Test func linesOfTheFixtures() async throws {
+        var compared = 0
+        for (file, expected) in try expectations("RANGE-002") {
+            guard let alone = expected["alone"], let both = expected["both"] else { continue }
+            let book = try await Book(Fixtures.url("RANGE-002/\(file)"))
+            let tallies = try await RangeTallies.load(from: book.package, context: book.context)
+            #expect(!tallies.isBlocked && tallies.skipped.isEmpty, "\(file)")
+            let tally = tallies.sheets.first?.tally ?? SheetTally()
+            func count(_ value: JSONValue, _ key: String) -> Int64 { Int64(value[key]?.array?.count ?? 0) }
+            let expectedCounts = LineStyleCounts(
+                rows: count(alone, "rows"), columns: count(alone, "cols"), removedColumns: count(alone, "colsDropped"),
+                removedRowsAlone: count(alone, "rowsRemoved"), removedRowsWithCells: count(both, "rowsRemoved"))
+            #expect(tally.lineCounts == expectedCounts, "\(file)")
+            #expect(tally.cells == count(both, "removedCells"), "\(file)")
+            compared += 1
+        }
+        #expect(compared >= 15)
+    }
+
+    /// Validation nobody can read stops RANGE-002 only.
+    @Test func unreadableInput() async throws {
+        let rows = "\(data)\(tail)<row r=\"3\" s=\"0\" customFormat=\"1\"/>"
+        for (rest, isPossible) in [
+            ("", true), ("<dataValidations><dataValidation sqref=\"?\"/></dataValidations>", false),
+        ] {
+            try await withBook(sheet: "<sheetData>\(rows)</sheetData>\(rest)") { book in
+                let sheet = try #require(
+                    try await RangeTallies.load(from: book.package, context: book.context).sheets.first)
+                #expect((sheet.input != nil) == isPossible)
+                #expect(sheet.tally.styledRows == (isPossible ? 1 : 0))
+                #expect(sheet.tally.cells == 1)
+                let edit = try #require(edits(try await book.propose())[sheet1])
+                #expect(try await book.differences(sheet1, edit) == [])
+            }
+        }
+    }
+}
