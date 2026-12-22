@@ -142,7 +142,7 @@ import XLReport
 
         // the user says "cancel and quit"; the writer is inside the check of the result
         async let may = QuitGuard.shared.prepareToQuit(among: [model]) { true }
-        try await Task.sleep(for: .milliseconds(50))
+        #expect(try await until { model.writeTask?.isCancelled == true })  // the cancel is in, then the writer goes on
         go.signal()
 
         #expect(await may)

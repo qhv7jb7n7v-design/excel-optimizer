@@ -49,8 +49,15 @@ public final class AnalysisSession {
     @ObservationIgnored private var release: (@Sendable () -> Void)?
     /// The number of the current run: what an older one sends or returns is dropped.
     @ObservationIgnored private var generation = 0
-    /// The last analysis started; tests wait for it.
-    @ObservationIgnored private(set) var task: Task<Void, Never>?
+    /// The analysis started last.
+    @ObservationIgnored private var analysisTask: Task<Void, Never>?
+    /// The look at the file that precedes an analysis: the disk is asked off the main actor (a network volume that
+    /// hangs must not freeze the window). It ends together with the analysis it started.
+    @ObservationIgnored private var probeTask: Task<Void, Never>?
+    /// The number of the last `open`: a look at the file that is not the last is dropped.
+    @ObservationIgnored private var probeTicket = 0
+    /// The last `open` with everything it started; tests wait for it.
+    @ObservationIgnored var task: Task<Void, Never>? { probeTask ?? analysisTask }
 
     public convenience init(service: any AnalysisService = RunnerService(), language: ReportLanguage) {
         self.init(service: service, language: language, access: Self.securityScope)
@@ -69,7 +76,8 @@ public final class AnalysisSession {
     /// A closed window stops what it started: the analysis, and the optimization with a write that may be on its
     /// way (design 2.7 §3.5): the model is told, it does not wait to be freed.
     isolated deinit {
-        task?.cancel()
+        analysisTask?.cancel()
+        probeTask?.cancel()
         optimization?.shutDown()
         release?()
     }
@@ -87,22 +95,66 @@ public final class AnalysisSession {
             return
         }
         let release = access(file)
-        let values = try? file.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
-        if values?.isDirectory == true {
+        probeTicket += 1
+        let ticket = probeTicket
+        let count = urls.count
+        probeTask = Task { [weak self] in
+            // the questions to the disk (folder? size? which file?) are answered off the main actor
+            let facts = await OffMain.run { FileFacts(file) }
+            // the window is not held while the analysis runs: a closed window must be freed and stop it
+            guard let analysis = self?.proceed(facts, file: file, count: count, ticket: ticket, release: release)
+            else {
+                if self == nil { release() }
+                return
+            }
+            await analysis.value
+        }
+    }
+
+    /// What follows the look at the file: nothing (the file was dropped or refused) or the analysis that began.
+    private func proceed(
+        _ facts: FileFacts?, file: URL, count: Int, ticket: Int, release: @escaping @Sendable () -> Void
+    ) -> Task<Void, Never>? {
+        guard let facts, ticket == probeTicket else {
+            release()  // cancelled, or overtaken by a later file
+            return nil
+        }
+        if optimization?.isWriting == true {
+            release()  // a write began while the disk was asked
+            optimization?.noteFileWhileWriting()
+            return nil
+        }
+        if facts.isDirectory {
             release()
             refuse(.folder)
-            return
+            return nil
         }
         supersede()
         // a file that cannot be looked at goes on: Preflight says why as a finding
-        openedFirstOf = urls.count > 1 ? urls.count : nil
-        start(file, size: values?.fileSize.map(Int64.init), release: release)
+        openedFirstOf = count > 1 ? count : nil
+        start(file, size: facts.size, mark: facts.mark, release: release)
+        return analysisTask
+    }
+
+    /// What the disk says about a file that is opened: a folder or not, its size, which file it is.
+    private struct FileFacts: Sendable {
+        let isDirectory: Bool
+        let size: Int64?
+        let mark: SourceMark
+
+        init(_ file: URL) {
+            let values = try? file.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey])
+            isDirectory = values?.isDirectory == true
+            size = values?.fileSize.map(Int64.init)
+            mark = SourceMark(file)
+        }
     }
 
     /// Stops a running analysis or closes a notice. A report stays.
     public func cancel() {
         switch state {
         case .analyzing, .notice:
+            probeTicket += 1  // a look at a file that is on its way is dropped
             supersede()
             state = .empty
         case .empty, .report:
@@ -122,7 +174,7 @@ public final class AnalysisSession {
     }
 
     private func supersede() {
-        task?.cancel()
+        analysisTask?.cancel()
         optimization?.shutDown()
         optimization = nil
         sourceURL = nil
@@ -134,9 +186,8 @@ public final class AnalysisSession {
         refused = nil
     }
 
-    private func start(_ file: URL, size: Int64?, release: @escaping @Sendable () -> Void) {
+    private func start(_ file: URL, size: Int64?, mark: SourceMark, release: @escaping @Sendable () -> Void) {
         let run = generation
-        let mark = SourceMark(file)
         let once = Once(release)
         self.release = once.call
         state = .analyzing(
@@ -146,7 +197,7 @@ public final class AnalysisSession {
         let reader = Task { [weak self] in
             for await event in events { self?.receive(event, of: run) }
         }
-        task = Task { [weak self, service] in
+        analysisTask = Task { [weak self, service] in
             let outcome: State
             do {
                 outcome = .report(try await service.run(file) { continuation.yield($0) })

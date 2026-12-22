@@ -28,15 +28,33 @@ private struct BrokenAnalyzer: Analyzer {
 
 @MainActor
 @Suite struct AnalysisSessionTests {
+    /// The disk is asked off the main actor first; the progress then names the file as the disk knows it.
+    @Test func theProgressNamesTheFileAndItsSizeWhileTheAnalysisRuns() async throws {
+        let file = AnalysisFixtures.url("A-02/pos_charts.xlsx")
+        let size = try Data(contentsOf: file).count
+        let latch = Latch()
+        let service = StubService { file, _ in
+            await latch.wait()
+            return stubResult(file.lastPathComponent)
+        }
+        let session = AnalysisSession(service: service, language: .ru, access: Recorder().access)
+
+        session.open([file])
+        #expect(try await until { session.progress != nil })
+        #expect(session.progress?.fileName == "pos_charts.xlsx")
+        #expect(session.progress?.fileSize == Int64(size))
+        #expect(session.progress?.stage == .checkingFormat)
+        await latch.open()
+        await session.task?.value
+        #expect(session.result != nil)
+    }
+
     @Test func aSupportedFileGivesAReportOfEveryModuleAndStaysAsItWas() async throws {
         let file = AnalysisFixtures.url("A-02/pos_charts.xlsx")
         let before = try Data(contentsOf: file)
         let session = AnalysisSession(language: .ru)
 
         session.open([file])
-        #expect(session.progress?.fileName == "pos_charts.xlsx")
-        #expect(session.progress?.fileSize == Int64(before.count))
-        #expect(session.progress?.stage == .checkingFormat)
         await session.task?.value
 
         let result = try #require(session.result)
@@ -123,7 +141,7 @@ private struct BrokenAnalyzer: Analyzer {
         #expect(session.result?.file.name.value == "first.xlsx")
     }
 
-    @Test func cancelGoesBackToTheStartAndNoReportAppears() async {
+    @Test func cancelGoesBackToTheStartAndNoReportAppears() async throws {
         let latch = Latch()
         let recorder = Recorder()
         let service = StubService { file, _ in
@@ -135,6 +153,7 @@ private struct BrokenAnalyzer: Analyzer {
         let session = AnalysisSession(service: service, language: .en, access: recorder.access)
 
         session.open([first])
+        #expect(try await until { session.progress != nil })  // the disk answered, the analysis runs
         let task = session.task
         session.cancel()
         #expect(session.isEmpty)
@@ -231,7 +250,6 @@ private struct BrokenAnalyzer: Analyzer {
         let session = AnalysisSession(service: service, language: .en, access: recorder.access)
 
         session.open([first, second, second])
-        #expect(session.openedFirstOf == 3)
         await session.task?.value
 
         #expect(session.result?.file.name.value == "first.xlsx")
@@ -239,10 +257,11 @@ private struct BrokenAnalyzer: Analyzer {
         #expect(recorder.all == ["start first.xlsx", "stop first.xlsx"])
 
         session.open([second])
+        await session.task?.value
         #expect(session.openedFirstOf == nil)
     }
 
-    @Test func aFolderIsRefused() {
+    @Test func aFolderIsRefused() async {
         let recorder = Recorder()
         let service = StubService { _, _ in
             recorder.add("run")
@@ -251,10 +270,10 @@ private struct BrokenAnalyzer: Analyzer {
         let session = AnalysisSession(service: service, language: .en, access: recorder.access)
 
         session.open([AnalysisFixtures.url("F-01"), first])
+        await session.task?.value
 
         #expect(session.notice == .folder)
         #expect(session.openedFirstOf == nil)
-        #expect(session.task == nil)
         #expect(recorder.all == ["start F-01", "stop F-01"])
         session.cancel()
         #expect(session.isEmpty)
@@ -267,12 +286,13 @@ private struct BrokenAnalyzer: Analyzer {
         await session.task?.value
 
         session.open([AnalysisFixtures.url("F-01")])
+        await session.task?.value
 
         #expect(session.result?.file.name.value == "first.xlsx")
         #expect(session.refused == .folder)
         session.open([second])
-        #expect(session.refused == nil)
         await session.task?.value
+        #expect(session.refused == nil)
         #expect(session.result?.file.name.value == "second.xlsx")
     }
 
@@ -284,11 +304,12 @@ private struct BrokenAnalyzer: Analyzer {
         }
         let session = AnalysisSession(service: service, language: .en)
         session.open([first])
+        #expect(try await until { session.progress != nil })
 
         session.open([AnalysisFixtures.url("F-01")])
-        #expect(session.refused == .folder)
+        #expect(try await until { session.refused == .folder })
         await latch.open()
-        await session.task?.value
+        #expect(try await until { session.result != nil })
 
         #expect(session.result?.file.name.value == "first.xlsx")
     }
@@ -317,7 +338,7 @@ private struct BrokenAnalyzer: Analyzer {
         #expect(session.result != nil)
     }
 
-    @Test func aSessionThatIsGoneCancelsItsRun() async {
+    @Test func aSessionThatIsGoneCancelsItsRun() async throws {
         let latch = Latch()
         let recorder = Recorder()
         let service = StubService { file, _ in
@@ -327,6 +348,7 @@ private struct BrokenAnalyzer: Analyzer {
         }
         var session: AnalysisSession? = AnalysisSession(service: service, language: .en)
         session?.open([first])
+        #expect(try await until { session?.progress != nil })
         let task = session?.task
 
         session = nil

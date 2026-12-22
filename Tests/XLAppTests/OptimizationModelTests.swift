@@ -448,9 +448,8 @@ func sha(_ file: URL) throws -> String {
         #expect(recorder.all == ["start pos_calcchain.xlsx"])
 
         session.open([second])
-        #expect(session.optimization == nil)
-        #expect(recorder.all.contains("stop pos_calcchain.xlsx"))
         await session.task?.value
+        #expect(recorder.all.contains("stop pos_calcchain.xlsx"))
         #expect(session.optimization !== model)
         // the old model does not move any more
         model.toggle(OpportunityID(rawValue: "PKG-001"))
