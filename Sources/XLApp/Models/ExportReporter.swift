@@ -49,6 +49,8 @@ public struct ReportFile: Sendable {
     public let data: Data
     public let defaultName: String
     let source: SourceMark?
+    /// The optimized copy the report tells about: the report may not replace it either.
+    var copy: SourceMark? = nil
 }
 
 public enum ExportError: Error, Equatable {
@@ -63,7 +65,8 @@ public enum ExportError: Error, Equatable {
 enum ReportWriter {
     static func write(_ report: ReportFile, to target: URL) throws {
         let realExtension = target.resolvingSymlinksInPath().pathExtension.lowercased()
-        guard report.source?.isSameFile(as: target) != true, report.kind.panelExtensions.contains(realExtension)
+        guard report.source?.isSameFile(as: target) != true, report.copy?.isSameFile(as: target) != true,
+            report.kind.panelExtensions.contains(realExtension)
         else { throw ExportError.protectedTarget }
         try report.data.write(to: target, options: .atomic)
     }
@@ -125,5 +128,114 @@ extension AnalysisSession {
     public func export(_ kind: ExportKind) throws -> ReportFile {
         guard case .report(let result) = state else { throw ExportError.noReport }
         return try ReportExporter.file(result, as: kind, language: language, source: source)
+    }
+}
+
+// MARK: - the report of the optimization (design 3.2, section 7)
+
+/// What the result on the screen was made of.
+private struct OptimizationRun {
+    let report: ExecutionReport
+    let outcome: OptimizationOutcome
+}
+
+extension ReportExporter {
+    /// The model `xlopt optimize --report` writes, made of what the App holds after the write: the same figures,
+    /// the same findings, the same bytes but for the keys of the hashes.
+    static func optimizationReport(
+        _ executed: ExecutionReport, outcome: OptimizationOutcome, preflight: PreflightResult,
+        proposal: PlanProposal, reasons: [Finding], counts: [OpportunityID: [OptimizationCount]]
+    ) -> OptimizationReport {
+        let written = outcome == .written
+        let selection = Set(executed.selected)
+        let savings = Dictionary(executed.savings.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let entries = proposal.opportunities.map { opportunity in
+            let saving = savings[opportunity.id]
+            return OptimizationEntry(
+                id: opportunity.id, risk: opportunity.risk, confirmations: opportunity.confirmations,
+                selected: selection.contains(opportunity.id), heuristic: opportunity.heuristic,
+                estimate: written ? nil : saving?.bytes, actual: written ? saving?.bytes : nil,
+                verdict: saving.map { verdict($0.verdict) }, counts: counts[opportunity.id])
+        }
+        let required = proposal.requiredConfirmations(for: selection)
+        return OptimizationReport(
+            xloptVersion: xloptVersion, outcome: outcome, format: preflight.format,
+            policy: OptimizationPolicyEntry(
+                verdict: preflight.policy.displayVerdict, writeScope: preflight.policy.writeScope,
+                writeBlockers: preflight.policy.writeBlockers, confirmationsRequired: required,
+                confirmationsGranted: required),
+            selected: executed.selected, opportunities: entries,
+            sizes: OptimizationSizes(
+                before: executed.sourceSize, after: written ? executed.resultSize : nil,
+                overhead: written ? executed.overhead : nil),
+            sourceSHA256: executed.sourceSHA256, l1: written ? OptimizationL1(executed.l1) : nil,
+            codecs: written ? executed.codecs : nil, parts: executed.parts,
+            findings: preflight.findings + proposal.findings + reasons,
+            l2: written ? executed.l2.map(OptimizationL2.init) : nil)
+    }
+
+    private static func verdict(_ verdict: SavingVerdict) -> OptimizationEntry.Verdict {
+        switch verdict {
+        case .saves: .saves
+        case .nothingToGain: .nothingToGain
+        case .applies: .applies
+        }
+    }
+
+    static func optimizationFile(
+        _ report: OptimizationReport, of source: String, as kind: ExportKind, language: ReportLanguage,
+        redaction: Redaction = .random(profile: .userJSON)
+    ) throws -> ReportFile {
+        let extensions = [(source as NSString).pathExtension.lowercased()]
+        guard !extensions.contains(where: kind.panelExtensions.contains) else { throw ExportError.sourceExtension }
+        let data: Data
+        switch kind {
+        case .markdown:
+            data = Data(OptimizationRenderer(language: language).render(report, redaction: redaction).utf8)
+        case .json:
+            var encoded = try ReportExport.makeEncoder(redaction).encode(report)
+            encoded.append(0x0A)
+            data = encoded
+        }
+        let suffix = " (" + Localizer(language: language).string(UIKey.optimizeExportFileSuffix.rawValue) + ")"
+        return ReportFile(
+            kind: kind, data: data, defaultName: defaultName(for: source, kind, suffix: suffix), source: nil)
+    }
+
+    /// `<name without extension> (optimization report).md|json`, not hidden and not too long for the disk.
+    static func defaultName(for source: String, _ kind: ExportKind, suffix: String) -> String {
+        let ending = suffix + "." + kind.fileExtension
+        var stem = String((source as NSString).deletingPathExtension.drop { $0 == "." || $0 == " " })
+        while !stem.isEmpty, (stem + ending).utf8.count > nameLimit { stem.removeLast() }
+        return stem.isEmpty ? String(ending.drop { $0 == " " }) : stem + ending
+    }
+}
+
+extension AnalysisSession {
+    /// Whether a result of an optimization is on the screen: there is a report of it to save.
+    var hasOptimizationReport: Bool { optimizationRun != nil }
+
+    private var optimizationRun: OptimizationRun? {
+        switch optimization?.phase {
+        case .result(let report): OptimizationRun(report: report, outcome: .written)
+        case .nothingToOptimize(let report): OptimizationRun(report: report, outcome: .nothingToOptimize)
+        default: nil
+        }
+    }
+
+    /// The report of the result on the screen as a file, with a new key each call. It holds the names of the
+    /// sheets and the SHA-256 of the book.
+    public func exportOptimization(_ kind: ExportKind) throws -> ReportFile {
+        guard case .report(let result) = state, let preflight = result.preflight, let model = optimization,
+            let proposal = model.proposal, let run = optimizationRun
+        else { throw ExportError.noReport }
+        let report = ReportExporter.optimizationReport(
+            run.report, outcome: run.outcome, preflight: preflight, proposal: proposal, reasons: model.reasons,
+            counts: model.counts)
+        let file = try ReportExporter.optimizationFile(
+            report, of: result.file.name.value, as: kind, language: language)
+        return ReportFile(
+            kind: file.kind, data: file.data, defaultName: file.defaultName, source: source,
+            copy: run.outcome == .written ? SourceMark(run.report.target) : nil)
     }
 }

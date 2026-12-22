@@ -19,9 +19,17 @@ struct ReportExporting: ViewModifier {
         hasReport ? ReportExportAction { start($0) } : nil
     }
 
+    /// The report of the optimization, while its result is on the screen.
+    private var optimizationAction: ReportExportAction? {
+        session.hasOptimizationReport ? ReportExportAction { start($0, optimization: true) } : nil
+    }
+
     func body(content: Content) -> some View {
         content
+            // the result screen has its own button (design 3.2, section 7)
+            .environment(\.optimizationExport, OptimizationExport(localizer: localizer, action: optimizationAction))
             .focusedSceneValue(\.reportExport, action)
+            .focusedSceneValue(\.optimizationReportExport, optimizationAction)
             .toolbar {
                 if hasReport {
                     ToolbarItem(placement: .primaryAction) {
@@ -41,10 +49,10 @@ struct ReportExporting: ViewModifier {
             ) {}
     }
 
-    private func start(_ kind: ExportKind) {
+    private func start(_ kind: ExportKind, optimization: Bool = false) {
         guard panel == nil else { return }
         do {
-            save(try session.export(kind))
+            save(try optimization ? session.exportOptimization(kind) : session.export(kind))
         } catch {
             fail(error)
         }

@@ -97,6 +97,22 @@
         }
       }
     },
+    "ui.menu.exportOptimizationReport": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimization Report"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отчёт оптимизации"
+          }
+        }
+      }
+    },
     "ui.menu.exportReport": {
       "localizations": {
         "en": {
@@ -125,6 +141,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Открыть…"
+          }
+        }
+      }
+    },
+    "ui.optimize.export.warning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The report holds the names of the sheets and the SHA-256 of the book. Look through it before passing it on."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В отчёте есть имена листов и SHA-256 книги. Просмотрите его, прежде чем передавать."
           }
         }
       }

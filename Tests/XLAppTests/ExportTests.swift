@@ -1,5 +1,6 @@
 import Crypto
 import Foundation
+import SwiftUI
 import Testing
 import UniformTypeIdentifiers
 import XLCore
@@ -221,5 +222,121 @@ private func hashes(_ report: String) -> Set<Substring> {
         try ReportWriter.write(file, to: target)  // the panel asked to replace
 
         #expect(try Data(contentsOf: target) == file.data)
+    }
+}
+
+// MARK: - the report of an optimization
+
+/// A fixture copied to a folder of its own, its copy saved by the App with `operations` added to the default ones.
+@MainActor private func optimized(
+    _ fixture: String, adding operations: [String], language: ReportLanguage
+) async throws -> (session: AnalysisSession, folder: Workfolder, source: URL, copy: URL) {
+    let folder = try Workfolder()
+    let source = try folder.copy(fixture)
+    let session = AnalysisSession(language: language)
+    session.open([source])
+    await session.task?.value
+    let model = try #require(session.optimization)
+    await model.settle()
+    for id in operations {
+        model.toggle(try #require(model.id(id)))
+        await model.settle()
+    }
+    let copy = folder.url.appending(path: "copy." + source.pathExtension)
+    model.requestSave()
+    if case .confirming(let required) = model.phase { model.confirm(Set(required)) }
+    model.save(to: copy)
+    await model.writeTask?.value
+    return (session, folder, source, copy)
+}
+
+@MainActor @Suite(.serialized) struct OptimizationExportTests {
+    /// The report of the App is the one `xlopt optimize --report` writes for the same book and choice.
+    @Test(
+        arguments: [
+            ("RANGE-002/pos_row_style.xlsx", ["RANGE-002"]), ("RANGE-001/neg_cell_indirect.xlsx", []),
+            ("RANGE-003/pos_fragments.xlsx", ["RANGE-003"]),
+        ], ExportKind.allCases)
+    func theSameAsTheCommandLine(book: (path: String, adding: [String]), kind: ExportKind) async throws {
+        let done = try await optimized(book.path, adding: book.adding, language: .ru)
+        defer { done.folder.remove() }
+        let exported = try done.session.exportOptimization(kind)
+
+        guard case .result(let report) = done.session.optimization?.phase else {
+            Issue.record("no result")
+            return
+        }
+        let written = done.folder.url.appending(path: "report." + kind.fileExtension)
+        var arguments = [
+            "optimize", done.source.path, "--out",
+            done.folder.url.appending(path: "cli." + done.source.pathExtension).path,
+            "--only", report.selected.map(\.rawValue).joined(separator: ","), "--report", written.path,
+            "--format", kind.fileExtension, "--lang", "ru",
+        ]
+        let needed = done.session.optimization?.requiredConfirmations ?? []
+        if !needed.isEmpty { arguments += ["--confirm", needed.map(\.rawValue).joined(separator: ",")] }
+        let outcome = await CommandLineInterface.run(arguments: arguments, environment: [:])
+        #expect(outcome.exitCode == 0, "\(outcome.errors)")
+        let cli = String(decoding: try Data(contentsOf: written), as: UTF8.self)
+        #expect(withoutHashes(text(exported)) == withoutHashes(cli))
+    }
+
+    @Test(arguments: ExportKind.allCases)
+    func neitherTheSourceNorTheCopyIsReplaced(kind: ExportKind) async throws {
+        let done = try await optimized("RANGE-002/pos_row_style.xlsx", adding: ["RANGE-002"], language: .en)
+        defer { done.folder.remove() }
+        let file = try done.session.exportOptimization(kind)
+        #expect(file.defaultName == "pos_row_style (optimization report).\(kind.fileExtension)")
+        let before = (try Data(contentsOf: done.source), try Data(contentsOf: done.copy))
+
+        for book in [done.source, done.copy] {
+            #expect(throws: ExportError.protectedTarget) { try ReportWriter.write(file, to: book) }
+            // a link with the extension of the format that leads to the book
+            let link = done.folder.url.appending(path: "link-\(book.deletingPathExtension().lastPathComponent)")
+                .appendingPathExtension(kind.fileExtension)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: book)
+            #expect(throws: ExportError.protectedTarget) { try ReportWriter.write(file, to: link) }
+        }
+        #expect((try Data(contentsOf: done.source), try Data(contentsOf: done.copy)) == before)
+
+        let target = done.folder.url.appending(path: file.defaultName)
+        try ReportWriter.write(file, to: target)
+        #expect(try Data(contentsOf: target) == file.data)
+    }
+
+    @Test func withoutAResultThereIsNothingToSave() async throws {
+        let session = AnalysisSession(language: .en)
+        #expect(!session.hasOptimizationReport)
+        #expect(throws: ExportError.noReport) { try session.exportOptimization(.json) }
+        session.open([AnalysisFixtures.url("RANGE-002/pos_row_style.xlsx")])
+        await session.task?.value
+        await session.optimization?.settle()
+        #expect(!session.hasOptimizationReport)
+    }
+
+    /// The screen of a result draws with the line of L2, the details of the rows and the button of the report.
+    @Test(arguments: ReportLanguage.allCases)
+    func theResultScreen(language: ReportLanguage) async throws {
+        let done = try await optimized("RANGE-002/pos_row_style.xlsx", adding: ["RANGE-002"], language: language)
+        defer { done.folder.remove() }
+        let model = try #require(done.session.optimization)
+        guard case .result(let report) = model.phase else {
+            Issue.record("phase \(model.phase)")
+            return
+        }
+        let plan = model.planScreen(source: PlanSource(name: "a.xlsx", size: 1), language: language)
+        let screen = ResultPresenter(language: language).screen(report, outcome: .saved, plan: plan)
+        #expect(screen.semanticsPassed == true && screen.rows.contains { $0.detail != nil })
+        #expect(OptimizeResultView.symbol(of: nil) != OptimizeResultView.symbol(of: true))
+
+        let view = OptimizeResultView(screen: screen, toPlan: {}, toPlanLabel: "Plan", finderLabel: "Finder")
+            .frame(width: 600)
+        let plain = try #require(rendered(view))
+        let withExport = view.environment(
+            \.optimizationExport,
+            OptimizationExport(localizer: Localizer(language: language), action: ReportExportAction { _ in }))
+        let exporting = try #require(rendered(withExport))
+        // the warning about the names adds lines of text
+        #expect(exporting.height > plain.height, "\(plain.height) \(exporting.height)")
     }
 }

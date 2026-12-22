@@ -4,6 +4,7 @@ import SwiftUI
 /// The bars repeat the figures as text; colour is not the only carrier of meaning.
 struct OptimizeResultView: View {
     @AccessibilityFocusState private var headlineFocused: Bool
+    @Environment(\.optimizationExport) private var export
     let screen: ResultScreen
     /// nil when the sandbox does not let the app reveal the file (design 2.7 §3.6): the button is not shown.
     var showInFinder: (() -> Void)?
@@ -23,7 +24,9 @@ struct OptimizeResultView: View {
             }
             notDone
             if screen.outcome == .saved { details }
+            if let export, export.action != nil { exportWarning(export) }
             HStack {
+                if let export, let action = export.action { exportMenu(export, action) }
                 Spacer()
                 Button(toPlanLabel, action: toPlan).keyboardShortcut(.defaultAction)
             }
@@ -85,21 +88,56 @@ struct OptimizeResultView: View {
             ForEach(screen.rows) { row in
                 GridRow {
                     // one stop for a row: "Recompression of parts, −2.9 MB"
-                    Text(row.name).foregroundStyle(row.isService ? .secondary : .primary)
-                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.name).foregroundStyle(row.isService ? .secondary : .primary)
+                        if let detail = row.detail {
+                            Text(detail).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .accessibilityHidden(true)
                     Text(row.text).monospacedDigit()
-                        .accessibilityLabel(row.name + ", " + row.text)
+                        .accessibilityLabel([row.name, row.text, row.detail].compactMap { $0 }.joined(separator: ", "))
                 }
             }
         }
     }
 
+    /// The check of the package (L1) and, under it, that of what the sheets show (L2). Without a sheet changed by
+    /// rule there was nothing to compare: no tick.
     private var verification: some View {
-        Label(
-            screen.verification,
-            systemImage: screen.verificationPassed ? "checkmark.circle" : "exclamationmark.triangle"
-        )
-        .font(.headline)
+        VStack(alignment: .leading, spacing: 4) {
+            Label(
+                screen.verification,
+                systemImage: screen.verificationPassed ? "checkmark.circle" : "exclamationmark.triangle"
+            )
+            .font(.headline)
+            Label(screen.semantics, systemImage: Self.symbol(of: screen.semanticsPassed))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    static func symbol(of semanticsPassed: Bool?) -> String {
+        switch semanticsPassed {
+        case true?: "checkmark.circle"
+        case false?: "exclamationmark.triangle"
+        case nil: "minus.circle"
+        }
+    }
+
+    /// The file holds names of the workbook: said before it is saved, not after.
+    private func exportWarning(_ export: OptimizationExport) -> some View {
+        Text(export.localizer.t(.optimizeExportWarning))
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func exportMenu(_ export: OptimizationExport, _ action: ReportExportAction) -> some View {
+        Menu(export.localizer.t(.optimizeExportButton)) {
+            Button(export.localizer.t(.optimizeExportMarkdown)) { action.run(.markdown) }
+            Button(export.localizer.t(.optimizeExportJson)) { action.run(.json) }
+        }
+        .fixedSize()
     }
 
     @ViewBuilder private var notDone: some View {
