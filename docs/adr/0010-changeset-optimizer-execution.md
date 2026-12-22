@@ -90,6 +90,10 @@ public struct L1Report: Codable, Sendable, Equatable { public let passed: Bool; 
 
 Заглушка `ValidationCheck` удаляется. Проверки по правкам XML — общий код Core по `XMLEdit`, а не код модулей. Отпечаток L2 и `mayChange` — ADR релиза 0.3.
 
+### 7а. План для исполнения не десериализуется (ревью 0.2, М-13)
+
+`ExecutionPlan` — публичный `Codable` (для отчётов и тестов), но `Executor.gate` доверяет его `requiredConfirmations` (вместе с `policy.writeConfirmations`). Поэтому **никакой код не декодирует `ExecutionPlan` из внешних данных** (файл, сеть, аргументы): план всегда строит `Planner` из предложений модулей. Нарушение этого правила обходит подтверждения MEDIUM (НФТ-5); при появлении такой потребности подтверждения пересчитываются заново по `changeSet`, а не берутся из плана.
+
 ### 8. JSON
 
 Новые enum с ассоциированными значениями (`PartAction`, `ElementSelector`, `Removal`, `ExecutionError` в отчёте) — объект с `kind` и именованными полями (ADR-0008 §7). Отчёт оптимизации — свой корень `optimizationReportVersion: 1`; `reportFormatVersion` отчёта анализа не меняется, но снимки и golden-отчёты меняются там, где сработали новые блокеры (ожидаемое обновление эталонов).
