@@ -282,6 +282,29 @@ struct PackagingGoldenTests {
         }
     }
 
+    /// None of these books has anything for the rules of the sheets, so the catalog of 0.3 must write the very bytes
+    /// the catalog of 0.2 writes.
+    @Test("the catalog of 0.3 writes the same copy of these fixtures as that of 0.2", arguments: cards)
+    func sameCopyWithTheCatalogOf03(_ card: String) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-golden-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var compared = 0
+        for fixture in try expectations(card).keys.sorted() {
+            let source = Fixtures.url("\(card)/\(fixture)")
+            let old = folder.appending(path: "02-\(fixture)")
+            let new = folder.appending(path: "03-\(fixture)")
+            let before = try await runPackaging(source, target: old)
+            let after = try await runOptimization(source, target: new)
+            #expect(after.opportunities.map(\.id) == before.opportunities.map(\.id), "\(card)/\(fixture)")
+            #expect((after.report == nil) == (before.report == nil), "\(card)/\(fixture)")
+            guard before.report != nil, after.report != nil else { continue }
+            #expect(try Data(contentsOf: new) == Data(contentsOf: old), "\(card)/\(fixture)")
+            compared += 1
+        }
+        #expect(compared > 0, "\(card)")
+    }
+
     @Test("the catalog of 0.2 holds the three optimizers, deletions before recompression")
     func catalog() {
         #expect(ModuleCatalog.optimizers02.map(\.id.rawValue) == ["PKG-003", "META-001", "PKG-001"])

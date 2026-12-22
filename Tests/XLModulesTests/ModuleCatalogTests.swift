@@ -14,6 +14,14 @@ private struct QuietLog: CoreLog {
         #expect(result.snapshot.modules.allSatisfy { $0.status == .completed })
     }
 
+    @Test func theCatalogOf03AddsTheRulesOfTheSheets() {
+        #expect(
+            ModuleCatalog.optimizers03.map(\.id.rawValue)
+                == ["PKG-003", "META-001", "RANGE-001", "RANGE-002", "RANGE-003", "PKG-001"])
+        let earlier = ModuleCatalog.optimizers02.map(\.id.rawValue)
+        #expect(ModuleCatalog.optimizers03.map(\.id.rawValue).filter { !$0.hasPrefix("RANGE-") } == earlier)
+    }
+
     /// The support code of the three modules' tests reads every reference table.
     @Test func theReferenceTablesAreRead() throws {
         #expect(try expectations("A-01").count == 25)

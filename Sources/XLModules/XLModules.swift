@@ -16,3 +16,13 @@ public enum ModuleCatalog {
         CalcChainOptimizer(), MetadataOptimizer(), PackageRecompression(),
     ]
 }
+
+extension ModuleCatalog {
+    /// The optimizers of 0.3 «Диапазоны» (design 3.2, T16): those of 0.2 and the three rules of the sheets. The order
+    /// is the order of the offers only: the Planner merges what they give for one sheet, and whatever is selected the
+    /// same plan comes out (design 3.2, section 4).
+    public static let optimizers03: [any Optimizer] = [
+        CalcChainOptimizer(), MetadataOptimizer(), RangeTrimOptimizer(), LineStyleOptimizer(), RuleMergeOptimizer(),
+        PackageRecompression(),
+    ]
+}
