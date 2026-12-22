@@ -141,7 +141,7 @@ lose its leading zeros.
 
 **When not to select it:** data will still be entered into the prepared rows.
 
-### Cleaning of sheets without data
+### Clearing of sheets without data
 
 `RANGE-001.noData`, medium risk, confirmation `blankSheetFormats`. Does the same on sheets that have neither values nor
 formulas. By default such sheets are not changed.
@@ -169,7 +169,7 @@ rule with a common range. The file may not get smaller.
 ### Blank forms and templates
 
 To the app, an empty form is a sheet that has no data, only formats. By default the app leaves it alone. If you select
-“Cleaning of sheets without data”, the formats in the empty cells of the form are lost: dates, numbers, leading zeros. The
+“Clearing of sheets without data”, the formats in the empty cells of the form are lost: dates, numbers, leading zeros. The
 visible formatting stays, so you will notice the loss only when you enter data.
 
 A form with headings or labels is already a sheet with data. Its empty cells below and to the right of the labels are
@@ -178,7 +178,7 @@ removed by `RANGE-001`, which is selected by default. **If such a form is still 
 ### Workbooks with macros
 
 Macros are copied unchanged. But a macro may look for the last row through `UsedRange` or `SpecialCells(xlLastCell)`, and
-after the cleaning the used range may get smaller. That is why removing empty cells and formats in such workbooks needs
+after the clearing the used range may get smaller. That is why removing empty cells and formats in such workbooks needs
 the confirmation `usedRangeChange`. After the optimization, run the main macros on the copy and compare the result.
 
 If a macro refers to conditional formatting rules by number, check it after merging rules as well.
