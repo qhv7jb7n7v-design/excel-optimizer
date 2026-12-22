@@ -227,11 +227,9 @@ private final class SheetFormHandler: XMLTagHandler {
         let look: L2Styles.Look
         let styleClass: UInt32
         let font: StyleFont
-        /// Index in `columnLines`; nil: its font raises nothing.
-        let line: Int?
+        /// Of `L2RowHeights`; nil: its font raises nothing.
+        let slot: Int?
     }
-    /// The fonts of columns that raise the rows, and how many columns have each.
-    private var columnLines: [(line: L2Styles.Line, width: Int)] = []
     private var columnItems: [ColumnItem] = []
     private var columnCuts: [Range<Int64>] = []
     private var segments: [ColumnSegment] = []
@@ -242,14 +240,7 @@ private final class SheetFormHandler: XMLTagHandler {
 
     // the height of the row being read
     private var heightIsFixed = false
-    /// Fonts of its cells that raise it.
-    private var rowLines: [L2Styles.Line] = []
-    /// How many places of each of `columnLines` a cell covers.
-    private var coveredLines: [Int] = []
-    /// Of a row without an element.
-    private var bareHeight: [UInt8] = []
-    /// `L2Styles.height` by the fonts, sorted: sheets have many rows of few kinds.
-    private var heights: [[L2Styles.Line]: [UInt8]] = [:]
+    private var heights: L2RowHeights
     /// By the fonts of the plan: what holds the row up so far.
     private var heldFonts: [StyleFont] = []
 
@@ -292,9 +283,6 @@ private final class SheetFormHandler: XMLTagHandler {
 
     private static let itemLimit = 2_000_000
     private static let blockLimit = 200_000
-    private static let heightLimit = 10_000
-    /// Excel takes 1 024 fonts a book. More would make every row as dear as the columns of the sheet.
-    private static let columnFontLimit = 1_024
     /// Past so many different fonts a row has no memory for more: its cells stay.
     private static let heldFontLimit = 64
     private static let formattingLimit = 64 << 20
@@ -302,6 +290,7 @@ private final class SheetFormHandler: XMLTagHandler {
     init(styles: L2Styles, options: SheetFormReader.Options, tap: L2SourceTap) throws(SheetFormError) {
         names = try SheetNames()
         self.styles = styles
+        heights = L2RowHeights(styles)
         self.options = options
         self.tap = tap
         edit = options.edit ?? DeclaredEdit()
@@ -799,7 +788,6 @@ private final class SheetFormHandler: XMLTagHandler {
         if !isEmptied, options.readsDeclared { Self.take(element.range, without: columnCuts, window, into: &outside) }
         outsideEnd = element.end
         finishColumns()
-        guard columnLines.count <= Self.columnFontLimit else { return false }
         return true
     }
 
@@ -812,17 +800,11 @@ private final class SheetFormHandler: XMLTagHandler {
             guard first <= last else { return }
             classes.insert(edit.styleClass(style))
             fonts.insert(edit.font(style))
-            let line = styles.line(style)
-            var slot: Int?
-            if line != 0 {
-                slot = columnLines.firstIndex { $0.line == line } ?? columnLines.count
-                if slot == columnLines.count { columnLines.append((line, 0)) }
-                slot.map { columnLines[$0].width += last - first + 1 }
-            }
+            let slot = heights.add(columns: last - first + 1, line: styles.line(style), isAside: false)
             segments.append(
                 ColumnSegment(
                     first: first, last: last, look: styles.look(style), styleClass: edit.styleClass(style),
-                    font: edit.font(style), line: slot))
+                    font: edit.font(style), slot: slot))
         }
         for item in columnItems {
             add(next, item.first - 1, 0)
@@ -832,8 +814,7 @@ private final class SheetFormHandler: XMLTagHandler {
         add(next, L2Reference.lastColumn, 0)
         rowFallback = classes.count == 1 ? classes.first.flatMap { $0 == .max ? nil : $0 } : nil
         rowFallbackFont = fonts.count == 1 ? fonts.first.flatMap { $0 == .unknown ? nil : $0 } : nil
-        coveredLines = [Int](repeating: 0, count: columnLines.count)
-        bareHeight = styles.height(of: columnLines.map(\.line))
+        let bareHeight = heights.finishColumns()
 
         var looks = L2Digest()
         var bytes: [UInt8] = []
@@ -957,8 +938,7 @@ private final class SheetFormHandler: XMLTagHandler {
         rowLook = rowStyle.map(styles.look)
         rowClass = rowStyle.map(edit.styleClass) ?? .max
         heightIsFixed = hasHeight ? isCustomHeight : heightsAreFixed
-        rowLines.removeAll(keepingCapacity: true)
-        for index in coveredLines.indices { coveredLines[index] = 0 }
+        heights.startRow(isFixed: heightIsFixed, line: rowStyle.map(styles.line))
         heldFonts.removeAll(keepingCapacity: true)
         if let rowStyle { hold(edit.font(rowStyle)) }
         if edit.removesCells { keepCells.move(to: position) }
@@ -1022,7 +1002,8 @@ private final class SheetFormHandler: XMLTagHandler {
         cellsInRow += 1
         if cellKind == .plain, !isBlank(element.content, window) { cellKind = .other }
         show(cellColumn, look: styles.look(cellStyle))
-        if !heightIsFixed { countHeight() }
+        heights.add(
+            cell: styles.line(cellStyle), isAside: false, slot: segments[segment].slot, columnIsAside: false)
         if cellKind == .content {
             form.boundary = DataBoundary(
                 maxRow: rowNumber, maxColumn: max(form.boundary.maxColumn, cellColumn))
@@ -1071,42 +1052,9 @@ private final class SheetFormHandler: XMLTagHandler {
         font == .quiet || heldFonts.contains { $0.face == font.face && $0.size >= font.size && font != .unknown }
     }
 
-    // MARK: the height of a row
-
-    /// The cell that ends has its own font in place of the column's.
-    private func countHeight() {
-        let line = styles.line(cellStyle)
-        // a few are looked up, the rest are sorted out at the end
-        if line != 0, !rowLines.prefix(32).contains(line) { rowLines.append(line) }
-        if rowStyle == nil, let slot = segments[segment].line { coveredLines[slot] += 1 }
-    }
-
     /// The fonts Excel measures the row by, if they are not those of a row without an element.
     private func writeHeight() {
-        guard !heightIsFixed, writesGroup else { return }
-        if let rowStyle {
-            let line = styles.line(rowStyle)
-            if line != 0, cellsInRow < L2Reference.lastColumn { rowLines.append(line) }
-        } else {
-            for (index, column) in columnLines.enumerated()
-            where coveredLines[index] < column.width { rowLines.append(column.line) }
-        }
-        if rowLines.isEmpty, bareHeight.isEmpty { return }
-        rowLines.sort()
-        var last = 0
-        rowLines.removeAll { line in
-            defer { last = line }
-            return line == last
-        }
-        let height: [UInt8]
-        if let known = heights[rowLines] {
-            height = known
-        } else {
-            height = styles.height(of: rowLines)
-            if heights.count >= Self.heightLimit { heights.removeAll() }
-            if rowLines.count <= 32 { heights[rowLines] = height }
-        }
-        guard height != bareHeight else { return }
+        guard writesGroup, case let height = heights.endRow(), !height.isEmpty else { return }
         rowForm.append(-1)
         rowForm.append(rowNumber)
         rowForm.append(height.count)

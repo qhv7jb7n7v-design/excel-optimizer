@@ -184,13 +184,20 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         }
         let read = try fonts([
             font("11"), font("8"),
-            font("11.0", "A", "<color theme=\"1\"/><strike/><u/><b val=\"0\"/><scheme val=\"minor\"/>"),
+            font("11.0", "A", "<color theme=\"1\"/><strike/><u/><b val=\"0\"/>"),
             font("12"), font("11", "B"), font("11", "A", "<b/>"), font("11", "A", "<b val=\"true\"/><i val=\"0\"/>"),
             font("11", "A", "<i/>"), font("11", "A", "<u val=\"singleAccounting\"/>"),
             font("11", "A", "<vertAlign val=\"superscript\"/>"), "<name val=\"A\"/>", font("11", "A", "<any/>"),
             font("11", "A", "<b/><b/>"), font("11", "A", "<b val=\"x\"/>"), font("x"), font("-1"),
             font("11", "A", "<x:b xmlns:x=\"u\"/>"), font("12.5"),
+            font("11", "A", "<scheme val=\"minor\"/>"), font("11", "A", "<scheme/>"),
+            font("11", String(repeating: "n", count: 255)), font("11", String(repeating: "n", count: 256)),
+            font("10.991"), font("12.495"), font("12.499"),
         ])
+        // the font of the theme may take the place of the name
+        #expect(read[18] != .quiet && read[19] != .quiet && read[18] != read[19])
+        #expect(read[20] != .unknown && read[21] == .unknown)
+        #expect(read[22] == .quiet && read[23] == read[24] && read[23] == read[17])
         #expect(read[0..<3].allSatisfy { $0 == .quiet })
         #expect(read[3].size == 1200 && read[3].face == read[17].face && read[17].size == 1250)
         #expect(read[5] == read[6])

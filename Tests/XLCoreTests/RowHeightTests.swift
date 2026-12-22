@@ -36,14 +36,22 @@ import Testing
         #expect(lines[0] == 0 && lines[1] == 0)
         #expect(lines[2...5].allSatisfy { $0 > 0 } && Set(lines[2...5]).count == 4)
         #expect(lines[6] < 0 && lines[7] < 0 && lines[6] != lines[7])
+        func height(_ cells: [L2Styles.Line]) -> [UInt8] {
+            var heights = L2RowHeights(styles)
+            _ = heights.finishColumns()
+            heights.startRow(isFixed: false, line: nil)
+            for line in cells { heights.add(cell: line, isAside: false, slot: nil, columnIsAside: false) }
+            return heights.endRow()
+        }
+        #expect(height([0]) == [])
         // a smaller size of a face counts for nothing beside a larger one
-        #expect(styles.height(of: [0, lines[3], lines[2]]) == styles.height(of: [lines[3]]))
-        #expect(styles.height(of: [lines[2]]) != styles.height(of: [lines[3]]))
-        #expect(styles.height(of: [lines[4], lines[3]]) != styles.height(of: [lines[3]]))
+        #expect(height([0, lines[3], lines[2]]) == height([lines[3]]))
+        #expect(height([lines[2]]) != height([lines[3]]))
+        #expect(height([lines[4], lines[3]]) != height([lines[3]]))
+        #expect(height([lines[6]]) != height([lines[7]]) && height([lines[6]]) != [])
     }
 
-    /// A row remembers a bounded number of faces and a sheet a bounded number of column fonts; past them the answer
-    /// is the careful one.
+    /// A row remembers a bounded number of faces; past them its cells stay.
     @Test func manyFonts() async throws {
         let count = 1_500
         let fonts = (0..<count).map { "<font><sz val=\"11\"/><name val=\"N\($0)\"/></font>" }.joined()
@@ -70,7 +78,72 @@ import Testing
         #expect(try await check(source, copy, edit) == [])
 
         let columns = Self.sheet((1..<count).map { ($0, $0) }, fixed: false, "<row r=\"1\"/>")
-        #expect(try await check(columns, columns, SheetEdit()).map(\.check) == [.unreadable])
+        #expect(try await check(columns, columns, SheetEdit()) == [])
+    }
+
+    /// The names of the fonts are not in the form of a row, and a very long one makes the font unknown: what a row
+    /// takes does not grow with them.
+    @Test func aRowTakesFewBytes() throws {
+        func styles(nameLength: Int) throws -> L2Styles {
+            let names = (0..<40).map { String(repeating: "n", count: nameLength - 2) + String(10 + $0) }
+            let fonts = names.map { "<font><sz val=\"11\"/><name val=\"\($0)\"/></font>" }.joined()
+            let formats = names.indices.map { "<xf fontId=\"\($0)\"/>" }.joined()
+            let text =
+                "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts>\(fonts)</fonts>"
+                + "<cellXfs>\(formats)</cellXfs></styleSheet>"
+            return try L2Styles.read(MemoryByteSource(Array(text.utf8)), limits: ReadLimits())
+        }
+        for (length, isKnown) in [(10, true), (255, true), (256, false), (50_000, false)] {
+            let styles = try styles(nameLength: length)
+            #expect((1..<40).allSatisfy { (styles.line($0) > 0) == isKnown }, "\(length)")
+            var heights = L2RowHeights(styles)
+            _ = heights.finishColumns()
+            heights.startRow(isFixed: false, line: nil)
+            for index in 1..<40 {
+                heights.add(cell: styles.line(index), isAside: false, slot: nil, columnIsAside: false)
+            }
+            let bytes = heights.endRow()
+            #expect(bytes.count > 39 && bytes.count <= 1 + 39 * 21, "\(length)")
+        }
+    }
+
+    /// Many fonts of columns: a row costs what its own cells cost. The steps are counted, not the time.
+    @Test func rowsDoNotPayForTheColumns() throws {
+        let count = 1_000
+        let fonts = (0..<count).map { "<font><sz val=\"11\"/><name val=\"N\($0)\"/></font>" }.joined()
+        let formats = (0..<count).map { "<xf fontId=\"\($0)\"/>" }.joined()
+        let text =
+            "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts>\(fonts)</fonts>"
+            + "<cellXfs>\(formats)</cellXfs></styleSheet>"
+        let styles = try L2Styles.read(MemoryByteSource(Array(text.utf8)), limits: ReadLimits())
+        var heights = L2RowHeights(styles)
+        let slots = (1..<count).map { heights.add(columns: 1, line: styles.line($0), isAside: false) }
+        #expect(!heights.finishColumns().isEmpty)
+        let rows = 5_000
+        for row in 0..<rows {
+            let style = row % 3 == 0 ? styles.line(1 + row % 999) : nil
+            heights.startRow(isFixed: false, line: style)
+            // covers two columns, each time others
+            for index in [row % 999, (row * 7 + 1) % 999] {
+                heights.add(cell: 0, isAside: false, slot: slots[index], columnIsAside: false)
+            }
+            #expect(!heights.endRow().isEmpty)
+        }
+        #expect(heights.steps <= rows * 8, "\(heights.steps)")
+    }
+
+    /// 10.005 and 10.009 points are one size for the plan and for the check.
+    @Test func sizesAreRoundedAlike() throws {
+        let sizes = ["10", "10.001", "10.005", "10.009", "10.01", "10.02"]
+        let fonts = sizes.map { "<font><sz val=\"\($0)\"/><name val=\"A\"/></font>" }.joined()
+        let formats = sizes.indices.map { "<xf fontId=\"\($0)\"/>" }.joined()
+        let text =
+            "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts>\(fonts)</fonts>"
+            + "<cellXfs>\(formats)</cellXfs></styleSheet>"
+        let styles = try L2Styles.read(MemoryByteSource(Array(text.utf8)), limits: ReadLimits())
+        let lines = sizes.indices.map(styles.line)
+        #expect(lines[0] == 0 && lines[1] > 0 && Set(lines[1...4]).count == 1 && lines[5] != lines[4])
+        #expect(styles.size(of: lines[5]) == 1_002)
     }
 
     private struct Row {

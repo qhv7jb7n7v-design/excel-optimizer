@@ -208,7 +208,7 @@ private func basis(_ source: Markup, styles: L2Styles, formatReferences: [CellAr
         guard line > 0 else { return line == 0 ? .quiet : .unknown }
         let font = styles.fonts[line]
         return StyleFont(
-            face: UInt32((faces.firstIndex(of: font.face) ?? 0) + 1), size: UInt32((font.size * 100).rounded()))
+            face: UInt32((faces.firstIndex(of: font.face) ?? 0) + 1), size: font.size)
     }
     return SheetBasis(
         boundary: DataBoundary(

@@ -82,6 +82,8 @@ private struct LineFont {
         let name: String
         let underline: String
         let position: String
+        /// The name may stand for the font of the theme.
+        let scheme: String?
         let flags: [Bool]
         let hasSize: Bool
     }
@@ -92,16 +94,20 @@ private struct LineFont {
 
     /// The font of a book without any.
     static let missing = LineFont(
-        face: Face(name: "", underline: "", position: "", flags: [], hasSize: false), size: 0)
+        face: Face(name: "", underline: "", position: "", scheme: nil, flags: [], hasSize: false), size: 0)
 
     private init(face: Face, size: UInt32) {
         self.face = face
         self.size = size
     }
 
+    /// No name is so long; a font with a longer value is not known.
+    private static let valueLimit = 255
     private static let flags = ["b", "i", "outline", "shadow", "condense", "extend"]
     private static let parts = Set(
         flags + ["name", "sz", "color", "family", "charset", "scheme", "strike", "u", "vertAlign"])
+
+    private static let named: Set<String> = ["name", "u", "vertAlign", "scheme"]
 
     /// nil: something in it is not known, or a value cannot be read.
     init?(_ font: StyleElement) {
@@ -113,7 +119,8 @@ private struct LineFont {
         guard isPlain(font) else { return nil }
         for child in font.children {
             guard let name = child.name, Self.parts.contains(name), child.children.isEmpty, isPlain(child),
-                parts.updateValue(child, forKey: name) == nil
+                parts.updateValue(child, forKey: name) == nil,
+                !Self.named.contains(name) || child.attribute("val").map { $0.utf8.count <= Self.valueLimit } ?? true
             else { return nil }
         }
         var flags: [Bool] = []
@@ -136,7 +143,8 @@ private struct LineFont {
         }
         face = Face(
             name: parts["name"]?.attribute("val") ?? "", underline: underline.hasSuffix("Accounting") ? underline : "",
-            position: parts["vertAlign"].map { $0.attribute("val") ?? "" } ?? "baseline", flags: flags,
+            position: parts["vertAlign"].map { $0.attribute("val") ?? "" } ?? "baseline",
+            scheme: parts["scheme"].map { $0.attribute("val") ?? "" }, flags: flags,
             hasSize: parts["sz"] != nil)
         self.size = size
     }

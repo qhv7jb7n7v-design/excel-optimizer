@@ -18,34 +18,39 @@ struct L2Styles: Sendable, Equatable {
     private let lines: [Line]
     /// By line: what makes the height of the font, 0 is "raises nothing".
     let fonts: [LineFont]
+    /// By line: the number of its face, and what stands for the face.
+    private let faces: [Int]
+    private let faceDigests: [[UInt8]]
 
     /// The font of a style as the height of a row sees it: Excel measures rows by the fonts of their cells when it
     /// opens a book (RANGE-001 §2.3a). 0: the font of the Normal style, or a smaller one. Below 0: unknown.
     typealias Line = Int
 
     struct LineFont: Hashable {
-        /// Name, bold and italic and the like; empty for 0.
+        /// 16 bytes for the name, bold and italic and the like; empty for 0.
         var face: [UInt8]
-        var size: Double
+        /// In hundredths of a point, rounded up like the sizes of `SheetBasis.fonts`.
+        var size: UInt32
     }
 
     func line(_ index: Int) -> Line {
         lines.indices.contains(index) ? lines[index] : -1 - index
     }
 
-    /// Bytes for the fonts that make a row as high as it is. A smaller size of a face counts for nothing.
-    func height(of found: [Line]) -> [UInt8] {
-        var texts: Set<[UInt8]> = []
-        var tallest: [[UInt8]: Double] = [:]
-        for line in found where line != 0 {
-            if fonts.indices.contains(line) {
-                tallest[fonts[line].face] = max(tallest[fonts[line].face] ?? 0, fonts[line].size)
-            } else {
-                texts.insert(Array("?\(line)".utf8))
-            }
-        }
-        for (face, size) in tallest { texts.insert(face + Array("\(size)".utf8)) }
-        return Array(texts.sorted { $0.lexicographicallyPrecedes($1) }.joined(separator: [0]))
+    /// Equal for the sizes of one face; that of an unknown font is its own.
+    func face(of line: Line) -> Int {
+        faces.indices.contains(line) ? faces[line] : line
+    }
+
+    func size(of line: Line) -> UInt32 {
+        fonts.indices.contains(line) ? fonts[line].size : 0
+    }
+
+    func digest(ofFace face: Int) -> [UInt8] {
+        if faceDigests.indices.contains(face) { return faceDigests[face] }
+        var bytes = [UInt8](repeating: 0xFF, count: 8)
+        withUnsafeBytes(of: Int64(face).littleEndian) { bytes.append(contentsOf: $0) }
+        return bytes
     }
 
     /// 16 bytes for the content of `dxfs/dxf[index]`; nil: there is no such format.
@@ -189,6 +194,15 @@ struct L2Styles: Sendable, Equatable {
             return fonts.count - 1
         }
         self.fonts = fonts
+        var faceNumbers: [[UInt8]: Int] = [:]
+        var faceDigests: [[UInt8]] = []
+        faces = fonts.map { font in
+            if let number = faceNumbers[font.face] { return number }
+            faceNumbers[font.face] = faceDigests.count
+            faceDigests.append(font.face)
+            return faceDigests.count - 1
+        }
+        self.faceDigests = faceDigests
         differential = tables.differential
         self.looks = looks
         self.digests = digests
@@ -498,9 +512,11 @@ private final class L2StylesHandler: XMLTagHandler {
 
     /// What may change the height of a line, and what may not: colours, the family and the character set.
     private static let heightParts: Set<String> = [
-        "name", "b", "i", "outline", "shadow", "condense", "extend", "u", "vertAlign", "sz",
+        "name", "b", "i", "outline", "shadow", "condense", "extend", "u", "vertAlign", "sz", "scheme",
     ]
-    private static let otherParts: Set<String> = ["color", "family", "charset", "scheme", "strike"]
+    /// No name is so long; the text of a longer value is not kept.
+    private static let valueLimit = 255
+    private static let otherParts: Set<String> = ["color", "family", "charset", "strike"]
 
     private func readFont(
         _ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow
@@ -523,13 +539,15 @@ private final class L2StylesHandler: XMLTagHandler {
         }
         guard fontParts != nil else { return .skipChildren }
         guard element.depth == 3, isMain, let (name, value) = read ?? nil,
-            Self.heightParts.contains(name) || Self.otherParts.contains(name), fontParts?[name] == nil
+            Self.heightParts.contains(name) || Self.otherParts.contains(name), fontParts?[name] == nil,
+            value.map({ $0.utf8.count <= Self.valueLimit || Self.otherParts.contains(name) }) ?? true
         else {
             fontParts = nil
             return .skipChildren
         }
         // without `val` a flag is on, a line is single
-        fontParts?[name] = value ?? (["u", "sz", "name", "vertAlign"].contains(name) ? "" : "1")
+        let missing = ["u", "sz", "name", "vertAlign", "scheme"].contains(name) ? "" : "1"
+        fontParts?[name] = Self.otherParts.contains(name) ? "" : value ?? missing
         return .proceed
     }
 
@@ -547,19 +565,20 @@ private final class L2StylesHandler: XMLTagHandler {
             }
             switch name {
             case "sz": break
-            case "name", "vertAlign": face.append("\(name)=\(value)")
+            case "name", "vertAlign", "scheme": face.append("\(name)=\(value)")
             case "u": if value.hasSuffix("Accounting") { face.append("u=\(value)") }
             default:
                 guard let isOn = boolean(value, default: true) else { return nil }
                 if isOn { face.append(name) }
             }
         }
-        var size = 0.0
+        var size: UInt32 = 0
         if let text = parts["sz"] {
             guard let value = Double(text), value >= 0, value <= 10_000 else { return nil }
-            size = value
+            size = UInt32((value * 100).rounded(.up))
         }
-        return L2Styles.LineFont(face: Array(face.joined(separator: "\u{1}").utf8), size: size)
+        return L2Styles.LineFont(
+            face: Array(SHA256.hash(data: Array(face.joined(separator: "\u{1}").utf8)).prefix(16)), size: size)
     }
 
     /// Whether the rules name the element at its place, and all its attributes; nil: its tag cannot be read.

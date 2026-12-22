@@ -286,8 +286,8 @@ final class SheetCutPass: XMLTagHandler {
     private var fallbacks: [Int] = []
     /// By style of a row: the first fallback that looks different.
     private var differing: [Int: Int?] = [:]
-    /// By style of a row: every fallback has the same font.
-    private var fontIsBehind: [Int: Bool] = [:]
+    /// The one font behind every place of a row; nil: they differ or are unknown.
+    private var fallbackFont: StyleFont?
 
     // the open row
     private var row = 0
@@ -803,6 +803,8 @@ final class SheetCutPass: XMLTagHandler {
         }
         // columns without `col` have style 0
         fallbacks = Set(columnStyles.dropFirst()).sorted()
+        let behind = Set(fallbacks.map(fonts.font))
+        fallbackFont = behind.count == 1 ? behind.first.flatMap { $0 == .unknown ? nil : $0 } : nil
     }
 
     // MARK: rows
@@ -924,8 +926,7 @@ final class SheetCutPass: XMLTagHandler {
             return false
         }
         if heightIsFixed { return true }
-        let isBehind = fontIsBehind[style] ?? fallbacks.allSatisfy { fonts.isSame(style, $0) }
-        fontIsBehind[style] = isBehind
+        let isBehind = fallbackFont != nil && fonts.font(style) == fallbackFont
         if !isBehind { keptRowCodes[Self.rowHeight] += 1 }
         return isBehind
     }

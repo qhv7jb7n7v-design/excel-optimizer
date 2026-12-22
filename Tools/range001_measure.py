@@ -21,6 +21,7 @@ for libdeflate-9 (as in pkg_reference.py).
 """
 import html
 import json
+import math
 import os
 import re
 import sys
@@ -241,6 +242,7 @@ def border_visible(border):
 QUIET, NO_FONT = "quiet", None      # a font that raises no row; one that cannot be told
 FACE_FLAGS = ("b", "i", "outline", "shadow", "condense", "extend")
 FONT_PARTS = {"name", "sz", "color", "family", "charset", "scheme", "strike", "u", "vertAlign", *FACE_FLAGS}
+MAX_FONT_VALUE = 255                # bytes; no name is so long
 
 
 def font_of(node):
@@ -255,7 +257,10 @@ def font_of(node):
         if value not in ("0", "1", "true", "false"):
             return NO_FONT
         face.append(value in TRUE)
-    name, size, under, vert = (child(node, t) for t in ("name", "sz", "u", "vertAlign"))
+    name, size, under, vert, scheme = (child(node, t) for t in ("name", "sz", "u", "vertAlign", "scheme"))
+    if any(k is not None and len(k.attrs.get("val", "").encode()) > MAX_FONT_VALUE for k in (name, under, vert, scheme)):
+        return NO_FONT
+    face.append(scheme.attrs.get("val", "") if scheme is not None else None)   # the name may stand for a font of the theme
     face.append(name.attrs.get("val", "") if name is not None else "")
     line = under.attrs.get("val", "single") if under is not None else "none"
     face.append(line if line.endswith("Accounting") else "")            # drawn lower than the ordinary lines
@@ -263,6 +268,7 @@ def font_of(node):
     face.append(size is not None)
     try:
         points = float(size.attrs["val"]) if size is not None else 0.0
+        points = math.ceil(points * 100) / 100 if 0 <= points <= 10000 else -1
     except (KeyError, ValueError):
         return NO_FONT
     return (tuple(face), points) if 0 <= points <= 10000 else NO_FONT
