@@ -165,9 +165,9 @@ def joins(a, b):
            (a[0] == b[0] and a[2] == b[2] and (a[3] + 1 == b[1] or b[3] + 1 == a[1]))
 
 
-def bases(rects):
-    """The base cell under both readings: first range's top-left, and top-left of the bounding box."""
-    return (rects[0][0], rects[0][1]), (min(r[0] for r in rects), min(r[1] for r in rects))
+def base_of(rects):
+    """The base cell: top-left of the bounding box of all ranges (checked in Excel 16.118, techcard 2.2)."""
+    return min(r[0] for r in rects), min(r[1] for r in rects)
 
 
 # ---------------------------------------------------------------- sheet model
@@ -245,10 +245,10 @@ class Rule:
             self.why = "randomFunction"
         self.forms = None
         try:
-            self.forms = tuple(tuple(relative_form(f, b) for f in self.formulas) for b in bases(self.rects))
+            self.forms = tuple(relative_form(f, base_of(self.rects)) for f in self.formulas)
         except Unreadable:
             self.why = self.why or "unreadableFormula"
-        self.rel = tuple(map(any, zip(*(rel_axes(f) for f in self.forms[0])))) if self.forms and self.formulas \
+        self.rel = tuple(map(any, zip(*(rel_axes(f) for f in self.forms)))) if self.forms and self.formulas \
             else (False, False)
 
     def key(self):
@@ -418,10 +418,8 @@ def try_merge(s, r, where):
     rects = list(s.rects)
     for f in fresh:
         rects = add_rect(rects, f)
-    if any(b[i] != a[i] for a, b in zip(bases(s.rects), bases(rects)) for i in (0, 1) if s.rel[i]):
-        rects = list(s.rects) + fresh                          # try without joining: the first range keeps its corner
-        if any(b[i] != a[i] for a, b in zip(bases(s.rects), bases(rects)) for i in (0, 1) if s.rel[i]):
-            return "baseCellMoves"
+    if any(base_of(s.rects)[i] != base_of(rects)[i] for i in (0, 1) if s.rel[i]):
+        return "baseCellMoves"
     if len(rects) > MAX_RANGES:
         return "tooManyRanges"
     s.rects, s.changed = rects, True
@@ -484,12 +482,12 @@ def absolute_text(text, base, cell):
     return tuple(out)
 
 
-def cell_view(rules, x14, cell, reading):
+def cell_view(rules, x14, cell):
     seq = []
     for r in rules:
         if any(q[0] <= cell[0] <= q[2] and q[1] <= cell[1] <= q[3] for q in r.rects):
             if r.type in CELL_TYPES and r.forms is not None:
-                seen = tuple(absolute_text(f, bases(r.rects)[reading], cell) for f in r.formulas)
+                seen = tuple(absolute_text(f, base_of(r.rects), cell) for f in r.formulas)
             else:
                 seen = (tuple(r.formulas), canonical(r.rects))
             seq.append((r.priority, (r.shape, seen)))
@@ -535,11 +533,10 @@ def verify_sheet(old, new, limit=10 ** 9):
     if [x[:3] for x in old.x14] != [x[:3] for x in new.x14]:
         errs.append("x14 rules changed")
     for cell in corner_cells(old.rules, old.x14, limit):
-        for reading in (0, 1):
-            if cell_view(old.rules, old.x14, cell, reading) != cell_view(new.rules, new.x14, cell, reading):
-                errs.append(f"rules of {R.ref_text(*cell, *cell)} changed (reading {reading})")
-                if len(errs) > 5:
-                    return errs
+        if cell_view(old.rules, old.x14, cell) != cell_view(new.rules, new.x14, cell):
+            errs.append(f"rules of {R.ref_text(*cell, *cell)} changed")
+            if len(errs) > 5:
+                return errs
     return errs
 
 

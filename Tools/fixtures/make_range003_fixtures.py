@@ -106,6 +106,10 @@ def build():
     fx("neg_base_cell_moves.xlsx", book(cf("B4:B6", rule(1, "B4&gt;5")) + cf("B1:B3", rule(2, "B1&gt;5"))),
        "the joined range would start at B1 while the formula is written for B4; formulas are never rewritten",
        kept=[(2, "baseCellMoves")])
+    fx("pos_base_of_bounding_box.xlsx",
+       book(cf("C4:C6 B1:B3", rule(1, "A1&gt;5")) + cf("B7:B9", rule(2, "A7&gt;5"))),
+       "formulas are written for the corner of the box around all ranges (B1), not for the first range (C4)",
+       [(2, 1, "extended")], sqref={"1": "B1:B3 C4:C6 B7:B9"})
     fx("pos_absolute_formula.xlsx",
        book(cf("C4:C6", rule(1, "$E$1&gt;5")) + cf("C1:C3", rule(2, "$E$1&gt;5"))),
        "no relative references: the base cell does not matter", [(2, 1, "extended")], sqref={"1": "C1:C6"})
@@ -181,6 +185,11 @@ def write_all(folder):
         sys.exit(f"unknown option {folder}: use `check <folder>` or `<folder>`")
     os.makedirs(folder, exist_ok=True)
     build()
+    # saved by Excel for Mac 16.118 (names of people and folders removed), not generated here
+    EXP["excel_cf_base.xlsx"] = {
+        "note": "a rule made in Excel for B4:B6,A1:A3: its formula is written for A1, the corner of the bounding box",
+        "offered": False, "blockers": [],
+        "sheet": {"removed": [], "kept": [], "sqref": {}, "brokenReferences": 0}}
     for name, parts in FIX.items():
         F.write(folder, name, parts)
     with open(os.path.join(folder, "expected.json"), "w") as f:

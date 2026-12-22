@@ -2,7 +2,7 @@
 """Generate fixtures for techcard RANGE-001 (release 0.3) and their expected.json; check them against the reference.
 
 Dev tool only, stdlib only: every fixture is built by hand, nothing is skipped (no LibreOffice/openpyxl needed).
-Books made in Excel (excel_*) are listed in the techcard and are not generated here.
+Books made in Excel (excel_*) are committed as they are: not generated here, only their expectations are.
 
   python3 -I Tools/fixtures/make_range001_fixtures.py Tests/Fixtures/RANGE-001           # write fixtures + expected
   python3 -I Tools/fixtures/make_range001_fixtures.py check Tests/Fixtures/RANGE-001     # reference vs expected
@@ -419,12 +419,32 @@ def write_all(folder):
         sys.exit(f"unknown option {folder}: use `check <folder>` or `<folder>`")
     os.makedirs(folder, exist_ok=True)
     build()
+    excel_books()
     for name, parts in FIX.items():
         write(folder, name, parts)
     with open(os.path.join(folder, "expected.json"), "w") as f:
         json.dump(EXP, f, ensure_ascii=False, indent=1, sort_keys=True)
         f.write("\n")
     print(f"{len(FIX)} fixtures -> {folder}")
+
+
+def excel_books():
+    """Saved by Excel for Mac 16.118 (names of people and folders removed); they must already be in the folder."""
+    def tail(columns, first, last):
+        return [f"{c}{r}" for r in range(first, last + 1) for c in columns]
+
+    for name, sheet, note in (
+        ("excel_cf_tail.xlsx", sx("A1:C5", tail("A", 6, 60), rows_removed=range(6, 61), boundary="A1:C5"),
+         "0.00 on empty A6:A60 under a rule for the whole column: the rule works on a range, the cells go"),
+        ("excel_tail_after_delete.xlsx", sx("A1:C5", tail("ABC", 6, 200), rows_removed=range(6, 201), boundary="A1:C5"),
+         "the values of A6:C200 were deleted, the format stayed"),
+        ("excel_merge_border_tail.xlsx",
+         sx("A1:C12", tail("ABC", 20, 40), [(c, "merge") for c in tail("ABC", 10, 12)], range(20, 41), boundary="A1:C5"),
+         "a merged range with a border below the data stays, the formatted cells below it go"),
+        ("excel_tail_column_format.xlsx", sx("A1:C5", boundary="A1:C5"),
+         "a date format on a whole column is a col element, there are no empty cells"),
+    ):
+        EXP[name] = {"blockers": [], "offered": bool(sheet["removedCells"]), "sheets": {S1: sheet}, "note": note}
 
 
 def check(folder):
