@@ -531,11 +531,22 @@ private func compare(
     @Test func tooManyPairsAreRefused() throws {
         let rules = (1...20).map { block("A\($0):A\($0 + 20)", rule("A\($0)", $0)) }
         let areas = (1...20).map { [CellArea(firstRow: $0, firstColumn: 1, lastRow: $0 + 20, lastColumn: 1)] }
-        let pairs = FormatZones.pairs(of: areas)
-        #expect(pairs == 20 * 20)
-        #expect(try compare(rules, rules, pairLimit: pairs) == [])
-        #expect(try compare(rules, rules, pairLimit: pairs - 1) == [L2Difference(part: part, check: .unreadable)])
+        // the analysis and L2 count alike: both versions together
+        let work = FormatZones.pairs(of: areas + areas)
+        #expect(try compare(rules, rules, pairLimit: work) == [])
+        #expect(try compare(rules, rules, pairLimit: work - 1) == [L2Difference(part: part, check: .unreadable)])
         #expect(FormatZones.pairs(of: areas, limit: 5) > 5)
+    }
+
+    /// The product is refused before a rule is resolved, also for rules that depend on their whole range.
+    @Test func aBlockOverTheLimitIsRefused() throws {
+        let sqref = (1...100).map { "A\(2 * $0)" }.joined(separator: " ")
+        let rules = (1...50).map { "<cfRule type=\"duplicateValues\" dxfId=\"0\" priority=\"\($0)\"/>" }.joined()
+        let blocks = [block(sqref, rules)]
+        // both versions: 2 × 100 × 50, then 100 bands with one group each, then the zone of 100 rules: once, because
+        // the bands with nothing between them make every zone new
+        #expect(try compare(blocks, blocks, pairLimit: 10_000 + 200 + 10_000) == [])
+        #expect(try compare(blocks, blocks, pairLimit: 9_999) == [L2Difference(part: part, check: .unreadable)])
     }
 }
 
@@ -565,11 +576,13 @@ private func compare(
                 }
             }
             var sets: Set<[Int]> = []
-            FormatZones.sweep(lists) { zone in
+            var work = 0
+            let ending = FormatZones.sweep(FormatZones.groups(of: lists), limit: .max, work: &work) { zone in
                 #expect(zone.owners == owners(zone.row, zone.column))
                 sets.insert(zone.owners)
                 return true
             }
+            #expect(ending == .finished && work == FormatZones.pairs(of: lists))
             var expected: Set<[Int]> = []
             for row in 1...12 { for column in 1...12 { expected.insert(owners(row, column)) } }
             expected.remove([])
@@ -579,11 +592,64 @@ private func compare(
 
     @Test func aBandLikeTheOneAboveIsNotVisitedAgain() {
         let column = (1...1_000).map { CellArea(firstRow: $0, firstColumn: 1, lastRow: $0, lastColumn: 2) }
-        #expect(FormatZones.pairs(of: [column]) == 1)
+        var visits = 0
+        var work = 0
+        let ending = FormatZones.sweep(FormatZones.groups(of: [column]), limit: .max, work: &work) { _ in
+            visits += 1
+            return true
+        }
+        #expect(ending == .finished && visits == 1)
+        // but it is counted: the ranges, then one active range in each band, then the one zone
+        #expect(work == 1_000 + 1_000 + 1)
+    }
+
+    /// Units of work, not seconds: what is over the limit is refused before it is done.
+    @Test func workIsCountedBeforeItIsDone() {
+        let areas = (1...100).map { CellArea(firstRow: 2 * $0, firstColumn: 1, lastRow: 2 * $0, lastColumn: 1) }
+        let rules = [[CellArea]](repeating: areas, count: 50)
+        // the product alone: nothing was swept
+        #expect(FormatZones.pairs(of: rules, limit: 4_999) == 5_000)
+        #expect(FormatZones.groups(of: rules).map(\.owners) == [Array(0..<50)])
+        // equal lists in different places are one group too
+        #expect(FormatZones.groups(of: [areas, [], areas]).map(\.owners) == [[0, 2], [1]])
+
+        // bands that all look the same cost their active ranges each
+        let tall = (1...40).map { [CellArea(firstRow: 1, firstColumn: $0, lastRow: 300, lastColumn: $0)] }
+        let pieces = (1...300).map { CellArea(firstRow: $0, firstColumn: 50, lastRow: $0, lastColumn: 50) }
+        let whole = (40 + 300) + 300 * 41 + 41
+        #expect(FormatZones.pairs(of: tall + [pieces]) == whole)
+        let stopped = FormatZones.pairs(of: tall + [pieces], limit: 1_000)
+        #expect(stopped > 1_000 && stopped <= 1_000 + 41)
+
+        #expect(FormatZones.product([(.max, 2)]) == .max && FormatZones.product([(.max, 1), (1, 1)]) == .max)
+        #expect(FormatZones.product([(3, 4), (5, 6)]) == 42)
+    }
+
+    @Test func aCancelledSweepEndsSoon() async {
+        let result = await Task { () -> (ending: FormatZones.Ending, work: Int, set: Bool) in
+            withUnsafeCurrentTask { $0?.cancel() }
+            let rows = (1...2_000).map { CellArea(firstRow: $0, firstColumn: 1, lastRow: 4_000 - $0, lastColumn: 1) }
+            var work = 0
+            let ending = FormatZones.sweep(FormatZones.groups(of: rows.map { [$0] }), limit: .max, work: &work) { _ in
+                true
+            }
+            var spent = 0
+            return (ending, work, FormatZones.canonical(rows, limit: .max, work: &spent) { _ in })
+        }.value
+        #expect(result.ending == .cancelled && !result.set)
+        #expect(result.work < 100_000)
     }
 
     @Test func theSameCellsGiveTheSameNumbers() {
-        func numbers(_ text: String) -> [Int] { FormatZones.canonical(L2Reference.areas(Array(text.utf8)) ?? []) }
+        func numbers(_ text: String) -> [Int] {
+            var numbers: [Int] = []
+            var work = 0
+            let areas = L2Reference.areas(Array(text.utf8)) ?? []
+            #expect(FormatZones.canonical(areas, limit: .max, work: &work) { numbers.append($0) })
+            var again = 0
+            #expect(!FormatZones.canonical(areas, limit: work - 1, work: &again) { _ in })
+            return numbers
+        }
         #expect(numbers("A1:B4") == numbers("B3:B4 A1:A4 B1:B3"))
         #expect(numbers("A1:B2 D1:D2") == numbers("D1 D2 A1:A2 B1:B2"))
         #expect(Set(["A1:B2", "A1:B3", "A1 B2", "A1:A2", "A1 C1", "A1 A3", "A1:C1", "B1"].map(numbers)).count == 8)

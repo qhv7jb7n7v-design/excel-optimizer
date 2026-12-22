@@ -468,12 +468,13 @@ private func opened(_ url: URL) async -> (package: any ReadOnlyPackage, context:
     /// A sheet L2 could not check, or one that takes too long, is not offered, and the user is told why.
     @Test(
         arguments: [
-            (RuleMergeOptimizer.Limits(pairs: 13), nil), (.init(pairs: 12), .tooManyZones),
+            (RuleMergeOptimizer.Limits(pairs: 22), nil), (.init(pairs: 21), .tooManyZones),
             (.init(work: 1), .tooManyComparisons),
         ] as [(RuleMergeOptimizer.Limits, RuleMergeOptimizer.LimitReason?)])
     func limits(limits: RuleMergeOptimizer.Limits, reason: RuleMergeOptimizer.LimitReason?) async throws {
         let (package, context) = try #require(await opened(Fixtures.url("RANGE-003/pos_covered.xlsx")))
-        // rules 1 and 2 on B1:B10, rule 3 on B3:B4: 2, 3 and 2 pairs before, three times 2 after
+        // rules 1 and 2 on B1:B10, rule 3 on B3:B4: 2, 3 and 2 pairs before, three times 2 after; besides them 5 for
+        // "range × rule" of both versions and 1, 2, 1 for the ranges active in the three bands
         let output = try await RuleMergeOptimizer(limits: limits).propose(package, context: context)
         #expect(output.opportunities.count == (reason == nil ? 1 : 0))
         #expect(output.findings.map(\.code.rawValue) == (reason == nil ? [] : ["RANGE-003.limitExceeded"]))

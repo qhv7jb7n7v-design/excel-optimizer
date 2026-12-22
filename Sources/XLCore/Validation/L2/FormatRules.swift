@@ -26,36 +26,47 @@ enum FormatRules {
             found.append(L2Difference(part: part, check: .formatRules))
         }
 
-        var numbers = Numbers(pivotPriorities: pivotPriorities)
-        var rules = numbers.resolve(old)
-        let split = rules.count
-        rules += numbers.resolve(new)
-        var pairs = (old: 0, new: 0)
-        var isCancelled = false
-        var zones = 0
-        FormatZones.sweep(rules.map(\.areas)) { zone in
-            zones += 1
-            if zones % 1_024 == 0, Task.isCancelled {
-                isCancelled = true
-                return false
-            }
+        // before a rule is resolved: its ranges times the rules of the block may be more than any memory holds
+        let unreadable = [L2Difference(part: part, check: .unreadable)]
+        guard FormatZones.product((old + new).lazy.map { ($0.areas.count, $0.rules.count) }) <= pairLimit else {
+            return unreadable
+        }
+        var numbers = Numbers(pivotPriorities: pivotPriorities, limit: pairLimit)
+        guard var rules = numbers.resolve(old), case let split = rules.count, let others = numbers.resolve(new) else {
+            if Task.isCancelled { throw .cancelled }
+            return unreadable
+        }
+        rules += others
+        var groups: [Int: FormatZones.Group] = [:]
+        for (owner, rule) in rules.enumerated() {
+            groups[rule.block, default: FormatZones.Group(areas: rule.areas, owners: [])].owners.append(owner)
+        }
+        var work = 0
+        var substituted = 0
+        let ending = FormatZones.sweep(FormatZones.joined(Array(groups.values)), limit: pairLimit, work: &work) {
+            zone in
             let middle = zone.owners.firstIndex { $0 >= split } ?? zone.owners.count
-            pairs.old += middle
-            pairs.new += zone.owners.count - middle
-            guard max(pairs.old, pairs.new) <= pairLimit else { return false }
-            if found.last?.row != zone.row, !agree(zone, middle, rules) {
+            if found.last?.row != zone.row, !agree(zone, middle, rules, substituted: &substituted) {
                 found.append(L2Difference(part: part, check: .formatRules, row: zone.row))
             }
-            return true
+            return substituted <= substitutionLimit
         }
-        if isCancelled { throw .cancelled }
-        if max(pairs.old, pairs.new) > pairLimit { found.append(L2Difference(part: part, check: .unreadable)) }
-        return found
+        switch ending {
+        case .finished: return found
+        case .cancelled: throw .cancelled
+        case .stopped, .overLimit: return found + unreadable
+        }
     }
+
+    /// Addresses put into formulas over all zones: a formula may hold thousands, and each zone sees them anew. The
+    /// analysis does not foresee this one; no sheet of the corpus comes near.
+    private static let substitutionLimit = 200_000_000
 
     // MARK: one zone
 
-    private static func agree(_ zone: FormatZones.Zone, _ middle: Int, _ rules: [Resolved]) -> Bool {
+    private static func agree(_ zone: FormatZones.Zone, _ middle: Int, _ rules: [Resolved], substituted: inout Int)
+        -> Bool
+    {
         let old = zone.owners[..<middle]
         let new = zone.owners[middle...]
         // the same rules with the same base: substitution would give the same
@@ -66,6 +77,7 @@ enum FormatRules {
         {
             return true
         }
+        for owner in zone.owners { substituted += rules[owner].addresses.count }
         // a rule whose place in the order nobody knows: then no other may change its own
         let hasUnordered = zone.owners.contains { rules[$0].priority == nil }
         return effective(old, rules, zone, keepsPriorities: hasUnordered)
@@ -129,7 +141,9 @@ enum FormatRules {
 extension FormatRules {
     /// A rule ready for the zones.
     fileprivate struct Resolved {
+        /// Of the block; the number of the block tells which rules share them.
         let areas: [CellArea]
+        let block: Int
         /// nil: an x14 rule that names no priority and belongs to no other rule.
         let priority: Int?
         /// Equal numbers: equal rules for the same base cell.
@@ -159,20 +173,41 @@ extension FormatRules {
         let pivotPriorities: Set<Int>
         private var texts: [[UInt8]: Int] = [:]
         private var identities: [[Int]: Int] = [:]
+        private var blocks = 0
+        private let limit: Int
+        /// Of `FormatZones.canonical` over all blocks: never more than the sweep over the same ranges takes.
+        private var work = 0
 
-        init(pivotPriorities: Set<Int>) {
+        init(pivotPriorities: Set<Int>, limit: Int) {
             self.pivotPriorities = pivotPriorities
+            self.limit = limit
         }
 
-        /// In the order of priorities, then of the document, as `effective` needs them.
-        mutating func resolve(_ blocks: [Block]) -> [Resolved] {
+        /// What all rules of a block have in common, found out once.
+        private struct Common {
+            let number: Int
+            /// The base cell: the corner of the rectangle around all ranges (RANGE-003 §2.2, checked in Excel).
+            let row, column: Int
+            /// The extensions of the block and its set of cells, for rules that depend on them.
+            var cells: [UInt8]?
+        }
+
+        /// In the order of priorities, then of the document, as `effective` needs them. nil: over the limit, or the
+        /// task was cancelled.
+        mutating func resolve(_ blocks: [Block]) -> [Resolved]? {
             // the priority of a pair is on the main rule; both stay as they are
             let paired = Set(blocks.flatMap { $0.rules.flatMap(\.extensionIDs) })
             var resolved: [Resolved] = []
             for block in blocks {
+                if Task.isCancelled { return nil }
+                self.blocks += 1
+                var common = Common(
+                    number: self.blocks, row: block.areas.lazy.map(\.firstRow).min() ?? 1,
+                    column: block.areas.lazy.map(\.firstColumn).min() ?? 1)
                 for rule in block.rules {
                     if block.isExtended, rule.priority == nil, let id = rule.pairID, paired.contains(id) { continue }
-                    resolved.append(resolve(rule, of: block))
+                    guard let rule = resolve(rule, of: block, &common) else { return nil }
+                    resolved.append(rule)
                 }
             }
             return resolved.enumerated().sorted {
@@ -180,30 +215,29 @@ extension FormatRules {
             }.map(\.element)
         }
 
-        private mutating func resolve(_ rule: Rule, of block: Block) -> Resolved {
+        private mutating func resolve(_ rule: Rule, of block: Block, _ common: inout Common) -> Resolved? {
             var text = rule.text
             var addresses: [Address] = []
             var kind = rule.kind
             if block.isFixed || rule.priority.map(pivotPriorities.contains) ?? true { kind = .fixed }
             if kind == .cell {
-                // the base cell is the corner of the rectangle around all ranges (RANGE-003 §2.2, checked in Excel)
-                let row = block.areas.map(\.firstRow).min() ?? 1
-                let column = block.areas.map(\.firstColumn).min() ?? 1
                 for formula in rule.formulas {
                     guard let template = FormulaTemplate(formula) else {
                         kind = .fixed
                         break
                     }
                     FormatRules.append(template.text, to: &text)
-                    addresses += template.addresses(baseRow: row, baseColumn: column)
+                    addresses += template.addresses(baseRow: common.row, baseColumn: common.column)
                 }
             }
             if kind != .cell {
                 addresses = []
-                text = rule.text + block.text
+                text = rule.text
                 for formula in rule.formulas { FormatRules.append(Array(formula.utf8), to: &text) }
                 // it reads its whole range, or nobody knows what it reads
-                for number in FormatZones.canonical(block.areas) { FormatRules.append(number, to: &text) }
+                guard let cells = common.cells ?? cells(of: block) else { return nil }
+                common.cells = cells
+                text += cells
                 if kind == .fixed {
                     text.append(UInt8(ascii: "!"))
                     FormatRules.append(rule.priority ?? -1, to: &text)
@@ -215,7 +249,19 @@ extension FormatRules {
             let identity = identities[key] ?? identities.count
             identities[key] = identity
             return Resolved(
-                areas: block.areas, priority: rule.priority, identity: identity, text: number, addresses: addresses)
+                areas: block.areas, block: common.number, priority: rule.priority, identity: identity, text: number,
+                addresses: addresses)
+        }
+
+        /// A digest: the rules of a block may be many, and so may its ranges.
+        private mutating func cells(of block: Block) -> [UInt8]? {
+            var digest = L2Digest()
+            digest.append(block.text.count)
+            digest.append(block.text)
+            guard FormatZones.canonical(block.areas, limit: limit, work: &work, emit: { digest.append($0) }) else {
+                return nil
+            }
+            return digest.finish()
         }
     }
 
@@ -609,7 +655,9 @@ private final class FormatRulesHandler: XMLTagHandler {
             guard !isExtended else { return true }
             for attribute in attributes {
                 if L2Tag.equals(attribute.name, in: bytes, "sqref") {
-                    guard let areas = L2Reference.areas(Array(bytes[attribute.value])) else { return false }
+                    guard takesRanges(bytes[attribute.value]),
+                        let areas = L2Reference.areas(Array(bytes[attribute.value]))
+                    else { return false }
                     block.areas = areas
                     block.tag.removeSubrange(attribute.value)
                     hasRanges = true
@@ -628,6 +676,16 @@ private final class FormatRulesHandler: XMLTagHandler {
         return isReadable == true
     }
 
+    /// As many ranges as the analysis takes from a whole workbook; more are not read at all.
+    private static let rangeLimit = 1_000_000
+    private var ranges = 0
+
+    private func takesRanges(_ text: some Collection<UInt8>) -> Bool {
+        ranges += 1
+        for byte in text where L2Tag.isSpace(byte) { ranges += 1 }
+        return ranges <= Self.rangeLimit
+    }
+
     /// A child of the block that is no rule: `xm:sqref` of x14, or an extension.
     private func endOther(_ element: XMLElementSpan, _ window: XMLTagWindow) -> Bool {
         guard var block else { return false }
@@ -636,7 +694,9 @@ private final class FormatRulesHandler: XMLTagHandler {
                 L2Tag.equals(L2Tag.local(L2Tag.name(bytes), in: bytes), in: bytes, "sqref")
             }
             if isRanges == true {
-                guard !hasRanges, let text = window.bytes(element.content), let areas = L2Reference.areas(text) else {
+                guard !hasRanges, let text = window.bytes(element.content), takesRanges(text),
+                    let areas = L2Reference.areas(text)
+                else {
                     return false
                 }
                 block.areas = areas
