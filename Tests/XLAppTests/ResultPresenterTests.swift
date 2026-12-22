@@ -68,7 +68,7 @@ import XLReport
 
         #expect(screen.rows.reduce(0) { $0 + $1.bytes } == screen.savedBytes)
         let service = try #require(screen.rows.last)
-        #expect(service.isService && service.bytes == -40 && service.text.hasPrefix("\u{2212}"))
+        #expect(service.isService && service.bytes == -40 && service.text.hasPrefix("+"))
         #expect(screen.details.zip64 != nil)
     }
 

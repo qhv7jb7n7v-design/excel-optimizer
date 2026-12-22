@@ -33,6 +33,10 @@ public struct ResultScreen: Sendable, Equatable {
     /// "Result check: passed — parts checked: 37"
     public let verification: String
     public let verificationPassed: Bool
+    /// "The look of the sheets is checked: sheets 2", or that no sheet was changed.
+    public let semantics: String
+    /// nil: no sheet was changed by rule, so nothing was to check.
+    public let semanticsPassed: Bool?
     public let checksTitle: String
     public let checks: [ResultCheck]
     public let notDoneTitle: String
@@ -58,6 +62,8 @@ public struct ResultRow: Sendable, Equatable, Identifiable {
     /// Positive: the saving; negative: the operation made the file larger.
     public let bytes: Int64
     public let text: String
+    /// "was N, became M" of an operation counted in things.
+    public let detail: String?
     public let isService: Bool
 }
 

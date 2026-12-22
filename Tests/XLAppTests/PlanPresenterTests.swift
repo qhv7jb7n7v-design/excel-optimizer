@@ -55,7 +55,7 @@ import XLReport
         let full = try await book.session.estimate(all)
         let chosen = try await book.session.estimate(book.proposal.defaultSelection)
         let screen = PlanPresenter(language: language).screen(
-            await book.input(status: .exact, chosen: chosen, full: full))
+            await book.input(status: .exact, chosen: chosen, separate: measured(full)))
 
         let total = try #require(screen.total)
         #expect(total.status == .exact)
@@ -75,7 +75,8 @@ import XLReport
         let book = try await PlannedBook("PKG-003/pos_calcchain.xlsx")
         let chain = opportunityID("PKG-003")
         let full = try await book.session.estimate(Set(book.proposal.opportunities.map(\.id)))
-        let screen = PlanPresenter(language: .en).screen(await book.input(selection: [], full: full))
+        let screen = PlanPresenter(language: .en).screen(
+            await book.input(selection: [], separate: measured(full)))
 
         let card = try #require(screen.cards.first { $0.id == chain })
         #expect(!card.isSelected && card.figure.isIfSelected && !card.figure.isApproximate)
@@ -128,9 +129,9 @@ import XLReport
         let size = try #require(book.size)
         let useless = opportunityID("PKG-003")
         let full = try nothingToGainEstimate([useless.rawValue], sourceSize: size)
-        let screen = PlanPresenter(language: language).screen(await book.input(full: full))
+        let screen = PlanPresenter(language: language).screen(await book.input(separate: measured(full)))
 
-        #expect(PlanPresenter.notOffered(in: full) == [useless])
+        #expect(PlanPresenter.notOffered(measured(full)) == [useless])
         #expect(!screen.cards.contains { $0.id == useless })
         let note = try #require(screen.notOffered.first)
         #expect(note.code == "PKG-003")
@@ -327,17 +328,26 @@ struct PlannedBook {
     /// The input of the screen; `selection` is the default one unless said otherwise.
     func input(
         selection: Set<OpportunityID>? = nil, status: PlanEstimateStatus = .rough, chosen: SavingsEstimate? = nil,
-        full: SavingsEstimate? = nil, integrity: PlanIntegrity = .sound
+        separate: [OpportunityID: PlanSeparate] = [:], selected alone: PlanAmount? = nil, gross: PlanAmount? = nil,
+        integrity: PlanIntegrity = .sound, counts: [OpportunityID: [OptimizationCount]] = [:]
     ) async -> PlanInput {
         let selected = selection ?? proposal.defaultSelection
         return PlanInput(
             proposal: proposal, source: PlanSource(name: url.lastPathComponent, size: size), selection: selected,
-            status: status, chosen: chosen, full: full, heuristic: await session.heuristic(selection: selected),
-            integrity: integrity)
+            status: status, chosen: chosen, separate: separate, selected: alone, gross: gross,
+            heuristic: await session.heuristic(selection: selected), integrity: integrity, counts: counts)
     }
 }
 
 enum PlannedBookError: Error { case noPackage(String) }
+
+/// The shares of a dry run as the measured savings alone.
+func measured(_ estimate: SavingsEstimate) -> [OpportunityID: PlanSeparate] {
+    Dictionary(
+        uniqueKeysWithValues: estimate.savings.map {
+            ($0.id, PlanSeparate(bytes: max(0, $0.bytes), isMeasured: true, isApproximate: false))
+        })
+}
 
 func opportunityID(_ raw: String) -> OpportunityID { OpportunityID(rawValue: raw) }
 

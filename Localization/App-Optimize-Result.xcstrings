@@ -33,6 +33,86 @@
         }
       }
     },
+    "ui.optimize.export.button": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save report…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить отчёт…"
+          }
+        }
+      }
+    },
+    "ui.optimize.export.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The report was not saved."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отчёт не сохранён."
+          }
+        }
+      }
+    },
+    "ui.optimize.export.fileSuffix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "optimization report"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "отчёт оптимизации"
+          }
+        }
+      }
+    },
+    "ui.optimize.export.json": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "JSON"
+          }
+        }
+      }
+    },
+    "ui.optimize.export.markdown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markdown"
+          }
+        }
+      }
+    },
     "ui.optimize.failure.action.chooseTarget": {
       "localizations": {
         "en": {
@@ -2109,6 +2189,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Что не сделано и почему (%1$lld)"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.semantics.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sheets do not show the same as before."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листы показывают не то же, что раньше."
+          }
+        }
+      }
+    },
+    "ui.optimize.result.semantics.notNeeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sheet was changed, so there was nothing to compare."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листы не менялись, сравнивать было нечего."
+          }
+        }
+      }
+    },
+    "ui.optimize.result.semantics.passed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sheets show the same as before. Sheets checked: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листы показывают то же, что и раньше. Проверено листов: %1$lld"
           }
         }
       }

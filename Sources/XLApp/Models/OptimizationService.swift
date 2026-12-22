@@ -1,6 +1,69 @@
 import Foundation
 import XLCore
 import XLModules
+import XLReport
+
+/// A sum of the plan screen: the figure and whether it is still a guess ("≈").
+public struct PlanAmount: Sendable, Equatable {
+    public let bytes: Int64
+    public let isApproximate: Bool
+
+    public init(bytes: Int64, isApproximate: Bool) {
+        self.bytes = bytes
+        self.isApproximate = isApproximate
+    }
+}
+
+/// What one operation saves with nothing else selected.
+public struct PlanSeparate: Sendable, Equatable {
+    public let bytes: Int64
+    /// The dry run of this operation alone, not the figure of its module.
+    public let isMeasured: Bool
+    /// The dry run is still to come: "≈".
+    public let isApproximate: Bool
+
+    public init(bytes: Int64, isMeasured: Bool, isApproximate: Bool) {
+        self.bytes = bytes
+        self.isMeasured = isMeasured
+        self.isApproximate = isApproximate
+    }
+}
+
+/// One state of the figures of a selection (`OptimizationSession.figures`, design 3.2, section 6).
+public struct PlanFigures: Sendable {
+    public let selection: Set<OpportunityID>
+    /// The dry run of the selection: the expected size, the shares; nil until it answers and for nothing selected.
+    public let estimate: SavingsEstimate?
+    public let separate: [OpportunityID: PlanSeparate]
+    public let selected: PlanAmount
+    public let gross: PlanAmount
+    /// The dry run failed: no more figures follow, saving may still work.
+    public let failed: Bool
+
+    public init(
+        selection: Set<OpportunityID>, estimate: SavingsEstimate?, separate: [OpportunityID: PlanSeparate],
+        selected: PlanAmount, gross: PlanAmount, failed: Bool
+    ) {
+        self.selection = selection
+        self.estimate = estimate
+        self.separate = separate
+        self.selected = selected
+        self.gross = gross
+        self.failed = failed
+    }
+
+    init(_ figures: SavingsFigures) {
+        func amount(_ figure: SavingsFigure) -> PlanAmount {
+            PlanAmount(bytes: figure.bytes, isApproximate: figure.isApproximate)
+        }
+        self.init(
+            selection: figures.selection, estimate: figures.estimate,
+            separate: figures.separate.mapValues {
+                PlanSeparate(bytes: $0.bytes, isMeasured: $0.basis == .measured, isApproximate: $0.basis == .pending)
+            },
+            selected: amount(figures.selected), gross: amount(figures.gross), failed: figures.failure != nil)
+    }
+}
 
 /// What the optimization model needs from the core; tests hand in stubs (design 2.7 §4).
 public protocol OptimizationService: Sendable {
@@ -10,8 +73,11 @@ public protocol OptimizationService: Sendable {
     func verifySource() async throws(ExecutionError) -> SourceIntegrityReport
     /// The rough figure of a selection: no I/O.
     func heuristic(selection: Set<OpportunityID>) async -> HeuristicEstimate
-    /// The exact result of writing the selection, without writing. A new call cancels the previous one.
-    func estimate(_ selection: Set<OpportunityID>) async throws(ExecutionError) -> SavingsEstimate
+    /// The figures of the selection, better with every element. A new call ends the stream before it; a write only
+    /// holds it back. A stream that ends early was cancelled, which is no error.
+    func figures(for selection: Set<OpportunityID>) async -> AsyncStream<PlanFigures>
+    /// "Was N, will be M" of the operations counted in things.
+    func counts() async -> [OpportunityID: [OptimizationCount]]
     /// Writes the copy to `target` (the URL of the save panel) after L1; `requireSaving: true`.
     /// `progress` is called from any task.
     func execute(
@@ -25,10 +91,12 @@ public protocol OptimizationService: Sendable {
 /// `OptimizationSession` with the optimizers of the release: the only way the App writes a workbook.
 public struct SessionService: OptimizationService {
     private let session: OptimizationSession
+    private let preflight: PreflightResult
 
     public init(
-        preflight: PreflightResult, sourceURL: URL, optimizers: [any Optimizer] = ModuleCatalog.optimizers02
+        preflight: PreflightResult, sourceURL: URL, optimizers: [any Optimizer] = ModuleCatalog.optimizers03
     ) {
+        self.preflight = preflight
         session = OptimizationSession(preflight: preflight, optimizers: optimizers, sourceURL: sourceURL)
     }
 
@@ -44,8 +112,23 @@ public struct SessionService: OptimizationService {
         await session.heuristic(selection: selection)
     }
 
-    public func estimate(_ selection: Set<OpportunityID>) async throws(ExecutionError) -> SavingsEstimate {
-        try await session.estimate(selection)
+    public func figures(for selection: Set<OpportunityID>) async -> AsyncStream<PlanFigures> {
+        let source = await session.figures(for: selection)
+        let (stream, continuation) = AsyncStream.makeStream(of: PlanFigures.self)
+        let forward = Task {
+            for await figures in source { continuation.yield(PlanFigures(figures)) }
+            continuation.finish()
+        }
+        // the consumer that stops listening stops the work behind the stream
+        continuation.onTermination = { _ in forward.cancel() }
+        return stream
+    }
+
+    public func counts() async -> [OpportunityID: [OptimizationCount]] {
+        let offered = await session.proposals().opportunities
+        guard let package = preflight.package, let context = preflight.context else { return [:] }
+        // without them the cards show bytes, so a failure is not shown
+        return (try? await OptimizationCounts.read(of: offered, package: package, context: context)) ?? [:]
     }
 
     public func execute(

@@ -13,14 +13,15 @@ public struct PlanPresenter: Sendable {
         confirmations = ConfirmationPresenter(language: language)
     }
 
-    /// The opportunities the dry run of the full plan found useless: no checkbox, out of the selection.
-    public static func notOffered(in full: SavingsEstimate?) -> Set<OpportunityID> {
-        Set(full?.nothingToGain ?? [])
+    /// The operations whose dry run alone takes no byte off: no checkbox, out of the selection. A tidy operation is
+    /// never measured alone, so it is never among them.
+    public static func notOffered(_ separate: [OpportunityID: PlanSeparate]) -> Set<OpportunityID> {
+        Set(separate.filter { $0.value.isMeasured && $0.value.bytes == 0 }.keys)
     }
 
     public func screen(_ input: PlanInput) -> PlanScreen {
         let proposal = input.proposal
-        let hidden = Self.notOffered(in: input.full)
+        let hidden = Self.notOffered(input.separate)
         let selection = input.selection.subtracting(hidden)
         let status = effectiveStatus(input, selection: selection)
 
@@ -49,11 +50,12 @@ public struct PlanPresenter: Sendable {
         let cards = proposal.opportunities
             .filter { !hidden.contains($0.id) }
             .map { card($0, input: input, selection: selection, status: status, locked: isDamaged || isChecking) }
-            .sorted(by: Self.ordered(full: input.full))
+            .sorted(by: Self.ordered(separate: input.separate))
         let total = writable ? totalLine(input, selection: selection, status: status) : nil
         let (canSave, hint) = saveState(
             input, selection: selection, status: status, damaged: isDamaged, checking: isChecking)
 
+        let risk = writable ? cards.filter(\.isSelected).map(\.risk).max() : nil
         let signed = proposal.confirmations.contains(.signedPackage)
         return PlanScreen(
             availability: writable ? .plan : .unavailable(unavailable(proposal)),
@@ -64,6 +66,12 @@ public struct PlanPresenter: Sendable {
             notOffered: writable ? notOffered(input, hidden: hidden) : [],
             notDone: notDone(proposal.findings),
             total: total,
+            risk: risk,
+            riskText: risk.map {
+                localizer.string(
+                    UIKey.optimizeSelectionRisk.rawValue,
+                    [.literal(localizer.string("ui.optimize.risk.\($0.rawValue)"))])
+            },
             isLocked: isDamaged || isChecking || !writable,
             canSave: writable && canSave,
             saveHint: writable ? hint : nil)
@@ -71,13 +79,13 @@ public struct PlanPresenter: Sendable {
 
     // MARK: Cards
 
-    /// By risk, then by the saving of the full plan (larger first), then by id: the order does not jump when the
-    /// selection changes.
-    private static func ordered(full: SavingsEstimate?) -> (PlanCard, PlanCard) -> Bool {
+    /// By risk, then by the saving alone (larger first), then by id: the order does not jump when the selection
+    /// changes.
+    private static func ordered(separate: [OpportunityID: PlanSeparate]) -> (PlanCard, PlanCard) -> Bool {
         { lhs, rhs in
             if lhs.risk != rhs.risk { return lhs.risk < rhs.risk }
-            let left = full?.savings.first { $0.id == lhs.id }?.bytes ?? 0
-            let right = full?.savings.first { $0.id == rhs.id }?.bytes ?? 0
+            let left = separate[lhs.id]?.bytes ?? 0
+            let right = separate[rhs.id]?.bytes ?? 0
             if left != right { return left > right }
             return lhs.id < rhs.id
         }
@@ -90,7 +98,12 @@ public struct PlanPresenter: Sendable {
         let selected = selection.contains(opportunity.id)
         let title = opportunityName(opportunity.id)
         let risk = localizer.string("ui.optimize.risk.\(opportunity.risk.rawValue)")
-        let figure = cardFigure(opportunity, input: input, selected: selected, status: status)
+        let counts = input.counts[opportunity.id] ?? []
+        let sized = cardFigure(opportunity, input: input, selected: selected, status: status)
+        // a tidy operation is measured in things: they come first, the bytes under them
+        let counted = opportunity.benefit == .tidy && !counts.isEmpty
+        let figure = counted ? countFigure(counts, ifSelected: !selected) : sized
+        let detail = counted ? sizeChange(sized) : cells(opportunity)
         let sheets = input.proposal.printerSheetCount(for: [opportunity.id])
         let warnings = opportunity.confirmations.compactMap { confirmations.warning($0, sheets: sheets) }
         let state = localizer.string(
@@ -98,15 +111,17 @@ public struct PlanPresenter: Sendable {
         let warning = warnings.isEmpty ? nil : warnings.joined(separator: " ")
         var spoken = localizer.string(
             UIKey.optimizeCardSpoken.rawValue, [.literal(title), .literal(risk), .literal(figure.spoken)])
+        if let detail { spoken += ". " + detail }
         if let warning { spoken += ". " + warning }
         return PlanCard(
             id: opportunity.id, title: title, summary: summary(opportunity.id), risk: opportunity.risk,
-            riskLabel: risk, isSelected: selected, isEnabled: !locked, figure: figure, warning: warning,
+            riskLabel: risk, isSelected: selected, isEnabled: !locked, figure: figure, detail: detail,
+            counts: counts, warning: warning,
             code: safe(opportunity.id.rawValue), spoken: spoken, spokenState: state)
     }
 
-    /// Selected: its share of the estimate of this selection. Unchecked: its share of the full plan, "if
-    /// selected". Before the dry run answers, or when it failed: the optimizer's own guess, "≈".
+    /// Selected: its share of the estimate of this selection. Otherwise what it saves alone, "if selected" for an
+    /// unchecked card. Before any dry run, the optimizer's own guess, "≈".
     private func cardFigure(
         _ opportunity: OptimizationOpportunity, input: PlanInput, selected: Bool, status: PlanEstimateStatus
     ) -> PlanFigure {
@@ -114,8 +129,8 @@ public struct PlanPresenter: Sendable {
         if selected, status == .exact, let share = input.chosen?.savings.first(where: { $0.id == id }) {
             return makeFigure(share.bytes, approximate: false, ifSelected: false)
         }
-        if !selected, let share = input.full?.savings.first(where: { $0.id == id }) {
-            return makeFigure(share.bytes, approximate: false, ifSelected: true)
+        if !selected, let alone = input.separate[id] {
+            return makeFigure(alone.bytes, approximate: alone.isApproximate, ifSelected: true)
         }
         if let guess = opportunity.heuristic {
             return makeFigure(max(0, guess.bytes), approximate: true, ifSelected: !selected)
@@ -123,6 +138,50 @@ public struct PlanPresenter: Sendable {
         return PlanFigure(
             text: "—", bytes: nil, isApproximate: false, isIfSelected: !selected,
             spoken: localizer.string(UIKey.optimizeFigureSpokenNone.rawValue))
+    }
+
+    /// "rows: 20, column groups: 1"; "rules: 8 → 3".
+    private func countFigure(_ counts: [OptimizationCount], ifSelected: Bool) -> PlanFigure {
+        let text = counts.map { count in
+            switch count.what {
+            case .rows:
+                localizer.string(
+                    UIKey.optimizeFigureRows.rawValue, [.literal(localizer.integer(count.before - count.after))])
+            case .columns:
+                localizer.string(
+                    UIKey.optimizeFigureColumns.rawValue, [.literal(localizer.integer(count.before - count.after))])
+            case .rules:
+                localizer.string(
+                    UIKey.optimizeFigureRules.rawValue,
+                    [.literal(localizer.integer(count.before)), .literal(localizer.integer(count.after))])
+            }
+        }.joined(separator: ", ")
+        return PlanFigure(
+            text: text, bytes: nil, isApproximate: false, isIfSelected: ifSelected, spoken: text)
+    }
+
+    /// What a tidy operation does to the size of the file.
+    private func sizeChange(_ figure: PlanFigure) -> String? {
+        guard let bytes = figure.bytes else { return nil }
+        let prefix = figure.isApproximate ? "≈\u{A0}" : ""
+        if bytes == 0 { return localizer.string(UIKey.optimizeCardSizeSame.rawValue) }
+        let key: UIKey = bytes > 0 ? .optimizeCardSizeSmaller : .optimizeCardSizeLarger
+        return localizer.string(key.rawValue, [.literal(prefix + localizer.byteCount(abs(bytes)))])
+    }
+
+    /// "cells: 41, sheets: 2" of RANGE-001, from its plan.
+    private func cells(_ opportunity: OptimizationOpportunity) -> String? {
+        var cells: Int64 = 0
+        var sheets = 0
+        for change in opportunity.changeSet.changes {
+            guard case .editSheet(let edit) = change.action, let trim = edit.cells else { continue }
+            cells += trim.expected.cells
+            sheets += 1
+        }
+        guard cells > 0 else { return nil }
+        return localizer.string(
+            UIKey.optimizeCardCells.rawValue,
+            [.literal(localizer.integer(cells)), .literal(localizer.integer(Int64(sheets)))])
     }
 
     private func makeFigure(_ bytes: Int64, approximate: Bool, ifSelected: Bool) -> PlanFigure {
@@ -142,7 +201,7 @@ public struct PlanPresenter: Sendable {
 
     /// "−2.9 MB" for a saving, "+1.0 KB" for a result that grew.
     private func signed(saving bytes: Int64) -> String {
-        (bytes >= 0 ? "\u{2212}" : "+") + localizer.byteCount(abs(bytes))
+        (bytes > 0 ? "\u{2212}" : bytes < 0 ? "+" : "") + localizer.byteCount(abs(bytes))
     }
 
     private func opportunityName(_ id: OpportunityID) -> String {
@@ -158,6 +217,9 @@ public struct PlanPresenter: Sendable {
             case "PKG-003": .optimizeOpPkg003Summary
             case "META-001.thumbnail": .optimizeOpMeta001ThumbnailSummary
             case "META-001.printerSettings": .optimizeOpMeta001PrinterSettingsSummary
+            case "RANGE-001": .optimizeOpRange001Summary
+            case "RANGE-002": .optimizeOpRange002Summary
+            case "RANGE-003": .optimizeOpRange003Summary
             default: nil
             }
         return key.map { localizer.string($0.rawValue) }
@@ -177,7 +239,7 @@ public struct PlanPresenter: Sendable {
     ) -> PlanTotal? {
         guard !selection.isEmpty else { return nil }
         let exact = status == .exact ? input.chosen : nil
-        guard let sourceSize = exact?.sourceSize ?? input.source.size ?? input.full?.sourceSize else { return nil }
+        guard let sourceSize = exact?.sourceSize ?? input.source.size else { return nil }
         let result: Int64
         if let exact {
             result = exact.resultSize
@@ -200,9 +262,22 @@ public struct PlanPresenter: Sendable {
             localizer.string(UIKey.optimizeTotalOverhead.rawValue, [.literal(localizer.byteCount($0.overhead))])
         }
         let statusText = localizer.string(statusKey.rawValue)
+        func line(_ key: UIKey, _ amount: PlanAmount) -> String {
+            let guess = amount.isApproximate ? "≈\u{A0}" : ""
+            return localizer.string(key.rawValue, [.literal(guess + signed(saving: amount.bytes))])
+        }
+        // two operations on one sheet share a part of the saving
+        let shares = exact?.savings.reduce(Int64(0)) { $0 + max(0, $1.bytes) }
+        var sharedNote: String?
+        if let shares, let alone = input.selected, !alone.isApproximate, alone.bytes > shares {
+            sharedNote = localizer.string(
+                UIKey.optimizeTotalShared.rawValue, [.literal(localizer.byteCount(alone.bytes))])
+        }
         return PlanTotal(
             status: status, sourceSize: sourceSize, resultSize: result, sizesText: sizes, savedText: savedText,
             statusText: statusText, overheadText: overhead,
+            selectedText: input.selected.map { line(.optimizeTotalSelected, $0) },
+            grossText: input.gross.map { line(.optimizeTotalGross, $0) }, sharedNote: sharedNote,
             spoken: localizer.string(
                 UIKey.optimizeTotalSpoken.rawValue,
                 [.literal(sizes), .literal(savedText), .literal(statusText)]))

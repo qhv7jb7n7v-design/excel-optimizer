@@ -47,12 +47,13 @@ public struct ResultPresenter: Sendable {
             savedBytes: report.saved,
             operationHeader: localizer.string(UIKey.optimizeResultColumnOperation.rawValue),
             savedHeader: localizer.string(UIKey.optimizeResultColumnSaved.rawValue),
-            rows: rows(report),
+            rows: rows(report, plan: plan),
             verification: verified
                 ? localizer.string(
                     UIKey.optimizeResultVerifiedPassed.rawValue, [.integer(Int64(report.l1.partsChecked))])
                 : localizer.string(UIKey.optimizeResultVerifiedFailed.rawValue),
             verificationPassed: verified,
+            semantics: semantics(report), semanticsPassed: report.l2?.passed,
             checksTitle: localizer.string(
                 UIKey.optimizeResultSectionChecks.rawValue, [.integer(Int64(Self.shownChecks.count))]),
             checks: Self.shownChecks.map {
@@ -80,19 +81,34 @@ public struct ResultPresenter: Sendable {
     }
 
     /// One row per selected operation, then the service row. `Σ bytes == saved` (В-2 of review 2.4–2.5).
-    private func rows(_ report: ExecutionReport) -> [ResultRow] {
-        var rows = report.savings.map {
-            ResultRow(
-                id: $0.id.rawValue, name: opportunityName($0.id), bytes: $0.bytes, text: amount($0.bytes),
+    private func rows(_ report: ExecutionReport, plan: PlanScreen?) -> [ResultRow] {
+        var rows = report.savings.map { saving in
+            let counts = plan?.cards.first { $0.id == saving.id }?.counts ?? []
+            let done = counts.map { count in
+                localizer.string(
+                    "md.optimize.count.\(count.what.rawValue).done",
+                    [.literal(localizer.integer(count.before)), .literal(localizer.integer(count.after))])
+            }
+            return ResultRow(
+                id: saving.id.rawValue, name: opportunityName(saving.id), bytes: saving.bytes,
+                text: amount(saving.bytes), detail: done.isEmpty ? nil : done.joined(separator: " "),
                 isService: false)
         }
         if report.overhead != 0 {
             rows.append(
                 ResultRow(
                     id: "service", name: localizer.string(UIKey.optimizeResultService.rawValue),
-                    bytes: report.overhead, text: amount(report.overhead), isService: true))
+                    bytes: report.overhead, text: amount(report.overhead), detail: nil, isService: true))
         }
         return rows
+    }
+
+    /// Without a sheet changed by rule L2 did not run: that is not "passed".
+    private func semantics(_ report: ExecutionReport) -> String {
+        guard let l2 = report.l2 else { return localizer.string(UIKey.optimizeResultSemanticsNotNeeded.rawValue) }
+        guard l2.passed else { return localizer.string(UIKey.optimizeResultSemanticsFailed.rawValue) }
+        return localizer.string(
+            UIKey.optimizeResultSemanticsPassed.rawValue, [.integer(Int64(l2.sheetsChecked))])
     }
 
     private func details(_ report: ExecutionReport) -> ResultDetails {
@@ -161,7 +177,7 @@ public struct ResultPresenter: Sendable {
             explanation: localizer.string(UIKey.optimizeResultNothingText.rawValue),
             fileName: nil, path: nil, bars: [], savedText: "", savedBytes: 0,
             operationHeader: "", savedHeader: "", rows: [], verification: "", verificationPassed: false,
-            checksTitle: "", checks: [],
+            semantics: "", semanticsPassed: nil, checksTitle: "", checks: [],
             notDoneTitle: localizer.string(
                 UIKey.optimizeResultSectionNotDone.rawValue, [.integer(Int64(notDone.count))]),
             notDone: notDone, detailsTitle: "",
@@ -178,9 +194,9 @@ public struct ResultPresenter: Sendable {
         return localizer.hasText(for: key) ? localizer.string(key) : TextSafety.line(id.rawValue)
     }
 
-    /// "2.9 MB" for a saving, "−1.0 KB" for an operation that made the file larger.
+    /// "2.9 MB" for a saving, "+1.0 KB" for an operation that made the file larger.
     private func amount(_ bytes: Int64) -> String {
-        (bytes < 0 ? "\u{2212}" : "") + localizer.byteCount(abs(bytes))
+        (bytes < 0 ? "+" : "") + localizer.byteCount(abs(bytes))
     }
 
     /// "−2.9 MB" for a saving, "+1.0 KB" for a result that grew.

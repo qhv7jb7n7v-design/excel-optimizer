@@ -2,6 +2,7 @@ import Foundation
 import Synchronization
 import Testing
 import XLCore
+import XLReport
 
 @testable import XLApp
 
@@ -11,7 +12,7 @@ final class EstimateDoor: Sendable {
         var calls: [Set<OpportunityID>] = []
         var cancels = 0
         var held: [Set<OpportunityID>: Latch] = [:]
-        var foreign: [Set<OpportunityID>: SavingsEstimate] = [:]
+        var foreign: [Set<OpportunityID>: PlanFigures] = [:]
     }
 
     private let state = Mutex(State())
@@ -27,11 +28,11 @@ final class EstimateDoor: Sendable {
     }
 
     /// The held estimate of `selection` is answered with `answer` (as if it came back late, for another file state).
-    func answerHeld(_ selection: Set<OpportunityID>, with answer: SavingsEstimate) {
+    func answerHeld(_ selection: Set<OpportunityID>, with answer: PlanFigures) {
         state.withLock { $0.foreign[selection] = answer }
     }
 
-    fileprivate func enter(_ selection: Set<OpportunityID>) -> (Latch?, SavingsEstimate?) {
+    fileprivate func enter(_ selection: Set<OpportunityID>) -> (Latch?, PlanFigures?) {
         state.withLock {
             $0.calls.append(selection)
             return ($0.held[selection], $0.foreign[selection])
@@ -50,13 +51,22 @@ struct DoorService: OptimizationService {
     func heuristic(selection: Set<OpportunityID>) async -> HeuristicEstimate {
         await inner.heuristic(selection: selection)
     }
-    func estimate(_ selection: Set<OpportunityID>) async throws(ExecutionError) -> SavingsEstimate {
+    func figures(for selection: Set<OpportunityID>) async -> AsyncStream<PlanFigures> {
         let (latch, foreign) = door.enter(selection)
-        if let latch { await latch.wait() }
-        if let foreign { return foreign }  // does not look at cancellation: a late answer
-        if Task.isCancelled { throw .cancelled }
-        return try await inner.estimate(selection)
+        let inner = inner
+        let (stream, continuation) = AsyncStream.makeStream(of: PlanFigures.self)
+        Task {
+            if let latch { await latch.wait() }
+            if let foreign {
+                continuation.yield(foreign)  // a late answer, whoever still listens
+            } else {
+                for await figures in await inner.figures(for: selection) { continuation.yield(figures) }
+            }
+            continuation.finish()
+        }
+        return stream
     }
+    func counts() async -> [OpportunityID: [OptimizationCount]] { await inner.counts() }
     func execute(
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
         progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void
@@ -108,7 +118,11 @@ struct DoorService: OptimizationService {
         let all = Set(try #require(model.proposal).opportunities.map(\.id))
         let first = try #require(model.selection.first)
         let rest = model.selection.subtracting([first])
-        let full = try #require(model.fullEstimate)
+        let whole = try #require(model.estimate)
+        let full = PlanFigures(
+            selection: all, estimate: whole, separate: model.separate,
+            selected: PlanAmount(bytes: 0, isApproximate: false), gross: PlanAmount(bytes: 0, isApproximate: false),
+            failed: false)
 
         let latch = door.hold(rest)  // the estimate of the first click waits at the door
         door.answerHeld(rest, with: full)  // and when it comes it answers for the whole offer: not what is selected
@@ -144,20 +158,11 @@ struct DoorService: OptimizationService {
         #expect(door.calls.last == model.selection)
     }
 
-    @Test func aClickDoesNotCancelTheFullEstimateAndTheSelectionWaitsForIt() async throws {
+    @Test func theFiguresOfTheSelectionAreTheOnesShownAfterAClick() async throws {
         let door = EstimateDoor()
-        // the full estimate is the first call: it is held before the model starts it
-        let session = AnalysisSession(
-            service: RunnerService(), language: .en, access: Recorder().access,
-            optimization: { pre, url in
-                DoorService(inner: SessionService(preflight: pre, sourceURL: url), door: door)
-            })
-        // the offer is not known before the analysis; hold every selection that is not the default one instead
-        session.open([AnalysisFixtures.url("PKG-003/pos_calcchain.xlsx")])
-        await session.task?.value
-        let model = try #require(session.optimization)
-        await model.prepareTask?.value  // not held: the default selection is the whole offer here
-        await model.estimateTask?.value
+        let model = try await opened(door)
+        await model.settle()
+        let gross = try #require(model.gross)
         let first = try #require(model.selection.first)
         let rest = model.selection.subtracting([first])
         let latch = door.hold(rest)
@@ -166,10 +171,13 @@ struct DoorService: OptimizationService {
         model.toggle(first)
         _ = try await until { door.calls.count > calls }
         #expect(model.estimateStatus == .refining)
+        #expect(model.selected == nil)  // of the old selection
+        #expect(model.gross == gross)  // it does not depend on the selection
         await latch.open()
         await model.settle()
         #expect(model.estimateStatus == .exact)
-        keep.append(session)
+        #expect(model.selected != nil)
+        #expect(model.gross == gross && !gross.isApproximate)
     }
 
     @Test func aNewFileDuringTheEstimateCancelsTheServiceAndLeavesTheNewFileAlone() async throws {
@@ -205,11 +213,10 @@ struct DoorService: OptimizationService {
         await model.settle()
         let first = try #require(model.selection.first)
         let rest = model.selection.subtracting([first])
-        let broken = ExecutionError.io(errno: 5)
         let session = AnalysisSession(
             service: RunnerService(), language: .en, access: Recorder().access,
             optimization: { pre, url in
-                FailingEstimate(inner: SessionService(preflight: pre, sourceURL: url), failing: rest, error: broken)
+                FailingEstimate(inner: SessionService(preflight: pre, sourceURL: url), failing: rest)
             })
         session.open([AnalysisFixtures.url("PKG-003/pos_calcchain.xlsx")])
         await session.task?.value
@@ -226,17 +233,24 @@ struct DoorService: OptimizationService {
 struct FailingEstimate: OptimizationService {
     let inner: any OptimizationService
     let failing: Set<OpportunityID>
-    let error: ExecutionError
 
     func proposals() async -> PlanProposal { await inner.proposals() }
     func verifySource() async throws(ExecutionError) -> SourceIntegrityReport { try await inner.verifySource() }
     func heuristic(selection: Set<OpportunityID>) async -> HeuristicEstimate {
         await inner.heuristic(selection: selection)
     }
-    func estimate(_ selection: Set<OpportunityID>) async throws(ExecutionError) -> SavingsEstimate {
-        if selection == failing { throw error }
-        return try await inner.estimate(selection)
+    func figures(for selection: Set<OpportunityID>) async -> AsyncStream<PlanFigures> {
+        guard selection == failing else { return await inner.figures(for: selection) }
+        let nothing = PlanAmount(bytes: 0, isApproximate: true)
+        return AsyncStream { continuation in
+            continuation.yield(
+                PlanFigures(
+                    selection: selection, estimate: nil, separate: [:], selected: nothing, gross: nothing,
+                    failed: true))
+            continuation.finish()
+        }
     }
+    func counts() async -> [OpportunityID: [OptimizationCount]] { await inner.counts() }
     func execute(
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
         progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void

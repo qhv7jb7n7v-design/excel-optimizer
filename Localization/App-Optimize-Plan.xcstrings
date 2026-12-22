@@ -117,6 +117,22 @@
         }
       }
     },
+    "ui.optimize.card.cells": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cells: %1$@, sheets: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ячеек: %1$@, листов: %2$@"
+          }
+        }
+      }
+    },
     "ui.optimize.card.notSelected": {
       "localizations": {
         "en": {
@@ -145,6 +161,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "выбрано"
+          }
+        }
+      }
+    },
+    "ui.optimize.card.size.larger": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the file grows by +%1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файл вырастет на +%1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.card.size.same": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the size hardly changes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "размер почти не меняется"
+          }
+        }
+      }
+    },
+    "ui.optimize.card.size.smaller": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the file gets smaller by %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файл станет меньше на %1$@"
           }
         }
       }
@@ -417,6 +481,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "оптимизировано"
+          }
+        }
+      }
+    },
+    "ui.optimize.figure.columns": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "column groups: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "групп столбцов: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.figure.rows": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rows: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "строк: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.figure.rules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "rules: %1$@ → %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "правил: %1$@ → %2$@"
           }
         }
       }
@@ -725,6 +837,54 @@
         }
       }
     },
+    "ui.optimize.op.range001.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty cells past the data whose format is not visible are removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаляются пустые ячейки за данными, формат которых не виден."
+          }
+        }
+      }
+    },
+    "ui.optimize.op.range002.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats set ahead on empty rows and columns past the data are taken off."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снимается заготовленный формат пустых строк и столбцов за данными."
+          }
+        }
+      }
+    },
+    "ui.optimize.op.range003.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Equal conditional formatting rules are joined into one."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одинаковые правила условного форматирования собираются в одно."
+          }
+        }
+      }
+    },
     "ui.optimize.panel.message": {
       "localizations": {
         "en": {
@@ -933,6 +1093,22 @@
         }
       }
     },
+    "ui.optimize.selection.risk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Risk of the selection: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Риск выбранного: %1$@"
+          }
+        }
+      }
+    },
     "ui.optimize.signedNote": {
       "localizations": {
         "en": {
@@ -1061,6 +1237,22 @@
         }
       }
     },
+    "ui.optimize.total.gross": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All offered operations, each alone: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все предложенные по отдельности: %1$@"
+          }
+        }
+      }
+    },
     "ui.optimize.total.overhead": {
       "localizations": {
         "en": {
@@ -1073,6 +1265,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "из них служебное: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.total.selected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected operations, each alone: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбранные по отдельности: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.total.shared": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One by one the operations would give %1$@, but a part of the saving is common to them."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По отдельности операции дали бы %1$@, но часть экономии у них общая."
           }
         }
       }

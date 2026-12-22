@@ -37,7 +37,7 @@ private let books = [
 
         #expect(input.selection == model.selection && input.status == .exact && input.integrity == .sound)
         #expect(
-            input.chosen?.selected == model.estimate?.selected && input.full?.selected == model.fullEstimate?.selected)
+            input.chosen?.selected == model.estimate?.selected && input.separate == model.separate)
         let screen = try #require(model.planScreen(source: source("pos_calcchain.xlsx"), language: .en))
         #expect(screen.availability == .plan && screen.canSave && screen.total?.status == .exact)
         #expect(planRawKeys(in: screen) == [])

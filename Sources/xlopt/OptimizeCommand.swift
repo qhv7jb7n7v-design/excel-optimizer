@@ -227,7 +227,7 @@ extension OptimizeCommand {
             }
             let offered = planner.opportunities
             do {
-                counts = try await Self.counts(of: offered, package: package, context: context)
+                counts = try await OptimizationCounts.read(of: offered, package: package, context: context)
             } catch is CancellationError {
                 return RunResult(outcome: command.interrupted)
             } catch {
@@ -407,50 +407,6 @@ extension OptimizeCommand {
             case .nothingToGain: .nothingToGain
             case .applies: .applies
             }
-        }
-
-        /// The rows, columns and rules RANGE-002 and RANGE-003 take away, from their plans; how many there are now,
-        /// from A-05, which reads nothing the optimizers have not read.
-        static func counts(
-            of offered: [OptimizationOpportunity], package: any ReadOnlyPackage, context: AnalysisContext
-        ) async throws -> [OpportunityID: [OptimizationCount]] {
-            let counted = offered.filter {
-                $0.module == LineStyleOptimizer.moduleID || $0.module == RuleMergeOptimizer().id
-            }
-            guard !counted.isEmpty else { return [:] }
-            let sheets = try await RangeAnalyzer().analyze(package, context: context).report.sheets
-            var found: [OpportunityID: [OptimizationCount]] = [:]
-            for opportunity in counted {
-                var rows: Int64 = 0
-                var columns: Int64 = 0
-                var rules: Int64 = 0
-                var ruledSheets: Set<PartName> = []
-                for change in opportunity.changeSet.changes {
-                    guard case .editSheet(let edit) = change.action else { continue }
-                    rows += edit.lines?.expected.rows ?? 0
-                    columns += edit.lines?.expected.columns ?? 0
-                    for block in edit.formats {
-                        rules += Int64(block.rules - block.groups.reduce(0) { $0 + $1.rules.count })
-                        ruledSheets.insert(change.part)
-                    }
-                }
-                let before: [(OptimizationCount.What, Int64, Int64)] = [
-                    (.rows, sheets.reduce(0) { $0 + ($1.tail?.formattedRows ?? 0) }, rows),
-                    (.columns, sheets.reduce(0) { $0 + Int64($1.tail?.formattedColumns ?? 0) }, columns),
-                    (
-                        .rules,
-                        sheets.filter { ruledSheets.contains($0.part) }.reduce(0) {
-                            $0 + Int64($1.rules?.total ?? 0)
-                        }, rules
-                    ),
-                ]
-                found[opportunity.id] = before.compactMap { what, total, taken in
-                    taken > 0
-                        ? OptimizationCount(what: what, before: max(total, taken), after: max(total, taken) - taken)
-                        : nil
-                }
-            }
-            return found
         }
 
         // MARK: The choice

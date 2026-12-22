@@ -4,6 +4,7 @@ import Synchronization
 import Testing
 import XLCore
 import XLPackage
+import XLReport
 
 @testable import XLApp
 
@@ -50,7 +51,12 @@ extension OptimizationModel {
     /// The chain of the model (plan, check, full estimate) and the estimate of the selection have ended.
     func settle() async {
         await prepareTask?.value
-        await estimateTask?.value
+        // the figures may start another stream (an operation that turned out useless)
+        var last: Task<Void, Never>?
+        while let task = estimateTask, task != last {
+            last = task
+            await task.value
+        }
     }
 
     func id(_ text: String) -> OpportunityID? {
@@ -464,9 +470,10 @@ struct Throwing: OptimizationService {
     func heuristic(selection: Set<OpportunityID>) async -> HeuristicEstimate {
         await inner.heuristic(selection: selection)
     }
-    func estimate(_ selection: Set<OpportunityID>) async throws(ExecutionError) -> SavingsEstimate {
-        try await inner.estimate(selection)
+    func figures(for selection: Set<OpportunityID>) async -> AsyncStream<PlanFigures> {
+        await inner.figures(for: selection)
     }
+    func counts() async -> [OpportunityID: [OptimizationCount]] { await inner.counts() }
     func execute(
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
         progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void
@@ -487,9 +494,10 @@ struct Waiting: OptimizationService {
     func heuristic(selection: Set<OpportunityID>) async -> HeuristicEstimate {
         await inner.heuristic(selection: selection)
     }
-    func estimate(_ selection: Set<OpportunityID>) async throws(ExecutionError) -> SavingsEstimate {
-        try await inner.estimate(selection)
+    func figures(for selection: Set<OpportunityID>) async -> AsyncStream<PlanFigures> {
+        await inner.figures(for: selection)
     }
+    func counts() async -> [OpportunityID: [OptimizationCount]] { await inner.counts() }
     func execute(
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
         progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void

@@ -1,4 +1,5 @@
 import XLCore
+import XLReport
 
 // What the optimization plan shows (design 2.7 §3.3, §3.4). Plain values: every string is in the language of the
 // app and safe to show; raw numbers stay for sorting and tests. `PlanPresenter` builds them. No SwiftUI here.
@@ -42,22 +43,32 @@ public struct PlanInput: Sendable {
     public let status: PlanEstimateStatus
     /// The dry run of `selection`; used only when `status == .exact` and it is the estimate of this selection.
     public let chosen: SavingsEstimate?
-    /// The dry run of the full plan (every opportunity): the figures of unchecked cards, "not offered".
-    public let full: SavingsEstimate?
+    /// Every operation alone: the figures of unchecked cards, "not offered".
+    public let separate: [OpportunityID: PlanSeparate]
+    /// The selected ones alone, summed; nil until known.
+    public let selected: PlanAmount?
+    /// Everything offered alone, summed.
+    public let gross: PlanAmount?
+    public let counts: [OpportunityID: [OptimizationCount]]
     /// The rough figure of `selection`.
     public let heuristic: HeuristicEstimate
     public let integrity: PlanIntegrity
 
     public init(
         proposal: PlanProposal, source: PlanSource, selection: Set<OpportunityID>, status: PlanEstimateStatus,
-        chosen: SavingsEstimate?, full: SavingsEstimate?, heuristic: HeuristicEstimate, integrity: PlanIntegrity
+        chosen: SavingsEstimate?, separate: [OpportunityID: PlanSeparate] = [:], selected: PlanAmount? = nil,
+        gross: PlanAmount? = nil, heuristic: HeuristicEstimate, integrity: PlanIntegrity,
+        counts: [OpportunityID: [OptimizationCount]] = [:]
     ) {
         self.proposal = proposal
         self.source = source
         self.selection = selection
         self.status = status
         self.chosen = chosen
-        self.full = full
+        self.separate = separate
+        self.selected = selected
+        self.gross = gross
+        self.counts = counts
         self.heuristic = heuristic
         self.integrity = integrity
     }
@@ -85,6 +96,9 @@ public struct PlanScreen: Sendable {
     public let notDone: [PlanNote]
     /// nil: nothing is selected, or the size of the file is unknown.
     public let total: PlanTotal?
+    /// The highest risk of the selected operations and its line; nil: nothing selected.
+    public let risk: RiskLevel?
+    public let riskText: String?
     /// The checkboxes and the button are off: the source is damaged or is being checked for the first time.
     public let isLocked: Bool
     public let canSave: Bool
@@ -124,6 +138,10 @@ public struct PlanCard: Sendable, Equatable, Identifiable {
     public let isSelected: Bool
     public let isEnabled: Bool
     public let figure: PlanFigure
+    /// Under the figure: the cells of RANGE-001, what a tidy operation does to the size.
+    public let detail: String?
+    /// For the report after the write: "was N, became M".
+    public let counts: [OptimizationCount]
     /// MEDIUM: what will be lost; confirmed in the sheet when saving.
     public let warning: String?
     /// The operation id for the disclosure: "PKG-001".
@@ -155,6 +173,11 @@ public struct PlanTotal: Sendable, Equatable {
     public let statusText: String
     /// "of which service: 2 KB": only for an exact figure, on disclosure.
     public let overheadText: String?
+    /// "Selected, each alone: 3.4 MB" and "All offered, each alone: 4.1 MB"; nil while unknown.
+    public let selectedText: String?
+    public let grossText: String?
+    /// Why the selected alone are more than they give together; nil when they are not.
+    public let sharedNote: String?
     /// "Total of the selection: …" for VoiceOver.
     public let spoken: String
 }

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import XLCore
+import XLReport
 
 /// Why the section has no plan (design 2.7 §3.2, "Unavailable").
 public enum OptimizeUnavailable: Sendable, Equatable {
@@ -78,10 +79,16 @@ public final class OptimizationModel {
     public private(set) var notice: OptimizeNotice?
     /// The figure of the selection until the dry run answers.
     public private(set) var heuristic: HeuristicEstimate?
-    /// The dry run of everything offered: "if selected" figures and "not offered".
-    public private(set) var fullEstimate: SavingsEstimate?
     /// The dry run of the current selection; nil until it answers.
     public private(set) var estimate: SavingsEstimate?
+    /// What every offered operation saves alone: "if selected" figures and "not offered".
+    public private(set) var separate: [OpportunityID: PlanSeparate] = [:]
+    /// The sum of the selected ones alone; nil until it is known for this selection.
+    public private(set) var selected: PlanAmount?
+    /// The same over everything offered; it does not depend on the selection.
+    public private(set) var gross: PlanAmount?
+    /// "Was N, will be M" of the operations counted in things.
+    public private(set) var counts: [OpportunityID: [OptimizationCount]] = [:]
 
     @ObservationIgnored private let service: any OptimizationService
     @ObservationIgnored private let source: SourceMark
@@ -91,13 +98,9 @@ public final class OptimizationModel {
     @ObservationIgnored private var isShutDown = false
     @ObservationIgnored private var granted: Set<WriteConfirmation> = []
     @ObservationIgnored private var writeRun = 0
-    /// The dry run of the whole offer is on its way (the write cancels it; it is started again at the plan).
-    @ObservationIgnored private var fullRunning = false
-    /// The dry run of the whole offer failed for real: it is not started again.
-    @ObservationIgnored private var fullFailed = false
-    /// proposals → source check → dry run of the full plan; tests wait for it.
+    /// proposals → source check; tests wait for it.
     @ObservationIgnored private(set) var prepareTask: Task<Void, Never>?
-    /// The last estimate of a selection; tests wait for it.
+    /// Reads the figures of the last selection; tests wait for it.
     @ObservationIgnored private(set) var estimateTask: Task<Void, Never>?
     @ObservationIgnored private(set) var writeTask: Task<Void, Never>?
 
@@ -124,7 +127,7 @@ public final class OptimizationModel {
 
     /// Operations the dry run found useless: shown as "not offered", not selectable.
     public var notOffered: Set<OpportunityID> {
-        Set(fullEstimate?.nothingToGain ?? [])
+        PlanPresenter.notOffered(separate)
     }
 
     /// The confirmations the copy needs: those of the format and of the selected operations.
@@ -165,7 +168,7 @@ public final class OptimizationModel {
         } else {
             selection.insert(id)
         }
-        scheduleEstimate(debounced: true)
+        startFigures(debounced: true)
     }
 
     // MARK: Save
@@ -174,8 +177,6 @@ public final class OptimizationModel {
     public func requestSave() {
         guard !isShutDown, canSave else { return }
         notice = nil
-        estimateTask?.cancel()  // the write cancels it anyway
-        generation += 1
         let required = requiredConfirmations
         granted = []  // what was ticked before is not valid for this selection
         phase = required.isEmpty ? .choosingTarget : .confirming(required)
@@ -217,7 +218,7 @@ public final class OptimizationModel {
             guard !isShutDown else { return }
             granted = []
             phase = .plan
-            resumeEstimate()
+            dropNotOffered()
         case .loading, .unavailable, .plan, .writing:
             break
         }
@@ -256,6 +257,9 @@ public final class OptimizationModel {
             phase = .unavailable(Self.reason(for: offered))
             return
         }
+        let found = await service.counts()
+        guard !Task.isCancelled, !isShutDown else { return }
+        counts = found
         selection = offered.defaultSelection
         heuristic = offered.heuristic
         phase = .plan
@@ -274,44 +278,8 @@ public final class OptimizationModel {
             integrity = .unknown
         }
 
-        await runFullEstimate()
-    }
-
-    /// The dry run of everything offered, and what follows from it. Cancelled by a write (Execution takes the
-    /// service for itself): `resumeEstimate` starts it again when the user is back at the plan.
-    private func runFullEstimate() async {
-        guard let offered = proposal, offered.canWrite else { return }
-        fullRunning = true
-        defer { fullRunning = false }
-        estimateStatus = .refining
-        let all = Set(offered.opportunities.map(\.id))
-        do throws(ExecutionError) {
-            let full = try await service.estimate(all)
-            guard !Task.isCancelled, !isShutDown else { return }
-            fullEstimate = full
-        } catch {
-            guard !Task.isCancelled, !isShutDown else { return }
-            if error == .cancelled {
-                estimateStatus = .rough  // taken by a write; the plan starts it again
-            } else {
-                fullFailed = true
-                estimateStatus = .unavailable
-            }
-            return
-        }
-        // under a sheet, a panel or a write the selection stays as the user left it: the plan takes it up again
-        guard case .plan = phase else {
-            estimateStatus = .rough
-            return
-        }
-        selection.subtract(notOffered)
-        // the default selection is often the whole offer: its figure is already there
-        if let full = fullEstimate, Set(full.selected) == selection {
-            estimate = full
-            estimateStatus = .exact
-        } else {
-            scheduleEstimate(debounced: false)
-        }
+        // a click during the check has asked already and waits for this chain
+        if estimateTask == nil { startFigures(debounced: false) }
     }
 
     private static func reason(for offered: PlanProposal) -> OptimizeUnavailable {
@@ -320,50 +288,40 @@ public final class OptimizationModel {
         return .nothingOffered(failedModules: offered.failedModules)
     }
 
-    /// The selection changed (or the estimate was dropped): the figure becomes rough at once, the dry run
-    /// follows. With `debounced`, after a quiet moment: fast clicks do not each walk the file (design 2.7 §4.1).
-    private func scheduleEstimate(debounced: Bool) {
+    /// The selection changed: the figure becomes rough at once, the stream of the new one follows. With
+    /// `debounced`, after a quiet moment: fast clicks do not each walk the file (design 2.7 §4.1).
+    private func startFigures(debounced: Bool) {
         estimateTask?.cancel()
         generation += 1
         let run = generation
         let wanted = selection
         estimate = nil
+        selected = nil
         estimateStatus = .refining
         let wait = debounced ? debounce : .zero
         estimateTask = Task { [weak self, service] in
             let figure = await service.heuristic(selection: wanted)
             self?.apply(heuristic: figure, run: run)
             if wait > .zero { try? await Task.sleep(for: wait) }
-            // the full estimate is not cancelled by a click: this one waits for the chain that runs it
             await self?.prepareTask?.value
-            guard !Task.isCancelled, self?.generation == run else { return }
-            if wanted.isEmpty {
-                self?.apply(estimate: nil, run: run, wanted: wanted)
-                return
-            }
-            do throws(ExecutionError) {
-                let answer = try await service.estimate(wanted)
-                self?.apply(estimate: answer, run: run, wanted: wanted)
-            } catch {
-                if error != .cancelled { self?.applyFailure(run: run) }
+            guard !Task.isCancelled, self?.generation == run, self?.mayEstimate == true else { return }
+            // a write holds the stream back and lets it go on: nothing is asked again after it
+            for await figures in await service.figures(for: wanted) {
+                self?.apply(figures, run: run, wanted: wanted)
             }
         }
     }
 
-    /// After a sheet, a result or a cancelled write the estimate may be missing (the write cancels it).
-    private func resumeEstimate() {
-        guard proposal?.canWrite == true, !isShutDown else { return }
-        if case .damaged = integrity { return }
-        if case .checking = integrity { return }  // the chain is still on its way and ends with an estimate
-        selection.subtract(notOffered)  // what the dry run found useless while a sheet or a write was open
-        if estimateStatus == .exact, let estimate, Set(estimate.selected) == selection { return }
-        if fullEstimate == nil {
-            // not answered: running (it ends with an estimate), failed (nothing to resume) or taken by a write
-            if fullRunning || fullFailed { return }
-            prepareTask = Task { [weak self] in await self?.runFullEstimate() }
-            return
-        }
-        scheduleEstimate(debounced: false)
+    private var mayEstimate: Bool {
+        if case .damaged = integrity { false } else { !isShutDown }
+    }
+
+    /// What the dry run found useless leaves the selection, but only while the plan is on the screen: under a sheet,
+    /// a panel or a write the selection stays as the user left it.
+    private func dropNotOffered() {
+        guard case .plan = phase, !isShutDown, !selection.isDisjoint(with: notOffered) else { return }
+        selection.subtract(notOffered)
+        startFigures(debounced: false)
     }
 
     private func apply(heuristic figure: HeuristicEstimate, run: Int) {
@@ -371,17 +329,21 @@ public final class OptimizationModel {
         heuristic = figure
     }
 
-    private func apply(estimate answer: SavingsEstimate?, run: Int, wanted: Set<OpportunityID>) {
-        // a cancelled answer may have come back: the generation and the selection must both agree
-        guard run == generation, !isShutDown, wanted == selection else { return }
-        if let answer, Set(answer.selected) != selection { return }
-        estimate = answer
-        estimateStatus = .exact
-    }
-
-    private func applyFailure(run: Int) {
-        guard run == generation, !isShutDown else { return }
-        estimateStatus = .unavailable
+    private func apply(_ figures: PlanFigures, run: Int, wanted: Set<OpportunityID>) {
+        // a late element of an older stream: the generation and the selection must both agree
+        guard run == generation, !isShutDown, wanted == selection, figures.selection == wanted else { return }
+        if let answer = figures.estimate, Set(answer.selected) != wanted { return }
+        // a measured figure is never replaced by a guess
+        separate.merge(figures.separate) { old, new in old.isMeasured && !new.isMeasured ? old : new }
+        selected = figures.selected
+        gross = figures.gross
+        estimate = figures.estimate
+        if figures.failed {
+            estimateStatus = .unavailable
+        } else {
+            estimateStatus = figures.estimate != nil || wanted.isEmpty ? .exact : .refining
+        }
+        dropNotOffered()
     }
 
     // MARK: Write
@@ -389,8 +351,6 @@ public final class OptimizationModel {
     private func write(to target: URL) {
         let chosen = selection
         let confirmed = granted
-        estimateTask?.cancel()
-        generation += 1
         writeRun += 1
         let run = writeRun
         phase = .writing(WriteProgress(phase: .verifyingSource, done: 0, total: 0))
@@ -435,7 +395,7 @@ public final class OptimizationModel {
         case .failure(.cancelled):
             notice = .writeCancelled
             phase = .plan
-            resumeEstimate()
+            dropNotOffered()
         case .failure(.confirmationMissing(let missing)):
             // out of step with the plan (a program error): the sheet asks for everything the selection needs
             // and for what Execution named, so that what was ticked is never lost to a loop of sheets

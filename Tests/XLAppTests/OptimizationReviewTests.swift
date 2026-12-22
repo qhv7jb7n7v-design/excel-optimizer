@@ -3,6 +3,7 @@ import Synchronization
 import Testing
 import XLCore
 import XLPackage
+import XLReport
 
 @testable import XLApp
 
@@ -13,15 +14,12 @@ import XLPackage
 final class Script: Sendable {
     private struct State {
         var estimateCalls = 0
-        var cancelPending = false
         var sawCancellation: Bool?
     }
 
-    /// The first `estimate` (the full dry run of the model) waits here.
+    /// The first stream of figures of the model waits here.
     let holdFirstEstimate = Latch()
-    /// With it the held estimate ends as cancelled when an `execute` came while it waited (as `session.cancel()`).
-    let writeCancelsHeldEstimate: Bool
-    /// The held estimate answers with its first operation as "nothing to gain".
+    /// The held figures answer with its first operation as "nothing to gain".
     let marksFirstUseless: Bool
     let verifyError: ExecutionError?
     let executeError: ExecutionError?
@@ -33,11 +31,10 @@ final class Script: Sendable {
     private let state = Mutex(State())
 
     init(
-        holdsEstimate: Bool = false, writeCancelsHeldEstimate: Bool = false, marksFirstUseless: Bool = false,
+        holdsEstimate: Bool = false, marksFirstUseless: Bool = false,
         verifyError: ExecutionError? = nil, executeError: ExecutionError? = nil, stopsExecute: Bool = false
     ) {
         self.holdsEstimate = holdsEstimate
-        self.writeCancelsHeldEstimate = writeCancelsHeldEstimate
         self.marksFirstUseless = marksFirstUseless
         self.verifyError = verifyError
         self.executeError = executeError
@@ -47,22 +44,13 @@ final class Script: Sendable {
     var estimateCalls: Int { state.withLock { $0.estimateCalls } }
     var sawCancellation: Bool? { state.withLock { $0.sawCancellation } }
 
-    fileprivate func enterEstimate() -> (held: Bool, cancelled: Bool) {
+    fileprivate func enterEstimate() -> Bool {
         state.withLock {
             $0.estimateCalls += 1
-            return (holdsEstimate && $0.estimateCalls == 1, false)
+            return holdsEstimate && $0.estimateCalls == 1
         }
     }
 
-    fileprivate func consumeCancel() -> Bool {
-        state.withLock { state in
-            let pending = state.cancelPending
-            state.cancelPending = false
-            return pending && writeCancelsHeldEstimate
-        }
-    }
-
-    fileprivate func noteExecute() { state.withLock { $0.cancelPending = true } }
     fileprivate func noteCancellation(_ value: Bool) { state.withLock { $0.sawCancellation = value } }
 }
 
@@ -78,20 +66,25 @@ struct ScriptedService: OptimizationService {
     func heuristic(selection: Set<OpportunityID>) async -> HeuristicEstimate {
         await inner.heuristic(selection: selection)
     }
-    func estimate(_ selection: Set<OpportunityID>) async throws(ExecutionError) -> SavingsEstimate {
-        let (held, _) = script.enterEstimate()
-        guard held else { return try await inner.estimate(selection) }
-        await script.holdFirstEstimate.wait()
-        if script.consumeCancel() { throw .cancelled }
-        let answer = try await inner.estimate(selection)
-        guard script.marksFirstUseless else { return answer }
-        return Self.withFirstUseless(answer)
+    func figures(for selection: Set<OpportunityID>) async -> AsyncStream<PlanFigures> {
+        guard script.enterEstimate() else { return await inner.figures(for: selection) }
+        let (inner, script) = (inner, script)
+        let (stream, continuation) = AsyncStream.makeStream(of: PlanFigures.self)
+        let forward = Task {
+            await script.holdFirstEstimate.wait()
+            for await figures in await inner.figures(for: selection) {
+                continuation.yield(script.marksFirstUseless ? Self.withFirstUseless(figures) : figures)
+            }
+            continuation.finish()
+        }
+        continuation.onTermination = { _ in forward.cancel() }
+        return stream
     }
+    func counts() async -> [OpportunityID: [OptimizationCount]] { await inner.counts() }
     func execute(
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
         progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void
     ) async throws(ExecutionError) -> ExecutionReport {
-        script.noteExecute()
         if script.stopsExecute {
             progress(.verifyingSource, 0, 1)
             await script.entered.open()
@@ -104,18 +97,14 @@ struct ScriptedService: OptimizationService {
     }
     func cancel() async { await inner.cancel() }
 
-    /// The answer of the dry run with one verdict changed: the type has no memberwise initializer, JSON has.
-    private static func withFirstUseless(_ answer: SavingsEstimate) -> SavingsEstimate {
-        guard let data = try? JSONEncoder().encode(answer),
-            var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-            var savings = object["savings"] as? [[String: Any]], !savings.isEmpty
-        else { return answer }
-        savings[0]["verdict"] = SavingVerdict.nothingToGain.rawValue
-        object["savings"] = savings
-        guard let changed = try? JSONSerialization.data(withJSONObject: object),
-            let decoded = try? JSONDecoder().decode(SavingsEstimate.self, from: changed)
-        else { return answer }
-        return decoded
+    /// The figures with the first selected operation measured as one that takes nothing off.
+    private static func withFirstUseless(_ figures: PlanFigures) -> PlanFigures {
+        guard let first = figures.selection.sorted().first else { return figures }
+        var separate = figures.separate
+        separate[first] = PlanSeparate(bytes: 0, isMeasured: true, isApproximate: false)
+        return PlanFigures(
+            selection: figures.selection, estimate: figures.estimate, separate: separate, selected: figures.selected,
+            gross: figures.gross, failed: figures.failed)
     }
 }
 
@@ -134,16 +123,17 @@ struct ScriptedService: OptimizationService {
 
     // MARK: В-1, М-4
 
-    @Test func aSaveBeforeTheFullEstimateEndsDoesNotLeaveTheTotalRefiningForEver() async throws {
+    @Test func aSaveBeforeTheFiguresAreThereDoesNotSpoilTheResultNorThePlan() async throws {
         let folder = try Workfolder()
         defer { folder.remove() }
         let file = try folder.copy("PKG-003/pos_calcchain.xlsx")
-        let script = Script(holdsEstimate: true, writeCancelsHeldEstimate: true)
+        let script = Script(holdsEstimate: true)
         let (session, model) = try await open("", script, file: file)
         _ = try await until { model.integrity == .sound }
         #expect(model.estimateStatus == .refining)
-        #expect(model.fullEstimate == nil)
+        #expect(model.separate.isEmpty)
         #expect(model.canSave)  // "refining" does not switch the button off (design 2.7 §3.3)
+        let chosen = model.selection
 
         model.requestSave()
         model.save(to: folder.url.appending(path: "copy.xlsx"))
@@ -152,18 +142,23 @@ struct ScriptedService: OptimizationService {
             Issue.record("phase \(model.phase)")
             return
         }
-        await script.holdFirstEstimate.open()  // the full estimate wakes up cancelled, as `execute` took the service
-        await model.prepareTask?.value
-        #expect(model.fullEstimate == nil)
+        await script.holdFirstEstimate.open()  // the figures arrive under the result
+        await model.settle()
+        guard case .result(let report) = model.phase else {
+            Issue.record("phase \(model.phase)")
+            return
+        }
+        #expect(Set(report.selected) == chosen)  // the figures did not touch the write
 
         model.backToPlan()
         await model.settle()
+        #expect(model.selection == chosen)
         #expect(model.estimateStatus == .exact)
-        #expect(model.fullEstimate != nil)
+        #expect(!model.separate.isEmpty)
         _ = session
     }
 
-    @Test func aFullEstimateThatEndsUnderTheSheetDoesNotChangeTheSelectionUntilThePlanIsBack() async throws {
+    @Test func figuresThatArriveUnderTheSheetDoNotChangeTheSelectionUntilThePlanIsBack() async throws {
         let script = Script(holdsEstimate: true, marksFirstUseless: true)
         let (session, model) = try await open("PKG-001/pos_signed.xlsx", script)
         _ = try await until { model.integrity == .sound }
@@ -175,7 +170,7 @@ struct ScriptedService: OptimizationService {
         }
 
         await script.holdFirstEstimate.open()
-        await model.prepareTask?.value
+        await model.settle()
         #expect(!model.notOffered.isEmpty)  // the dry run has answered ...
         #expect(model.selection == chosen)  // ... and the choice of the user is as it was under the sheet
         guard case .confirming = model.phase else {
