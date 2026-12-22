@@ -1,0 +1,242 @@
+// Pass 0 of A-05 (design 3.2, 3): what the parts related to a sheet protect — tables, pivot tables, comments
+// (RANGE-001, 2.5). Merges, hyperlinks, data validation and conditional formatting are in the sheet itself and are
+// read by the pass over it. A part that cannot be read protects the whole sheet.
+
+import XLCore
+import XLPackage
+
+struct KeepAreas: Sendable, Equatable {
+    /// Reasons `table`, `pivot` and `comment`; sorted.
+    var areas: [KeepArea] = []
+    /// `priority` of the rules the pivot tables of the sheet name (RANGE-003, 2.2).
+    var pivotPriorities: Set<Int> = []
+    /// Some pivot table could not be read: no rule of the sheet is known to be free of them.
+    var pivotPrioritiesUnknown = false
+    /// Formulas of table columns and totals that may read formatting (RANGE-001, 2.8, item 6).
+    var tableFormulas: [String] = []
+    /// Some table could not be read: its formulas are not known.
+    var tableFormulasUnknown = false
+
+    static let wholeSheet = CellArea(firstRow: 1, firstColumn: 1, lastRow: 1_048_576, lastColumn: 16_384)
+
+    private enum Source: CaseIterable {
+        case table, pivot, comment, threadedComment
+
+        var relationship: String {
+            switch self {
+            case .table: "table"
+            case .pivot: "pivotTable"
+            case .comment: "comments"
+            case .threadedComment: "ms:threadedComment"
+            }
+        }
+
+        var reason: KeptReason {
+            switch self {
+            case .table: .table
+            case .pivot: .pivot
+            case .comment, .threadedComment: .comment
+            }
+        }
+    }
+
+    static func memoKey(_ sheet: PartName) -> MemoKey<KeepAreas> {
+        MemoKey<KeepAreas>("RANGE.keepAreas", part: sheet)
+    }
+
+    /// The areas of `sheet`, read once per `context`.
+    static func load(
+        sheet: PartName, from package: any ReadOnlyPackage, context: AnalysisContext
+    ) async throws -> KeepAreas {
+        try await context.memo.value(
+            for: memoKey(sheet),
+            cost: { MemoCost(areas: $0.areas.count, formatFormulas: $0.tableFormulas.count) },
+            compute: { try read(sheet: sheet, from: package, context: context) })
+    }
+
+    private static func read(
+        sheet: PartName, from package: any ReadOnlyPackage, context: AnalysisContext
+    ) throws -> KeepAreas {
+        var found = KeepAreas()
+        let relationshipsPart = sheet.relationshipsPart.asciiLowercased
+        if context.graph.unreadableRelationshipParts.contains(where: {
+            $0.part.asciiLowercased == relationshipsPart
+        }) {
+            // which parts the sheet has is not known
+            for source in [Source.table, .pivot, .comment] { found.protectAll(source) }
+        }
+        var read: Set<PartName> = []
+        for relationship in context.graph.relationships(from: sheet) {
+            guard let source = Source.allCases.first(where: { $0.relationship == relationship.kind.rawValue })
+            else { continue }
+            guard case .part(let part) = relationship.target else {
+                found.protectAll(source)
+                continue
+            }
+            guard read.insert(part).inserted else { continue }
+            try Task.checkCancellation()
+            try found.add(source, part: part, package: package, limits: context.limits)
+        }
+        found.areas = Set(found.areas).sorted()
+        return found
+    }
+
+    private mutating func protectAll(_ source: Source) {
+        areas.append(KeepArea(area: Self.wholeSheet, reason: source.reason))
+        if source == .pivot { pivotPrioritiesUnknown = true }
+        if source == .table { tableFormulasUnknown = true }
+    }
+
+    private mutating func add(
+        _ source: Source, part: PartName, package: any ReadOnlyPackage, limits: ReadLimits
+    ) throws {
+        let handler = SidePartHandler()
+        do {
+            _ = try readXML(
+                package.stream(part), vocabulary: SidePartHandler.vocabulary, limits: limits, handler: handler)
+        } catch is PartReadError {
+            protectAll(source)
+            return
+        }
+        let refs: [String]
+        switch source {
+        case .table: refs = handler.tables
+        case .pivot: refs = handler.locations
+        case .comment: refs = handler.comments
+        case .threadedComment: refs = handler.threadedComments
+        }
+        let parsed = refs.compactMap(Self.area)
+        // a table or a pivot table without its range, a range nobody can read
+        let needsOne = source == .table || source == .pivot
+        if handler.isIncomplete || parsed.count != refs.count || (needsOne && parsed.isEmpty) {
+            protectAll(source)
+            return
+        }
+        areas += parsed.map { KeepArea(area: $0, reason: source.reason) }
+        switch source {
+        case .table:
+            tableFormulas += handler.formulas
+        case .pivot:
+            pivotPriorities.formUnion(handler.priorities)
+            if handler.hasUnreadablePriority { pivotPrioritiesUnknown = true }
+        case .comment, .threadedComment:
+            break
+        }
+    }
+
+    // MARK: references
+
+    /// `A1`, `A1:B3`, whole columns `A:C`, whole rows `3:5`, `$` allowed. nil: anything else or off the sheet.
+    static func area(_ ref: String) -> CellArea? {
+        let ends = ref.split(separator: ":", omittingEmptySubsequences: false)
+        guard ends.count == 1 || ends.count == 2, let first = end(ends[0]), let last = end(ends[ends.count - 1]),
+            (first.row == nil) == (last.row == nil), (first.column == nil) == (last.column == nil),
+            ends.count == 2 || (first.row != nil && first.column != nil)
+        else { return nil }
+        let rows = [first.row ?? 1, last.row ?? wholeSheet.lastRow].sorted()
+        let columns = [first.column ?? 1, last.column ?? wholeSheet.lastColumn].sorted()
+        return CellArea(firstRow: rows[0], firstColumn: columns[0], lastRow: rows[1], lastColumn: columns[1])
+    }
+
+    private static func end(_ text: Substring) -> (row: Int?, column: Int?)? {
+        var bytes = Array(text.utf8)[...]
+        func dollar() {
+            if bytes.first == UInt8(ascii: "$") { bytes.removeFirst() }
+        }
+        dollar()
+        var column = 0
+        var letters = 0
+        while let byte = bytes.first, (UInt8(ascii: "A")...UInt8(ascii: "Z")).contains(byte & 0xDF) {
+            column = column * 26 + Int((byte & 0xDF) - UInt8(ascii: "A")) + 1
+            letters += 1
+            guard letters <= 3 else { return nil }
+            bytes.removeFirst()
+        }
+        if letters > 0 { dollar() }
+        var row = 0
+        var digits = 0
+        while let byte = bytes.first, (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) {
+            row = row * 10 + Int(byte - UInt8(ascii: "0"))
+            digits += 1
+            guard digits <= 7 else { return nil }
+            bytes.removeFirst()
+        }
+        guard bytes.isEmpty, letters > 0 || digits > 0, column <= wholeSheet.lastColumn,
+            digits == 0 || (1...wholeSheet.lastRow).contains(row)
+        else { return nil }
+        return (digits > 0 ? row : nil, letters > 0 ? column : nil)
+    }
+}
+
+/// The ranges of one related part. Every branch of `mc:AlternateContent` is read: one area too many keeps cells,
+/// one too few would lose them.
+private final class SidePartHandler: XMLEventHandler {
+    private static let table = XMLName(.spreadsheetML, "table")
+    private static let location = XMLName(.spreadsheetML, "location")
+    private static let comment = XMLName(.spreadsheetML, "comment")
+    private static let threadedComment = XMLName(.threadedComments, "threadedComment")
+    private static let conditionalFormat = XMLName(.spreadsheetML, "conditionalFormat")
+    private static let conditionalFormat2009 = XMLName(.spreadsheetML2009, "conditionalFormat")
+    private static let columnFormula = XMLName(.spreadsheetML, "calculatedColumnFormula")
+    private static let totalsFormula = XMLName(.spreadsheetML, "totalsRowFormula")
+    private static let ref = XMLName(nil, "ref")
+    private static let priority = XMLName(nil, "priority")
+    static let vocabulary = XMLVocabulary([
+        table, location, comment, threadedComment, conditionalFormat, conditionalFormat2009, columnFormula,
+        totalsFormula, ref, priority,
+    ])
+
+    private(set) var tables: [String] = []
+    private(set) var locations: [String] = []
+    private(set) var comments: [String] = []
+    private(set) var threadedComments: [String] = []
+    private(set) var priorities: Set<Int> = []
+    private(set) var hasUnreadablePriority = false
+    private(set) var formulas: [String] = []
+    /// A range is missing, or there are more than a part may hold.
+    private(set) var isIncomplete = false
+    private var held = Kept()
+
+    private func id(_ name: XMLName) -> XMLNameID? { Self.vocabulary.id(of: name) }
+
+    private func take(_ element: borrowing XMLStartElement, into list: inout [String]) -> XMLDirective {
+        guard let value = id(Self.ref).flatMap({ element.attribute($0) }) else {
+            isIncomplete = true
+            return .proceed
+        }
+        return hold(value) { list.append(value) }
+    }
+
+    private func hold(_ value: String, _ keep: () -> Void) -> XMLDirective {
+        held.add(value)
+        guard !held.exceeds(KeptLimits.cellRefs) else {
+            isIncomplete = true
+            return .stop
+        }
+        keep()
+        return .proceed
+    }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        guard let name = element.name else { return .proceed }
+        if name == id(Self.table), element.depth == 0 { return take(element, into: &tables) }
+        if name == id(Self.location) { return take(element, into: &locations) }
+        if name == id(Self.comment) { return take(element, into: &comments) }
+        if name == id(Self.threadedComment) { return take(element, into: &threadedComments) }
+        if name == id(Self.conditionalFormat) || name == id(Self.conditionalFormat2009) {
+            guard let value = id(Self.priority).flatMap({ element.attribute($0) }) else { return .proceed }
+            guard let number = XMLValues.int(value) else {
+                hasUnreadablePriority = true
+                return .proceed
+            }
+            return hold(value) { priorities.insert(number) }
+        }
+        if name == id(Self.columnFormula) || name == id(Self.totalsFormula) { return .collectText }
+        return .proceed
+    }
+
+    func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
+        guard WorkbookNames.mayReadFormatting(value) else { return .proceed }
+        return hold(value) { formulas.append(value) }
+    }
+}

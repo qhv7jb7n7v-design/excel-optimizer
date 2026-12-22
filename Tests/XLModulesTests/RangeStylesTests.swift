@@ -1,0 +1,356 @@
+import Foundation
+import Testing
+
+@testable import XLModules
+
+private struct SilentLog: CoreLog {
+    func debug(_ message: @autoclosure () -> String) {}
+    func warning(_ message: @autoclosure () -> String) {}
+}
+
+private struct Opened {
+    let context: AnalysisContext
+    let package: any ReadOnlyPackage
+
+    init(_ url: URL) async throws {
+        let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
+        context = try #require(gate.context)
+        package = try #require(gate.package)
+    }
+
+    static func fixture(_ path: String) async throws -> Opened {
+        try await Opened(Fixtures.url(path))
+    }
+
+    var sheet: PartName { PartName(rawValue: "/xl/worksheets/sheet1.xml") }
+}
+
+private let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+private let package = "http://schemas.openxmlformats.org/package/2006/relationships"
+private let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+
+private func styleSheet(_ body: String) throws -> RangeStyles {
+    let xml = "<styleSheet xmlns=\"\(main)\">\(body)</styleSheet>"
+    return try RangeStyles.read(MemoryByteSource(Array(xml.utf8)), limits: ReadLimits())
+}
+
+/// Fill 0, border 0 are empty; each `xf` of `cellXfs` is given whole.
+private func styles(fills: [String] = [], borders: [String] = [], xfs: [String]) throws -> VisibleStyles {
+    let fills = (["<fill><patternFill patternType=\"none\"/></fill>"] + fills).joined()
+    let borders = (["<border><left/><right/><top/><bottom/><diagonal/></border>"] + borders).joined()
+    return try styleSheet(
+        "<fills>\(fills)</fills><borders>\(borders)</borders><cellXfs>\(xfs.joined())</cellXfs>"
+    ).visible
+}
+
+private func xf(_ attributes: String = "", _ children: String = "") -> String {
+    "<xf \(attributes)>\(children)</xf>"
+}
+
+/// `smallWorkbook` with relationships of the sheet and the parts they point at.
+private func workbook(
+    sheetRelationships: [(type: String, part: String)], parts: [PackagePart], rels: String? = nil
+) -> [UInt8] {
+    let entries = sheetRelationships.enumerated().map { index, relationship in
+        "<Relationship Id=\"r\(index + 1)\" Type=\"\(relationship.type)\" Target=\"../\(relationship.part)\"/>"
+    }
+    let text = rels ?? "<Relationships xmlns=\"\(package)\">\(entries.joined())</Relationships>"
+    return zip(smallWorkbook() + [PackagePart("xl/worksheets/_rels/sheet1.xml.rels", text)] + parts)
+}
+
+private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
+    try await withFile(bytes, extension: "xlsx") { url in
+        let opened = try await Opened(url)
+        return try await KeepAreas.load(sheet: opened.sheet, from: opened.package, context: opened.context)
+    }
+}
+
+@Suite struct RangeStylesTests {
+    // MARK: fixtures against the reference prototypes
+
+    /// `Styles` of range001_measure.py and `dxfs_of` of range003_measure.py give these partitions; -1 = unknown.
+    private static let usual: [Int] = [0, 0, 0, 1, 2, 3, 4, 5, 0]
+    private static let cellStyles: [String: [Int]] = [
+        "RANGE-001/excel_cf_tail.xlsx": [0, 0],
+        "RANGE-001/excel_merge_border_tail.xlsx": [0, 1, 2, 3, 4, 0, 5, 6, 7, 8, 0],
+        "RANGE-001/excel_tail_after_delete.xlsx": [0, 0],
+        "RANGE-001/excel_tail_column_format.xlsx": [0, 0],
+        "RANGE-003/excel_cf_base.xlsx": [0],
+    ]
+
+    private static func formatClasses(_ fixture: String) -> [Int] {
+        if fixture.hasSuffix("excel_cf_tail.xlsx") || fixture.hasSuffix("excel_cf_base.xlsx") { return [0] }
+        return fixture.hasPrefix("RANGE-003/") ? [0, 0, 1] : []
+    }
+
+    @Test func classesAndFormatsOfTheFixturesEqualTheReference() async throws {
+        var checked = 0
+        for folder in ["RANGE-001", "RANGE-002", "RANGE-003"] {
+            for url in try Fixtures.files(folder) where url.pathExtension != "xlsb" {
+                let name = "\(folder)/\(url.lastPathComponent)"
+                let opened = try await Opened(url)
+                let read = try await RangeStyles.load(from: opened.package, context: opened.context)
+                let classes = read.visible.classes.map { $0 == VisibleStyles.unknownClass ? -1 : Int($0) }
+                #expect(classes == Self.cellStyles[name] ?? Self.usual, "\(name)")
+
+                var numbers: [DifferentialFormats.Key: Int] = [:]
+                let formats = read.formats.contents.indices.map { index in
+                    let key = read.formats.key(dxfId: String(index))
+                    let number = numbers[key] ?? numbers.count
+                    numbers[key] = number
+                    return number
+                }
+                #expect(formats == Self.formatClasses(name), "\(name)")
+                checked += 1
+            }
+        }
+        #expect(checked >= 80)
+    }
+
+    // MARK: visible keys
+
+    @Test func whatAnEmptyCellShows() throws {
+        let read = try styles(
+            fills: [
+                "<fill><patternFill patternType=\"gray125\"/></fill>",
+                "<fill><patternFill><fgColor rgb=\"FFFF0000\"/></patternFill></fill>",
+                "<fill><gradientFill><stop position=\"0\"><color theme=\"1\"/></stop></gradientFill></fill>",
+                "<fill><patternFill patternType=\"none\"><fgColor theme=\"1\"/></patternFill></fill>",
+                "<fill><patternFill/></fill>",
+            ],
+            borders: [
+                "<border><left style=\"thin\"><color indexed=\"64\"/></left></border>",
+                "<border><left style=\"none\"><color indexed=\"64\"/></left></border>",
+                "<border diagonalUp=\"1\"><diagonal style=\"hair\"/></border>",
+                "<border><left/><extLst><ext uri=\"u\"/></extLst></border>",
+            ],
+            xfs: [
+                xf("numFmtId=\"14\" fontId=\"3\""), xf("fillId=\"1\""), xf("fillId=\"2\""), xf("fillId=\"3\""),
+                xf("fillId=\"4\""), xf("fillId=\"5\""), xf("borderId=\"1\""), xf("borderId=\"2\""),
+                xf("borderId=\"3\""), xf("borderId=\"4\""),
+                xf("", "<alignment horizontal=\"centerContinuous\"/>"), xf("", "<alignment horizontal=\"center\"/>"),
+                xf("", "<protection locked=\"0\"/>"), xf("", "<protection hidden=\"1\"/>"),
+                xf("", "<protection locked=\"true\" hidden=\"false\"/><extLst/>"),
+            ])
+        #expect(read.classes == [0, 1, 2, 3, 0, 0, 4, 0, 5, 0, 6, 0, 7, 8, 0])
+        #expect(read.whyKept(style: 1, insteadOf: 0) == .fill)
+        #expect(read.whyKept(style: 6, insteadOf: 0) == .border)
+        #expect(read.whyKept(style: 10, insteadOf: 0) == .alignment)
+        #expect(read.whyKept(style: 12, insteadOf: 0) == .protection)
+        #expect(read.whyKept(style: 0, insteadOf: 14) == nil)
+        #expect(read.whyKept(style: 0, insteadOf: 99) == .unknownStyle)
+        #expect(read.whyKept(style: 99, insteadOf: 99) == nil)  // the same index
+    }
+
+    @Test(arguments: [
+        "fillId=\"9\"", "fillId=\"-1\"", "fillId=\"x\"", "borderId=\"1\"",
+    ])
+    func anIdThatNamesNothingIsUnknown(attributes: String) throws {
+        let read = try styles(xfs: [xf(), xf(attributes)])
+        #expect(read.classes == [0, VisibleStyles.unknownClass])
+    }
+
+    @Test(arguments: [
+        "<protection locked=\"no\"/>", "<protection/><protection locked=\"0\"/>", "<quotePrefix/>",
+        "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"/>",
+    ])
+    func somethingUnknownInAnXfIsUnknown(child: String) throws {
+        let read = try styles(xfs: [xf(), xf("", child)])
+        #expect(read.classes == [0, VisibleStyles.unknownClass])
+    }
+
+    @Test func unknownContentOfAFillOrBorderIsVisibleAndEqualToItselfOnly() throws {
+        let fill = "<fill><patternFill patternType=\"none\"><glow/></patternFill></fill>"
+        let border = "<border><glow/></border>"
+        let read = try styles(
+            fills: [fill, fill], borders: [border],
+            xfs: [xf(), xf("fillId=\"1\""), xf("fillId=\"2\""), xf("fillId=\"1\""), xf("borderId=\"1\"")])
+        #expect(read.classes == [0, 1, 2, 1, 3])
+    }
+
+    @Test func aCollectionThatCannotBeCountedMakesEveryStyleUnknown() throws {
+        let mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+        let wrapped = try styleSheet(
+            "<mc:AlternateContent xmlns:mc=\"\(mc)\"><mc:Fallback><fills><fill/></fills></mc:Fallback>"
+                + "</mc:AlternateContent><borders><border/></borders><cellXfs><xf/></cellXfs>")
+        #expect(wrapped.visible.classes == [VisibleStyles.unknownClass])
+        let stranger = try styleSheet(
+            "<fills><fill/></fills><borders><border/></borders><cellXfs><xf/><other/><xf/></cellXfs>")
+        #expect(stranger.visible.classes == [VisibleStyles.unknownClass])
+        let twice = try styleSheet("<fills><fill/></fills><fills><fill/></fills><cellXfs><xf/></cellXfs>")
+        #expect(twice.visible.classes == [VisibleStyles.unknownClass])
+    }
+
+    @Test func noCellXfsIsTheDefaultFormat() throws {
+        let read = try styleSheet("<fills><fill/></fills>")
+        #expect(read.visible.classes == [0])
+        #expect(read.visible.key(0) == .plain)
+        #expect(read.visible.key(1) == nil)
+        #expect(throws: PartReadError.self) {
+            try RangeStyles.read(MemoryByteSource(Array("<a/>".utf8)), limits: ReadLimits())
+        }
+    }
+
+    @Test func prefixesAndStrictNamespaceReadTheSame() throws {
+        let xml =
+            "<x:styleSheet xmlns:x=\"http://purl.oclc.org/ooxml/spreadsheetml/main\"><x:fills><x:fill/>"
+            + "<x:fill><x:patternFill patternType=\"solid\"/></x:fill></x:fills><x:borders><x:border/>"
+            + "</x:borders><x:cellXfs><x:xf/><x:xf fillId='1'/></x:cellXfs></x:styleSheet>"
+        let read = try RangeStyles.read(MemoryByteSource(Array(xml.utf8)), limits: ReadLimits())
+        #expect(read.visible.classes == [0, 1])
+    }
+
+    // MARK: dxf
+
+    @Test func formatsCompareByContent() throws {
+        let red = "<dxf><font><b/><color rgb=\"FF9C0006\"/></font></dxf>"
+        let read = try styleSheet(
+            "<dxfs>\(red)<dxf><font><color rgb=\"FF000000\"/></font></dxf>\(red)"
+                + "<dxf><numFmt formatCode=\"0.00\" numFmtId=\"2\"/></dxf>"
+                + "<dxf><numFmt numFmtId=\"2\" formatCode=\"0.00\"/></dxf>"
+                + "<dxf><glow strength=\"1\"/></dxf><dxf><glow strength=\"2\"/></dxf></dxfs>"
+        ).formats
+        #expect(read.key(dxfId: "0") == read.key(dxfId: "2"))
+        #expect(read.key(dxfId: "0") != read.key(dxfId: "1"))
+        #expect(read.key(dxfId: "3") == read.key(dxfId: "4"))
+        #expect(read.key(dxfId: "5") != read.key(dxfId: "6"))
+        #expect(read.key(dxfId: "5") == .index("5"))
+        #expect(read.key(dxfId: "7") == .index("7"))
+        #expect(read.key(dxfId: "x") == .index("x"))
+    }
+
+    // MARK: protected areas
+
+    @Test func tablesAndCommentsProtectTheirCells() async throws {
+        let opened = try await Opened.fixture("RANGE-001/pos_protected_regions.xlsx")
+        let found = try await KeepAreas.load(sheet: opened.sheet, from: opened.package, context: opened.context)
+        #expect(
+            found.areas == [
+                KeepArea(area: CellArea(firstRow: 4, firstColumn: 5, lastRow: 4, lastColumn: 5), reason: .comment),
+                KeepArea(area: CellArea(firstRow: 4, firstColumn: 7, lastRow: 5, lastColumn: 7), reason: .table),
+            ])
+        #expect(!found.pivotPrioritiesUnknown && !found.tableFormulasUnknown)
+        #expect(await opened.context.memo.isLimitExceeded == false)
+    }
+
+    @Test func pivotsThreadedCommentsAndTableFormulas() async throws {
+        let pivot =
+            "<pivotTableDefinition xmlns=\"\(main)\"><location ref=\"C3:E9\" firstHeaderRow=\"1\"/>"
+            + "<conditionalFormats><conditionalFormat priority=\"4\"/></conditionalFormats></pivotTableDefinition>"
+        let threaded =
+            "<ThreadedComments xmlns=\"http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments\">"
+            + "<threadedComment ref=\"B12\"><text>t</text></threadedComment></ThreadedComments>"
+        let table =
+            "<table xmlns=\"\(main)\" ref=\"$A$1:B2\"><tableColumns><tableColumn><calculatedColumnFormula>"
+            + "CELL(\"format\",A1)</calculatedColumnFormula><totalsRowFormula>SUM(A1)</totalsRowFormula>"
+            + "</tableColumn></tableColumns></table>"
+        let found = try await keepAreas(
+            of: workbook(
+                sheetRelationships: [
+                    ("\(office)/pivotTable", "pivotTables/pivotTable1.xml"),
+                    (
+                        "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment",
+                        "threadedComments/t.xml"
+                    ),
+                    ("\(office)/table", "tables/table1.xml"),
+                ],
+                parts: [
+                    PackagePart("xl/pivotTables/pivotTable1.xml", pivot),
+                    PackagePart("xl/threadedComments/t.xml", threaded),
+                    PackagePart("xl/tables/table1.xml", table),
+                ]))
+        #expect(found.areas.map(\.reason) == [.table, .pivot, .comment])
+        #expect(found.areas[1].area == CellArea(firstRow: 3, firstColumn: 3, lastRow: 9, lastColumn: 5))
+        #expect(found.pivotPriorities == [4])
+        #expect(!found.pivotPrioritiesUnknown)
+        #expect(found.tableFormulas == ["CELL(\"format\",A1)"])
+    }
+
+    @Test(arguments: ["<pivotTableDefinition xmlns=\"\(main)\"/>", "<pivotTableDefinition", ""])
+    func aPivotTableThatCannotBeReadProtectsTheWholeSheet(text: String) async throws {
+        let parts = text.isEmpty ? [] : [PackagePart("xl/pivotTables/pivotTable1.xml", text)]  // or is missing
+        let found = try await keepAreas(
+            of: workbook(
+                sheetRelationships: [("\(office)/pivotTable", "pivotTables/pivotTable1.xml")], parts: parts))
+        #expect(found.areas == [KeepArea(area: KeepAreas.wholeSheet, reason: .pivot)])
+        #expect(found.pivotPrioritiesUnknown)
+    }
+
+    @Test func unreadableRelationshipsProtectTheWholeSheet() async throws {
+        let found = try await keepAreas(of: workbook(sheetRelationships: [], parts: [], rels: "<Relationships"))
+        #expect(Set(found.areas.map(\.reason)) == [.table, .pivot, .comment])
+        #expect(found.areas.allSatisfy { $0.area == KeepAreas.wholeSheet })
+        #expect(found.pivotPrioritiesUnknown && found.tableFormulasUnknown)
+    }
+
+    @Test func referencesOfRanges() {
+        let area = { (r1: Int, c1: Int, r2: Int, c2: Int) in
+            CellArea(firstRow: r1, firstColumn: c1, lastRow: r2, lastColumn: c2)
+        }
+        #expect(KeepAreas.area("B3") == area(3, 2, 3, 2))
+        #expect(KeepAreas.area("$B$9:a1") == area(1, 1, 9, 2))
+        #expect(KeepAreas.area("D:B") == area(1, 2, 1_048_576, 4))
+        #expect(KeepAreas.area("5:7") == area(5, 1, 7, 16_384))
+        #expect(KeepAreas.area("XFD1048576") == area(1_048_576, 16_384, 1_048_576, 16_384))
+        for bad in ["", "A", "5", "XFE1", "A0", "A1048577", "A1:B", "A1:", "A1:B2:C3", "Sheet1!A1", "AAAA1", "#REF!"] {
+            #expect(KeepAreas.area(bad) == nil, "\(bad)")
+        }
+    }
+
+    // MARK: names of the workbook
+
+    private func names(_ fixture: String) async throws -> WorkbookNames {
+        let opened = try await Opened.fixture("RANGE-001/\(fixture)")
+        return try await WorkbookNames.load(from: opened.package, context: opened.context)
+    }
+
+    @Test func aNameOfTheSheetComesBeforeTheOneOfTheWorkbook() async throws {
+        let found = try await names("pos_cell_reference_forms.xlsx")
+        let first = PartName(rawValue: "/xl/worksheets/sheet1.xml")
+        let second = PartName(rawValue: "/xl/worksheets/sheet2.xml")
+        #expect(found.localSheetId(of: second) == 1)
+        #expect(found.part(ofSheet: "SHEET2") == second)
+        #expect(found.part(ofSheet: "Sheet3") == nil)
+        #expect(found.lookup("ONE", localSheetId: found.localSheetId(of: first)) == .found("Sheet2!$B$3"))
+        #expect(found.lookup("one", localSheetId: 1) == .found("Sheet2!$C$3"))
+        #expect(found.lookup("two", localSheetId: nil) == .missing)
+        #expect(!found.usesXLM)
+        #expect(found.formulas.isEmpty)
+    }
+
+    @Test func xlmBlocks() async throws {
+        #expect(try await names("neg_get_cell_name.xlsx").usesXLM)
+        #expect(try await names("neg_macro_sheet.xlsx").usesXLM)
+        #expect(try await names("neg_cell_relative_name.xlsx").usesXLM == false)
+    }
+
+    @Test func doubtfulNamesAreNotGuessed() throws {
+        let xml =
+            "<workbook xmlns=\"\(main)\"><definedNames><definedName name=\"a\">S!$A$1</definedName>"
+            + "<definedName name=\"A\">S!$A$2</definedName><definedName name=\"b\" localSheetId=\"x\">S!$A$1"
+            + "</definedName><definedName name=\"f\">CELL(\"format\",S!$A$1)</definedName>"
+            + "<definedName name=\"m\" xlm=\"1\">1</definedName></definedNames></workbook>"
+        let found = try WorkbookNames.read(
+            MemoryByteSource(Array(xml.utf8)),
+            sheets: SheetDirectory(source: .workbookXML, orderKnown: true, entries: []), limits: ReadLimits())
+        #expect(found.lookup("a", localSheetId: nil) == .ambiguous)
+        #expect(found.lookup("b", localSheetId: nil) == .ambiguous)
+        #expect(found.formulas == ["CELL(\"format\",S!$A$1)"])
+        #expect(found.usesXLM)
+    }
+
+    @Test(arguments: [
+        ("GET.CELL(7,A1)", true), ("evaluate (A1)", true), ("\"GET.CELL(\"", true), ("MYGET.CELL(1)", false),
+        ("Budget.Total", false), ("EVALUATE", false),
+    ])
+    func xlmFunctions(body: String, isXLM: Bool) throws {
+        let escaped = body.replacingOccurrences(of: "\"", with: "&quot;")
+        let xml =
+            "<workbook xmlns=\"\(main)\"><definedNames><definedName name=\"n\">\(escaped)</definedName>"
+            + "</definedNames></workbook>"
+        let found = try WorkbookNames.read(
+            MemoryByteSource(Array(xml.utf8)),
+            sheets: SheetDirectory(source: .workbookXML, orderKnown: true, entries: []), limits: ReadLimits())
+        #expect(found.usesXLM == isXLM)
+    }
+}

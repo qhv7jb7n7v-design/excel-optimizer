@@ -1,0 +1,344 @@
+// Pass 0 of A-05 (design 3.2, 3): `styles.xml` as the range operations see it. One read gives the visible keys of
+// `cellXfs` (RANGE-001, 2.3) and the contents of `dxfs` (RANGE-003, 2.2). Anything unknown counts as visible, and
+// as equal to itself only.
+
+import XLCore
+import XLPackage
+
+/// What an EMPTY cell of one `cellXfs` entry shows, or how it behaves (RANGE-001, 2.3).
+struct VisibleStyleKey: Hashable, Sendable {
+    /// Canonical text of the fill when it is visible; nil: nothing to see.
+    let fill: String?
+    /// Canonical text of the borders when one of the sides is visible.
+    let border: String?
+    let centerContinuous: Bool
+    let locked: Bool
+    let hidden: Bool
+
+    /// The key of the default format: nothing visible, locked.
+    static let plain = VisibleStyleKey(fill: nil, border: nil, centerContinuous: false, locked: true, hidden: false)
+}
+
+/// The visible keys of `cellXfs` and their classes.
+struct VisibleStyles: Sendable {
+    static let unknownClass = UInt32.max
+
+    /// By `cellXfs` index; nil: the key cannot be told, the cell stays.
+    let keys: [VisibleStyleKey?]
+    /// `SheetBasis.styleClasses`: equal keys, equal class, numbered in the order of `cellXfs`;
+    /// `unknownClass` for an unknown key. An index past the end is unknown too.
+    let classes: [UInt32]
+
+    init(keys: [VisibleStyleKey?]) {
+        self.keys = keys
+        var numbers: [VisibleStyleKey: UInt32] = [:]
+        classes = keys.map { key in
+            guard let key else { return Self.unknownClass }
+            if let number = numbers[key] { return number }
+            let number = UInt32(numbers.count)
+            numbers[key] = number
+            return number
+        }
+    }
+
+    /// A workbook without a styles part, or with an empty `cellXfs`: index 0 is the default format.
+    static let byDefault = VisibleStyles(keys: [.plain])
+
+    func key(_ index: Int) -> VisibleStyleKey? {
+        keys.indices.contains(index) ? keys[index] : nil
+    }
+
+    /// Why a cell of style `style` would not look the same with `fallback` in its place (RANGE-001, 2.4); nil:
+    /// it would. Equal indices are the same format, whatever their key.
+    ///
+    /// Two unknown classes are NOT equal: a caller that compares `classes` must treat `unknownClass` so.
+    func whyKept(style: Int, insteadOf fallback: Int) -> KeptReason? {
+        if style == fallback { return nil }
+        guard let own = key(style), let other = key(fallback) else { return .unknownStyle }
+        if own.fill != other.fill { return .fill }
+        if own.border != other.border { return .border }
+        if own.centerContinuous != other.centerContinuous { return .alignment }
+        return own == other ? nil : .protection
+    }
+}
+
+/// What pass 0 takes from `styles.xml`.
+struct RangeStyles: Sendable {
+    let visible: VisibleStyles
+    let formats: DifferentialFormats
+
+    static let absent = RangeStyles(visible: .byDefault, formats: DifferentialFormats(contents: []))
+
+    /// The limit of the part (RANGE-001, 3).
+    static let maxPartBytes: Int64 = 64 << 20
+    /// Elements kept from the four collections; real workbooks stay far below.
+    static let maxElements = 2_000_000
+
+    static let memoKey = MemoKey<RangeStyles>("RANGE.styles")
+
+    /// The styles of the workbook, read once per `context`.
+    ///
+    /// - Throws: `PartReadError` when the part cannot be read: the range operations are not offered then.
+    static func load(from package: any ReadOnlyPackage, context: AnalysisContext) async throws -> RangeStyles {
+        try await context.memo.value(for: memoKey) {
+            let main = context.graph.relationships(from: nil).first { $0.kind == .officeDocument }
+            guard case .part(let workbook) = main?.target else { throw PartReadError.missing }
+            var parts: Set<PartName> = []
+            for relationship in context.graph.relationships(from: workbook)
+            where relationship.kind.rawValue == "styles" {
+                guard case .part(let part) = relationship.target else { throw PartReadError.missing }
+                parts.insert(part)
+            }
+            // which of two style parts Excel takes is not guessed
+            guard parts.count <= 1 else { throw PartReadError.missing }
+            guard let part = parts.first else { return .absent }
+            if let entry = context.index.entry(for: part), entry.uncompressedSize > maxPartBytes {
+                throw PartReadError.limitExceeded(.partSize)
+            }
+            return try read(package.stream(part), limits: context.limits)
+        }
+    }
+
+    static func read(_ source: some ByteSource, limits: ReadLimits) throws -> RangeStyles {
+        var delegate = StyleSheetDelegate()
+        do throws(XMLRewriteError) {
+            // the one walk of the format layer that shows every attribute; nothing is written
+            _ = try XMLRewrite.run(&delegate, from: source, to: DiscardingSink(), limits: limits)
+        } catch {
+            switch error {
+            case .read(let read): throw read
+            case .cancelled: throw CancellationError()
+            case .textTooLong: throw PartReadError.limitExceeded(.text)
+            default: throw PartReadError.xml(line: 0, column: 0, offset: 0)
+            }
+        }
+        delegate.close(toDepth: 2)
+        if delegate.isOverLimit { throw PartReadError.limitExceeded(.items) }
+        guard delegate.isStyleSheet else { throw PartReadError.xml(line: 0, column: 0, offset: 0) }
+        return delegate.styles
+    }
+}
+
+private final class DiscardingSink: ByteSink {
+    private(set) var bytesWritten: Int64 = 0
+
+    func write(_ bytes: UnsafeRawBufferPointer) throws {
+        bytesWritten += Int64(bytes.count)
+    }
+}
+
+/// One element under a collection of `styles.xml`.
+struct StyleElement: Sendable {
+    /// Local name; nil: an element the rules do not know (or another namespace).
+    let name: String?
+    /// Raw values, the name with its prefix.
+    var attributes: [(name: String, value: String)] = []
+    var children: [StyleElement] = []
+    /// Character data: no element of the four collections has any, so what holds some is unknown.
+    var hasText = false
+
+    /// Something below is unknown: its attributes are not read, so the text of the element says too little.
+    var isOpaque: Bool {
+        name == nil || hasText || children.contains { $0.isOpaque }
+    }
+
+    func attribute(_ name: String) -> String? {
+        attributes.first { $0.name == name }?.value
+    }
+
+    /// Attributes sorted by name, children in their order. Control characters do not occur in XML 1.0, and a raw
+    /// value holds no "<", so two different elements never give one text.
+    var canonical: String {
+        var out = ""
+        write(into: &out)
+        return out
+    }
+
+    private func write(into out: inout String) {
+        out += "<"
+        out += name ?? "?"
+        for attribute in attributes.sorted(by: { $0.name < $1.name }) {
+            out += "\u{1}"
+            out += attribute.name
+            out += "\u{2}"
+            out += attribute.value
+        }
+        out += ">"
+        for child in children { child.write(into: &out) }
+        out += "</>"
+    }
+}
+
+private struct StyleSheetDelegate: XMLRewriteDelegate {
+    private static let locals = [
+        "styleSheet", "fills", "fill", "borders", "border", "cellXfs", "xf", "dxfs", "dxf",
+        "patternFill", "gradientFill", "stop", "fgColor", "bgColor", "color",
+        "left", "right", "top", "bottom", "diagonal", "vertical", "horizontal", "start", "end",
+        "alignment", "protection", "extLst", "numFmt", "font", "b", "i", "strike", "condense", "extend",
+        "outline", "shadow", "u", "vertAlign", "sz", "name", "family", "charset", "scheme",
+    ]
+    private static let collections = ["fills": "fill", "borders": "border", "cellXfs": "xf", "dxfs": "dxf"]
+
+    let vocabulary = XMLVocabulary(locals.map { XMLName(.spreadsheetML, $0) })
+    let attributeElements = locals
+    private let localByID: [XMLNameID: String]
+
+    private(set) var isStyleSheet = false
+    private(set) var isOverLimit = false
+    /// The open elements of an item of a collection, the item (at depth 2) first.
+    private var open: [StyleElement] = []
+    private var collection: String?
+    private var seen: Set<String> = []
+    private var untrusted: Set<String> = []
+    private var items: [String: [StyleElement]] = [:]
+    private var elements = 0
+
+    init() {
+        var names: [XMLNameID: String] = [:]
+        for local in Self.locals {
+            if let id = vocabulary.id(of: XMLName(.spreadsheetML, local)) { names[id] = local }
+        }
+        localByID = names
+    }
+
+    mutating func start(_ element: borrowing XMLStartElement) -> Bool {
+        let local = element.name.flatMap { localByID[$0] }
+        let depth = element.depth
+        // an element is closed by the next one that is not below it: `<x/>` has no end event of its own
+        close(toDepth: depth)
+        switch depth {
+        case 0:
+            isStyleSheet = local == "styleSheet"
+        case 1:
+            // a collection inside `mc:AlternateContent` is not where the indices are counted
+            if element.namespace == .markupCompatibility { untrusted.formUnion(Self.collections.keys) }
+            collection = local.flatMap { Self.collections[$0] == nil ? nil : $0 }
+            if let collection, !seen.insert(collection).inserted { untrusted.insert(collection) }
+        default:
+            guard let collection else { break }
+            if depth == 2, local != Self.collections[collection] {
+                untrusted.insert(collection)
+                break
+            }
+            // nothing under an item that was not taken
+            guard open.count == depth - 2 else { break }
+            elements += 1
+            if elements > RangeStyles.maxElements {
+                isOverLimit = true
+                open = []
+                self.collection = nil
+                break
+            }
+            open.append(StyleElement(name: local))
+        }
+        return local != nil
+    }
+
+    /// Ends the open elements at `depth` and below.
+    mutating func close(toDepth depth: Int) {
+        while !open.isEmpty, open.count + 1 >= depth, let finished = open.popLast() {
+            if !open.isEmpty {
+                open[open.count - 1].children.append(finished)
+            } else if let collection {
+                items[collection, default: []].append(finished)
+            }
+        }
+    }
+
+    mutating func rewriteAttribute(
+        of element: XMLLexedName, _ attribute: XMLLexedName, raw: UnsafeBufferPointer<UInt8>
+    ) -> [UInt8]? {
+        guard !open.isEmpty else { return nil }
+        var name = String(decoding: attribute.local, as: UTF8.self)
+        if !attribute.prefix.isEmpty { name = String(decoding: attribute.prefix, as: UTF8.self) + ":" + name }
+        open[open.count - 1].attributes.append((name, String(decoding: raw, as: UTF8.self)))
+        return nil
+    }
+
+    /// Not called for `<x/>`, so it cannot close the elements: `close(toDepth:)` does.
+    mutating func end() {}
+
+    mutating func rewriteText(_ kind: XMLNodeKind, raw: UnsafeBufferPointer<UInt8>) -> [UInt8]? {
+        if kind != .comment, !open.isEmpty { open[open.count - 1].hasText = true }
+        return nil
+    }
+
+    // MARK: the result
+
+    var styles: RangeStyles {
+        let dxfs = untrusted.contains("dxfs") ? [] : items["dxfs"] ?? []
+        return RangeStyles(
+            visible: visible,
+            formats: DifferentialFormats(contents: dxfs.map { $0.isOpaque ? nil : $0.canonical }))
+    }
+
+    private var visible: VisibleStyles {
+        if untrusted.contains("cellXfs") { return VisibleStyles(keys: [nil]) }
+        let xfs = items["cellXfs"] ?? []
+        if xfs.isEmpty { return .byDefault }
+        let fills = untrusted.contains("fills") ? nil : Self.parts(items["fills"] ?? [], Self.isVisibleFill)
+        let borders = untrusted.contains("borders") ? nil : Self.parts(items["borders"] ?? [], Self.isVisibleBorder)
+        return VisibleStyles(keys: xfs.map { Self.key($0, fills: fills, borders: borders) })
+    }
+
+    /// The text of every fill or border when it is visible, nil when it is not.
+    private static func parts(_ items: [StyleElement], _ isVisible: (StyleElement) -> Bool) -> [String?] {
+        items.enumerated().map { index, item in
+            // the ignored `extLst` of a border does not take part in its text
+            var known = item
+            if item.name == "border" { known.children.removeAll { $0.name == "extLst" } }
+            // an unreadable one is equal to itself only
+            if known.isOpaque { return "?\(index)" }
+            return isVisible(known) ? known.canonical : nil
+        }
+    }
+
+    private static func isVisibleFill(_ fill: StyleElement) -> Bool {
+        fill.children.contains { child in
+            guard child.name == "patternFill" else { return true }  // gradient or anything else
+            if let pattern = child.attribute("patternType") { return pattern != "none" }
+            // colours without a pattern type: taken as visible
+            return !child.children.isEmpty || !child.attributes.isEmpty
+        }
+    }
+
+    private static let sides: Set<String> = [
+        "left", "right", "top", "bottom", "diagonal", "vertical", "horizontal", "start", "end",
+    ]
+
+    private static func isVisibleBorder(_ border: StyleElement) -> Bool {
+        border.children.contains { side in
+            guard let name = side.name, sides.contains(name) else { return true }
+            return (side.attribute("style") ?? "none") != "none"
+        }
+    }
+
+    /// nil: something the key is made of cannot be read.
+    private static func key(_ xf: StyleElement, fills: [String?]?, borders: [String?]?) -> VisibleStyleKey? {
+        guard let fills, let borders, let fill = part(xf.attribute("fillId"), of: fills),
+            let border = part(xf.attribute("borderId"), of: borders),
+            xf.children.allSatisfy({ ["alignment", "protection", "extLst"].contains($0.name) })
+        else { return nil }
+        let alignments = xf.children.filter { $0.name == "alignment" }
+        let protections = xf.children.filter { $0.name == "protection" }
+        guard alignments.count <= 1, protections.count <= 1,
+            let locked = flag(protections.first?.attribute("locked"), otherwise: true),
+            let hidden = flag(protections.first?.attribute("hidden"), otherwise: false)
+        else { return nil }
+        return VisibleStyleKey(
+            fill: fill, border: border,
+            centerContinuous: alignments.first?.attribute("horizontal") == "centerContinuous",
+            locked: locked, hidden: hidden)
+    }
+
+    /// The entry an id names; the outer nil: it names none. A missing id is 0, and 0 of an empty list is nothing.
+    private static func part(_ id: String?, of list: [String?]) -> String?? {
+        guard let index = id.map({ XMLValues.uint32($0).map { Int($0) } }) ?? 0 else { return nil }
+        if list.isEmpty, index == 0 { return .some(nil) }
+        return list.indices.contains(index) ? .some(list[index]) : nil
+    }
+
+    private static func flag(_ value: String?, otherwise: Bool) -> Bool? {
+        value.map(XMLValues.boolean) ?? otherwise
+    }
+}
