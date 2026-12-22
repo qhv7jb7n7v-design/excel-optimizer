@@ -911,10 +911,12 @@ class RowFonts:
         return font == QUIET or font is not NO_FONT and (font[1] <= self.top.get(font[0], -1) or font in self.alike)
 
 
-def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row=None, cells_too=True):
+def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row=None, cells_too=True,
+                 no_data=False):
     """Pass 2: which cells and rows go; cut ranges in stream offsets; new dimension (techcard п. 2.4–2.6).
     extra: rectangles read by format-dependent formulas. RANGE-002 passes strip_row(row, attrs) -> ranges of the
-    row's style attributes to cut (or None) and cells_too=False when it runs without RANGE-001."""
+    row's style attributes to cut (or None) and cells_too=False when it runs without RANGE-001.
+    A sheet without data (п. 2.1) is cleared only with no_data=True, RANGE-001.noData, and then no other sheet is."""
     fr = scan["frame"]
     max_r, max_c = scan["maxR"], scan["maxC"]
     cols = ColStyles(fr["cols"])
@@ -953,7 +955,7 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
         for s, e, col, sidx, kind, _inner in cells:
             aside = left_out(merged, col)
             beyond = row_no > max_r or col > max_c
-            if kind != "plain" or not beyond or not cells_too:
+            if kind != "plain" or not beyond or not cells_too or no_data != (not max_r):
                 kept_here += 1
                 if not aside:
                     fonts.put(styles.font(sidx), beyond and kind == "plain")
@@ -1139,7 +1141,8 @@ def blockers(pkg, reads):
     return out
 
 
-def plan(path, keep_cells=True):
+def plan(path, keep_cells=True, no_data=False):
+    """no_data: the plan of RANGE-001.noData, else that of RANGE-001."""
     pkg = P.Package(path)
     flags = workbook_flags(pkg)
     res = {"file": os.path.basename(path), "blockers": [], "sheets": {}, "flags": flags, "signed": pkg.signed}
@@ -1153,7 +1156,7 @@ def plan(path, keep_cells=True):
         scans[name] = scan_sheet(pkg, name)
     reads = protected_by_formulas(pkg, flags, scans)
     for name, sc in scans.items():
-        d = decide_sheet(pkg, name, styles, sc, keep_cells, (reads or {}).get(name, ()))
+        d = decide_sheet(pkg, name, styles, sc, keep_cells, (reads or {}).get(name, ()), no_data=no_data)
         res["sheets"][name] = {"boundary": ref_text(1, 1, sc["maxR"], sc["maxC"]) if sc["maxR"] else None,
                                "oldDimension": d["oldDimension"], "newDimension": d["newDimension"],
                                "removedCells": d["removedCells"], "removedRows": d["removedRows"],
@@ -1302,7 +1305,7 @@ def measure_book(job):
                "cells": 0, "content": 0, "emptyStyled": 0, "beyond": 0, "removed": 0, "keptOther": 0,
                "keptVisible": {}, "keptProtected": {}, "rowsRemoved": 0, "rowsKept": {}, "rowsStyledBeyond": 0,
                "colsStyledBeyond": 0, "cfBeyond": 0, "dvBeyond": 0, "fn": {}, "sheetU": 0, "sheetC": 0,
-               "editedU": 0, "editedC": 0, "editedZ9": 0, "trimZ9": 0, "removedU": 0, "h1": 0, "h2": 0,
+               "editedU": 0, "editedC": 0, "editedZ9": 0, "trimZ9": 0, "noDataZ9": 0, "removedU": 0, "h1": 0, "h2": 0,
                "dimWhole": 0, "maxSheetGainPct": 0.0}
         scans = {}
         for sheet in sheets_of(pkg):
@@ -1321,7 +1324,8 @@ def measure_book(job):
             try:
                 if sc is None:
                     raise ValueError("unreadable sheet")
-                d = decide_sheet(pkg, name, styles, sc, extra=(reads or {}).get(name, ()))
+                # both operations: RANGE-001 and, on a sheet without data, RANGE-001.noData
+                d = decide_sheet(pkg, name, styles, sc, extra=(reads or {}).get(name, ()), no_data=not sc["maxR"])
             except (ValueError, zlib.error):
                 agg["sheetsUnreadable"] += 1
                 continue
@@ -1358,6 +1362,7 @@ def measure_book(job):
             agg["editedC"] += e.csize
             agg["editedZ9"] += sc["z9"]
             agg["trimZ9"] += zt
+            agg["noDataZ9"] += 0 if sc["maxR"] else sc["z9"] - zt
             agg["removedU"] += s["removedBytes"]
             agg["h1"] += int(s["removedBytes"] * sc["z9"] / max(1, e.usize))
             agg["h2"] += zr

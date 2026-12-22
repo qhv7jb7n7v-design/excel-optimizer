@@ -1482,6 +1482,66 @@
    }
   }
  },
+ "pos_data_and_form.xlsx": {
+  "blockers": [],
+  "noData": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [
+     [
+      "B1",
+      "fill"
+     ],
+     [
+      "C1",
+      "rowHeight"
+     ],
+     [
+      "B2",
+      "merge"
+     ],
+     [
+      "C2",
+      "merge"
+     ],
+     [
+      "A3",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:C3",
+    "removedCells": [
+     "A1",
+     "A2",
+     "B3",
+     "A4"
+    ],
+    "removedRows": [],
+    "rowsKept": {
+     "height": 1
+    }
+   }
+  },
+  "note": "two operations, one sheet each; on the form a fill, a merge and a font that holds up its row stay",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C4",
+    "removedCells": [],
+    "removedRows": [],
+    "rowsKept": {}
+   },
+   "xl/worksheets/sheet2.xml": {
+    "keptCells": [],
+    "newDimension": "A1",
+    "removedCells": [
+     "B1"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
  "pos_fallback_col_style.xlsx": {
   "blockers": [],
   "note": "columns E:F carry the border style: E keeps it as fallback (removed), F has s=0 and would gain the border (kept); the dimension stays",
@@ -1591,11 +1651,12 @@
    }
   }
  },
- "pos_formatting_only.xlsx": {
+ "pos_form_macros.xlsm": {
   "blockers": [],
-  "note": "no data at all: every invisible cell and bare row goes",
-  "offered": true,
-  "sheets": {
+  "flags": {
+   "vba": true
+  },
+  "noData": {
    "xl/worksheets/sheet1.xml": {
     "keptCells": [],
     "newDimension": "A1",
@@ -1615,6 +1676,54 @@
      2,
      3
     ],
+    "rowsKept": {}
+   }
+  },
+  "note": "both confirmations: usedRangeChange as well",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C3",
+    "removedCells": [],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_formatting_only.xlsx": {
+  "blockers": [],
+  "noData": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1",
+    "removedCells": [
+     "A1",
+     "B1",
+     "C1",
+     "A2",
+     "B2",
+     "C2",
+     "A3",
+     "B3",
+     "C3"
+    ],
+    "removedRows": [
+     1,
+     2,
+     3
+    ],
+    "rowsKept": {}
+   }
+  },
+  "note": "a blank form keeps its formats; confirmed, every invisible cell and bare row goes",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C3",
+    "removedCells": [],
+    "removedRows": [],
     "rowsKept": {}
    }
   }
@@ -1724,6 +1833,43 @@
     "removedRows": [
      3
     ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_no_data_rules.xlsx": {
+  "blockers": [],
+  "noData": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1",
+    "removedCells": [
+     "A1",
+     "B1",
+     "C1",
+     "A2",
+     "B2",
+     "C2",
+     "A3",
+     "B3",
+     "C3"
+    ],
+    "removedRows": [
+     1,
+     2,
+     3
+    ],
+    "rowsKept": {}
+   }
+  },
+  "note": "conditional formatting is no data; its rules stay (Р-7)",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C3",
+    "removedCells": [],
+    "removedRows": [],
     "rowsKept": {}
    }
   }

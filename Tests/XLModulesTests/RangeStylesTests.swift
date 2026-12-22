@@ -88,6 +88,7 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         "RANGE-001/excel_tail_after_delete.xlsx": [0, 0],
         "RANGE-001/excel_tail_column_format.xlsx": [0, 0],
         "RANGE-003/excel_cf_base.xlsx": [0],
+        "RANGE-001/pos_data_and_form.xlsx": usual + [0, 0, 0, 0],
         "RANGE-001/pos_row_height.xlsx": usual + [0, 0, 0, 0],
         "RANGE-001/pos_row_height_of_sheet.xlsx": usual + [0, 0, 0, 0],
         "RANGE-001/pos_row_height_merged.xlsx": usual + [0, 0, 0, 0],

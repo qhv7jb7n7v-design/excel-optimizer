@@ -95,6 +95,7 @@ private final class CellList: XMLEventHandler {
     }
 }
 
+/// Of the first operation: RANGE-001 where it is offered.
 private func edits(_ output: OptimizerOutput) -> [PartName: SheetEdit] {
     var found: [PartName: SheetEdit] = [:]
     for change in output.opportunities.first?.changeSet.changes ?? [] {
@@ -130,7 +131,7 @@ private let tail = "<row r=\"2\"><c r=\"A2\" t=\"n\"/></row>"
             let book = try await Book(Fixtures.url("RANGE-001/\(file)"))
             let output = try await book.propose()
             let isOffered = expected["offered"]?.bool ?? false
-            #expect(output.opportunities.count == (isOffered ? 1 : 0), "\(file)")
+            #expect(output.opportunities.contains { $0.id.rawValue == "RANGE-001" } == isOffered, "\(file)")
             guard isOffered else { continue }
             offered += 1
             let edits = edits(output)
@@ -295,7 +296,7 @@ private func write(
     let package = try #require(gate.package)
     let output = try await RangeTrimOptimizer().propose(package, context: context)
     let plan = try Planner(policy: gate.policy, opportunities: output.opportunities).plan(
-        selection: Set(output.opportunities.map(\.id)))
+        selection: [OpportunityID(rawValue: "RANGE-001")])
     let request = ExecutionRequest(
         plan: plan, granted: granted, destination: .sibling(target, overwrite: false), source: source)
     return try await Executor.execute(request, source: gate, progress: NoExecutionProgress())
@@ -340,7 +341,7 @@ private func write(
                     compared += 1
                 }
                 let again = try await copy.propose()
-                #expect(again.opportunities.isEmpty, "\(file)")
+                #expect(!again.opportunities.contains { $0.id.rawValue == "RANGE-001" }, "\(file)")
                 #expect(codes(again).allSatisfy { $0.hasPrefix("RANGE-001.kept") }, "\(file)")
             }
         }
@@ -430,6 +431,74 @@ private func write(
             let edit = SheetEdit(basis: basis, cells: CellTrim(expected: tally.cellCounts))
             #expect(try await book.differences(sheet1, edit) != [])
         }
+    }
+
+    /// A blank form: RANGE-001 leaves it alone, A-05 names it, and a plan that says of a sheet the opposite of what it
+    /// is, is refused by the cut and by L2, each on its own.
+    @Test func aSheetWithoutData() async throws {
+        let rows =
+            "<row r=\"1\" s=\"0\" customFormat=\"1\"><c r=\"A1\"/><c r=\"B1\"/></row><row r=\"2\"><c r=\"A2\"/></row>"
+        try await withBook(sheet: "<sheetData>\(rows)</sheetData>") { book in
+            let output = try await book.propose()
+            #expect(output.opportunities.map(\.id) == [RangeTrimOptimizer.noDataID] && output.findings.isEmpty)
+            let analysis = try await RangeAnalyzer().analyze(book.package, context: book.context)
+            #expect(analysis.findings.map(\.code.rawValue) == ["RANGE-001.tailNoData"])
+
+            let edit = try #require(edits(output)[sheet1])
+            let cells = try #require(edit.cells)
+            #expect(cells.clearsSheetWithoutData && cells.expected.cells == 3)
+            let copy = try book.edited(sheet1, edit)
+            #expect(try await book.differences(sheet1, edit, copy: copy) == [])
+            let forged = SheetEdit(basis: edit.basis, cells: CellTrim(expected: cells.expected))
+            #expect(throws: SheetCutError.invalidEdit) { try book.edited(sheet1, forged) }
+            #expect(try await book.differences(sheet1, forged, copy: copy) != [])
+        }
+        try await withBook(sheet: "<sheetData>\(data)\(tail)</sheetData>") { book in
+            let output = try await book.propose()
+            let edit = try #require(edits(output)[sheet1])
+            let cells = try #require(edit.cells)
+            #expect(!cells.clearsSheetWithoutData)
+            let copy = try book.edited(sheet1, edit)
+            let forged = SheetEdit(
+                basis: edit.basis, cells: CellTrim(expected: cells.expected, clearsSheetWithoutData: true))
+            #expect(throws: SheetCutError.invalidEdit) { try book.edited(sheet1, forged) }
+            #expect(try await book.differences(sheet1, forged, copy: copy) != [])
+        }
+    }
+
+    /// `RANGE-001.noData`: what the reference clears once it is confirmed, on every fixture that has it.
+    @Test func sheetsWithoutDataOfTheFixtures() async throws {
+        var compared = 0
+        for (file, expected) in try expectations("RANGE-001") {
+            let sheets = expected["noData"]?.object ?? [:]
+            let book = try await Book(Fixtures.url("RANGE-001/\(file)"))
+            let output = try await book.propose()
+            let found = output.opportunities.first { $0.id == RangeTrimOptimizer.noDataID }
+            #expect((found == nil) == sheets.isEmpty, "\(file)")
+            guard let found else { continue }
+            #expect(found.module == RangeTrimOptimizer.moduleID && found.risk == .medium && !found.selectedByDefault)
+            let isMacro = file.hasSuffix("xlsm")
+            #expect(found.confirmations == [.blankSheetFormats] + (isMacro ? [.usedRangeChange] : []), "\(file)")
+            #expect(Set(found.changeSet.changes.map(\.part.rawValue)) == Set(sheets.keys.map { "/\($0)" }), "\(file)")
+            for change in found.changeSet.changes {
+                guard case .editSheet(let edit) = change.action else { continue }
+                let sheet = sheets[String(change.part.rawValue.dropFirst())]
+                let before = try CellList(book.bytes(book.package.stream(change.part)))
+                let after = try CellList(book.edited(change.part, edit))
+                let removed = sheet?["removedCells"]?.strings ?? []
+                #expect(before.cells.filter { !removed.contains($0) } == after.cells, "\(file)")
+                let rows = sheet?["removedRows"]?.array?.compactMap(\.int) ?? []
+                #expect(before.rows.filter { !rows.contains($0) } == after.rows, "\(file)")
+                #expect(after.dimension == sheet?["newDimension"]?.string, "\(file)")
+                #expect(edit.cells?.expected == CellTrimCounts(cells: Int64(removed.count), rows: Int64(rows.count)))
+                #expect(try await book.differences(change.part, edit) == [], "\(file)")
+                compared += 1
+            }
+            let refused = try await book.propose(declined: [.blankSheetFormats])
+            #expect(!refused.opportunities.contains { $0.id == RangeTrimOptimizer.noDataID }, "\(file)")
+            #expect(refused.opportunities.count == output.opportunities.count - 1, "\(file)")
+        }
+        #expect(compared == 4)
     }
 
     /// A-05 has said it: overlapping columns, rows out of order, addresses off the sheet, a merge nobody can read,

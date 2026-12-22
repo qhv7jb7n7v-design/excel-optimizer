@@ -11,6 +11,8 @@ enum SheetFormError: Error, Sendable, Equatable {
 /// RANGE-002 §2; `SheetCutter` and the modules are not used.
 struct DeclaredEdit: Sendable {
     var removesCells = false
+    /// `CellTrim.clearsSheetWithoutData`.
+    var clearsSheetWithoutData = false
     var stripsLines = false
     var boundary = DataBoundary(maxRow: 0, maxColumn: 0)
     /// `SheetBasis.styleClasses`: what the plan claims to look the same. The claim itself is checked by the form.
@@ -1059,6 +1061,8 @@ private final class SheetFormHandler: XMLTagHandler {
 
     /// RANGE-001 §2.2 for an empty plain cell; `show` has moved `segment` to its column.
     private func goes() -> Bool {
+        // §2.1: a sheet without data is cleared by an operation of its own, and by nothing else
+        guard edit.clearsSheetWithoutData == (edit.boundary.maxRow == 0) else { return false }
         guard rowNumber > edit.boundary.maxRow || cellColumn > edit.boundary.maxColumn else { return false }
         let kept = keepCells.columns
         while keepIndex < kept.count, kept[keepIndex].upperBound < cellColumn { keepIndex += 1 }

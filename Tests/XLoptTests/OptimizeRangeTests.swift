@@ -19,7 +19,7 @@ private func fixture(_ path: String) -> String {
 
 private let ranges = ["RANGE-001", "RANGE-002", "RANGE-003"]
 private let onlyRanges = ["--only", ranges.joined(separator: ",")]
-private let allWords = "usedRangeChange,futureInputFormat,conditionalFormatMerge"
+private let allWords = "usedRangeChange,futureInputFormat,blankSheetFormats,conditionalFormatMerge"
 
 private func run(_ arguments: [String], locale: String = "en_US.UTF-8") async -> Outcome {
     await CommandLineInterface.run(arguments: ["optimize"] + arguments, environment: ["LANG": locale])
@@ -154,6 +154,37 @@ private func threeInOneParts() -> [(name: String, text: String)] {
                 + "\(empty.joined())\(styled.joined())</sheetData>\(rules.joined())</worksheet>"
         ),
     ]
+}
+
+/// The sheet of `threeInOne`, and beside it a blank form of empty cells and of rows that have only a style.
+private func dataAndForm() -> Data {
+    let form =
+        (1...30).map { "<row r=\"\($0)\"><c r=\"A\($0)\" s=\"1\"/><c r=\"C\($0)\" s=\"1\"/></row>" }
+        + (31...40).map { "<row r=\"\($0)\" s=\"1\" customFormat=\"1\"/>" }
+    var parts = threeInOneParts().map { part in
+        var text = part.text
+        for (old, new) in [
+            (
+                "</Types>",
+                "<Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType="
+                    + "\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>"
+            ),
+            ("</sheets>", "<sheet name=\"Form\" sheetId=\"2\" r:id=\"r3\"/></sheets>"),
+            (
+                "Target=\"styles.xml\"/>",
+                "Target=\"styles.xml\"/><Relationship Id=\"r3\" Type=\"http://schemas.openxmlformats.org/"
+                    + "officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/>"
+            ),
+        ] { text = text.replacingOccurrences(of: old, with: new) }
+        return (name: part.name, text: text)
+    }
+    parts.append(
+        (
+            name: "xl/worksheets/sheet2.xml",
+            text: "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+                + "\(form.joined())</sheetData></worksheet>"
+        ))
+    return zip(parts)
 }
 
 /// A row below the data that repeats the rows of the data, style and all: the compressor gets it for almost nothing
@@ -342,6 +373,100 @@ private func withBook(_ body: (URL, URL) async throws -> Void) async throws {
         #expect(section.last?.contains(isRussian ? "на листе «Sheet1»" : "the sheet “Sheet1”") == true, "\(text)")
         // said once: not again among the other findings
         #expect(text.components(separatedBy: "formatDependentFormulas").count == 2)
+    }
+
+    @Test func aSheetWithoutDataSaysWhyItStays() async {
+        for (locale, words) in [
+            ("ru_RU.UTF-8", "«Sheet1» не содержит данных"), ("en_US.UTF-8", "“Sheet1” has no data"),
+        ] {
+            let text = output(
+                await run([fixture("RANGE-001/pos_data_and_form.xlsx"), "--dry-run"], locale: locale))
+            let section = text.components(separatedBy: locale.hasPrefix("ru") ? "## Не предлагается" : "## Not offered")
+            #expect(section.count == 2 && section.last?.contains(words) == true, "\(text)")
+        }
+    }
+
+    /// `RANGE-001.noData` waits for its own word. RANGE-001 neither takes it along nor stops for it.
+    @Test func sheetsWithoutDataAreAnOperationOfTheirOwn() async throws {
+        let both = fixture("RANGE-001/pos_data_and_form.xlsx")
+        let cases: [(arguments: [String], plain: Bool, clearing: Bool)] = [
+            ([], true, false), (["--confirm", "futureInputFormat"], true, false),
+            (["--confirm", "blankSheetFormats"], true, true), (["--only", "RANGE-001"], true, false),
+            (["--only", "RANGE-001", "--confirm", "blankSheetFormats"], true, true),
+            (["--only", "RANGE-001.noData"], false, true),
+            (["--skip", "RANGE-001", "--confirm", "blankSheetFormats"], false, false),
+            (["--skip", "RANGE-001.noData", "--confirm", "blankSheetFormats"], true, false),
+        ]
+        for (arguments, plain, clearing) in cases {
+            let dry = json(await run([both, "--dry-run", "--format", "json"] + arguments))
+            #expect(entry(dry, "RANGE-001")["selected"] as? Bool == plain, "\(arguments)")
+            #expect(entry(dry, "RANGE-001.noData")["selected"] as? Bool == clearing, "\(arguments)")
+            // the sheet is named once: that it stays, or what goes from it
+            let codes = (dry["findings"] as? [[String: Any]] ?? []).compactMap { $0["code"] as? String }
+            #expect(codes.filter { $0 == "RANGE-001.tailNoData" }.count == (clearing ? 0 : 1), "\(codes)")
+            #expect(codes.filter { $0 == "RANGE-001.noDataCleared" }.count == (clearing ? 1 : 0), "\(codes)")
+        }
+        try await withFolder { folder in
+            func write(_ name: String, _ arguments: [String]) async -> (code: Int32, isWritten: Bool, errors: String) {
+                let out = folder.appending(path: name)
+                let outcome = await run([both, "--out", out.path, "--format", "json"] + arguments)
+                return (outcome.exitCode, size(out) != nil, outcome.errors.joined())
+            }
+            let plain = await write("plain.xlsx", ["--only", "RANGE-001"])
+            #expect(plain.code == 0 && plain.isWritten, "\(plain)")
+            let named = await write("named.xlsx", ["--only", "RANGE-001.noData"])
+            #expect(named.code == 5 && !named.isWritten && named.errors.contains("blankSheetFormats"), "\(named)")
+            let confirmed = await write("all.xlsx", ["--only", "RANGE-001", "--confirm", "blankSheetFormats"])
+            #expect(confirmed.code == 0 && confirmed.isWritten, "\(confirmed)")
+        }
+        // a workbook of nothing but a form: nothing to do, and no code 5
+        let form = await run([
+            fixture("RANGE-001/pos_formatting_only.xlsx"), "--dry-run", "--only", "RANGE-001", "--format", "json",
+        ])
+        #expect(form.exitCode == 0 && json(form)["outcome"] as? String == "nothingToOptimize")
+    }
+
+    @Test func aFormInAWorkbookWithMacrosNeedsBothWords() async throws {
+        let form = fixture("RANGE-001/pos_form_macros.xlsm")
+        for (words, isSelected) in [
+            ("blankSheetFormats", false), ("usedRangeChange", false), ("blankSheetFormats,usedRangeChange", true),
+        ] {
+            let dry = json(await run([form, "--dry-run", "--confirm", words, "--format", "json"]))
+            #expect(entry(dry, "RANGE-001.noData")["selected"] as? Bool == isSelected, "\(words)")
+        }
+    }
+
+    /// Gross, Selected and Expected of the operations of both kinds of sheets, together and alone: by the real write.
+    @Test func theFiguresOfAllThreeRangeOperations() async throws {
+        try await withFolder { folder in
+            let source = folder.appending(path: "source.xlsx")
+            try dataAndForm().write(to: source)
+            let ids = ["RANGE-001", "RANGE-001.noData", "RANGE-002"]
+            var alone = 0
+            for chosen in ids.map({ [$0] }) + [ids] {
+                let arguments =
+                    [
+                        source.path, "--only", chosen.joined(separator: ","), "--confirm",
+                        "blankSheetFormats,futureInputFormat", "--format", "json",
+                    ] + (chosen == ["RANGE-001"] ? ["--skip", "RANGE-001.noData"] : [])
+                let dry = json(await run(arguments + ["--dry-run"]))
+                let out = folder.appending(path: "\(chosen.count)-\(chosen[0]).xlsx")
+                let written = json(await run(arguments + ["--out", out.path]))
+                #expect(written["outcome"] as? String == "written", "\(chosen)")
+                #expect(number(dry, "sizes", "after") == size(out), "\(chosen)")
+                let shares = ids.compactMap { entry(written, $0)["actual"] as? Int }
+                let saved = try #require(size(source)) - #require(size(out))
+                #expect(
+                    shares.reduce(0, +) + (number(written, "sizes", "overhead") ?? 0) == saved, "\(chosen) \(shares)")
+                #expect(shares.count == chosen.count, "\(chosen) \(shares)")
+                if chosen.count == 1 {
+                    alone += try #require(number(dry, "figures", "selected"))
+                } else {
+                    #expect(number(dry, "figures", "selected") == alone)
+                    #expect(try #require(number(dry, "figures", "gross")) >= alone)
+                }
+            }
+        }
     }
 
     @Test func aBinaryWorkbookSaysWhyNothingOfItsSheetsIsOffered() async {

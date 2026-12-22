@@ -81,7 +81,8 @@ private final class Folder {
 }
 
 private let confirmations =
-    "signedPackage,iterativeCalculation,printerSettingsReset,usedRangeChange,futureInputFormat,conditionalFormatMerge"
+    "signedPackage,iterativeCalculation,printerSettingsReset,usedRangeChange,futureInputFormat,blankSheetFormats,"
+    + "conditionalFormatMerge"
 
 @Suite struct ValidateCommandTests {
     // MARK: copies of optimize

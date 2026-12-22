@@ -92,7 +92,7 @@ private func removed(_ plan: ExecutionPlan) -> [String: Int64] {
         guard case .editSheet(let edit) = change.action else { continue }
         add("sheets", 1)
         if let cells = edit.cells?.expected {
-            add("sheetsRANGE-001", 1)
+            add(edit.cells?.clearsSheetWithoutData == true ? "sheetsRANGE-001.noData" : "sheetsRANGE-001", 1)
             add("cells", cells.cells)
             add("cellRows", cells.rows)
         }

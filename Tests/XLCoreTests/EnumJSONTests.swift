@@ -134,7 +134,7 @@ private func expectUnknownKind<Value: Decodable>(_ type: Value.Type, sourceLocat
         #expect(
             WriteConfirmation.allCases.map(\.rawValue) == [
                 "signedPackage", "iterativeCalculation", "printerSettingsReset", "usedRangeChange",
-                "futureInputFormat", "conditionalFormatMerge",
+                "futureInputFormat", "blankSheetFormats", "conditionalFormatMerge",
             ])
         try expectRoundTrip(
             PlanConflict(

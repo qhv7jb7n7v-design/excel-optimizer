@@ -80,6 +80,8 @@ public struct ConfirmationPresenter: Sendable {
             (.optimizeConfirmUsedRangeChangeTitle, .optimizeConfirmUsedRangeChangeText)
         case .futureInputFormat:
             (.optimizeConfirmFutureInputFormatTitle, .optimizeConfirmFutureInputFormatText)
+        case .blankSheetFormats:
+            (.optimizeConfirmBlankSheetFormatsTitle, .optimizeConfirmBlankSheetFormatsText)
         case .conditionalFormatMerge:
             (.optimizeConfirmConditionalFormatMergeTitle, .optimizeConfirmConditionalFormatMergeText)
         }
@@ -94,6 +96,7 @@ public struct ConfirmationPresenter: Sendable {
             localizer.string(UIKey.optimizeWarnPrinterSettingsReset.rawValue, [.integer(Int64(sheets))])
         case .usedRangeChange: localizer.string(UIKey.optimizeWarnUsedRangeChange.rawValue)
         case .futureInputFormat: localizer.string(UIKey.optimizeWarnFutureInputFormat.rawValue)
+        case .blankSheetFormats: localizer.string(UIKey.optimizeWarnBlankSheetFormats.rawValue)
         case .conditionalFormatMerge: localizer.string(UIKey.optimizeWarnConditionalFormatMerge.rawValue)
         }
     }

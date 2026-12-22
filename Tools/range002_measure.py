@@ -35,7 +35,8 @@ def areas(pkg, sheet, scan, extra):
     return fr["protected"] + R.side_refs(pkg, sheet) + list(extra) + [r + ("validation",) for r in fr["dv"]]
 
 
-def decide(pkg, sheet, styles, scan, extra=(), with_range001=False):
+def decide(pkg, sheet, styles, scan, extra=(), with_range001=False, no_data=False):
+    """no_data: together with RANGE-001.noData, which RANGE-002 has nothing to do with: no style goes there."""
     fr, max_r, max_c = scan["frame"], scan["maxR"], scan["maxC"]
     guard = areas(pkg, sheet, scan, extra)
     cols = [(a, b, s) for a, b, s, _ in fr["cols"] if a <= b]
@@ -66,7 +67,7 @@ def decide(pkg, sheet, styles, scan, extra=(), with_range001=False):
         out["rows"].append(row_no)
         return [m.span() for m in STYLE_ATTRS.finditer(rattr)]
 
-    d = R.decide_sheet(pkg, sheet, styles, scan, True, extra, strip_row, with_range001)
+    d = R.decide_sheet(pkg, sheet, styles, scan, True, extra, strip_row, with_range001, no_data)
     out["rowsRemoved"] = d["removedRows"]
     out["removedCells"] = d["removedCells"]
     cuts = []

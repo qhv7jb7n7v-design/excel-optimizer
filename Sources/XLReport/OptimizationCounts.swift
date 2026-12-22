@@ -69,9 +69,34 @@ public enum OptimizationCounts {
     /// The findings that say why an operation does not reach a sheet or the workbook.
     public static let reasonCodes: Set<String> = [
         "RANGE-001.formatDependentFormulas", "RANGE-001.binaryWorkbook", "RANGE-001.unsupportedEncoding",
-        "RANGE-001.unreadableSheet", "RANGE-001.limitExceeded", "RANGE-002.unreadableSheet",
+        "RANGE-001.unreadableSheet", "RANGE-001.limitExceeded", "RANGE-001.tailNoData", "RANGE-002.unreadableSheet",
         "RANGE-003.unreadableSheet", "RANGE-003.unexpectedMarkup", "RANGE-003.limitExceeded", "A-05.partUnreadable",
     ]
+
+    /// What the findings say once this selection is known. A sheet without data stays as it is until
+    /// `RANGE-001.noData` is selected; then the finding says what goes from it instead. For `xlopt` and the App.
+    public static func findings(
+        _ findings: [Finding], selected: Set<OpportunityID>, of offered: [OptimizationOpportunity]
+    ) -> [Finding] {
+        guard selected.contains(RangeTrimOptimizer.noDataID),
+            let clearing = offered.first(where: { $0.id == RangeTrimOptimizer.noDataID })
+        else { return findings }
+        var cells: [PartName: Int64] = [:]
+        for change in clearing.changeSet.changes {
+            if case .editSheet(let edit) = change.action { cells[change.part] = edit.cells?.expected.cells }
+        }
+        return findings.map { finding in
+            guard finding.code.rawValue == "RANGE-001.tailNoData",
+                case .sheet(.part(let part)) = finding.subjects.first, let count = cells[part],
+                let name = finding.message.arguments.first
+            else { return finding }
+            return Finding(
+                code: FindingCode(module: RangeTrimOptimizer.moduleID, name: "noDataCleared"), severity: .info,
+                message: LocalizedText(
+                    key: "finding.RANGE-001.noDataCleared", arguments: [name, .integer(count)]),
+                subjects: finding.subjects)
+        }
+    }
 
     /// The reasons among the findings of A-05, each naming its sheet where it is known.
     public static func reasons(in findings: [Finding], sheets: [RangeSheet]) -> [Finding] {

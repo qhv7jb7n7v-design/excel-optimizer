@@ -211,13 +211,15 @@ def write(folder, name, parts):
 # ------------------------------------------------------------------ fixtures
 
 DATA_3x5 = [row(r, [cell(f"A{r}", v=r), cell(f"B{r}", v=r * 2), cell(f"C{r}", v=r * 3)]) for r in range(1, 6)]
-S1 = "xl/worksheets/sheet1.xml"
+S1, S2 = "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml"
 FIX, EXP = {}, {}
 
 
-def fx(name, parts, sheets=None, blockers=(), offered=True, note="", flags=None):
+def fx(name, parts, sheets=None, blockers=(), offered=True, note="", flags=None, no_data=None):
     FIX[name] = parts
     e = {"blockers": list(blockers), "offered": offered, "sheets": sheets or {}}
+    if no_data:
+        e["noData"] = no_data                             # what RANGE-001.noData does, when it is confirmed
     if note:
         e["note"] = note
     if flags:
@@ -399,11 +401,39 @@ def build():
     fx("pos_no_dimension.xlsx", book([sheet_xml(rows)]),
        {S1: sx("A1", ["B1"])}, note="<dimension> is optional (§18.3.1.35): it is not added")
 
-    # 9. a sheet with formatting only: everything goes, dimension becomes A1
+    # 9. a sheet without data is most likely a blank form: RANGE-001 leaves it alone, RANGE-001.noData clears it.
+    # `sheets` is the first of them, without the confirmation; `noData` the second, with it
     rows = [row(r, [cell(f"{c}{r}", s=1) for c in "ABC"]) for r in range(1, 4)]
-    fx("pos_formatting_only.xlsx", book([sheet_xml(rows, dimension="A1:C3")]),
-       {S1: sx("A1", [f"{c}{r}" for r in range(1, 4) for c in "ABC"], rows_removed=[1, 2, 3], boundary=None)},
-       note="no data at all: every invisible cell and bare row goes")
+    every = [f"{c}{r}" for r in range(1, 4) for c in "ABC"]
+    cleared = {S1: sx("A1", every, rows_removed=[1, 2, 3])}
+    fx("pos_formatting_only.xlsx", book([sheet_xml(rows, dimension="A1:C3")]), {S1: sx("A1:C3")}, offered=False,
+       no_data=cleared, note="a blank form keeps its formats; confirmed, every invisible cell and bare row goes")
+    rules = ('<conditionalFormatting sqref="A1:C3"><cfRule type="expression" priority="1">'
+             "<formula>A1&gt;0</formula></cfRule></conditionalFormatting>")
+    fx("pos_no_data_rules.xlsx", book([sheet_xml(rows, dimension="A1:C3", after=rules)]),
+       {S1: sx("A1:C3")}, offered=False, no_data=cleared,
+       note="conditional formatting is no data; its rules stay (Р-7)")
+
+    # a sheet with data and a form with everything that keeps a cell, a drawing and data validation
+    form_rows = [row(1, [cell("A1", s=1), cell("B1", s=3), cell("C1", s=9)]),
+                 row(2, [cell("A2", s=1), cell("B2", s=1), cell("C2", s=1)]),
+                 row(3, [cell("A3", s=9), cell("B3", s=9)]), row(4, [cell("A4", s=1)], ' ht="30" customHeight="1"')]
+    after = ('<mergeCells count="1"><mergeCell ref="B2:C2"/></mergeCells><dataValidations count="1">'
+             '<dataValidation type="whole" sqref="A1:A3"><formula1>1</formula1></dataValidation></dataValidations>'
+             '<drawing r:id="rId1"/>')
+    drawing = XML + '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>'
+    data = sheet_xml([row(1, [cell("A1", v=1), cell("B1", s=1)])], dimension="A1:B1")
+    fx("pos_data_and_form.xlsx",
+       book([sheet_xml(form_rows, dimension="A1:C4", after=after), data], more_xfs=FONTS_XFS, more_fonts=FONTS,
+            sheet_rels={0: [("rId1", NSR_T + "/drawing", "../drawings/drawing1.xml")]},
+            extra_parts={"xl/drawings/drawing1.xml": (
+                "application/vnd.openxmlformats-officedocument.drawing+xml", drawing)}),
+       {S1: sx("A1:C4"), S2: sx("A1", ["B1"])},
+       no_data={S1: sx("A1:C3", ["A1", "A2", "B3", "A4"],
+                       [("B1", "fill"), ("C1", "rowHeight"), ("B2", "merge"), ("C2", "merge"), ("A3", "rowHeight")], rows_kept={"height": 1})},
+       note="two operations, one sheet each; on the form a fill, a merge and a font that holds up its row stay")
+    fx("pos_form_macros.xlsm", book([sheet_xml(rows, dimension="A1:C3")], ext="xlsm", vba=True), {S1: sx("A1:C3")},
+       offered=False, no_data=cleared, flags={"vba": True}, note="both confirmations: usedRangeChange as well")
 
     # 10. .xlsm: offered, the VBA flag raises the risk (techcard Р-3)
     rows = [row(1, [cell("A1", v=1), cell("B1", s=1)])]
@@ -671,6 +701,14 @@ def check(folder):
             for k in ("newDimension", "removedCells", "keptCells", "removedRows", "rowsKept", "boundary"):
                 if k in es and gs[k] != es[k]:
                     errs.append(f"{sheet}.{k}: {gs[k]} != {es[k]}")
+        clearing = R.plan(path, no_data=True)
+        if clearing.get("offered", False) != ("noData" in e):
+            errs.append("noData offered")
+        for sheet, es in e.get("noData", {}).items():
+            errs += [f"noData {sheet}.{k}: {clearing['sheets'][sheet][k]} != {v}" for k, v in es.items()
+                     if clearing["sheets"][sheet][k] != v]
+        if clearing.get("offered"):
+            errs += R.verify(path, clearing)
         if not p["blockers"] or p["blockers"] == ["formatDependentFormulas"]:
             if p["sheets"]:
                 errs += R.verify(path, p)

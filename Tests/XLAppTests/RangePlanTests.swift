@@ -201,6 +201,20 @@ private struct DamagedLate: OptimizationService {
         #expect(planRawKeys(in: found.screen) == [])
     }
 
+    /// A sheet without data is an operation of its own, not ticked; the plan names the sheet.
+    @Test func aSheetWithoutDataIsNamed() async throws {
+        let found = try await plan("RANGE-001/pos_formatting_only.xlsx", .ru)
+        #expect(!found.screen.cards.contains { $0.id == range1 })
+        let clearing = OpportunityID(rawValue: "RANGE-001.noData")
+        let card = try #require(found.screen.cards.first { $0.id == clearing })
+        #expect(!card.isSelected && card.risk == .medium)
+        #expect(!found.model.selection.contains(clearing))
+        #expect(
+            found.screen.notDone.contains { $0.text.contains("«Sheet1» не содержит данных") }, "\(found.screen.notDone)"
+        )
+        #expect(planRawKeys(in: found.screen) == [])
+    }
+
     /// Without "was N" from the analysis a card still says how much goes.
     @Test func aCardWithoutTheCountsOfTheAnalysisStillHasANumber() async throws {
         let book = try await PlannedBook("RANGE-003/pos_fragments.xlsx", optimizers: ModuleCatalog.optimizers03)

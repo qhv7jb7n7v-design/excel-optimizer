@@ -23,8 +23,8 @@ private let moduleCodes: [String: [String]] = [
     // A-05 (0.3): the codes of the range techcards, and its own for a part that cannot be read
     "A-05": ["partUnreadable"],
     "RANGE-001": [
-        "tail", "tailNoData", "formatDependentFormulas", "binaryWorkbook", "unreadableSheet", "unsupportedEncoding",
-        "limitExceeded", "keptVisible", "keptProtected",
+        "tail", "tailNoData", "noDataCleared", "formatDependentFormulas", "binaryWorkbook", "unreadableSheet",
+        "unsupportedEncoding", "limitExceeded", "keptVisible", "keptProtected",
     ],
     "RANGE-002": ["rowColumnStyles", "keptVisible", "keptProtected"],
     "RANGE-003": ["duplicateRules", "brokenReferences", "unexpectedMarkup", "unreadableSheet", "limitExceeded"],

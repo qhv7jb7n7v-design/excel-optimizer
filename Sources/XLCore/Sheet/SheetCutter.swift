@@ -52,6 +52,11 @@ package enum SheetCutter {
         guard edit.basis != nil || (edit.cells == nil && edit.lines == nil),
             edit.elements.allSatisfy({ $0.expectedMatches >= 0 })
         else { throw .invalidEdit }
+        if let cells = edit.cells, let basis = edit.basis,
+            cells.clearsSheetWithoutData != (basis.boundary.maxRow == 0)
+        {
+            throw .invalidEdit  // a sheet without data is cleared only by the operation the user confirms for it
+        }
         let isRuled = edit.cells != nil || edit.lines != nil
         let pass = SheetCutPass(
             basis: isRuled ? edit.basis : nil, input: edit.lines?.input, elements: edit.elements.map(\.spliceEdit),

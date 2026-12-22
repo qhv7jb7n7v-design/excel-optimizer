@@ -24,8 +24,8 @@ struct OptimizeCommand {
 
     /// The operations `--only` and `--skip` may name besides the module ids.
     static let knownOperations: Set<String> = [
-        "PKG-001", "PKG-003", "META-001.thumbnail", "META-001.printerSettings", "RANGE-001", "RANGE-002",
-        "RANGE-003",
+        "PKG-001", "PKG-003", "META-001.thumbnail", "META-001.printerSettings", "RANGE-001",
+        "RANGE-001.noData", "RANGE-002", "RANGE-003",
     ]
 
     func run() async -> Outcome {
@@ -177,6 +177,7 @@ extension OptimizeCommand {
             let granted = Set(options.confirm)
             /// "Was N, will be M" of the operations that are counted in things, not only in bytes.
             var counts: [OpportunityID: [OptimizationCount]] = [:]
+            var offered: [OptimizationOpportunity] = []
             func report(
                 _ outcome: OptimizationOutcome, blockers: [WriteBlocker]? = nil,
                 required: [WriteConfirmation]? = nil, selected: [OpportunityID] = [],
@@ -192,7 +193,8 @@ extension OptimizeCommand {
                         confirmationsRequired: required ?? gate.policy.writeConfirmations,
                         confirmationsGranted: Array(granted)),
                     selected: selected, opportunities: entries, sizes: sizes, sourceSHA256: sha,
-                    l1: l1.map(OptimizationL1.init), codecs: codecs, parts: parts, findings: findings,
+                    l1: l1.map(OptimizationL1.init), codecs: codecs, parts: parts,
+                    findings: OptimizationCounts.findings(findings, selected: Set(selected), of: offered),
                     l2: l2.map(OptimizationL2.init), figures: figures)
             }
             func done(_ outcome: Outcome, _ report: OptimizationReport?) -> RunResult {
@@ -229,7 +231,7 @@ extension OptimizeCommand {
             } catch {
                 return done(command.internalError(plan: error), nil)
             }
-            let offered = planner.opportunities
+            offered = planner.opportunities
             do {
                 // one run of A-05 for both: it reads nothing the optimizers have not read
                 if command.optimizers.contains(where: { $0.id.rawValue.hasPrefix("RANGE-") }) {
@@ -421,21 +423,23 @@ extension OptimizeCommand {
 
         /// Without `--only`: every LOW operation, and every MEDIUM one with all its confirmations given. With it:
         /// the operations it names, whatever their risk (a missing confirmation is then asked for). `--skip`
-        /// removes from either.
+        /// removes from either. A module id that is an operation too (`RANGE-001`) names that one: the others of the
+        /// module come along only when they are confirmed.
         func choose(from offered: [OptimizationOpportunity]) -> Set<OpportunityID> {
             let granted = Set(options.confirm)
             var chosen: Set<OpportunityID> = []
             for opportunity in offered {
                 let id = opportunity.id
                 if options.skip.contains(where: { operation(id, matches: $0) }) { continue }
-                if !options.only.isEmpty {
-                    if options.only.contains(where: { operation(id, matches: $0) }) { chosen.insert(id) }
-                } else if opportunity.selectedByDefault
+                let isReady =
+                    opportunity.selectedByDefault
                     || (opportunity.risk == .medium && !opportunity.confirmations.isEmpty
                         && granted.isSuperset(of: opportunity.confirmations))
-                {
-                    chosen.insert(id)
+                let isNamed = options.only.contains { name in
+                    operation(id, matches: name)
+                        && (isReady || name == id.rawValue || !OptimizeCommand.knownOperations.contains(name))
                 }
+                if options.only.isEmpty ? isReady : isNamed { chosen.insert(id) }
             }
             return chosen
         }

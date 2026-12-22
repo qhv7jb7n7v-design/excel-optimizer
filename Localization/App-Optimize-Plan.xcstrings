@@ -245,6 +245,38 @@
         }
       }
     },
+    "ui.optimize.confirm.blankSheetFormats.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty cells without a visible format will be removed from the sheets that have no data. If such a sheet is a blank form, data entered there later gets the default format."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С листов, на которых нет данных, будут удалены пустые ячейки без видимого формата. Если такой лист — бланк, введённые туда позже данные получат обычный формат."
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.blankSheetFormats.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheets without data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листы без данных"
+          }
+        }
+      }
+    },
     "ui.optimize.confirm.cancel": {
       "localizations": {
         "en": {
@@ -1441,6 +1473,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Не удалось составить план: операции модулей не сочетаются."
+          }
+        }
+      }
+    },
+    "ui.optimize.warn.blankSheetFormats": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data entered later on the sheets without data gets the default format."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные, введённые позже на листах без данных, получат обычный формат."
           }
         }
       }

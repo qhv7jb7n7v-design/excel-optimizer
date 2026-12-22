@@ -16,6 +16,7 @@ struct RangeTallies: Sendable {
         /// validation has a range nobody can read. The RANGE-002 figures of `tally` are zeros then.
         let input: [CellArea]?
         let tally: SheetTally
+        var hasData: Bool { basis.boundary.maxRow > 0 }
     }
 
     /// A sheet with something past its data that must stay as it is, for a reason A-05 does not report.
@@ -120,7 +121,8 @@ struct RangeTallies: Sendable {
         return found
     }
 
-    /// Anything one of the two operations could take.
+    /// Anything one of the operations could take. A sheet without data is most likely a blank form: only
+    /// `RANGE-001.noData` takes its cells, and nobody the styles of its rows and columns.
     private static func hasTail(_ scan: SheetScan) -> Bool {
         if scan.tail.cells > 0 { return true }
         guard scan.boundary.maxRow > 0 else { return false }

@@ -51,7 +51,10 @@ public struct StyleFont: Codable, Sendable, Hashable { public let face, size: UI
 public struct KeepArea: Codable, Sendable, Hashable { public let area: CellArea; public let reason: KeptReason }
 public struct CellArea: Codable, Sendable, Hashable { public let firstRow, firstColumn, lastRow, lastColumn: Int }
 
-public struct CellTrim: Codable, Sendable, Hashable { public let expected: CellTrimCounts }
+public struct CellTrim: Codable, Sendable, Hashable {
+    public let expected: CellTrimCounts
+    public let clearsSheetWithoutData: Bool // RANGE-001.noData; true exactly when the boundary is empty
+}
 public struct CellTrimCounts: Codable, Sendable, Hashable { public let cells, rows: Int64 }
 
 public struct LineStyleTrim: Codable, Sendable, Hashable {
@@ -132,6 +135,7 @@ public enum L2Check: String, Codable, Sendable {
 - `ExecutionReport.l2: L2Report?`; `nil`, если `editSheet` не было.
 - Код L2 не использует `SheetCutter`, ключи стилей и слияние правил модулей. Общие с ними только SAX2, ZIP и `FormulaLexer`.
 - **Высота строк (дополнение 22.12.2026).** Excel при открытии измеряет строки по шрифтам их ячеек, пустых тоже (проверено, RANGE-001 п. 2.3а). Поэтому нормальная форма строки без закреплённой высоты включает набор шрифтов, которые её поднимают: самый крупный размер каждого начертания среди ячеек, стиля строки и стилей столбцов на свободных местах; форма столбцов — такой же набор для отсутствующей строки. Потеря или смена шрифта в наборе — отличие `rowAttributes` (`columnAttributes` у столбцов). Шрифты L2 читает из `styles.xml` своим кодом; `SheetBasis.fonts` нужен ему только для повторения объявленного правила.
+- **Лист без данных (дополнение 22.12.2026, В-2 ревью 0.3).** Его чистит только `RANGE-001.noData` со своим подтверждением. План говорит об этом полем `CellTrim.clearsSheetWithoutData`; L2 сама находит границу и отказывает, если поле ей не соответствует, `SheetCutter` – тоже.
 
 ### 7. Общие данные анализа
 
@@ -141,7 +145,7 @@ public enum L2Check: String, Codable, Sendable {
 
 | Тип | Значения |
 | --- | --- |
-| `WriteConfirmation` | `usedRangeChange`, `futureInputFormat`, `conditionalFormatMerge` |
+| `WriteConfirmation` | `usedRangeChange`, `futureInputFormat`, `blankSheetFormats`, `conditionalFormatMerge` |
 | `Benefit` | `size`, `tidy` |
 | `SavingVerdict` | `applies` |
 | `ConflictReason` | `basisDiffers`, `sameSheetField` |

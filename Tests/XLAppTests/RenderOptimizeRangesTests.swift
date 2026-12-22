@@ -275,12 +275,12 @@ private func states(of report: ExecutionReport) throws -> [(name: String, report
             "damaged-\(language.rawValue)")
     }
 
-    /// Six confirmations, as high as the smallest window allows, in every appearance.
+    /// Seven confirmations, as high as the smallest window allows, in every appearance.
     @Test(arguments: ReportLanguage.allCases)
-    func theSheetWithSixConfirmations(language: ReportLanguage) throws {
+    func theSheetWithSevenConfirmations(language: ReportLanguage) throws {
         let presentation = ConfirmationPresenter(language: language).presentation(
             of: WriteConfirmation.allCases, sheets: 12)
-        #expect(presentation.items.count == 6)
+        #expect(presentation.items.count == 7)
         let sheet = OptimizeConfirmSheet(
             presentation: presentation, text: ReportText(language: language), proceed: { _ in }, cancel: {})
         #expect(NSHostingView(rootView: sheet).fittingSize.height <= WindowMetrics.minimumHeight)

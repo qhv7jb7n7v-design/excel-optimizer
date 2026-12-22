@@ -60,8 +60,9 @@ public enum WriteConfirmation: String, Codable, Sendable, CaseIterable, Comparab
     case signedPackage  // the signature of the copy becomes invalid (П-4)
     case iterativeCalculation  // PKG-003: iterations on or unknown, recalculation order may matter
     case printerSettingsReset  // META-001: print settings of the sheets return to defaults
-    case usedRangeChange  // RANGE-001 in a book with macros: the used range gets smaller
+    case usedRangeChange  // RANGE-001, RANGE-002 in a book with macros: the used range may get smaller
     case futureInputFormat  // RANGE-002: new input below or to the right of the data loses the line style
+    case blankSheetFormats  // RANGE-001.noData: a sheet without data loses the formats set in advance
     case conditionalFormatMerge  // RANGE-003: conditional formatting rules are merged
 
     /// By raw value: plans and reports list confirmations in one stable order.

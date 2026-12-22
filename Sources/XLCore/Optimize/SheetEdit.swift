@@ -115,9 +115,13 @@ public struct CellTrimCounts: Codable, Sendable, Hashable {
 /// RANGE-001 on one sheet.
 public struct CellTrim: Codable, Sendable, Hashable {
     public let expected: CellTrimCounts
+    /// `RANGE-001.noData`: the sheet has no data and the user has agreed to clear it. True exactly when the boundary
+    /// is empty; `SheetCutter` and L2 refuse a plan where the two disagree, so no blank form is cleared by RANGE-001.
+    public let clearsSheetWithoutData: Bool
 
-    public init(expected: CellTrimCounts) {
+    public init(expected: CellTrimCounts, clearsSheetWithoutData: Bool = false) {
         self.expected = expected
+        self.clearsSheetWithoutData = clearsSheetWithoutData
     }
 }
 

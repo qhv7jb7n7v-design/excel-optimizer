@@ -61,8 +61,9 @@ private let firstRow = "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>"
 private func plan(
     _ basis: SheetBasis, input: [CellArea], _ choice: Choice, _ tally: SheetTally, elements: [XMLEdit] = []
 ) -> SheetEdit {
-    SheetEdit(
-        elements: elements, basis: basis, cells: choice == .lines ? nil : CellTrim(expected: tally.cellCounts),
+    let cells = CellTrim(expected: tally.cellCounts, clearsSheetWithoutData: basis.boundary.maxRow == 0)
+    return SheetEdit(
+        elements: elements, basis: basis, cells: choice == .lines ? nil : cells,
         lines: choice == .cells ? nil : LineStyleTrim(input: input, expected: tally.lineCounts))
 }
 
@@ -240,9 +241,9 @@ private enum Reference {
             for name, sc in scans.items():
                 extra = reads.get(name, ())
                 try:
-                    only = R.decide_sheet(pkg, name, styles, sc, True, extra)
+                    only = R.decide_sheet(pkg, name, styles, sc, True, extra, no_data=not sc["maxR"])
                     alone = L.decide(pkg, name, styles, sc, extra)
-                    both = L.decide(pkg, name, styles, sc, extra, True)
+                    both = L.decide(pkg, name, styles, sc, extra, True, not sc["maxR"])
                     out = {"cells": result(pkg, name, sc, only, None),
                            "lines": result(pkg, name, sc, alone["_decision"], alone),
                            "both": result(pkg, name, sc, both["_decision"], both)}
@@ -339,13 +340,17 @@ private enum Reference {
                 let newDimension: String?
             }
             let sheets: [String: Sheet]?
+            /// What `RANGE-001.noData` takes, of the sheets without data.
+            let noData: [String: Sheet]?
         }
         let expected = try JSONDecoder().decode(
             [String: Cells].self, from: Data(contentsOf: Fixtures.url("RANGE-001/expected.json")))
         var compared = 0
         for sheet in try #require(Reference.fixtures) where sheet.file.contains("RANGE-001") {
             let name = URL(filePath: sheet.file).lastPathComponent
-            guard let wanted = expected[name]?.sheets?[sheet.part] else { continue }
+            guard let wanted = expected[name]?.noData?[sheet.part] ?? expected[name]?.sheets?[sheet.part] else {
+                continue
+            }
             let tally = try SheetCutter.count(
                 basis: sheet.basis, input: nil,
                 in: try openPackage(URL(filePath: sheet.file))

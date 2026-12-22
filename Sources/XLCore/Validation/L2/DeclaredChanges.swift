@@ -304,6 +304,7 @@ extension DeclaredEdit {
         guard edit.cells != nil || edit.lines != nil else { return }
         guard let basis = edit.basis else { return nil }
         removesCells = edit.cells != nil
+        clearsSheetWithoutData = edit.cells?.clearsSheetWithoutData ?? false
         stripsLines = edit.lines != nil
         boundary = basis.boundary
         styleClasses = basis.styleClasses

@@ -525,7 +525,12 @@ private func scans(_ fixture: String) async throws -> [String: SheetScan]? {
                 }
                 let kept = sheet["keptCells"]?.array?.filter { $0.array?.last?.string != "otherMarkup" } ?? []
                 let removed = sheet["removedCells"]?.array ?? []
-                #expect(scan.tail.cells == Int64(kept.count + removed.count), "\(file) \(part)")
+                // the tail of a sheet without data is counted, and left alone
+                if scan.boundary.maxRow == 0 {
+                    #expect(scan.tail.cells > 0 && removed.isEmpty, "\(file) \(part)")
+                } else {
+                    #expect(scan.tail.cells == Int64(kept.count + removed.count), "\(file) \(part)")
+                }
                 compared += 1
             }
         }

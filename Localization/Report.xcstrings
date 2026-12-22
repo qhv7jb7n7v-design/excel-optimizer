@@ -997,6 +997,22 @@
         }
       }
     },
+    "finding.RANGE-001.noDataCleared": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@” has no data; its empty cells without a visible format are selected for removal: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@» не содержит данных; выбрано удаление пустых ячеек без видимого формата: %2$lld."
+          }
+        }
+      }
+    },
     "finding.RANGE-001.tail": {
       "localizations": {
         "en": {
@@ -1018,13 +1034,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet “%1$@” has no data, but empty cells: %2$lld (%3$@ uncompressed)."
+            "value": "Sheet “%1$@” has no data. Its empty cells (%2$lld, %3$@ uncompressed) and the formats set in advance stay unless their clearing is confirmed separately."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "На листе «%1$@» нет данных, а пустых ячеек: %2$lld (%3$@ без сжатия)."
+            "value": "Лист «%1$@» не содержит данных. Без отдельного подтверждения его пустые ячейки (%2$lld, %3$@ без сжатия) и заготовленный формат остаются."
           }
         }
       }
@@ -1377,6 +1393,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Оптимизированную копию сохранить нельзя, потому что:"
+          }
+        }
+      }
+    },
+    "md.confirmation.blankSheetFormats": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sheets without data will lose the formats set in advance: data entered there later gets the default format"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "листы без данных потеряют заготовленный формат: введённые туда позже данные получат обычный"
           }
         }
       }

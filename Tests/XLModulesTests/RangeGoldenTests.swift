@@ -73,7 +73,7 @@ enum RangeReference {
             pkg = P.Package(path)
             names = C.sheet_parts(pkg)
             scans, reads = {}, {}
-            if "RANGE-001" in ops or "RANGE-002" in ops:
+            if any(op.startswith(("RANGE-001", "RANGE-002")) for op in ops):
                 scans = {name: R.scan_sheet(pkg, name) for name in names}
                 reads = R.protected_by_formulas(pkg, R.workbook_flags(pkg), scans) or {}
                 styles = R.styles_of(pkg)
@@ -85,10 +85,12 @@ enum RangeReference {
                 data = pkg.read(name)
                 if scans:
                     extra = reads.get(name, ())
+                    blank = not scans[name]["maxR"]
+                    cells = ("RANGE-001.noData" if blank else "RANGE-001") in ops
                     if "RANGE-002" in ops:
-                        found = S.decide(pkg, name, styles, scans[name], extra, "RANGE-001" in ops)["_decision"]
+                        found = S.decide(pkg, name, styles, scans[name], extra, cells, blank)["_decision"]
                     else:
-                        found = R.decide_sheet(pkg, name, styles, scans[name], True, extra)
+                        found = R.decide_sheet(pkg, name, styles, scans[name], True, extra, cells_too=cells, no_data=blank)
                     data = R.trimmed_sheet(pkg, name, found, scans[name])
                 if "RANGE-003" in ops:
                     sheet = C.Sheet(data, C.dxfs_of(pkg))

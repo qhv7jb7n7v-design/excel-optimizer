@@ -184,7 +184,9 @@ private let books = [
     /// take the room of six.
     @Test(arguments: ReportLanguage.allCases)
     func theSheetFitsTheSmallestWindow(language: ReportLanguage) throws {
-        let new: [WriteConfirmation] = [.usedRangeChange, .futureInputFormat, .conditionalFormatMerge]
+        let new: [WriteConfirmation] = [
+            .usedRangeChange, .futureInputFormat, .blankSheetFormats, .conditionalFormatMerge,
+        ]
         var heights: [Double] = []
         for required in [[WriteConfirmation.signedPackage], new, WriteConfirmation.allCases] {
             let sheet = OptimizeConfirmSheet(
