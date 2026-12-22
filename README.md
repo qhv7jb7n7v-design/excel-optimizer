@@ -116,7 +116,7 @@ xlopt anonymize книга.xlsx --out обезличенная.xlsx
 ```
 
 - `--out` обязателен: имя копии по умолчанию унесло бы имя исходника. Существующий файл заменяется только с
-  `--overwrite`.
+  `--overwrite`. С версии 0.3 расширение должно быть как у исходного файла, иначе код 73.
 - `--key-file <путь>` — ключ 32 байта: та же книга и тот же ключ дают ту же копию байт в байт. Без него ключ новый на
   каждый запуск и нигде не сохраняется. У кого есть ключ, тот может проверять догадки по словарю — храните его как
   пароль.
@@ -176,7 +176,8 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 ```
 
 `--out` обязателен (кроме `--dry-run`); существующий `--out` не заменяется без `--overwrite`; `--out` — никогда не
-исходный файл, в том числе жёсткая или символическая ссылка на него. `--only` и `--skip` принимают операции
+исходный файл, в том числе жёсткая или символическая ссылка на него. С версии 0.3 расширение `--out` должно быть как у
+исходного файла, иначе код 73: книгу с макросами под именем `.xlsx` Excel может не открыть. `--only` и `--skip` принимают операции
 (`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings`) или модули (`META-001`). Коды возврата:
 0 — готово, пробный прогон или оптимизировать нечего; 2 — файл отклонён; 4 — книгу нельзя записывать (в том числе
 повреждена часть исходного файла); 5 — нужно подтверждение; 6 — проверка результата не пройдена, файл не записан;
@@ -465,7 +466,7 @@ It is in the source code, but not in the files on the Releases page:
 - **the optimization report** can be saved from the app as Markdown or JSON;
 - **`xlopt validate`** compares two workbooks.
 
-Sheets without data are not changed by default. Clearing them is a separate operation with a confirmation: if a sheet is
+Sheets without data are not changed by default. Cleaning them is a separate operation with a confirmation: if a sheet is
 a blank form or a template, its formats set in advance are lost.
 
 In workbooks with macros, removing cells and formats needs one more confirmation: macros may go through fewer rows.
@@ -535,7 +536,7 @@ xlopt anonymize book.xlsx --out anonymized.xlsx
 ```
 
 - `--out` is required: a default name would carry the name of the source. An existing file is replaced only with
-  `--overwrite`.
+  `--overwrite`. From version 0.3 on, the extension must be that of the original file, otherwise the code is 73.
 - `--key-file <path>` is a 32-byte key: the same book and key give the same copy byte for byte. Without it the key is
   new on every run and is kept nowhere. Whoever has the key can check guesses against a dictionary: keep it like a
   password.
@@ -596,7 +597,8 @@ xlopt optimize Book.xlsx --out Book.small.xlsx --confirm printerSettingsReset --
 ```
 
 `--out` is required (except with `--dry-run`); an existing `--out` is not replaced without `--overwrite`; `--out` is
-never the source, not even a hard or symbolic link to it. `--only` and `--skip` take operations (`PKG-001`, `PKG-003`,
+never the source, not even a hard or symbolic link to it. From version 0.3 on, `--out` must have the extension of the
+original file, otherwise the code is 73: Excel may not open a workbook with macros named `.xlsx`. `--only` and `--skip` take operations (`PKG-001`, `PKG-003`,
 `META-001.thumbnail`, `META-001.printerSettings`) or modules (`META-001`). Exit codes: 0 — done, dry run, or nothing to
 optimize; 2 — the file is rejected; 4 — the book may not be written (also when a part of the source is damaged); 5 — a
 confirmation is needed; 6 — validation of the result failed, nothing is written; 64 — wrong arguments; 70 — internal
@@ -630,7 +632,7 @@ xlopt optimize Book.xlsm --out Book.small.xlsm --confirm futureInputFormat,usedR
 ```
 
 On sheets without data `RANGE-001` and `RANGE-002` change nothing: a blank form or a template needs its formats. If the
-workbook has no blank forms but many empty cells, confirm the clearing separately: the file may get smaller.
+workbook has no blank forms but many empty cells, confirm the cleaning separately: the file may get smaller.
 
 ```bash
 xlopt optimize Book.xlsx --out Book.small.xlsx --confirm blankSheetFormats

@@ -19,7 +19,7 @@ a comparison of the sheets before saving.
   если от него не зависит высота строк. / RANGE-002: removal of the format set in advance for empty rows past the data,
   with confirmation; for empty columns, only if the row heights do not depend on it.
 - Листы без данных по умолчанию не меняются; их очистка — отдельная операция `RANGE-001.noData` с подтверждением
-  `blankSheetFormats`: форматы бланков и шаблонов пропадут. / Sheets without data are not changed by default; clearing
+  `blankSheetFormats`: форматы бланков и шаблонов пропадут. / Sheets without data are not changed by default; cleaning
   them is a separate operation, `RANGE-001.noData`, with the confirmation `blankSheetFormats`: blank forms and templates
   lose their formats.
 - В книгах с макросами удаление пустых ячеек и снятие формата требуют и подтверждения `usedRangeChange`. / In workbooks
@@ -28,6 +28,8 @@ a comparison of the sheets before saving.
   conditional formatting rules, with confirmation.
 - Сравнение листов копии с исходным файлом перед сохранением (L2) и команда `xlopt validate`. / A comparison of the
   sheets of the copy with the original file before saving (L2), and the `xlopt validate` command.
+- `xlopt optimize` и `xlopt anonymize` отказывают с кодом 73, если расширение `--out` не такое, как у исходного файла. /
+  `xlopt optimize` and `xlopt anonymize` refuse with code 73 if `--out` does not have the extension of the original file.
 - Анализ диапазонов листов и правил условного форматирования (A-05). / Analysis of sheet ranges and conditional
   formatting rules (A-05).
 - План показывает три числа; отчёт об оптимизации сохраняется из приложения. В отчёте об оптимизации теперь могут быть
