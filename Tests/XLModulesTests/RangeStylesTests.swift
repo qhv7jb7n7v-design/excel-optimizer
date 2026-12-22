@@ -70,11 +70,14 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
 
     /// `Styles` of range001_measure.py and `dxfs_of` of range003_measure.py give these partitions; -1 = unknown.
     private static let usual: [Int] = [0, 0, 0, 1, 2, 3, 4, 5, 0]
+    private static let extended = usual + [-1, 0, -1]
     private static let aligned = usual + [6, 0, 0, 7, 8]
     private static let cellStyles: [String: [Int]] = [
         "RANGE-001/pos_fill_alignment.xlsx": aligned,
         "RANGE-002/neg_fill_alignment.xlsx": aligned,
         "RANGE-002/pos_alignment.xlsx": aligned,
+        "RANGE-001/pos_style_extension.xlsx": extended,
+        "RANGE-002/neg_style_extension.xlsx": extended,
         "RANGE-001/excel_cf_tail.xlsx": [0, 0],
         "RANGE-001/excel_merge_border_tail.xlsx": [0, 1, 2, 3, 4, 0, 5, 6, 7, 8, 0],
         "RANGE-001/excel_tail_after_delete.xlsx": [0, 0],
@@ -126,7 +129,7 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
                 "<border><left style=\"thin\"><color indexed=\"64\"/></left></border>",
                 "<border><left style=\"none\"><color indexed=\"64\"/></left></border>",
                 "<border diagonalUp=\"1\"><diagonal style=\"hair\"/></border>",
-                "<border><left/><extLst><ext uri=\"u\"/></extLst></border>",
+                "<border><left/><extLst><ext uri=\"u\"/></extLst></border>",  // not known: equal to itself only
             ],
             xfs: [
                 xf("numFmtId=\"14\" fontId=\"3\""), xf("fillId=\"1\""), xf("fillId=\"2\""), xf("fillId=\"3\""),
@@ -134,16 +137,16 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
                 xf("borderId=\"3\""), xf("borderId=\"4\""),
                 xf("", "<alignment horizontal=\"centerContinuous\"/>"), xf("", "<alignment horizontal=\"center\"/>"),
                 xf("", "<protection locked=\"0\"/>"), xf("", "<protection hidden=\"1\"/>"),
-                xf("", "<protection locked=\"true\" hidden=\"false\"/><extLst/>"),
+                xf("", "<protection locked=\"true\" hidden=\"false\"/>"),
             ])
-        #expect(read.classes == [0, 1, 2, 3, 0, 0, 4, 0, 5, 0, 6, 0, 7, 8, 0])
+        #expect(read.classes == [0, 1, 2, 3, 0, 0, 4, 0, 5, 6, 7, 0, 8, 9, 0])
         #expect(read.whyKept(style: 1, insteadOf: 0) == .fill)
         #expect(read.whyKept(style: 6, insteadOf: 0) == .border)
         #expect(read.whyKept(style: 10, insteadOf: 0) == .alignment)
         #expect(read.whyKept(style: 12, insteadOf: 0) == .protection)
         #expect(read.whyKept(style: 0, insteadOf: 14) == nil)
         #expect(read.whyKept(style: 0, insteadOf: 99) == .unknownStyle)
-        #expect(read.whyKept(style: 99, insteadOf: 99) == nil)  // the same index
+        #expect(read.whyKept(style: 99, insteadOf: 99) == .unknownStyle)
     }
 
     /// `ST_HorizontalAlignment`: two values take the text of a cell on over empty ones, each in its own way.
@@ -195,12 +198,45 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
     }
 
     @Test(arguments: [
-        "<protection locked=\"no\"/>", "<protection/><protection locked=\"0\"/>", "<quotePrefix/>",
+        "<extLst/>", "<extLst><ext uri=\"u\"/></extLst>", "<alignment new=\"1\"/>", "<alignment><extLst/></alignment>",
+        "<protection new=\"1\"/>", "<v:any xmlns:v=\"urn:any\"/>", "text", "<protection locked=\"no\"/>",
+        "<protection/><protection locked=\"0\"/>", "<quotePrefix/>",
         "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"/>",
     ])
     func somethingUnknownInAnXfIsUnknown(child: String) throws {
         let read = try styles(xfs: [xf(), xf("", child)])
         #expect(read.classes == [0, VisibleStyles.unknownClass])
+    }
+
+    /// НФТ-3: an attribute nobody knows. The ones of the standard are ordinary, whatever they say.
+    @Test func attributesOfAnXf() throws {
+        let unknown = VisibleStyles.unknownClass
+        let applied = ["NumberFormat", "Font", "Fill", "Border", "Alignment", "Protection"]
+        let ordinary =
+            applied.map { "apply\($0)=\"1\"" } + [
+                "quotePrefix=\"1\"", "pivotButton=\"1\"", "xfId=\"3\"", "xmlns:v=\"urn:any\"",
+            ]
+        #expect(try styles(xfs: [xf()] + ordinary.map { xf($0) }).classes == [0] + ordinary.map { _ in 0 })
+        #expect(
+            try styles(xfs: [xf(), xf("new=\"1\""), xf("xmlns:v=\"urn:any\" v:fillId=\"0\"")]).classes == [
+                0, unknown, unknown,
+            ])
+    }
+
+    /// The same inside a fill or a border: visible, and equal to itself only.
+    @Test(arguments: [
+        ("<fill new=\"1\"/>", ""), ("<fill><patternFill patternType=\"none\" new=\"1\"/></fill>", ""),
+        ("<fill><patternFill patternType=\"none\"><bgColor new=\"1\"/></patternFill></fill>", ""),
+        ("<fill><patternFill patternType=\"none\"/><extLst/></fill>", ""), ("", "<border new=\"1\"/>"),
+        ("", "<border><left new=\"1\"/></border>"), ("", "<border><left><color new=\"1\"/></left></border>"),
+        ("", "<border><extLst/></border>"), ("", "<border><fill/></border>"),
+    ])
+    func unknownPartsOfAFillOrBorder(fill: String, border: String) throws {
+        let id = fill.isEmpty ? "borderId" : "fillId"
+        let read = try styles(
+            fills: fill.isEmpty ? [] : [fill, fill], borders: border.isEmpty ? [] : [border, border],
+            xfs: [xf(), xf("\(id)=\"1\""), xf("\(id)=\"2\""), xf("\(id)=\"1\"")])
+        #expect(read.classes == [0, 1, 2, 1])
     }
 
     @Test func unknownContentOfAFillOrBorderIsVisibleAndEqualToItselfOnly() throws {

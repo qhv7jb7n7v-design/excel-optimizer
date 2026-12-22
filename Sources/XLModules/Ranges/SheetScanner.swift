@@ -6,7 +6,7 @@ enum SheetScanner {
     /// The scan of `part`, read once per opened workbook.
     ///
     /// Throws `PartReadError`, `CancellationError`, and `AnalysisMemoError.limitExceeded` when the workbook holds more
-    /// than `MemoCost.bookLimit`. Decide by `context.memo.isLimitExceeded` after all sheets.
+    /// than `MemoCost.bookLimit`. Decide by `context.memo.isLimitExceeded` after all sheets; `exceededFigure` says of what.
     static func scan(
         _ part: PartName, of package: any ReadOnlyPackage, context: AnalysisContext
     ) async throws -> SheetScan {

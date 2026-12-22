@@ -70,6 +70,13 @@ def aligned(attrs, fill=0, border=0):
 
 
 #  9 fill alignment · 10 right, wrapped, indented · 11 rotated 45 · 12 left border, rotated 45 · 13 yellow, rotated 45
+# 9 an extension of the xf (a check box is stored so, [MS-XLSX] 2.3.9.4) · 10 the attributes that say nothing of an empty
+# cell · 11 an attribute of another namespace
+EXTENDED = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><extLst>'
+            '<ext uri="{00000000-0000-0000-0000-000000000001}"><v:any xmlns:v="urn:any"/></ext></extLst></xf>',
+            '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" quotePrefix="1" pivotButton="0" '
+            'applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyProtection="1"/>',
+            '<xf xmlns:v="urn:any" numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" v:any="1"/>']
 ALIGNED = [aligned('horizontal="fill"'), aligned('horizontal="right" vertical="top" wrapText="1" indent="2"'),
            aligned('textRotation="45"'), aligned('textRotation="45"', border=1), aligned('textRotation="45"', fill=2)]
 
@@ -230,6 +237,15 @@ def build():
                 ("C6", "alignment"), ("A7", "alignment"), ("C7", "border"), ("B8", "alignment")], boundary="A1:A5")},
        note="fill alignment is visible on an empty cell like centerContinuous, and the two differ; right, vertical, "
             "wrap, indent and rotation alone are not; rotation counts with a border or a fill")
+
+    # 3b. what the standard does not name may show anything: such a style is unknown
+    rows = DATA_3x5 + [row(6, [cell("A6", s=9), cell("B6", s=10), cell("C6", s=11)]),
+                       row(7, [cell("A7", s=9), cell("B7", s=10)], ' s="9" customFormat="1"'), row(8, [cell("A8", s=10)])]
+    fx("pos_style_extension.xlsx", book([sheet_xml(rows, dimension="A1:C8")], more_xfs=EXTENDED),
+       {S1: sx("A1:C7", ["B6", "A8"], [("A6", "unknownStyle"), ("C6", "unknownStyle"), ("A7", "unknownStyle"),
+                                       ("B7", "unknownStyle")], rows_removed=[8], boundary="A1:C5")},
+       note="extLst or a foreign attribute in an xf: the cell stays, also in a row of the same style; quotePrefix, "
+            "pivotButton and apply* are ordinary")
 
     # 4. fallback is the row style when customFormat=1, else the column style
     rows = DATA_3x5 + [row(6, [cell("A6", s=3), cell("B6", s=1)], ' s="3" customFormat="1"'),

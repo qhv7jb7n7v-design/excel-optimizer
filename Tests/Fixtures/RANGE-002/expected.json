@@ -341,6 +341,57 @@
   "note": "fill, border, unlocked cells, centerContinuous and an unknown style index stay",
   "offered": false
  },
+ "neg_style_extension.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "unknownStyle"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "unknownStyle"
+    ],
+    [
+     9,
+     "unknownStyle"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "unknownStyle"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "unknownStyle"
+    ],
+    [
+     9,
+     "unknownStyle"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "note": "extLst or a foreign attribute in an xf: what it shows is not known",
+  "offered": false
+ },
  "pos_alignment.xlsx": {
   "alone": {
    "cols": [

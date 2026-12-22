@@ -58,11 +58,10 @@ struct VisibleStyles: Sendable {
     }
 
     /// Why a cell of style `style` would not look the same with `fallback` in its place (RANGE-001, 2.4); nil:
-    /// it would. Equal indices are the same format, whatever their key.
+    /// it would. What an unknown format shows is not known of a missing cell either, so it is never the same.
     ///
     /// Two unknown classes are NOT equal: a caller that compares `classes` must treat `unknownClass` so.
     func whyKept(style: Int, insteadOf fallback: Int) -> KeptReason? {
-        if style == fallback { return nil }
         guard let own = key(style), let other = key(fallback) else { return .unknownStyle }
         if own.fill != other.fill { return .fill }
         if own.border != other.border { return .border }
@@ -149,6 +148,47 @@ struct StyleElement: Sendable {
     /// Something below is unknown: its attributes are not read, so the text of the element says too little.
     var isOpaque: Bool {
         name == nil || hasText || children.contains { $0.isOpaque }
+    }
+
+    /// What ECMA-376 Part 1 has for an `xf`, a `fill` and a `border` (§18.8.45, §18.8.20, §18.8.4): the attributes of
+    /// each element and what may stand in it. `extLst` is left out: what an extension shows is not known, a check
+    /// box for one ([MS-XLSX] 2.3.9.4).
+    private static let known: [String: (attributes: Set<String>, children: Set<String>)] = {
+        let sides: Set<String> = [
+            "left", "right", "top", "bottom", "diagonal", "vertical", "horizontal", "start", "end",
+        ]
+        let color: (Set<String>, Set<String>) = (["auto", "indexed", "rgb", "theme", "tint"], [])
+        var known: [String: (attributes: Set<String>, children: Set<String>)] = [
+            "xf": (
+                [
+                    "numFmtId", "fontId", "fillId", "borderId", "xfId", "quotePrefix", "pivotButton",
+                    "applyNumberFormat",
+                    "applyFont", "applyFill", "applyBorder", "applyAlignment", "applyProtection",
+                ], ["alignment", "protection"]
+            ),
+            "alignment": (
+                [
+                    "horizontal", "vertical", "textRotation", "wrapText", "indent", "relativeIndent", "justifyLastLine",
+                    "shrinkToFit", "readingOrder",
+                ], []
+            ),
+            "protection": (["locked", "hidden"], []),
+            "fill": ([], ["patternFill", "gradientFill"]),
+            "patternFill": (["patternType"], ["fgColor", "bgColor"]),
+            "gradientFill": (["type", "degree", "left", "right", "top", "bottom"], ["stop"]),
+            "stop": (["position"], ["color"]),
+            "border": (["diagonalUp", "diagonalDown", "outline"], sides),
+            "fgColor": color, "bgColor": color, "color": color,
+        ]
+        for side in sides { known[side] = (["style"], ["color"]) }
+        return known
+    }()
+
+    /// Nothing in it but what the standard names: only then does its text say all it shows.
+    var isKnown: Bool {
+        guard !hasText, let name, let (names, parts) = Self.known[name] else { return false }
+        return attributes.allSatisfy { names.contains($0.name) || $0.name == "xmlns" || $0.name.hasPrefix("xmlns:") }
+            && children.allSatisfy { child in child.name.map(parts.contains) == true && child.isKnown }
     }
 
     func attribute(_ name: String) -> String? {
@@ -293,12 +333,9 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
     /// The text of every fill or border when it is visible, nil when it is not.
     private static func parts(_ items: [StyleElement], _ isVisible: (StyleElement) -> Bool) -> [String?] {
         items.enumerated().map { index, item in
-            // the ignored `extLst` of a border does not take part in its text
-            var known = item
-            if item.name == "border" { known.children.removeAll { $0.name == "extLst" } }
-            // an unreadable one is equal to itself only
-            if known.isOpaque { return "?\(index)" }
-            return isVisible(known) ? known.canonical : nil
+            // one with something unknown is equal to itself only
+            guard item.isKnown else { return "?\(index)" }
+            return isVisible(item) ? item.canonical : nil
         }
     }
 
@@ -325,8 +362,7 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
     /// nil: something the key is made of cannot be read.
     private static func key(_ xf: StyleElement, fills: [String?]?, borders: [String?]?) -> VisibleStyleKey? {
         guard let fills, let borders, let fill = part(xf.attribute("fillId"), of: fills),
-            let border = part(xf.attribute("borderId"), of: borders),
-            xf.children.allSatisfy({ ["alignment", "protection", "extLst"].contains($0.name) })
+            let border = part(xf.attribute("borderId"), of: borders), xf.isKnown
         else { return nil }
         let alignments = xf.children.filter { $0.name == "alignment" }
         let protections = xf.children.filter { $0.name == "protection" }

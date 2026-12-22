@@ -8,7 +8,8 @@ import XLPackage
 /// Offers to remove empty cells past the data whose format nobody sees. LOW; MEDIUM with `usedRangeChange` in a
 /// workbook that can hold macros (decision Р-3).
 ///
-/// What A-05 has already said is not repeated: the tail itself, a blocked workbook, a sheet pass 1 could not judge.
+/// What A-05 has already said is not repeated: the tail itself, formulas that read formats, a sheet pass 1 could not
+/// judge. The limits of the workbook are an exception.
 public struct RangeTrimOptimizer: Optimizer {
     public static let moduleID = ModuleID(rawValue: "RANGE-001")
     public var id: ModuleID { Self.moduleID }
@@ -31,7 +32,7 @@ public struct RangeTrimOptimizer: Optimizer {
         else { return OptimizerOutput() }
 
         let tallies = try await RangeTallies.load(from: package, context: context)
-        let findings = Self.skipped(tallies) + Self.kept(tallies)
+        let findings = Self.limit(tallies) + Self.skipped(tallies) + Self.kept(tallies)
         let changes = tallies.sheets.filter { $0.tally.cells > 0 }
         guard !changes.isEmpty else { return OptimizerOutput(findings: findings) }
         let bytes = changes.reduce(Int64(0)) { $0 + Self.savedBytes($1, context) }
@@ -54,6 +55,16 @@ public struct RangeTrimOptimizer: Optimizer {
     }
 
     // MARK: findings
+
+    /// One limit serves all of the workbook: too many rules of conditional formatting stop this operation as well.
+    /// The finding of A-05 is not in the report of an optimization, so the reason is said here.
+    private static func limit(_ tallies: RangeTallies) -> [Finding] {
+        guard let figure = tallies.limit else { return [] }
+        return [
+            FindingFactory(module: moduleID).finding(
+                "limitExceeded", .warning, arguments: [.literal(figure.rawValue)])
+        ]
+    }
 
     /// Sheets with a tail that are left alone, with the codes and texts A-05 has for the same reasons.
     private static func skipped(_ tallies: RangeTallies) -> [Finding] {

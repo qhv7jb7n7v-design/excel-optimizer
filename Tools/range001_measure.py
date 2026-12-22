@@ -140,11 +140,14 @@ def ref_text(r1, c1, r2, c2):
 
 # ---------------------------------------------------------------- small XML tree (expat, DTD refused)
 
-class Node:
-    __slots__ = ("tag", "attrs", "kids")
+NS_MAIN = {"http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main"}
 
-    def __init__(self, tag, attrs):
-        self.tag, self.attrs, self.kids = tag, attrs, []
+
+class Node:
+    __slots__ = ("tag", "attrs", "kids", "foreign", "text")
+
+    def __init__(self, tag, attrs, foreign=False):
+        self.tag, self.attrs, self.kids, self.foreign, self.text = tag, attrs, [], foreign, False
 
     def canon(self):
         a = "".join(f' {k}="{v}"' for k, v in sorted(self.attrs.items()))
@@ -157,7 +160,8 @@ def tree(data):
     p = expat.ParserCreate(namespace_separator=" ")
 
     def start(name, attrs):
-        n = Node(name.rpartition(" ")[2], {k.rpartition(" ")[2]: v for k, v in attrs.items()})
+        n = Node(name.rpartition(" ")[2], {k.rpartition(" ")[2]: v for k, v in attrs.items()},
+                 name.rpartition(" ")[0] not in NS_MAIN or any(" " in k for k in attrs))
         stack[-1].kids.append(n)
         stack.append(n)
 
@@ -167,7 +171,12 @@ def tree(data):
     def dtd(*_a):
         raise ValueError("DTD is forbidden")
 
+    def text(t):
+        if t.strip():
+            stack[-1].text = True
+
     p.StartElementHandler, p.EndElementHandler, p.StartDoctypeDeclHandler = start, end, dtd
+    p.CharacterDataHandler = text
     p.Parse(data, True)
     return root
 
@@ -182,6 +191,28 @@ TRUE = {"1", "true"}
 SPREADING = {"centerContinuous", "fill"}
 HORIZONTAL = SPREADING | {"general", "left", "center", "right", "justify", "distributed"}   # ST_HorizontalAlignment
 PLAIN_KEY = ("", "", ("", 0), True, False)
+# what the standard names in an xf, a fill and a border (ECMA-376 Part 1, 18.8): element -> attributes, children
+COLOR = ({"auto", "indexed", "rgb", "theme", "tint"}, set())
+SIDES = {"left", "right", "top", "bottom", "diagonal", "vertical", "horizontal", "start", "end"}
+NAMED = {
+    "xf": ({"numFmtId", "fontId", "fillId", "borderId", "xfId", "quotePrefix", "pivotButton", "applyNumberFormat",
+            "applyFont", "applyFill", "applyBorder", "applyAlignment", "applyProtection"}, {"alignment", "protection"}),
+    "alignment": ({"horizontal", "vertical", "textRotation", "wrapText", "indent", "relativeIndent",
+                   "justifyLastLine", "shrinkToFit", "readingOrder"}, set()),
+    "protection": ({"locked", "hidden"}, set()),
+    "fill": (set(), {"patternFill", "gradientFill"}),
+    "patternFill": ({"patternType"}, {"fgColor", "bgColor"}),
+    "gradientFill": ({"type", "degree", "left", "right", "top", "bottom"}, {"stop"}),
+    "stop": ({"position"}, {"color"}),
+    "border": ({"diagonalUp", "diagonalDown", "outline"}, SIDES),
+    "fgColor": COLOR, "bgColor": COLOR, "color": COLOR, **{side: ({"style"}, {"color"}) for side in SIDES}}
+
+
+def named(node):
+    """False: extLst or anything else outside the standard; what it shows on an empty cell is not known (НФТ-3)."""
+    attrs, kids = NAMED.get(node.tag, (set(), set()))
+    return (node.tag in NAMED and not node.foreign and not node.text and set(node.attrs) <= attrs
+            and all(k.tag in kids and named(k) for k in node.kids))
 
 
 def fill_visible(fill):
@@ -220,8 +251,10 @@ class Styles:
             node = child(ss, tag)
             return [k for k in node.kids if k.tag == item] if node is not None else []
 
-        fills = [(f.canon(), fill_visible(f)) for f in listed("fills", "fill")]
-        borders = [(b.canon(), border_visible(b)) for b in listed("borders", "border")]
+        def shown(items, visible):               # one with something unknown is equal to itself only
+            return [(x.canon(), visible(x)) if named(x) else (f"?{i}", True) for i, x in enumerate(items)]
+
+        fills, borders = shown(listed("fills", "fill"), fill_visible), shown(listed("borders", "border"), border_visible)
         for xf in listed("cellXfs", "xf"):
             self.raw_count += 1
             try:
@@ -233,7 +266,7 @@ class Styles:
             al, pr = child(xf, "alignment"), child(xf, "protection")
             horizontal = al.attrs.get("horizontal", "general") if al is not None else "general"
             rotation = al.attrs.get("textRotation", "0") if al is not None else "0"
-            if horizontal not in HORIZONTAL or not rotation.isdigit():
+            if horizontal not in HORIZONTAL or not rotation.isdigit() or not named(xf):
                 self.keys.append(None)
                 continue
             # the text of a cell goes on over empty cells aligned alike (ECMA-376 Part 1, 18.18.40); rotation slants

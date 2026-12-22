@@ -248,7 +248,7 @@ private struct Refusal: Error {
 
 // MARK: - the calls
 
-/// `CELL(info_type, reference)` in the text of a formula (ECMA-376 Part 1, §18.17.7.45†).
+/// `CELL(info_type, reference)` in the text of a formula (ECMA-376 Part 1, §18.17.7.34).
 private enum FormatCall {
     enum Argument {
         /// Left out: `CELL` reads the cell changed last.

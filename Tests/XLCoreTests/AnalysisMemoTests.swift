@@ -182,4 +182,22 @@ struct AnalysisMemoTests {
         #expect(try await ask("e", areas: 0) == 0)
         #expect(await probe.started == 5)
     }
+
+    /// The figure does not depend on the order in which the values came, also when more than one is over.
+    @Test func whatThereIsTooMuchOf() async throws {
+        let costs = [
+            MemoCost(rules: 5, areas: 4), MemoCost(rules: 6), MemoCost(ruleTextBytes: 9, areas: 7),
+            MemoCost(formatFormulas: 1),
+        ]
+        for order in [[0, 1, 2, 3], [3, 2, 1, 0], [2, 0, 3, 1], [1, 3, 0, 2]] {
+            let memo = AnalysisMemo(limit: MemoCost(rules: 100, ruleTextBytes: 100, areas: 10, formatFormulas: 0))
+            #expect(await memo.exceededFigure == nil)
+            for index in order {
+                _ = try? await memo.value(
+                    for: MemoKey<Int>("\(index)"), cost: { _ in costs[index] }, compute: { index })
+            }
+            #expect(await memo.isLimitExceeded)
+            #expect(await memo.exceededFigure == .areas, "\(order)")
+        }
+    }
 }

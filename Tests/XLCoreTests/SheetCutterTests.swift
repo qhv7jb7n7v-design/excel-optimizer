@@ -448,11 +448,15 @@ private enum Reference {
                 == frame + "<row r=\"3\"></row></sheetData>")
     }
 
-    @Test func equalUnknownStylesAreOneFormatOnlyByIndex() throws {
-        // style 4 in place of style 4 looks the same whatever it is; style 5 does not
+    @Test func unknownStylesStay() throws {
+        // what style 4 shows without a cell is not known, a column of style 4 or not
         let columns = "<cols><col min=\"2\" max=\"2\" style=\"4\"/></cols>"
         let body = "\(columns)<sheetData>\(Self.data)<row r=\"2\"><c r=\"B2\" s=\"4\"/></row></sheetData>"
-        #expect(try cut(body, .cells) == "\(columns)<sheetData>\(Self.data)</sheetData>")
+        #expect(try cut(body, .cells) == body)
+        #expect(
+            try count(sheet(body), basis()).keptCells.styles == [
+                SheetTally.KeptStyle(style: 4, fallback: 4, count: 1)
+            ])
         let other = body.replacingOccurrences(of: "s=\"4\"/></row>", with: "s=\"5\"/></row>")
         #expect(try cut(other, .cells) == other)
         #expect(

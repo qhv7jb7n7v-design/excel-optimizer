@@ -55,6 +55,20 @@ public struct MemoCost: Sendable, Hashable {
     }
 }
 
+/// The figures of `MemoCost`, by the names findings use.
+public enum MemoFigure: String, Codable, Sendable, CaseIterable {
+    case rules, ruleText, areas, formatFormulas
+
+    fileprivate func value(of cost: MemoCost) -> Int {
+        switch self {
+        case .rules: cost.rules
+        case .ruleText: cost.ruleTextBytes
+        case .areas: cost.areas
+        case .formatFormulas: cost.formatFormulas
+        }
+    }
+}
+
 public enum AnalysisMemoError: Error, Equatable, Sendable {
     /// The value does not fit into what is left of the limits of the workbook; it is not kept.
     case limitExceeded
@@ -89,10 +103,18 @@ public actor AnalysisMemo {
     private let limit: MemoCost
     private var entries: [MemoSlot: Entry] = [:]
     private var used = MemoCost.zero
+    /// What all the values would have taken, the refused ones too: the same in whatever order they came.
+    private var asked = MemoCost.zero
     private var lastID = 0
 
     /// Whether some value of this workbook did not fit into the limits.
     public private(set) var isLimitExceeded = false
+
+    /// What there is too much of; nil if everything fitted. Like `isLimitExceeded`, to be asked after all reads.
+    public var exceededFigure: MemoFigure? {
+        guard isLimitExceeded else { return nil }
+        return MemoFigure.allCases.first { $0.value(of: asked) > $0.value(of: limit) }
+    }
 
     public init(limit: MemoCost = .bookLimit) {
         self.limit = limit
@@ -180,6 +202,7 @@ public actor AnalysisMemo {
         let answer: Result<any Sendable, any Error>
         switch result {
         case .success(let (value, cost)):
+            asked = asked + cost
             let total = used + cost
             if cost == .zero || (!isLimitExceeded && total.fits(in: limit)) {
                 used = total

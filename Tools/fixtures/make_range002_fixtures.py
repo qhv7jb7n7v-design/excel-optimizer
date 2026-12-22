@@ -63,6 +63,11 @@ def build():
               more_xfs=F.ALIGNED),
        "fill alignment repeats the text of a cell over empty ones (§18.18.40); a border and a fill of a rotated cell",
        offered=False, rowsKept=[[8, "alignment"], [9, "border"]], colsKept=[["E:E", "alignment"], ["F:F", "fill"]])
+    fx("neg_style_extension.xlsx",
+       F.book([sheet(DATA + [styled(8, 9), styled(9, 11)], '<col min="5" max="5" width="9" style="9"/>')],
+              more_xfs=F.EXTENDED),
+       "extLst or a foreign attribute in an xf: what it shows is not known", offered=False,
+       rowsKept=[[8, "unknownStyle"], [9, "unknownStyle"]], colsKept=[["E:E", "unknownStyle"]])
     fx("pos_alignment.xlsx",
        F.book([sheet(DATA + [styled(8, 10), styled(9, 11)], '<col min="5" max="5" width="9" style="10"/>')],
               more_xfs=F.ALIGNED),

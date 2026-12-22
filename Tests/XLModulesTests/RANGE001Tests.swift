@@ -486,8 +486,11 @@ private func write(
             try await book.context.memo.value(
                 for: MemoKey<Int>("test"), cost: { _ in MemoCost(rules: MemoCost.bookLimit.rules + 1) }, compute: { 1 })
         }
+        // the reason is said here too: the report of an optimization does not hold the findings of A-05
         let output = try await book.propose()
-        #expect(output.opportunities.isEmpty && output.findings.isEmpty)
+        #expect(output.opportunities.isEmpty)
+        #expect(codes(output) == ["RANGE-001.limitExceeded"])
+        #expect(arguments(output, "RANGE-001.limitExceeded") == [[.literal("rules")]])
     }
 
     @Test func cancellationIsNotARefusal() async throws {

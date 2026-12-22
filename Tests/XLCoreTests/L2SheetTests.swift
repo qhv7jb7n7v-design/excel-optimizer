@@ -874,11 +874,14 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
 
     /// A module that takes `style` for the default format plans to remove such a cell, a row style and a column
     /// style. Every count agrees with the plan, and the change of the look is still found.
-    @Test(arguments: ["horizontal=\"fill\"", "horizontal=\"centerContinuous\""])
-    func aMistakeOfTheModuleAboutAlignmentIsFound(alignment: String) async throws {
+    @Test(arguments: [
+        "<alignment horizontal=\"fill\"/>", "<alignment horizontal=\"centerContinuous\"/>",
+        "<extLst><ext uri=\"u\"/></extLst>", "<alignment new=\"1\"/>",
+    ])
+    func aMistakeOfTheModuleAboutAStyleIsFound(content: String) async throws {
         let styles = try styles(
             "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><cellXfs><xf/>"
-                + "<xf><alignment \(alignment)/></xf></cellXfs></styleSheet>")
+                + "<xf>\(content)</xf></cellXfs></styleSheet>")
         let data = "<row r=\"1\"><c r=\"A1\" s=\"1\"><v>7</v></c>"
         let wrong = SheetBasis(boundary: DataBoundary(maxRow: 1, maxColumn: 1), styleClasses: [0, 0], keep: [])
         func found(_ source: String, _ copy: String, _ cells: CellTrimCounts?, _ lines: LineStyleCounts?) async throws
@@ -906,6 +909,44 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
             "<cols><col min=\"2\" max=\"2\" width=\"9\"/></cols><sheetData>\(data)</row></sheetData>", nil,
             LineStyleCounts(rows: 0, columns: 1, removedColumns: 0, removedRowsAlone: 0, removedRowsWithCells: 0))
         #expect(column.map(\.check) == [.visibleStyle])
+    }
+
+    /// НФТ-3: what the standard does not name may show anything. The names it has are ordinary.
+    @Test func looksOfUnknownMarkup() throws {
+        func looks(_ fills: String, _ borders: String, _ formats: [String]) throws -> [Int] {
+            let styles = try styles(
+                "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:v=\"urn:any\"><fills>"
+                    + "<fill/>\(fills)</fills><borders><border/>\(borders)</borders><cellXfs><xf/>"
+                    + "\(formats.joined())</cellXfs></styleSheet>")
+            return (0...formats.count).map(styles.look)
+        }
+        let ordinary = try looks(
+            "", "",
+            [
+                "<xf numFmtId=\"1\" fontId=\"1\" xfId=\"1\" quotePrefix=\"1\" pivotButton=\"1\"/>",
+                "<xf applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\" "
+                    + "applyProtection=\"1\" xmlns:w=\"urn:w\"/>",
+                "<xf><alignment readingOrder=\"1\"/><protection/></xf>",
+            ])
+        #expect(Set(ordinary).count == 1)
+        let unknown = [
+            "<xf new=\"1\"/>", "<xf v:fillId=\"0\"/>", "<xf><extLst/></xf>", "<xf><alignment new=\"1\"/></xf>",
+            "<xf><alignment><extLst/></alignment></xf>", "<xf><protection new=\"1\"/></xf>", "<xf><v:any/></xf>",
+        ]
+        let found = try looks("", "", unknown)
+        #expect(found.dropFirst().allSatisfy { $0 < 0 } && Set(found).count == unknown.count + 1)
+        for fill in [
+            "<fill new=\"1\"/>", "<fill><patternFill patternType=\"none\" new=\"1\"/></fill>", "<fill><extLst/></fill>",
+            "<fill><patternFill patternType=\"none\"><bgColor new=\"1\"/></patternFill></fill>",
+        ] {
+            let found = try looks(fill + fill, "", ["<xf fillId=\"1\"/>", "<xf fillId=\"2\"/>", "<xf fillId=\"1\"/>"])
+            #expect(Set(found).count == 3 && found[1] == found[3], "\(fill)")
+        }
+        for border in ["<border new=\"1\"/>", "<border><left new=\"1\"/></border>", "<border><extLst/></border>"] {
+            let found = try looks(
+                "", border + border, ["<xf borderId=\"1\"/>", "<xf borderId=\"2\"/>", "<xf borderId=\"1\"/>"])
+            #expect(Set(found).count == 3 && found[1] == found[3], "\(border)")
+        }
     }
 
     @Test func looksOfStyles() throws {

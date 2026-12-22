@@ -1766,6 +1766,43 @@
    }
   }
  },
+ "pos_style_extension.xlsx": {
+  "blockers": [],
+  "note": "extLst or a foreign attribute in an xf: the cell stays, also in a row of the same style; quotePrefix, pivotButton and apply* are ordinary",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "A6",
+      "unknownStyle"
+     ],
+     [
+      "C6",
+      "unknownStyle"
+     ],
+     [
+      "A7",
+      "unknownStyle"
+     ],
+     [
+      "B7",
+      "unknownStyle"
+     ]
+    ],
+    "newDimension": "A1:C7",
+    "removedCells": [
+     "B6",
+     "A8"
+    ],
+    "removedRows": [
+     8
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
  "pos_tail_columns.xlsx": {
   "blockers": [],
   "note": "number format, bold, size 20 on empty cells right of the data: removed; dimension A1:F5 -> A1:C5",

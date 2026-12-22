@@ -99,7 +99,7 @@ struct L2Styles: Sendable, Equatable {
         var digests: [[UInt8]] = []
         var looks: [Look] = []
         for (index, format) in tables.formats.enumerated() {
-            guard let fillID = format.fill, let borderID = format.border, let spread = format.spread,
+            guard format.isKnown, let fillID = format.fill, let borderID = format.border, let spread = format.spread,
                 let rotation = format.rotation,
                 let isLocked = format.isLocked, let isHidden = format.isHidden,
                 let fill = number(fillID, in: fills.byIndex), let border = number(borderID, in: borders.byIndex)
@@ -153,7 +153,42 @@ private final class L2StylesHandler: XMLTagHandler {
         var rotation: Int? = 0
         var isLocked: Bool? = true
         var isHidden: Bool? = false
+        /// Nothing in it but what the standard names for an `xf`.
+        var isKnown = true
     }
+
+    /// The attributes of an element of the standard and the elements that may stand in it (ECMA-376 Part 1, §18.8).
+    /// Anything else, `extLst` first of all, may show what nobody here can tell.
+    private struct Rule {
+        let attributes: Set<String>
+        var children: Set<String> = []
+    }
+
+    private static let lineRule = Rule(attributes: ["style"], children: ["color"])
+    private static let colorRule = Rule(attributes: ["auto", "indexed", "rgb", "theme", "tint"])
+    private static let rules: [String: Rule] = [
+        "xf": Rule(
+            attributes: [
+                "numFmtId", "fontId", "fillId", "borderId", "xfId", "quotePrefix", "pivotButton", "applyNumberFormat",
+                "applyFont", "applyFill", "applyBorder", "applyAlignment", "applyProtection",
+            ], children: ["alignment", "protection"]),
+        "alignment": Rule(attributes: [
+            "horizontal", "vertical", "textRotation", "wrapText", "indent", "relativeIndent", "justifyLastLine",
+            "shrinkToFit", "readingOrder",
+        ]),
+        "protection": Rule(attributes: ["locked", "hidden"]),
+        "fill": Rule(attributes: [], children: ["patternFill", "gradientFill"]),
+        "patternFill": Rule(attributes: ["patternType"], children: ["fgColor", "bgColor"]),
+        "gradientFill": Rule(
+            attributes: ["type", "degree", "left", "right", "top", "bottom"], children: ["stop"]),
+        "stop": Rule(attributes: ["position"], children: ["color"]),
+        "border": Rule(
+            attributes: ["diagonalUp", "diagonalDown", "outline"],
+            children: ["left", "right", "top", "bottom", "diagonal", "vertical", "horizontal", "start", "end"]),
+        "left": lineRule, "right": lineRule, "top": lineRule, "bottom": lineRule, "diagonal": lineRule,
+        "vertical": lineRule, "horizontal": lineRule, "start": lineRule, "end": lineRule,
+        "fgColor": colorRule, "bgColor": colorRule, "color": colorRule,
+    ]
 
     private enum Section { case fills, borders, formats, differential }
 
@@ -207,6 +242,10 @@ private final class L2StylesHandler: XMLTagHandler {
     /// A `patternFill` without a type shows only if it has colours: decided by its first child.
     private var untypedPattern = false
     private var current = Format()
+    /// Local names of the open elements from depth 2 on; nil: not of the main namespace.
+    private var path: [String?] = []
+    /// The open fill or border holds something the rules do not name.
+    private var isForeign = false
     private var tagAttributes: [L2Attribute] = []
 
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
@@ -229,12 +268,18 @@ private final class L2StylesHandler: XMLTagHandler {
         default: break
         }
         guard let section else { return .skipChildren }
+        if section != .differential {
+            guard let isNamed = follow(element, tag, window) else { return .stop }
+            if element.depth == 2 { isForeign = false }
+            if !isNamed { isForeign = true }
+        }
         if element.depth == 2 { return startItem(element, section, tag, window) }
         switch section {
         case .formats:
-            guard element.depth == 3 else { return .skipChildren }
-            readFormatChild(element)
-            return .skipChildren
+            // an extension may be as large as it likes: that it is there is enough
+            if isForeign { return .skipChildren }
+            if element.depth == 3 { readFormatChild(element) }
+            return .proceed
         case .differential: return .skipChildren
         case .fills:
             if element.depth == 3 {
@@ -274,10 +319,17 @@ private final class L2StylesHandler: XMLTagHandler {
         }
         if section != .formats { text.append(UInt8(ascii: ">")) }
         guard element.depth == 2 else { return .proceed }
+        if isForeign, section != .formats {
+            // equal to itself only
+            isVisible = true
+            text += Array("#\(section == .fills ? tables.fills.count : tables.borders.count)".utf8)
+        }
         switch section {
         case .fills: tables.fills.append(isVisible ? text : nil)
         case .borders: tables.borders.append(isVisible ? text : nil)
-        case .formats: tables.formats.append(current)
+        case .formats:
+            current.isKnown = !isForeign
+            tables.formats.append(current)
         case .differential: break
         }
         textBytes += isVisible ? text.count : 0
@@ -313,6 +365,25 @@ private final class L2StylesHandler: XMLTagHandler {
         isVisible = false
         untypedPattern = false
         return describe(element, tag, window) ? .proceed : .stop
+    }
+
+    /// Whether the rules name the element at its place, and all its attributes; nil: its tag cannot be read.
+    private func follow(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> Bool? {
+        path.removeLast(max(path.count - (element.depth - 2), 0))
+        let isMain = element.namespace == .spreadsheetML
+        let read = window.withBytes(tag.range) { bytes -> (name: String, attributes: [String])? in
+            guard L2Tag.scan(bytes, into: &tagAttributes) else { return nil }
+            func text(_ range: Range<Int>) -> String { String(decoding: bytes[range], as: UTF8.self) }
+            return (text(L2Tag.local(L2Tag.name(bytes), in: bytes)), tagAttributes.map { text($0.name) })
+        }
+        guard let (name, attributes) = read ?? nil else { return nil }
+        let parent = path.last
+        path.append(isMain ? name : nil)
+        guard isMain, let rule = Self.rules[name] else { return false }
+        if let parent {
+            guard let parent, Self.rules[parent]?.children.contains(name) == true else { return false }
+        }
+        return attributes.allSatisfy { rule.attributes.contains($0) || $0 == "xmlns" || $0.hasPrefix("xmlns:") }
     }
 
     private static func index(_ value: XMLAttributeValueOf<Int>) -> Int? {

@@ -37,6 +37,8 @@ struct RangeTallies: Sendable {
     var skipped: [Skipped] = []
     /// Neither operation may touch the workbook; A-05 has the finding. `sheets` and `skipped` are empty.
     var isBlocked = false
+    /// Blocked because the workbook holds more of this than the limits allow.
+    var limit: MemoFigure?
 
     static let memoKey = MemoKey<RangeTallies>("RANGE.tallies")
 
@@ -53,7 +55,8 @@ struct RangeTallies: Sendable {
             try await read(from: package, context: context, patchLimit: patchLimit)
         }
         // a later read may have met the limit
-        return await context.memo.isLimitExceeded ? RangeTallies(isBlocked: true) : found
+        guard await context.memo.isLimitExceeded else { return found }
+        return RangeTallies(isBlocked: true, limit: await context.memo.exceededFigure)
     }
 
     /// A sheet pass 1 found something on.

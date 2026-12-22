@@ -96,9 +96,8 @@ struct StyleClasses {
         classes.indices.contains(style) ? classes[style] : Self.unknown
     }
 
-    /// Two unknown classes differ; one and the same index is one and the same format.
+    /// An unknown class is equal to nothing, the same index included: L2 does not take such a change either.
     func looksSame(_ style: Int, _ other: Int) -> Bool {
-        if style == other { return style != Self.unreadable }
         let known = number(style)
         return known != Self.unknown && known == number(other)
     }
