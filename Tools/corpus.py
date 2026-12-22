@@ -1457,6 +1457,86 @@ def optimize_command(args):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+# MARK: accuracy (Q-04, T19)
+
+ACCURACY_LIMIT = 0.20  # Q-04: the error of the total estimate on the gate set
+
+
+def accuracy_totals(rows):
+    """The estimate shown before the dry run against the dry run, summed over the books: in all and by operation."""
+    offered = [row for row in rows if "guessTotal" in row]
+    guess, measured = sum(r["guessTotal"] for r in offered), sum(r["measuredTotal"] for r in offered)
+    by_operation = {}
+    for row in offered:
+        for operation, bytes_ in row["guess"].items():
+            total = by_operation.setdefault(operation, {"books": 0, "guess": 0, "measured": 0})
+            total["books"] += 1
+            total["guess"] += max(0, bytes_)
+            total["measured"] += row["measured"].get(operation, 0)
+    for total in by_operation.values():
+        total["error"] = round(total["guess"] / total["measured"] - 1, 4) if total["measured"] > 0 else None
+    errors = sorted(abs(r["guessTotal"] - r["measuredTotal"]) / r["measuredTotal"]
+                    for r in offered if r["measuredTotal"] > 0)
+    return {
+        "books": len(offered), "guess": guess, "measured": measured,
+        "error": round(guess / measured - 1, 4) if measured > 0 else None,
+        "bookErrorMedian": round(errors[len(errors) // 2], 4) if errors else None,
+        "bookErrorP90": round(errors[len(errors) * 9 // 10], 4) if errors else None,
+        "byOperation": by_operation,
+    }
+
+
+def accuracy_command(args):
+    """The heuristic estimate of catalog 0.3 against the dry run (RangeHeuristicTests). The books are split into two
+    halves by the last hex digit of their SHA-256, even and odd: a change of a heuristic is chosen on one half and
+    checked on the other. Fails when the total error of the set, or of a half, is over 20 %."""
+    args.only_gate = bool(args.gate)
+    manifests = {corpus: load_manifest(args.corpus_dir, corpus) for corpus in CORPORA}
+    entries = select(args, manifests)
+    if not entries:
+        sys.exit("accuracy: no books selected")
+    scratch = tempfile.mkdtemp(prefix="xlopt-accuracy-")
+    try:
+        listing = os.path.join(scratch, "books.tsv")
+        half = {}
+        with open(listing, "w", encoding="utf-8") as handle:
+            for entry in entries:
+                path = os.path.join(args.corpus_dir, entry["corpus"], entry["file"])
+                handle.write(f"{entry['corpus']}\t{path}\t{entry['file']}\n")
+                half[(entry["corpus"], entry["file"])] = int(entry["sha256"][-1], 16) % 2
+        report = os.path.join(scratch, "report.jsonl")
+        environment = dict(os.environ)
+        environment.update({"XLOPT_ACCURACY_LIST": listing, "XLOPT_ACCURACY_OUT": report})
+        command = [os.path.join(TOOLS, "test.sh"), "--filter", "RangeHeuristicTests/everyBookOfTheList"]
+        if args.release:
+            command += ["-c", "release", "-Xswiftc", "-enable-testing"]
+        print(f"accuracy: {len(entries)} books, {' '.join(command[1:])}", flush=True)
+        log = os.path.join(scratch, "swift.log")
+        with open(log, "wb") as handle:
+            code = subprocess.run(command, cwd=REPO, env=environment, stdout=handle, stderr=subprocess.STDOUT).returncode
+        rows = []
+        if os.path.isfile(report):
+            with open(report, encoding="utf-8") as handle:
+                rows = [json.loads(line) for line in handle if line.strip()]
+        if len(rows) != len(entries):
+            with open(log, encoding="utf-8", errors="replace") as handle:
+                print(f"accuracy: {len(rows)} of {len(entries)} rows, swift exit {code}\n{handle.read()[-3000:]}")
+            return 1
+        if args.rows:
+            atomic_write(args.rows, "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows))
+        summary = {"all": accuracy_totals(rows), "commit": git_commit(), "errors": sum(1 for r in rows if "error" in r)}
+        for number, name in ((0, "halfEven"), (1, "halfOdd")):
+            summary[name] = accuracy_totals([r for r in rows if half[(r["corpus"], r["file"])] == number])
+        print(json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True))
+        over = [name for name in ("all", "halfEven", "halfOdd")
+                if summary[name]["error"] is None or abs(summary[name]["error"]) > ACCURACY_LIMIT]
+        failed = code != 0 or bool(over)
+        print("accuracy: " + (f"FAILED {over}" if failed else "ok"))
+        return 1 if failed else 0
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 # MARK: anonymize (design 2.6, T10)
 
 ANONYMIZE_TIMEOUT = 600  # seconds per book: the 100 MB synthetic book is measured too
@@ -2547,6 +2627,14 @@ def build_parser():
     optimize.add_argument("--summary", help="also write the aggregates as JSON to this path (outside the repository)")
     optimize.add_argument("--catalog", choices=("0.2", "0.3"), default="0.2", help="the operations of a release")
     optimize.add_argument("--rows", help="keep the rows (codes and numbers per book) as JSON Lines, outside the repository")
+
+    accuracy = commands.add_parser("accuracy", help="the heuristic estimate against the dry run, book by book (Q-04)")
+    accuracy.set_defaults(handler=accuracy_command)
+    accuracy.add_argument("--gate", help="only the books of this set of gates.json, for example gate-0.3")
+    accuracy.add_argument("--corpora", default="private,public", help="comma separated: private, public")
+    accuracy.add_argument("--files", nargs="+", help="only books whose path contains one of these parts")
+    accuracy.add_argument("--release", action="store_true", help="build the tests with -c release (much faster)")
+    accuracy.add_argument("--rows", help="keep the rows (ids and numbers per book) as JSON Lines, outside the repository")
 
     anonymize = commands.add_parser("anonymize", help="xlopt anonymize on every book, the copy checked independently "
                                     "and deleted: refusals, L1, audit, growth, A-3 (design 2.6, T10)")
