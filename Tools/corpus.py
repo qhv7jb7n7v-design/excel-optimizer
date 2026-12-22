@@ -1363,10 +1363,30 @@ def range_totals(written):
     }
 
 
+GATE_OUTCOMES = {"written": "written", "nothingOffered": "nothing", "blocked": "blocked", "notWritable": "rejected"}
+
+
+def gate_outcomes(args, rows):
+    """The books of the set whose row is not the outcome the set names: codes only. A refusal of the plan or of the
+    write is none of the four outcomes, so it is always reported."""
+    with open(os.path.join(args.corpus_dir, "gates.json"), encoding="utf-8") as handle:
+        entries = json.load(handle)[args.gate]
+    wanted = {(entry["corpus"], entry["file"]): entry.get("outcome") for entry in entries}
+    found = []
+    for row in rows:
+        expected = wanted.get((row["corpus"], row["file"]))
+        if expected and GATE_OUTCOMES.get(row["status"]) != expected:
+            name = book_name(row["corpus"], row["file"])
+            found.append(f"{row['corpus']}/{name}: {row['status']}, the set says {expected}")
+    return found
+
+
 def optimize_command(args):
     """Every operation of a catalog with every confirmation on every selected book, results in a temporary folder that
     is deleted at the end: 0.2 is PKG-003, META-001, PKG-001 (PackagingCorpusTests), 0.3 adds RANGE-001, -002, -003
-    with L2 and a second run over the copy (RangeCorpusTests). Prints aggregates; `--summary` keeps them as JSON."""
+    with L2 and a second run over the copy (RangeCorpusTests). Prints aggregates; `--summary` keeps them as JSON.
+    `--gate` takes the books of one set of gates.json and, where the set says what each must come to, checks it."""
+    args.only_gate = bool(args.gate)
     manifests = {corpus: load_manifest(args.corpus_dir, corpus) for corpus in CORPORA}
     entries = select(args, manifests)
     if not entries:
@@ -1378,6 +1398,9 @@ def optimize_command(args):
         with open(listing, "w", encoding="utf-8") as handle:
             for entry in entries:
                 path = os.path.join(args.corpus_dir, entry["corpus"], entry["file"])
+                if args.gate and sha256_of(path) != entry["sha256"]:
+                    name = book_name(entry["corpus"], entry["file"])
+                    sys.exit(f"optimize: {entry['corpus']}/{name}: SHA-256 differs from {args.gate}")
                 handle.write(f"{entry['corpus']}\t{path}\t{entry['file']}\n")
                 scans[(entry["corpus"], entry["file"])] = scan_book(path)
         report = os.path.join(scratch, "report.jsonl")
@@ -1413,6 +1436,12 @@ def optimize_command(args):
         if args.rows:
             atomic_write(args.rows, "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows))
         failed = code != 0
+        if args.gate:
+            unexpected = gate_outcomes(args, rows)
+            for line in unexpected:
+                print(f"  FAIL {line}")
+            print(f"optimize: {args.gate}: {len(rows)} books, {len(unexpected)} with another outcome than the set says")
+            failed = failed or bool(unexpected)
         for corpus, part in summary.items():
             if corpus not in CORPORA:
                 continue
@@ -2510,7 +2539,8 @@ def build_parser():
 
     optimize = commands.add_parser("optimize", help="every operation of a catalog on every book, results in a temporary "
                                    "folder: L1, refusals, saving (design 2.2, T13)")
-    optimize.set_defaults(handler=optimize_command, gate=None, only_gate=False)
+    optimize.set_defaults(handler=optimize_command)
+    optimize.add_argument("--gate", help="only the books of this set of gates.json, for example gate-0.3")
     optimize.add_argument("--corpora", default="private,public", help="comma separated: private, public")
     optimize.add_argument("--files", nargs="+", help="only books whose path contains one of these parts")
     optimize.add_argument("--release", action="store_true", help="build the tests with -c release (much faster)")
