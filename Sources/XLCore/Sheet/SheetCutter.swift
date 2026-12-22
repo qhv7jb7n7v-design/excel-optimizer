@@ -1,0 +1,924 @@
+import XLPackage
+
+/// The byte patches of one sheet and what they remove.
+package struct SheetCut: Sendable {
+    package let patches: SplicePatchList
+    package let tally: SheetTally
+}
+
+package enum SheetCutError: Error, Sendable, Equatable {
+    /// The part cannot be read or edited, whatever the rule.
+    case splice(SpliceError)
+    /// The boundary of the data, or what the rule removed, is not what the plan says (ADR-0012, item 2).
+    case countsDiffer
+    /// Markup whose cells, rows or columns cannot be told for sure: nothing is cut.
+    case unexpectedMarkup
+    /// More than `SplicePatchList` holds.
+    case tooManyPatches
+    /// The edit asks for what the cutter does not do, or lacks the basis its rules need.
+    case invalidEdit
+}
+
+/// Applies the rule of a `SheetEdit` to a worksheet (design 3.2, sections 2.3 and 2.4; ADR-0012, items 1 and 2).
+///
+/// One pass: SAX2 decides, `XMLTagLexer` gives the byte offsets, and both must agree. The plan's counts, and the
+/// boundary of the data, are checked against the sheet. `PatchedSource` then serves the bytes with the patches.
+package enum SheetCutter {
+    /// Counts for the plan, without patches: RANGE-001 alone, RANGE-002 alone and both, in one reading.
+    /// `input` nil: RANGE-002 is not looked at.
+    package static func count(
+        basis: SheetBasis, input: [CellArea]?, in source: some ByteSource, limits: ReadLimits
+    ) throws(SheetCutError) -> SheetTally {
+        let pass = SheetCutPass(basis: basis, input: input)
+        try run(pass, over: source, limits: limits)
+        return try pass.finish().tally
+    }
+
+    /// The patches of `edit`; throws `countsDiffer` when they are not exactly what the plan expects.
+    package static func locate(
+        _ edit: SheetEdit, in source: some ByteSource, limits: ReadLimits
+    ) throws(SheetCutError) -> SheetCut {
+        // T3: the blocks of conditional formatting
+        guard edit.formats.isEmpty, edit.basis != nil || (edit.cells == nil && edit.lines == nil),
+            edit.elements.allSatisfy({ $0.expectedMatches >= 0 })
+        else { throw .invalidEdit }
+        let isRuled = edit.cells != nil || edit.lines != nil
+        let pass = SheetCutPass(
+            basis: isRuled ? edit.basis : nil, input: edit.lines?.input, elements: edit.elements.map(\.spliceEdit),
+            cutsCells: edit.cells != nil, cutsLines: edit.lines != nil)
+        try run(pass, over: source, limits: limits)
+        let cut = try pass.finish()
+        if let cells = edit.cells, cells.expected != cut.tally.cellCounts { throw .countsDiffer }
+        if let lines = edit.lines, lines.expected != cut.tally.lineCounts { throw .countsDiffer }
+        return cut
+    }
+
+    private static func run(
+        _ pass: SheetCutPass, over source: some ByteSource, limits: ReadLimits
+    ) throws(SheetCutError) {
+        do throws(SpliceError) {
+            _ = try XMLTagWalk.run(
+                pass, over: source, vocabulary: pass.vocabulary, tracked: SheetCutPass.tracked,
+                detailed: SheetCutPass.detailed, limits: limits)
+        } catch {
+            throw pass.failure ?? .splice(error)
+        }
+    }
+}
+
+// MARK: - names
+
+/// The names as SAX2 reports them, looked up once per pass.
+private struct CutIDs {
+    /// What a sheet has millions of comes first.
+    static let elements = [
+        "c", "v", "f", "row", "is", "worksheet", "sheetData", "sheetFormatPr", "cols", "col", "dimension", "pageSetup",
+    ].map { XMLName(.spreadsheetML, $0) }
+    static let attributes = [
+        "r", "s", "t", "cm", "vm", "customFormat", "ref", "min", "max", "style", "zeroHeight", "thickTop",
+        "thickBottom",
+    ].map { XMLName(nil, $0) }
+
+    let cell, value, formula, row, inlineString, worksheet, sheetData, formatDefaults, columns, column: XMLNameID?
+    let dimension, pageSetup: XMLNameID?
+    let r, s, t, cm, vm, customFormat, ref, min, max, style: XMLNameID?
+    let rowDefaults: [XMLNameID?]
+    let relationship: XMLNameID?
+
+    init(_ vocabulary: XMLVocabulary) {
+        func element(_ name: String) -> XMLNameID? { vocabulary.id(of: XMLName(.spreadsheetML, name)) }
+        func attribute(_ name: String) -> XMLNameID? { vocabulary.id(of: XMLName(nil, name)) }
+        cell = element("c")
+        value = element("v")
+        formula = element("f")
+        row = element("row")
+        inlineString = element("is")
+        worksheet = element("worksheet")
+        sheetData = element("sheetData")
+        formatDefaults = element("sheetFormatPr")
+        columns = element("cols")
+        column = element("col")
+        dimension = element("dimension")
+        pageSetup = element("pageSetup")
+        r = attribute("r")
+        s = attribute("s")
+        t = attribute("t")
+        cm = attribute("cm")
+        vm = attribute("vm")
+        customFormat = attribute("customFormat")
+        ref = attribute("ref")
+        min = attribute("min")
+        max = attribute("max")
+        style = attribute("style")
+        rowDefaults = ["zeroHeight", "thickTop", "thickBottom"].map(attribute)
+        relationship = vocabulary.id(of: XMLName(.officeRelationships, "id"))
+    }
+}
+
+extension XMLStartElement {
+    fileprivate func text(_ name: XMLNameID?) -> String? { name.flatMap { attribute($0) } }
+    fileprivate func has(_ name: XMLNameID?) -> Bool { name.map { hasAttribute($0) } ?? false }
+    fileprivate func number(_ name: XMLNameID?) -> XMLAttributeValueOf<Int> { name.map { integer($0) } ?? .absent }
+
+    /// 0 without the attribute, `unreadable` if it is no number.
+    fileprivate func styleIndex(_ name: XMLNameID?) -> Int {
+        switch number(name) {
+        case .absent: 0
+        case .invalid: StyleClasses.unreadable
+        case .value(let index): index
+        }
+    }
+}
+
+// MARK: - the bytes of a tag
+
+/// Attributes of a start tag as written, namespace declarations included. SAX2 has accepted the tag already.
+private enum RawTag {
+    typealias Name = Slice<UnsafeBufferPointer<UInt8>>
+
+    static let equals = UInt8(ascii: "=")
+
+    /// False: the bytes are not what a start tag looks like.
+    static func forEachAttribute(_ tag: UnsafeBufferPointer<UInt8>, _ body: (Name, Name) -> Void) -> Bool {
+        var index = 1
+        func skipSpace() { while index < tag.count, isSpace(tag[index]) { index += 1 } }
+        func isEnd(_ byte: UInt8) -> Bool { byte == UInt8(ascii: ">") || byte == UInt8(ascii: "/") }
+        while index < tag.count, !isSpace(tag[index]), !isEnd(tag[index]) { index += 1 }
+        while true {
+            skipSpace()
+            guard index < tag.count else { return false }
+            if isEnd(tag[index]) { return true }
+            let nameStart = index
+            while index < tag.count, !isSpace(tag[index]), tag[index] != equals { index += 1 }
+            let name = tag[nameStart..<index]
+            skipSpace()
+            guard index < tag.count, tag[index] == equals else { return false }
+            index += 1
+            skipSpace()
+            guard index < tag.count, tag[index] == UInt8(ascii: "\"") || tag[index] == UInt8(ascii: "'") else {
+                return false
+            }
+            let quote = tag[index]
+            let valueStart = index + 1
+            index = valueStart
+            while index < tag.count, tag[index] != quote { index += 1 }
+            guard index < tag.count else { return false }
+            body(name, tag[valueStart..<index])
+            index += 1
+        }
+    }
+
+    static func isSpace(_ byte: UInt8) -> Bool {
+        byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
+    }
+
+    static func `is`(_ name: Name, _ text: StaticString) -> Bool {
+        name.elementsEqual(UnsafeBufferPointer(start: text.utf8Start, count: text.utf8CodeUnitCount))
+    }
+
+    static func hasLocalName(_ name: Name, _ text: StaticString) -> Bool {
+        guard let colon = name.firstIndex(of: UInt8(ascii: ":")) else { return `is`(name, text) }
+        return `is`(name[(colon + 1)...], text)
+    }
+}
+
+// MARK: - the pass
+
+/// The handler of the one reading. An element is taken for a row, a cell or a column only on its exact path, as in
+/// `SheetScanner`; whatever stands elsewhere is content or a refusal, never an empty cell.
+final class SheetCutPass: XMLTagHandler {
+    static let tracked = ["c", "row", "cols", "col"].map { XMLName(.spreadsheetML, $0) }
+    static let detailed = ["row", "col", "dimension", "pageSetup"].map { XMLName(.spreadsheetML, $0) }
+
+    let vocabulary: XMLVocabulary
+    private(set) var failure: SheetCutError?
+
+    private let ids: CutIDs
+    private let basis: SheetBasis?
+    private let classes: StyleClasses
+    private let maxRow: Int
+    private let maxColumn: Int
+    private let countsLines: Bool
+    private let cutsCells: Bool
+    private let cutsLines: Bool
+    private var patches = SplicePatchList()
+    private var tally = SheetTally()
+
+    // protected areas that reach past the data, by first row
+    private var areas: [KeepArea]
+    private var nextArea = 0
+    private var input: [CellArea]
+    private var nextInput = 0
+    private var cellCover = AreaCover(count: 0)
+    private var lineCover = AreaCover(count: 1)
+    private var inputCover = AreaCover(count: 1)
+    /// By column, for `col`: the code of the area that touches it.
+    private var columnCodes: [UInt8?] = []
+    private var inputColumns: [Bool] = []
+
+    // cuts by selector
+    private struct ElementCut {
+        let ids: [String]
+        let attribute: XMLNameID?  // nil: the whole element
+        let expected: Int
+        var found = 0
+    }
+    private var elementCuts: [ElementCut] = []
+    private var openCuts: [(edit: Int, depth: Int)] = []
+
+    // the frame of the sheet
+    private enum Place { case outside, columns, data }
+    private var place = Place.outside
+    private var sawData = false
+    private var sawColumns = false
+    private var sawDefaults = false
+    private var dimension: (text: String, value: Range<Int64>)?
+    private var sawDimension = false
+    private var keepsBareRows = false
+    private var defaultWidth: [UInt8]?
+    private var defaultDescent: (name: [UInt8], value: [UInt8])?
+
+    // columns
+    private struct Column {
+        enum Fate { case stays, losesStyle, goes }
+        var fate: Fate
+        let style: Range<Int64>?
+        var range: Range<Int64> = 0..<0
+    }
+    private var columns: [Column] = []  // of the open `cols`
+    private var columnsHaveText = false
+    private var columnRanges: [ClosedRange<Int>] = []
+    /// `cellXfs` index by column.
+    private var columnStyles = [Int](repeating: 0, count: XMLCellAddress.maxColumn + 1)
+    /// Every style a cell without a row style can show.
+    private var fallbacks: [Int] = []
+    /// By style of a row: the first fallback that looks different.
+    private var differing: [Int: Int?] = [:]
+
+    // the open row
+    private var row = 0
+    private var column = 0
+    private var rowStyle: Int?
+    private var isStripped = false
+    private var styleCuts: [Range<Int64>] = []
+    private var rowStays = false
+    private var rowHasCells = false
+    private var rowHasContent = false
+    private var placeIsLost = false
+    /// Where the last child of the row (or of `cols`) ended.
+    private var childEnd: Int64 = 0
+    private var cellCuts: [Range<Int64>] = []
+    private var cutCells: Int64 = 0
+    private var cutBytes: Int64 = 0
+
+    // the open cell
+    private var inCell = false
+    private var cellStyle = 0
+    private var cellIsPlain = false
+    private var cellHasContent = false
+    /// Its depth; its subtree is content.
+    private var strangeDepth: Int?
+
+    // what is found
+    private var contentRow = 0
+    private var contentColumn = 0
+    private var used: CellArea?
+    private var keptCodes = [Int64](repeating: 0, count: KeptReason.allCases.count)
+    private var keptCellStyles = KeptStyleCounter()
+    private var keptRowCodes = [Int64](repeating: 0, count: KeptReason.allCases.count)
+    private var keptRowStyles = KeptStyleCounter()
+    private var keptColumnCodes = [Int64](repeating: 0, count: KeptReason.allCases.count)
+    private var keptColumnStyles = KeptStyleCounter()
+
+    /// Without `basis` only `elements` are cut and the sheet is not judged.
+    init(
+        basis: SheetBasis?, input: [CellArea]?, elements: [SpliceEdit] = [], cutsCells: Bool = false,
+        cutsLines: Bool = false
+    ) {
+        var names = CutIDs.elements + CutIDs.attributes + [XMLName(.officeRelationships, "id")]
+        for case .attribute(let name) in elements.map(\.removal) where !names.contains(name) { names.append(name) }
+        let vocabulary = XMLVocabulary(names)
+        self.vocabulary = vocabulary
+        ids = CutIDs(vocabulary)
+        self.basis = basis
+        self.cutsCells = cutsCells
+        self.cutsLines = cutsLines
+        countsLines = input != nil
+        classes = StyleClasses(basis?.styleClasses ?? [])
+        let maxRow = basis?.boundary.maxRow ?? 0
+        let maxColumn = basis?.boundary.maxColumn ?? 0
+        self.maxRow = maxRow
+        self.maxColumn = maxColumn
+        // an area inside the data protects nothing the rules could take
+        func reachesOut(_ area: CellArea) -> Bool { area.lastRow > maxRow || area.lastColumn > maxColumn }
+        // a decoded plan may come unsorted
+        areas = (basis?.keep ?? []).map { KeepArea(area: Self.normal($0.area), reason: $0.reason) }
+            .filter { reachesOut($0.area) }.sorted()
+        self.input = (input ?? []).map(Self.normal).filter(reachesOut).sorted()
+        elementCuts = elements.map { edit in
+            let wanted: [String] = if case .pageSetup(let ids) = edit.selector { ids } else { [] }
+            let attribute: XMLNameID? =
+                if case .attribute(let name) = edit.removal { vocabulary.id(of: name) } else { nil }
+            return ElementCut(ids: wanted, attribute: attribute, expected: edit.expectedMatches)
+        }
+        tally.elementBytes = [Int64](repeating: 0, count: elements.count)
+        if basis != nil { cellCover = AreaCover(count: XMLCellAddress.maxColumn + 1) }
+        if countsLines { coverColumns() }
+    }
+
+    private static func normal(_ area: CellArea) -> CellArea {
+        CellArea(
+            firstRow: min(area.firstRow, area.lastRow), firstColumn: min(area.firstColumn, area.lastColumn),
+            lastRow: max(area.firstRow, area.lastRow), lastColumn: max(area.firstColumn, area.lastColumn))
+    }
+
+    /// Its columns within the sheet; nil: none.
+    private static func columns(of area: CellArea) -> ClosedRange<Int>? {
+        let first = max(area.firstColumn, 1)
+        let last = min(area.lastColumn, XMLCellAddress.maxColumn)
+        return first <= last ? first...last : nil
+    }
+
+    private func coverColumns() {
+        columnCodes = [UInt8?](repeating: nil, count: XMLCellAddress.maxColumn + 1)
+        inputColumns = [Bool](repeating: false, count: XMLCellAddress.maxColumn + 1)
+        for area in areas where area.area.lastColumn > maxColumn {
+            for column in Self.columns(of: area.area) ?? 0...0 where columnCodes[column] == nil {
+                columnCodes[column] = Self.code(area.reason)
+            }
+        }
+        for area in input where area.lastColumn > maxColumn {
+            for column in Self.columns(of: area) ?? 0...0 { inputColumns[column] = true }
+        }
+    }
+
+    private static let reasonCodes = Dictionary(
+        uniqueKeysWithValues: KeptReason.allCases.enumerated().map { ($1, UInt8($0)) })
+    private static func code(_ reason: KeptReason) -> UInt8 { reasonCodes[reason] ?? 0 }
+    private static let otherMarkup = Int(code(.otherMarkup))
+
+    // MARK: result
+
+    /// Call once, after the walk.
+    func finish() throws(SheetCutError) -> SheetCut {
+        if let failure { throw failure }
+        for (index, cut) in elementCuts.enumerated() where cut.found != cut.expected {
+            throw .splice(.matchCount(edit: index, expected: cut.expected, found: cut.found))
+        }
+        if let basis {
+            guard basis.boundary == DataBoundary(maxRow: contentRow, maxColumn: contentColumn) else {
+                throw .countsDiffer
+            }
+            tally.usedArea = used
+            tally.keptCells = kept(keptCodes, keptCellStyles, tally.keptCells)
+            tally.keptRows = kept(keptRowCodes, keptRowStyles, tally.keptRows)
+            tally.keptColumns = kept(keptColumnCodes, keptColumnStyles, tally.keptColumns)
+            if cutsCells, tally.cells > 0, let dimension {
+                let area = used.map(Self.reference) ?? "A1"
+                if area != dimension.text { add(.value, dimension.value, replacement: Array(area.utf8)) }
+            }
+        }
+        if let failure { throw failure }
+        return SheetCut(patches: patches, tally: tally)
+    }
+
+    private func kept(_ codes: [Int64], _ styles: KeptStyleCounter, _ rest: SheetTally.Kept) -> SheetTally.Kept {
+        var kept = rest
+        for (reason, count) in zip(KeptReason.allCases, codes) where count > 0 { kept.reasons[reason] = count }
+        kept.styles = styles.styles
+        return kept
+    }
+
+    private static func reference(_ area: CellArea) -> String {
+        let first = letters(area.firstColumn) + String(area.firstRow)
+        let last = letters(area.lastColumn) + String(area.lastRow)
+        return first == last ? first : first + ":" + last
+    }
+
+    private static func letters(_ column: Int) -> String {
+        var text = ""
+        var rest = column
+        while rest > 0 {
+            text = String(UnicodeScalar(UInt8(ascii: "A") + UInt8((rest - 1) % 26))) + text
+            rest = (rest - 1) / 26
+        }
+        return text
+    }
+
+    // MARK: helpers
+
+    private func fail(_ error: SheetCutError) {
+        if failure == nil { failure = error }
+    }
+
+    private func add(_ kind: SplicePatch.Kind, _ range: Range<Int64>, replacement: [UInt8] = []) {
+        do throws(SplicePatchError) {
+            try patches.add(SplicePatch(kind, range, replacement: replacement))
+        } catch {
+            switch error {
+            case .overlap: fail(.splice(.overlap))
+            case .malformed: fail(.splice(.desync))
+            case .tooMany: fail(.tooManyPatches)
+            }
+        }
+    }
+
+    /// Only white space there; false also when the bytes are gone, and then the walk fails.
+    private func isBlank(_ range: Range<Int64>, _ window: XMLTagWindow) -> Bool {
+        range.isEmpty || window.withBytes(range) { $0.allSatisfy(RawTag.isSpace) } ?? false
+    }
+
+    // MARK: events
+
+    func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
+        if !elementCuts.isEmpty, element.name == ids.pageSetup { select(element, tag, window) }
+        if basis != nil {
+            switch place {
+            case .data: startInData(element, tag, window)
+            case .columns: startColumn(element, tag, window)
+            case .outside: startOutside(element, tag, window)
+            }
+        }
+        return failure == nil ? .proceed : .stop
+    }
+
+    func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
+        while let open = openCuts.last, open.depth == element.depth {
+            openCuts.removeLast()
+            add(.element, element.range)
+            tally.elementBytes[open.edit] += element.end - element.start
+        }
+        switch place {
+        case .data: endInData(element, window)
+        case .columns:
+            if element.depth == 2 { endColumn(element, window) }
+            if element.depth == 1 { endColumns(element, window) }
+        case .outside: break
+        }
+        return failure == nil ? .proceed : .stop
+    }
+
+    // MARK: cuts by selector (ADR-0010), as `XMLSplice` makes them
+
+    private func select(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
+        guard let value = element.text(ids.relationship) else { return }
+        for index in elementCuts.indices
+        where elementCuts[index].ids.contains(where: { $0.utf8.elementsEqual(value.utf8) }) {
+            if let attribute = elementCuts[index].attribute {
+                guard element.hasAttribute(attribute) else { continue }
+                // nil fails the walk
+                guard let span = window.attribute(attribute, of: element, tag) else { return }
+                add(.attribute, span.range)
+                tally.elementBytes[index] += span.range.upperBound - span.range.lowerBound
+            } else {
+                guard tag.depth > 0 else { return fail(.splice(.overlap)) }
+                openCuts.append((edit: index, depth: tag.depth))
+            }
+            elementCuts[index].found += 1
+        }
+    }
+
+    // MARK: around the data
+
+    private func startOutside(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
+        guard element.depth > 0 else {
+            if element.name != ids.worksheet { fail(.unexpectedMarkup) }
+            return
+        }
+        guard let name = element.name else { return }
+        let isChild = element.depth == 1
+        switch name {
+        case ids.sheetData:
+            guard isChild, !sawData else { return fail(.unexpectedMarkup) }
+            sawData = true
+            place = .data
+            endOfColumns()
+        case ids.columns:
+            guard isChild, !sawData else { return fail(.unexpectedMarkup) }
+            sawColumns = true
+            place = .columns
+            columns.removeAll(keepingCapacity: true)
+            columnsHaveText = false
+            childEnd = tag.end
+            if countsLines { window.hold(from: tag.start) }
+        case ids.formatDefaults:
+            // later than the schema puts it, it would come after the decisions that need it
+            guard isChild, !sawDefaults, !sawColumns, !sawData else { return fail(.unexpectedMarkup) }
+            sawDefaults = true
+            readDefaults(element, tag, window)
+        case ids.dimension:
+            guard isChild else { return }
+            guard !sawDimension else { return fail(.unexpectedMarkup) }
+            sawDimension = true
+            if let ref = ids.ref, let text = element.attribute(ref) {
+                guard let span = window.attribute(ref, of: element, tag) else { return }
+                dimension = (text, span.value)
+            }
+        case ids.column, ids.row, ids.cell: fail(.unexpectedMarkup)
+        default: break
+        }
+    }
+
+    private func readDefaults(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
+        for id in ids.rowDefaults {
+            // a value that is no boolean keeps the rows too
+            if let text = element.text(id), Self.boolean(text) != false { keepsBareRows = true }
+        }
+        let isRead = window.withBytes(tag.range) { bytes in
+            RawTag.forEachAttribute(bytes) { name, value in
+                if RawTag.is(name, "defaultColWidth") { defaultWidth = Array(value) }
+                if RawTag.hasLocalName(name, "dyDescent") { defaultDescent = (Array(name), Array(value)) }
+            }
+        }
+        if isRead != true { fail(.splice(.desync)) }
+    }
+
+    private static func boolean(_ text: String) -> Bool? {
+        switch text {
+        case "1", "true": true
+        case "0", "false": false
+        default: nil
+        }
+    }
+
+    // MARK: columns
+
+    private func startColumn(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
+        guard element.depth == 2, element.name == ids.column else { return fail(.unexpectedMarkup) }
+        let styleValue = element.number(ids.style)
+        guard let first = element.number(ids.min).value, let last = element.number(ids.max).value, first >= 1,
+            first <= last, last <= XMLCellAddress.maxColumn, styleValue != .invalid,
+            columnRanges.count < XMLCellAddress.maxColumn  // more of them overlap
+        else { return fail(.unexpectedMarkup) }
+        columnRanges.append(first...last)
+        let style = styleValue.value ?? 0
+        if style != 0 { for column in first...last { columnStyles[column] = style } }
+        guard countsLines else { return }
+        if !columnsHaveText, !isBlank(childEnd..<tag.start, window) { columnsHaveText = true }
+
+        guard let id = ids.style, styleValue != .absent, maxColumn > 0, last > maxColumn,
+            canLoseStyle(first...last, style: style)
+        else {
+            columns.append(Column(fate: .stays, style: nil))
+            return
+        }
+        guard let span = window.attribute(id, of: element, tag) else { return }
+        var isBare = true
+        let isRead = window.withBytes(tag.range) { bytes in
+            RawTag.forEachAttribute(bytes) { name, value in
+                if RawTag.is(name, "min") || RawTag.is(name, "max") || RawTag.is(name, "style") { return }
+                if RawTag.is(name, "width"), let defaultWidth, value.elementsEqual(defaultWidth) { return }
+                isBare = false
+            }
+        }
+        if isRead != true { fail(.splice(.desync)) }
+        columns.append(Column(fate: isBare ? .goes : .losesStyle, style: span.range))
+    }
+
+    /// Counts the reason if not.
+    private func canLoseStyle(_ range: ClosedRange<Int>, style: Int) -> Bool {
+        if range.lowerBound <= maxColumn {
+            if style != 0 { tally.keptColumns.crossesData += 1 }
+            return false
+        }
+        if let code = range.lazy.compactMap({ self.columnCodes[$0] }).first {
+            if style != 0 { keptColumnCodes[Int(code)] += 1 }
+            return false
+        }
+        if range.contains(where: { inputColumns[$0] }) {
+            if style != 0 { tally.keptColumns.input += 1 }
+            return false
+        }
+        guard classes.looksSame(style, 0) else {
+            keptColumnStyles.add(style, insteadOf: 0, classes)
+            return false
+        }
+        return true
+    }
+
+    private func endColumn(_ element: XMLElementSpan, _ window: XMLTagWindow) {
+        childEnd = element.end
+        guard countsLines, let last = columns.indices.last else { return }
+        columns[last].range = element.range
+        if columns[last].fate == .goes, !isBlank(element.content, window) { columns[last].fate = .losesStyle }
+    }
+
+    private func endColumns(_ element: XMLElementSpan, _ window: XMLTagWindow) {
+        place = .outside
+        guard countsLines else { return }
+        if !columnsHaveText, !isBlank(childEnd..<element.contentEnd, window) { columnsHaveText = true }
+        window.release()
+        tally.styledColumns += Int64(columns.count { $0.fate != .stays })
+        // `cols` must not be left empty
+        let allGo = !columns.isEmpty && columns.allSatisfy { $0.fate == .goes }
+        if allGo, !columnsHaveText {
+            tally.removedColumns += Int64(columns.count)
+            cutColumns(.element, element.range)
+            return
+        }
+        for column in columns {
+            if column.fate == .goes, !allGo {
+                tally.removedColumns += 1
+                cutColumns(.element, column.range)
+            } else if column.fate != .stays, let style = column.style {
+                cutColumns(.attribute, style)
+            }
+        }
+    }
+
+    private func cutColumns(_ kind: SplicePatch.Kind, _ range: Range<Int64>) {
+        let bytes = range.upperBound - range.lowerBound
+        tally.lineBytesAlone += bytes
+        tally.lineBytesTogether += bytes
+        if cutsLines { add(kind, range) }
+    }
+
+    /// All columns are known: what a row without a style of its own falls back to.
+    private func endOfColumns() {
+        columnRanges.sort { $0.lowerBound < $1.lowerBound }
+        guard !zip(columnRanges, columnRanges.dropFirst()).contains(where: { $0.upperBound >= $1.lowerBound }) else {
+            return fail(.unexpectedMarkup)
+        }
+        // columns without `col` have style 0
+        fallbacks = Set(columnStyles.dropFirst()).sorted()
+    }
+
+    // MARK: rows
+
+    private func startInData(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
+        if strangeDepth != nil { return startStrange(element) }
+        if inCell {
+            let name = element.name
+            if name == ids.value || name == ids.formula || name == ids.inlineString { cellHasContent = true }
+            cellIsPlain = false
+        } else if element.depth == 3, element.name == ids.cell {
+            startCell(element, tag, window)
+        } else if element.depth == 2, element.name == ids.row {
+            startRow(element, tag, window)
+        } else {
+            guard element.depth > 2 else { return fail(.unexpectedMarkup) }
+            strangeDepth = element.depth
+            stay(window)
+            startStrange(element)
+        }
+    }
+
+    /// Markup such as `mc:AlternateContent` inside a row: every cell there counts as content.
+    private func startStrange(_ element: borrowing XMLStartElement) {
+        if element.name == ids.cell {
+            placeIsLost = true
+            guard let cell = ids.r.flatMap({ element.cellAddress($0).value }), cell.row == row else {
+                return fail(.unexpectedMarkup)
+            }
+            rowHasContent = true
+            contentColumn = max(contentColumn, cell.column)
+            use(cell.column)
+        } else if element.name == ids.row {
+            fail(.unexpectedMarkup)
+        }
+    }
+
+    private func startRow(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
+        let last = row
+        switch element.number(ids.r) {
+        case .absent: row = last + 1
+        case .value(let number): row = number
+        case .invalid: return fail(.unexpectedMarkup)
+        }
+        guard row > last, row <= XMLCellAddress.maxRow else { return fail(.unexpectedMarkup) }
+        column = 0
+        rowStays = false
+        rowHasCells = false
+        rowHasContent = false
+        placeIsLost = false
+        childEnd = tag.end
+        cellCuts.removeAll(keepingCapacity: true)
+        cutCells = 0
+        cutBytes = 0
+        rowStyle = nil
+        if let text = element.text(ids.customFormat) {
+            switch Self.boolean(text) {
+            case true?: rowStyle = element.styleIndex(ids.s)
+            case false?: break
+            case nil: rowStyle = StyleClasses.unreadable
+            }
+        }
+        openAreas()
+        window.hold(from: tag.start)  // until the row is known to stay
+
+        isStripped = false
+        styleCuts.removeAll(keepingCapacity: true)
+        guard countsLines, maxRow > 0, row > maxRow, let style = rowStyle, canLoseRowStyle(style) else { return }
+        isStripped = true
+        for id in [ids.s, ids.customFormat] {
+            guard let id, element.hasAttribute(id) else { continue }
+            guard let span = window.attribute(id, of: element, tag) else { return }
+            styleCuts.append(span.range)
+        }
+    }
+
+    private func openAreas() {
+        while nextArea < areas.count, areas[nextArea].area.firstRow <= row {
+            let area = areas[nextArea].area
+            let code = Self.code(areas[nextArea].reason)
+            if let columns = Self.columns(of: area) {
+                cellCover.cover(columns, from: row, to: area.lastRow, code: code)
+            }
+            lineCover.cover(0...0, from: row, to: area.lastRow, code: code)
+            nextArea += 1
+        }
+        while nextInput < input.count, input[nextInput].firstRow <= row {
+            inputCover.cover(0...0, from: row, to: input[nextInput].lastRow, code: 0)
+            nextInput += 1
+        }
+    }
+
+    private func canLoseRowStyle(_ style: Int) -> Bool {
+        if let code = lineCover.code(at: 0, row: row) {
+            keptRowCodes[Int(code)] += 1
+            return false
+        }
+        if inputCover.code(at: 0, row: row) != nil {
+            tally.keptRows.input += 1
+            return false
+        }
+        let other: Int?
+        if let known = differing[style] {
+            other = known
+        } else {
+            other = fallbacks.first { !classes.looksSame(style, $0) }
+            differing[style] = .some(other)
+        }
+        if let other {
+            keptRowStyles.add(style, insteadOf: other, classes)
+            return false
+        }
+        return true
+    }
+
+    /// Something in the row stays, so the row does.
+    private func stay(_ window: XMLTagWindow) {
+        guard !rowStays else { return }
+        rowStays = true
+        window.release()
+    }
+
+    private func endRow(_ element: XMLElementSpan, _ window: XMLTagWindow) {
+        if rowHasContent { contentRow = row }
+        guard cutCells > 0 || isStripped else { return window.release() }
+        if !rowStays, keepsBareRows || !isBlank(childEnd..<element.contentEnd, window) { rowStays = true }
+        var hasStyle = false
+        var hasOther = false
+        if !rowStays {
+            let isRead = window.withBytes(element.startTag) { bytes in
+                RawTag.forEachAttribute(bytes) { name, value in
+                    if RawTag.is(name, "r") || RawTag.is(name, "spans") { return }
+                    if RawTag.is(name, "s") || RawTag.is(name, "customFormat") {
+                        hasStyle = true
+                    } else if let descent = defaultDescent, name.elementsEqual(descent.name),
+                        value.elementsEqual(descent.value)
+                    {
+                        return
+                    } else {
+                        hasOther = true
+                    }
+                }
+            }
+            if isRead != true { fail(.splice(.desync)) }
+        }
+        window.release()
+
+        let isBare = !rowStays && !hasOther
+        let goesWithCells = isBare && cutCells > 0 && !hasStyle
+        let goesAlone = isBare && isStripped && !rowHasCells
+        let goesTogether = isBare && (isStripped || goesWithCells)
+        let shell = element.end - element.start - cutBytes
+        let styleBytes = styleCuts.reduce(0) { $0 + $1.upperBound - $1.lowerBound }
+        tally.cells += cutCells
+        tally.cellBytes += cutBytes
+        if goesWithCells {
+            tally.cellRows += 1
+            tally.cellBytes += shell
+        }
+        if goesTogether, countsLines { tally.rowsTogether += 1 }
+        if isStripped {
+            tally.styledRows += 1
+            if goesAlone { tally.rowsAlone += 1 }
+            tally.lineBytesAlone += goesAlone ? shell : styleBytes
+            tally.lineBytesTogether += goesTogether ? shell : styleBytes
+        }
+
+        guard cutsCells || cutsLines else { return }
+        let goes = cutsCells ? (cutsLines ? goesTogether : goesWithCells) : goesAlone
+        if goes { return add(.element, element.range) }
+        if cutsLines { for range in styleCuts { add(.attribute, range) } }
+        if cutsCells { for range in cellCuts { add(.element, range) } }
+    }
+
+    // MARK: cells
+
+    private func startCell(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
+        let last = column
+        var known = 0
+        switch ids.r.map({ element.cellAddress($0) }) ?? .absent {
+        case .value(let cell):
+            known = 1
+            column = cell.column
+            guard cell.row == row, column > last else { return fail(.unexpectedMarkup) }
+        case .absent:
+            column = last + 1
+            guard !placeIsLost, column <= XMLCellAddress.maxColumn else { return fail(.unexpectedMarkup) }
+        case .invalid: return fail(.unexpectedMarkup)
+        }
+        inCell = true
+        rowHasCells = true
+        if rowHasContent, row <= maxRow, column <= contentColumn, column <= maxColumn {
+            // inside the data, and the boundary is this far already: whatever it holds, it stays
+            cellHasContent = true
+            return
+        }
+        cellHasContent = false
+        if element.has(ids.s) { known += 1 }
+        if element.attributeCount > known, element.has(ids.t) { known += 1 }
+        cellIsPlain = element.attributeCount == known
+        if !cellIsPlain { cellHasContent = element.has(ids.cm) || element.has(ids.vm) }
+        // text or a comment between the cells
+        if !rowStays, !isBlank(childEnd..<tag.start, window) { stay(window) }
+        guard row > maxRow || column > maxColumn else { return }
+        cellStyle = element.styleIndex(ids.s)
+        // its text, if any, is looked at when it ends
+        if rowStays, tag.kind == .start { window.hold(from: tag.start) }
+    }
+
+    private func endCell(_ element: XMLElementSpan, _ window: XMLTagWindow) {
+        inCell = false
+        childEnd = element.end
+        if removes(element, window) {
+            cutCells += 1
+            cutBytes += element.end - element.start
+            if cutsCells {
+                if let last = cellCuts.last, last.upperBound == element.start {
+                    cellCuts[cellCuts.count - 1] = last.lowerBound..<element.end
+                } else {
+                    cellCuts.append(element.range)
+                }
+            }
+        } else {
+            use(column)
+            stay(window)
+        }
+        if rowStays { window.release() }
+    }
+
+    /// The rule of RANGE-001 (2.4) for the cell that ends; counts the reason if it stays past the data.
+    private func removes(_ element: XMLElementSpan, _ window: XMLTagWindow) -> Bool {
+        if cellHasContent {
+            rowHasContent = true
+            contentColumn = max(contentColumn, column)
+            return false
+        }
+        guard row > maxRow || column > maxColumn else { return false }
+        guard cellIsPlain, isBlank(element.content, window) else {
+            keptCodes[Self.otherMarkup] += 1
+            return false
+        }
+        if let code = cellCover.code(at: column, row: row) {
+            keptCodes[Int(code)] += 1
+            return false
+        }
+        let fallback = rowStyle ?? columnStyles[column]
+        guard classes.looksSame(cellStyle, fallback) else {
+            keptCellStyles.add(cellStyle, insteadOf: fallback, classes)
+            return false
+        }
+        return true
+    }
+
+    /// A cell of the current row stays: the used range holds it.
+    private func use(_ column: Int) {
+        guard let area = used else {
+            used = CellArea(firstRow: row, firstColumn: column, lastRow: row, lastColumn: column)
+            return
+        }
+        if row == area.lastRow, column >= area.firstColumn, column <= area.lastColumn { return }
+        used = CellArea(
+            firstRow: area.firstRow, firstColumn: min(area.firstColumn, column), lastRow: row,
+            lastColumn: max(area.lastColumn, column))
+    }
+
+    private func endInData(_ element: XMLElementSpan, _ window: XMLTagWindow) {
+        if let strange = strangeDepth {
+            if element.depth == strange {
+                strangeDepth = nil
+                childEnd = element.end
+            }
+            return
+        }
+        switch element.depth {
+        case 3: endCell(element, window)
+        case 2: endRow(element, window)
+        case 1: place = .outside
+        default: break
+        }
+    }
+}

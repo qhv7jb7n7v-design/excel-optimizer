@@ -1,0 +1,721 @@
+import Crypto
+import Foundation
+import Testing
+
+@testable import XLCore
+@testable import XLPackage
+
+// MARK: - helpers
+
+private let mainNamespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+private let relationshipsNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+private let descentNamespace = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/ac"
+
+private func sheet(_ body: String) -> [UInt8] {
+    Array(
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <worksheet xmlns="\(mainNamespace)" xmlns:r="\(relationshipsNamespace)" xmlns:x14ac="\(descentNamespace)">\
+        \(body)</worksheet>
+        """.utf8)
+}
+
+/// Data in A1; styles 0, 1 and 3 look alike, 2 is filled, 4 and 5 are unknown.
+private func basis(
+    row: Int = 1, column: Int = 1, classes: [UInt32] = [0, 0, 1, 0, .max, .max], keep: [KeepArea] = []
+) -> SheetBasis {
+    SheetBasis(boundary: DataBoundary(maxRow: row, maxColumn: column), styleClasses: classes, keep: keep)
+}
+
+private enum Choice: CaseIterable { case cells, lines, both }
+
+/// The edit the analysis would plan: the counts come from the counting mode.
+private func plan(
+    _ basis: SheetBasis, input: [CellArea], _ choice: Choice, _ tally: SheetTally, elements: [XMLEdit] = []
+) -> SheetEdit {
+    SheetEdit(
+        elements: elements, basis: basis, cells: choice == .lines ? nil : CellTrim(expected: tally.cellCounts),
+        lines: choice == .cells ? nil : LineStyleTrim(input: input, expected: tally.lineCounts))
+}
+
+private func drain(_ source: some ByteSource, _ body: (UnsafeRawBufferPointer) -> Void) throws {
+    var buffer = [UInt8](repeating: 0, count: 64 << 10)
+    while true {
+        let count = try buffer.withUnsafeMutableBytes { try source.read(into: $0) }
+        if count == 0 { return }
+        buffer.withUnsafeBytes { body(UnsafeRawBufferPointer(rebasing: $0[..<count])) }
+    }
+}
+
+private func apply(_ cut: SheetCut, to source: some ByteSource) throws -> [UInt8] {
+    var result: [UInt8] = []
+    try drain(PatchedSource(source, patches: cut.patches)) { result.append(contentsOf: $0) }
+    return result
+}
+
+private func count(
+    _ bytes: [UInt8], _ basis: SheetBasis, input: [CellArea]? = []
+) throws(SheetCutError) -> SheetTally {
+    try SheetCutter.count(basis: basis, input: input, in: MemoryByteSource(bytes), limits: ReadLimits())
+}
+
+/// Counts, plans and cuts.
+private func cut(
+    _ body: String, _ choice: Choice, _ basis: SheetBasis = basis(), input: [CellArea] = []
+) throws -> String {
+    let bytes = sheet(body)
+    let tally = try count(bytes, basis, input: input)
+    let found = try SheetCutter.locate(
+        plan(basis, input: input, choice, tally), in: MemoryByteSource(bytes), limits: ReadLimits())
+    let text = String(decoding: try apply(found, to: MemoryByteSource(bytes)), as: UTF8.self)
+    let start = try #require(text.range(of: "x14ac=\"\(descentNamespace)\">")).upperBound
+    return String(text[start...].dropLast("</worksheet>".count))
+}
+
+private func failure(_ body: String, _ basis: SheetBasis = basis()) -> SheetCutError? {
+    do throws(SheetCutError) {
+        _ = try count(sheet(body), basis)
+        return nil
+    } catch {
+        return error
+    }
+}
+
+private func openPackage(_ url: URL) throws -> ZipPackage {
+    let limits = ReadLimits()
+    let file = try ReadOnlyFile(url: url)
+    return ZipPackage(
+        file: file, index: try ZipArchiveReader.read(file, limits: limits), limits: limits,
+        budget: DecompressionBudget(limit: limits.maxTotalUncompressedBytes))
+}
+
+// MARK: - the reference of the techcards
+
+/// One sheet of a workbook as `Tools/range001_measure.py` and `range002_measure.py` see it: what the analysis
+/// would put into the plan, and the three results.
+private struct ReferenceSheet: Decodable, CustomTestStringConvertible, Sendable {
+    struct Result: Decodable, Sendable {
+        let sha256: String
+        let cutBytes: Int64
+        let cells, rows, styledRows, styledColumns, removedColumns: Int64
+        let changesDimension: Bool
+        let dimension: String?
+        let keptCells, keptRows, keptColumns: [String: Int64]
+    }
+    let file, part: String
+    let maxRow, maxColumn: Int
+    /// Visible keys, `nil` = unknown.
+    let keys: [[String]?]
+    let keep: [Area]
+    let input: [Area]
+    let cells, lines, both: Result
+
+    struct Area: Decodable, Sendable {
+        let rows, columns: [Int]
+        let reason: String
+        var area: CellArea {
+            CellArea(firstRow: rows[0], firstColumn: columns[0], lastRow: rows[1], lastColumn: columns[1])
+        }
+    }
+
+    var testDescription: String { "\(URL(filePath: file).lastPathComponent) \(part)" }
+
+    var basis: SheetBasis {
+        var numbers: [[String]: UInt32] = [:]
+        let classes = keys.map { key -> UInt32 in
+            guard let key else { return .max }
+            if let number = numbers[key] { return number }
+            numbers[key] = UInt32(numbers.count)
+            return UInt32(numbers.count - 1)
+        }
+        return SheetBasis(
+            boundary: DataBoundary(maxRow: maxRow, maxColumn: maxColumn), styleClasses: classes,
+            keep: keep.compactMap { area in
+                KeptReason(rawValue: area.reason).map { KeepArea(area: area.area, reason: $0) }
+            })
+    }
+
+    func result(_ choice: Choice) -> Result {
+        switch choice {
+        case .cells: cells
+        case .lines: lines
+        // the script corrects an inexact `dimension` of a sheet that loses no cell; RANGE-002 leaves it (design 4.1)
+        case .both: cells.cells == 0 ? lines : both
+        }
+    }
+
+    /// `VisibleStyles.whyKept`, from the keys of the reference.
+    func why(_ kept: SheetTally.KeptStyle) -> String {
+        guard keys.indices.contains(kept.style), keys.indices.contains(kept.fallback), let own = keys[kept.style],
+            let other = keys[kept.fallback]
+        else { return "unknownStyle" }
+        for (index, reason) in ["fill", "border", "alignment"].enumerated() where own[index] != other[index] {
+            return reason
+        }
+        return "protection"
+    }
+
+    func reasons(_ kept: SheetTally.Kept) -> [String: Int64] {
+        var result: [String: Int64] = [:]
+        for (reason, count) in kept.reasons { result[reason.rawValue, default: 0] += count }
+        for style in kept.styles { result[why(style), default: 0] += style.count }
+        if kept.input > 0 { result["validation"] = kept.input }
+        if kept.crossesData > 0 { result["crossesData"] = kept.crossesData }
+        return result
+    }
+}
+
+private enum Reference {
+    static let repository = Fixtures.root.deletingLastPathComponent().deletingLastPathComponent()
+
+    /// Reads only. Prints one JSON object per line; no texts of the workbook.
+    static let script = """
+        import collections, hashlib, json, sys, zlib
+        sys.path.insert(0, sys.argv[1])
+        import range001_measure as R
+        import range002_measure as L
+        limit = int(sys.argv[2])
+        def count(pairs): return dict(collections.Counter(why for _, why in pairs))
+        def area(r): return {"rows": [r[0], r[2]], "columns": [r[1], r[3]], "reason": r[4]}
+        def result(pkg, name, sc, d, lines):
+            h = hashlib.sha256()
+            for chunk in R.trimmed_chunks(pkg, name, d, sc): h.update(chunk)
+            lines = lines or {}
+            cols = lines.get("cols", [])
+            return {"sha256": h.hexdigest(), "cutBytes": sum(b - a for a, b in d["cuts"]),
+                    "cells": len(d["removedCells"]), "rows": len(d["removedRows"]),
+                    "styledRows": len(lines.get("rows", [])), "styledColumns": len(cols),
+                    "removedColumns": len(lines.get("colsDropped", [])),
+                    "changesDimension": bool(d["cuts"]) and d["oldDimension"] is not None
+                                        and d["oldDimension"] != d["newDimension"],
+                    "dimension": d["newDimension"], "keptCells": count(d["keptCells"]),
+                    "keptRows": count(lines.get("rowsKept", [])), "keptColumns": count(lines.get("colsKept", []))}
+        for path in sys.argv[3:]:
+            try:
+                pkg = R.P.Package(path)
+                if pkg.is_xlsb(): continue
+                flags, styles = R.workbook_flags(pkg), R.styles_of(pkg)
+                scans = {}
+                for sheet in R.sheets_of(pkg):
+                    name = pkg.parts_ci[sheet.lower()]
+                    if pkg.by_name[name].usize <= limit: scans[name] = R.scan_sheet(pkg, name)
+                reads = R.protected_by_formulas(pkg, flags, scans) or {}
+            except (ValueError, KeyError, zlib.error):
+                continue
+            for name, sc in scans.items():
+                extra = reads.get(name, ())
+                try:
+                    only = R.decide_sheet(pkg, name, styles, sc, True, extra)
+                    alone = L.decide(pkg, name, styles, sc, extra)
+                    both = L.decide(pkg, name, styles, sc, extra, True)
+                    out = {"cells": result(pkg, name, sc, only, None),
+                           "lines": result(pkg, name, sc, alone["_decision"], alone),
+                           "both": result(pkg, name, sc, both["_decision"], both)}
+                except (ValueError, zlib.error):
+                    continue
+                keep = sc["frame"]["protected"] + R.side_refs(pkg, name) + list(extra)
+                keys = [None if k is None else [str(x) for x in k] for k in styles.keys] or [["", "", "False", "True", "False"]]
+                out.update(file=path, part=name, maxRow=sc["maxR"], maxColumn=sc["maxC"], keys=keys,
+                           keep=[area(r) for r in keep], input=[area(r + ("validation",)) for r in sc["frame"]["dv"]])
+                print(json.dumps(out), flush=True)
+        """
+
+    static func sheets(_ files: [URL], limit: Int = 1 << 40) -> [ReferenceSheet]? {
+        let (status, output) = ExecutorReferenceTests.python(
+            ["python3", "-I", "-c", script, repository.appending(path: "Tools").path, String(limit)]
+                + files.map(\.path),
+            input: Data())
+        guard status == 0 else { return nil }
+        return try? output.split(separator: UInt8(ascii: "\n")).map {
+            try JSONDecoder().decode(ReferenceSheet.self, from: Data($0))
+        }
+    }
+
+    /// nil when Python cannot run here.
+    static let fixtures: [ReferenceSheet]? = {
+        let files = ["RANGE-001", "RANGE-002"].flatMap { (try? Fixtures.files($0)) ?? [] }
+        return sheets(files.filter { ["xlsx", "xlsm"].contains($0.pathExtension) })
+    }()
+
+    /// The differences between the cutter and the reference on one sheet, empty if there are none.
+    static func differences(_ sheet: ReferenceSheet) throws -> [String] {
+        let package = try openPackage(URL(filePath: sheet.file))
+        let part = PartName(rawValue: "/" + sheet.part)
+        let limits = ReadLimits()
+        let basis = sheet.basis
+        let input = sheet.input.map(\.area)
+        var found: [String] = []
+        func compare<Value: Equatable>(_ what: String, _ own: Value, _ other: Value) {
+            if own != other { found.append("\(what): \(own), reference \(other)") }
+        }
+        if basis.keep.count != sheet.keep.count { found.append("unknown reason of an area") }
+        let tally = try SheetCutter.count(basis: basis, input: input, in: try package.stream(part), limits: limits)
+        compare("cells", tally.cellCounts, CellTrimCounts(cells: sheet.cells.cells, rows: sheet.cells.rows))
+        compare(
+            "lines", tally.lineCounts,
+            LineStyleCounts(
+                rows: sheet.lines.styledRows, columns: sheet.lines.styledColumns,
+                removedColumns: sheet.lines.removedColumns, removedRowsAlone: sheet.lines.rows,
+                removedRowsWithCells: sheet.both.rows))
+        compare("cell bytes", tally.cellBytes, sheet.cells.cutBytes)
+        compare("line bytes", tally.lineBytesAlone, sheet.lines.cutBytes)
+        compare("all bytes", tally.cellBytes + tally.lineBytesTogether, sheet.both.cutBytes)
+        compare("kept cells", sheet.reasons(tally.keptCells), sheet.cells.keptCells)
+        compare("kept rows", sheet.reasons(tally.keptRows), sheet.lines.keptRows)
+        compare("kept columns", sheet.reasons(tally.keptColumns), sheet.lines.keptColumns)
+        // without RANGE-002 in the edit its rows and columns are not looked at
+        let cellsOnly = try SheetCutter.count(basis: basis, input: nil, in: try package.stream(part), limits: limits)
+        compare("cells without lines", cellsOnly.cellCounts, tally.cellCounts)
+        for choice in Choice.allCases {
+            let cut = try SheetCutter.locate(
+                plan(basis, input: input, choice, tally), in: try package.stream(part), limits: limits)
+            if cut.tally != (choice == .cells ? cellsOnly : tally) { found.append("\(choice): another tally") }
+            var hash = SHA256()
+            try drain(PatchedSource(try package.stream(part), patches: cut.patches)) { hash.update(bufferPointer: $0) }
+            compare(
+                "\(choice) result", hash.finalize().map { String(format: "%02x", $0) }.joined(),
+                sheet.result(choice).sha256)
+        }
+        return found
+    }
+}
+
+@Suite struct SheetCutterReferenceTests {
+    @Test(.enabled(if: Reference.fixtures != nil, "python3 is not available"))
+    func fixturesGiveTheBytesOfTheReference() throws {
+        let sheets = try #require(Reference.fixtures)
+        #expect(sheets.count >= 45)
+        #expect(sheets.contains { $0.cells.cells > 0 && $0.cells.changesDimension })
+        #expect(sheets.contains { $0.lines.removedColumns > 0 })
+        for sheet in sheets {
+            let found = try Reference.differences(sheet)
+            #expect(found.isEmpty, "\(sheet.testDescription): \(found.joined(separator: "; "))")
+        }
+    }
+
+    /// The numbers written down in `expected.json`, so that a mistake common to the code and the script would show.
+    @Test(.enabled(if: Reference.fixtures != nil, "python3 is not available"))
+    func fixturesGiveTheExpectedCounts() throws {
+        struct Cells: Decodable {
+            struct Sheet: Decodable {
+                let removedCells: [String]
+                let removedRows: [Int]
+                let newDimension: String?
+            }
+            let sheets: [String: Sheet]?
+        }
+        let expected = try JSONDecoder().decode(
+            [String: Cells].self, from: Data(contentsOf: Fixtures.url("RANGE-001/expected.json")))
+        var compared = 0
+        for sheet in try #require(Reference.fixtures) where sheet.file.contains("RANGE-001") {
+            let name = URL(filePath: sheet.file).lastPathComponent
+            guard let wanted = expected[name]?.sheets?[sheet.part] else { continue }
+            let tally = try SheetCutter.count(
+                basis: sheet.basis, input: nil,
+                in: try openPackage(URL(filePath: sheet.file))
+                    .stream(PartName(rawValue: "/" + sheet.part)), limits: ReadLimits())
+            #expect(tally.cells == wanted.removedCells.count, "\(name)")
+            #expect(tally.cellRows == wanted.removedRows.count, "\(name)")
+            #expect(tally.lineCounts.rows == 0 && tally.lineBytesTogether == 0, "\(name)")
+            compared += 1
+        }
+        #expect(compared >= 25)
+    }
+
+    /// Real workbooks: XLOPT_RANGE_BOOKS is a file with one path per line. Prints numbers only.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["XLOPT_RANGE_BOOKS"] != nil))
+    func realBooksGiveTheBytesOfTheReference() async throws {
+        let list = try #require(ProcessInfo.processInfo.environment["XLOPT_RANGE_BOOKS"])
+        let files = try String(contentsOfFile: list, encoding: .utf8).split(separator: "\n").map {
+            URL(filePath: String($0))
+        }
+        let totals = await withTaskGroup(of: (Int, Int, Int64, [String]).self) { group in
+            var next = files.makeIterator()
+            func start(_ file: URL) {
+                group.addTask {
+                    guard let sheets = Reference.sheets([file], limit: 60 << 20) else { return (0, 0, 0, ["python"]) }
+                    var problems: [String] = []
+                    var refused = 0
+                    var cells: Int64 = 0
+                    for (index, sheet) in sheets.enumerated() {
+                        cells += sheet.cells.cells
+                        do {
+                            let found = try Reference.differences(sheet)
+                            if !found.isEmpty {
+                                problems.append("\(file.lastPathComponent) #\(index): \(found.map { $0.prefix(160) })")
+                            }
+                        } catch {
+                            refused += 1
+                            problems.append("\(file.lastPathComponent) #\(index) refused: \(error)")
+                        }
+                    }
+                    return (sheets.count, refused, cells, problems)
+                }
+            }
+            for _ in 0..<4 { if let file = next.next() { start(file) } }
+            var total = (0, 0, Int64(0), [String]())
+            for await part in group {
+                total = (total.0 + part.0, total.1 + part.1, total.2 + part.2, total.3 + part.3)
+                if let file = next.next() { start(file) }
+            }
+            return total
+        }
+        print("BOOKS \(files.count), sheets \(totals.0), refused \(totals.1), cells \(totals.2)")
+        for problem in totals.3 { print("BOOKS", problem) }
+        #expect(totals.0 > 0)
+    }
+}
+
+// MARK: - the rules
+
+@Suite struct SheetCutterRuleTests {
+    private static let data = "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>"
+
+    @Test func aSheetWithoutChangesKeepsEveryByte() throws {
+        let body = "<dimension ref=\"A1:Z99\"/><sheetData>\(Self.data)<row r=\"2\"/></sheetData>"
+        for choice in Choice.allCases { #expect(try cut(body, choice) == body) }
+        let tally = try count(sheet(body), basis())
+        #expect(tally.cellCounts == CellTrimCounts(cells: 0, rows: 0))
+        #expect(tally.cellBytes == 0 && tally.lineBytesTogether == 0)
+    }
+
+    @Test func neighbouringCellsAndRowsAreOnePatch() throws {
+        let rows = (2...500).map { "<row r=\"\($0)\"><c r=\"A\($0)\" s=\"1\"/><c r=\"B\($0)\"></c></row>" }.joined()
+        let bytes = sheet("<sheetData>\(Self.data)\(rows)</sheetData>")
+        let tally = try count(bytes, basis())
+        #expect(tally.cellCounts == CellTrimCounts(cells: 998, rows: 499))
+        #expect(tally.cellBytes == Int64(rows.utf8.count))
+        let found = try SheetCutter.locate(
+            plan(basis(), input: [], .cells, tally), in: MemoryByteSource(bytes), limits: ReadLimits())
+        #expect(found.patches.patches.count == 1)
+    }
+
+    /// What stands between or inside the cells is not white space: it stays, and the row with it.
+    @Test(
+        arguments: [
+            ("<row r=\"3\"><c r=\"A3\"/><!-- x --></row>", "<row r=\"3\"><!-- x --></row>"),
+            ("<row r=\"3\"><!-- x --><c r=\"A3\"/></row>", "<row r=\"3\"><!-- x --></row>"),
+            ("<row r=\"3\"><c r=\"A3\"/>x<c r=\"B3\"/></row>", "<row r=\"3\">x</row>"),
+            ("<row r=\"3\"><c r=\"A3\">x</c></row>", "<row r=\"3\"><c r=\"A3\">x</c></row>"),
+            ("<row r=\"3\"><c r=\"A3\"> \n</c>\n</row>", ""),
+            ("<row r=\"3\" ht=\"30\"><c r=\"A3\"/></row>", "<row r=\"3\" ht=\"30\"></row>"),
+            ("<row r=\"3\" s=\"1\"><c r=\"A3\"/></row>", "<row r=\"3\" s=\"1\"></row>"),
+            ("<row r=\"3\" xmlns:z=\"z\"><c r=\"A3\"/></row>", "<row r=\"3\" xmlns:z=\"z\"></row>"),
+            ("<row r=\"3\" spans=\"1:1\" x14ac:dyDescent=\"0.25\"><c r=\"A3\"/></row>", ""),
+            (
+                "<row r=\"3\" x14ac:dyDescent=\"0.3\"><c r=\"A3\"/></row>",
+                "<row r=\"3\" x14ac:dyDescent=\"0.3\"></row>"
+            ),
+            ("<row r=\"3\"><c r=\"A3\" s=\"x\"/></row>", "<row r=\"3\"><c r=\"A3\" s=\"x\"/></row>"),
+            ("<row r=\"3\"><c r=\"A3\" s=\"4\"/><c r=\"B3\" s=\"99\"/></row>", nil),
+        ] as [(String, String?)])
+    func aRowGoesOnlyWhenNothingIsLeft(row: String, expected: String?) throws {
+        let frame = "<sheetFormatPr defaultRowHeight=\"15\" x14ac:dyDescent=\"0.25\"/><sheetData>\(Self.data)"
+        #expect(try cut(frame + row + "</sheetData>", .cells) == frame + (expected ?? row) + "</sheetData>")
+    }
+
+    @Test(arguments: ["zeroHeight=\"1\"", "thickTop=\"true\"", "thickBottom=\"yes\""])
+    func rowsStayWhenMissingOnesLookDifferent(attribute: String) throws {
+        let frame = "<sheetFormatPr \(attribute)/><sheetData>\(Self.data)"
+        #expect(
+            try cut(frame + "<row r=\"3\"><c r=\"A3\"/></row></sheetData>", .cells)
+                == frame + "<row r=\"3\"></row></sheetData>")
+    }
+
+    @Test func equalUnknownStylesAreOneFormatOnlyByIndex() throws {
+        // style 4 in place of style 4 looks the same whatever it is; style 5 does not
+        let columns = "<cols><col min=\"2\" max=\"2\" style=\"4\"/></cols>"
+        let body = "\(columns)<sheetData>\(Self.data)<row r=\"2\"><c r=\"B2\" s=\"4\"/></row></sheetData>"
+        #expect(try cut(body, .cells) == "\(columns)<sheetData>\(Self.data)</sheetData>")
+        let other = body.replacingOccurrences(of: "s=\"4\"/></row>", with: "s=\"5\"/></row>")
+        #expect(try cut(other, .cells) == other)
+        #expect(
+            try count(sheet(other), basis()).keptCells.styles == [
+                SheetTally.KeptStyle(style: 5, fallback: 4, count: 1)
+            ])
+    }
+
+    @Test func theShellOfARowOnlyBothRemoveBelongsToTheLines() throws {
+        let row = "<row r=\"3\" s=\"1\" customFormat=\"1\"><c r=\"A3\" s=\"1\"/></row>"
+        let body = "<sheetData>\(Self.data)\(row)</sheetData>"
+        #expect(try cut(body, .cells) == body.replacingOccurrences(of: "<c r=\"A3\" s=\"1\"/>", with: ""))
+        #expect(
+            try cut(body, .lines) == body.replacingOccurrences(of: " s=\"1\" customFormat=\"1\"", with: ""))
+        #expect(try cut(body, .both) == "<sheetData>\(Self.data)</sheetData>")
+        let tally = try count(sheet(body), basis())
+        let cell = Int64("<c r=\"A3\" s=\"1\"/>".utf8.count)
+        #expect(tally.cellBytes == cell)
+        #expect(tally.lineBytesAlone == Int64(" s=\"1\" customFormat=\"1\"".utf8.count))
+        #expect(tally.lineBytesTogether == Int64(row.utf8.count) - cell)
+        #expect(tally.lineCounts.removedRowsAlone == 0 && tally.lineCounts.removedRowsWithCells == 1)
+    }
+
+    @Test(
+        arguments: [
+            // every `col` goes, and `cols` with them
+            (
+                "<cols><col min=\"3\" max=\"4\" style=\"1\"/> <col min=\"5\" max=\"5\" width=\"9\" style=\"3\"/></cols>",
+                ""
+            ),
+            // a comment is not ours to remove
+            (
+                "<cols><!-- x --><col min=\"3\" max=\"4\" style=\"1\"/></cols>",
+                "<cols><!-- x --><col min=\"3\" max=\"4\"/></cols>"
+            ),
+            (
+                "<cols><col min=\"1\" max=\"1\" width=\"5\"/><col min=\"3\" max=\"4\" style=\"1\"/></cols>",
+                "<cols><col min=\"1\" max=\"1\" width=\"5\"/></cols>"
+            ),
+            (
+                "<cols><col min=\"3\" max=\"4\" width=\"5\" style='1' hidden=\"1\"/></cols>",
+                "<cols><col min=\"3\" max=\"4\" width=\"5\" hidden=\"1\"/></cols>"
+            ),
+            // the data and the tail in one element
+            ("<cols><col min=\"1\" max=\"4\" style=\"1\"/></cols>", nil),
+            // two elements `cols` are allowed
+            (
+                "<cols><col min=\"1\" max=\"1\" width=\"5\"/></cols><cols><col min=\"3\" max=\"3\" style=\"1\"/></cols>",
+                "<cols><col min=\"1\" max=\"1\" width=\"5\"/></cols>"
+            ),
+        ] as [(String, String?)])
+    func columnsLoseTheirStyle(columns: String, expected: String?) throws {
+        let start = "<sheetFormatPr defaultColWidth=\"9\"/>"
+        let end = "<sheetData>\(Self.data)</sheetData>"
+        #expect(try cut(start + columns + end, .lines) == start + (expected ?? columns) + end)
+        #expect(try cut(start + columns + end, .cells) == start + columns + end)
+    }
+
+    @Test func areasKeepCellsRowsAndColumns() throws {
+        func area(_ row: Int, _ column: Int, _ lastRow: Int, _ lastColumn: Int) -> CellArea {
+            CellArea(firstRow: row, firstColumn: column, lastRow: lastRow, lastColumn: lastColumn)
+        }
+        let keep = [
+            KeepArea(area: area(3, 2, 5, 3), reason: .merge), KeepArea(area: area(4, 2, 9, 2), reason: .table),
+            KeepArea(area: area(1, 1, 1, 1), reason: .comment),
+        ]
+        let rows = (2...10).map { row in
+            "<row r=\"\(row)\" s=\"1\" customFormat=\"1\"><c r=\"A\(row)\" s=\"1\"/><c r=\"B\(row)\" s=\"1\"/></row>"
+        }.joined()
+        let columns = "<cols><col min=\"3\" max=\"3\" style=\"1\"/><col min=\"5\" max=\"5\" style=\"1\"/></cols>"
+        let tally = try count(
+            sheet("\(columns)<sheetData>\(Self.data)\(rows)</sheetData>"), basis(keep: keep),
+            input: [area(10, 5, 10, 5)])
+        // B3:B5 by the merge, B6:B9 by the table that began inside it
+        #expect(tally.keptCells.reasons == [.merge: 3, .table: 4])
+        #expect(tally.cells == 11)
+        #expect(tally.keptRows.reasons == [.merge: 3, .table: 4])
+        #expect(tally.keptRows.input == 1)
+        #expect(tally.styledRows == 1)  // row 2
+        #expect(tally.keptColumns.reasons == [.merge: 1] && tally.keptColumns.input == 1)
+        #expect(tally.usedArea == area(1, 1, 9, 2))
+        // the order in the plan does not matter
+        #expect(
+            try count(
+                sheet("\(columns)<sheetData>\(Self.data)\(rows)</sheetData>"), basis(keep: keep.reversed()),
+                input: [area(10, 5, 10, 5)]) == tally)
+    }
+
+    @Test func pageSetupIsCutInTheSamePass() throws {
+        let id = XMLName(.officeRelationships, "id")
+        func edit(_ expected: Int) -> XMLEdit {
+            XMLEdit(
+                selector: .pageSetup(relationshipIds: ["rId1"]), removal: .attribute(id), expectedMatches: expected)
+        }
+        let start = "<sheetData>\(Self.data)"
+        let bytes = sheet("\(start)<row r=\"2\"><c r=\"A2\"/></row></sheetData><pageSetup scale=\"5\" r:id=\"rId1\"/>")
+        let tally = try count(bytes, basis())
+        let found = try SheetCutter.locate(
+            plan(basis(), input: [], .both, tally, elements: [edit(1)]), in: MemoryByteSource(bytes),
+            limits: ReadLimits())
+        #expect(try apply(found, to: MemoryByteSource(bytes)) == sheet("\(start)</sheetData><pageSetup scale=\"5\"/>"))
+        #expect(found.tally.elementBytes == [Int64(" r:id=\"rId1\"".utf8.count)])
+        #expect(throws: SheetCutError.splice(.matchCount(edit: 0, expected: 2, found: 1))) {
+            try SheetCutter.locate(
+                plan(basis(), input: [], .both, tally, elements: [edit(2)]), in: MemoryByteSource(bytes),
+                limits: ReadLimits())
+        }
+        // without a basis: the same cuts as `XMLSplice`, and the sheet is not judged
+        let odd = sheet("<cols/><sheetData><row r=\"9\"/><row r=\"1\"/></sheetData><pageSetup r:id=\"rId1\"/>")
+        let alone = try SheetCutter.locate(
+            SheetEdit(elements: [edit(1)]), in: MemoryByteSource(odd), limits: ReadLimits())
+        let ranges = try XMLSplice.locate([edit(1).spliceEdit], in: MemoryByteSource(odd), limits: ReadLimits())
+        #expect(alone.patches.patches.map(\.range) == ranges.map { $0.offset..<$0.end })
+        #expect(alone.patches.patches.count == 1)
+    }
+}
+
+// MARK: - refusals
+
+@Suite struct SheetCutterRefusalTests {
+    private static let body =
+        "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\"/></row></sheetData>"
+
+    @Test func otherCountsAreRefused() throws {
+        let bytes = sheet(Self.body)
+        func attempt(_ edit: SheetEdit) throws {
+            _ = try SheetCutter.locate(edit, in: MemoryByteSource(bytes), limits: ReadLimits())
+        }
+        for counts in [CellTrimCounts(cells: 2, rows: 1), CellTrimCounts(cells: 1, rows: 0)] {
+            #expect(throws: SheetCutError.countsDiffer) {
+                try attempt(SheetEdit(basis: basis(), cells: CellTrim(expected: counts)))
+            }
+        }
+        let lines = LineStyleCounts(
+            rows: 0, columns: 0, removedColumns: 0, removedRowsAlone: 0, removedRowsWithCells: 0)
+        #expect(throws: SheetCutError.countsDiffer) {  // both together would remove row 2
+            try attempt(SheetEdit(basis: basis(), lines: LineStyleTrim(input: [], expected: lines)))
+        }
+        // the boundary of the plan is not that of the sheet: inside or outside of it
+        for (row, column) in [(1, 2), (2, 1), (0, 0)] {
+            #expect(throws: SheetCutError.countsDiffer) { try count(bytes, basis(row: row, column: column)) }
+        }
+        #expect(throws: SheetCutError.invalidEdit) {
+            try attempt(SheetEdit(cells: CellTrim(expected: CellTrimCounts(cells: 1, rows: 1))))
+        }
+        #expect(throws: SheetCutError.invalidEdit) {
+            try attempt(SheetEdit(formats: [FormatBlockEdit(block: 0, rules: 1, groups: [])]))
+        }
+    }
+
+    @Test(arguments: [
+        "<sheetData><row r=\"2\"/><row r=\"1\"/></sheetData>",
+        "<sheetData><row r=\"1\"/><row r=\"1\"/></sheetData>",
+        "<sheetData><row r=\"0\"/></sheetData>",
+        "<sheetData><row r=\"x\"/></sheetData>",
+        "<sheetData><row r=\"1048577\"/></sheetData>",
+        "<sheetData><row r=\"1\"><c r=\"A2\"/></row></sheetData>",
+        "<sheetData><row r=\"1\"><c r=\"B1\"/><c r=\"A1\"/></row></sheetData>",
+        "<sheetData><row r=\"1\"><c r=\"\"/></row></sheetData>",
+        "<sheetData><row r=\"1\"><c r=\"XFD1\"/><c/></row></sheetData>",
+        "<sheetData><row r=\"1\"><x><c r=\"A1\"/></x><c/></row></sheetData>",
+        "<sheetData><c r=\"A1\"/></sheetData>",
+        "<sheetData/><sheetData/>",
+        "<sheetData/><cols><col min=\"1\" max=\"1\"/></cols>",
+        "<cols><col min=\"1\" max=\"3\"/><col min=\"2\" max=\"2\"/></cols><sheetData/>",
+        "<cols><col min=\"3\" max=\"1\"/></cols><sheetData/>",
+        "<cols><col min=\"1\" max=\"1\" style=\"-1\"/></cols><sheetData/>",
+        "<cols><x/></cols><sheetData/>",
+        "<cols><col min=\"1\" max=\"1\"/></cols><sheetFormatPr/><sheetData/>",
+        "<dimension ref=\"A1\"/><dimension ref=\"A1\"/><sheetData/>",
+    ])
+    func unexpectedMarkupIsRefused(body: String) {
+        #expect(failure(body, basis(row: 0, column: 0)) == .unexpectedMarkup)
+    }
+
+    @Test func otherPartsAreRefused() {
+        let chart = Array("<chartsheet xmlns=\"\(mainNamespace)\"/>".utf8)
+        #expect(throws: SheetCutError.unexpectedMarkup) { try count(chart, basis(row: 0, column: 0)) }
+        let latin = Array("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><worksheet xmlns=\"\(mainNamespace)\"/>".utf8)
+        #expect(throws: SheetCutError.splice(.unsupportedEncoding)) { try count(latin, basis(row: 0, column: 0)) }
+        #expect(throws: SheetCutError.self) { try count(sheet(Self.body).dropLast(20), basis()) }
+    }
+
+    /// The lexer is broken on purpose: whatever is wrong with the offsets, nothing is cut.
+    @Test func aLexerThatDisagreesIsRefused() throws {
+        let bytes = sheet(Self.body)
+        func attempt(_ tamper: @escaping (inout [XMLTagSpan]) -> Void) throws(SpliceError) {
+            let pass = SheetCutPass(basis: basis(), input: [], cutsCells: true)
+            _ = try XMLTagWalk.run(
+                pass, over: MemoryByteSource(bytes), vocabulary: pass.vocabulary, tracked: SheetCutPass.tracked,
+                detailed: SheetCutPass.detailed, limits: ReadLimits(), windowLimit: 1 << 20, tamper: tamper)
+        }
+        try attempt { _ in }
+        #expect(throws: SpliceError.desync) { try attempt { if $0.count > 5 { $0.remove(at: 5) } } }
+        #expect(throws: SpliceError.desync) { try attempt { if $0.count > 5 { $0.swapAt(2, 5) } } }
+    }
+
+    /// The second pass checks the edges of every patch: another sheet in its place does not go through.
+    @Test func patchesOfAnotherSheetAreRefused() throws {
+        let bytes = sheet(Self.body)
+        let tally = try count(bytes, basis())
+        let found = try SheetCutter.locate(
+            plan(basis(), input: [], .cells, tally), in: MemoryByteSource(bytes), limits: ReadLimits())
+        let other = PatchedSource(MemoryByteSource(sheet(" " + Self.body)), patches: found.patches)
+        #expect(throws: PartReadError.self) { try drain(other) { _ in } }
+        #expect(other.spliceFailure == .desync)
+    }
+}
+
+// MARK: - speed
+
+/// Release only: XLOPT_BENCH_FILE, XLOPT_BENCH_PART, XLOPT_BENCH_RUNS (3). All styles look alike, so the whole tail goes.
+@Suite struct SheetCutterBenchmark {
+    private static let environment = ProcessInfo.processInfo.environment
+
+    @Test(.enabled(if: environment["XLOPT_BENCH_FILE"] != nil && environment["XLOPT_BENCH_PART"] != nil))
+    func speed() throws {
+        let url = URL(filePath: try #require(Self.environment["XLOPT_BENCH_FILE"]))
+        let part = PartName(rawValue: try #require(Self.environment["XLOPT_BENCH_PART"]))
+        let package = try openPackage(url)
+        let probe = BoundaryProbe()
+        _ = try XMLReader(vocabulary: BoundaryProbe.vocabulary, limits: ReadLimits()).parse(
+            try package.stream(part), handler: probe)
+        let basis = SheetBasis(
+            boundary: DataBoundary(maxRow: probe.maxRow, maxColumn: probe.maxColumn),
+            styleClasses: [UInt32](repeating: 0, count: 70_000), keep: [])
+        let runs = Self.environment["XLOPT_BENCH_RUNS"].flatMap(Int.init) ?? 3
+        let clock = ContinuousClock()
+        func best(_ name: String, _ body: () throws -> String) throws {
+            var seconds = Double.infinity
+            var processor = Double.infinity  // says more on a machine busy with other work
+            var note = ""
+            for _ in 0..<runs {
+                let start = Foundation.clock()
+                seconds = min(seconds, try clock.measure { note = try body() } / .seconds(1))
+                processor = min(processor, Double(Foundation.clock() - start) / Double(CLOCKS_PER_SEC))
+            }
+            let times = [seconds, processor].map { String(format: "%.3f", $0) }
+            print("BENCH \(name): \(times[0]) s, processor \(times[1]) s; \(note)")
+        }
+        try best("the reading alone") {
+            let pass = SheetCutPass(basis: nil, input: nil)
+            let summary = try XMLTagWalk.run(
+                pass, over: try package.stream(part), vocabulary: pass.vocabulary, tracked: SheetCutPass.tracked,
+                detailed: SheetCutPass.detailed, limits: ReadLimits())
+            return "\(summary.bytesConsumed) bytes"
+        }
+        var tally = SheetTally()
+        try best("count") {
+            tally = try SheetCutter.count(basis: basis, input: [], in: try package.stream(part), limits: ReadLimits())
+            return
+                "cells \(tally.cells), rows \(tally.rowsTogether), \(tally.cellBytes) bytes, kept \(tally.keptCells.total)"
+        }
+        let edit = plan(basis, input: [], .both, tally)
+        try best("locate") {
+            let cut = try SheetCutter.locate(edit, in: try package.stream(part), limits: ReadLimits())
+            return "\(cut.patches.patches.count) patches, \(cut.patches.sizeChange) bytes"
+        }
+        try best("locate and apply") {
+            let cut = try SheetCutter.locate(edit, in: try package.stream(part), limits: ReadLimits())
+            var bytes = 0
+            try drain(PatchedSource(try package.stream(part), patches: cut.patches)) { bytes += $0.count }
+            return "\(bytes) bytes left"
+        }
+        #if canImport(Darwin)
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            print("BENCH peak RSS \(usage.ru_maxrss / 1_000_000) MB")
+        #endif
+    }
+}
+
+private final class BoundaryProbe: XMLEventHandler {
+    static let vocabulary = XMLVocabulary(
+        [XMLName(.spreadsheetML, "c"), XMLName(.spreadsheetML, "v"), XMLName(.spreadsheetML, "f")]
+            + [XMLName(.spreadsheetML, "is"), XMLName(nil, "r")])
+    private let cell = vocabulary.id(of: XMLName(.spreadsheetML, "c"))
+    private let reference = vocabulary.id(of: XMLName(nil, "r"))
+    private var current: XMLCellAddress?
+    var maxRow = 0
+    var maxColumn = 0
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        if element.name == cell {
+            current = reference.flatMap { element.cellAddress($0).value }
+        } else if element.name != nil, let current {
+            maxRow = max(maxRow, current.row)
+            maxColumn = max(maxColumn, current.column)
+        }
+        return .proceed
+    }
+}
