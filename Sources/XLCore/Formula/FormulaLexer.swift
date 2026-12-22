@@ -2,8 +2,8 @@
 ///
 /// The tokens of a formula cover it without a gap and without an overlap: the bytes of all `range`s, in order, are the
 /// formula (`FormulaLexer.tokens` guarantees it for every input, even a broken one). The offsets are UTF-8 offsets.
-struct FormulaToken: Equatable, Sendable {
-    enum Kind: Equatable, Sendable {
+package struct FormulaToken: Equatable, Sendable {
+    package enum Kind: Equatable, Sendable {
         /// Blanks between tokens (also the intersection operator).
         case whitespace
         /// The text inside the quotes of a string literal, still with `""` doubled.
@@ -38,8 +38,8 @@ struct FormulaToken: Equatable, Sendable {
         case other
     }
 
-    var kind: Kind
-    var range: Range<Int>
+    package var kind: Kind
+    package var range: Range<Int>
 }
 
 /// A tokenizer of the formulas of the cells (ECMA-376 Part 1, 18.17.2 «Formulas»; the grammar of structured
@@ -55,21 +55,27 @@ struct FormulaToken: Equatable, Sendable {
 ///
 /// Not supported (they are read as `.other` or `.definedName` and stay untouched): R1C1 notation (never stored in a
 /// file), the `LET`/`LAMBDA` parameter syntax (read as names, which is right), a space in a function name.
-enum FormulaLexer {
-    static func tokens(of formula: String) -> [FormulaToken] {
+package enum FormulaLexer {
+    package static func tokens(of formula: String) -> [FormulaToken] {
+        scan(formula).tokens
+    }
+
+    /// `tokens(of:)` with the work of the auxiliary searches (`closingQuote`, `lastOfOddRun`, `indexOf`): the bytes
+    /// they looked at. A test holds it to a multiple of the length, which a busy machine does not change.
+    static func scan(_ formula: String) -> (tokens: [FormulaToken], searched: Int) {
         var scanner = Scanner(bytes: Array(formula.utf8))
         scanner.run()
-        return scanner.tokens
+        return (scanner.tokens, scanner.searched)
     }
 
     /// The text of a token (the formula is the one the tokens came from).
-    static func text(of token: FormulaToken, in formula: String) -> String {
+    package static func text(of token: FormulaToken, in formula: String) -> String {
         let bytes = Array(formula.utf8)
         return String(decoding: bytes[token.range], as: UTF8.self)
     }
 
     /// Whether `text` reads as a cell, with an optional `$` before the column and before the row: `A1`, `$XFD$1048576`.
-    static func isCell(_ text: ArraySlice<UInt8>) -> Bool {
+    package static func isCell(_ text: ArraySlice<UInt8>) -> Bool {
         var i = text.startIndex
         let end = text.endIndex
         if i < end, text[i] == dollar { i += 1 }
@@ -134,7 +140,7 @@ enum FormulaLexer {
     }
 
     /// A byte of a name: a letter, a digit, `_`, `.`, `\`, or a byte of a non-ASCII character.
-    static func isNameByte(_ b: UInt8) -> Bool {
+    package static func isNameByte(_ b: UInt8) -> Bool {
         letterValue(b) != nil || isDigit(b) || b == 95 || b == 46 || b == 92 || b >= 0x80
     }
 }
@@ -145,6 +151,8 @@ private struct Scanner {
     let b: [UInt8]
     var i = 0
     var tokens: [FormulaToken] = []
+    /// See `FormulaLexer.scan(_:)`: one addition per search.
+    var searched = 0
     /// The run of quotes last measured by `closingQuote(after:)`.
     private var quoteRun = 0..<0
     /// The last search of `lastOfOddRun(from:)`: from `from` on, the first run of odd length ends at `last`.
@@ -362,6 +370,7 @@ private struct Scanner {
         if !quoteRun.contains(open) {
             var end = open
             while end < b.count, b[end] == quote { end += 1 }
+            searched += end - open
             quoteRun = open..<end
         }
         // quotes left in the run after `open`: pairs are skipped, an odd one left over closes the name
@@ -389,17 +398,16 @@ private struct Scanner {
             }
             k = end
         }
+        searched += min(last + 1, b.count) - from  // read up to the run that was found, or to the end
         oddRun = (from, last)
         return last
     }
 
-    private func indexOf(_ byte: UInt8, from: Int, before: Int) -> Int? {
+    private mutating func indexOf(_ byte: UInt8, from: Int, before: Int) -> Int? {
         var k = from
-        while k < before {
-            if b[k] == byte { return k }
-            k += 1
-        }
-        return nil
+        while k < before, b[k] != byte { k += 1 }
+        searched += max(0, k - from)
+        return k < before ? k : nil
     }
 
     /// The end of an unquoted sheet prefix `name!` or `name:name!` that starts at `from`, as (names, bang index).

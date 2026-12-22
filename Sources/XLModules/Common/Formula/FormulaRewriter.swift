@@ -1,3 +1,5 @@
+import XLCore
+
 /// What a formula rewrite replaces. Each closure takes the text the way the formula means it (without the quotes and
 /// without the escapes of the notation) and returns the new text; a closure that is nil leaves its tokens as they are.
 /// References, function names, error literals, operators, table names and defined names are never replaced.

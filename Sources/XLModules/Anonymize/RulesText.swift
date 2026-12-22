@@ -1,3 +1,5 @@
+import XLCore
+
 /// Raw XML values for the rules of F-07 (design 2.6, 3.1–3.3): a value as the part writes it (`&amp;`, `&#1048;`)
 /// is decoded, changed as text, and written back over the same bytes. Only letters and digits ever change, so the
 /// markup around the value stays what it was; anything that cannot be written back with the same number of bytes

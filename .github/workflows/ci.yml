@@ -171,6 +171,12 @@ jobs:
           for t in f01:F-01 a01:A-01 a02:A-02 a03:A-03 f07:F-07; do
             python3 -B "Tools/fixtures/check_${t%:*}.py" "Tests/Fixtures/${t#*:}"
           done
+      - name: RANGE-001
+        run: python3 -I -B Tools/fixtures/make_range001_fixtures.py check Tests/Fixtures/RANGE-001
+      - name: RANGE-002
+        run: python3 -I -B Tools/fixtures/make_range002_fixtures.py check Tests/Fixtures/RANGE-002
+      - name: RANGE-003
+        run: python3 -I -B Tools/fixtures/make_range003_fixtures.py check Tests/Fixtures/RANGE-003
 
   ooxml-schema:
     name: Open XML SDK (placeholder until 0.2)
