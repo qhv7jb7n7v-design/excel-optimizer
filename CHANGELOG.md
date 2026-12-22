@@ -31,6 +31,12 @@ a comparison of the sheets before saving.
 - **Изменение против 0.2:** `xlopt optimize` и `xlopt anonymize` отказывают с кодом 73, если расширение `--out` не такое,
   как у исходного файла; раньше копия записывалась. / **Changed since 0.2:** `xlopt optimize` and `xlopt anonymize` refuse
   with code 73 if `--out` does not have the extension of the original file; before, the copy was written.
+- Копия не сжимается сильнее предела, с которым её читает сам `xlopt`: иначе на очень однообразных листах он мог бы
+  отказаться читать собственную копию, хотя данные в ней целы. Если уложиться в предел нельзя, `xlopt optimize` ничего не
+  записывает, завершается с кодом 4 и называет часть; операцию, которая её меняет, можно исключить через `--skip`. / A
+  copy is not compressed beyond the limit with which `xlopt` itself reads it: otherwise, with very uniform sheets, it could
+  refuse to read its own copy, although the data in it is intact. If the limit cannot be met, `xlopt optimize` writes
+  nothing, exits with code 4 and names the part; `--skip` leaves out the operation that changes it.
 - Анализ диапазонов листов и правил условного форматирования (A-05). / Analysis of sheet ranges and conditional
   formatting rules (A-05).
 - План показывает три числа; отчёт об оптимизации сохраняется из приложения. В отчёте об оптимизации теперь могут быть

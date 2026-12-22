@@ -182,9 +182,11 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 `--only` и `--skip` принимают операции
 (`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings`) или модули (`META-001`). Коды возврата:
 0 — готово, пробный прогон или оптимизировать нечего; 2 — файл отклонён; 4 — книгу нельзя записывать (в том числе
-повреждена часть исходного файла); 5 — нужно подтверждение; 6 — проверка результата не пройдена, файл не записан;
+повреждена часть исходного файла), а с версии 0.3 — ещё и если изменённая часть оказалась бы сжата сильнее предела, с
+которым `xlopt` читает файлы: в сообщении названа часть, а операцию, которая её меняет, можно исключить через `--skip`;
+5 — нужно подтверждение; 6 — проверка результата не пройдена, файл не записан;
 64 — неверные аргументы; 70 — внутренняя ошибка; 73 — цель отклонена или не записана; 130 — прервано. Отчёт выводится и
-при кодах 2, 4, 5, 6. Все опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги, а с версии 0.3 — ещё и имена
+при кодах 2, 4, 5, 6, кроме случая с пределом сжатия. Все опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги, а с версии 0.3 — ещё и имена
 листов в находках.
 
 С версии 0.3 (ещё не выпущена) добавляются операции:
@@ -604,10 +606,11 @@ never the source, not even a hard or symbolic link to it. From version 0.3 on, `
 original file, otherwise the code is 73, with `--overwrite` too: Excel may not open a workbook with macros named `.xlsx`.
 `--only` and `--skip` take operations (`PKG-001`, `PKG-003`,
 `META-001.thumbnail`, `META-001.printerSettings`) or modules (`META-001`). Exit codes: 0 — done, dry run, or nothing to
-optimize; 2 — the file is rejected; 4 — the book may not be written (also when a part of the source is damaged); 5 — a
-confirmation is needed; 6 — validation of the result failed, nothing is written; 64 — wrong arguments; 70 — internal
-error; 73 — the target is refused or not written; 130 — interrupted. The report is printed with codes 2, 4, 5 and 6 too.
-All options: `xlopt optimize --help`. The report contains the SHA-256 of the workbook and, from version 0.3 on, the names
+optimize; 2 — the file is rejected; 4 — the book may not be written (also when a part of the source is damaged) and, from
+version 0.3 on, a changed part would be compressed beyond the limit with which `xlopt` reads files: the message names the
+part, and `--skip` leaves out the operation that changes it; 5 — a confirmation is needed; 6 — validation of the result failed, nothing is written; 64 — wrong arguments; 70 — internal
+error; 73 — the target is refused or not written; 130 — interrupted. The report is printed with codes 2, 4, 5 and 6 too,
+except in the case of the compression limit. All options: `xlopt optimize --help`. The report contains the SHA-256 of the workbook and, from version 0.3 on, the names
 of sheets in its findings.
 
 Version 0.3 (not released yet) adds these operations:
