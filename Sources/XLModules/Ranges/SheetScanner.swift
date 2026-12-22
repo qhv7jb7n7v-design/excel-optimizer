@@ -255,10 +255,10 @@ extension XMLStartElement {
 
 // MARK: - the pass
 
-/// The empty cells of a set of rows, by column.
-private struct ColumnCounts {
-    var cells = [Int64](repeating: 0, count: XMLCellAddress.maxColumn + 1)
-    var bytes = [Int64](repeating: 0, count: XMLCellAddress.maxColumn + 1)
+/// The empty cells of one column in a set of rows.
+private struct ColumnCount {
+    var cells: Int64 = 0
+    var bytes: Int64 = 0
 }
 
 /// The users of the shared formulas that may read a format. Usually the declaring cell comes first and there is
@@ -345,28 +345,44 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private var used = MemoCost.zero
     private var target: TextTarget?
 
-    // sheetData
-    private var inSheetData = false
-    private var sawSheetData = false
-    /// The depth of the open element that is not on the path row/c; its subtree holds content only.
-    private var strangeDepth: Int?
-    private var inRow = false
-    private var row = 0
-    private var column = 0
-    private var rowHasContent = false
-    private var rowIsStyled = false
-    /// Cells inside strange markup of this row: the place of a cell without `r` after them is not known.
-    private var placeIsLost = false
-    private var inCell = false
-    private var cellHasContent = false
-    private var cellIsPlain = false
-    private var maxRow = 0
-    private var maxColumn = 0
-    /// Rows up to the last one with content, and the rows after it; the second joins the first at the next content.
-    private var above = ColumnCounts()
-    private var below = ColumnCounts()
-    private var belowColumns: [Int] = []
-    private var styledRowsBelow: Int64 = 0
+    /// What the events of rows and cells touch. It lives behind a pointer: memory reached that way has no dynamic
+    /// exclusivity checks, which cost a third of the time of this class on its own properties (as in `SAXState`).
+    private struct Hot {
+        /// `scan.isOverLimit`.
+        var isOverLimit = false
+        var inSheetData = false
+        var sawSheetData = false
+        /// The depth of the open element that is not on the path row/c; its subtree holds content only.
+        var strangeDepth: Int?
+        var inRow = false
+        var row = 0
+        /// 0 before the first cell of a row, then up to `XMLCellAddress.maxColumn`.
+        var column = 0
+        var rowHasContent = false
+        var rowIsStyled = false
+        /// Cells inside strange markup of this row: the place of a cell without `r` after them is not known.
+        var placeIsLost = false
+        var inCell = false
+        var cellHasContent = false
+        var cellIsPlain = false
+        var maxRow = 0
+        var maxColumn = 0
+        var rowCount: Int64 = 0
+        var cellCount: Int64 = 0
+        var contentCount: Int64 = 0
+        var styledRowsBelow: Int64 = 0
+        /// How many of `belowColumns` are in use.
+        var belowCount = 0
+    }
+
+    /// These four are allocated in `init` and freed in `deinit`: they live exactly as long as the pass.
+    private let hot: UnsafeMutablePointer<Hot>
+    /// By column: rows up to the last one with content, and the rows after it; the second joins the first at the
+    /// next content.
+    private let above: UnsafeMutableBufferPointer<ColumnCount>
+    private let below: UnsafeMutableBufferPointer<ColumnCount>
+    /// The columns with something in `below`, each once.
+    private let belowColumns: UnsafeMutableBufferPointer<Int>
 
     // formulas of cells
     private var formula: OpenFormula?
@@ -389,6 +405,22 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     init(limit: MemoCost, knowsBytes: Bool) {
         self.limit = limit
         self.knowsBytes = knowsBytes
+        hot = .allocate(capacity: 1)
+        hot.initialize(to: Hot())
+        above = .allocate(capacity: XMLCellAddress.maxColumn + 1)
+        above.initialize(repeating: ColumnCount())
+        below = .allocate(capacity: XMLCellAddress.maxColumn + 1)
+        below.initialize(repeating: ColumnCount())
+        belowColumns = .allocate(capacity: XMLCellAddress.maxColumn + 1)
+        belowColumns.initialize(repeating: 0)
+    }
+
+    deinit {
+        // plain numbers: nothing to deinitialize
+        hot.deallocate()
+        above.deallocate()
+        below.deallocate()
+        belowColumns.deallocate()
     }
 
     // MARK: events
@@ -406,13 +438,13 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
-        let directive = inSheetData ? startInSheetData(element) : startOutside(element)
-        return scan.isOverLimit ? .stop : directive
+        let directive = hot.pointee.inSheetData ? startInSheetData(element) : startOutside(element)
+        return hot.pointee.isOverLimit ? .stop : directive
     }
 
     private func end(depth: Int, length: Int64) -> XMLDirective {
-        if inSheetData { endInSheetData(depth: depth, length: length) } else { endOutside(depth: depth) }
-        return scan.isOverLimit ? .stop : .proceed
+        if hot.pointee.inSheetData { endInSheetData(depth: depth, length: length) } else { endOutside(depth: depth) }
+        return hot.pointee.isOverLimit ? .stop : .proceed
     }
 
     func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
@@ -439,7 +471,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             if value.contains(where: { !$0.isWhitespace }) { editRule { $0.hasExtension = true } }
         case nil: break
         }
-        return scan.isOverLimit ? .stop : .proceed
+        return hot.pointee.isOverLimit ? .stop : .proceed
     }
 
     /// Text is collected for one element at a time; inside it everything goes on as usual.
@@ -459,8 +491,11 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             empty.cost = used
             return empty
         }
-        scan.boundary = DataBoundary(maxRow: maxRow, maxColumn: maxColumn)
+        scan.boundary = DataBoundary(maxRow: hot.pointee.maxRow, maxColumn: hot.pointee.maxColumn)
         scan.tail = tail()
+        scan.rowCount = hot.pointee.rowCount
+        scan.cellCount = hot.pointee.cellCount
+        scan.contentCount = hot.pointee.contentCount
         sortColumns()
         for (index, number) in sharedNumbers.enumerated() where scan.formatFormulas[index].kind == .shared {
             let (area, areUnclear) = shared.users(of: number)
@@ -476,7 +511,10 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
 
     private func add(_ cost: MemoCost) {
         used = used + cost
-        if !used.fits(in: limit) { scan.isOverLimit = true }
+        if !used.fits(in: limit) {
+            scan.isOverLimit = true
+            hot.pointee.isOverLimit = true
+        }
     }
 
     /// Each string costs a fixed sum besides its bytes, so that many short ones are bounded too.
@@ -502,15 +540,15 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
 
     private func startInSheetData(_ element: borrowing XMLStartElement) -> XMLDirective {
         let depth = element.depth
-        if strangeDepth != nil { return startStrange(element) }
-        if inCell {
+        if hot.pointee.strangeDepth != nil { return startStrange(element) }
+        if hot.pointee.inCell {
             if element.name == ids.value || element.name == ids.inlineString {
-                cellHasContent = true
+                hot.pointee.cellHasContent = true
             } else if element.name == ids.formula {
-                cellHasContent = true
-                return startFormula(element, at: XMLCellAddress(row: row, column: column))
+                hot.pointee.cellHasContent = true
+                return startFormula(element, at: XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column))
             }
-            cellIsPlain = false
+            hot.pointee.cellIsPlain = false
             return .proceed
         }
         if depth == 3, element.name == ids.cell {
@@ -518,7 +556,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         } else if depth == 2, element.name == ids.row {
             startRow(element)
         } else {
-            strangeDepth = depth
+            hot.pointee.strangeDepth = depth
             if depth == 2 { problem(.unexpectedMarkup) }
             return startStrange(element)
         }
@@ -528,10 +566,12 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     /// Inside markup that is not on the path row/c, such as `mc:AlternateContent`: every cell counts as content.
     private func startStrange(_ element: borrowing XMLStartElement) -> XMLDirective {
         if element.name == ids.cell {
-            placeIsLost = true
-            if let cell = ids.r.flatMap({ element.cellAddress($0).value }), inRow, cell.row == row {
-                rowHasContent = true
-                maxColumn = max(maxColumn, cell.column)
+            hot.pointee.placeIsLost = true
+            if let cell = ids.r.flatMap({ element.cellAddress($0).value }), hot.pointee.inRow,
+                cell.row == hot.pointee.row
+            {
+                hot.pointee.rowHasContent = true
+                hot.pointee.maxColumn = max(hot.pointee.maxColumn, cell.column)
             } else {
                 problem(.cellAddress)
             }
@@ -544,100 +584,115 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     }
 
     private func startRow(_ element: borrowing XMLStartElement) {
-        let last = row
+        let last = hot.pointee.row
         switch element.number(ids.r) {
-        case .absent: row = last + 1
-        case .value(let number): row = number
+        case .absent: hot.pointee.row = last + 1
+        case .value(let number): hot.pointee.row = number
         case .invalid: problem(.rowOrder)
         }
-        if row <= last || row > XMLCellAddress.maxRow {
+        if hot.pointee.row <= last || hot.pointee.row > XMLCellAddress.maxRow {
             problem(.rowOrder)
-            row = min(row, XMLCellAddress.maxRow)
+            hot.pointee.row = min(hot.pointee.row, XMLCellAddress.maxRow)
         }
-        inRow = true
-        column = 0
-        rowHasContent = false
-        placeIsLost = false
-        rowIsStyled = element.text(ids.customFormat).flatMap(XMLValues.boolean) ?? false
-        scan.rowCount += 1
+        hot.pointee.inRow = true
+        hot.pointee.column = 0
+        hot.pointee.rowHasContent = false
+        hot.pointee.placeIsLost = false
+        hot.pointee.rowIsStyled = element.text(ids.customFormat).flatMap(XMLValues.boolean) ?? false
+        hot.pointee.rowCount += 1
     }
 
     private func startCell(_ element: borrowing XMLStartElement) {
-        let last = column
+        let last = hot.pointee.column
         var known = 0
         switch ids.r.map({ element.cellAddress($0) }) ?? .absent {
         case .value(let cell):
             known = 1
-            column = cell.column
-            if cell.row != row { problem(.cellAddress) } else if column <= last { problem(.cellOrder) }
-        case .absent:
-            column = last + 1
-            if placeIsLost || column > XMLCellAddress.maxColumn {
+            hot.pointee.column = cell.column
+            if cell.row != hot.pointee.row {
                 problem(.cellAddress)
-                column = min(column, XMLCellAddress.maxColumn)
+            } else if hot.pointee.column <= last {
+                problem(.cellOrder)
+            }
+        case .absent:
+            hot.pointee.column = last + 1
+            if hot.pointee.placeIsLost || hot.pointee.column > XMLCellAddress.maxColumn {
+                problem(.cellAddress)
+                hot.pointee.column = min(hot.pointee.column, XMLCellAddress.maxColumn)
             }
         case .invalid:
             known = 1
             problem(.cellAddress)
         }
-        inCell = true
-        cellHasContent = false
+        hot.pointee.inCell = true
+        hot.pointee.cellHasContent = false
         if element.has(ids.s) { known += 1 }
         if element.attributeCount > known, element.has(ids.t) { known += 1 }
-        cellIsPlain = element.attributeCount == known
-        if !cellIsPlain { cellHasContent = element.has(ids.cm) || element.has(ids.vm) }
-        scan.cellCount += 1
+        hot.pointee.cellIsPlain = element.attributeCount == known
+        if !hot.pointee.cellIsPlain { hot.pointee.cellHasContent = element.has(ids.cm) || element.has(ids.vm) }
+        hot.pointee.cellCount += 1
     }
 
     private func endInSheetData(depth: Int, length: Int64) {
-        if let strange = strangeDepth {
-            if depth == strange { strangeDepth = nil }
+        if let strange = hot.pointee.strangeDepth {
+            if depth == strange { hot.pointee.strangeDepth = nil }
             return
         }
         switch depth {
         case 3: endCell(length: length)
         case 2: endRow()
-        case 1: inSheetData = false
+        case 1: hot.pointee.inSheetData = false
         default: break
         }
     }
 
     private func endCell(length: Int64) {
-        inCell = false
-        if cellHasContent {
-            scan.contentCount += 1
-            rowHasContent = true
-            maxColumn = max(maxColumn, column)
-        } else if cellIsPlain, column > 0 {
-            if below.cells[column] == 0 { belowColumns.append(column) }
-            below.cells[column] += 1
-            below.bytes[column] += length
+        hot.pointee.inCell = false
+        let column = hot.pointee.column
+        if hot.pointee.cellHasContent {
+            hot.pointee.contentCount += 1
+            hot.pointee.rowHasContent = true
+            hot.pointee.maxColumn = max(hot.pointee.maxColumn, column)
+        } else if hot.pointee.cellIsPlain, column > 0 {
+            if below[column].cells == 0 {
+                belowColumns[hot.pointee.belowCount] = column
+                hot.pointee.belowCount += 1
+            }
+            below[column].cells += 1
+            below[column].bytes += length
         }
     }
 
     private func endRow() {
-        inRow = false
-        guard rowHasContent else {
-            if rowIsStyled { styledRowsBelow += 1 }
+        hot.pointee.inRow = false
+        guard hot.pointee.rowHasContent else {
+            if hot.pointee.rowIsStyled { hot.pointee.styledRowsBelow += 1 }
             return
         }
-        maxRow = row
-        styledRowsBelow = 0
+        hot.pointee.maxRow = hot.pointee.row
+        hot.pointee.styledRowsBelow = 0
         // no more work than there were empty cells
-        for column in belowColumns {
-            above.cells[column] += below.cells[column]
-            above.bytes[column] += below.bytes[column]
-            below.cells[column] = 0
-            below.bytes[column] = 0
+        for column in belowColumns[..<hot.pointee.belowCount] {
+            above[column].cells += below[column].cells
+            above[column].bytes += below[column].bytes
+            below[column] = ColumnCount()
         }
-        belowColumns.removeAll(keepingCapacity: true)
+        hot.pointee.belowCount = 0
     }
 
     private func tail() -> SheetTail {
-        let right = (maxColumn + 1)..<(XMLCellAddress.maxColumn + 1)
-        let cells = above.cells[right].reduce(0, +) + below.cells.reduce(0, +)
-        let bytes = above.bytes[right].reduce(0, +) + below.bytes.reduce(0, +)
-        return SheetTail(cells: cells, bytes: knowsBytes ? bytes : nil, styledRows: styledRowsBelow)
+        var found = SheetTail(cells: 0, bytes: nil, styledRows: hot.pointee.styledRowsBelow)
+        var bytes: Int64 = 0
+        for column in 1...XMLCellAddress.maxColumn {
+            found.cells += below[column].cells
+            bytes += below[column].bytes
+            if column > hot.pointee.maxColumn {
+                found.cells += above[column].cells
+                bytes += above[column].bytes
+            }
+        }
+        if knowsBytes { found.bytes = bytes }
+        return found
     }
 
     // MARK: formulas of cells
@@ -696,8 +751,12 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         switch element.name {
         case nil: return startUnknown(element)
         case ids.sheetData:
-            if depth == 1, !sawSheetData { inSheetData = true } else { problem(.unexpectedMarkup) }
-            sawSheetData = true
+            if depth == 1, !hot.pointee.sawSheetData {
+                hot.pointee.inSheetData = true
+            } else {
+                problem(.unexpectedMarkup)
+            }
+            hot.pointee.sawSheetData = true
         case ids.formatDefaults: readDefaults(element)
         case ids.columns:
             if depth == 1 { inColumns = true } else { problem(.unexpectedMarkup) }

@@ -60,6 +60,19 @@ private func utf16(_ text: String) -> [UInt8] {
         #expect(scan.hasReadableCells)
     }
 
+    /// Every column of a row, the last one too; empty rows join the data when a later row has content.
+    @Test func tailUpToTheLastColumn() throws {
+        let cells = String(repeating: "<c/>", count: XMLCellAddress.maxColumn)
+        let empty = "<row>\(cells)</row>"
+        let data = "<row><c r=\"B4\"><v>1</v></c></row>"
+        let all = Int64(XMLCellAddress.maxColumn)
+        #expect(try scan(empty + empty + empty).tail == SheetTail(cells: 3 * all, bytes: 12 * all))
+        let within = try scan(empty + empty + empty + data)
+        #expect(within.boundary == DataBoundary(maxRow: 4, maxColumn: 2))
+        #expect(within.tail == SheetTail(cells: 3 * (all - 2), bytes: 12 * (all - 2)))
+        #expect(try scan(empty + empty + empty + data + empty).tail.cells == 3 * (all - 2) + all)
+    }
+
     /// The exact bytes of the elements, however they are written.
     @Test func tailBytesAreTheBytesOfTheElements() throws {
         let cells = ["<c r=\"A9\" s=\"1\"/>", "<c  r = 'B9'\r\n s='12' ></c >", "<c r=\"C9\" t=\"n\"/>"]
