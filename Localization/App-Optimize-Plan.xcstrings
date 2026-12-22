@@ -181,6 +181,38 @@
         }
       }
     },
+    "ui.optimize.card.sheets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheets: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листы: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.card.sheetsMore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheets: %1$@ and %2$@ more"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листы: %1$@ и ещё %2$@"
+          }
+        }
+      }
+    },
     "ui.optimize.card.size.larger": {
       "localizations": {
         "en": {
@@ -250,13 +282,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty cells without a visible format will be removed from the sheets that have no data. If such a sheet is a blank form, data entered there later gets the default format."
+            "value": "On sheets without data, empty cells that show nothing will be removed together with their format. The sheets look the same now. If a sheet is a blank form, data entered into it later may get the default format: for example, a date will show as a number, and a code will lose its leading zeros. Check that the workbook has no such forms. The original file does not change."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "С листов, на которых нет данных, будут удалены пустые ячейки без видимого формата. Если такой лист — бланк, введённые туда позже данные получат обычный формат."
+            "value": "На листах без данных будут удалены пустые ячейки, в которых ничего не видно, вместе с их форматом. Сейчас листы выглядят так же. Если это бланк, данные, введённые в него позже, могут получить обычный формат: например, дата отобразится как число, а код потеряет ведущие нули. Проверьте, что таких бланков в книге нет. Исходный файл не изменится."
           }
         }
       }
@@ -906,13 +938,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty cells past the data that show nothing are removed. Values, formulas and the look of the sheet do not change. Data entered there later may get the default format."
+            "value": "Empty cells past the data that show nothing are removed. Values, formulas and the look of the sheet do not change. Data entered there later may get the default format. Sheets without data are not changed."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Удаляются пустые ячейки за данными, в которых ничего не видно. Значения, формулы и вид листа не меняются. Данные, введённые туда позже, могут получить обычный формат."
+            "value": "Удаляются пустые ячейки за данными, в которых ничего не видно. Значения, формулы и вид листа не меняются. Данные, введённые туда позже, могут получить обычный формат. Листы без данных не меняются."
+          }
+        }
+      }
+    },
+    "ui.optimize.op.range001NoData.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On sheets without data, empty cells that show nothing are removed. If these cells are not needed, the file gets smaller. If the sheet is a blank form, its formats set in advance are lost: dates, numbers, leading zeros. Fills and borders are kept."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На листах без данных удаляются пустые ячейки, в которых ничего не видно. Если это лишние ячейки, файл станет меньше. Если это бланк, пропадут его заготовленные форматы: даты, числа, ведущие нули. Заливка и границы остаются."
           }
         }
       }
@@ -1482,13 +1530,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Data entered later on the sheets without data gets the default format."
+            "value": "Leave this out if the workbook has blank forms or templates to fill in."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Данные, введённые позже на листах без данных, получат обычный формат."
+            "value": "Не выбирайте, если в книге есть бланки или шаблоны для заполнения."
           }
         }
       }

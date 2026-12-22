@@ -97,6 +97,14 @@ public final class OptimizationModel {
     /// which the screen gives. It goes with the model, so another book never sees it.
     private var writtenPlan: PlanInput?
 
+    /// The names of the sheets the analysis read.
+    var sheetNames: [PartName: String] {
+        let named = analyzed.sheets.compactMap { sheet -> (PartName, String)? in
+            if case .value(let name) = sheet.name { (sheet.part, name.value) } else { nil }
+        }
+        return Dictionary(named, uniquingKeysWith: { first, _ in first })
+    }
+
     @ObservationIgnored private let service: any OptimizationService
     @ObservationIgnored private let source: SourceMark
     @ObservationIgnored private let analyzed: AnalyzedRanges

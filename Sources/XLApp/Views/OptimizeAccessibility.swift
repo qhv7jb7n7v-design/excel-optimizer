@@ -96,7 +96,9 @@ enum OptimizeSpeech {
 
     /// What will happen, and the code that the disclosure under the card shows: it is not a stop of its own.
     static func hint(_ card: PlanCard, text: ReportText) -> String {
-        [card.summary, "\(text(.findingsCode)): \(card.code)"].compactMap { $0 }.joined(separator: " ")
+        let names = card.allSheets.isEmpty ? nil : card.allSheets.joined(separator: ", ") + "."
+        return [card.summary, names, "\(text(.findingsCode)): \(card.code)"].compactMap { $0 }
+            .joined(separator: " ")
     }
 
     /// A line of the total with a figure that is still a guess: the word for it, not the name of the sign.

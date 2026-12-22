@@ -1,4 +1,5 @@
 import XLCore
+import XLModules
 import XLReport
 
 /// Turns the state of the optimization model into what the plan shows (design 2.7 §3.3). Names and parts are as
@@ -64,7 +65,7 @@ public struct PlanPresenter: Sendable {
             signedNote: signed && writable ? localizer.string(UIKey.optimizeSignedNote.rawValue) : nil,
             cards: writable ? cards : [],
             notOffered: writable ? notOffered(input, hidden: hidden) : [],
-            notDone: notDone(proposal.findings + input.reasons.filter { !proposal.findings.contains($0) }),
+            notDone: notDone(proposal.findings + reasons(input, selection: selection)),
             total: total,
             risk: risk,
             riskText: risk.map {
@@ -75,6 +76,13 @@ public struct PlanPresenter: Sendable {
             isLocked: isDamaged || isChecking || !writable,
             canSave: writable && canSave,
             saveHint: writable ? hint : nil)
+    }
+
+    /// The reasons of the analysis as this selection leaves them: a sheet without data that is going to be
+    /// cleared is not among what will not be done.
+    private func reasons(_ input: PlanInput, selection: Set<OpportunityID>) -> [Finding] {
+        OptimizationCounts.findings(input.reasons, selected: selection, of: input.proposal.opportunities)
+            .filter { $0.code.rawValue != "RANGE-001.noDataCleared" && !input.proposal.findings.contains($0) }
     }
 
     // MARK: Cards
@@ -114,12 +122,37 @@ public struct PlanPresenter: Sendable {
         var spoken = localizer.string(
             UIKey.optimizeCardSpoken.rawValue, [.literal(title), .literal(risk), .literal(figure.spoken)])
         if let detail { spoken += ". " + detail }
+        let names = sheetNames(opportunity, input)
+        let sheetLine = sheetLine(names)
+        if let sheetLine { spoken += ". " + sheetLine }
         if let warning { spoken += ". " + warning }
         return PlanCard(
             id: opportunity.id, title: title, summary: summary(opportunity.id), risk: opportunity.risk,
             riskLabel: risk, isSelected: selected, isEnabled: !locked, figure: figure, detail: detail,
-            counts: counts, warning: warning,
+            counts: counts, warning: warning, sheets: sheetLine,
+            allSheets: names.count > Self.namedSheets ? names : [],
             code: safe(opportunity.id.rawValue), spoken: spoken, spokenState: state)
+    }
+
+    /// Longer lists are folded: the first names on the card, all of them in the details.
+    private static let namedSheets = 3
+
+    /// The sheets of the operation that clears sheets without data, by name, in the order of the plan.
+    private func sheetNames(_ opportunity: OptimizationOpportunity, _ input: PlanInput) -> [String] {
+        guard opportunity.id == RangeTrimOptimizer.noDataID else { return [] }
+        return opportunity.changeSet.changes.map { safe(input.sheetNames[$0.part] ?? $0.part.rawValue) }
+    }
+
+    /// "Sheets: “Form”, “List”, “Order” and 2 more"
+    func sheetLine(_ names: [String]) -> String? {
+        guard !names.isEmpty else { return nil }
+        let quoted = names.prefix(Self.namedSheets)
+            .map { localizer.language == .ru ? "«\($0)»" : "“\($0)”" }.joined(separator: ", ")
+        let more = names.count - Self.namedSheets
+        return more > 0
+            ? localizer.string(
+                UIKey.optimizeCardSheetsMore.rawValue, [.literal(quoted), .literal(localizer.integer(Int64(more)))])
+            : localizer.string(UIKey.optimizeCardSheets.rawValue, [.literal(quoted)])
     }
 
     /// Selected: its share of the estimate of this selection. Otherwise what it saves alone, "if selected" for an
@@ -222,6 +255,7 @@ public struct PlanPresenter: Sendable {
             case "META-001.thumbnail": .optimizeOpMeta001ThumbnailSummary
             case "META-001.printerSettings": .optimizeOpMeta001PrinterSettingsSummary
             case "RANGE-001": .optimizeOpRange001Summary
+            case "RANGE-001.noData": .optimizeOpRange001NoDataSummary
             case "RANGE-002": .optimizeOpRange002Summary
             case "RANGE-003": .optimizeOpRange003Summary
             default: nil

@@ -1,4 +1,5 @@
 import XLCore
+import XLModules
 import XLReport
 
 /// Turns the report of a write into the screen "before / after" (design 2.7 §3.6). Everything comes from the
@@ -91,7 +92,9 @@ public struct ResultPresenter: Sendable {
             }
             return ResultRow(
                 id: saving.id.rawValue, name: opportunityName(saving.id), bytes: saving.bytes,
-                text: signed(saving: saving.bytes), detail: done.isEmpty ? nil : done.joined(separator: " "),
+                text: signed(saving: saving.bytes),
+                detail: done.isEmpty
+                    ? plan?.cards.first { $0.id == saving.id }?.sheets : done.joined(separator: " "),
                 isService: false)
         }
         if report.overhead != 0 {
@@ -165,7 +168,10 @@ public struct ResultPresenter: Sendable {
     private func notDone(_ report: ExecutionReport, plan: PlanScreen?) -> [ResultNote] {
         guard let plan else { return [] }
         var notes: [ResultNote] = []
-        for card in plan.cards where !report.selected.contains(card.id) {
+        // the sheets without data that stay are named one by one: a line for the operation would say it twice
+        let namesSheets = plan.notDone.contains { $0.code == "RANGE-001.tailNoData" }
+        for card in plan.cards
+        where !report.selected.contains(card.id) && !(card.id == RangeTrimOptimizer.noDataID && namesSheets) {
             notes.append(
                 ResultNote(
                     id: notes.count + 1,

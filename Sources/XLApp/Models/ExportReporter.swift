@@ -172,7 +172,8 @@ extension ReportExporter {
                 overhead: written ? executed.overhead : nil),
             sourceSHA256: executed.sourceSHA256, l1: written ? OptimizationL1(executed.l1) : nil,
             codecs: written ? executed.codecs : nil, parts: executed.parts,
-            findings: preflight.findings + proposal.findings + reasons,
+            findings: OptimizationCounts.findings(
+                preflight.findings + proposal.findings + reasons, selected: selection, of: proposal.opportunities),
             l2: written ? executed.l2.map(OptimizationL2.init) : nil)
     }
 

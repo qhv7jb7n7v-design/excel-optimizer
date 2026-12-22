@@ -52,6 +52,8 @@ public struct PlanInput: Sendable {
     public let counts: [OpportunityID: [OptimizationCount]]
     /// Why the range operations do not reach some sheet or the workbook.
     public let reasons: [Finding]
+    /// The names of the sheets, for the cards that name the sheets they change.
+    public let sheetNames: [PartName: String]
     /// The rough figure of `selection`.
     public let heuristic: HeuristicEstimate
     public let integrity: PlanIntegrity
@@ -60,7 +62,8 @@ public struct PlanInput: Sendable {
         proposal: PlanProposal, source: PlanSource, selection: Set<OpportunityID>, status: PlanEstimateStatus,
         chosen: SavingsEstimate?, separate: [OpportunityID: PlanSeparate] = [:], selected: PlanAmount? = nil,
         gross: PlanAmount? = nil, heuristic: HeuristicEstimate, integrity: PlanIntegrity,
-        counts: [OpportunityID: [OptimizationCount]] = [:], reasons: [Finding] = []
+        counts: [OpportunityID: [OptimizationCount]] = [:], reasons: [Finding] = [],
+        sheetNames: [PartName: String] = [:]
     ) {
         self.proposal = proposal
         self.source = source
@@ -71,6 +74,7 @@ public struct PlanInput: Sendable {
         self.selected = selected
         self.gross = gross
         self.counts = counts
+        self.sheetNames = sheetNames
         self.reasons = reasons
         self.heuristic = heuristic
         self.integrity = integrity
@@ -147,6 +151,10 @@ public struct PlanCard: Sendable, Equatable, Identifiable {
     public let counts: [OptimizationCount]
     /// MEDIUM: what will be lost; confirmed in the sheet when saving.
     public let warning: String?
+    /// "Sheets: “Form”, “List” and 3 more": the sheets the operation changes, when the card names them.
+    public var sheets: String? = nil
+    /// Every one of them, when the line above holds only the first.
+    public var allSheets: [String] = []
     /// The operation id for the disclosure: "PKG-001".
     public let code: String
     /// One element for VoiceOver: "Recompression of parts, low risk, saving 2.9 MB".

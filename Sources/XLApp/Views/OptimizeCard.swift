@@ -92,6 +92,9 @@ struct OptimizeCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         figure
                     }
+                    if let sheets = card.sheets {
+                        Text(sheets).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    }
                     ForEach(planned, id: \.self) { line in
                         Text(line).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
                     }
@@ -109,7 +112,14 @@ struct OptimizeCard: View {
             .accessibilityValue(card.spokenState)
             .accessibilityHint(OptimizeSpeech.hint(card, text: text))
             DisclosureGroup(text(.details)) {
-                Text("\(text(.findingsCode)): \(card.code)").font(.callout).textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(card.allSheets.enumerated()), id: \.offset) { _, name in
+                        Text(name).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text("\(text(.findingsCode)): \(card.code)").textSelection(.enabled)
+                }
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .foregroundStyle(.secondary)
             .padding(.leading, 20)
