@@ -954,13 +954,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty cells past the data are kept because something relies on them: %1$@. Cells: %2$lld, sheets: %3$lld."
+            "value": "Empty cells past the data are kept. Reason: %1$@. Cells: %2$lld, sheets: %3$lld."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пустые ячейки за данными оставлены, потому что на них что-то держится: %1$@. Ячеек: %2$lld, листов: %3$lld."
+            "value": "Пустые ячейки за данными оставлены. Причина: %1$@. Ячеек: %2$lld, листов: %3$lld."
           }
         }
       }
@@ -970,13 +970,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty cells past the data are kept because of their formatting: %1$@. Cells: %2$lld, sheets: %3$lld."
+            "value": "Empty cells past the data are kept so that the look or the protection of the sheet does not change: %1$@. Cells: %2$lld, sheets: %3$lld."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пустые ячейки за данными оставлены из-за оформления: %1$@. Ячеек: %2$lld, листов: %3$lld."
+            "value": "Пустые ячейки за данными оставлены, чтобы не изменить вид или защиту листа: %1$@. Ячеек: %2$lld, листов: %3$lld."
           }
         }
       }
@@ -1050,13 +1050,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet “%1$@” is not in UTF-8; its ranges and rules are not checked."
+            "value": "Sheet “%1$@” is saved in an unusual encoding (not UTF-8); its ranges and rules are not checked."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист «%1$@» записан не в UTF-8; диапазоны и правила не проверены."
+            "value": "Лист «%1$@» сохранён в необычной кодировке (не UTF-8); диапазоны и правила не проверены."
           }
         }
       }
@@ -1066,13 +1066,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Row and column styles past the data are kept because something relies on them: %1$@. Rows: %2$lld, column ranges: %3$lld, sheets: %4$lld."
+            "value": "Formats of rows and columns past the data are kept. Reason: %1$@. Rows: %2$lld, column ranges: %3$lld, sheets: %4$lld."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Стили строк и столбцов за данными оставлены, потому что на них что-то держится: %1$@. Строк: %2$lld, диапазонов столбцов: %3$lld, листов: %4$lld."
+            "value": "Формат строк и столбцов за данными оставлен. Причина: %1$@. Строк: %2$lld, диапазонов столбцов: %3$lld, листов: %4$lld."
           }
         }
       }
@@ -1082,13 +1082,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Row and column styles past the data are kept because of their formatting: %1$@. Rows: %2$lld, column ranges: %3$lld, sheets: %4$lld."
+            "value": "Formats of rows and columns past the data are kept so that the look or the protection of the sheet does not change: %1$@. Rows: %2$lld, column ranges: %3$lld, sheets: %4$lld."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Стили строк и столбцов за данными оставлены из-за оформления: %1$@. Строк: %2$lld, диапазонов столбцов: %3$lld, листов: %4$lld."
+            "value": "Формат строк и столбцов за данными оставлен, чтобы не изменить вид или защиту листа: %1$@. Строк: %2$lld, диапазонов столбцов: %3$lld, листов: %4$lld."
           }
         }
       }
@@ -1098,13 +1098,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet “%1$@”: formats set ahead past the data — rows: %2$lld, column groups: %3$lld."
+            "value": "Sheet “%1$@”: formats set in advance past the data — rows: %2$lld, column ranges: %3$lld."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист «%1$@»: заготовленный формат за данными — строк: %2$lld, групп столбцов: %3$lld."
+            "value": "Лист «%1$@»: заготовленный формат за данными — строк: %2$lld, диапазонов столбцов: %3$lld."
           }
         }
       }
@@ -1130,7 +1130,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet “%1$@”: conditional formatting rules: %2$lld, of them can be merged with an equal one: %3$lld."
+            "value": "Sheet “%1$@”: conditional formatting rules: %2$lld; can be merged with an identical one: %3$lld."
           }
         },
         "ru": {
@@ -1146,13 +1146,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet “%1$@”: repeated conditional formatting rules are not merged: %2$@. The rules stay as they are."
+            "value": "Sheet “%1$@”: identical conditional formatting rules are not merged: %2$@. The rules stay as they are."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист «%1$@»: повторяющиеся правила условного форматирования не объединяются: %2$@. Правила остаются без изменений."
+            "value": "Лист «%1$@»: одинаковые правила условного форматирования не объединяются: %2$@. Правила остаются без изменений."
           }
         }
       }
@@ -1162,13 +1162,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet “%1$@”: the conditional formatting cannot be analysed reliably; its rules are not checked for repeats."
+            "value": "Sheet “%1$@”: the conditional formatting cannot be read reliably; identical rules were not looked for."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист «%1$@»: условное форматирование нельзя разобрать надёжно, повторы правил не проверены."
+            "value": "Лист «%1$@»: условное форматирование нельзя разобрать надёжно, одинаковые правила не искали."
           }
         }
       }
@@ -1178,13 +1178,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet “%1$@”: its markup is unexpected and a copy could not be checked; repeated conditional formatting rules are not merged."
+            "value": "Sheet “%1$@”: its markup is unexpected and a copy could not be checked; identical conditional formatting rules are not merged."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист «%1$@»: разметка не такая, как ожидается, и проверить копию было бы нельзя; повторяющиеся правила условного форматирования не объединяются."
+            "value": "Лист «%1$@»: разметка не такая, как ожидается, и проверить копию было бы нельзя; одинаковые правила условного форматирования не объединяются."
           }
         }
       }
@@ -1386,13 +1386,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "identical conditional formatting rules are merged"
+            "value": "identical conditional formatting rules will be merged, and editing a merged rule changes its whole range"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "одинаковые правила условного форматирования будут объединены"
+            "value": "одинаковые правила условного форматирования будут объединены, правка общего правила изменит весь его диапазон"
           }
         }
       }
@@ -1402,13 +1402,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "data entered later below or to the right of the data gets the default format"
+            "value": "data entered later below or to the right of the current data may get the default format"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "данные, введённые позже ниже или правее данных, получат обычный формат"
+            "value": "данные, введённые позже ниже или правее нынешних, могут получить обычный формат"
           }
         }
       }
@@ -1434,13 +1434,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the print settings of the sheets return to their defaults"
+            "value": "printer driver settings will be reset (for example, tray and duplex); paper size, orientation, scaling and margins are kept"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "параметры печати листов вернутся к значениям по умолчанию"
+            "value": "сбросятся настройки драйвера принтера (например, лоток и двусторонняя печать); размер бумаги, ориентация, масштаб и поля сохранятся"
           }
         }
       }
@@ -1466,13 +1466,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the used range of the sheets gets smaller, which macros can see"
+            "value": "the used range of the sheets gets smaller, and macros may go through fewer rows"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "используемый диапазон листов станет меньше, макросы это увидят"
+            "value": "используемый диапазон листов станет меньше, и макросы могут обработать меньше строк"
           }
         }
       }
@@ -1690,13 +1690,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the column style starts within the data"
+            "value": "the column format starts within the data"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "стиль столбцов начинается внутри данных"
+            "value": "формат столбцов начинается внутри данных"
           }
         }
       }

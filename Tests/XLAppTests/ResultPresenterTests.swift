@@ -72,6 +72,33 @@ import XLReport
         #expect(screen.details.zip64 != nil)
     }
 
+    /// The column is the change of the size: a minus for a saving, a plus for a row that grew. What is said names the
+    /// growth and never calls it "the same".
+    @Test(arguments: languages)
+    func aFileThatGrewIsSaidToHaveGrown(language: ReportLanguage) async throws {
+        let (real, _) = try await Self.written("PKG-003/pos_calcchain.xlsx")
+        let presenter = ResultPresenter(language: language)
+        func screen(growth: Int64) throws -> ResultScreen {
+            let report = try Self.altered(real) { object in
+                var savings = (object["savings"] as? [[String: Any]]) ?? []
+                savings[0]["bytes"] = -growth
+                object["savings"] = Array(savings.prefix(1))
+                object["overhead"] = 0
+                object["resultSize"] = real.sourceSize + growth
+            }
+            return presenter.screen(report, outcome: .saved, plan: nil)
+        }
+        let grown = try screen(growth: 411)
+        #expect(grown.spoken.contains(language == .ru ? "больше на 411" : "larger by 411"), "\(grown.spoken)")
+        #expect(grown.rows.first?.text.hasPrefix("+411") == true)
+        let same = try screen(growth: 0)
+        #expect(same.spoken.contains(language == .ru ? "не изменился" : "is the same"), "\(same.spoken)")
+        #expect(same.rows.first?.text.hasPrefix("0") == true)
+        let smaller = try screen(growth: -100)
+        #expect(smaller.spoken.contains(language == .ru ? "меньше на 100" : "smaller by 100"), "\(smaller.spoken)")
+        #expect(smaller.rows.first?.text.hasPrefix("\u{2212}100") == true)
+    }
+
     @Test(arguments: languages)
     func theServiceRowIsNotShownWhenItIsZero(language: ReportLanguage) async throws {
         let (real, _) = try await Self.written("PKG-003/pos_calcchain.xlsx")

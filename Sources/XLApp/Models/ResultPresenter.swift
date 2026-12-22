@@ -29,10 +29,10 @@ public struct ResultPresenter: Sendable {
         let verified = report.l1.passed
         let percent = percentUnsigned(report.saved, of: report.sourceSize)
         let spoken: String
-        if report.saved > 0 {
+        if report.saved != 0 {
+            let key: UIKey = report.saved > 0 ? .optimizeResultSpoken : .optimizeResultSpokenLarger
             spoken = localizer.string(
-                UIKey.optimizeResultSpoken.rawValue,
-                [.literal(localizer.byteCount(report.saved) + " (" + percent + ")")])
+                key.rawValue, [.literal(localizer.byteCount(abs(report.saved)) + " (" + percent + ")")])
         } else {
             spoken = localizer.string(UIKey.optimizeResultSpokenSame.rawValue)
         }
@@ -91,14 +91,14 @@ public struct ResultPresenter: Sendable {
             }
             return ResultRow(
                 id: saving.id.rawValue, name: opportunityName(saving.id), bytes: saving.bytes,
-                text: amount(saving.bytes), detail: done.isEmpty ? nil : done.joined(separator: " "),
+                text: signed(saving: saving.bytes), detail: done.isEmpty ? nil : done.joined(separator: " "),
                 isService: false)
         }
         if report.overhead != 0 {
             rows.append(
                 ResultRow(
                     id: "service", name: localizer.string(UIKey.optimizeResultService.rawValue),
-                    bytes: report.overhead, text: amount(report.overhead), detail: nil, isService: true))
+                    bytes: report.overhead, text: signed(saving: report.overhead), detail: nil, isService: true))
         }
         return rows
     }
@@ -192,11 +192,6 @@ public struct ResultPresenter: Sendable {
     private func opportunityName(_ id: OpportunityID) -> String {
         let key = "md.optimize.opname.\(id.rawValue)"
         return localizer.hasText(for: key) ? localizer.string(key) : TextSafety.line(id.rawValue)
-    }
-
-    /// "2.9 MB" for a saving, "+1.0 KB" for an operation that made the file larger.
-    private func amount(_ bytes: Int64) -> String {
-        (bytes < 0 ? "+" : "") + localizer.byteCount(abs(bytes))
     }
 
     /// "−2.9 MB" for a saving, "+1.0 KB" for a result that grew.

@@ -270,6 +270,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case optimizeResultSemanticsPassed = "ui.optimize.result.semantics.passed"
     case optimizeResultService = "ui.optimize.result.service"
     case optimizeResultSpoken = "ui.optimize.result.spoken"
+    case optimizeResultSpokenLarger = "ui.optimize.result.spoken.larger"
     case optimizeResultSpokenNothing = "ui.optimize.result.spoken.nothing"
     case optimizeResultSpokenSame = "ui.optimize.result.spoken.same"
     case optimizeResultTitleNothing = "ui.optimize.result.title.nothing"
