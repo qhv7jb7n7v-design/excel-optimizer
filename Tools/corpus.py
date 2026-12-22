@@ -1329,14 +1329,44 @@ def optimize_summary(rows, scans):
             "skipReasons": reasons, "utf16Books": utf16_books, "utf16Edited": utf16_edited,
             "unknownRAttributes": unknown_r,
             "printerSheetBooks": sum(1 for row in mine if scans.get((corpus, row["file"]), {}).get("printerSheets")),
-            "seconds": round(sum(row.get("seconds", 0) for row in mine), 1),
+            "seconds": round(sum(row.get("seconds", row.get("proposeSeconds", 0) + row.get("executeSeconds", 0)
+                                         + row.get("secondSeconds", 0))
+                                 for row in mine), 1),
         }
+        if any("proposeSeconds" in row for row in mine):
+            summary[corpus].update(range_totals(written))
     return summary
 
 
+def range_totals(written):
+    """The rules of the sheets over the written books (catalog 0.3): what the plans remove (`Executor` refuses a sheet
+    whose cut gives other numbers), the books and sheets touched, the saving by operation, L2 and the second run."""
+    removed, saved, books = {}, {}, {}
+    for row in written:
+        for key, count in row.get("removed", {}).items():
+            removed[key] = removed.get(key, 0) + count
+        for operation, count in row.get("savedByOperation", {}).items():
+            saved[operation] = saved.get(operation, 0) + count
+            books[operation] = books.get(operation, 0) + 1
+    sheets = {key[len("sheets"):] or "any": removed.pop(key)
+              for key in [key for key in removed if key.startswith("sheets")]}
+    return {
+        "removed": removed, "sheetsTouched": sheets, "booksByOperation": books, "savedByOperation": saved,
+        "overhead": sum(row.get("overhead", 0) for row in written),
+        "booksWithRanges": sum(1 for row in written if row.get("removed")),
+        "grown": sorted(row["file"] for row in written if row["resultSize"] > row["sourceSize"]),
+        "l2Sheets": sum(row.get("l2Sheets", 0) for row in written),
+        "l2Passed": sum(1 for row in written if row.get("l2") == []),
+        "l2Failures": {row["file"]: row["l2"] for row in written if row.get("l2")},
+        "leftInCopy": {row["file"]: row["left"] for row in written if row.get("left")},
+        "slowestSeconds": round(max((row.get("executeSeconds", 0) for row in written), default=0), 1),
+    }
+
+
 def optimize_command(args):
-    """PKG-003, META-001 and PKG-001 with every confirmation on every selected book (PackagingCorpusTests), results
-    in a temporary folder that is deleted at the end. Prints aggregates; `--summary` keeps them as JSON."""
+    """Every operation of a catalog with every confirmation on every selected book, results in a temporary folder that
+    is deleted at the end: 0.2 is PKG-003, META-001, PKG-001 (PackagingCorpusTests), 0.3 adds RANGE-001, -002, -003
+    with L2 and a second run over the copy (RangeCorpusTests). Prints aggregates; `--summary` keeps them as JSON."""
     manifests = {corpus: load_manifest(args.corpus_dir, corpus) for corpus in CORPORA}
     entries = select(args, manifests)
     if not entries:
@@ -1354,7 +1384,8 @@ def optimize_command(args):
         environment = dict(os.environ)
         environment.update({"XLOPT_OPTIMIZE_LIST": listing, "XLOPT_OPTIMIZE_OUT": os.path.join(scratch, "out"),
                             "XLOPT_OPTIMIZE_REPORT": report})
-        command = [os.path.join(TOOLS, "test.sh"), "--filter", "PackagingCorpusTests"]
+        suite = "PackagingCorpusTests" if args.catalog == "0.2" else "RangeCorpusTests/everyBookOfTheList"
+        command = [os.path.join(TOOLS, "test.sh"), "--filter", suite]
         if args.release:  # libdeflate and the XML lexer at -O; @testable needs -enable-testing
             command += ["-c", "release", "-Xswiftc", "-enable-testing"]
         print(f"optimize: {len(entries)} books, {' '.join(command[1:])}", flush=True)
@@ -1379,11 +1410,15 @@ def optimize_command(args):
         print(json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True))
         if args.summary:
             atomic_write(args.summary, json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+        if args.rows:
+            atomic_write(args.rows, "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows))
         failed = code != 0
         for corpus, part in summary.items():
             if corpus not in CORPORA:
                 continue
             if part["l1Passed"] != part["written"] or part["refusals"] or part["reopenedWithBlockers"]:
+                failed = True
+            if args.catalog == "0.3" and (part["l2Passed"] != part["written"] or part["leftInCopy"]):
                 failed = True
             if corpus == "private" and not args.files and (part["saving"] or 0) < OPTIMIZE_MIN_SAVING:
                 failed = True
@@ -2473,13 +2508,15 @@ def build_parser():
     weight.add_argument("--gate", help=f"check every ZIP book of a gate set instead, for example {GATE}")
     weight.add_argument("--xlopt", help="the binary (default: .build/release/xlopt)")
 
-    optimize = commands.add_parser("optimize", help="the three operations of 0.2 on every book, results in a temporary "
+    optimize = commands.add_parser("optimize", help="every operation of a catalog on every book, results in a temporary "
                                    "folder: L1, refusals, saving (design 2.2, T13)")
     optimize.set_defaults(handler=optimize_command, gate=None, only_gate=False)
     optimize.add_argument("--corpora", default="private,public", help="comma separated: private, public")
     optimize.add_argument("--files", nargs="+", help="only books whose path contains one of these parts")
     optimize.add_argument("--release", action="store_true", help="build the tests with -c release (much faster)")
     optimize.add_argument("--summary", help="also write the aggregates as JSON to this path (outside the repository)")
+    optimize.add_argument("--catalog", choices=("0.2", "0.3"), default="0.2", help="the operations of a release")
+    optimize.add_argument("--rows", help="keep the rows (codes and numbers per book) as JSON Lines, outside the repository")
 
     anonymize = commands.add_parser("anonymize", help="xlopt anonymize on every book, the copy checked independently "
                                     "and deleted: refusals, L1, audit, growth, A-3 (design 2.6, T10)")
