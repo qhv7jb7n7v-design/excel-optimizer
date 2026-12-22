@@ -141,7 +141,7 @@ lose its leading zeros.
 
 **When not to select it:** data will still be entered into the prepared rows.
 
-### Clearing of sheets without data
+### Cleaning of sheets without data
 
 `RANGE-001.noData`, medium risk, confirmation `blankSheetFormats`. Does the same on sheets that have neither values nor
 formulas. By default such sheets are not changed.
@@ -169,7 +169,7 @@ rule with a common range. The file may not get smaller.
 ### Blank forms and templates
 
 To the app, an empty form is a sheet that has no data, only formats. By default the app leaves it alone. If you select
-“Clearing of sheets without data”, the formats in the empty cells of the form are lost: dates, numbers, leading zeros. The
+“Cleaning of sheets without data”, the formats in the empty cells of the form are lost: dates, numbers, leading zeros. The
 visible formatting stays, so you will notice the loss only when you enter data.
 
 A form with headings or labels is already a sheet with data. Its empty cells below and to the right of the labels are
@@ -178,7 +178,7 @@ removed by `RANGE-001`, which is selected by default. **If such a form is still 
 ### Workbooks with macros
 
 Macros are copied unchanged. But a macro may look for the last row through `UsedRange` or `SpecialCells(xlLastCell)`, and
-after the clearing the used range may get smaller. That is why removing empty cells and formats in such workbooks needs
+after the cleaning the used range may get smaller. That is why removing empty cells and formats in such workbooks needs
 the confirmation `usedRangeChange`. After the optimization, run the main macros on the copy and compare the result.
 
 If a macro refers to conditional formatting rules by number, check it after merging rules as well.
@@ -279,7 +279,7 @@ Exit codes:
 | 6 | `optimize`: the check failed, no copy was written; `validate`: the workbooks differ |
 | 64 | wrong arguments |
 | 70 | internal error |
-| 73 | the copy or the report was not written: the file already exists, it is the original file, or there was a disk error |
+| 73 | the copy or the report was not written: the file already exists, it is the original file, `--out` has a different extension from the original, or there was a disk error |
 | 130 | interrupted |
 
 In scripts, check not only for code 0 but also that the copy exists: if there is nothing to reduce, no file is created.
@@ -321,7 +321,7 @@ plan says so before you save.
 
 **The app says that the extension does not match the content.**
 For example, a workbook with macros was renamed to `.xlsx`. Give it back the right extension (the finding names it) and
-open the file again. `xlopt` does not check the extension in `--out`, so give the copy the same extension as the original.
+open the file again.
 
 **The file is rejected as damaged.**
 Open it in Excel, agree to the repair, save a copy and open that copy here.
