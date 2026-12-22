@@ -11,6 +11,7 @@ public struct AnonymizationRenderer: Sendable {
 
     public func render(_ report: AnonymizationReport) -> String {
         var lines = ["# " + text("md.anonymize.title"), ""]
+        if report.stability == .experimental { lines += ["> " + text("md.anonymize.experimental"), ""] }
         lines += ["## " + text("md.anonymize.section.result"), ""]
         lines += ["**" + text("md.anonymize.outcome.\(report.outcome.rawValue)") + "**", ""]
         if let refusal = report.refusal {

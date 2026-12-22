@@ -103,6 +103,9 @@ private func keyFile(in folder: URL, byte: UInt8 = 7) throws -> URL {
     @Test func helpInBothLanguages() async {
         #expect(output(await run(["--help"])).hasPrefix("Usage: xlopt anonymize"))
         #expect(output(await run(["-h", "--lang", "ru"])).hasPrefix("Использование: xlopt anonymize"))
+        // variant А of review 2.11 (22.12.2026): the command says it is experimental
+        #expect(output(await run(["--help", "--lang", "en"])).contains("\nExperimental."))
+        #expect(output(await run(["--help", "--lang", "ru"])).contains("\nЭкспериментальная команда."))
         let top = await CommandLineInterface.run(arguments: ["--help"], environment: [:])
         #expect(
             !output(top).contains("not implemented yet\n\nOptions") || !output(top).contains("anonymize         not"))
@@ -233,6 +236,7 @@ private func keyFile(in folder: URL, byte: UInt8 = 7) throws -> URL {
             let report = json(outcome)
             #expect(report["outcome"] as? String == "written" && report["anonymizationReportVersion"] as? Int == 1)
             #expect(report["kind"] as? String == "xlsx" && report["scrubOpaque"] as? Bool == false)
+            #expect(report["stability"] as? String == "experimental")
             #expect((report["partsTotal"] as? Int ?? 0) > 0)
             #expect((report["l1"] as? [String: Any])?["passed"] as? Bool == true)
             #expect((report["auditFailures"] as? [Any])?.isEmpty == true)

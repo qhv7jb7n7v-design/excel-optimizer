@@ -43,12 +43,26 @@ import XLReport
         #expect(AnonymizationRenderer(language: .en).render(report(replaced: zero)).contains("- Texts: 0"))
     }
 
+    @Test func theCommandIsMarkedExperimentalAndTheResultPromisesL1Only() {
+        let english = AnonymizationRenderer(language: .en).render(report(replaced: counts))
+        #expect(english.contains("> The command is experimental: look the copy over before you publish or send it."))
+        #expect(
+            english.contains("the result check (level 1) passed. The audit does not guarantee that no data is left"))
+        #expect(!english.contains("passed the checks"))
+        let russian = AnonymizationRenderer(language: .ru).render(report(replaced: counts))
+        #expect(russian.contains("> Команда экспериментальная: просмотрите копию перед публикацией или отправкой."))
+        #expect(russian.contains("проверка результата (уровень 1) пройдена. Аудит не гарантирует отсутствия данных"))
+        let refused = AnonymizationRenderer(language: .en).render(report(replaced: nil, outcome: .blocked))
+        #expect(refused.contains("> The command is experimental"))
+    }
+
     @Test func theJSONKeysAreStable() throws {
         let data = try JSONEncoder().encode(report(replaced: counts))
         let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let replaced = try #require(root["replaced"] as? [String: Int])
         #expect(replaced == ["texts": 12, "numbers": 7, "formulas": 3, "sheetNames": 2, "locations": 1])
         #expect(root["anonymizationReportVersion"] as? Int == 1)
+        #expect(root["stability"] as? String == "experimental")
         let none = try JSONSerialization.jsonObject(with: JSONEncoder().encode(report(replaced: nil))) as? [String: Any]
         #expect(none?["replaced"] == nil)
     }

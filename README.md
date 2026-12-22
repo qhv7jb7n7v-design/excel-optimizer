@@ -83,6 +83,9 @@ sudo install -m 755 xlopt /usr/local/bin/xlopt
 разработчику структуру и формулы файла, не показывая данные. Исходный файл не изменяется, данные не покидают Mac
 (в коде нет сетевых вызовов, это проверяет CI).
 
+> **Экспериментальная команда.** Проверка результата и аудит остатков не гарантируют, что в копии не осталось
+> данных. Просмотрите копию перед публикацией или отправкой.
+
 ```bash
 xlopt anonymize книга.xlsx --out обезличенная.xlsx
 ```
@@ -98,9 +101,11 @@ xlopt anonymize книга.xlsx --out обезличенная.xlsx
   обезличивается, как обычный XML. `.xlsb` не поддерживается: сохраните копию как `.xlsx`.
 - Подписанная книга — только с `--confirm signedPackage`: подпись копии станет недействительной.
 - Отчёт (`--format md|json`, `--report <путь>`) содержит только числа и имена частей пакета: ни одного значения книги и
-  ни имени файла; там же — сколько текстов, чисел, формул, имён листов и адресов заменено. После записи копия проходит проверки: уровень 1, поиск остатков заменённых слов, старых имён листов
-  в формулах, формат и размер каждой картинки. Атрибуты, оставленные как есть, но способные хранить текст, перечислены
-  в отчёте — просмотрите их перед отправкой файла.
+  ни имени файла; там же — сколько текстов, чисел, формул, имён листов и адресов заменено. После записи копия
+  проходит проверку результата (уровень 1) и аудит: поиск остатков заменённых слов, старых имён листов в формулах, формат и
+  размер каждой картинки. Аудит ищет только то, что было заменено, поэтому не гарантирует отсутствия данных.
+  Атрибуты, оставленные как есть, но способные хранить текст, перечислены в отчёте — просмотрите их перед отправкой
+  файла. В JSON-отчёте поле `stability` равно `experimental`.
 - Коды: 0 готово; 2 файл отклонён; 4 копию сделать нельзя; 5 нужно подтверждение; 6 проверка результата не пройдена,
   файл не записан; 64 неверные аргументы; 70 внутренняя ошибка; 73 цель отклонена или не записана; 130 прервано.
 
@@ -408,6 +413,9 @@ A copy of a workbook in which texts, numbers, sheet names and images are replace
 length: to show a developer the structure and the formulas of a file without showing the data. The source is never
 changed and the data does not leave the Mac (the code has no network calls; CI checks that).
 
+> **Experimental command.** The result check and the audit of left-overs do not guarantee that no data is
+> left in the copy. Look the copy over before you publish or send it.
+
 ```bash
 xlopt anonymize book.xlsx --out anonymized.xlsx
 ```
@@ -423,9 +431,11 @@ xlopt anonymize book.xlsx --out anonymized.xlsx
   it is anonymized like ordinary XML. `.xlsb` is not supported: save a copy as `.xlsx`.
 - A signed book needs `--confirm signedPackage`: the signature of the copy becomes invalid.
 - The report (`--format md|json`, `--report <path>`) holds numbers and names of package parts only: no value of the
-  book and no file name; it also counts the texts, numbers, formulas, sheet names and addresses replaced. The written copy is checked: level 1, left-overs of replaced words, old sheet names in
-  formulas, the format and size of every image. Attributes kept as they were that may hold text are listed in the
-  report — look them over before you send the file.
+  book and no file name; it also counts the texts, numbers, formulas, sheet names and addresses replaced. The
+  written copy goes through the result check (level 1) and the audit: left-overs of replaced words, old sheet names in
+  formulas, the format and size of every image. The audit looks only for what was replaced, so it does not guarantee
+  that no data is left. Attributes kept as they were that may hold text are listed in the report — look them over
+  before you send the file. In the JSON report `stability` is `experimental`.
 - Codes: 0 done; 2 the file is rejected; 4 the copy cannot be made; 5 a confirmation is needed; 6 the check of the
   result failed, nothing written; 64 wrong arguments; 70 internal error; 73 the target is refused or not written;
   130 interrupted.

@@ -6,7 +6,7 @@ import Foundation
 
 /// How the run ended; the exit code follows from it (0, 2, 4, 5, 6).
 public enum AnonymizationOutcome: String, Codable, Sendable {
-    /// The anonymized copy was written; L1 and the audit passed.
+    /// The anonymized copy was written; L1 and the audit passed (the audit does not prove that no data is left).
     case written
     /// The file is not a workbook this version reads.
     case rejected
@@ -16,6 +16,12 @@ public enum AnonymizationOutcome: String, Codable, Sendable {
     case confirmationRequired
     /// L1 or the audit refused the result: no file was written.
     case validationFailed
+}
+
+/// How far the command may be trusted (design 2.6, owner's choice of 22.12.2026, review 2.11 variant А):
+/// `experimental` — the copy is to be looked over before it is published.
+public enum AnonymizationStability: String, Codable, Sendable {
+    case experimental
 }
 
 /// Why no copy is made: the code of design 2.6 (`opaqueContent`, `unsupportedEncoding`, `writeBlocked`, …) and the
@@ -108,6 +114,8 @@ public struct AnonymizationReport: Codable, Sendable {
     public let anonymizationReportVersion: Int
     public let xloptVersion: String
     public let outcome: AnonymizationOutcome
+    /// Always `experimental` in 0.2: the audit does not guarantee that no data is left.
+    public let stability: AnonymizationStability
     /// `xlsx`, `xlsm`, … as F-01 names the kind; nil when the file is not a workbook.
     public let kind: String?
     public let signed: Bool
@@ -145,6 +153,7 @@ public struct AnonymizationReport: Codable, Sendable {
         anonymizationReportVersion = Self.version
         self.xloptVersion = xloptVersion
         self.outcome = outcome
+        stability = .experimental
         self.kind = kind
         self.signed = signed
         self.scrubOpaque = scrubOpaque
