@@ -1,0 +1,263 @@
+{
+ "neg_case.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "USED",
+   "моёимя"
+  ],
+  "note": "names compare without case, also in Cyrillic",
+  "removedLinks": [],
+  "removedNames": [],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_custom_view.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "0!Z_11111111_2222_3333_4444_555555555555_.wvu.PrintArea"
+  ],
+  "note": "names of a custom view that exists stay",
+  "removedLinks": [],
+  "removedNames": [
+   "0!Z_99999999_2222_3333_4444_555555555555_.wvu.PrintArea"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_every_place.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InCF",
+   "InCell",
+   "InChart",
+   "InDV",
+   "InLink",
+   "InMacro",
+   "InPivot",
+   "InText",
+   "InVml",
+   "InX14"
+  ],
+  "note": "one name per place outside cells",
+  "removedLinks": [],
+  "removedNames": [
+   "Nowhere"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_indirect.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "ByCell",
+   "ByText",
+   "By_Space"
+  ],
+  "note": "Prefix is built from pieces: it cannot be found, hence the warning (open question)",
+  "removedLinks": [],
+  "removedNames": [
+   "Prefix"
+  ],
+  "renumber": {},
+  "warnings": [
+   "indirect"
+  ]
+ },
+ "neg_indirect_absent.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "the same text without INDIRECT keeps nothing",
+  "removedLinks": [],
+  "removedNames": [
+   "ByCell"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_macro_name.xlsm": {
+  "blockers": [],
+  "keptNames": [
+   "Fn"
+  ],
+  "note": "the project is a stub: macros could not be searched",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": [
+   "vba",
+   "vbaUnreadable"
+  ]
+ },
+ "neg_power_query.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InQuery"
+  ],
+  "note": "",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": [
+   "powerQuery"
+  ]
+ },
+ "neg_power_query_list.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "Plain"
+  ],
+  "note": "the query reads the list of all names: ordinary names stay",
+  "removedLinks": [],
+  "removedNames": [
+   "Bad"
+  ],
+  "renumber": {},
+  "warnings": [
+   "powerQuery"
+  ]
+ },
+ "neg_query_table.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "0!My_data"
+  ],
+  "note": "spaces of queryTable/@name are underscores in the name (MS-OI29500 2.1.826 d)",
+  "removedLinks": [],
+  "removedNames": [
+   "My_other"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_reserved.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "0!_xlnm.Print_Area",
+   "0!solver_adj",
+   "Slicer_Region",
+   "_xlchart.v1.0"
+  ],
+  "note": "",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_shared_history.xlsx": {
+  "blockers": [
+   "sharedWorkbookHistory"
+  ],
+  "keptNames": [],
+  "note": "",
+  "removedLinks": [],
+  "removedNames": [],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_string_literal.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "Mentioned"
+  ],
+  "note": "a word of a text constant counts as a use",
+  "removedLinks": [],
+  "removedNames": [],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_chain.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "Middle",
+   "Top"
+  ],
+  "note": "names used only by unused names, also in a circle",
+  "removedLinks": [],
+  "removedNames": [
+   "DeadLow",
+   "DeadTop",
+   "Loop1",
+   "Loop2"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_hidden.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "hidden names are a group of their own in the list",
+  "removedLinks": [],
+  "removedNames": [
+   "Hid",
+   "Vis"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_ref_error.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "BadUsed"
+  ],
+  "note": "a broken name in a formula stays: the formula text must not change",
+  "removedLinks": [],
+  "removedNames": [
+   "Bad1",
+   "Bad2"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_scope.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "0!Other",
+   "0!Rate",
+   "Rate",
+   "Third"
+  ],
+  "note": "a local name wins on its own sheet; Sheet!name takes the local one; [0]!name the global one",
+  "removedLinks": [],
+  "removedNames": [
+   "2!Rate",
+   "2!Third",
+   "Other"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_text_in_unused_name.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "texts and INDIRECT of unused names hold nothing",
+  "removedLinks": [],
+  "removedNames": [
+   "ByCell",
+   "DeadIndirect",
+   "DeadText",
+   "Mentioned"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_unused.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "Used"
+  ],
+  "note": "a range and a constant nobody mentions",
+  "removedLinks": [],
+  "removedNames": [
+   "Const",
+   "Unused"
+  ],
+  "renumber": {},
+  "warnings": []
+ }
+}
