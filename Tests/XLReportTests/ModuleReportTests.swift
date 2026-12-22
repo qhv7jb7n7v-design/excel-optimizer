@@ -1,7 +1,8 @@
 import Foundation
 import Testing
-import XLModules
 import XLReport
+
+@testable import XLModules
 
 /// Every finding code the analyzers can give (techcards A-01…A-03, §14; RANGE-001…003).
 private let moduleCodes: [String: [String]] = [
@@ -26,7 +27,7 @@ private let moduleCodes: [String: [String]] = [
         "limitExceeded",
     ],
     "RANGE-002": ["rowColumnStyles"],
-    "RANGE-003": ["duplicateRules", "brokenReferences", "unexpectedMarkup"],
+    "RANGE-003": ["duplicateRules", "brokenReferences", "unexpectedMarkup", "limitExceeded"],
 ]
 
 private let allCodes = Set(moduleCodes.flatMap { module, names in names.map { "\(module).\($0)" } })
@@ -48,6 +49,24 @@ private func report(of url: URL) async throws -> AnalysisReport {
                 #expect(localizer.hasText(for: "finding.\(module).\(name)"), "\(language) \(module).\(name)")
             }
         }
+    }
+
+    /// RANGE-003 puts the reason into the finding as a code; the text says it in words.
+    @Test(arguments: ReportLanguage.allCases)
+    func bothReasonsOfTheRuleLimitAreWorded(language: ReportLanguage) {
+        let localizer = Localizer(language: language)
+        let sheet = TextArgument.sensitive(SensitiveText(value: "Data", sensitivity: .userName))
+        let texts = RuleMergeOptimizer.LimitReason.allCases.map { reason in
+            localizer.text(
+                LocalizedText(
+                    key: "finding.RANGE-003.limitExceeded", arguments: [sheet, .literal(reason.rawValue)]),
+                redaction: testRedaction(.userJSON))
+        }
+        for (reason, text) in zip(RuleMergeOptimizer.LimitReason.allCases, texts) {
+            #expect(text.contains("Data"), "\(text)")
+            #expect(!text.contains(reason.rawValue) && !text.hasPrefix("finding."), "\(text)")
+        }
+        #expect(Set(texts).count == RuleMergeOptimizer.LimitReason.allCases.count)
     }
 
     /// The text of every finding of the fixtures takes its arguments: the fallback of `Localizer` is the key.

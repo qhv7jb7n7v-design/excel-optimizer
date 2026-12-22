@@ -1077,6 +1077,22 @@
         }
       }
     },
+    "finding.RANGE-003.limitExceeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: repeated conditional formatting rules are not merged: %2$@. The rules stay as they are."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: повторяющиеся правила условного форматирования не объединяются: %2$@. Правила остаются без изменений."
+          }
+        }
+      }
+    },
     "finding.RANGE-003.unexpectedMarkup": {
       "localizations": {
         "en": {
@@ -1761,6 +1777,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "такой файл не поддерживается"
+          }
+        }
+      }
+    },
+    "md.ruleLimit.tooManyComparisons": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "there are too many rules and ranges to compare them in reasonable time"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "правил и диапазонов так много, что их не сравнить за разумное время"
+          }
+        }
+      }
+    },
+    "md.ruleLimit.tooManyZones": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "their ranges overlap in too complex a way to check the result"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "их диапазоны пересекаются так сложно, что результат нельзя проверить"
           }
         }
       }
