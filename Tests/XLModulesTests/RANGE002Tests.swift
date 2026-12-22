@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 import Testing
 import XLPackage
@@ -14,11 +15,14 @@ private let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 private let sheet1 = PartName(rawValue: "/xl/worksheets/sheet1.xml")
 
 private struct Book {
+    let url: URL
+    let gate: PreflightResult
     let package: any ReadOnlyPackage
     let context: AnalysisContext
 
     init(_ url: URL) async throws {
-        let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
+        self.url = url
+        gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
         package = try #require(gate.package)
         context = try #require(gate.context)
     }
@@ -48,6 +52,14 @@ private struct Book {
     func edited(_ part: PartName, _ edit: SheetEdit) throws -> [UInt8] {
         let cut = try SheetCutter.locate(edit, in: package.stream(part), limits: context.limits)
         return try bytes(PatchedSource(package.stream(part), patches: cut.patches))
+    }
+
+    /// The whole write, L1 included, with every confirmation the plan asks for.
+    func write(_ plan: ExecutionPlan, to target: URL) async throws -> ExecutionReport {
+        let request = ExecutionRequest(
+            plan: plan, granted: Set(plan.requiredConfirmations), destination: .sibling(target, overwrite: false),
+            source: url, requireSaving: true)
+        return try await Executor.execute(request, source: gate, progress: NoExecutionProgress())
     }
 
     /// What L2 says about that copy.
@@ -153,6 +165,26 @@ private func reasons(_ value: JSONValue?) -> [String: Int] {
     var found: [String: Int] = [:]
     for entry in value?.array ?? [] { found[entry.array?.last?.string ?? "?", default: 0] += 1 }
     return found
+}
+
+private func withFolder<Result>(_ body: (URL) async throws -> Result) async throws -> Result {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "range002-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    return try await body(folder)
+}
+
+private func crc32(_ bytes: [UInt8]) -> UInt32 {
+    var value = UInt32.max
+    for byte in bytes {
+        value ^= UInt32(byte)
+        for _ in 0..<8 { value = (value >> 1) ^ (value & 1 == 1 ? 0xEDB8_8320 : 0) }
+    }
+    return ~value
+}
+
+private func sha256(_ bytes: [UInt8]) -> String {
+    SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
 }
 
 private func withBook<Result>(
@@ -306,6 +338,102 @@ private let styled = "<row r=\"3\" s=\"0\" customFormat=\"1\"><c r=\"A3\" t=\"n\
             for _ in 0..<3 {
                 let again = try await Book(url).lines()
                 #expect(again.opportunities == first.opportunities && again.findings == first.findings, "\(file)")
+            }
+        }
+    }
+}
+
+// MARK: - the whole write
+
+/// SHA-256 of the sheet as the reference edits it (`plan` of range002_measure.py and `trimmed_sheet`), alone and
+/// with RANGE-001. The fixtures have one sheet.
+private let referenceSheets: [String: (alone: String, both: String)] = [
+    "pos_all_columns_dropped.xlsx": (
+        "be789adc4311e78cc1b1660fd7ef26678a1eb8e392515dfb8ca5612428903dcf",
+        "be789adc4311e78cc1b1660fd7ef26678a1eb8e392515dfb8ca5612428903dcf"
+    ),
+    "pos_column_style.xlsx": (
+        "8a7eda687bdadbc8b9f0b7526c36568d4ad639140be91b2e6731d9ce6fb54c78",
+        "8a7eda687bdadbc8b9f0b7526c36568d4ad639140be91b2e6731d9ce6fb54c78"
+    ),
+    "pos_format_reference.xlsx": (
+        "fe8a7d773dca713642972b151477f7805dc44cfcf7780846eb76db0f018d17f0",
+        "fe8a7d773dca713642972b151477f7805dc44cfcf7780846eb76db0f018d17f0"
+    ),
+    "pos_hidden_by_default.xlsx": (
+        "4ff0a9e4782431b9a5eb70beedb36147e683a1d740ead5e976254e9a752314b8",
+        "4ff0a9e4782431b9a5eb70beedb36147e683a1d740ead5e976254e9a752314b8"
+    ),
+    "pos_macro_book.xlsm": (
+        "df1351419d3981098232b7c61b9405095814c47524330474bdd595c069155ce0",
+        "df1351419d3981098232b7c61b9405095814c47524330474bdd595c069155ce0"
+    ),
+    "pos_markup_variants.xlsx": (
+        "ce7388aa3a654b16f333ce7417eea741ab4ab023d673e393bf0dffac43e8f49d",
+        "ce7388aa3a654b16f333ce7417eea741ab4ab023d673e393bf0dffac43e8f49d"
+    ),
+    "pos_row_same_as_columns.xlsx": (
+        "e3fde6248762d1103ea61f650ad41e16b5346965cfec0c0a205c776196b8ebbc",
+        "e3fde6248762d1103ea61f650ad41e16b5346965cfec0c0a205c776196b8ebbc"
+    ),
+    "pos_row_style.xlsx": (
+        "6eb3479694ba19d4e1f717ef8038ed3c802a7fe1e2fc269763693b0eb6c8412c",
+        "788622add85e50bdd4fddfa2e03a42cd90bd76798a5768faa6fcabf730262723"
+    ),
+    "pos_strict.xlsx": (
+        "356addedebec5e6818049291c0951560d469e5fa6a68e3a984e1739a8832e8dd",
+        "356addedebec5e6818049291c0951560d469e5fa6a68e3a984e1739a8832e8dd"
+    ),
+]
+
+@Suite struct RANGE002WriteTests {
+    @Test(arguments: ["alone", "both"])
+    func theWrittenSheetIsTheOneOfTheReference(mode: String) async throws {
+        let offered = try expectations("RANGE-002").filter { $0.1["offered"]?.bool == true }.map(\.0)
+        #expect(offered.sorted() == referenceSheets.keys.sorted())
+        for (file, reference) in referenceSheets.sorted(by: { $0.key < $1.key }) {
+            let book = try await Book(Fixtures.url("RANGE-002/\(file)"))
+            var outputs = [try await book.lines()]
+            if mode == "both" {
+                outputs.append(try await RangeTrimOptimizer().propose(book.package, context: book.context))
+            }
+            let plan = try book.plan(outputs)
+            let source = sha256([UInt8](try Data(contentsOf: book.url)))
+            try await withFolder { folder in
+                let target = folder.appending(path: file)
+                let report = try await book.write(plan, to: target)
+                #expect(report.resultSize > 0, "\(file)")
+                let copy = try await Book(target)
+                let sheet = try copy.bytes(copy.package.stream(sheet1))
+                #expect(sha256(sheet) == (mode == "both" ? reference.both : reference.alone), "\(file) \(mode)")
+            }
+            #expect(sha256([UInt8](try Data(contentsOf: book.url))) == source, "\(file)")
+        }
+    }
+
+    /// RANGE-002 is tidiness: its copy is written even when it is no smaller (ADR-0012, item 4). The row below the
+    /// data repeats the rows of the data, style and all, so the compressor gets it for almost nothing as it is.
+    @Test func theCopyIsWrittenWithoutASaving() async throws {
+        let attributes = "ht=\"20\" s=\"0\" customFormat=\"1\" customHeight=\"1\""
+        let dataRows = (1...9).map { "<row r=\"\($0)\" \(attributes)><c r=\"A\($0)\"><v>\($0)</v></c></row>" }
+        let sheet = "<sheetData>\(dataRows.joined())<row r=\"11\" \(attributes)/></sheetData>"
+        // the sheet comes compressed by our own codec, so that only the edit changes the size
+        let xml = Array("<worksheet xmlns=\"\(main)\">\(sheet)</worksheet>".utf8)
+        var parts = smallWorkbook()
+        let index = try #require(parts.firstIndex { $0.name == "xl/worksheets/sheet1.xml" })
+        parts[index] = PackagePart(parts[index].name, bytes: xml.withUnsafeBytes { Deflater.compress($0) })
+        parts[index].method = 8
+        parts[index].declaredSize = xml.count
+        parts[index].crc = crc32(xml)
+        try await withFile(zip(parts), extension: "xlsx") { url in
+            try await withFolder { folder in
+                let book = try await Book(url)
+                let report = try await book.write(
+                    try book.plan([try await book.lines()]), to: folder.appending(path: "copy.xlsx"))
+                #expect(report.saved <= 0, "\(report.saved)")
+                let copy = try await Book(report.target)
+                let rows = try Lines(copy.bytes(copy.package.stream(sheet1)))
+                #expect(rows.styledRows == Set(1...9) && rows.rows == Array(1...9) + [11])
             }
         }
     }
