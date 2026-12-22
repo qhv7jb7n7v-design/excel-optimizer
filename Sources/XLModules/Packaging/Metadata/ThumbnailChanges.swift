@@ -6,6 +6,8 @@ enum MetadataVerdict {
     case deletable(part: PartName, relationship: Relationship)
     case targetMissing(PartName)
     case sharedTarget(PartName)
+    /// Two relationships of the source have this id: the splice would cut both (review 0.2, M-14).
+    case relationshipIdRepeated(PartName)
     case targetHasRelationships(PartName)
 }
 
@@ -21,7 +23,7 @@ enum MetadataDeletion {
             if context.graph.isSharedTarget(part) { return .sharedTarget(part) }
             if context.index.entry(for: part.relationshipsPart) != nil { return .targetHasRelationships(part) }
             if context.graph.relationship(from: relationship.source, id: relationship.id) == nil {
-                return .sharedTarget(part)
+                return .relationshipIdRepeated(part)
             }
             return .deletable(part: part, relationship: relationship)
         }

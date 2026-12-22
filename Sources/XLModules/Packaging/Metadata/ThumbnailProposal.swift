@@ -32,6 +32,10 @@ enum ThumbnailProposal {
             case .sharedTarget(let part):
                 findings.append(
                     factory.finding("sharedTarget", .warning, arguments: [.part(part)], subjects: [.part(part)]))
+            case .relationshipIdRepeated(let part):
+                findings.append(
+                    factory.finding(
+                        "relationshipIdRepeated", .warning, arguments: [.part(part)], subjects: [.part(part)]))
             case .targetHasRelationships(let part):
                 findings.append(
                     factory.finding(

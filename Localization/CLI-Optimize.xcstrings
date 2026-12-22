@@ -481,6 +481,22 @@
         }
       }
     },
+    "finding.META-001.relationshipIdRepeated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The relationship to the part %1$@ repeats an identifier of another relationship: the part is not removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связь с частью %1$@ повторяет идентификатор другой связи: часть не удаляется."
+          }
+        }
+      }
+    },
     "finding.META-001.sharedTarget": {
       "localizations": {
         "en": {
@@ -1533,6 +1549,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "на неё ссылаются не только параметры страницы"
+          }
+        }
+      }
+    },
+    "md.optimize.printer.relationshipIdRepeated": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the relationship repeats an identifier"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "связь повторяет идентификатор другой связи"
           }
         }
       }

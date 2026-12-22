@@ -7,7 +7,8 @@ extension RelationshipKind {
 
 /// Why a printer-settings part stays in the package: the argument of `META-001.printerSettingsPresent`.
 enum PrinterSettingsKeptReason: String, Sendable {
-    case declined, binarySheet, sharedTarget, targetHasRelationships, referencedOutsidePageSetup, unreadableSheet
+    case declined, binarySheet, sharedTarget, relationshipIdRepeated, targetHasRelationships,
+        referencedOutsidePageSetup, unreadableSheet
     case notPrinterSettings
     /// The sheet that names the part is not in UTF-8, so its `pageSetup` cannot be edited.
     case unsupportedEncoding
@@ -50,6 +51,7 @@ enum PrinterSettingsProposal {
             }
             switch verdict {
             case .sharedTarget(let part): kept[part] = .sharedTarget
+            case .relationshipIdRepeated(let part): kept[part] = .relationshipIdRepeated
             case .targetHasRelationships(let part): kept[part] = .targetHasRelationships
             case .targetMissing: break
             case .deletable(let part, _) where try !DeletedPartCheck.isPrinterSettings(part, package, context):
@@ -174,7 +176,7 @@ extension MetadataVerdict {
     fileprivate var part: PartName? {
         switch self {
         case .deletable(let part, _), .targetMissing(let part), .sharedTarget(let part),
-            .targetHasRelationships(let part):
+            .relationshipIdRepeated(let part), .targetHasRelationships(let part):
             part
         }
     }

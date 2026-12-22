@@ -326,3 +326,55 @@ private func stringMap(_ value: JSONValue?) -> [String: String] {
         #expect(handler.usedElsewhere.isEmpty)
     }
 }
+
+/// A copy of a fixture whose `.rels` part has the `Relationship` elements of one `kind` written twice.
+private func withRepeatedIds(_ fixture: String, part relsPart: String, kind: String) throws -> URL {
+    let target = FileManager.default.temporaryDirectory.appending(path: "xlopt-repeat-\(UUID().uuidString).xlsx")
+    let script = """
+        import re, sys, zipfile
+        source, target, part, kind = sys.argv[1:5]
+        with zipfile.ZipFile(source) as zin, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zout:
+            for item in zin.infolist():
+                data = zin.read(item.filename)
+                if item.filename == part:
+                    text = data.decode("utf-8")
+                    text = re.sub(r"<Relationship [^>]*/>", lambda m: m.group(0) * (2 if kind in m.group(0) else 1), text)
+                    data = text.encode("utf-8")
+                zout.writestr(item, data)
+        """
+    let process = Process()
+    process.executableURL = URL(filePath: "/usr/bin/env")
+    process.arguments = [
+        "python3", "-I", "-c", script, Fixtures.url("META-001/\(fixture)").path, target.path, relsPart, kind,
+    ]
+    try process.run()
+    process.waitUntilExit()
+    try #require(process.terminationStatus == 0)
+    return target
+}
+
+@Suite struct META001RepeatedIdTests {
+    /// Review 0.2, M-14: a repeated id is named as such, not as a shared target.
+    @Test func aRepeatedRelationshipIdIsNamedForWhatItIs() async throws {
+        let thumbnail = try withRepeatedIds("pos_thumbnail.xlsx", part: "_rels/.rels", kind: "thumbnail")
+        defer { try? FileManager.default.removeItem(at: thumbnail) }
+        let gate = await preflight(thumbnail, limits: ReadLimits(), log: QuietLog())
+        let context = try #require(gate.context)
+        let package = try #require(gate.package)
+        let output = try await MetadataOptimizer().propose(package, context: context)
+        #expect(output.opportunities.isEmpty)
+        let codes = output.findings.map(\.code.rawValue)
+        #expect(codes.contains("META-001.relationshipIdRepeated"))
+        #expect(!codes.contains("META-001.sharedTarget"))
+
+        let printer = try withRepeatedIds(
+            "pos_printer_settings.xlsx", part: "xl/worksheets/_rels/sheet1.xml.rels", kind: "printerSettings")
+        defer { try? FileManager.default.removeItem(at: printer) }
+        let printed = await preflight(printer, limits: ReadLimits(), log: QuietLog())
+        let printedContext = try #require(printed.context)
+        let printedOutput = try await MetadataOptimizer().propose(
+            try #require(printed.package), context: printedContext)
+        #expect(!printedOutput.opportunities.contains { $0.id.rawValue == "META-001.printerSettings" })
+        #expect(Set(keptReasons(printedOutput).values) == ["relationshipIdRepeated"])
+    }
+}

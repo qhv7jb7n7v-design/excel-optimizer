@@ -492,8 +492,8 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
         .map { "PKG-003.\($0)" }
         keys += ["iterativeCalculation", "calcSettingsUnknown", "partUnreadable"].map { "PKG-003.\($0)" }
         keys += [
-            "targetMissing", "sharedTarget", "targetHasRelationships", "printerSettingsPresent", "partUnreadable",
-            "notThumbnail",
+            "targetMissing", "sharedTarget", "relationshipIdRepeated", "targetHasRelationships",
+            "printerSettingsPresent", "partUnreadable", "notThumbnail",
         ]
         .map { "META-001.\($0)" }
         for language in ReportLanguage.allCases {
@@ -553,7 +553,8 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
 
 private enum PrinterReasons {
     static let all = [
-        "declined", "binarySheet", "sharedTarget", "targetHasRelationships", "referencedOutsidePageSetup",
-        "unreadableSheet", "unsupportedEncoding", "repeatedOverride", "packagePart", "notPrinterSettings",
+        "declined", "binarySheet", "sharedTarget", "relationshipIdRepeated", "targetHasRelationships",
+        "referencedOutsidePageSetup", "unreadableSheet", "unsupportedEncoding", "repeatedOverride", "packagePart",
+        "notPrinterSettings",
     ]
 }
