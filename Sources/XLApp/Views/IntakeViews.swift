@@ -81,18 +81,19 @@ struct IntakeProgressView: View {
     }
 }
 
-/// What stands over the screen while the disk has not answered about a dropped file (review small-0.3.1, В-2).
+/// What stands over the screen while the disk has not answered about a dropped file or a chosen place for the
+/// copy (review small-0.3.1, В-2, М-2).
 struct IntakeOpeningView: View {
-    let localizer: Localizer
-    let name: String
+    let text: String
+    let cancelTitle: String
     let cancel: () -> Void
 
     var body: some View {
         VStack(spacing: 12) {
             ProgressView()
-            Text(localizer.t(.analyzeOpening, [.literal(TextSafety.line(name))]))
+            Text(text)
                 .multilineTextAlignment(.center)
-            Button(localizer.t(.analyzeCancel), role: .cancel, action: cancel)
+            Button(cancelTitle, role: .cancel, action: cancel)
                 .keyboardShortcut(.cancelAction)
         }
         .padding(24)

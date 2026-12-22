@@ -13,6 +13,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case adviceNotSpreadsheet = "ui.advice.notSpreadsheet"
     case adviceUnsupported = "ui.advice.unsupported"
     case analyzeCancel = "ui.analyze.cancel"
+    case analyzeCheckingPlace = "ui.analyze.checkingPlace"
     case analyzeFinished = "ui.analyze.finished"
     case analyzeModule = "ui.analyze.module"
     case analyzeOpening = "ui.analyze.opening"

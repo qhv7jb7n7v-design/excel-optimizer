@@ -39,7 +39,14 @@ struct IntakeScreen: View {
             // a disk that is slow to answer about a file that was dropped: the wait is seen and can be cancelled
             .overlay {
                 if let name = session.opening {
-                    IntakeOpeningView(localizer: localizer, name: name, cancel: session.cancel)
+                    IntakeOpeningView(
+                        text: localizer.t(.analyzeOpening, [.literal(TextSafety.line(name))]),
+                        cancelTitle: localizer.t(.analyzeCancel), cancel: session.cancel)
+                } else if session.optimization?.isCheckingPlace == true {
+                    // the place for the copy is being checked on a slow disk: back to the plan is the way out
+                    IntakeOpeningView(
+                        text: localizer.t(.analyzeCheckingPlace), cancelTitle: localizer.t(.analyzeCancel),
+                        cancel: { session.optimization?.backToPlan() })
                 }
             }
             // the sheet of confirmations, the save panel of the copy, ⌘S

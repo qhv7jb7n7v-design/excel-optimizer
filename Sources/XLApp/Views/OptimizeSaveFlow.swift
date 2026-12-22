@@ -33,6 +33,10 @@ struct OptimizeSaveFlow {
     let target: CopyTarget
     let panel: any SavePanel
     let language: ReportLanguage
+    /// The questions to the disk about the chosen place; tests slow them down.
+    var facts: @MainActor (CopyTarget, URL) async -> CopyTarget.TargetFacts? = { await $0.facts(of: $1) }
+    /// How long the disk may take before the window says that it waits.
+    var patience: Duration = .milliseconds(300)
 
     func run() async {
         let localizer = Localizer(language: language)
@@ -48,7 +52,7 @@ struct OptimizeSaveFlow {
             }
             guard isChoosing, !Task.isCancelled else { return }
             // the disk may be slow (a network volume): asked off the main actor, so the window stays alive
-            guard let facts = await target.facts(of: url) else { return }
+            guard let facts = await askDisk(about: url) else { return }
             guard isChoosing, !Task.isCancelled else { return }
             do throws(CopyTargetError) {
                 try target.check(facts)
@@ -64,6 +68,21 @@ struct OptimizeSaveFlow {
 
     private var isChoosing: Bool {
         if case .choosingTarget = model.phase { true } else { false }
+    }
+
+    /// The wait is shown when it is long; the user may cancel it (the task of the flow ends with the phase).
+    private func askDisk(about url: URL) async -> CopyTarget.TargetFacts? {
+        let model = model
+        let patience = patience
+        let signal = Task { @MainActor in
+            try? await Task.sleep(for: patience)
+            if !Task.isCancelled { model.isCheckingPlace = true }
+        }
+        defer {
+            signal.cancel()
+            model.isCheckingPlace = false
+        }
+        return await facts(target, url)
     }
 }
 

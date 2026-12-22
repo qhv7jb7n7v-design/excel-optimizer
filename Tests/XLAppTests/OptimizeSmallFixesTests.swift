@@ -239,3 +239,38 @@ private final class Flag: @unchecked Sendable {
     var raised: Bool { lock.withLock { value } }
     func raise() { lock.withLock { value = true } }
 }
+
+/// М-2: a disk that is slow to answer about the chosen place is shown, and "Cancel" leaves the wait.
+@MainActor
+@Suite struct CheckingPlaceTests {
+    @Test func aSlowDiskIsSeenAndTheCancelLeavesTheWait() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (session, found) = await openedSession(try folder.copy("PKG-003/pos_calcchain.xlsx"))
+        let model = try #require(found)
+        await model.settle()
+        model.requestSave()
+        let panel = StubPanel([folder.url.appending(path: "copy.xlsx")])
+        var flow = OptimizeSaveFlow(
+            model: model, target: try #require(session.copyTarget), panel: panel, language: .en)
+        flow.patience = .milliseconds(20)
+        flow.facts = { _, _ in
+            // a hung volume: nothing comes until the task is cancelled
+            await OffMain.run { Thread.sleep(forTimeInterval: 1.5) }
+            return nil
+        }
+
+        let running = Task { @MainActor in await flow.run() }
+        #expect(try await until { model.isCheckingPlace })
+        model.backToPlan()  // what "Cancel" of the window does
+        running.cancel()
+        await running.value
+
+        #expect(!model.isCheckingPlace)
+        guard case .plan = model.phase else {
+            Issue.record("phase \(model.phase)")
+            return
+        }
+        #expect(!FileManager.default.fileExists(atPath: folder.url.appending(path: "copy.xlsx").path))
+    }
+}

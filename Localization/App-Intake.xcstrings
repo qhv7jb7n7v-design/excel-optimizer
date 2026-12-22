@@ -276,6 +276,22 @@
           }
         }
       }
+    },
+    "ui.analyze.checkingPlace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the place for the copy…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяем место для копии…"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

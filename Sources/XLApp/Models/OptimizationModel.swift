@@ -146,6 +146,10 @@ public final class OptimizationModel {
         if case .writing = phase { true } else { false }
     }
 
+    /// The disk has not answered for a while about the place the user chose (a network volume that is slow or
+    /// hung): the window says so and offers "Cancel" (review small-0.3.1, М-2).
+    public internal(set) var isCheckingPlace = false
+
     /// A sheet of confirmations or a panel of the copy is open: the user is in the middle of saving.
     var isChoosing: Bool {
         switch phase {
