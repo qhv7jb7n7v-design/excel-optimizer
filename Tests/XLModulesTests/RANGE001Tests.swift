@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 import Testing
 import XLPackage
@@ -45,7 +46,10 @@ private struct Book {
 
     /// What L2 says about that copy.
     func differences(_ part: PartName, _ edit: SheetEdit) async throws -> [L2Difference] {
-        let copy = try edited(part, edit)
+        try await differences(part, edit, copy: edited(part, edit))
+    }
+
+    func differences(_ part: PartName, _ edit: SheetEdit, copy: [UInt8]) async throws -> [L2Difference] {
         let relationship = try #require(context.graph.relationships(from: nil).first { $0.kind == .officeDocument })
         guard case .part(let workbook) = relationship.target else { return [] }
         let stylesPart = try L2Styles.part(graph: context.graph, mainPart: workbook)
@@ -226,6 +230,157 @@ private let tail = "<row r=\"2\"><c r=\"A2\" t=\"n\"/></row>"
             findings.insert(output.findings)
         }
         #expect(plans.count == 1 && findings.count == 1)
+    }
+}
+
+// MARK: - written copies
+
+/// The sheets of the fixtures after RANGE-001 as `Tools/range001_measure.py` makes them.
+private enum Reference {
+    /// Reads only: one line for each sheet of an offered workbook, "file<TAB>part<TAB>SHA-256".
+    private static let script = """
+        import hashlib, os, sys
+        sys.path.insert(0, sys.argv[1])
+        import range001_measure as R
+        for path in sys.argv[2:]:
+            plan = R.plan(path)
+            if not plan.get("offered"): continue
+            pkg = R.P.Package(path)
+            for name, sheet in plan["sheets"].items():
+                decision = dict(sheet, cuts=sheet["_cuts"])
+                data = R.trimmed_sheet(pkg, name, decision, sheet["_scan"])
+                print(os.path.basename(path), name, hashlib.sha256(data).hexdigest(), sep="\\t")
+        """
+
+    /// By file and part; nil when Python cannot run here.
+    static let sheets: [String: [String: String]]? = {
+        let tools = Fixtures.root.deletingLastPathComponent().deletingLastPathComponent().appending(path: "Tools")
+        guard let files = try? Fixtures.files("RANGE-001") else { return nil }
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/env")
+        process.arguments = ["python3", "-I", "-B", "-c", script, tools.path] + files.map(\.path)
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil, let data = try? output.fileHandleForReading.readToEnd() else { return nil }
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        var found: [String: [String: String]] = [:]
+        for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+            let fields = line.split(separator: "\t").map(String.init)
+            guard fields.count == 3 else { return nil }
+            found[fields[0], default: [:]][fields[1]] = fields[2]
+        }
+        return found
+    }()
+
+    static func digest(_ bytes: [UInt8]) -> String {
+        SHA256.hash(data: bytes).map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+    }
+}
+
+private func withFolder<Result>(_ body: (URL) async throws -> Result) async throws -> Result {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "range001-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    return try await body(folder)
+}
+
+/// Only RANGE-001, from the file to the copy, with L1.
+private func write(
+    _ source: URL, to target: URL, granted: Set<WriteConfirmation> = []
+) async throws -> ExecutionReport {
+    let gate = await preflight(source, limits: ReadLimits(), log: SilentLog())
+    let context = try #require(gate.context)
+    let package = try #require(gate.package)
+    let output = try await RangeTrimOptimizer().propose(package, context: context)
+    let plan = try Planner(policy: gate.policy, opportunities: output.opportunities).plan(
+        selection: Set(output.opportunities.map(\.id)))
+    let request = ExecutionRequest(
+        plan: plan, granted: granted, destination: .sibling(target, overwrite: false), source: source)
+    return try await Executor.execute(request, source: gate, progress: NoExecutionProgress())
+}
+
+@Suite struct RANGE001WriteTests {
+    /// Every offered fixture: the written sheets are the reference's to the byte, the other parts are the source's,
+    /// L2 accepts the copy, the source is untouched, and the copy has nothing left to offer.
+    @Test func fixtures() async throws {
+        let reference = try #require(Reference.sheets, "python3 cannot run the reference")
+        var written = 0
+        var compared = 0
+        for (file, expected) in try expectations("RANGE-001") where expected["offered"]?.bool == true {
+            let url = Fixtures.url("RANGE-001/\(file)")
+            let original = try Data(contentsOf: url)
+            let source = try await Book(url)
+            let edits = edits(try await source.propose())
+            try await withFolder { folder in
+                let target = folder.appending(path: file)
+                // the confirmation of a workbook that can hold macros
+                let report = try await write(url, to: target, granted: [.usedRangeChange])
+                #expect(report.l1.passed, "\(file)")
+                #expect(report.selected.map(\.rawValue) == ["RANGE-001"], "\(file)")
+                #expect(try Data(contentsOf: url) == original, "\(file)")
+                written += 1
+
+                let copy = try await Book(target)
+                let names = source.context.index.entries.map(\.entryName)
+                #expect(copy.context.index.entries.map(\.entryName) == names, "\(file)")
+                for part in source.context.index.parts {
+                    let before = try source.bytes(source.package.stream(part))
+                    let after = try copy.bytes(copy.package.stream(part))
+                    guard let edit = edits[part] else {
+                        #expect(after == before, "\(file) \(part.rawValue)")
+                        continue
+                    }
+                    #expect(after != before, "\(file) \(part.rawValue)")
+                    #expect(try await source.differences(part, edit, copy: after) == [], "\(file) \(part.rawValue)")
+                    #expect(
+                        Reference.digest(after) == reference[file]?[String(part.rawValue.dropFirst())],
+                        "\(file) \(part.rawValue)")
+                    compared += 1
+                }
+                let again = try await copy.propose()
+                #expect(again.opportunities.isEmpty, "\(file)")
+                #expect(codes(again).allSatisfy { $0.hasPrefix("RANGE-001.kept") }, "\(file)")
+            }
+        }
+        #expect(written >= 18 && compared >= 20)
+    }
+
+    @Test func macrosNeedTheConfirmation() async throws {
+        let url = Fixtures.url("RANGE-001/pos_macro_book.xlsm")
+        try await withFolder { folder in
+            let target = folder.appending(path: "copy.xlsm")
+            for granted: Set<WriteConfirmation> in [[], [.futureInputFormat, .printerSettingsReset]] {
+                await #expect(throws: ExecutionError.confirmationMissing([.usedRangeChange])) {
+                    _ = try await write(url, to: target, granted: granted)
+                }
+                #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+            }
+            let report = try await write(url, to: target, granted: [.usedRangeChange])
+            #expect(report.l1.passed)
+            #expect(FileManager.default.fileExists(atPath: target.path))
+        }
+        // refused before the plan: nothing to select
+        #expect(try await Book(url).propose(declined: [.usedRangeChange]).opportunities.isEmpty)
+    }
+
+    /// Without macros nobody is asked.
+    @Test func noConfirmationWithoutMacros() async throws {
+        try await withFolder { folder in
+            let report = try await write(
+                Fixtures.url("RANGE-001/pos_tail_rows.xlsx"), to: folder.appending(path: "copy.xlsx"))
+            #expect(report.l1.passed)
+        }
+    }
+
+    @Test func theSameBytesTwice() async throws {
+        try await withFolder { folder in
+            let url = Fixtures.url("RANGE-001/pos_cell_reference_forms.xlsx")
+            let copies = [folder.appending(path: "1.xlsx"), folder.appending(path: "2.xlsx")]
+            for copy in copies { _ = try await write(url, to: copy) }
+            #expect(try Data(contentsOf: copies[0]) == Data(contentsOf: copies[1]))
+        }
     }
 }
 
