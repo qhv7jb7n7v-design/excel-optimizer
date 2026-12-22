@@ -1,9 +1,9 @@
 import Crypto
 import Foundation
 import Testing
-import XLCore
 import XLPackage
 
+@testable import XLCore
 @testable import XLModules
 
 private func areas(_ text: String) throws -> [CellArea] { try #require(SheetRangeText.areas(text)) }
@@ -535,10 +535,258 @@ private func opened(_ url: URL) async -> (package: any ReadOnlyPackage, context:
     }
 }
 
+// MARK: - the written copy
+
+/// `Tools/range003_measure.py` on one workbook: the digest of every sheet it would change. Reads only.
+private enum Reference {
+    struct Sheet: Decodable {
+        let part: String
+        /// nil: the script cannot read the sheet.
+        let sha256: String?
+    }
+
+    private static let script = """
+        import hashlib, json, sys, zlib
+        sys.path.insert(0, sys.argv[1])
+        import range003_measure as F
+        def has_rules(pkg, name):
+            last = b""
+            for chunk in F.R.entry_chunks(pkg, name):
+                if b"cfRule" in last + chunk: return True
+                last = chunk[-8:]
+            return False
+        pkg = F.P.Package(sys.argv[2])
+        dxfs = F.dxfs_of(pkg)
+        for name in F.sheet_parts(pkg):
+            if not has_rules(pkg, name): continue
+            try:
+                sheet = F.Sheet(pkg.read(name), dxfs)
+                F.decide(sheet, F.pivot_priorities(pkg, name))
+                if all(r.alive and not r.changed for r in sheet.rules): continue
+                digest = hashlib.sha256(F.edited_sheet(sheet)).hexdigest()
+            except (ValueError, KeyError, zlib.error):
+                digest = None
+            print(json.dumps({"part": name, "sha256": digest}))
+        """
+
+    /// By `asciiLowercased` part name; nil: the script failed.
+    static func sheets(_ file: URL) throws -> [String: Sheet]? {
+        let tools = Fixtures.root.deletingLastPathComponent().deletingLastPathComponent().appending(path: "Tools")
+        guard let output = run(["-c", script, tools.path, file.path]) else { return nil }
+        let sheets = try output.split(separator: UInt8(ascii: "\n")).map {
+            try JSONDecoder().decode(Sheet.self, from: Data($0))
+        }
+        return Dictionary(uniqueKeysWithValues: sheets.map { (PartName(rawValue: "/" + $0.part).asciiLowercased, $0) })
+    }
+
+    static let isAvailable = run(["-c", "import zipfile"]) != nil
+
+    private static func run(_ arguments: [String]) -> Data? {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/env")
+        process.arguments = ["python3", "-I"] + arguments
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        let data = try? output.fileHandleForReading.readToEnd()
+        process.waitUntilExit()
+        return process.terminationStatus == 0 ? data ?? Data() : nil
+    }
+}
+
+private func digest(_ source: some ByteSource) throws -> String {
+    var hash = SHA256()
+    var buffer = [UInt8](repeating: 0, count: 64 << 10)
+    while case let count = try buffer.withUnsafeMutableBytes({ try source.read(into: $0) }), count > 0 {
+        buffer.withUnsafeBytes { hash.update(bufferPointer: UnsafeRawBufferPointer(rebasing: $0[..<count])) }
+    }
+    return hash.finalize().map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+}
+
+private func edits(_ output: OptimizerOutput) -> [PartName: SheetEdit] {
+    var found: [PartName: SheetEdit] = [:]
+    for change in output.opportunities.first?.changeSet.changes ?? [] {
+        if case .editSheet(let edit) = change.action { found[change.part] = edit }
+    }
+    return found
+}
+
+/// RANGE-003 alone, all the way: plan → Execution with L1 → the sheets against the reference → L2 → a second run.
+private struct WrittenCopy {
+    var sheets = 0
+    /// Sheets with the bytes of the reference.
+    var equal = 0
+    /// Sheets where a rule with another range stands between two with the same one: the optimizer keeps the order of
+    /// the rules and writes three elements, the script moves the third to the first and writes two.
+    var equalWhenJoined = 0
+    /// Sheets where a name of the workbook keeps rules apart, which the script knows nothing of: their plan without
+    /// that check was cut and compared instead. Some of them are not offered at all.
+    var equalWithoutNames = 0
+    var removedRules: Int64 = 0
+    var saved: Int64 = 0
+    /// "sheet1.xml: reason", nothing of the content.
+    var problems: [String] = []
+    var writing = Duration.zero
+    var checking = Duration.zero
+
+    /// nil: nothing was offered. The copy is in `folder` only while this runs.
+    static func make(of source: URL, in folder: URL) async throws -> WrittenCopy? {
+        let gate = await preflight(source, limits: ReadLimits(), log: SilentLog())
+        guard let context = gate.context, let package = gate.package, context.format.kind != .xlsb else { return nil }
+        let output = try await RuleMergeOptimizer().propose(package, context: context)
+        let edits = edits(output)
+        guard let opportunity = output.opportunities.first else { return nil }
+
+        let target = folder.appending(path: "\(UUID().uuidString).\(source.pathExtension)")
+        defer { try? FileManager.default.removeItem(at: target) }
+        var copy = WrittenCopy()
+        let clock = ContinuousClock()
+        let start = clock.now
+        let report = try await Executor.execute(
+            ExecutionRequest(
+                plan: try Planner(policy: context.policy, opportunities: output.opportunities)
+                    .plan(selection: [opportunity.id]),
+                granted: Set(WriteConfirmation.allCases), destination: .sibling(target, overwrite: false),
+                source: source),
+            source: gate, progress: NoExecutionProgress())
+        copy.writing = clock.now - start
+        copy.saved = report.saved
+        copy.sheets = edits.count
+        if !report.l1.passed { copy.problems.append("L1") }
+        guard Set(report.parts.filter { $0.kind == .edited }.map(\.part)) == Set(edits.keys) else {
+            copy.problems.append("other parts")
+            return copy
+        }
+
+        let after = await preflight(target, limits: ReadLimits(), log: SilentLog())
+        guard let written = after.package, let writtenContext = after.context else {
+            copy.problems.append("not opened")
+            return copy
+        }
+        try await copy.compare(source, package, context, written, edits)
+        try await copy.validate(package, context, written, writtenContext, edits)
+
+        let again = try await RuleMergeOptimizer().propose(written, context: writtenContext)
+        for part in Self.edits(again).keys { copy.problems.append("\(part.lastComponent): more to merge") }
+        if again.findings != output.findings { copy.problems.append("findings of the second run") }
+        return copy
+    }
+
+    private static func edits(_ output: OptimizerOutput) -> [PartName: SheetEdit] { XLModulesTests.edits(output) }
+
+    private mutating func compare(
+        _ source: URL, _ package: any ReadOnlyPackage, _ context: AnalysisContext, _ written: any ReadOnlyPackage,
+        _ edits: [PartName: SheetEdit]
+    ) async throws {
+        guard let reference = try Reference.sheets(source) else {
+            problems.append("no reference")
+            return
+        }
+        let plain = try await RuleMergeOptimizer.sheets(package, context, checksNames: false)
+        let plans = Dictionary(uniqueKeysWithValues: plain.map { ($0.part, $0.plan.edits) })
+        let parts = Set(edits.keys).union(plans.keys.filter { reference[$0.asciiLowercased] != nil })
+        for name in Set(reference.keys).subtracting(parts.map(\.asciiLowercased)).sorted() {
+            problems.append("\(PartName(rawValue: name).lastComponent): not offered")
+        }
+        for part in parts.sorted(by: { $0.rawValue < $1.rawValue }) {
+            guard let expected = reference[part.asciiLowercased]?.sha256 else {
+                problems.append("\(part.lastComponent): not in the reference")
+                continue
+            }
+            func isEqual(_ formats: [FormatBlockEdit]) throws -> Bool {
+                let cut = try SheetCutter.locate(
+                    SheetEdit(formats: Self.joined(formats)), in: package.stream(part), limits: context.limits)
+                return try digest(PatchedSource(package.stream(part), patches: cut.patches)) == expected
+            }
+            if try digest(written.stream(part)) == expected {
+                equal += 1
+            } else if let formats = edits[part]?.formats, try isEqual(formats) {
+                equalWhenJoined += 1
+            } else if let formats = plans[part], formats != edits[part]?.formats ?? [], try isEqual(formats) {
+                equalWithoutNames += 1
+            } else {
+                problems.append("\(part.lastComponent): bytes")
+            }
+        }
+    }
+
+    /// As the script does it: all rules of a block with one range in one element.
+    private static func joined(_ edits: [FormatBlockEdit]) -> [FormatBlockEdit] {
+        edits.map { edit in
+            var groups: [FormatGroup] = []
+            for group in edit.groups {
+                if let index = groups.firstIndex(where: { $0.sqref == group.sqref }) {
+                    groups[index] = FormatGroup(sqref: group.sqref, rules: groups[index].rules + group.rules)
+                } else {
+                    groups.append(group)
+                }
+            }
+            return FormatBlockEdit(block: edit.block, rules: edit.rules, groups: groups)
+        }
+    }
+
+    private mutating func validate(
+        _ package: any ReadOnlyPackage, _ context: AnalysisContext, _ written: any ReadOnlyPackage,
+        _ writtenContext: AnalysisContext, _ edits: [PartName: SheetEdit]
+    ) async throws {
+        func styles(_ package: any ReadOnlyPackage, _ context: AnalysisContext) throws -> L2Styles {
+            let part = try L2Styles.part(graph: context.graph, mainPart: #require(context.format.mainPart))
+            return try L2Styles.read(part.map { try package.stream($0) }, limits: context.limits)
+        }
+        let before = try styles(package, context)
+        let after = try styles(written, writtenContext)
+        let clock = ContinuousClock()
+        let start = clock.now
+        for (part, edit) in edits {
+            for group in edit.formats {
+                removedRules += Int64(group.rules - group.groups.reduce(0) { $0 + $1.rules.count })
+            }
+            let found = try await DeclaredChanges.check(
+                part, source: L2SheetSource(part, in: package), copy: L2SheetSource(part, in: written),
+                sourceStyles: before, copyStyles: after,
+                related: L2Areas.related(to: part, graph: context.graph, package: package, limits: context.limits),
+                edit: edit, limits: context.limits)
+            if !found.isEmpty {
+                problems.append("\(part.lastComponent): L2 \(Set(found.map { "\($0.check)" }).sorted())")
+            }
+        }
+        checking = clock.now - start
+    }
+}
+
+extension PartName {
+    fileprivate var lastComponent: String { rawValue.split(separator: "/").last.map(String.init) ?? "" }
+}
+
+@Suite struct RANGE003WriteTests {
+    @Test(.enabled(if: Reference.isAvailable, "python3 is not available"))
+    func fixtures() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "RANGE-003-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var written = 0
+        var sheets = 0
+        for (file, expected) in try expectations("RANGE-003") {
+            let copy = try await WrittenCopy.make(of: Fixtures.url("RANGE-003/\(file)"), in: folder)
+            #expect((copy != nil) == expected["offered"]?.bool, "\(file)")
+            guard let copy else { continue }
+            #expect(copy.problems == [], "\(file)")
+            #expect(copy.equal == copy.sheets, "\(file)")
+            #expect(copy.removedRules == Int64(expected["sheet"]?["removed"]?.array?.count ?? 0), "\(file)")
+            written += 1
+            sheets += copy.sheets
+        }
+        #expect(written >= 14 && sheets >= written)
+    }
+}
+
 // MARK: - the corpus run
 
 // XLOPT_MERGE_LIST: one book per line, "corpus<TAB>absolute path<TAB>name" (private names are cNNN only).
 // XLOPT_MERGE_OUT: a JSON Lines file, one row per book: part names, reasons, counts and digests, never content.
+// XLOPT_MERGE_COPIES: a folder for the copies; every book is written, compared and its copy deleted at once.
 private let environment = ProcessInfo.processInfo.environment
 
 private func digest(_ lines: [String]) -> String {
@@ -574,16 +822,23 @@ private func row(_ sheet: RuleMergeOptimizer.Sheet) throws -> [String: Any] {
 }
 
 @Suite struct RANGE003CorpusTests {
-    @Test(.enabled(if: environment["XLOPT_MERGE_LIST"] != nil && environment["XLOPT_MERGE_OUT"] != nil))
-    func decisions() async throws {
+    private static let hasList = environment["XLOPT_MERGE_LIST"] != nil && environment["XLOPT_MERGE_OUT"] != nil
+
+    private static func books() throws -> [(url: URL, name: String)] {
         let list = try #require(environment["XLOPT_MERGE_LIST"])
+        return try String(contentsOf: URL(filePath: list), encoding: .utf8).split(separator: "\n").compactMap { line in
+            let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            return fields.count == 3 ? (URL(filePath: fields[1]), fields[2]) : nil
+        }
+    }
+
+    @Test(.enabled(if: hasList && environment["XLOPT_MERGE_COPIES"] == nil))
+    func decisions() async throws {
         let out = try #require(environment["XLOPT_MERGE_OUT"])
         var rows = Data()
-        for line in try String(contentsOf: URL(filePath: list), encoding: .utf8).split(separator: "\n") {
-            let fields = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-            guard fields.count == 3 else { continue }
-            var book: [String: Any] = ["name": fields[2]]
-            if let (package, context) = await opened(URL(filePath: fields[1])), context.format.kind != .xlsb {
+        for (url, name) in try Self.books() {
+            var book: [String: Any] = ["name": name]
+            if let (package, context) = await opened(url), context.format.kind != .xlsb {
                 // the reference knows nothing of names
                 book["plain"] = try await RuleMergeOptimizer.sheets(package, context, checksNames: false).map(row)
                 // everything is read by now: what is left is the keys and the decisions of the whole workbook
@@ -593,6 +848,36 @@ private func row(_ sheet: RuleMergeOptimizer.Sheet) throws -> [String: Any] {
                 book["named"] = try sheets.map(row)
                 book["offered"] = try await RuleMergeOptimizer().propose(package, context: context).opportunities.count
             }
+            rows.append(try JSONSerialization.data(withJSONObject: book, options: [.sortedKeys]))
+            rows.append(UInt8(ascii: "\n"))
+        }
+        try rows.write(to: URL(filePath: out))
+    }
+
+    @Test(.enabled(if: hasList && environment["XLOPT_MERGE_COPIES"] != nil))
+    func copies() async throws {
+        let out = try #require(environment["XLOPT_MERGE_OUT"])
+        let folder = URL(filePath: try #require(environment["XLOPT_MERGE_COPIES"]))
+        var rows = Data()
+        for (url, name) in try Self.books() {
+            var book: [String: Any] = ["name": name]
+            do {
+                if let copy = try await WrittenCopy.make(of: url, in: folder) {
+                    book["sheets"] = copy.sheets
+                    book["equal"] = copy.equal
+                    book["equalWhenJoined"] = copy.equalWhenJoined
+                    book["equalWithoutNames"] = copy.equalWithoutNames
+                    book["removed"] = copy.removedRules
+                    book["saved"] = copy.saved
+                    book["problems"] = copy.problems
+                    book["writing"] = copy.writing / .milliseconds(1)
+                    book["checking"] = copy.checking / .milliseconds(1)
+                }
+            } catch let error as ExecutionError {
+                // the name of the case only: an error may hold a path
+                book["problems"] = ["refused: " + String("\(error)".prefix { $0 != "(" })]
+            }
+            #expect((book["problems"] as? [String] ?? []).isEmpty, "\(name)")
             rows.append(try JSONSerialization.data(withJSONObject: book, options: [.sortedKeys]))
             rows.append(UInt8(ascii: "\n"))
         }
