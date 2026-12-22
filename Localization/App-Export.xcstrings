@@ -150,13 +150,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The report holds the names of the sheets and the SHA-256 of the book. Look through it before passing it on."
+            "value": "The report contains the sheet names and the SHA-256 of the workbook. Look it over before you pass it on."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В отчёте есть имена листов и SHA-256 книги. Просмотрите его, прежде чем передавать."
+            "value": "В отчёте есть имена листов и SHA-256 книги. Просмотрите его, прежде чем передавать другим."
           }
         }
       }

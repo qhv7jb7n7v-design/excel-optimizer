@@ -152,7 +152,7 @@ import XLReport
         #expect(printer.risk == .medium && !printer.isSelected)
         #expect(printer.riskLabel == (language == .ru ? "средний риск" : "medium risk"))
         let warning = try #require(printer.warning)
-        #expect(warning.hasPrefix("⚠"))
+        #expect(warning.contains(language == .ru ? "драйвера принтера" : "Printer driver"))
         #expect(printer.spoken.contains(warning))
         // LOW before MEDIUM
         let risks = screen.cards.map(\.risk)

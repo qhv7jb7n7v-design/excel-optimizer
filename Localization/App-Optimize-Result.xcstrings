@@ -2070,13 +2070,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Time, seconds: source check %1$@, write %2$@, result check %3$@, save %4$@"
+            "value": "Time, seconds: check of the original file %1$@, writing %2$@, result check %3$@, saving %4$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Время, секунды: проверка исходника %1$@, запись %2$@, проверка результата %3$@, сохранение %4$@"
+            "value": "Время, секунды: проверка исходного файла %1$@, запись %2$@, проверка результата %3$@, сохранение %4$@"
           }
         }
       }
@@ -2198,13 +2198,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The sheets do not show the same as before."
+            "value": "The sheets do not show the same as in the original file."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Листы показывают не то же, что раньше."
+            "value": "Листы показывают не то же, что в исходном файле."
           }
         }
       }
@@ -2214,13 +2214,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No sheet was changed, so there was nothing to compare."
+            "value": "The content and look of the sheets were not changed, so there was nothing to compare."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Листы не менялись, сравнивать было нечего."
+            "value": "Содержимое и вид листов не менялись, сравнивать было нечего."
           }
         }
       }
@@ -2230,13 +2230,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The sheets show the same as before. Sheets checked: %1$lld"
+            "value": "The sheets show the same as in the original file. Sheets checked: %1$lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Листы показывают то же, что и раньше. Проверено листов: %1$lld"
+            "value": "Листы показывают то же, что и в исходном файле. Проверено листов: %1$lld"
           }
         }
       }
@@ -2294,13 +2294,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The copy is saved. The file size is the same."
+            "value": "The copy is saved. The file did not get smaller."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Копия сохранена. Размер файла не изменился."
+            "value": "Копия сохранена. Файл не стал меньше."
           }
         }
       }
@@ -2358,13 +2358,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Result check: failed"
+            "value": "File check: failed"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверка результата: не пройдена"
+            "value": "Проверка файла: не пройдена"
           }
         }
       }
@@ -2374,13 +2374,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Result check: passed — parts checked: %1$lld"
+            "value": "File check: passed, parts checked: %1$lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверка результата: пройдена — проверено частей: %1$lld"
+            "value": "Проверка файла: пройдена, проверено частей: %1$lld"
           }
         }
       }

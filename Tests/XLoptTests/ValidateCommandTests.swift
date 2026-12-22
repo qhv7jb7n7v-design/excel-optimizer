@@ -224,7 +224,7 @@ private let confirmations =
         try Data("text".utf8).write(to: URL(filePath: folder.path("text.xlsx")))
         for (arguments, word) in [
             ([good, folder.path("text.xlsx")], "the copy cannot be read"),
-            ([folder.path("missing.xlsx"), good], "the source cannot be read"),
+            ([folder.path("missing.xlsx"), good], "the original file cannot be read"),
             ([good, fixture("RANGE-001/neg_binary.xlsb")], "the copy is a binary workbook"),
         ] {
             let outcome = await run(["validate"] + arguments)

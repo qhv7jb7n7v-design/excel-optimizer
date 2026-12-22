@@ -170,13 +170,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the file grows by +%1$@"
+            "value": "the file grows by %1$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "файл вырастет на +%1$@"
+            "value": "файл вырастет на %1$@"
           }
         }
       }
@@ -256,7 +256,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Одинаковые правила условного форматирования будут собраны. Ячейки будут выглядеть так же, порядок правил сохранится. Правка общего правила изменит сразу весь его диапазон. Если макросы обращаются к правилам по номеру, проверьте их работу."
+            "value": "Одинаковые правила условного форматирования будут объединены. Ячейки будут выглядеть так же, порядок правил сохранится. Правка общего правила изменит сразу весь его диапазон. Если макросы обращаются к правилам по номеру, проверьте их работу."
           }
         }
       }
@@ -298,13 +298,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The format prepared for empty rows below the data and empty columns to the right of it will be removed. The sheet looks the same now. But data entered there later gets the default format: for example, a date or a code with leading zeros will show as a number. Column widths, row heights, fills and borders are kept."
+            "value": "The format set in advance for empty rows below the data and empty columns to the right of it will be removed. The sheet looks the same now. But data entered there later may get the default format: for example, a date will show as a number, and a code will lose its leading zeros. Column widths, row heights, fills and borders are kept."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Будет убран заготовленный формат пустых строк ниже данных и пустых столбцов правее данных. Сейчас лист выглядит так же. Но если позже ввести туда данные, они получат обычный формат: например, дата или код с ведущими нулями отобразятся как число. Ширина столбцов, высота строк, заливка и границы останутся."
+            "value": "Будет убран формат, заранее заданный для пустых строк ниже данных и пустых столбцов правее данных. Сейчас лист выглядит так же. Но если позже ввести туда данные, они могут получить обычный формат: например, дата отобразится как число, а код потеряет ведущие нули. Ширина столбцов, высота строк, заливка и границы останутся."
           }
         }
       }
@@ -490,13 +490,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "column groups: %1$@"
+            "value": "column ranges: %1$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "групп столбцов: %1$@"
+            "value": "диапазонов столбцов: %1$@"
           }
         }
       }
@@ -858,13 +858,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty cells past the data whose format is not visible are removed."
+            "value": "Empty cells past the data that show nothing are removed. Values, formulas and the look of the sheet do not change. Data entered there later may get the default format."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Удаляются пустые ячейки за данными, формат которых не виден."
+            "value": "Удаляются пустые ячейки за данными, в которых ничего не видно. Значения, формулы и вид листа не меняются. Данные, введённые туда позже, могут получить обычный формат."
           }
         }
       }
@@ -874,13 +874,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Formats set ahead on empty rows and columns past the data are taken off."
+            "value": "The format set in advance for empty rows and columns past the data is removed. Column widths, row heights, fills and borders are kept."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Снимается заготовленный формат пустых строк и столбцов за данными."
+            "value": "Убирается формат, заранее заданный для пустых строк и столбцов за данными. Ширина столбцов, высота строк, заливка и границы остаются."
           }
         }
       }
@@ -890,13 +890,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Equal conditional formatting rules are joined into one."
+            "value": "Identical rules are merged, the cells look the same. Color scales, data bars and icon sets do not change."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Одинаковые правила условного форматирования собираются в одно."
+            "value": "Одинаковые правила объединяются, ячейки выглядят так же. Цветовые шкалы, гистограммы и наборы значков не меняются."
           }
         }
       }
@@ -1264,7 +1264,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Все предложенные по отдельности: %1$@"
+            "value": "Все предложенные операции по отдельности: %1$@"
           }
         }
       }
@@ -1274,7 +1274,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "of which service: %1$@"
+            "value": "of it overhead (headers, descriptors): %1$@"
           }
         },
         "ru": {
@@ -1296,7 +1296,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выбранные по отдельности: %1$@"
+            "value": "Выбранные операции по отдельности: %1$@"
           }
         }
       }
@@ -1306,7 +1306,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "One by one the operations would give %1$@, but a part of the saving is common to them."
+            "value": "One by one the operations would save %1$@, but they share a part of the saving."
           }
         },
         "ru": {
@@ -1322,13 +1322,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Total of the selection: %1$@, saving %2$@, %3$@"
+            "value": "Total of the selection: %1$@, change of size %2$@, %3$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Итог выбора: %1$@, экономия %2$@, %3$@"
+            "value": "Итог выбора: %1$@, изменение размера %2$@, %3$@"
           }
         }
       }
@@ -1450,13 +1450,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Data entered later beyond the current data gets the default format."
+            "value": "Data entered later below or to the right of the current data may get the default format."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Данные, введённые позже за пределами нынешних, получат обычный формат."
+            "value": "Данные, введённые позже ниже или правее нынешних, могут получить обычный формат."
           }
         }
       }
@@ -1466,13 +1466,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "⚠ Iterative calculation is on or could not be determined: the order of recalculation can affect the results."
+            "value": "Iterative calculation is on or could not be determined: the order of recalculation can affect the results."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "⚠ Итеративный расчёт включён или не определён: порядок пересчёта может повлиять на результат."
+            "value": "Итеративный расчёт включён или не определён: порядок пересчёта может повлиять на результат."
           }
         }
       }
@@ -1482,13 +1482,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "⚠ Printer driver settings will be reset on sheets: %1$lld."
+            "value": "Printer driver settings will be reset on sheets: %1$lld."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "⚠ Сбросятся настройки драйвера принтера на листах: %1$lld."
+            "value": "Сбросятся настройки драйвера принтера на листах: %1$lld."
           }
         }
       }
@@ -1498,13 +1498,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macros will see a smaller used range."
+            "value": "Macros may go through fewer rows: the used range of the sheets gets smaller."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Макросы увидят меньший используемый диапазон."
+            "value": "Макросы могут обработать меньше строк: используемый диапазон листов станет меньше."
           }
         }
       }

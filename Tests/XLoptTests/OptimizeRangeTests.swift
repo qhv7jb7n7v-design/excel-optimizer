@@ -380,7 +380,7 @@ private func withBook(_ body: (URL, URL) async throws -> Void) async throws {
             #expect(dry.contains(isRussian ? "было 20, станет 0" : "20 now, 0 after"), "\(dry)")
             #expect(dry.contains(isRussian ? "по отдельности" : "each alone"))
             #expect(written.contains(isRussian ? "было 2, стало 1" : "2 before, 1 now"), "\(written)")
-            #expect(written.contains(isRussian ? "Уровень 2 пройден" : "Level 2 passed"))
+            #expect(written.contains(isRussian ? "Проверено листов: " : "Sheets checked: "))
             #expect(!written.contains(isRussian ? "по отдельности" : "each alone"))
         }
     }
@@ -391,8 +391,8 @@ private func withBook(_ body: (URL, URL) async throws -> Void) async throws {
             let out = folder.appending(path: "out.xlsx")
             let outcome = await run([fixture("PKG-003/pos_calcchain.xlsx"), "--out", out.path])
             #expect(outcome.exitCode == 0)
-            #expect(output(outcome).contains("Level 2 was not needed"), "\(output(outcome))")
-            #expect(!output(outcome).contains("Level 2 passed"))
+            #expect(output(outcome).contains("there was nothing to compare"), "\(output(outcome))")
+            #expect(!output(outcome).contains("Sheets checked"))
         }
     }
 
@@ -450,14 +450,15 @@ private func withBook(_ body: (URL, URL) async throws -> Void) async throws {
             findings: [], l2: OptimizationL2(l2))
         let text = OptimizationRenderer(language: language).render(report, redaction: .random(profile: .userJSON))
         #expect(text.contains("sheet1.xml") && !text.contains("md.") && !text.contains("ui."), "\(text)")
-        #expect(text.contains(language == .ru ? "Уровень 2 отклонил" : "Level 2 refused"))
+        #expect(text.contains(language == .ru ? "Отличий: " : "Differences: "))
     }
 
     @Test func theHelpNamesTheNewWords() async {
         for locale in ["ru_RU.UTF-8", "en_US.UTF-8"] {
             let help = output(await run(["--help"], locale: locale))
             let words = ranges + allWords.split(separator: ",").map(String.init)
-            for word in words + ["L2"] { #expect(help.contains(word), "\(locale) \(word)") }
+            for word in words { #expect(help.contains(word), "\(locale) \(word)") }
+            #expect(!help.contains("L2"), "a word of the inner documents")
         }
     }
 }

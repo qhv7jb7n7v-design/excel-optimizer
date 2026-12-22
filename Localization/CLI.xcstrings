@@ -358,7 +358,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usage: xlopt <command> [options]\n\nCommands:\n  analyze <file>    report on a workbook; the file is only read\n  optimize <file>   optimized copy of a workbook; the source is never changed\n  anonymize <file>  anonymized copy of a workbook: the values are replaced\n  validate <source> <copy>\n                    compare two workbooks; both are only read\n\nOptions:\n  -h, --help        this help\n  --version         the version of xlopt\n\nOptions of a command: xlopt <command> --help"
+            "value": "Usage: xlopt <command> [options]\n\nCommands:\n  analyze <file>    report on a workbook; the file is only read\n  optimize <file>   optimized copy of a workbook; the original is not changed\n  anonymize <file>  anonymized copy of a workbook: the values are replaced\n  validate <source> <copy>\n                    compare two workbooks; both are only read\n\nOptions:\n  -h, --help        this help\n  --version         the version of xlopt\n\nOptions of a command: xlopt <command> --help"
           }
         },
         "ru": {

@@ -110,7 +110,7 @@ Completed
 
 #### Past the data
 
-No empty cells or formats set ahead past the data on the checked sheets.
+No empty cells or formats set in advance past the data on the checked sheets.
 
 #### Conditional formatting
 

@@ -806,7 +806,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No empty cells or formats set ahead past the data on the checked sheets."
+            "value": "No empty cells or formats set in advance past the data on the checked sheets."
           }
         },
         "ru": {

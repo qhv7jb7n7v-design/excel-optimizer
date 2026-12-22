@@ -6,13 +6,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usage: xlopt validate <source> <copy> [options]\n\nCompares two workbooks: what the sheets show and compute, and the content of every\nother part. Both files are only read. Made for copies written by xlopt: a workbook\nsaved again in Excel differs in many places, because Excel renumbers styles and rows.\n\n  --format md|json    format of the report (default md)\n  --lang ru|en        language of the report and messages (default: from the locale)\n  --report <path>     write the report to a file instead of standard output\n  --verbose           stages and durations to standard error\n  -h, --help          this help\n\nExit codes: 0 no differences; 6 there are differences; 2 a file cannot be compared,\nor a part of it cannot be read; 64 wrong arguments; 70 internal error;\n73 the report was not written; 130 interrupted."
+            "value": "Usage: xlopt validate <source> <copy> [options]\n\nCompares two workbooks: what the sheets show and compute, and the content of\nthe other parts. Both files are only read. Made for copies written by xlopt:\na workbook saved again in Excel differs in many places, because Excel\nrenumbers styles and rows.\n\n  --format md|json    report format (default: md)\n  --lang ru|en        language of report and messages (default: from locale)\n  --report <path>     write the report to a file, not to standard output\n  --verbose           stages and durations on standard error\n  -h, --help          this help\n\nExit codes: 0 no differences; 6 there are differences; 2 a file cannot be\ncompared, or the comparison is incomplete; 64 wrong arguments;\n70 internal error; 73 the report was not written; 130 interrupted."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Использование: xlopt validate <исходник> <копия> [опции]\n\nСравнивает две книги: что показывают и считают листы, и содержимое всех остальных\nчастей. Оба файла только читаются. Команда рассчитана на копии, записанные xlopt:\nкнига, пересохранённая в Excel, отличается во многих местах, потому что Excel\nперенумеровывает стили и строки.\n\n  --format md|json    формат отчёта (по умолчанию md)\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --report <путь>     записать отчёт в файл, а не в стандартный вывод\n  --verbose           этапы и длительности в поток ошибок\n  -h, --help          эта справка\n\nКоды возврата: 0 отличий нет; 6 отличия есть; 2 файл нельзя сравнить или его часть\nне читается; 64 неверные аргументы; 70 внутренняя ошибка; 73 отчёт не записан;\n130 прервано."
+            "value": "Использование: xlopt validate <исходник> <копия> [опции]\n\nСравнивает две книги: что показывают и считают листы, и содержимое остальных\nчастей. Оба файла только читаются. Команда рассчитана на копии, записанные\nxlopt: книга, пересохранённая в Excel, отличается во многих местах, потому что\nExcel перенумеровывает стили и строки.\n\n  --format md|json    формат отчёта (по умолчанию md)\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --report <путь>     записать отчёт в файл, а не в стандартный вывод\n  --verbose           этапы и длительности в поток ошибок\n  -h, --help          эта справка\n\nКоды возврата: 0 отличий нет; 6 отличия есть; 2 файл нельзя сравнить\nили сравнение неполное; 64 неверные аргументы; 70 внутренняя ошибка;\n73 отчёт не записан; 130 прервано."
           }
         }
       }
@@ -28,7 +28,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "копия – двоичная книга (.xlsb), такие книги не сравниваются"
+            "value": "копия — двоичная книга (.xlsb), такие книги не сравниваются"
           }
         }
       }
@@ -60,7 +60,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "не указан второй файл – копия"
+            "value": "не указан второй файл — копия"
           }
         }
       }
@@ -102,13 +102,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the source is a binary workbook (.xlsb), such workbooks are not compared"
+            "value": "the original file is a binary workbook (.xlsb), such workbooks are not compared"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "исходник – двоичная книга (.xlsb), такие книги не сравниваются"
+            "value": "исходный файл — двоичная книга (.xlsb), такие книги не сравниваются"
           }
         }
       }
@@ -118,13 +118,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the source cannot be read as an Excel workbook"
+            "value": "the original file cannot be read as an Excel workbook"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "исходник не читается как книга Excel"
+            "value": "исходный файл не читается как книга Excel"
           }
         }
       }
@@ -182,13 +182,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "order of calculation, Excel builds it again"
+            "value": "calculation chain, Excel rebuilds it"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "порядок вычислений, Excel построит его заново"
+            "value": "цепочка вычислений, Excel построит её заново"
           }
         }
       }
@@ -204,7 +204,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "настройки принтера"
+            "value": "параметры принтера"
           }
         }
       }
@@ -214,13 +214,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "preview picture of the file"
+            "value": "thumbnail"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "миниатюра файла"
+            "value": "миниатюра"
           }
         }
       }
@@ -358,7 +358,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "other links between parts"
+            "value": "other relationships between parts"
           }
         },
         "ru": {
@@ -390,13 +390,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compared: values, formulas, visible formatting, sizes, conditional formatting and other parts. Without a plan the comparison cannot tell whether empty cells that show nothing were removed."
+            "value": "Compared: values, formulas, visible formatting, column widths, row heights, conditional formatting and the other parts. The report does not show whether empty cells that show nothing were removed from the copy. The comparison does not replace opening the copy in Excel."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сравнены значения, формулы, видимое оформление, размеры, условное форматирование и остальные части. Без плана нельзя узнать, удалены ли пустые ячейки, в которых ничего не видно."
+            "value": "Сравнивались значения, формулы, видимое оформление, ширина столбцов, высота строк, условное форматирование и остальные части. Отчёт не показывает, убраны ли из копии пустые ячейки, в которых ничего не видно. Сравнение не заменяет открытие в Excel."
           }
         }
       }
@@ -406,13 +406,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Missing in the copy, harmless: %1$@"
+            "value": "Missing in the copy, the content of the sheets does not depend on it: %1$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Нет в копии, это безвредно: %1$@"
+            "value": "Нет в копии, на содержимое листов не влияет: %1$@"
           }
         }
       }
@@ -502,13 +502,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "in the source"
+            "value": "in the original file"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "в исходнике"
+            "value": "в исходном файле"
           }
         }
       }
@@ -518,13 +518,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Source: %1$@"
+            "value": "Original file: %1$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Исходник: %1$@"
+            "value": "Исходный файл: %1$@"
           }
         }
       }
@@ -582,13 +582,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "over a limit of safe reading"
+            "value": "safety limit exceeded"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "превышен предел безопасного чтения"
+            "value": "превышен предел безопасности"
           }
         }
       }
@@ -598,13 +598,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "the check can say nothing certain about it"
+            "value": "could not be compared with certainty"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "проверка не может сказать ничего определённого"
+            "value": "однозначно сравнить не удалось"
           }
         }
       }
