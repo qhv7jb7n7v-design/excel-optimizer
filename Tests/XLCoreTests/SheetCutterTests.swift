@@ -54,6 +54,9 @@ private struct Numbers: RandomNumberGenerator {
     mutating func pick(_ options: String...) -> String { options.randomElement(using: &self) ?? "" }
 }
 
+/// Data in A1.
+private let firstRow = "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>"
+
 /// The edit the analysis would plan: the counts come from the counting mode.
 private func plan(
     _ basis: SheetBasis, input: [CellArea], _ choice: Choice, _ tally: SheetTally, elements: [XMLEdit] = []
@@ -727,6 +730,8 @@ private enum Reference {
         "<sheetData><row r=\"1\"><c r=\"\"/></row></sheetData>",
         "<sheetData><row r=\"1\"><c r=\"XFD1\"/><c/></row></sheetData>",
         "<sheetData><row r=\"1\"><x><c r=\"A1\"/></x><c/></row></sheetData>",
+        "<sheetData><row r=\"1\"><x><c r=\"A1\"/></x></row></sheetData>",
+        "<sheetData><row r=\"1\"><c r=\"A1\"><x><v>1</v></x></c></row></sheetData>",
         "<sheetData><c r=\"A1\"/></sheetData>",
         "<sheetData/><sheetData/>",
         "<sheetData/><cols><col min=\"1\" max=\"1\"/></cols>",
@@ -739,6 +744,55 @@ private enum Reference {
     ])
     func unexpectedMarkupIsRefused(body: String) {
         #expect(failure(body, basis(row: 0, column: 0)) == .unexpectedMarkup)
+    }
+
+    /// What stays keeps its place: a cell or a row without `r` right after one that goes would take the place of it.
+    /// The count refuses for any of the choices, `locate` for its own.
+    @Test(
+        arguments: [
+            ("<row r=\"2\"><c r=\"A2\"/><c ph=\"1\"/></row>", [Choice.cells, .both]),
+            ("<row r=\"2\"><c r=\"A2\"/><c/><c ph=\"1\"/></row>", [.cells, .both]),
+            ("<row r=\"1048576\"><c/><c s=\"2\"/></row>", [.cells, .both]),
+            ("<row r=\"2\"><c r=\"A2\"/></row><row ht=\"5\"/>", [.cells, .both]),
+            ("<row r=\"2\"><c r=\"A2\"/></row><row><c ph=\"1\"/></row>", [.cells, .both]),
+            ("<row r=\"2\"><c r=\"A2\"/></row><row/>", [.cells, .both]),
+            ("<row r=\"2\" s=\"1\" customFormat=\"1\"/><row ht=\"5\"/>", [.lines, .both]),
+            ("<row r=\"2\" s=\"1\" customFormat=\"1\"/><row s=\"2\" customFormat=\"1\"/>", [.lines, .both]),
+            ("<row r=\"2\" s=\"1\" customFormat=\"1\"><c r=\"A2\"/></row><row ht=\"5\"/>", [.both]),
+            ("<row r=\"2\"><c r=\"A2\"/></row><row s=\"1\" customFormat=\"1\"/>", [.cells]),
+            ("<row r=\"2\" s=\"1\" customFormat=\"1\"/><row><c/></row>", [.lines]),
+        ] as [(String, [Choice])])
+    private func nothingMovesIntoTheGap(rows: String, refused: [Choice]) {
+        let body = "<sheetData>\(firstRow)\(rows)</sheetData>"
+        #expect(failure(body) == .unexpectedMarkup)
+        for choice in Choice.allCases {
+            // the counts do not fit: that comes last, after what the walk finds
+            var tally = SheetTally()
+            tally.cells = 99
+            tally.rowsAlone = 99
+            tally.rowsTogether = 99
+            #expect(throws: refused.contains(choice) ? SheetCutError.unexpectedMarkup : .countsDiffer) {
+                try SheetCutter.locate(
+                    plan(basis(), input: [], choice, tally), in: MemoryByteSource(sheet(body)), limits: ReadLimits())
+            }
+        }
+    }
+
+    /// Without `r`, but nothing that stays comes after what goes.
+    @Test(arguments: [
+        ("<row r=\"2\"><c ph=\"1\"/><c/><c/></row>", "<row r=\"2\"><c ph=\"1\"/></row>"),
+        (
+            "<row r=\"2\"><c/><c r=\"B2\" ph=\"1\"/><c ph=\"1\"/></row>",
+            "<row r=\"2\"><c r=\"B2\" ph=\"1\"/><c ph=\"1\"/></row>"
+        ),
+        ("<row ht=\"5\"/><row><c/></row><row><c/><c/></row>", "<row ht=\"5\"/>"),
+        ("<row><c/></row><row r=\"3\" ht=\"5\"/><row ht=\"5\"/>", "<row r=\"3\" ht=\"5\"/><row ht=\"5\"/>"),
+    ])
+    func whatDoesNotMoveIsCut(rows: String, expected: String) throws {
+        let frame = "<sheetData>\(firstRow)"
+        for choice in [Choice.cells, .both] {
+            #expect(try cut("\(frame)\(rows)</sheetData>", choice) == "\(frame)\(expected)</sheetData>")
+        }
     }
 
     @Test func otherPartsAreRefused() {

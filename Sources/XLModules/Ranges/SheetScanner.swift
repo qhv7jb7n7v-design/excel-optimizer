@@ -360,8 +360,6 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         var column = 0
         var rowHasContent = false
         var rowIsStyled = false
-        /// Cells inside strange markup of this row: the place of a cell without `r` after them is not known.
-        var placeIsLost = false
         var inCell = false
         var cellHasContent = false
         var cellIsPlain = false
@@ -542,11 +540,14 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         let depth = element.depth
         if hot.pointee.strangeDepth != nil { return startStrange(element) }
         if hot.pointee.inCell {
-            if element.name == ids.value || element.name == ids.inlineString {
+            let name = element.name
+            if name == ids.value || name == ids.formula || name == ids.inlineString {
+                // deeper, as in `mc:AlternateContent`, whether it is the content depends on the reader
+                if depth != 4 { problem(.unexpectedMarkup) }
                 hot.pointee.cellHasContent = true
-            } else if element.name == ids.formula {
-                hot.pointee.cellHasContent = true
-                return startFormula(element, at: XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column))
+                if name == ids.formula {
+                    return startFormula(element, at: XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column))
+                }
             }
             hot.pointee.cellIsPlain = false
             return .proceed
@@ -563,19 +564,10 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         return .proceed
     }
 
-    /// Inside markup that is not on the path row/c, such as `mc:AlternateContent`: every cell counts as content.
+    /// Inside markup that is not on the path row/c, such as `mc:AlternateContent`. With a cell in it, what the row
+    /// holds depends on the reader, and L2 does not count such a cell.
     private func startStrange(_ element: borrowing XMLStartElement) -> XMLDirective {
-        if element.name == ids.cell {
-            hot.pointee.placeIsLost = true
-            if let cell = ids.r.flatMap({ element.cellAddress($0).value }), hot.pointee.inRow,
-                cell.row == hot.pointee.row
-            {
-                hot.pointee.rowHasContent = true
-                hot.pointee.maxColumn = max(hot.pointee.maxColumn, cell.column)
-            } else {
-                problem(.cellAddress)
-            }
-        } else if element.name == ids.row {
+        if element.name == ids.cell || element.name == ids.row {
             problem(.unexpectedMarkup)
         } else if element.name == ids.formula {
             return startFormula(element, at: nil)
@@ -597,7 +589,6 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         hot.pointee.inRow = true
         hot.pointee.column = 0
         hot.pointee.rowHasContent = false
-        hot.pointee.placeIsLost = false
         hot.pointee.rowIsStyled = false
         if let text = element.text(ids.customFormat) {
             if let isStyled = XMLValues.boolean(text) {
@@ -633,7 +624,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             }
         case .absent:
             hot.pointee.column = last + 1
-            if hot.pointee.placeIsLost || hot.pointee.column > XMLCellAddress.maxColumn {
+            if hot.pointee.column > XMLCellAddress.maxColumn {
                 problem(.cellAddress)
                 hot.pointee.column = min(hot.pointee.column, XMLCellAddress.maxColumn)
             }

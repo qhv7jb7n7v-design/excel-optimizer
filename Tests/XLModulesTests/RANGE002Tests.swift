@@ -331,6 +331,23 @@ private let styled = "<row r=\"3\" s=\"0\" customFormat=\"1\"><c r=\"A3\" t=\"n\
         }
     }
 
+    /// A row without `r` that stays would move into the place of the one that goes.
+    @Test func rowsWithoutANumber() async throws {
+        let gone = "<row r=\"3\" s=\"0\" customFormat=\"1\"/>"
+        for (rows, isOffered) in [
+            ("\(gone)<row ht=\"5\"/>", false), ("\(gone)<row r=\"4\" ht=\"5\"/>", true), ("\(gone)<row/>", false),
+            ("\(gone)<row s=\"0\" customFormat=\"1\"/>", true),
+        ] {
+            try await withBook(sheet: "<sheetData>\(data)\(rows)</sheetData>") { book in
+                let output = try await book.lines()
+                #expect(output.opportunities.count == (isOffered ? 1 : 0), "\(rows)")
+                for (part, edit) in isOffered ? edits(try book.plan([output])) : [:] {
+                    #expect(try await book.differences(part, edit) == [])
+                }
+            }
+        }
+    }
+
     @Test func theSameEveryTime() async throws {
         for file in ["pos_row_style.xlsx", "neg_input_area.xlsx", "neg_row_visible.xlsx", "pos_column_style.xlsx"] {
             let url = Fixtures.url("RANGE-002/\(file)")

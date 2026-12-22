@@ -84,7 +84,6 @@ private func utf16(_ text: String) -> [UInt8] {
 
     @Test(arguments: [
         ("<v/>", ""), ("<f>1</f>", ""), ("<is><t>x</t></is>", ""), ("", "cm=\"1\""), ("", "vm=\"1\""),
-        ("<mc:AlternateContent><mc:Choice Requires=\"x14\"><v>1</v></mc:Choice></mc:AlternateContent>", ""),
     ])
     func contentOfACell(children: String, attributes: String) throws {
         let scan = try scan("<row r=\"7\"><c r=\"E7\" \(attributes)>\(children)</c></row>")
@@ -117,7 +116,10 @@ private func utf16(_ text: String) -> [UInt8] {
         ("<row r=\"1\"><c r=\"A2\"/></row>", .cellAddress), ("<row r=\"1\"><c r=\"1\"/></row>", .cellAddress),
         ("<row r=\"1\"><c r=\"XFE1\"/></row>", .cellAddress), ("<row r=\"1\"><c r=\"XFD1\"/><c/></row>", .cellAddress),
         ("<mc:AlternateContent/>", .unexpectedMarkup), ("<c r=\"A1\"/>", .unexpectedMarkup),
-        ("<row r=\"1\"><mc:Fallback><c><v>1</v></c></mc:Fallback></row>", .cellAddress),
+        ("<row r=\"1\"><mc:Fallback><c><v>1</v></c></mc:Fallback></row>", .unexpectedMarkup),
+        ("<row r=\"1\"><mc:Fallback><c r=\"A1\"/></mc:Fallback></row>", .unexpectedMarkup),
+        ("<row r=\"1\"><c r=\"A1\"><mc:Choice><v>1</v></mc:Choice></c></row>", .unexpectedMarkup),
+        ("<row r=\"1\"><c r=\"A1\"><mc:Choice><f>1</f></mc:Choice></c></row>", .unexpectedMarkup),
     ])
     func unreadableSheet(rows: String, problem: SheetScan.CellProblem) throws {
         let scan = try scan(rows)
@@ -125,16 +127,11 @@ private func utf16(_ text: String) -> [UInt8] {
         #expect(!scan.hasReadableCells)
     }
 
-    /// A cell in unexpected markup is content; the place of a cell without an address after it is not known.
-    @Test func cellsInsideUnexpectedMarkupAreContent() throws {
-        let strange =
-            "<mc:AlternateContent><mc:Choice Requires=\"x14\"><c r=\"H2\" s=\"1\"/></mc:Choice></mc:AlternateContent>"
-        let known = try scan("<row r=\"2\"><c r=\"A2\"/>\(strange)<c r=\"J2\"/></row>")
-        #expect(known.boundary == DataBoundary(maxRow: 2, maxColumn: 8))
-        #expect(known.tail.cells == 1)
-        #expect(known.cellProblem == nil)
-        #expect(try scan("<row r=\"2\"><c r=\"A2\"/>\(strange)<c/></row>").cellProblem == .cellAddress)
-        #expect(try scan("<row r=\"2\"><extLst><ext uri=\"u\"/></extLst></row>").cellProblem == nil)
+    /// Without cells in it such markup says nothing about the data.
+    @Test func markupWithoutCellsBetweenThem() throws {
+        let scan = try scan("<row r=\"2\"><c r=\"A2\"/><extLst><ext uri=\"u\"/></extLst><c/></row>")
+        #expect(scan.cellProblem == nil)
+        #expect(scan.tail.cells == 2)
     }
 
     @Test func styledRowsBelowTheData() throws {

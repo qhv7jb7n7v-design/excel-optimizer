@@ -407,6 +407,9 @@ private func write(
         "<cols><col min=\"2\" max=\"2\"/><col min=\"1\" max=\"1\"/></cols><sheetData>%</sheetData>",
         "<cols><col min=\"1\" max=\"1\"/></cols><sheetFormatPr defaultRowHeight=\"15\"/><sheetData>%</sheetData>",
         "<sheetData>%</sheetData><cols><col min=\"1\" max=\"1\"/></cols>",
+        // without `r` they would move
+        "<sheetData>%<row r=\"3\"><c r=\"A3\"/><c ph=\"1\"/></row></sheetData>",
+        "<sheetData>%<row ht=\"5\"/></sheetData>",
     ])
     func refusedSheets(sheet: String) async throws {
         try await withBook(sheet: sheet.replacingOccurrences(of: "%", with: data + tail)) { book in
@@ -437,6 +440,8 @@ private func write(
         "<sheetData><row r=\"1\"><c r=\"A1\" s=\"x\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\"/></row></sheetData>",
         "<sheetData><row r=\"1\" s=\"x\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\"/></row></sheetData>",
         "<cols><col min=\"1\" max=\"3\"/><col min=\"2\" max=\"4\"/></cols><sheetData>%</sheetData>",
+        "<sheetData>%<row r=\"3\"><x><c r=\"A3\"/></x></row></sheetData>",
+        "<sheetData>%<row r=\"3\"><c r=\"A3\"><x><v>1</v></x></c></row></sheetData>",
         "<sheetData>%<row r=\"2\"/></sheetData>", "<sheetData>%<row r=\"3\"><c r=\"XFE3\"/></row></sheetData>",
         "<sheetData>%</sheetData><mergeCells><mergeCell ref=\"#REF!\"/></mergeCells>",
     ])
@@ -447,6 +452,38 @@ private func write(
             let analysis = try await RangeAnalyzer().analyze(book.package, context: book.context)
             #expect(analysis.findings.map(\.code.rawValue) == ["RANGE-001.unreadableSheet"])
         }
+    }
+
+    /// Found by the mutations: L2 refused the whole write, now the sheet is not offered, and said. The fixture as it
+    /// is, is offered.
+    @Test func mutationsOfARealTail() async throws {
+        let url = try #require(
+            Fixtures.files("RANGE-001").first { $0.lastPathComponent == "excel_tail_after_delete.xlsx" })
+        let book = try await Book(url)
+        // the small workbook has one style only
+        let xml = try String(decoding: book.bytes(book.package.stream(sheet1)), as: UTF8.self)
+            .replacing(" s=\"1\"", with: "")
+        func found(_ old: String, _ new: String) async throws -> (offered: Int, findings: [String], analysis: [String])
+        {
+            #expect(xml.contains(old))
+            return try await withFile(
+                zip(smallWorkbook(sheet: xml.replacing(old, with: new))), extension: "xlsx"
+            ) { file in
+                let book = try await Book(file)
+                let output = try await book.propose()
+                let analysis = try await RangeAnalyzer().analyze(book.package, context: book.context)
+                return (output.opportunities.count, codes(output), analysis.findings.map(\.code.rawValue))
+            }
+        }
+        let refused = "RANGE-001.unreadableSheet"
+        let plain = try await found("<c r=\"C64\"", "<c r=\"C64\"")
+        #expect(plain.offered == 1 && plain.findings.isEmpty && !plain.analysis.contains(refused))
+        let moved = try await found("<c r=\"C64\"", "<c v=\"C64\"")
+        #expect(moved.offered == 0 && moved.findings == [refused])
+        let wrapped = try await found(
+            "<c r=\"B40\"/>",
+            "<mc:AlternateContent><mc:Fallback><c r=\"B40\"/></mc:Fallback></mc:AlternateContent>")
+        #expect(wrapped.offered == 0 && wrapped.findings.isEmpty && wrapped.analysis.contains(refused))
     }
 
     /// More patches than a write may hold: the sheet is left alone, and said.

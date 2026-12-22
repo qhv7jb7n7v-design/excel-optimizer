@@ -281,7 +281,11 @@ final class SheetCutPass: XMLTagHandler {
     private var rowStays = false
     private var rowHasCells = false
     private var rowHasContent = false
-    private var placeIsLost = false
+    /// Without `r` a row or a cell stands next to the one before it, and moves when that one goes.
+    private var rowIsUnnumbered = false
+    private var cellIsUnnumbered = false
+    private var lastCellGoes = false
+    private var lastRowGoes = Goes()
     /// Where the last child of the row (or of `cols`) ended.
     private var childEnd: Int64 = 0
     private var cellCuts: [Range<Int64>] = []
@@ -291,6 +295,13 @@ final class SheetCutPass: XMLTagHandler {
     private var runsStart: Int64 = 0
     private var runsEnd: Int64 = -1
     private var cutBytes: Int64 = 0
+
+    /// What goes with each choice.
+    private struct Goes {
+        var withCells = false
+        var alone = false
+        var together = false
+    }
 
     // the patches each choice would need
     private var cellPatches = PatchCounter()
@@ -302,7 +313,7 @@ final class SheetCutPass: XMLTagHandler {
     private var cellStyle = 0
     private var cellIsPlain = false
     private var cellHasContent = false
-    /// Its depth; its subtree is content.
+    /// Its depth: markup that is not on the path row/c.
     private var strangeDepth: Int?
 
     // what is found
@@ -702,7 +713,11 @@ final class SheetCutPass: XMLTagHandler {
         if strangeDepth != nil { return startStrange(element) }
         if inCell {
             let name = element.name
-            if name == ids.value || name == ids.formula || name == ids.inlineString { cellHasContent = true }
+            if name == ids.value || name == ids.formula || name == ids.inlineString {
+                // deeper, as in `mc:AlternateContent`, whether it is the content depends on the reader
+                guard element.depth == 4 else { return fail(.unexpectedMarkup) }
+                cellHasContent = true
+            }
             cellIsPlain = false
         } else if element.depth == 3, element.name == ids.cell {
             startCell(element, tag, window)
@@ -716,25 +731,19 @@ final class SheetCutPass: XMLTagHandler {
         }
     }
 
-    /// Markup such as `mc:AlternateContent` inside a row: every cell there counts as content.
+    /// Markup such as `mc:AlternateContent` inside a row stays. With a cell in it, what the row holds depends on the
+    /// reader, and L2 does not count such a cell: nothing is cut in the sheet.
     private func startStrange(_ element: borrowing XMLStartElement) {
-        if element.name == ids.cell {
-            placeIsLost = true
-            guard let cell = ids.r.flatMap({ element.cellAddress($0).value }), cell.row == row else {
-                return fail(.unexpectedMarkup)
-            }
-            rowHasContent = true
-            contentColumn = max(contentColumn, cell.column)
-            use(cell.column)
-        } else if element.name == ids.row {
-            fail(.unexpectedMarkup)
-        }
+        if element.name == ids.cell || element.name == ids.row { fail(.unexpectedMarkup) }
     }
 
     private func startRow(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
         let last = row
+        rowIsUnnumbered = false
         switch element.number(ids.r) {
-        case .absent: row = last + 1
+        case .absent:
+            rowIsUnnumbered = true
+            row = last + 1
         case .value(let number): row = number
         case .invalid: return fail(.unexpectedMarkup)
         }
@@ -743,7 +752,7 @@ final class SheetCutPass: XMLTagHandler {
         rowStays = false
         rowHasCells = false
         rowHasContent = false
-        placeIsLost = false
+        lastCellGoes = false
         childEnd = tag.end
         cellCuts.removeAll(keepingCapacity: true)
         cutCells = 0
@@ -821,7 +830,10 @@ final class SheetCutPass: XMLTagHandler {
 
     private func endRow(_ element: XMLElementSpan, _ window: XMLTagWindow) {
         if rowHasContent { contentRow = row }
-        guard cutCells > 0 || isStripped else { return window.release() }
+        guard cutCells > 0 || isStripped else {
+            place(Goes())
+            return window.release()
+        }
         if !rowStays, keepsBareRows || !isBlank(childEnd..<element.contentEnd, window) { rowStays = true }
         var hasStyle = false
         var hasOther = false
@@ -864,6 +876,7 @@ final class SheetCutPass: XMLTagHandler {
             tally.lineBytesTogether += goesTogether ? shell : styleBytes
         }
 
+        place(Goes(withCells: goesWithCells, alone: goesAlone, together: goesTogether))
         countPatches(
             element.range, cellsTakeRow: goesWithCells, linesTakeRow: goesAlone, bothTakeRow: goesTogether)
 
@@ -872,6 +885,20 @@ final class SheetCutPass: XMLTagHandler {
         if goes { return add(.element, element.range) }
         if cutsLines { for range in styleCuts { add(.attribute, range) } }
         if cutsCells { for range in cellCuts { add(.element, range) } }
+    }
+
+    /// The row that ends goes or stays, for each choice. One that stays must not move into the place of one that goes:
+    /// such a sheet is not cut.
+    private func place(_ goes: Goes) {
+        if rowIsUnnumbered {
+            let counts = !cutsCells && !cutsLines
+            let moves =
+                (counts || cutsCells && !cutsLines) && lastRowGoes.withCells && !goes.withCells
+                || (counts || cutsLines && !cutsCells) && lastRowGoes.alone && !goes.alone
+                || (counts || cutsCells && cutsLines) && lastRowGoes.together && !goes.together
+            if moves { fail(.unexpectedMarkup) }
+        }
+        lastRowGoes = goes
     }
 
     /// The patches of the row that ends, for each choice: the row, if it goes, or what is cut inside it.
@@ -902,14 +929,16 @@ final class SheetCutPass: XMLTagHandler {
     private func startCell(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) {
         let last = column
         var known = 0
+        cellIsUnnumbered = false
         switch ids.r.map({ element.cellAddress($0) }) ?? .absent {
         case .value(let cell):
             known = 1
             column = cell.column
             guard cell.row == row, column > last else { return fail(.unexpectedMarkup) }
         case .absent:
+            cellIsUnnumbered = true
             column = last + 1
-            guard !placeIsLost, column <= XMLCellAddress.maxColumn else { return fail(.unexpectedMarkup) }
+            guard column <= XMLCellAddress.maxColumn else { return fail(.unexpectedMarkup) }
         case .invalid: return fail(.unexpectedMarkup)
         }
         inCell = true
@@ -935,7 +964,11 @@ final class SheetCutPass: XMLTagHandler {
     private func endCell(_ element: XMLElementSpan, _ window: XMLTagWindow) {
         inCell = false
         childEnd = element.end
-        if removes(element, window) {
+        let goes = removes(element, window)
+        // it would move into the place of the one that goes
+        if !goes, cellIsUnnumbered, lastCellGoes, cutsCells || !cutsLines { fail(.unexpectedMarkup) }
+        lastCellGoes = goes
+        if goes {
             cutCells += 1
             cutBytes += element.end - element.start
             if element.start != runsEnd {
