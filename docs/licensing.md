@@ -15,7 +15,8 @@
 | libxml2, zlib (системные) | MIT, zlib | 0.1 | нет, из macOS | — | да |
 | libdeflate 1.27 | MIT | 0.2 | да (вендорен, `Sources/CLibdeflate`) | уведомление об авторских правах и текст (`NOTICE`, `Sources/CLibdeflate/COPYING`) | да |
 | Sparkle | MIT-подобная, внутри компоненты BSD и zlib | 0.5 | да | весь его файл `LICENSE` целиком | да |
-| SwiftLint, Open XML SDK | MIT | инструменты | нет | — | не распространяются |
+| SwiftLint | MIT | инструменты | нет | — | не распространяется |
+| DocumentFormat.OpenXml 3.5.1 (и `DocumentFormat.OpenXml.Framework` 3.5.1, `System.IO.Packaging` 10.0.x), NuGet | MIT | только CI: `Tools/openxml-check` | нет | — | не распространяются |
 
 **Вывод: несовместимостей нет.** Все зависимости разрешительные, copyleft среди них нет. FSL действует на наш код,
 сторонний код остаётся под своими лицензиями — и сейчас, и после перехода в MIT.

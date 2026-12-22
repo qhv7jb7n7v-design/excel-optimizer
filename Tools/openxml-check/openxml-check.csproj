@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- CI only (ADR-0005): no part of the product, nothing of it is shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- exact version; MIT, see docs/licensing.md -->
+    <PackageReference Include="DocumentFormat.OpenXml" Version="[3.5.1]" />
+  </ItemGroup>
+</Project>

@@ -42,6 +42,18 @@ jobs:
         run: Tools/check-app.sh
       - name: Release files (task 1.10)
         run: Tools/package-release.sh --out dist
+      - name: Copies for the schema check (ADR-0005)
+        # xlopt builds on macOS only: the copies are made here and checked on Linux
+        run: |
+          Tools/openxml-check/make-pairs.sh \
+            "$(swift build -c release --arch arm64 --show-bin-path)/xlopt" openxml-pairs
+      - name: Keep the pairs for the schema check
+        uses: actions/upload-artifact@v7
+        with:
+          name: openxml-pairs
+          path: openxml-pairs/
+          if-no-files-found: error
+          retention-days: 7
       - name: Keep the release files for macOS 15
         uses: actions/upload-artifact@v7
         with:
@@ -179,10 +191,32 @@ jobs:
         run: python3 -I -B Tools/fixtures/make_range003_fixtures.py check Tests/Fixtures/RANGE-003
 
   ooxml-schema:
-    name: Open XML SDK (placeholder until 0.2)
+    # ADR-0005: the copies have no schema error their sources do not have. CI only, nothing of it is shipped.
+    name: Open XML SDK — no new schema errors in the copies
+    needs: macos
     runs-on: ubuntu-latest
-    if: false
+    timeout-minutes: 10
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
     steps:
-      # TODO(0.2): Tools/OOXMLValidate (.NET, DocumentFormat.OpenXml 3.5), rule "no new errors compared
-      # with the source" (ADR-0005). Appears together with the first operation that writes files.
-      - run: echo "not implemented"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/download-artifact@v8
+        with:
+          name: openxml-pairs
+          path: openxml-pairs
+      - name: Build the checker
+        run: dotnet build -c Release -o openxml-check-bin Tools/openxml-check
+      - name: Compare the copies with their sources
+        # 149 pairs on 22.12.2026; far fewer means the copies were not made
+        run: dotnet openxml-check-bin/openxml-check.dll openxml-pairs/pairs.tsv --min 120
+      - name: The check of the check, a damaged copy must fail
+        run: |
+          python3 -I Tools/openxml-check/break-copy.py openxml-pairs/pairs.tsv
+          code=0
+          dotnet openxml-check-bin/openxml-check.dll openxml-pairs/broken.tsv | tee broken.log || code=$?
+          [[ $code -eq 1 ]] || { echo "exit $code instead of 1"; exit 1; }
+          grep -q zzzNotInSchema broken.log
