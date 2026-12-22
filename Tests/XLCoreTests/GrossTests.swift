@@ -74,7 +74,8 @@ private func newSession(
 }
 
 @Suite(.enabled(if: ExecutorReferenceTests.available, "python3 is not available")) struct GrossTests {
-    /// The second plan makes the sheet larger: the shares of the others go below zero there.
+    /// The second plan makes the sheet larger: the shares of the others go below zero there. It stretches a rule only
+    /// for that, so L2 is left out where the rule is written.
     @Test(arguments: [
         "A1:A2", "A1:A2 " + (0..<60).map { "B\($0 * 977 + 13):C\($0 * 991 + 29)" }.joined(separator: " "),
     ])
@@ -88,7 +89,9 @@ private func newSession(
         // alone, by a write of each operation
         var alone: [OpportunityID: Int64] = [:]
         for operation in offered {
-            let report = try await book.write([operation.id], planner, result, requireSaving: false)
+            let report = try await book.write(
+                [operation.id], planner, result, requireSaving: false,
+                checksMeaning: ranges == "A1:A2" || operation.id != range3)
             let own = max(0, try #require(report.savings.first).bytes)
             alone[operation.id] = operation.benefit == .tidy ? 40 : own
         }
@@ -100,7 +103,9 @@ private func newSession(
             if selection.isEmpty {
                 #expect(last.expected.bytes == 0 && last.estimate == nil)
             } else {
-                let report = try await book.write(selection, planner, result, requireSaving: false)
+                let report = try await book.write(
+                    selection, planner, result, requireSaving: false,
+                    checksMeaning: ranges == "A1:A2" || !selection.contains(range3))
                 #expect(last.expected.bytes == report.saved, "\(selection.sorted())")
                 #expect(last.estimate?.savings == report.savings && last.estimate?.resultSize == report.resultSize)
             }
