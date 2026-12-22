@@ -17,6 +17,10 @@ struct OptimizeCommand {
     let diagnostics: @Sendable (String) -> Void
     /// Tests hand in stubs.
     var optimizers: [any Optimizer] = ModuleCatalog.optimizers03
+    /// A-05, for "was N" and the reasons of the report; tests make it fail.
+    var analyzeRanges: @Sendable (any ReadOnlyPackage, AnalysisContext) async throws -> AnalyzerOutput<RangeReport> = {
+        try await RangeAnalyzer().analyze($0, context: $1)
+    }
 
     /// The operations `--only` and `--skip` may name besides the module ids.
     static let knownOperations: Set<String> = [
@@ -229,18 +233,17 @@ extension OptimizeCommand {
             do {
                 // one run of A-05 for both: it reads nothing the optimizers have not read
                 if command.optimizers.contains(where: { $0.id.rawValue.hasPrefix("RANGE-") }) {
-                    let analysis = try await RangeAnalyzer().analyze(package, context: context)
+                    let analysis = try await command.analyzeRanges(package, context)
                     counts = OptimizationCounts.counts(of: offered, sheets: analysis.report.sheets)
                     findings += OptimizationCounts.reasons(in: analysis.findings, sheets: analysis.report.sheets)
                 }
             } catch is CancellationError {
                 return RunResult(outcome: command.interrupted)
             } catch {
-                return done(
-                    Outcome(
-                        exitCode: ExitCode.software,
-                        errors: [messages.error("cli.optimize.error.module", [RangeAnalyzer().id.rawValue])]),
-                    nil)
+                // the operations do not depend on it: the report goes without "was N", as the App's cards do
+                if options.verbose {
+                    command.diagnostics(messages.error("cli.optimize.error.module", [RangeAnalyzer().id.rawValue]))
+                }
             }
             /// Where a figure of an operation comes from: the dry run (`estimate`) or the write (`actual`).
             enum Source { case estimate, actual }

@@ -396,6 +396,33 @@ private func withBook(_ body: (URL, URL) async throws -> Void) async throws {
         }
     }
 
+    /// A-05 only counts and explains: when it fails the report has no "was N" and the write goes on; a cancellation
+    /// stays one.
+    @Test func aFailedCountDoesNotStopTheWrite() async throws {
+        struct Broken: Error {}
+        try await withBook { source, folder in
+            var options = OptimizeOptions(file: source.path)
+            options.out = folder.appending(path: "out.xlsx").path
+            options.confirm = [.futureInputFormat]
+            options.format = .json
+            var command = OptimizeCommand(options: options, messages: Messages(.en), diagnostics: { _ in })
+            command.analyzeRanges = { _, _ in throw Broken() }
+            let outcome = await command.run()
+            #expect(outcome.exitCode == 0 && outcome.errors.isEmpty, "\(outcome.errors)")
+            let written = json(outcome)
+            #expect(written["outcome"] as? String == "written")
+            #expect(written["selected"] as? [String] == ["RANGE-001", "RANGE-002"])
+            #expect(entry(written, "RANGE-002")["counts"] == nil)
+            #expect(size(folder.appending(path: "out.xlsx")) != nil)
+
+            command.analyzeRanges = { _, _ in throw CancellationError() }
+            try FileManager.default.removeItem(at: folder.appending(path: "out.xlsx"))
+            let cancelled = await command.run()
+            #expect(cancelled.exitCode == 130)
+            #expect(size(folder.appending(path: "out.xlsx")) == nil)
+        }
+    }
+
     /// The words and the code of a run L2 refused; L2 itself is tried in XLCoreTests.
     @Test(arguments: ["ru_RU.UTF-8", "en_US.UTF-8"])
     func levelTwoRefusesWithCodeSix(locale: String) async throws {
