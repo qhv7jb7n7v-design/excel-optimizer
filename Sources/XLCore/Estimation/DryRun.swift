@@ -43,6 +43,8 @@ public actor DryRun {
     private let xmlLimits: ReadLimits
     private let planner: Planner
     private var figures: [FigureKey: PartFigure] = [:]
+    /// What each operation saves alone, once measured: it does not depend on any selection.
+    private(set) var separate: [OpportunityID: Int64] = [:]
 
     /// Compressions so far, in order, one entry per part and action: for tests and diagnostics.
     private(set) var compressionLog: [FigureKey] = []
@@ -139,6 +141,14 @@ public actor DryRun {
             becameZip64: written.becameZip64)
     }
 
+    /// The saving of one operation with nothing else selected (design 3.2, section 6), never below zero. Without the
+    /// "service" line: every write drops those bytes, and a sum over the operations would count them many times.
+    func measureSeparately(_ id: OpportunityID) async throws(ExecutionError) {
+        guard separate[id] == nil else { return }
+        let alone = try await estimate(selection: [id])
+        separate[id] = max(0, alone.savings.reduce(0) { $0 + $1.bytes })
+    }
+
     // MARK: The cache
 
     private func figure(_ part: PartName, _ action: PartAction) -> PartFigure? {
@@ -146,13 +156,13 @@ public actor DryRun {
     }
 
     /// Compresses the parts with these actions that are not in the cache yet, through the same transformer as
-    /// the write, in the physical order the window needs; nothing is written.
+    /// the write, in the physical order the window needs; nothing is written. Every figure is kept as soon as it is
+    /// there: a cancelled estimate leaves what it has compressed to the next one.
     private func learn(_ changes: [PlannedChange]) async throws(ExecutionError) {
         let missing = changes.filter { figure($0.part, $0.action) == nil }
         guard !missing.isEmpty else { return }
         let plan = ExecutionPlan(selected: [], changes: missing, scope: .none, requiredConfirmations: [])
         let transformer = try PartTransformer(plan: plan, package: reader, xmlLimits: xmlLimits, writer: writer)
-        var learned: [FigureKey: PartFigure] = [:]
         do {
             for entry in package.index.physicalOrder {
                 guard case .replace? = transformer.actions[entry],
@@ -170,15 +180,15 @@ public actor DryRun {
                         compressed: counter.bytesWritten, crc32: summary.crc32, uncompressed: summary.uncompressedSize)
                 }
                 figure.sheet = transformer.sheetCounts[entry]
-                learned[FigureKey(part: change.part.asciiLowercased, action: change.action)] = figure
-                compressionLog.append(FigureKey(part: change.part.asciiLowercased, action: change.action))
+                let key = FigureKey(part: change.part.asciiLowercased, action: change.action)
+                figures[key] = figure
+                compressionLog.append(key)
             }
         } catch {
             transformer.cancelAll()
             throw Self.map(error)
         }
         transformer.cancelAll()
-        figures.merge(learned) { first, _ in first }
     }
 
     /// Nothing but the length, CRC and size matter to the writer; the bytes go to a counter.

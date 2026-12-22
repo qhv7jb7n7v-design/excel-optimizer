@@ -1,0 +1,274 @@
+import Foundation
+import Synchronization
+import Testing
+
+@testable import XLCore
+@testable import XLPackage
+
+// Gross, Selected, Expected (design 3.2, section 6; T18), and the background that finds them: a new selection, a
+// write or a cancellation in the middle loses no compression and leaves no wrong figure.
+
+private struct SilentLog: CoreLog {
+    func debug(_ message: @autoclosure () -> String) {}
+    func warning(_ message: @autoclosure () -> String) {}
+}
+
+private struct Offer: Optimizer {
+    let id = ModuleID(rawValue: "STUB")
+    let opportunities: [OptimizationOpportunity]
+    func propose(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> OptimizerOutput {
+        OptimizerOutput(opportunities: opportunities)
+    }
+}
+
+/// Holds every dry run until it is opened, or until the dry run is cancelled.
+private final class Gate: Sendable {
+    private let state = Mutex<(isOpen: Bool, waited: Int)>((false, 0))
+    var waited: Int { state.withLock { $0.waited } }
+    func open() { state.withLock { $0.isOpen = true } }
+    func hold() async {
+        state.withLock { $0.waited += 1 }
+        while !Task.isCancelled, !state.withLock({ $0.isOpen }) { try? await Task.sleep(for: .milliseconds(1)) }
+    }
+}
+
+private func until(_ condition: () async -> Bool) async -> Bool {
+    for _ in 0..<10_000 {
+        if await condition() { return true }
+        try? await Task.sleep(for: .milliseconds(1))
+    }
+    return false
+}
+
+private func subsets(_ ids: [OpportunityID]) -> [Set<OpportunityID>] {
+    ids.reduce([[]]) { result, id in result + result.map { $0.union([id]) } }
+}
+
+private func all(_ stream: AsyncStream<SavingsFigures>) async -> [SavingsFigures] {
+    var result: [SavingsFigures] = []
+    for await figures in stream { result.append(figures) }
+    return result
+}
+
+private let range1 = SheetBook.range1
+private let range2 = SheetBook.range2
+private let range3 = SheetBook.range3
+private let meta = SheetBook.meta
+private let pkg001 = SheetBook.recompress
+
+/// The five operations with the figures a module would give.
+private func operations(ranges: String = "A1:A2") throws -> [OptimizationOpportunity] {
+    try SheetBook.operations(ranges: ranges).map {
+        OptimizationOpportunity(
+            id: $0.id, risk: $0.risk, heuristic: SizeEstimate(bytes: 40, confidence: Fixed1(rounding: 0.5)),
+            changeSet: $0.changeSet, benefit: $0.benefit)
+    }
+}
+
+private func newSession(
+    _ result: PreflightResult, _ url: URL, _ opportunities: [OptimizationOpportunity], gate: Gate? = nil
+) -> OptimizationSession {
+    OptimizationSession(
+        preflight: result, optimizers: [Offer(opportunities: opportunities)], sourceURL: url,
+        beforeEstimate: { await gate?.hold() })
+}
+
+@Suite(.enabled(if: ExecutorReferenceTests.available, "python3 is not available")) struct GrossTests {
+    /// The second plan makes the sheet larger: the shares of the others go below zero there.
+    @Test(arguments: [
+        "A1:A2", "A1:A2 " + (0..<60).map { "B\($0 * 977 + 13):C\($0 * 991 + 29)" }.joined(separator: " "),
+    ])
+    func everySelectionHasTheFiguresOfTheWrite(ranges: String) async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        let offered = try operations(ranges: ranges)
+        let planner = try Planner(policy: result.policy, opportunities: offered)
+        let session = newSession(result, book.url, offered)
+
+        // alone, by a write of each operation
+        var alone: [OpportunityID: Int64] = [:]
+        for operation in offered {
+            let report = try await book.write([operation.id], planner, result, requireSaving: false)
+            let own = max(0, try #require(report.savings.first).bytes)
+            alone[operation.id] = operation.benefit == .tidy ? 40 : own
+        }
+
+        for selection in subsets(offered.map(\.id)) {
+            let states = await all(await session.figures(for: selection))
+            let last = try #require(states.last)
+            #expect(last.isComplete && last.failure == nil && last.selection == selection)
+            if selection.isEmpty {
+                #expect(last.expected.bytes == 0 && last.estimate == nil)
+            } else {
+                let report = try await book.write(selection, planner, result, requireSaving: false)
+                #expect(last.expected.bytes == report.saved, "\(selection.sorted())")
+                #expect(last.estimate?.savings == report.savings && last.estimate?.resultSize == report.resultSize)
+            }
+            #expect(last.separate.mapValues(\.bytes) == alone)
+            #expect(last.separate.values.allSatisfy { $0.bytes >= 0 })
+            #expect(last.gross.bytes == alone.values.reduce(0, +))
+            #expect(last.selected.bytes == selection.reduce(0) { $0 + (alone[$1] ?? 0) })
+        }
+        let log = await session.compressionLog
+        #expect(Set(log).count == log.count, "a part was compressed twice with one action")
+    }
+
+    @Test func theFiguresComeInOrderAndSayWhatIsAGuess() async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        let session = newSession(result, book.url, try operations())
+        let states = await all(await session.figures(for: [range1, range2]))
+        let first = try #require(states.first)
+        #expect(first.estimate == nil && first.expected == SavingsFigure(bytes: 80, isApproximate: true))
+        #expect(first.selected.isApproximate && first.gross == SavingsFigure(bytes: 200, isApproximate: true))
+        #expect(first.separate[range1]?.basis == .pending && first.separate[range2]?.basis == .heuristic)
+        // Expected, then Selected, then Gross; nothing goes back to a guess
+        let ready = states.map { [$0.expected, $0.selected, $0.gross].map { !$0.isApproximate } }
+        #expect(ready.first == [false, false, false] && ready.last == [true, true, true])
+        #expect(ready.contains([true, false, false]) && ready.contains([true, true, false]))
+        for state in ready { #expect((!state[2] || state[1]) && (!state[1] || state[0])) }
+        // the second time what does not depend on the selection is there at once
+        let again = await all(await session.figures(for: [range1]))
+        #expect(again.first?.gross == states.last?.gross && again.first?.selected.isApproximate == false)
+    }
+
+    /// Opened, one tick off, back on: how often the sheet is compressed. PKG-001 and RANGE-001 are ticked at first.
+    @Test func openedTickedOffAndOnAgain() async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        let sheet = SheetBook.part.asciiLowercased
+        func compressions(_ offered: [OptimizationOpportunity]) async -> [Int] {
+            let session = newSession(result, book.url, offered)
+            var counts: [Int] = []
+            for selection: Set<OpportunityID> in [[pkg001, range1], [pkg001], [pkg001, range1]] {
+                _ = await all(await session.figures(for: selection))
+                counts.append(await session.compressionLog.filter { $0.part == sheet }.count)
+            }
+            return counts
+        }
+        // as it is, and without the cells; with printer settings on the sheet once more, for Gross
+        #expect(await compressions(try operations().filter { $0.id != meta }) == [2, 2, 2])
+        #expect(await compressions(try operations()) == [3, 3, 3])
+    }
+
+    // MARK: Interruptions
+
+    @Test func aNewSelectionEndsTheOneBefore() async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        let gate = Gate()
+        let session = newSession(result, book.url, try operations(), gate: gate)
+        let first = await session.figures(for: [range1])
+        #expect(await until { gate.waited == 1 })
+        let second = await session.figures(for: [pkg001, range3])
+        gate.open()
+        let old = await all(first)
+        #expect(old.count == 1 && old.allSatisfy { $0.expected.isApproximate && $0.failure == nil })
+        let states = await all(second)
+        #expect(states.last?.isComplete == true && states.allSatisfy { $0.selection == [pkg001, range3] })
+        #expect(!(await session.isEstimating))
+    }
+
+    @Test func manyQuickSelectionsEndInTheRightFigures() async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        let offered = try operations()
+        let session = newSession(result, book.url, offered)
+        let choices = subsets(offered.map(\.id))
+        var last: AsyncStream<SavingsFigures>?
+        for step in 0..<120 {
+            last = await session.figures(for: choices[step * 7 % choices.count])
+            if step % 3 == 0 { try await Task.sleep(for: .microseconds(step * 40)) }
+        }
+        let stream = try #require(last)
+        let states = await all(stream)
+        let selection = choices[119 * 7 % choices.count]
+        let fresh = await all(await newSession(result, book.url, offered).figures(for: selection))
+        #expect(states.last == fresh.last && states.last?.isComplete == true)
+        let log = await session.compressionLog
+        #expect(Set(log).count == log.count, "a part was compressed twice with one action")
+    }
+
+    @Test func cancelEndsTheStreamAndTheSessionStaysUsable() async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        let gate = Gate()
+        let session = newSession(result, book.url, try operations(), gate: gate)
+        let stream = await session.figures(for: [range1])
+        #expect(await until { gate.waited == 1 })
+        await session.cancel()
+        let states = await all(stream)
+        #expect(states.last?.isComplete == false && states.last?.failure == nil)
+        // a listener that goes away stops the work too
+        let listener = Task { await all(await session.figures(for: [range1])) }
+        #expect(await until { gate.waited == 2 })
+        listener.cancel()
+        _ = await listener.value
+        #expect(await until { !(await session.isEstimating) })
+        gate.open()
+        #expect(await all(await session.figures(for: [range1])).last?.isComplete == true)
+    }
+
+    /// An `estimate` of the App in the middle: both answers come.
+    @Test func anEstimateInTheMiddleHoldsTheFiguresBack() async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        let offered = try operations()
+        let gate = Gate()
+        let session = newSession(result, book.url, offered, gate: gate)
+        let stream = await session.figures(for: [range1])
+        #expect(await until { gate.waited == 1 })
+        gate.open()
+        let estimate = try await session.estimateAll()
+        #expect(estimate.selected.count == offered.count)
+        #expect(await all(stream).last?.isComplete == true)
+    }
+
+    @Test func aFailureIsShownOnceAndEndsTheStream() async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        let session = newSession(result, book.url, try operations())
+        let unknown = OpportunityID(rawValue: "NOPE")
+        let states = await all(await session.figures(for: [unknown]))
+        #expect(states.last?.failure == .plan(.unknownOpportunity(unknown)) && states.last?.isComplete == false)
+        // two operations with one id: there is no plan at all
+        let twice = newSession(result, book.url, try operations() + operations())
+        #expect(await all(await twice.figures(for: [range1])).last?.failure == .plan(.duplicateOpportunity(range1)))
+    }
+
+    /// Parts compressed before a cancellation are not compressed again.
+    @Test func aCancelledEstimateLeavesWhatItCompressed() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-gross-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "many.xlsx")
+        let script = """
+            import random, shutil, sys, zipfile
+            shutil.copy(sys.argv[1], sys.argv[2])
+            chance = random.Random(1)
+            with zipfile.ZipFile(sys.argv[2], "a", zipfile.ZIP_DEFLATED, compresslevel=1) as book:
+                words = [b"%d;" % number for number in range(5000)]
+                for number in range(16):
+                    book.writestr("xl/more%d.xml" % number, b"".join(chance.choices(words, k=400000)))
+            """
+        let fixture = Fixtures.url("META-001/pos_printer_settings.xlsx")
+        let made = ExecutorReferenceTests.python(
+            ["python3", "-I", "-c", script, fixture.path, url.path], input: Data())
+        try #require(made.status == 0)
+        let result = await preflight(url, limits: ReadLimits(), log: SilentLog())
+        try #require(result.policy.writeBlockers == [])
+        let parts = try #require(result.context?.index).entries.compactMap { $0.method == .deflated ? $0.part : nil }
+        let recompression = OptimizationOpportunity(
+            id: pkg001, risk: .low,
+            changeSet: ChangeSet(parts.map { PartChange(part: $0, action: .recompressIfSmaller) }))
+        let session = newSession(result, url, [recompression])
+        let stream = await session.figures(for: [pkg001])
+        #expect(await until { await session.compressionLog.count >= 3 })
+        await session.cancel()
+        _ = await all(stream)
+        let states = await all(await session.figures(for: [pkg001]))
+        #expect(states.last?.isComplete == true, "\(String(describing: states.last?.failure))")
+        let log = await session.compressionLog
+        #expect(log.count == parts.count && Set(log).count == log.count)
+    }
+}

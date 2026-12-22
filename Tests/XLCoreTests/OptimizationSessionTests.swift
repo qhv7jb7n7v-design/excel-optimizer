@@ -377,4 +377,76 @@ private final class PhaseLog: ExecutionProgress {
         }
         #expect(!FileManager.default.fileExists(atPath: target.path))
     }
+
+    // MARK: A write while the figures are on their way (T18; В-1 of the review of 2.7 T6)
+
+    /// Wherever the background is, the write equals its estimate and the same stream goes on to its end.
+    /// nil: the write comes at once, whatever is running then.
+    @Test(arguments: [0, 1, 2, nil]) func aWriteHoldsTheFiguresBackAndTheyGoOn(step: Int?) async throws {
+        let opened = await Opened("PKG-003/pos_calcchain.xlsx")
+        let steps = Steps(stopAt: step)
+        let session = opened.session(
+            { [try recompression($0), calcChain()] }, beforeEstimate: { await steps.hold() })
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-session-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let selection: Set<OpportunityID> = [pkg001, pkg003]
+        let stream = await session.figures(for: selection)
+        // three dry runs: the selection, then each alone
+        if step != nil { while !(await steps.isHolding) { try await Task.sleep(for: .milliseconds(1)) } }
+        // refused, then written: neither ends the stream
+        await #expect(throws: ExecutionError.plan(.unknownOpportunity(OpportunityID(rawValue: "NOPE")))) {
+            try await session.execute(
+                [OpportunityID(rawValue: "NOPE")], granted: [],
+                to: .sibling(folder.appending(path: "no.xlsx"), overwrite: false), progress: NoExecutionProgress())
+        }
+        let report = try await session.execute(
+            selection, granted: [], to: .sibling(folder.appending(path: "out.xlsx"), overwrite: false),
+            requireSaving: true, progress: NoExecutionProgress())
+        var states: [SavingsFigures] = []
+        for await figures in stream { states.append(figures) }
+        let last = try #require(states.last)
+        #expect(last.isComplete && last.failure == nil && states.allSatisfy { $0.failure == nil })
+        #expect(last.expected.bytes == report.saved && last.estimate?.savings == report.savings)
+        // a final figure never turns into a guess again
+        for (before, after) in zip(states, states.dropFirst()) {
+            #expect(before.expected.isApproximate || !after.expected.isApproximate)
+            #expect(before.gross.isApproximate || !after.gross.isApproximate)
+        }
+        let log = await session.compressionLog
+        #expect(Set(log).count == log.count, "a part was compressed twice with one action")
+    }
+
+    @Test func aSelectionChosenDuringAWriteIsAnsweredAfterIt() async throws {
+        let opened = await Opened("PKG-003/pos_calcchain.xlsx")
+        let session = opened.session { [try recompression($0), calcChain()] }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-session-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        async let written = session.execute(
+            [pkg001], granted: [], to: .sibling(folder.appending(path: "out.xlsx"), overwrite: false),
+            progress: NoExecutionProgress())
+        var last: SavingsFigures?
+        for await figures in await session.figures(for: [pkg003]) { last = figures }
+        #expect(last?.isComplete == true && last?.selection == [pkg003])
+        #expect(try await written.l1.passed)
+    }
+}
+
+/// Holds the dry run with this number until it is cancelled; the others pass.
+private actor Steps {
+    private let stopAt: Int?
+    private var calls = 0
+    private(set) var isHolding = false
+
+    init(stopAt: Int?) { self.stopAt = stopAt }
+
+    func hold() async {
+        calls += 1
+        // a run that starts again after a write calls again: without a number nothing is ever held
+        guard let stopAt, calls == stopAt + 1 else { return }
+        isHolding = true
+        while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(1)) }
+    }
 }

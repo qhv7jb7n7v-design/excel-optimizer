@@ -48,6 +48,25 @@ public actor OptimizationSession {
     private var loading: Task<Loaded, Never>?
     private var inflight: (generation: Int, task: Task<SavingsEstimate, any Error>)?
     private var generation = 0
+    /// The last dry run started, running or not: the next one begins after it, so that no part is compressed by two
+    /// at once and what a cancelled one has finished is in the cache.
+    private var lastWork: Task<Void, Never>?
+
+    /// The figures somebody listens to (`figures`), and how far they are.
+    private struct Background {
+        let id: Int
+        let selection: Set<OpportunityID>
+        let continuation: AsyncStream<SavingsFigures>.Continuation
+        var estimate: SavingsEstimate?
+        var shown: SavingsFigures?
+        /// Changes with every start: a run that was stopped finds that it is not the current one.
+        var run = 0
+        var task: Task<Void, Never>?
+    }
+    private var background: Background?
+    private var backgroundCount = 0
+    /// Writes and estimates that hold the background back now.
+    private var pauses = 0
     private var verified: SourceIntegrityReport?
     private var verifying: (id: Int, task: Task<Result<SourceIntegrityReport, ExecutionError>, Never>)?
     private var verifyingCount = 0
@@ -61,7 +80,7 @@ public actor OptimizationSession {
         self.init(preflight: preflight, optimizers: optimizers, sourceURL: sourceURL, beforeEstimate: {})
     }
 
-    /// `beforeEstimate` runs inside the estimate's task, before the dry run: tests hold the estimate there.
+    /// `beforeEstimate` runs inside the estimate's task, before every dry run: tests hold the estimate there.
     init(
         preflight: PreflightResult, optimizers: [any Optimizer], sourceURL: URL,
         beforeEstimate: @escaping @Sendable () async -> Void
@@ -95,22 +114,27 @@ public actor OptimizationSession {
     /// `DryRun` cache, design 2.2, 6.3). Confirmations are not needed: the dry run may precede them.
     ///
     /// One estimate runs at a time: a new call cancels the previous one, which then throws `.cancelled`.
-    /// Cancelling the calling task cancels the estimate too.
+    /// Cancelling the calling task cancels the estimate too. `figures` wait for it and go on.
     public func estimate(_ selection: Set<OpportunityID>) async throws(ExecutionError) -> SavingsEstimate {
         let loaded = await load()
         if let unavailable = loaded.unavailable { throw unavailable }
         guard let dryRun = loaded.dryRun else { throw .sourceNotWritable }
 
         inflight?.task.cancel()
+        pauseBackground()
+        defer { resumeBackground() }
         generation += 1
         let mine = generation
         let hook = beforeEstimate
+        let previous = lastWork
         let task = Task<SavingsEstimate, any Error> {
+            await previous?.value
             await hook()
             if Task.isCancelled { throw ExecutionError.cancelled }
             return try await dryRun.estimate(selection: selection)
         }
         inflight = (mine, task)
+        lastWork = Task { _ = await task.result }
 
         let result = await withTaskCancellationHandler {
             await task.result
@@ -138,13 +162,125 @@ public actor OptimizationSession {
         }
     }
 
-    /// Whether an estimate is running now.
-    public var isEstimating: Bool { inflight != nil }
+    /// Whether an estimate or the background figures are running now.
+    public var isEstimating: Bool { inflight != nil || background?.task != nil }
 
-    /// Cancels the running estimate (its caller gets `.cancelled`). The App calls it when a new analysis of the
-    /// file starts, before the session is dropped; the session stays usable.
+    /// Cancels the running estimate (its caller gets `.cancelled`) and ends `figures`. The App calls it when a new
+    /// analysis of the file starts, before the session is dropped; the session stays usable.
     public func cancel() {
         inflight?.task.cancel()
+        endBackground()
+    }
+
+    // MARK: Gross, Selected, Expected
+
+    /// The three figures of a selection (design 3.2, section 6), better with every element: first the guesses of the
+    /// modules, at once; then Expected, then Selected, then Gross. A figure that is not final says so
+    /// (`isApproximate`). The stream ends after the last figure or after a `failure`.
+    ///
+    /// A new call ends the stream of the call before, wherever it was; everything already compressed stays in the
+    /// cache. So does `cancel`, and dropping the stream stops the work. A write (`execute`) or an `estimate` only
+    /// holds the work back: the same stream goes on after it, whatever its outcome, and nobody has to ask again.
+    public func figures(for selection: Set<OpportunityID>) -> AsyncStream<SavingsFigures> {
+        endBackground()
+        backgroundCount += 1
+        let id = backgroundCount
+        let (stream, continuation) = AsyncStream.makeStream(of: SavingsFigures.self)
+        continuation.onTermination = { [weak self] reason in
+            guard case .cancelled = reason else { return }
+            Task { [weak self] in await self?.endBackground(id) }
+        }
+        background = Background(id: id, selection: selection, continuation: continuation)
+        startBackground()
+        return stream
+    }
+
+    private func endBackground(_ id: Int? = nil) {
+        guard let ending = background, id == nil || id == ending.id else { return }
+        background = nil
+        ending.task?.cancel()
+        ending.continuation.finish()
+    }
+
+    private func pauseBackground() {
+        pauses += 1
+        background?.task?.cancel()
+        background?.task = nil
+    }
+
+    private func resumeBackground() {
+        pauses -= 1
+        startBackground()
+    }
+
+    private func startBackground() {
+        guard pauses == 0, let waiting = background, waiting.task == nil else { return }
+        let id = waiting.id
+        let run = waiting.run + 1
+        let previous = lastWork
+        let task = Task {
+            await previous?.value
+            await work(id, run)
+        }
+        background?.run = run
+        background?.task = task
+        lastWork = task
+    }
+
+    /// The background as long as this run is the current one: every `await` lets a new selection or a write in.
+    private func current(_ id: Int, _ run: Int) -> Background? {
+        guard !Task.isCancelled, let background, background.id == id, background.run == run else { return nil }
+        return background
+    }
+
+    private func work(_ id: Int, _ run: Int) async {
+        guard current(id, run) != nil else { return }
+        let loaded = await load()
+        guard let selection = current(id, run)?.selection else { return }
+        var failure = loaded.unavailable
+        if let dryRun = loaded.dryRun, failure == nil {
+            await show(id, run, loaded)
+            do throws(ExecutionError) {
+                if !selection.isEmpty, current(id, run)?.estimate == nil {
+                    await beforeEstimate()
+                    guard current(id, run) != nil else { return }
+                    let estimate = try await dryRun.estimate(selection: selection)
+                    guard current(id, run) != nil else { return }
+                    background?.estimate = estimate
+                    await show(id, run, loaded)
+                }
+                for operation in DryRun.toMeasure(loaded.proposal.opportunities, selection: selection) {
+                    if await dryRun.separate[operation] != nil { continue }
+                    await beforeEstimate()
+                    guard current(id, run) != nil else { return }
+                    try await dryRun.measureSeparately(operation)
+                    await show(id, run, loaded)
+                }
+            } catch {
+                failure = error
+            }
+        } else if failure == nil {
+            failure = .sourceNotWritable
+        }
+        // stopped: `resumeBackground` starts another run, or the stream has ended
+        guard current(id, run) != nil else { return }
+        if let failure { await show(id, run, loaded, failure: failure) }
+        guard current(id, run) != nil else { return }
+        endBackground(id)
+    }
+
+    /// The state as it is now, if it is news.
+    private func show(_ id: Int, _ run: Int, _ loaded: Loaded, failure: ExecutionError? = nil) async {
+        guard let selection = current(id, run)?.selection else { return }
+        let measured = await loaded.dryRun?.separate ?? [:]
+        let heuristic = await loaded.dryRun?.heuristic(selection: selection) ?? Self.noHeuristic
+        guard let now = current(id, run) else { return }
+        let figures = SavingsFigures(
+            selection: selection, opportunities: loaded.proposal.opportunities, measured: measured,
+            estimate: now.estimate, heuristic: heuristic, failure: failure)
+        guard figures != now.shown else { return }
+        background?.shown = figures
+        now.continuation.yield(figures)
     }
 
     // MARK: Source integrity
@@ -194,7 +330,8 @@ public actor OptimizationSession {
     // MARK: Execute
 
     /// Writes the result: a new file at `destination`, atomically, after L1 (Execution, design 2.2, section 4).
-    /// Cancels a running estimate first: the write needs the disk and the processor.
+    /// Cancels a running estimate first: the write needs the disk and the processor. `figures` are held back and go
+    /// on after the write.
     ///
     /// The `ExecutionReport` is what screen U-05 shows: sizes before and after, the saving of every selected
     /// opportunity (`savings`) and the "service" line (`overhead`), what happened to every part, the L1 result,
@@ -212,7 +349,9 @@ public actor OptimizationSession {
         let loaded = await load()
         if let unavailable = loaded.unavailable { throw unavailable }
         guard let planner = loaded.planner else { throw .sourceNotWritable }
-        cancel()
+        inflight?.task.cancel()
+        pauseBackground()
+        defer { resumeBackground() }
 
         let plan: ExecutionPlan
         do throws(PlanError) {
