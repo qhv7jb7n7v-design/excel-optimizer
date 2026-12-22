@@ -237,7 +237,7 @@ final class SheetCutPass: XMLTagHandler {
     private var cellCover = AreaCover(count: 0)
     private var lineCover = AreaCover(count: 1)
     private var inputCover = AreaCover(count: 1)
-    /// All merges, by first row.
+    /// The merges of more than one row, by first row.
     private var merged: [CellArea]
     private var nextMerged = 0
     private var mergedCover = AreaCover(count: 0)
@@ -879,7 +879,7 @@ final class SheetCutPass: XMLTagHandler {
             element.has(ids.height)
             ? element.text(ids.customHeight).flatMap(Self.boolean) == true : fixesHeights
         fonts.startRow()
-        if let rowStyle { fonts.hold(rowStyle) }
+        if let rowStyle { fonts.hold(rowStyle, isEmpty: true) }
         openAreas()
         window.hold(from: tag.start)  // until the row is known to stay
 
@@ -1105,14 +1105,19 @@ final class SheetCutPass: XMLTagHandler {
             }
         } else {
             use(column)
-            if holdsRow() { fonts.hold(cellStyle) }
+            if holdsRow() {
+                // of the cells inside the data nobody looks whether they are empty
+                let isPast = row > maxRow || column > maxColumn
+                let isEmpty = isPast && !cellHasContent && cellIsPlain && isBlank(element.content, window)
+                fonts.hold(cellStyle, isEmpty: isEmpty)
+            }
             stay(window)
         }
         if rowStays { window.release() }
     }
 
-    /// The font of the cell that stays counts for the height of the row. The cells Excel leaves out when it measures
-    /// one are named here (RANGE-001, 2.3a).
+    /// The cell that stays is in a place Excel measures the row by (RANGE-001, 2.3a); `StyleFont.manner` says the same
+    /// of its style.
     private func holdsRow() -> Bool {
         guard !heightIsFixed else { return false }
         return merged.isEmpty || mergedCover.code(at: column, row: row) == nil

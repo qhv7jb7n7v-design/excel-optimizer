@@ -107,6 +107,10 @@ struct StyleClasses {
 struct RowFonts {
     private let fonts: [StyleFont]
     private var held: [StyleFont] = []
+    /// Of empty cells that hold up the row for their like only.
+    private var loose: [StyleFont] = []
+    /// Past so many faces the row has no memory for more: its cells stay.
+    private static let limit = 64
 
     init(_ fonts: [StyleFont]) { self.fonts = fonts }
 
@@ -121,14 +125,18 @@ struct RowFonts {
 
     mutating func startRow() {
         if !held.isEmpty { held.removeAll(keepingCapacity: true) }
+        if !loose.isEmpty { loose.removeAll(keepingCapacity: true) }
     }
 
-    mutating func hold(_ style: Int) {
+    mutating func hold(_ style: Int, isEmpty: Bool) {
         let font = font(style)
         guard font != .quiet, font != .unknown, !holds(font) else { return }
+        guard font.manner == 0 else {
+            if isEmpty, loose.count < Self.limit { loose.append(font) }
+            return
+        }
         held.removeAll { $0.face == font.face }
-        // past so many faces the row has no memory for more: its cells stay
-        if held.count < 64 { held.append(font) }
+        if held.count < Self.limit { held.append(font) }
     }
 
     /// The row is as high without a cell of this style.
@@ -136,6 +144,7 @@ struct RowFonts {
 
     private func holds(_ font: StyleFont) -> Bool {
         font == .quiet || font != .unknown && held.contains { $0.face == font.face && $0.size >= font.size }
+            || font != .unknown && loose.contains(font)
     }
 }
 

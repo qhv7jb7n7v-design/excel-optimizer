@@ -47,7 +47,7 @@ enum SheetFormReader {
         /// Only these blocks of rows, and a group for every row.
         var detailedBlocks: Set<Int>?
         var collectsFormatting = false
-        /// The merges of the sheet. They stand behind the rows, so the reader is told; `DeclaredChanges` compares them
+        /// The merges of more than one row. They stand behind the rows, so the reader is told; `DeclaredChanges` compares them
         /// with `SheetForm.merges`.
         var merged: [CellArea] = []
     }
@@ -246,6 +246,8 @@ private final class SheetFormHandler: XMLTagHandler {
     private var heights: L2RowHeights
     /// By the fonts of the plan: what holds the row up so far.
     private var heldFonts: [StyleFont] = []
+    /// Fonts of empty places that hold up the row only for empty cells of the very same font and alignment.
+    private var heldAlike: Set<StyleFont> = []
 
     // the row being read
     private var rowNumber = 0
@@ -811,7 +813,7 @@ private final class SheetFormHandler: XMLTagHandler {
             guard first <= last else { return }
             classes.insert(edit.styleClass(style))
             fonts.insert(edit.font(style))
-            let slot = heights.add(columns: last - first + 1, line: styles.line(style), isAside: false)
+            let slot = heights.add(columns: last - first + 1, line: styles.line(style))
             segments.append(
                 ColumnSegment(
                     first: first, last: last, look: styles.look(style), styleClass: edit.styleClass(style),
@@ -951,7 +953,8 @@ private final class SheetFormHandler: XMLTagHandler {
         heightIsFixed = hasHeight ? isCustomHeight : heightsAreFixed
         heights.startRow(isFixed: heightIsFixed, line: rowStyle.map(styles.line))
         heldFonts.removeAll(keepingCapacity: true)
-        if let rowStyle { hold(edit.font(rowStyle)) }
+        heldAlike.removeAll(keepingCapacity: true)
+        if let rowStyle { hold(edit.font(rowStyle), isEmpty: true) }
         if edit.removesCells { keepCells.move(to: position) }
         merges.move(to: position)
         mergeIndex = 0
@@ -1017,7 +1020,8 @@ private final class SheetFormHandler: XMLTagHandler {
         show(cellColumn, look: styles.look(cellStyle))
         cellIsAside = !heightIsFixed && isLeftOut()
         heights.add(
-            cell: styles.line(cellStyle), isAside: cellIsAside, slot: segments[segment].slot, columnIsAside: false)
+            cell: styles.line(cellStyle), isAside: cellIsAside, isEmpty: cellKind == .plain,
+            slot: segments[segment].slot)
         if cellKind == .content {
             form.boundary = DataBoundary(
                 maxRow: rowNumber, maxColumn: max(form.boundary.maxColumn, cellColumn))
@@ -1034,15 +1038,19 @@ private final class SheetFormHandler: XMLTagHandler {
             }
             return
         }
-        if !heightIsFixed, !cellIsAside, edit.removesCells { hold(edit.font(cellStyle)) }
+        if !heightIsFixed, !cellIsAside, edit.removesCells {
+            // as the plan does: the cells inside the data are not looked at
+            let isPast = rowNumber > edit.boundary.maxRow || cellColumn > edit.boundary.maxColumn
+            hold(edit.font(cellStyle), isEmpty: isPast && cellKind == .plain)
+        }
         let old = form.cells
         form.cells = CellArea(
             firstRow: old?.firstRow ?? rowNumber, firstColumn: min(old?.firstColumn ?? cellColumn, cellColumn),
             lastRow: rowNumber, lastColumn: max(old?.lastColumn ?? cellColumn, cellColumn))
     }
 
-    /// §2.3a: Excel does not measure the row by this cell. Every kind of such cells is named here; `L2RowHeights` keeps
-    /// their fonts apart, so that a change among them is a change all the same.
+    /// §2.3a: Excel does not measure the row by a cell merged with one of another row. `L2Styles.holds` says the same
+    /// of a style.
     private func isLeftOut() -> Bool {
         let merged = merges.columns
         while mergeIndex < merged.count, merged[mergeIndex].upperBound < cellColumn { mergeIndex += 1 }
@@ -1064,14 +1072,19 @@ private final class SheetFormHandler: XMLTagHandler {
         return own != .unknown && own == behind || holds(own) && holds(behind)
     }
 
-    private func hold(_ font: StyleFont) {
+    private func hold(_ font: StyleFont, isEmpty: Bool) {
         guard font != .unknown, !holds(font) else { return }
+        if font.manner != 0 {
+            if isEmpty, heldAlike.count < Self.heldFontLimit { heldAlike.insert(font) }
+            return
+        }
         heldFonts.removeAll { $0.face == font.face }
         if heldFonts.count < Self.heldFontLimit { heldFonts.append(font) }
     }
 
     private func holds(_ font: StyleFont) -> Bool {
-        font == .quiet || heldFonts.contains { $0.face == font.face && $0.size >= font.size && font != .unknown }
+        font == .quiet || heldAlike.contains(font)
+            || heldFonts.contains { $0.face == font.face && $0.size >= font.size && font != .unknown }
     }
 
     /// The fonts Excel measures the row by, if they are not those of a row without an element.

@@ -655,13 +655,16 @@
    "colsKept": [],
    "removedCells": [],
    "rows": [
-    8,
-    9
+    8
    ],
-   "rowsKept": [],
+   "rowsKept": [
+    [
+     9,
+     "rowHeight"
+    ]
+   ],
    "rowsRemoved": [
-    8,
-    9
+    8
    ]
   },
   "blockers": [],
@@ -673,16 +676,19 @@
    "colsKept": [],
    "removedCells": [],
    "rows": [
-    8,
-    9
+    8
    ],
-   "rowsKept": [],
+   "rowsKept": [
+    [
+     9,
+     "rowHeight"
+    ]
+   ],
    "rowsRemoved": [
-    8,
-    9
+    8
    ]
   },
-  "note": "right, wrapped, indented or rotated: nothing to see on an empty cell",
+  "note": "right, wrapped or indented: nothing to see on an empty cell; a rotated one may leave the row another height",
   "offered": true
  },
  "pos_all_columns_dropped.xlsx": {

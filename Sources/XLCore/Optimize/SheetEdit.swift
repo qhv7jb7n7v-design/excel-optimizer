@@ -30,10 +30,15 @@ public struct StyleFont: Codable, Sendable, Hashable {
     public let face: UInt32
     /// In hundredths of a point.
     public let size: UInt32
+    /// 0: a cell of this style makes the row as high as the font asks. Else the number of an alignment that may leave
+    /// the row lower, because its text is turned, or wrapped, or nobody has measured it. Such a cell holds up the row
+    /// for nothing but empty cells just like it, and if it is empty itself. A turned style has a face of its own.
+    public let manner: UInt32
 
-    public init(face: UInt32, size: UInt32) {
+    public init(face: UInt32, size: UInt32, manner: UInt32 = 0) {
         self.face = face
         self.size = size
+        self.manner = manner
     }
 
     /// The face of the Normal style, no larger: it raises no row.
@@ -83,7 +88,8 @@ public struct SheetBasis: Codable, Sendable, Hashable {
     public let fonts: [StyleFont]
     /// Merges, links, comments, tables, pivots, format references; sorted.
     public let keep: [KeepArea]
-    /// All merges, those inside the data too: Excel measures no row by a merged cell (§2.3a); sorted.
+    /// The merges of more than one row, those inside the data too: Excel measures no row by their cells (§2.3a);
+    /// sorted.
     public let merged: [CellArea]
 
     public init(

@@ -447,8 +447,8 @@ private let styled = "<row r=\"3\" s=\"0\" customFormat=\"1\"><c r=\"A3\" t=\"n\
 /// with RANGE-001. The fixtures have one sheet.
 private let referenceSheets: [String: (alone: String, both: String)] = [
     "pos_alignment.xlsx": (
-        "8048df47f6a4f5b3b9567ea5538a16213bd68589396603339e15fa1f2a3a739c",
-        "8048df47f6a4f5b3b9567ea5538a16213bd68589396603339e15fa1f2a3a739c"
+        "7ce4b6a1477d99218893b62c6ad525ae7de06413fecea6f46af3e655cb286022",
+        "7ce4b6a1477d99218893b62c6ad525ae7de06413fecea6f46af3e655cb286022"
     ),
     "pos_all_columns_dropped.xlsx": (
         "be789adc4311e78cc1b1660fd7ef26678a1eb8e392515dfb8ca5612428903dcf",

@@ -7,22 +7,29 @@ import Testing
 /// Empty cells, row styles and column styles hold up the rows by their fonts (RANGE-001 §2.3a). Random sheets are cut
 /// and compared with a model that knows nothing of the plan.
 @Suite struct RowHeightTests {
-    /// Fonts of `cellXfs`: Normal, smaller, larger, much larger, another name, bold, two that cannot be told.
+    /// Fonts of `cellXfs`: Normal, smaller, larger, much larger, another name, bold, two that cannot be told, much
+    /// larger and turned, larger and wrapped.
     private static let fonts = [
         "<sz val=\"11\"/><name val=\"A\"/>", "<name val=\"A\"/><sz val=\"8\"/><color rgb=\"FFFF0000\"/>",
         "<sz val=\"20\"/><name val=\"A\"/>", "<sz val=\"28\"/><name val=\"A\"/>", "<sz val=\"11\"/><name val=\"B\"/>",
         "<b/><sz val=\"11\"/><name val=\"A\"/>", "<sz val=\"8\"/><name val=\"A\"/><any/>",
-        "<b val=\"maybe\"/><sz val=\"8\"/><name val=\"A\"/>",
+        "<b val=\"maybe\"/><sz val=\"8\"/><name val=\"A\"/>", "<sz val=\"28\"/><name val=\"A\"/>",
+        "<sz val=\"20\"/><name val=\"A\"/>",
     ]
     private static let plan: [StyleFont] = [
         .quiet, .quiet, StyleFont(face: 1, size: 2000), StyleFont(face: 1, size: 2800), StyleFont(face: 2, size: 1100),
         StyleFont(face: 3, size: 1100), .unknown, .unknown,
+        StyleFont(face: 4, size: 2800, manner: 1), StyleFont(face: 1, size: 2000, manner: 2),
     ]
+    private static let alignments = [8: "textRotation=\"90\"", 9: "wrapText=\"1\""]
     private static let part = PartName(rawValue: "/xl/worksheets/sheet1.xml")
 
     private static func styles() throws -> L2Styles {
         let fonts = fonts.map { "<font>\($0)</font>" }.joined()
-        let formats = Self.fonts.indices.map { "<xf fontId=\"\($0)\"/>" }.joined()
+        let formats = Self.fonts.indices.map { index in
+            let alignment = alignments[index].map { "<alignment \($0)/>" } ?? ""
+            return "<xf fontId=\"\(index)\">\(alignment)</xf>"
+        }.joined()
         let text =
             "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts>\(fonts)</fonts>"
             + "<cellStyleXfs><xf fontId=\"0\"/></cellStyleXfs><cellXfs>\(formats)</cellXfs>"
@@ -40,7 +47,7 @@ import Testing
             var heights = L2RowHeights(styles)
             _ = heights.finishColumns()
             heights.startRow(isFixed: false, line: nil)
-            for line in cells { heights.add(cell: line, isAside: false, slot: nil, columnIsAside: false) }
+            for line in cells { heights.add(cell: line, isAside: false, isEmpty: true, slot: nil) }
             return heights.endRow()
         }
         #expect(height([0]) == [])
@@ -100,10 +107,10 @@ import Testing
             _ = heights.finishColumns()
             heights.startRow(isFixed: false, line: nil)
             for index in 1..<40 {
-                heights.add(cell: styles.line(index), isAside: false, slot: nil, columnIsAside: false)
+                heights.add(cell: styles.line(index), isAside: false, isEmpty: true, slot: nil)
             }
             let bytes = heights.endRow()
-            #expect(bytes.count > 39 && bytes.count <= 1 + 39 * 21, "\(length)")
+            #expect(bytes.count > 39 && bytes.count <= 1 + 39 * 25, "\(length)")
         }
     }
 
@@ -117,7 +124,7 @@ import Testing
             + "<cellXfs>\(formats)</cellXfs></styleSheet>"
         let styles = try L2Styles.read(MemoryByteSource(Array(text.utf8)), limits: ReadLimits())
         var heights = L2RowHeights(styles)
-        let slots = (1..<count).map { heights.add(columns: 1, line: styles.line($0), isAside: false) }
+        let slots = (1..<count).map { heights.add(columns: 1, line: styles.line($0)) }
         #expect(!heights.finishColumns().isEmpty)
         let rows = 5_000
         for row in 0..<rows {
@@ -125,7 +132,7 @@ import Testing
             heights.startRow(isFixed: false, line: style)
             // covers two columns, each time others
             for index in [row % 999, (row * 7 + 1) % 999] {
-                heights.add(cell: 0, isAside: false, slot: slots[index], columnIsAside: false)
+                heights.add(cell: 0, isAside: false, isEmpty: true, slot: slots[index])
             }
             #expect(!heights.endRow().isEmpty)
         }
@@ -180,7 +187,7 @@ import Testing
     }
 
     /// The largest size of each face that a row of `text` holds, by row number; key 0: the columns alone.
-    /// The fonts of merged cells are faces apart: Excel does not measure the row by them.
+    /// Excel does not measure a row by cells merged over rows.
     private static func heights(of text: String, fixed: Bool, merged: [CellArea] = []) throws -> [Int: [Int: Int]] {
         func values(_ pattern: String, _ text: Substring) throws -> [[String]] {
             try text.matches(of: Regex(pattern)).map { match in
@@ -191,13 +198,28 @@ import Testing
         for column in try values("<col min=\"([0-9]+)\"[^>]*?(?: style=\"([0-9])\")?/>", text[...]) {
             columns[String(UnicodeScalar(UInt8(64 + (Int(column[0]) ?? 0))))] = Int(column[1]) ?? 0
         }
-        func height(_ styles: [Int]) -> [Int: Int] {
+        // the largest size of each face; and the places that hold up nothing, where the row is lower than they ask
+        func height(_ styles: [Int], content: [Int] = [], merged: [Int] = []) -> [Int: Int] {
             // face by style, unknown ones are faces of their own
-            let faces = [0, 0, 1, 1, 2, 3, 4, 5]
-            let sizes = [0, 0, 20, 28, 1, 1, 1, 1]
-            return Dictionary(styles.filter { $0 > 1 }.map { (faces[$0], sizes[$0]) }, uniquingKeysWith: max)
+            let faces = [0, 0, 1, 1, 2, 3, 4, 5, 6, 1]
+            let sizes = [0, 0, 20, 28, 1, 1, 1, 1, 28, 20]
+            var result = Dictionary(
+                (styles + content).filter { (2...7).contains($0) }.map { (faces[$0], sizes[$0]) }, uniquingKeysWith: max
+            )
+            let held = result
+            for (kind, places) in [styles.filter { $0 > 7 }, content.filter { $0 > 7 }, merged].enumerated() {
+                for style in places where style > 1 {
+                    let isUnknown = style == 6 || style == 7
+                    if isUnknown || held[faces[style], default: 0] < sizes[style] {
+                        result[1_000 + style * 10 + kind] = 1
+                    }
+                }
+            }
+            return result
         }
         var result = [0: height(Array(columns.values))]
+        // a larger font of another column may hide them now and leave them bare in a row that covers it
+        result[-1] = Dictionary(columns.values.filter { $0 > 7 }.map { ($0, 1) }, uniquingKeysWith: max)
         for row in try values("<row r=\"([0-9]+)\"([^>]*)(?:/>|>(.*?)</row>)", text[...]) {
             let number = try #require(Int(row[0]))
             let isFixed = row[1].contains(" ht=") ? row[1].contains("customHeight=\"1\"") : fixed
@@ -208,17 +230,26 @@ import Testing
             var styles: [Int] = []
             var aside: [Int] = []
             var open = columns
-            for cell in try values("<c r=\"([A-Z])[0-9]+\" s=\"([0-9])\"", row[2][...]) {
+            var content: [Int] = []
+            for cell in try values("<c r=\"([A-Z])[0-9]+\" s=\"([0-9])\"(/?)", row[2][...]) {
                 let column = Int(cell[0].utf8.first ?? 64) - 64
                 let isMerged = merged.contains {
-                    ($0.firstRow...$0.lastRow).contains(number) && ($0.firstColumn...$0.lastColumn).contains(column)
+                    $0.firstRow < $0.lastRow && ($0.firstRow...$0.lastRow).contains(number)
+                        && ($0.firstColumn...$0.lastColumn).contains(column)
                 }
-                if isMerged { aside.append(Int(cell[1]) ?? 0) } else { styles.append(Int(cell[1]) ?? 0) }
+                let own = Int(cell[1]) ?? 0
+                if isMerged {
+                    aside.append(own)
+                } else if cell[2] == "/" {
+                    styles.append(own)
+                } else {
+                    content.append(own)
+                }
                 open[cell[0]] = nil
             }
             let style = try values(" s=\"([0-9])\"", row[1][...]).first.flatMap { Int($0[0]) }
-            result[number] = height(styles + (style.map { [$0] } ?? Array(open.values)))
-                .merging(height(aside).map { ($0 + 100, $1) }) { $1 }
+            result[number] = height(
+                styles + (style.map { [$0] } ?? Array(open.values)), content: content, merged: aside)
         }
         return result
     }
@@ -284,7 +315,8 @@ import Testing
             func compare(_ fonts: [StyleFont], names: Bool = true) async throws -> (
                 rows: [Int], columns: Bool, found: [L2Difference]
             ) {
-                let (edit, copy) = try Self.cut(source, fonts: fonts, keep: merged, merged: names ? merged : [])
+                let (edit, copy) = try Self.cut(
+                    source, fonts: fonts, keep: merged, merged: names ? merged.filter { $0.firstRow < $0.lastRow } : [])
                 let after = try Self.heights(
                     of: String(decoding: copy, as: UTF8.self), fixed: isFixed, merged: merged)
                 let bare = isFixed ? [-1: 0] : after[0]
@@ -297,13 +329,13 @@ import Testing
                     related: L2Related(), edit: nil, limits: ReadLimits())
                 let rows = (1...9).filter { before[$0] != after[$0] ?? bare }
                 // other columns are another base to compare with
-                if before[0] == after[0] {
+                if before[0] == after[0], before[-1] == after[-1] {
                     #expect(Set(forms.compactMap(\.row)).isSuperset(of: rows), "\(round)")
                 } else {
                     #expect(!forms.isEmpty, "\(round)")
                 }
                 cells += edit.cells?.expected.cells ?? 0
-                return (rows, before[0] != after[0], found)
+                return (rows, before[0] != after[0] || before[-1] != after[-1], found)
             }
             let honest = try await compare(Self.plan)
             #expect(honest.rows.isEmpty && !honest.columns && honest.found.isEmpty, "\(round): \(honest)")

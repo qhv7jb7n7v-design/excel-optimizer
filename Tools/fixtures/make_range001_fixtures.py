@@ -276,11 +276,11 @@ def build():
         row(7, [cell("A7", s=12), cell("B7", s=4), cell("C7", s=10)], ' s="4" customFormat="1"'),
         row(8, [cell("A8", s=13), cell("B8", s=3)], ' s="13" customFormat="1"')]
     fx("pos_fill_alignment.xlsx", book([sheet_xml(rows, dimension="A1:F8")], more_xfs=ALIGNED),
-       {S1: sx("A1:D8", ["E5", "F5", "A6", "D6", "B7", "A8"],
-               [("B5", "alignment"), ("C5", "alignment"), ("D5", "alignment"), ("B6", "alignment"),
+       {S1: sx("A1:F8", ["E5", "A6", "D6", "B7", "A8"],
+               [("B5", "alignment"), ("C5", "alignment"), ("D5", "alignment"), ("F5", "rowHeight"), ("B6", "alignment"),
                 ("C6", "alignment"), ("A7", "alignment"), ("C7", "border"), ("B8", "alignment")], boundary="A1:A5")},
        note="fill alignment is visible on an empty cell like centerContinuous, and the two differ; right, vertical, "
-            "wrap, indent and rotation alone are not; rotation counts with a border or a fill")
+            "wrap, indent and rotation alone are not; rotation counts with a border or a fill, and for the height of the row")
 
     # 3b. what the standard does not name may show anything: such a style is unknown
     rows = DATA_3x5 + [row(6, [cell("A6", s=9), cell("B6", s=10), cell("C6", s=11)]),
@@ -446,16 +446,39 @@ def build():
        {S1: sx("A1:C7", ["A6"], [("A7", "rowHeight")], rows_removed=[6], boundary="A1:C5")},
        note="sheetFormatPr/@customHeight: rows without ht are not measured")
 
-    # 11b. a merged cell holds up no row, whatever its font; the ones after it are of the same font
-    rows = [row(1, [cell("A1", s=9, v=1), cell("B1", s=9), cell("C1", s=9), cell("D1", s=9), cell("E1", s=9)]),
-            row(2, [cell("A2", s=9, v=1), cell("B2", v=1), cell("C2", v=1), cell("D2", s=9)]),
-            row(3, [cell("D3", s=9), cell("E3", s=9), cell("F3", s=9), cell("G3", s=9)])]
+    # 11b. a cell merged over rows holds up none, whatever its font; one merged within its row does, and so does one in a
+    # hidden column (checked in Excel)
+    rows = [row(1, [cell("A1", s=9, v=1), cell("B1", s=9), cell("D1", s=9)]),
+            row(2, [cell("A2", v=1), cell("B2", s=9, v=1), cell("D2", s=9)]),
+            row(3, [cell("A3", s=9, v=1), cell("D3", s=9), cell("E3", s=9)]), row(4, [cell("A4", s=9), cell("D4", s=9)]),
+            row(5, [cell("D5", s=9), cell("E5", s=9), cell("F5", s=9)])]
+    merges = "".join(f'<mergeCell ref="{ref}"/>' for ref in ("A1:B1", "A3:A4", "D5:E5"))
     fx("pos_row_height_merged.xlsx",
-       book([sheet_xml(rows, dimension="A1:G3", after='<mergeCells count="2"><mergeCell ref="A1:C1"/><mergeCell ref="D3:E3"/></mergeCells>')],
-            more_xfs=FONTS_XFS, more_fonts=FONTS),
-       {S1: sx("A1:F3", ["E1", "D2", "G3"], [("D1", "rowHeight"), ("D3", "merge"), ("E3", "merge"), ("F3", "rowHeight")],
-               boundary="A1:C2")},
-       note="A1:C1 is a merged title in a large font: Excel does not measure the row by it, so D1 stays; the same in row 3")
+       book([sheet_xml(rows, dimension="A1:F5", cols=[(2, 2, 0)], after=f'<mergeCells count="3">{merges}</mergeCells>')
+             .replace('customWidth="1"/>', 'customWidth="1" hidden="1"/>')], more_xfs=FONTS_XFS, more_fonts=FONTS),
+       {S1: sx("A1:E5", ["D1", "D2", "E3", "F5"],
+               [("D3", "rowHeight"), ("A4", "merge"), ("D4", "rowHeight"), ("D5", "merge"), ("E5", "merge")], boundary="A1:B3")},
+       note="A3:A4 is merged over two rows: Excel measures neither by it, so D3 and D4 stay; A1:B1 and D5:E5 hold up their "
+            "rows, and so does B2 in a hidden column")
+
+    # 11b2. turned text does not hold up a row either; wrapped, justified and distributed text was not measured
+    rich = '<c r="A9" s="9" t="inlineStr"><is><r><rPr><sz val="8"/><rFont val="Calibri"/></rPr><t>small</t></r></is></c>'
+    rows = [row(1, [cell("A1", s=10, v=1), cell("B1", s=9), cell("C1", s=9)]), row(2, [cell("A2", s=11, v=1), cell("B2", s=9)]),
+            row(3, [cell("A3", s=12, v=1), cell("B3", s=9), cell("C3", s=12)]),
+            row(4, [cell("A4", s=12, v=1), cell("B4", s=12), cell("C4", s=12), cell("D4", s=9)]),
+            row(5, [cell("A5", s=13, v=1), cell("B5", s=9)]), row(6, [cell("A6", s=14, v=1), cell("B6", s=9)]),
+            row(7, [cell("A7", v=1), cell("B7", s=15), cell("C7", s=15)]), row(8, [cell("A8", s=16, v=1), cell("B8", s=9)]),
+            row(9, [rich, cell("B9", s=9)]),
+            row(10, [cell("A10", s=0, v=1), cell("B10", s=9), cell("C10", s=10)], ' s="10" customFormat="1"')]
+    fx("pos_row_height_alignment.xlsx",
+       book([sheet_xml(rows, dimension="A1:D10")], more_fonts=FONTS, more_xfs=[FONTS_XFS[0]] + [
+           f'<xf numFmtId="0" fontId="{font}" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment {attrs}/></xf>'
+           for font, attrs in ((3, 'textRotation="90"'), (3, 'textRotation="255"'), (3, 'wrapText="1"'), (3, 'vertical="justify"'),
+                               (3, 'shrinkToFit="1"'), (0, 'textRotation="45"'), (3, 'horizontal="distributed"'))]),
+       {S1: sx("A1:D10", ["C1", "C3", "C4", "B6", "C7", "B9", "C10"],
+               [(r, "rowHeight") for r in ("B1", "B2", "B3", "B4", "D4", "B5", "B7", "B8", "B10")], boundary="A1:A10")},
+       note="turned (1, 2, 10) and wrapped or stretched text (3, 4, 5, 8) does not hold up a row for another cell; an empty "
+            "cell does for empty ones just like it (4, 7); shrunk text (6) and runs of a smaller size (9) do no harm")
 
     # 11c. the same name and size, but a font of the theme; a name longer than any; sizes that differ by less than 0.01
     named = ['<font><sz val="28"/><name val="Calibri"/><scheme val="minor"/></font>', '<font><sz val="28"/><name val="Calibri"/></font>',

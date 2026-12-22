@@ -423,13 +423,60 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
         // 0 is the face that raises nothing
         var faces: [LineFont.Face: UInt32] = [:]
         if let base { faces[base.face] = 0 }
-        return formats.map { format in
-            guard let font = Self.font(of: format, in: fonts) else { return .unknown }
+        var turned: [TurnedFace: UInt32] = [:]
+        var manners: [[String]: UInt32] = [:]
+        return formats.enumerated().map { index, format in
+            guard let font = Self.font(of: format, in: fonts), let manner = Self.manner(of: format, at: index) else {
+                return .unknown
+            }
+            if case .turned(let angle) = manner {
+                let face = TurnedFace(face: font.face, angle: angle)
+                let number = turned[face] ?? UInt32.max - 1 - UInt32(turned.count)
+                turned[face] = number
+                return StyleFont(face: number, size: font.size, manner: 1)
+            }
             if let base, font.face == base.face, font.size <= base.size { return .quiet }
             let number = faces[font.face] ?? UInt32(faces.count + 1)
             faces[font.face] = number
-            return StyleFont(face: number, size: font.size)
+            guard case .unsure(let alignment) = manner else { return StyleFont(face: number, size: font.size) }
+            let kind = manners[alignment] ?? UInt32(manners.count + 1)
+            manners[alignment] = kind
+            return StyleFont(face: number, size: font.size, manner: kind)
         }
+    }
+
+    private struct TurnedFace: Hashable {
+        let face: LineFont.Face
+        let angle: UInt32
+    }
+
+    /// How a format places the text of a cell, for the height of its row.
+    private enum Manner: Equatable {
+        /// Checked in Excel: the row is as high as the font asks.
+        case plain
+        /// Not checked: wrapped or stretched text, something unknown in the format.
+        case unsure([String])
+        /// `textRotation`: the row is lower, also with text in the cell.
+        case turned(UInt32)
+    }
+
+    /// nil: cannot be told.
+    private static func manner(of format: StyleElement, at index: Int) -> Manner? {
+        let alignments = format.children.filter { $0.name == "alignment" }
+        guard alignments.count <= 1 else { return nil }
+        guard let alignment = alignments.first else { return format.isKnown ? .plain : .unsure(["\(index)"]) }
+        guard let angle = alignment.attribute("textRotation").map(XMLValues.uint32) ?? 0 else { return nil }
+        if angle != 0 { return .turned(angle) }
+        guard format.isKnown else { return .unsure(["\(index)"]) }
+        let across = alignment.attribute("horizontal") ?? ""
+        let down = alignment.attribute("vertical") ?? "bottom"
+        let isWrapped = flag(alignment.attribute("wrapText"), otherwise: false) != false
+        let isStretched = across == "justify" || across == "distributed"
+        if !isWrapped, !isStretched, ["top", "center", "bottom"].contains(down) { return .plain }
+        return .unsure([
+            isWrapped ? "wrap" : "", isStretched ? across : "",
+            ["top", "center", "bottom"].contains(down) ? "" : down,
+        ])
     }
 
     /// The font Excel measures an empty row by: of the Normal style, and font 0 without one. nil: cannot be told.

@@ -160,10 +160,10 @@ private struct ReferenceSheet: Decodable, CustomTestStringConvertible, Sendable 
         }
         return SheetBasis(
             boundary: DataBoundary(maxRow: maxRow, maxColumn: maxColumn), styleClasses: classes,
-            fonts: fonts.map { $0.map { StyleFont(face: $0[0], size: $0[1]) } ?? .unknown },
+            fonts: fonts.map { $0.map { StyleFont(face: $0[0], size: $0[1], manner: $0[2]) } ?? .unknown },
             keep: keep.compactMap { area in
                 KeptReason(rawValue: area.reason).map { KeepArea(area: area.area, reason: $0) }
-            }, merged: keep.filter { $0.reason == "merge" }.map(\.area))
+            }, merged: keep.filter { $0.reason == "merge" && $0.rows[0] < $0.rows[1] }.map(\.area))
     }
 
     func result(_ choice: Choice) -> Result {
@@ -208,9 +208,9 @@ private enum Reference {
         limit = int(sys.argv[2])
         def count(pairs): return dict(collections.Counter(why for _, why in pairs))
         def fonts(styles):
-            faces = {}
-            return [None if f is R.NO_FONT else [0, 0] if f == R.QUIET
-                    else [faces.setdefault(f[0], len(faces) + 1), round(f[1] * 100)] for f in styles.fonts]
+            faces, manners = {}, {"": 0}
+            return [None if f is R.NO_FONT else [0, 0, 0] if f == R.QUIET
+                    else [faces.setdefault(f[0], len(faces) + 1), round(f[1] * 100), manners.setdefault(f[2], len(manners))] for f in styles.fonts]
         def area(r): return {"rows": [r[0], r[2]], "columns": [r[1], r[3]], "reason": r[4]}
         def result(pkg, name, sc, d, lines):
             h = hashlib.sha256()

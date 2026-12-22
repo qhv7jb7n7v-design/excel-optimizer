@@ -98,8 +98,8 @@ def build():
     fx("pos_alignment.xlsx",
        F.book([sheet(DATA + [styled(8, 10), styled(9, 11)], '<col min="5" max="5" width="9" style="10"/>')],
               more_xfs=F.ALIGNED),
-       "right, wrapped, indented or rotated: nothing to see on an empty cell",
-       rows=[8, 9], rowsRemoved=[8, 9], cols=["E:E"])
+       "right, wrapped or indented: nothing to see on an empty cell; a rotated one may leave the row another height",
+       rows=[8], rowsRemoved=[8], rowsKept=[[9, "rowHeight"]], cols=["E:E"])
     fx("neg_row_hides_column_fill.xlsx",
        F.book([sheet(DATA + [styled(8, 1)], '<col min="5" max="5" width="9" style="3"/>')]),
        "row 8 has no fill and hides the fill of column E: without the row style E8 would turn yellow", offered=False,

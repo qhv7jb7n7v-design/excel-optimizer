@@ -31,6 +31,9 @@ struct L2Styles: Sendable, Equatable {
         var face: [UInt8]
         /// In hundredths of a point, rounded up like the sizes of `SheetBasis.fonts`.
         var size: UInt32
+        /// Not empty: turned, wrapped or stretched text, or something unknown in the format. Such a cell may leave the
+        /// row lower than the font asks.
+        var manner = ""
     }
 
     func line(_ index: Int) -> Line {
@@ -44,6 +47,14 @@ struct L2Styles: Sendable, Equatable {
 
     func size(of line: Line) -> UInt32 {
         fonts.indices.contains(line) ? fonts[line].size : 0
+    }
+
+    func holds(_ line: Line) -> Bool {
+        fonts.indices.contains(line) ? fonts[line].manner.isEmpty : true
+    }
+
+    func manner(_ line: Line) -> [UInt8] {
+        fonts.indices.contains(line) ? Array(fonts[line].manner.utf8) : []
     }
 
     func digest(ofFace face: Int) -> [UInt8] {
@@ -186,8 +197,18 @@ struct L2Styles: Sendable, Equatable {
         var fonts = [LineFont(face: [], size: 0)]
         var known: [LineFont: Line] = [:]
         lines = tables.formats.enumerated().map { index, format in
-            guard let font = font(format.font) else { return -1 - index }
-            if let base, font.face == base.face, font.size <= base.size { return 0 }
+            guard var font = font(format.font), let rotation = format.rotation, format.alignments <= 1 else {
+                return -1 - index
+            }
+            if rotation != 0 {
+                // a face apart: what the turned text of a font takes is no measure for another cell
+                font.face = Array(SHA256.hash(data: font.face + Array("turned \(rotation)".utf8)).prefix(16))
+                font.manner = "turned"
+            } else if let base, font.face == base.face, font.size <= base.size {
+                return 0
+            } else {
+                font.manner = format.isKnown ? format.stretch : "unknown \(index)"
+            }
             if let line = known[font] { return line }
             known[font] = fonts.count
             fonts.append(font)
@@ -234,6 +255,9 @@ private final class L2StylesHandler: XMLTagHandler {
         /// are aligned alike (ECMA-376 Part 1, §18.18.40): an empty cell of another alignment ends it.
         var spread: UInt8? = 0
         var rotation: Int? = 0
+        /// Wrapped, justified or distributed: Excel was not asked how high such a row is. Empty: nothing of this.
+        var stretch = ""
+        var alignments = 0
         var isLocked: Bool? = true
         var isHidden: Bool? = false
         /// The rendering of the cell includes the button of a pivot table (ECMA-376 Part 1, §18.8.45).
@@ -285,7 +309,7 @@ private final class L2StylesHandler: XMLTagHandler {
     ].map(main)
     private static let attributes = [
         "fillId", "borderId", "pivotButton", "horizontal", "textRotation", "locked", "hidden", "patternType", "style",
-        "fontId", "xfId", "builtinId",
+        "fontId", "xfId", "builtinId", "wrapText", "vertical",
     ].map { XMLName(nil, $0) }
     static let vocabulary = XMLVocabulary(elements + attributes)
     static let tracked = elements
@@ -310,6 +334,8 @@ private final class L2StylesHandler: XMLTagHandler {
     private let pivotButton = attributeID("pivotButton")
     private let horizontal = attributeID("horizontal")
     private let textRotation = attributeID("textRotation")
+    private let wrapText = attributeID("wrapText")
+    private let vertical = attributeID("vertical")
     private let locked = attributeID("locked")
     private let hidden = attributeID("hidden")
     private let patternType = attributeID("patternType")
@@ -628,6 +654,15 @@ private final class L2StylesHandler: XMLTagHandler {
                 default: nil
                 }
             current.rotation = Self.index(element.integer(textRotation))
+            current.alignments += 1
+            let isWrapped = wrapText.map { Self.boolean(element.attribute($0), default: false) != false } ?? true
+            let across = element.attribute(horizontal)
+            let down = vertical.flatMap { element.attribute($0) } ?? "bottom"
+            let isWide = across == "justify" || across == "distributed"
+            let isUsual = down == "top" || down == "center" || down == "bottom"
+            current.stretch =
+                isUsual && !isWide && !isWrapped
+                ? "" : "\(isWrapped ? "wrapped" : "") \(isWide ? across ?? "" : "") \(isUsual ? "" : down)"
         } else if name == protection, let locked, let hidden {
             current.isLocked = Self.boolean(element.attribute(locked), default: true)
             current.isHidden = Self.boolean(element.attribute(hidden), default: false)

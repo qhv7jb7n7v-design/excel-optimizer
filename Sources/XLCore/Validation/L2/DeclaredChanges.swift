@@ -64,7 +64,9 @@ enum DeclaredChanges {
         // The height of a row depends on the merges, and those of the plan are not believed. Where no cell goes and no
         // row loses its style, the declared bytes say that the rows are the same.
         if sourceOptions.edit.map({ $0.removesCells || $0.stripsLines }) ?? true {
-            guard let merges = old.merges else { return [L2Difference(part: part, check: .unreadable)] }
+            guard let merges = old.merges?.filter({ $0.firstRow < $0.lastRow }) else {
+                return [L2Difference(part: part, check: .unreadable)]
+            }
             if Set(merges) != Set(sourceOptions.merged) {
                 sourceOptions.merged = merges
                 copyOptions.merged = merges

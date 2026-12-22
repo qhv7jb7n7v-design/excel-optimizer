@@ -203,12 +203,14 @@ private func basis(_ source: Markup, styles: L2Styles, formatReferences: [CellAr
         return look < 0 ? .max : UInt32(look + 7)
     }
     let faces = Array(Set(styles.fonts.dropFirst().map(\.face)))
+    let manners = Array(Set(styles.fonts.map(\.manner)))
     let fonts = (0..<64).map { index -> StyleFont in
         let line = styles.line(index)
         guard line > 0 else { return line == 0 ? .quiet : .unknown }
         let font = styles.fonts[line]
         return StyleFont(
-            face: UInt32((faces.firstIndex(of: font.face) ?? 0) + 1), size: font.size)
+            face: UInt32((faces.firstIndex(of: font.face) ?? 0) + 1), size: font.size,
+            manner: font.manner.isEmpty ? 0 : UInt32((manners.firstIndex(of: font.manner) ?? 0) + 1))
     }
     return SheetBasis(
         boundary: DataBoundary(

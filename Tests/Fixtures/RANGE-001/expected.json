@@ -1535,7 +1535,7 @@
  },
  "pos_fill_alignment.xlsx": {
   "blockers": [],
-  "note": "fill alignment is visible on an empty cell like centerContinuous, and the two differ; right, vertical, wrap, indent and rotation alone are not; rotation counts with a border or a fill",
+  "note": "fill alignment is visible on an empty cell like centerContinuous, and the two differ; right, vertical, wrap, indent and rotation alone are not; rotation counts with a border or a fill, and for the height of the row",
   "offered": true,
   "sheets": {
    "xl/worksheets/sheet1.xml": {
@@ -1552,6 +1552,10 @@
      [
       "D5",
       "alignment"
+     ],
+     [
+      "F5",
+      "rowHeight"
      ],
      [
       "B6",
@@ -1574,10 +1578,9 @@
       "alignment"
      ]
     ],
-    "newDimension": "A1:D8",
+    "newDimension": "A1:F8",
     "removedCells": [
      "E5",
-     "F5",
      "A6",
      "D6",
      "B7",
@@ -2051,36 +2054,101 @@
    }
   }
  },
- "pos_row_height_merged.xlsx": {
+ "pos_row_height_alignment.xlsx": {
   "blockers": [],
-  "note": "A1:C1 is a merged title in a large font: Excel does not measure the row by it, so D1 stays; the same in row 3",
+  "note": "turned (1, 2, 10) and wrapped or stretched text (3, 4, 5, 8) does not hold up a row for another cell; an empty cell does for empty ones just like it (4, 7); shrunk text (6) and runs of a smaller size (9) do no harm",
   "offered": true,
   "sheets": {
    "xl/worksheets/sheet1.xml": {
-    "boundary": "A1:C2",
+    "boundary": "A1:A10",
     "keptCells": [
      [
-      "D1",
+      "B1",
       "rowHeight"
      ],
      [
-      "D3",
-      "merge"
+      "B2",
+      "rowHeight"
      ],
      [
-      "E3",
-      "merge"
+      "B3",
+      "rowHeight"
      ],
      [
-      "F3",
+      "B4",
+      "rowHeight"
+     ],
+     [
+      "D4",
+      "rowHeight"
+     ],
+     [
+      "B5",
+      "rowHeight"
+     ],
+     [
+      "B7",
+      "rowHeight"
+     ],
+     [
+      "B8",
+      "rowHeight"
+     ],
+     [
+      "B10",
       "rowHeight"
      ]
     ],
-    "newDimension": "A1:F3",
+    "newDimension": "A1:D10",
     "removedCells": [
-     "E1",
+     "C1",
+     "C3",
+     "C4",
+     "B6",
+     "C7",
+     "B9",
+     "C10"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_row_height_merged.xlsx": {
+  "blockers": [],
+  "note": "A3:A4 is merged over two rows: Excel measures neither by it, so D3 and D4 stay; A1:B1 and D5:E5 hold up their rows, and so does B2 in a hidden column",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:B3",
+    "keptCells": [
+     [
+      "D3",
+      "rowHeight"
+     ],
+     [
+      "A4",
+      "merge"
+     ],
+     [
+      "D4",
+      "rowHeight"
+     ],
+     [
+      "D5",
+      "merge"
+     ],
+     [
+      "E5",
+      "merge"
+     ]
+    ],
+    "newDimension": "A1:E5",
+    "removedCells": [
+     "D1",
      "D2",
-     "G3"
+     "E3",
+     "F5"
     ],
     "removedRows": [],
     "rowsKept": {}
