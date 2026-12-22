@@ -64,6 +64,19 @@ enum AnonymizeInvocation: Equatable {
     case run(AnonymizeArguments)
 }
 
+struct ValidateOptions: Equatable {
+    var source: String
+    var copy: String
+    var format = ReportFormat.md
+    var report: String?
+    var verbose = false
+}
+
+enum ValidateInvocation: Equatable {
+    case help
+    case run(ValidateOptions)
+}
+
 /// Our own parser: the errors of swift-argument-parser can't be translated (design 1.5 §4, НФТ-8).
 /// `--name value`, `--name=value`, `--` ends the options, the only short option is `-h`.
 enum ArgumentParser {
@@ -205,6 +218,22 @@ enum ArgumentParser {
                 scrubOpaque: scanned.seen.contains("--scrub-opaque"), confirm: confirmations,
                 overwrite: scanned.seen.contains("--overwrite"), format: format ?? .md,
                 report: scanned.values["--report"], verbose: scanned.seen.contains("--verbose")))
+    }
+
+    static func validate(_ arguments: [String]) throws(UsageError) -> ValidateInvocation {
+        let scanned = try scan(
+            arguments, valued: ["--format", "--report", "--lang"], flags: ["--verbose", "--help", "-h"])
+        let format = try reportFormat(scanned)
+        if scanned.seen.contains("--help") { return .help }
+
+        let files = scanned.files
+        guard let source = files.first, !source.isEmpty else { throw UsageError("cli.error.missingFile") }
+        guard files.count > 1, !files[1].isEmpty else { throw UsageError("cli.validate.error.missingCopy") }
+        if files.count > 2 { throw UsageError("cli.error.extraArgument", files[2]) }
+        return .run(
+            ValidateOptions(
+                source: source, copy: files[1], format: format ?? .md, report: scanned.values["--report"],
+                verbose: scanned.seen.contains("--verbose")))
     }
 
     static func analyze(_ arguments: [String]) throws(UsageError) -> AnalyzeInvocation {

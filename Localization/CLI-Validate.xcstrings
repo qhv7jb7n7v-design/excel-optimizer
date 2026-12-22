@@ -1,0 +1,630 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "cli.usage.validate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage: xlopt validate <source> <copy> [options]\n\nCompares two workbooks: what the sheets show and compute, and the content of every\nother part. Both files are only read. Made for copies written by xlopt: a workbook\nsaved again in Excel differs in many places, because Excel renumbers styles and rows.\n\n  --format md|json    format of the report (default md)\n  --lang ru|en        language of the report and messages (default: from the locale)\n  --report <path>     write the report to a file instead of standard output\n  --verbose           stages and durations to standard error\n  -h, --help          this help\n\nExit codes: 0 no differences; 6 there are differences; 2 a file cannot be compared,\nor a part of it cannot be read; 64 wrong arguments; 70 internal error;\n73 the report was not written; 130 interrupted."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование: xlopt validate <исходник> <копия> [опции]\n\nСравнивает две книги: что показывают и считают листы, и содержимое всех остальных\nчастей. Оба файла только читаются. Команда рассчитана на копии, записанные xlopt:\nкнига, пересохранённая в Excel, отличается во многих местах, потому что Excel\nперенумеровывает стили и строки.\n\n  --format md|json    формат отчёта (по умолчанию md)\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --report <путь>     записать отчёт в файл, а не в стандартный вывод\n  --verbose           этапы и длительности в поток ошибок\n  -h, --help          эта справка\n\nКоды возврата: 0 отличий нет; 6 отличия есть; 2 файл нельзя сравнить или его часть\nне читается; 64 неверные аргументы; 70 внутренняя ошибка; 73 отчёт не записан;\n130 прервано."
+          }
+        }
+      }
+    },
+    "cli.validate.error.copy.binary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the copy is a binary workbook (.xlsb), such workbooks are not compared"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "копия – двоичная книга (.xlsb), такие книги не сравниваются"
+          }
+        }
+      }
+    },
+    "cli.validate.error.copy.rejected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the copy cannot be read as an Excel workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "копия не читается как книга Excel"
+          }
+        }
+      }
+    },
+    "cli.validate.error.missingCopy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the second file, the copy, is missing"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "не указан второй файл – копия"
+          }
+        }
+      }
+    },
+    "cli.validate.error.reportIsInput": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--report points to one of the compared files, they are not changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--report указывает на один из сравниваемых файлов, они не изменяются"
+          }
+        }
+      }
+    },
+    "cli.validate.error.sameFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "both arguments lead to the same file, there is nothing to compare"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "оба аргумента ведут к одному файлу, сравнивать нечего"
+          }
+        }
+      }
+    },
+    "cli.validate.error.source.binary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the source is a binary workbook (.xlsb), such workbooks are not compared"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "исходник – двоичная книга (.xlsb), такие книги не сравниваются"
+          }
+        }
+      }
+    },
+    "cli.validate.error.source.rejected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the source cannot be read as an Excel workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "исходник не читается как книга Excel"
+          }
+        }
+      }
+    },
+    "md.validate.compared.parts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parts compared: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сравнено частей: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.compared.sheets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worksheets among them: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из них листов: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.expected.calcChain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "order of calculation, Excel builds it again"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "порядок вычислений, Excel построит его заново"
+          }
+        }
+      }
+    },
+    "md.validate.expected.printerSettings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "printer settings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "настройки принтера"
+          }
+        }
+      }
+    },
+    "md.validate.expected.thumbnail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "preview picture of the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "миниатюра файла"
+          }
+        }
+      }
+    },
+    "md.validate.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.outcome.different": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbooks differ."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книги отличаются."
+          }
+        }
+      }
+    },
+    "md.validate.outcome.incomplete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No differences were found, but not everything could be read: the comparison is incomplete."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отличий не найдено, но прочитать удалось не всё: сравнение неполное."
+          }
+        }
+      }
+    },
+    "md.validate.outcome.same": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No differences were found."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отличий не найдено."
+          }
+        }
+      }
+    },
+    "md.validate.part.added": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "only in the copy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "есть только в копии"
+          }
+        }
+      }
+    },
+    "md.validate.part.changed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "other content"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "другое содержимое"
+          }
+        }
+      }
+    },
+    "md.validate.part.contentType": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "other content type"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "другой тип содержимого"
+          }
+        }
+      }
+    },
+    "md.validate.part.missing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "missing in the copy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нет в копии"
+          }
+        }
+      }
+    },
+    "md.validate.part.relationships": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "other links between parts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "другие связи между частями"
+          }
+        }
+      }
+    },
+    "md.validate.row": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "row %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "строка %1$lld"
+          }
+        }
+      }
+    },
+    "md.validate.scope": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compared: values, formulas, visible formatting, sizes, conditional formatting and other parts. Without a plan the comparison cannot tell whether empty cells that show nothing were removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сравнены значения, формулы, видимое оформление, размеры, условное форматирование и остальные части. Без плана нельзя узнать, удалены ли пустые ячейки, в которых ничего не видно."
+          }
+        }
+      }
+    },
+    "md.validate.section.expected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missing in the copy, harmless: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет в копии, это безвредно: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.section.parts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Differences in other parts: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отличия в других частях: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.section.sheets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Differences on the sheets: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отличия на листах: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.section.unreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not compared: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не сравнено: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.sheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sheet “%1$@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лист «%1$@»"
+          }
+        }
+      }
+    },
+    "md.validate.side.copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in the copy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в копии"
+          }
+        }
+      }
+    },
+    "md.validate.side.source": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in the source"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в исходнике"
+          }
+        }
+      }
+    },
+    "md.validate.source": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Source: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходник: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel Optimizer comparison report"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отчёт сравнения Excel Optimizer"
+          }
+        }
+      }
+    },
+    "md.validate.unreadable.damaged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the data are damaged"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "данные повреждены"
+          }
+        }
+      }
+    },
+    "md.validate.unreadable.io": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a disk error"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ошибка диска"
+          }
+        }
+      }
+    },
+    "md.validate.unreadable.limit": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "over a limit of safe reading"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "превышен предел безопасного чтения"
+          }
+        }
+      }
+    },
+    "md.validate.unreadable.unclear": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the check can say nothing certain about it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "проверка не может сказать ничего определённого"
+          }
+        }
+      }
+    },
+    "md.validate.unreadable.xml": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not valid XML"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "некорректный XML"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
