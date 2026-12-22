@@ -305,6 +305,19 @@ private func cells(_ sqref: String) -> Set<String> {
         #expect(try locate(edit(0, of: 2, ("A1 B1", [0, 1])), body).patches.patches.isEmpty)
     }
 
+    /// `xml:` is no foreign prefix: a rule goes with it, and one that stays keeps it as written.
+    @Test func attributesOfXMLItself() throws {
+        let spaced = [1, 2].map { rule($0, "<formula xml:space = 'preserve'> A1>\($0)</formula>") }
+        let body = block("A1", spaced[0] + spaced[1])
+        #expect(try cut(body, edit(0, of: 2, ("A1:A2", [0]))) == block("A1:A2", spaced[0]))
+        #expect(
+            try cut(body, edit(0, of: 2, ("A1", [1]), ("A2", [0]))) == block("A1", spaced[1]) + block("A2", spaced[0]))
+        #expect(try cut(body, edit(0, of: 2)).isEmpty)
+        // only that very prefix
+        let near = rule(2, #"<formula z:space="preserve">1</formula>"#)
+        #expect(failure(edit(0, of: 2, ("A1", [0])), block("A1", rule(1) + near)) == .unexpectedMarkup)
+    }
+
     /// Extensions and other namespaces that stay in their place are whole; nothing takes them away or repeats them.
     @Test func whatIsUnknownIsKeptOrTheEditIsRefused() throws {
         let extended = rule(1, #"<formula>1</formula><extLst><ext uri="{1}"><z:id>&amp;</z:id></ext></extLst>"#)
@@ -319,8 +332,8 @@ private func cells(_ sqref: String) -> Set<String> {
         let marked = #"<cfRule type="expression" priority="1" z:id="1"/>"#
         #expect(failure(edit(0, of: 2, ("A1", [1])), block("A1", marked + rule(2))) == .unexpectedMarkup)
         #expect(failure(edit(0, of: 1), block("A1", rule(1, "<z:x/>"))) == .unexpectedMarkup)
-        // a comment or text between the rules
-        for between in ["<!--a-->", "text"] {
+        // a comment, an instruction or text between the rules
+        for between in ["<!--a-->", "<?a b?>", "text"] {
             let body = block("A1", rule(1) + between + rule(2))
             #expect(failure(edit(0, of: 2), body) == .unexpectedMarkup)
             #expect(failure(edit(0, of: 2, ("A1:A2", [0]), ("A1", [1])), body) == .unexpectedMarkup)

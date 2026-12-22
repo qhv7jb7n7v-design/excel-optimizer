@@ -7,7 +7,8 @@ Dev tool only, stdlib only: every fixture is built by hand, nothing is skipped.
   python3 -I Tools/fixtures/make_range003_fixtures.py check Tests/Fixtures/RANGE-003     # reference vs expected
   python3 -I Tools/fixtures/make_range003_fixtures.py unreadable Tests/Fixtures/RANGE-003-unreadable
 
-The last ones are workbooks with something to merge on a sheet that L2 cannot read, or the write refuses. The
+The last ones are workbooks with something to merge on a sheet that L2 cannot read, or the write refuses; two only
+look like it: "extension" (never merged, by the techcard) and "nothing". The
 reference knows nothing of L2, so `check` does not take them; the Swift tests do.
 
 expected.json is written from the descriptions below by hand, not from the reference output. Rules are named by
@@ -236,6 +237,20 @@ def build_unreadable():
         "A1:A3", rule(1, "A1&gt;5"), rule(2, "A1&gt;9", dxf=2)) + cf(
         "A4:A6", rule(3, "A4&gt;5"), "<!-- 1 -->", rule(4, "A4&gt;9", dxf=2))),
        "the second element goes with its comment: the write refuses that")
+    # with empty cells past the data as well: RANGE-001 must be written whatever becomes of the rules
+    tail = F.DATA_3x5 + [F.row(r, [F.cell(f"A{r}", s=1)]) for r in range(6, 40)]
+    for name, extra, note, why in (
+            ("comment_after_rules", "<!-- 1 -->", "a comment", "sheet"), ("instruction_after_rules", "<?a b?>", "an instruction", "sheet"),
+            ("foreign_after_rules", '<z:note xmlns:z="urn:z"/>', "an element of another namespace", "extension")):
+        ux(name + ".xlsx", F.sheet_xml(tail, after=cf("A1:A3", rule(1, "A1&gt;5")) + cf(
+            "A4:A6", rule(2, "A4&gt;5"), extra)), note + " after the last rule of an element", why=why)
+    ux("foreign_attribute_in_rule.xlsx", F.sheet_xml(tail, after=cf("A1:A3", rule(1, "A1&gt;5")) + cf(
+        "A4:A6", rule(2, "A4&gt;5").replace("<formula>", '<formula xmlns:z="urn:z" z:a="1">'))),
+       "an attribute of another namespace in the rule that goes")
+    space = '<formula xml:space="preserve">'
+    ux("xml_space.xlsx", F.sheet_xml(tail, after=cf("A1:A3", rule(1, "A1&gt;5").replace("<formula>", space)) + cf(
+        "A4:A6", rule(2, "A4&gt;5").replace("<formula>", space)) + cf("A7:A9", rule(3, "A7&gt;5"))),
+       "nothing wrong: xml:space belongs to XML itself", why="nothing")
     ux("comment_in_scale.xlsx", F.sheet_xml(F.DATA_3x5, after=two + cf("C1:C5", rule(
         3, kind="colorScale", dxf=None, body='<colorScale><!-- 1 --><cfvo type="min"/><cfvo type="max"/><color '
         'rgb="FFFF0000"/><color rgb="FF00FF00"/></colorScale>'))), "a comment inside a colour scale")

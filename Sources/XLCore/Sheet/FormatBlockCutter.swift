@@ -236,7 +236,8 @@ final class FormatBlockCutter {
         return nil
     }
 
-    /// Of an application this one does not know, or an extension.
+    /// Of an application this one does not know, or an extension. The prefix `xml` belongs to XML itself, and Excel
+    /// writes `xml:space` on formulas (MS-OI29500, 18.3.1.43, b).
     private func isForeign(
         _ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow
     ) -> Bool {
@@ -245,7 +246,8 @@ final class FormatBlockCutter {
         let isRead = window.withBytes(tag.range) { bytes in
             RawTag.forEachAttribute(bytes) { name, _ in
                 guard let colon = name.firstIndex(of: UInt8(ascii: ":")) else { return }
-                if !name[..<colon].elementsEqual("xmlns".utf8) { found = true }
+                let prefix = name[..<colon]
+                if !prefix.elementsEqual("xmlns".utf8), !prefix.elementsEqual("xml".utf8) { found = true }
             }
         }
         return isRead != true || found

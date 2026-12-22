@@ -11,6 +11,10 @@
   "note": "two cols elements",
   "unreadable": "sheet"
  },
+ "comment_after_rules.xlsx": {
+  "note": "a comment after the last rule of an element",
+  "unreadable": "sheet"
+ },
  "comment_between_rules.xlsx": {
   "note": "the second element goes with its comment: the write refuses that",
   "unreadable": "sheet"
@@ -25,6 +29,18 @@
  },
  "dimension_without_ref.xlsx": {
   "note": "dimension names no range",
+  "unreadable": "sheet"
+ },
+ "foreign_after_rules.xlsx": {
+  "note": "an element of another namespace after the last rule of an element",
+  "unreadable": "extension"
+ },
+ "foreign_attribute_in_rule.xlsx": {
+  "note": "an attribute of another namespace in the rule that goes",
+  "unreadable": "sheet"
+ },
+ "instruction_after_rules.xlsx": {
+  "note": "an instruction after the last rule of an element",
   "unreadable": "sheet"
  },
  "page_setup_reference.xlsx": {
@@ -78,5 +94,9 @@
  "x14_without_sqref.xlsx": {
   "note": "an x14 element names no range",
   "unreadable": "sheet"
+ },
+ "xml_space.xlsx": {
+  "note": "nothing wrong: xml:space belongs to XML itself",
+  "unreadable": "nothing"
  }
 }

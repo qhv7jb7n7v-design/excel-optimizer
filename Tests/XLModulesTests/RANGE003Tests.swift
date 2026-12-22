@@ -794,7 +794,7 @@ extension PartName {
     /// The sheet is left alone with a finding, the other one is cleaned, and the copy passes L1 and L2.
     @Test func theRestOfTheBookIsWritten() async throws {
         let fixtures = try expectations(Self.folder)
-        #expect(fixtures.count == 20)
+        #expect(fixtures.count == 25)
         for (file, expected) in fixtures {
             let source = Fixtures.url("\(Self.folder)/\(file)")
             let gate = await preflight(source, limits: ReadLimits(), log: SilentLog())
@@ -804,6 +804,14 @@ extension PartName {
             if expected["unreadable"]?.string == "styles" {
                 #expect(output.opportunities.isEmpty, "\(file)")
                 #expect(output.findings.map(\.code.rawValue) == ["A-05.partUnreadable"], "\(file)")
+                continue
+            }
+            if expected["unreadable"]?.string == "nothing" {
+                #expect(output.findings.isEmpty && edits(output).count == 2, "\(file)")
+                continue
+            }
+            if expected["unreadable"]?.string == "extension" {
+                #expect(output.findings.isEmpty && Array(edits(output).keys) == [Self.good], "\(file)")
                 continue
             }
             #expect(output.findings.map(\.code.rawValue) == ["RANGE-003.unreadableSheet"], "\(file)")
@@ -829,14 +837,65 @@ extension PartName {
 
     /// Not one sheet is left out for nothing: written all the same, it is refused by the cutter or by L2.
     @Test func eachOfThemWouldBeRefused() async throws {
-        for (file, _) in try expectations(Self.folder) {
+        for (file, expected) in try expectations(Self.folder)
+        where expected["unreadable"]?.string != "extension" {
             let (package, context) = try #require(await opened(Fixtures.url("\(Self.folder)/\(file)")))
             let sheet = try #require(
                 try await RuleMergeOptimizer.sheets(package, context).first { $0.part == Self.bad }, "\(file)")
             #expect(!sheet.plan.edits.isEmpty, "\(file)")
             let edit = SheetEdit(formats: sheet.plan.edits)
-            #expect(try await !isAccepted(edit, package, context), "\(file)")
+            let isFine = expected["unreadable"]?.string == "nothing"
+            #expect(try await isAccepted(edit, package, context) == isFine, "\(file)")
         }
+    }
+
+    /// Every operation of 0.3 at once: what stands among the rules stops RANGE-003 on that sheet and nothing else.
+    @Test(arguments: [
+        ("comment_after_rules", "<!-- 1 -->"), ("instruction_after_rules", "<?a b?>"),
+        ("foreign_after_rules", "<z:note xmlns:z=\"urn:z\"/>"), ("foreign_attribute_in_rule", " z:a=\"1\""),
+        ("xml_space", nil),
+    ])
+    func allOperationsAreWritten(file: String, stays: String?) async throws {
+        let source = Fixtures.url("\(Self.folder)/\(file).xlsx")
+        let gate = await preflight(source, limits: ReadLimits(), log: SilentLog())
+        let context = try #require(gate.context)
+        let package = try #require(gate.package)
+        var opportunities: [OptimizationOpportunity] = []
+        for optimizer in ModuleCatalog.optimizers03 {
+            opportunities += try await optimizer.propose(package, context: context).opportunities
+        }
+        #expect(Set(opportunities.map(\.module.rawValue)).isSuperset(of: ["PKG-001", "RANGE-001", "RANGE-003"]))
+        let target = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).xlsx")
+        defer { try? FileManager.default.removeItem(at: target) }
+        let report = try await Executor.execute(
+            ExecutionRequest(
+                plan: try Planner(policy: context.policy, opportunities: opportunities)
+                    .plan(selection: Set(opportunities.map(\.id))),
+                granted: Set(WriteConfirmation.allCases), destination: .sibling(target, overwrite: false),
+                source: source),
+            source: gate, progress: NoExecutionProgress())
+        #expect(report.l1.passed && report.l2?.differences.isEmpty == true)
+
+        let (written, _) = try #require(await opened(target))
+        let text = try content(written.stream(Self.bad))
+        #expect(!text.contains("<row r=\"30\""))  // RANGE-001
+        if let stays {
+            #expect(text.contains(stays) && text.contains("sqref=\"A4:A6\""))
+        } else {
+            #expect(text.components(separatedBy: "<cfRule").count == 2)
+            #expect(text.contains("<formula xml:space=\"preserve\">A1&gt;5</formula>"))
+            #expect(text.contains("sqref=\"A1:A9\""))
+        }
+        #expect(try content(written.stream(Self.good)).components(separatedBy: "<cfRule").count == 2)
+    }
+
+    private func content(_ source: some ByteSource) throws -> String {
+        var bytes: [UInt8] = []
+        var buffer = [UInt8](repeating: 0, count: 64 << 10)
+        while case let count = try buffer.withUnsafeMutableBytes({ try source.read(into: $0) }), count > 0 {
+            bytes += buffer[..<count]
+        }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     private func isAccepted(
