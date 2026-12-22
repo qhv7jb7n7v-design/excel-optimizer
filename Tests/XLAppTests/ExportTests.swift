@@ -210,6 +210,22 @@ private func hashes(_ report: String) -> Set<Substring> {
         #expect(try Data(contentsOf: source) == saved)
     }
 
+    @MainActor @Test
+    func theWriteOffTheMainActorGivesTheSameBytesAndTheSameRefusal() async throws {
+        let (folder, source) = try workbook("book.xlsx")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = await report(of: source)
+        let file = try session.export(.json)
+        let target = folder.appending(path: file.defaultName)
+
+        try await ReportWriter.writeOffMain(file, to: target)
+        #expect(try Data(contentsOf: target) == file.data)
+
+        let before = try Data(contentsOf: source)
+        await #expect(throws: ExportError.protectedTarget) { try await ReportWriter.writeOffMain(file, to: source) }
+        #expect(try Data(contentsOf: source) == before)
+    }
+
     @MainActor @Test(arguments: ExportKind.allCases)
     func anOrdinaryTargetGetsTheBytesOfTheReport(kind: ExportKind) async throws {
         let (folder, source) = try workbook("book.xlsx")

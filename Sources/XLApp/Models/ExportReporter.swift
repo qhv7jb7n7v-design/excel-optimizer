@@ -79,6 +79,14 @@ enum ReportWriter {
         try report.data.write(to: target, options: .atomic)
     }
 
+    /// The same write off the main actor: the links and the file identity are asked of a disk that may have hung.
+    /// A cancelled task gets `CancellationError` and the write may still end on its own.
+    static func writeOffMain(_ report: ReportFile, to target: URL) async throws {
+        let outcome = await OffMain.run { Result { try write(report, to: target) } }
+        guard let outcome else { throw CancellationError() }
+        try outcome.get()
+    }
+
     /// The words of the alert.
     static func failureText(_ error: any Error, localizer: Localizer) -> String {
         let reason =

@@ -69,10 +69,14 @@ struct ReportExporting: ViewModifier {
         let done: (NSApplication.ModalResponse) -> Void = { response in
             self.panel = nil
             guard response == .OK, let target = panel.url else { return }
-            do {
-                try ReportWriter.write(report, to: target)
-            } catch {
-                fail(error)
+            Task { @MainActor in
+                do {
+                    try await ReportWriter.writeOffMain(report, to: target)
+                } catch is CancellationError {
+                    return
+                } catch {
+                    fail(error)
+                }
             }
         }
         if let window = NSApp.keyWindow {
