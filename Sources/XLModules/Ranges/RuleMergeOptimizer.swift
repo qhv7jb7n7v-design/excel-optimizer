@@ -1,6 +1,7 @@
 // RANGE-003 — duplicate rules of conditional formatting (techcard RANGE-003, design 3.2, ADR-0012).
 //
-// Detection only: `SheetCutter` edits the sheets. What is found, and why a sheet is left alone, A-05 reports.
+// Detection only: `SheetCutter` edits the sheets. What is found, and why a sheet is left alone, A-05 reports; only a
+// sheet over a limit of the merge itself is a finding of this module.
 
 import XLCore
 import XLPackage
@@ -13,9 +14,29 @@ public struct RuleMergeOptimizer: Optimizer {
 
     /// Confirmations the user has refused: the finding of A-05 is all that is left then.
     private let declined: Set<WriteConfirmation>
+    private let limits: Limits
 
     public init(declined: Set<WriteConfirmation> = []) {
+        self.init(declined: declined, limits: Limits())
+    }
+
+    init(declined: Set<WriteConfirmation> = [], limits: Limits) {
         self.declined = declined
+        self.limits = limits
+    }
+
+    struct Limits: Sendable {
+        var work = RuleMerger.workLimit
+        /// Of L2: past it the copy is refused.
+        var pairs = FormatZones.pairLimit
+    }
+
+    /// The second argument of the finding `limitExceeded`.
+    enum LimitReason: String, Sendable, CaseIterable {
+        /// L2 could not check the sheet: too many pairs "zone × rule" (design 3.2, 5.4).
+        case tooManyZones
+        /// Comparing the ranges takes too long.
+        case tooManyComparisons
     }
 
     public func propose(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> OptimizerOutput {
@@ -24,8 +45,17 @@ public struct RuleMergeOptimizer: Optimizer {
             context.format.kind != .xlsb, !declined.contains(.conditionalFormatMerge)
         else { return OptimizerOutput() }
 
-        let changes = try await Self.sheets(package, context).filter { !$0.plan.edits.isEmpty }
-        guard !changes.isEmpty else { return OptimizerOutput() }
+        let sheets = try await Self.sheets(package, context, limits: limits)
+        let factory = FindingFactory(module: id)
+        let findings = sheets.compactMap { sheet in
+            sheet.limit.map {
+                factory.finding(
+                    "limitExceeded", .warning, arguments: [sheet.name, .literal($0.rawValue)],
+                    subjects: [.sheet(.part(sheet.part))])
+            }
+        }
+        let changes = sheets.filter { $0.limit == nil && !$0.plan.edits.isEmpty }
+        guard !changes.isEmpty else { return OptimizerOutput(findings: findings) }
         let bytes = changes.reduce(Int64(0)) { $0 + $1.savedBytes(context) }
         let opportunity = OptimizationOpportunity(
             id: OpportunityID(rawValue: id.rawValue), module: id, risk: .medium,
@@ -34,21 +64,23 @@ public struct RuleMergeOptimizer: Optimizer {
             changeSet: ChangeSet(
                 changes.map { PartChange(part: $0.part, action: .editSheet(SheetEdit(formats: $0.plan.edits))) }),
             benefit: .tidy)
-        return OptimizerOutput(opportunities: [opportunity])
+        return OptimizerOutput(opportunities: [opportunity], findings: findings)
     }
 
     struct Sheet: Sendable {
         let part: PartName
+        let name: TextArgument
         let formats: SheetFormats
         let plan: RuleMergePlan
+        /// Why the plan is not offered.
+        var limit: LimitReason?
 
-        /// L2 looks at every rule of every zone of both versions and refuses the copy past its limit (design 3.2,
-        /// 5.4): such a sheet is not offered. The versions are counted together, which is never too few.
-        func canBeValidated(limit: Int = FormatZones.pairLimit) -> Bool {
-            guard !plan.edits.isEmpty else { return true }
+        /// The pairs "zone × rule" L2 goes through. It cuts the zones of both versions at the edges of both, so they
+        /// are counted together: one by one they could come out too few.
+        func pairs(limit: Int) -> Int {
             let extended = formats.extended.map { $0.areas ?? [KeepAreas.wholeSheet] }
             let source = formats.blocks.flatMap { block in block.rules.map { _ in block.areas } }
-            return FormatZones.pairs(of: source + extended + plan.areas(in: formats) + extended, limit: limit) <= limit
+            return FormatZones.pairs(of: source + extended + plan.areas(in: formats) + extended, limit: limit)
         }
 
         /// Before the dry-run: the text of what goes, less the longer ranges, at the compression of the sheet.
@@ -71,10 +103,10 @@ public struct RuleMergeOptimizer: Optimizer {
         }
     }
 
-    /// The plan of every worksheet that may be edited, in the order of the workbook. Empty when the styles cannot be
+    /// The plan of every worksheet that may be edited, or the limit it is over, in the order of the workbook. Empty when the styles cannot be
     /// read or the workbook is over the limits.
     static func sheets(
-        _ package: any ReadOnlyPackage, _ context: AnalysisContext, checksNames: Bool = true
+        _ package: any ReadOnlyPackage, _ context: AnalysisContext, limits: Limits = Limits(), checksNames: Bool = true
     ) async throws -> [Sheet] {
         let maker: ConditionalRuleKeyMaker
         let names: WorkbookNames
@@ -87,11 +119,14 @@ public struct RuleMergeOptimizer: Optimizer {
         } catch is AnalysisMemoError {
             return []
         }
-        var parts: [PartName] = []
-        for entry in context.sheets.entries where entry.kind == .worksheet {
-            if let part = entry.part, !parts.contains(part) { parts.append(part) }
+        var seen: Set<PartName> = []
+        let entries = context.sheets.entries.filter { entry in
+            guard entry.kind == .worksheet, let part = entry.part else { return false }
+            return seen.insert(part).inserted
         }
-        let sheets = try await forEachPart(parts, width: context.limits.maxConcurrentPartReads) { part -> Sheet? in
+        let sheets = try await forEachPart(entries, width: context.limits.maxConcurrentPartReads) { entry -> Sheet? in
+            guard let part = entry.part else { return nil }
+            let name: TextArgument = if case .value(let value) = entry.name { .sensitive(value) } else { .part(part) }
             do {
                 let scan = try await SheetScanner.scan(part, of: package, context: context)
                 guard scan.refusal == nil, !scan.isOverLimit, scan.formats.problem == nil,
@@ -108,13 +143,21 @@ public struct RuleMergeOptimizer: Optimizer {
                         return .refused(refusal)
                     }
                 }
-                let sheet = Sheet(part: part, formats: scan.formats, plan: try RuleMerger.plan(scan.formats, outcomes))
-                return sheet.canBeValidated() ? sheet : nil
+                do {
+                    let plan = try RuleMerger.plan(scan.formats, outcomes, workLimit: limits.work)
+                    var sheet = Sheet(part: part, name: name, formats: scan.formats, plan: plan)
+                    if !plan.edits.isEmpty, sheet.pairs(limit: limits.pairs) > limits.pairs {
+                        sheet.limit = .tooManyZones
+                    }
+                    return sheet
+                } catch is WorkBudget.Exceeded {
+                    return Sheet(
+                        part: part, name: name, formats: scan.formats,
+                        plan: RuleMergePlan(rulesBefore: scan.formats.ruleCount), limit: .tooManyComparisons)
+                }
             } catch is PartReadError {
                 return nil
             } catch is AnalysisMemoError {
-                return nil
-            } catch is WorkBudget.Exceeded {
                 return nil
             }
         }

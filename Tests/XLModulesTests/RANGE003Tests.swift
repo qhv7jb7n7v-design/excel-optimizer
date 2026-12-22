@@ -465,12 +465,29 @@ private func opened(_ url: URL) async -> (package: any ReadOnlyPackage, context:
         #expect(compared == 30)
     }
 
-    /// A sheet L2 could not check is not offered.
-    @Test func limitOfL2() async throws {
+    /// A sheet L2 could not check, or one that takes too long, is not offered, and the user is told why.
+    @Test(
+        arguments: [
+            (RuleMergeOptimizer.Limits(pairs: 13), nil), (.init(pairs: 12), .tooManyZones),
+            (.init(work: 1), .tooManyComparisons),
+        ] as [(RuleMergeOptimizer.Limits, RuleMergeOptimizer.LimitReason?)])
+    func limits(limits: RuleMergeOptimizer.Limits, reason: RuleMergeOptimizer.LimitReason?) async throws {
         let (package, context) = try #require(await opened(Fixtures.url("RANGE-003/pos_covered.xlsx")))
-        let sheet = try #require(try await RuleMergeOptimizer.sheets(package, context).first)
-        // rules 1 and 2 on B1:B10, rule 3 on B3:B4: 2, 3 and 2 before, twice 2 (three zones) after
-        #expect(sheet.canBeValidated(limit: 13) && !sheet.canBeValidated(limit: 12))
+        // rules 1 and 2 on B1:B10, rule 3 on B3:B4: 2, 3 and 2 pairs before, three times 2 after
+        let output = try await RuleMergeOptimizer(limits: limits).propose(package, context: context)
+        #expect(output.opportunities.count == (reason == nil ? 1 : 0))
+        #expect(output.findings.map(\.code.rawValue) == (reason == nil ? [] : ["RANGE-003.limitExceeded"]))
+        guard let reason else { return }
+        let finding = try #require(output.findings.first)
+        #expect(finding.severity == .warning && finding.subjects.count == 1)
+        #expect(finding.message.arguments.last == .literal(reason.rawValue))
+    }
+
+    /// Nothing to merge: the limit of L2 does not matter.
+    @Test func limitWithoutDuplicates() async throws {
+        let (package, context) = try #require(await opened(Fixtures.url("RANGE-003/neg_differences.xlsx")))
+        let output = try await RuleMergeOptimizer(limits: .init(pairs: 0)).propose(package, context: context)
+        #expect(output.opportunities.isEmpty && output.findings.isEmpty)
     }
 
     @Test func opportunity() async throws {
@@ -551,6 +568,7 @@ private func row(_ sheet: RuleMergeOptimizer.Sheet) throws -> [String: Any] {
             .map { "\($0.rule) \($0.reason.rawValue)" }),
         "ranges": digest(lines), "how": sheet.plan.merged.map(\.how.rawValue),
         "why": sheet.plan.kept.map(\.reason.rawValue),
+        "pairs": sheet.pairs(limit: .max), "limit": sheet.limit?.rawValue ?? "",
         "groups": sheet.plan.edits.reduce(0) { $0 + max(0, $1.groups.count - 1) },
     ]
 }
