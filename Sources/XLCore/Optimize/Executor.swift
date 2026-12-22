@@ -1,8 +1,8 @@
 import Foundation
 
 // Execution (F-09; design 2.2, section 4; ADR-0010): the only code that writes a workbook (rule 4 of CLAUDE.md).
-// Gates → target ≠ source → free space → SourceIntegrity → temporary file → writer → fsync → L1 → source and
-// target checked again → atomic commit. The source is only read (НФТ-1); the result exists whole or not at all
+// Gates → target ≠ source → free space → SourceIntegrity → temporary file → writer → fsync → L1 → L2 of the
+// sheets changed by rule → source and target checked again → atomic commit. The source is only read (НФТ-1); the result exists whole or not at all
 // (НФТ-2): the temporary file is removed on every way out but the commit.
 
 public struct ExecutionRequest: Sendable {
@@ -78,6 +78,8 @@ public enum ExecutionError: Error, Sendable, Equatable {
     /// The source changed between the check and the commit: its path leads elsewhere, or a part no longer reads.
     case sourceChanged
     case validationFailed(L1Report)
+    /// L2: a sheet of the copy shows or computes something else than the source, or that could not be ruled out.
+    case semanticsChanged(L2Report)
     case cancelled
     /// The source was rejected or opened without a package: analysis only.
     case sourceNotWritable
@@ -90,7 +92,7 @@ public enum ExecutionError: Error, Sendable, Equatable {
     case replacementDirectoryUnavailable
     /// The writer refused the plan (a part of 4 GiB, a damaged ZIP64 field): an error of the plan, not the user's.
     case unwritable(reason: String)
-    /// `requireSaving`: the write and L1 went through, but the copy is not worth writing, so nothing was
+    /// `requireSaving`: the write, L1 and L2 went through, but the copy is not worth writing, so nothing was
     /// committed. The report is what would have been written (`target` was not created).
     case nothingToGain(ExecutionReport)
     // ADR-0011: rewrite (`Executor.rewrite`)
@@ -121,7 +123,10 @@ public enum Executor {
             try OutputFile.availableSpace(at: url)
         }
         var sink: (OutputFile) -> any PositionalByteSink = { $0 }
+        /// The finished temporary file, before any check reads it (tests replace it).
+        var written: (URL) -> Void = { _ in }
         var l1: (L1Report) -> L1Report = { $0 }
+        var l2: (L2Report?) -> L2Report? = { $0 }
         var beforeCommit: () -> Void = {}
         /// A part's content was compressed for the result or for `r(orig)` (tests: each part once).
         var compressed: (PartName) -> Void = { _ in }
@@ -244,6 +249,7 @@ public enum Executor {
         } catch {
             throw map(error, needed: needed, folder: folder, hooks: hooks)
         }
+        hooks.written(temporary.url)
         let wrote = clock.now
         try checkCancellation()
 
@@ -303,6 +309,16 @@ public enum Executor {
         }
         l1 = hooks.l1(l1)
         guard l1.passed else { throw .validationFailed(l1) }
+
+        // 7a. L2 on the same open file: what the sheets changed by rule show and compute
+        var l2: L2Report?
+        do throws(L2Error) {
+            l2 = try await L2Validator.validate(result: result, source: source, plan: plan)
+        } catch {
+            throw .cancelled
+        }
+        l2 = hooks.l2(l2)
+        if let l2, !l2.passed { throw .semanticsChanged(l2) }
         progress.report(.validating, done: 1, total: 1)
         let validated = clock.now
         try checkCancellation()
@@ -314,7 +330,7 @@ public enum Executor {
         func makeReport(committedAt end: ContinuousClock.Instant) -> ExecutionReport {
             ExecutionReport(
                 target: target, selected: plan.selected, sourceSize: package.file.size, resultSize: written.size,
-                sourceSHA256: integrity.sha256, parts: parts, becameZip64: written.becameZip64, l1: l1,
+                sourceSHA256: integrity.sha256, parts: parts, becameZip64: written.becameZip64, l1: l1, l2: l2,
                 savings: attributed.savings, overhead: attributed.overhead, codecs: Deflater.versions,
                 durations: PhaseDurations(
                     verifyingSource: seconds(verifying, verified), writing: seconds(verified, wrote),

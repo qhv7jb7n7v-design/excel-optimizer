@@ -225,6 +225,22 @@
         }
       }
     },
+    "ui.optimize.failure.detail.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More differences: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё отличий: %1$lld"
+          }
+        }
+      }
+    },
     "ui.optimize.failure.detail.part": {
       "localizations": {
         "en": {
@@ -237,6 +253,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Часть: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.detail.row": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, row %2$lld: %3$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, строка %2$lld: %3$@"
           }
         }
       }
@@ -381,6 +413,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Часть книги не удалось безопасно переписать. Скорее всего, это ошибка Excel Optimizer, а не вашей книги."
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.semantics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A sheet in the copy would not match the original. Most likely this is an error of Excel Optimizer, not of your workbook. Go back to the plan and leave out the operations that change sheets."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист в копии не совпал бы с исходным. Скорее всего, это ошибка Excel Optimizer, а не вашей книги. Вернитесь к плану и снимите выбор с операций, которые меняют листы."
           }
         }
       }
@@ -557,6 +605,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сохранять нечего"
+          }
+        }
+      }
+    },
+    "ui.optimize.failure.title.semantics": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy not saved: the check found a difference"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия не сохранена: проверка нашла отличие"
           }
         }
       }
@@ -1501,6 +1565,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "Нетронутые части совпадают побайтно"
+          }
+        }
+      }
+    },
+    "ui.optimize.l2.boundary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the edge of the data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "граница данных"
+          }
+        }
+      }
+    },
+    "ui.optimize.l2.columnAttributes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "column width, hiding or grouping"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ширина, скрытие или группировка столбцов"
+          }
+        }
+      }
+    },
+    "ui.optimize.l2.content": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "values and formulas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "значения и формулы"
+          }
+        }
+      }
+    },
+    "ui.optimize.l2.counts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the number of changes differs from the plan"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "число изменений не совпало с планом"
+          }
+        }
+      }
+    },
+    "ui.optimize.l2.dimension": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the used range of the sheet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "используемый диапазон листа"
+          }
+        }
+      }
+    },
+    "ui.optimize.l2.formatRules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "conditional formatting"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "условное форматирование"
+          }
+        }
+      }
+    },
+    "ui.optimize.l2.otherElements": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "other sheet settings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "другие настройки листа"
+          }
+        }
+      }
+    },
+    "ui.optimize.l2.rowAttributes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "row height, hiding or grouping"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "высота, скрытие или группировка строк"
+          }
+        }
+      }
+    },
+    "ui.optimize.l2.undeclaredChange": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a change that is not in the plan"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "изменение, которого нет в плане"
+          }
+        }
+      }
+    },
+    "ui.optimize.l2.unreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the sheet could not be checked"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лист не удалось проверить"
+          }
+        }
+      }
+    },
+    "ui.optimize.l2.visibleStyle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "fill, borders or protection of cells"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "заливка, границы или защита ячеек"
           }
         }
       }

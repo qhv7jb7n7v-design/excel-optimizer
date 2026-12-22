@@ -88,6 +88,8 @@ public struct ExecutionFailurePresenter: Sendable {
             make(
                 "title.validation", "validation", action: .backToPlan,
                 details: report.failures.map(wording.line))
+        case .semanticsChanged(let report):
+            make("title.semantics", "semantics", action: .backToPlan, details: lines(report))
         case .cancelled:
             make("title.cancelled", "cancelled", action: .backToPlan)
         case .sourceNotWritable:
@@ -159,6 +161,23 @@ public struct ExecutionFailurePresenter: Sendable {
             detailsTitle: localizer.string("ui.optimize.failure.details"), action: action,
             actionLabel: localizer.string(label.rawValue),
             spoken: [titleText, bodyText, assurance].joined(separator: " "))
+    }
+
+    /// "xl/worksheets/sheet1.xml, row 12: values and formulas": where and what, never the content. A long list
+    /// ends with the number of the rest.
+    private func lines(_ report: L2Report) -> [String] {
+        let shown = report.differences.prefix(20).map { difference in
+            let part = TextArgument.literal(TextSafety.line(difference.part.rawValue))
+            let check = TextArgument.literal(localizer.string("ui.optimize.l2.\(difference.check.rawValue)"))
+            guard let row = difference.row else {
+                return localizer.string(UIKey.optimizeFailureDetailCheck.rawValue, [part, check])
+            }
+            return localizer.string(
+                UIKey.optimizeFailureDetailRow.rawValue, [part, .integer(Int64(row)), check])
+        }
+        let rest = report.differenceCount - shown.count
+        guard rest > 0 else { return shown }
+        return shown + [localizer.string(UIKey.optimizeFailureDetailMore.rawValue, [.integer(Int64(rest))])]
     }
 
     private func partLine(_ part: PartName) -> String {

@@ -475,6 +475,11 @@ final class SheetBook {
         return Array(text.utf8)
     }()
 
+    /// Formats 0 and 1 show nothing on an empty cell, as `basis` says.
+    static let styles =
+        #"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="2">"#
+        + #"<xf numFmtId="0"/><xf numFmtId="14"/></cellXfs></styleSheet>"#
+
     static let basis = SheetBasis(boundary: DataBoundary(maxRow: 7, maxColumn: 1), styleClasses: [0, 0], keep: [])
 
     /// - Parameter ranges: of the rule that stays: a long text makes the sheet larger than it was.
@@ -514,12 +519,21 @@ final class SheetBook {
             with zipfile.ZipFile(sys.argv[1]) as old, zipfile.ZipFile(sys.argv[2], "w", zipfile.ZIP_DEFLATED,
                     compresslevel=int(sys.argv[3])) as new:
                 sheet = sys.stdin.buffer.read()
+                kind = "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"
+                link = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles"
+                more = {"xl/worksheets/sheet1.xml": lambda data: sheet,
+                        "[Content_Types].xml": lambda data: data.replace(b"</Types>",
+                            f'<Override PartName="/xl/styles.xml" ContentType="{kind}"/></Types>'.encode()),
+                        "xl/_rels/workbook.xml.rels": lambda data: data.replace(b"</Relationships>",
+                            f'<Relationship Id="s1" Type="{link}" Target="styles.xml"/></Relationships>'.encode())}
                 for name in old.namelist():
-                    new.writestr(name, sheet if name == "xl/worksheets/sheet1.xml" else old.read(name))
+                    new.writestr(name, more.get(name, lambda data: data)(old.read(name)))
+                new.writestr("xl/styles.xml", sys.argv[4])
             """
         let fixture = Fixtures.url("META-001/pos_printer_settings.xlsx")
         let made = ExecutorReferenceTests.python(
-            ["python3", "-I", "-c", script, fixture.path, url.path, String(level)], input: Data(Self.sheet))
+            ["python3", "-I", "-c", script, fixture.path, url.path, String(level), Self.styles], input: Data(Self.sheet)
+        )
         try #require(made.status == 0)
     }
 
@@ -537,16 +551,13 @@ final class SheetBook {
         await preflight(url, limits: ReadLimits(), log: SilentLog())
     }
 
-    /// Writes the selection. Until T15 `L1Validator` refuses every `editSheet`: only that one failure is taken out.
+    /// Writes the selection. `checksMeaning` false: L2 is left out, for a rule stretched only to make the sheet longer.
     func write(
-        _ selection: Set<OpportunityID>, _ planner: Planner, _ result: PreflightResult, requireSaving: Bool
+        _ selection: Set<OpportunityID>, _ planner: Planner, _ result: PreflightResult, requireSaving: Bool,
+        checksMeaning: Bool = true
     ) async throws(ExecutionError) -> ExecutionReport {
-        let closed = L1Failure(.editedParts, .modelDiffers, subjects: [.part(Self.part)])
-        let hooks = Executor.Hooks(l1: { report in
-            L1Report(
-                failures: report.failures.filter { $0 != closed }, partsChecked: report.partsChecked,
-                duration: report.duration)
-        })
+        var hooks = Executor.Hooks()
+        if !checksMeaning { hooks.l2 = { _ in nil } }
         let plan: ExecutionPlan
         do throws(PlanError) { plan = try planner.plan(selection: selection) } catch { throw .plan(error) }
         return try await Executor.execute(
@@ -591,7 +602,9 @@ final class SheetBook {
         #expect(recompressed > 0)
         for selection in subsets(operations.map(\.id)) {
             let estimate = try await dryRun.estimate(selection: selection)
-            let report = try await book.write(selection, planner, result, requireSaving: false)
+            let report = try await book.write(
+                selection, planner, result, requireSaving: false,
+                checksMeaning: ranges == "A1:A2" || !selection.contains(SheetBook.range3))
             #expect(estimate.savings == report.savings, "\(selection.sorted())")
             #expect(estimate.overhead == report.overhead && estimate.resultSize == report.resultSize)
             #expect(estimate.savings.reduce(0) { $0 + $1.bytes } + estimate.overhead == estimate.saved)

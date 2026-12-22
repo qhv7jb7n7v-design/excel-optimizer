@@ -405,6 +405,29 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
         #expect(space.names == ["out.xlsx"])
     }
 
+    @Test func aFailedL2LeavesNothing() async throws {
+        let space = try Workspace()
+        let source = Fixtures.url(weak)
+        let before = try sha256(source)
+        let result = await open(source)
+        let plan = try plan(result, [try recompression(result)])
+        let failed = L2Report(
+            sheetsChecked: 1,
+            differences: [L2Difference(part: PartName(rawValue: "/xl/worksheets/sheet1.xml"), check: .content, row: 1)])
+        var hooks = Executor.Hooks()
+        hooks.l2 = { report in
+            #expect(report == nil)  // the plan has no sheet rule: L2 had nothing to say
+            return failed
+        }
+        let target = space.url("out.xlsx")
+        try Data("old".utf8).write(to: target)
+        let error = await failure(source, result, plan: plan, to: .sibling(target, overwrite: true), hooks: hooks)
+        #expect(error == .semanticsChanged(failed))
+        #expect(try Data(contentsOf: target) == Data("old".utf8))
+        #expect(space.names == ["out.xlsx"])
+        #expect(try sha256(source) == before)
+    }
+
     @Test(arguments: [ExecutionPhase.verifyingSource, .writing, .validating])
     func cancellingLeavesNoTargetAndNoTemporaryFile(phase: ExecutionPhase) async throws {
         let space = try Workspace()
@@ -660,7 +683,9 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
         for selection in Set(ids.flatMap { one in ids.map { Set([one, $0]) } }) {
             let estimate = try await dryRun.estimate(selection: selection)
             do throws(ExecutionError) {
-                let report = try await book.write(selection, planner, result, requireSaving: true)
+                let report = try await book.write(
+                    selection, planner, result, requireSaving: true,
+                    checksMeaning: !selection.contains(SheetBook.range3))
                 #expect(estimate.isWorthWriting, "\(selection)")
                 #expect(report.savings == estimate.savings && report.resultSize == estimate.resultSize)
                 #expect(report.offered == estimate.offered && !report.offered.isEmpty)

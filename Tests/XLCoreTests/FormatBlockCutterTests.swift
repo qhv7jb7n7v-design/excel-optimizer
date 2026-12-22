@@ -505,6 +505,7 @@ private func cells(_ sqref: String) -> Set<String> {
                             + #"ContentType="application/vnd.openxmlformats-package.relationships+xml"/>"#
                             + #"<Override PartName="/xl/workbook.xml" ContentType="\#(main)sheet.main+xml"/>"#
                             + #"<Override PartName="/xl/worksheets/sheet1.xml" ContentType="\#(main)worksheet+xml"/>"#
+                            + #"<Override PartName="/xl/styles.xml" ContentType="\#(main)styles+xml"/>"#
                             + #"<Default Extension="bin" ContentType="\#(main)printerSettings"/></Types>"#).utf8)
                 ),
                 ("_rels/.rels", Array(one("officeDocument", "xl/workbook.xml").utf8)),
@@ -514,7 +515,16 @@ private func cells(_ sqref: String) -> Set<String> {
                         (#"<workbook xmlns="\#(mainNamespace)" xmlns:r="\#(relationshipsNamespace)">"#
                             + #"<sheets><sheet name="A" sheetId="1" r:id="rId1"/></sheets></workbook>"#).utf8)
                 ),
-                ("xl/_rels/workbook.xml.rels", Array(one("worksheet", "worksheets/sheet1.xml").utf8)),
+                (
+                    "xl/_rels/workbook.xml.rels",
+                    Array(
+                        one("worksheet", "worksheets/sheet1.xml").replacing(
+                            "</Relationships>",
+                            with: #"<Relationship Id="rId2" Type="\#(relationshipsNamespace)/styles" "#
+                                + #"Target="styles.xml"/></Relationships>"#
+                        ).utf8)
+                ),
+                ("xl/styles.xml", Array(SheetBook.styles.utf8)),
                 (
                     "xl/worksheets/_rels/sheet1.xml.rels",
                     Array(one("printerSettings", "../printerSettings/printerSettings1.bin").utf8)

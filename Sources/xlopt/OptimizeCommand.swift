@@ -468,6 +468,13 @@ extension OptimizeCommand {
             return Mapped(
                 code: ExitCode.validationFailed, errors: [messages.error("cli.optimize.error.validation", [checks])],
                 outcome: .validationFailed, l1: l1)
+        case .semanticsChanged(let l2):
+            return Mapped(
+                code: ExitCode.validationFailed,
+                errors: [
+                    messages.error(
+                        "cli.optimize.error.semantics", [String(l2.differenceCount), Self.places(of: l2)])
+                ], outcome: .validationFailed)
         case .cancelled:
             return Mapped(code: ExitCode.interrupted, errors: [messages.error("cli.optimize.interrupted")])
         case .sourceNotWritable:
@@ -479,6 +486,16 @@ extension OptimizeCommand {
         case .nothingToGain: return internalMapping("nothingToGain")
         case .rewriteLengthChanged, .rewriteFailed, .auditFailed: return internalMapping(caseName(of: error))
         }
+    }
+
+    /// "xl/worksheets/sheet1.xml:12 content, …": parts, rows and checks, never a value. The first five.
+    static func places(of report: L2Report) -> String {
+        let shown = report.differences.prefix(5).map { difference in
+            let part = String(difference.part.rawValue.drop { $0 == "/" })
+            let row = difference.row.map { ":\($0)" } ?? ""
+            return "\(TextSafety.line(part))\(row) \(difference.check.rawValue)"
+        }
+        return shown.joined(separator: ", ") + (report.differenceCount > shown.count ? ", …" : "")
     }
 
     private func blockedMapping(_ blockers: [WriteBlocker]) -> Mapped {

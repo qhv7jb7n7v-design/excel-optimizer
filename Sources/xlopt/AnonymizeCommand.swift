@@ -367,6 +367,7 @@ extension AnonymizeCommand {
             case .unwritable: return internalError("unwritable")
             case .nothingToGain: return internalError("nothingToGain")
             case .rewriteLengthChanged: return internalError("rewriteLengthChanged")
+            case .semanticsChanged: return internalError("semanticsChanged")
             }
         }
 

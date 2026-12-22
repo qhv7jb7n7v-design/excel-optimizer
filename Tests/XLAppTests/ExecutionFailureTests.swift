@@ -28,6 +28,8 @@ import XLReport
             .io(errno: 5),
             .sourceChanged,
             .validationFailed(failed),
+            .semanticsChanged(
+                L2Report(sheetsChecked: 1, differences: [L2Difference(part: part, check: .content, row: 5)])),
             .cancelled,
             .sourceNotWritable,
             .partNotInSource(part),
@@ -42,7 +44,7 @@ import XLReport
     }
 
     @Test func theListCoversEveryCaseOfExecutionError() async throws {
-        #expect(try await Self.samples().count == 20)
+        #expect(try await Self.samples().count == 21)
     }
 
     @Test(arguments: languages)
@@ -114,6 +116,25 @@ import XLReport
 
         let blocked = presenter.presentation(error: .blocked([.addIn, .crcMismatchInSource]))
         #expect(blocked.details.count == 2 && planRawKeys(in: blocked) == [])
+    }
+
+    @Test(arguments: languages)
+    func aDifferenceIsListedBySheetAndRow(language: ReportLanguage) {
+        let presenter = ExecutionFailurePresenter(language: language)
+        func details(_ differences: [L2Difference]) -> [String] {
+            presenter.presentation(
+                error: .semanticsChanged(L2Report(sheetsChecked: 1, differences: differences))
+            ).details
+        }
+        for check in L2Check.allCases {
+            let whole = details([L2Difference(part: Self.part, check: check)])
+            let row = details([L2Difference(part: Self.part, check: check, row: 1_234)])
+            #expect(whole.count == 1 && row.count == 1 && whole != row)
+            #expect(whole[0].contains(Self.part.rawValue) && !whole[0].contains("ui.optimize"))
+            #expect(row[0].contains(language == .ru ? "строка 1" : "row 1") && !row[0].contains("ui.optimize"))
+        }
+        let many = details((1...150).map { L2Difference(part: Self.part, check: .content, row: $0) })
+        #expect(many.count == 21 && many.last?.contains("130") == true)
     }
 
     @Test(arguments: languages)

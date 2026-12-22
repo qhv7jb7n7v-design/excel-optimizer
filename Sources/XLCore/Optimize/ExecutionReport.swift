@@ -16,6 +16,8 @@ public struct ExecutionReport: Codable, Sendable, Equatable {
     /// ZIP64 records or fields were added because a value no longer fitted in 32 bits.
     public let becameZip64: Bool
     public let l1: L1Report
+    /// nil: no sheet was changed by rule (ADR-0012 §6).
+    public let l2: L2Report?
     /// One per selected opportunity, sorted by id (screen U-05; В-2 of review 2.4–2.5).
     public let savings: [OpportunitySaving]
     /// "Service": `saved` minus the sum of `savings` (dropped descriptors, unaccounted bytes, directory, ZIP64).

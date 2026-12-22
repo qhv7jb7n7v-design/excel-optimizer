@@ -288,6 +288,15 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
             options: OptimizeOptions(file: "a"), messages: Messages(.en), diagnostics: { _ in })
         let mapped = command.mapped(.validationFailed(report))
         #expect(mapped.code == 6 && mapped.outcome == .validationFailed && mapped.l1 == report)
+
+        let part = PartName(rawValue: "/xl/worksheets/sheet1.xml")
+        let changed = L2Report(
+            sheetsChecked: 1,
+            differences: [L2Difference(part: part, check: .content, row: 7), L2Difference(part: part, check: .counts)])
+        let semantics = command.mapped(.semanticsChanged(changed))
+        #expect(semantics.code == 6 && semantics.outcome == .validationFailed && semantics.l1 == nil)
+        let line = semantics.errors.joined()
+        #expect(line.contains("2; xl/worksheets/sheet1.xml:7 content, xl/worksheets/sheet1.xml counts"))
     }
 
     /// Every case of `ExecutionError` has a code (design 2.2, section 7).
