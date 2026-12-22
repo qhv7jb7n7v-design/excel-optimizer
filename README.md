@@ -2,12 +2,14 @@
 
 **RU** · [EN](#english)
 
-Приложение для macOS, которое анализирует файлы Excel, а в следующих версиях будет безопасно их уменьшать, не меняя
-того, что они делают. Исходный файл только читается и никогда не изменяется, данные не покидают Mac.
+Приложение для macOS, которое анализирует файлы Excel и безопасно их уменьшает, не меняя того, что они делают. Исходный файл только читается и никогда не изменяется, данные не покидают Mac.
 
-## Что умеет версия 0.1 «Рентген»
+## Что умеет версия 0.2 «Упаковка»
 
-Только анализ — оптимизации в 0.1 нет. Откройте книгу, и приложение покажет:
+Создаёт уменьшенную копию книги: пересжимает части файла, удаляет цепочку вычислений, миниатюру и — с вашего
+согласия — настройки принтера. Экономия видна до записи, копия проверяется перед сохранением.
+
+До этого приложение покажет:
 
 - **проверку формата:** можно ли работать с файлом, и если нет — почему (повреждён, зашифрован, старый .xls и т. п.);
 - **карту веса:** из чего состоит файл и что в нём занимает больше всего места;
@@ -18,11 +20,11 @@
 
 Отчёт можно сохранить в Markdown (на языке интерфейса) или JSON. То же самое делает командная строка `xlopt`.
 
-| Формат | Что доступно в 0.1 |
+| Формат | Что доступно в 0.2 |
 | --- | --- |
-| .xlsx, .xlsm, .xltx, .xltm | полный анализ, в том числе Strict Open XML |
-| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается |
-| .xlam | анализ |
+| .xlsx, .xlsm, .xltx, .xltm | полный анализ, в том числе Strict Open XML; оптимизация |
+| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки |
+| .xlam | только анализ |
 | .xls (Excel 97–2003) | отказ с советом сохранить как .xlsx |
 | зашифрованные и защищённые паролем | отказ с советом снять пароль в Excel |
 
@@ -335,12 +337,15 @@ XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml To
 
 ## English
 
-A macOS app that analyzes Excel files and, in later versions, will safely make them smaller without changing what they
-do. The source file is only read and never modified, and no data leaves your Mac.
+A macOS app that analyzes Excel files and safely makes them smaller without changing what they do. The source file is only read and never modified, and no data leaves your Mac.
 
-### What version 0.1 "X-ray" does
+### What version 0.2 "Packaging" does
 
-Analysis only — there is no optimization in 0.1. Open a workbook and the app shows:
+It makes a smaller copy of a workbook: recompresses the parts of the file, removes the calculation chain, the thumbnail
+and, with your consent, the printer settings. The saving is shown before writing, and the copy is checked before it is
+saved.
+
+Before that the app shows:
 
 - **format check:** whether the file can be worked with, and if not, why (damaged, encrypted, old .xls and so on);
 - **weight map:** what the file consists of and what takes the most space;
@@ -351,11 +356,11 @@ Analysis only — there is no optimization in 0.1. Open a workbook and the app s
 
 The report can be saved as Markdown (in the interface language) or JSON. The `xlopt` command line does the same.
 
-| Format | In 0.1 |
+| Format | In 0.2 |
 | --- | --- |
-| .xlsx, .xlsm, .xltx, .xltm | full analysis, Strict Open XML included |
-| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure |
-| .xlam | analysis |
+| .xlsx, .xlsm, .xltx, .xltm | full analysis, Strict Open XML included; optimization |
+| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization |
+| .xlam | analysis only |
 | .xls (Excel 97–2003) | rejected, with advice to save as .xlsx |
 | encrypted and password-protected | rejected, with advice to remove the password in Excel |
 
