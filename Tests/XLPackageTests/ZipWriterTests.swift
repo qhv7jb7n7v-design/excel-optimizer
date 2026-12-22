@@ -216,6 +216,42 @@ enum WriterSupport {
         if W.pythonAvailable { #expect(try W.oraclesAccept(bytes)) }
     }
 
+    /// APPNOTE 4.4.3.2: a stored source says "version 1.0" and may carry stray bits 1–2; the deflate entry that
+    /// replaces it says 2.0 and has them clear, in both headers (review 0.2, M-12).
+    @Test func aReplacedStoredEntryNeedsVersionTwoAndDropsTheDeflateOptionBits() async throws {
+        var source = ZipBuilder(Self.entries()).build()
+        let name = Array("xl/media/image1.bin".utf8)
+        var found: [Int] = []
+        for start in 0...(source.count - name.count) where Array(source[start..<start + name.count]) == name {
+            found.append(start)
+        }
+        #expect(found.count == 2)  // the local header and the directory record
+        for position in found {
+            let isCentral = position >= source.count / 2
+            let versionNeeded = position - (isCentral ? 46 - 6 : 30 - 4)
+            let flags = versionNeeded + 2
+            source[versionNeeded] = 10
+            source[versionNeeded + 1] = 0
+            source[flags] = 0x6
+        }
+        let sourceIndex = try W.readBack(source)
+        #expect(sourceIndex.raw.entries[1].central.versionNeeded == 10)
+        #expect(sourceIndex.raw.entries[1].local.versionNeeded == 10)
+
+        let (bytes, _) = try await W.rewrite(source, actions: [1: .replace(onlyIfSmaller: false)])
+        let index = try W.readBack(bytes)
+
+        #expect(index.entries[1].method == .deflated)
+        for header in [index.raw.entries[1].central.versionNeeded, index.raw.entries[1].local.versionNeeded] {
+            #expect(header >= 20)
+        }
+        #expect(index.raw.entries[1].central.flags & 0x6 == 0)
+        #expect(index.raw.entries[1].local.flags & 0x6 == 0)
+        // an entry that is deflated already keeps what it had
+        #expect(index.raw.entries[0].central.versionNeeded == sourceIndex.raw.entries[0].central.versionNeeded)
+        if W.pythonAvailable { #expect(try W.oraclesAccept(bytes)) }
+    }
+
     @Test(arguments: [nil, .signed64, .unsigned32] as [ZipBuilder.Descriptor?])
     func zip64ExtraOnlyInTheLocalHeaderGetsTheNewSizes(_ descriptor: ZipBuilder.Descriptor?) async throws {
         let source = ZipBuilder(Self.entries(descriptor, zip64: .localOnly)).build()

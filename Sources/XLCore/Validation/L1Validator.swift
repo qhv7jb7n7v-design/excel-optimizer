@@ -365,6 +365,10 @@ final class L1Run {
         checkReplacedHeaders(source, result, method: source.central.method, check: .recompressedParts, subject: subject)
     }
 
+    /// A replaced entry is a new deflate stream: version 2.0 at least and bits 1–2 (the level) clear (review 0.2, M-12).
+    private static let deflateVersionNeeded: UInt16 = 20
+    private static let deflateOptionBits: UInt16 = 0x6
+
     /// A replaced entry (recompressed or edited): no descriptor, bit 3 clear; every other field is the source's
     /// except CRC, sizes, offset and the values (not the form) of a ZIP64 extra (design 2.2, 3.1).
     func checkReplacedHeaders(
@@ -376,8 +380,9 @@ final class L1Run {
         var expectedLocal = source.local
         var actualLocal = result.local
         // bit 3 is reported above as `dataDescriptorKept`, not twice
-        expectedLocal.flags &= ~0x8
+        expectedLocal.flags &= ~(0x8 | Self.deflateOptionBits)
         actualLocal.flags &= ~0x8
+        expectedLocal.versionNeeded = max(expectedLocal.versionNeeded, Self.deflateVersionNeeded)
         expectedLocal.method = method
         for header in [\LocalHeader.crc32, \.compressedSize, \.uncompressedSize] {
             expectedLocal[keyPath: header] = 0
@@ -387,8 +392,9 @@ final class L1Run {
         actualLocal.extra = Self.withoutZip64(actualLocal.extra)
         var expectedCentral = source.central
         var actualCentral = result.central
-        expectedCentral.flags &= ~0x8
+        expectedCentral.flags &= ~(0x8 | Self.deflateOptionBits)
         actualCentral.flags &= ~0x8
+        expectedCentral.versionNeeded = max(expectedCentral.versionNeeded, Self.deflateVersionNeeded)
         expectedCentral.method = method
         for header in [\CentralHeader.crc32, \.compressedSize, \.uncompressedSize, \.localOffset] {
             expectedCentral[keyPath: header] = 0

@@ -144,6 +144,11 @@ enum ZipWriterLayout {
         return nil
     }
 
+    /// APPNOTE 4.4.3.2: deflate needs version 2.0; a stored source says 1.0 (review 0.2, M-12).
+    static let deflateVersionNeeded: UInt16 = 20
+    /// General purpose bits 1–2 qualify deflate (4.4.4); a stored source has them clear, and ours is a new stream.
+    static let deflateOptionBits: UInt16 = 0x6
+
     // MARK: Replaced entry: local header
 
     /// Same name, extra and length; new CRC and sizes, bit 3 cleared, method deflate (design 2.2, 3.1).
@@ -156,7 +161,8 @@ enum ZipWriterLayout {
         uncompressedSize: UInt64
     ) throws(ZipWriterError) -> LocalHeader {
         var header = source
-        header.flags &= ~0x8
+        header.flags &= ~(0x8 | deflateOptionBits)
+        header.versionNeeded = max(header.versionNeeded, deflateVersionNeeded)
         header.method = 8
         header.crc32 = crc32
         let fits = compressedSize < UInt64(zipSentinel32) && uncompressedSize < UInt64(zipSentinel32)

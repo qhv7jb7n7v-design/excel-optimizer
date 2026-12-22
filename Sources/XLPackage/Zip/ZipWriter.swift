@@ -154,7 +154,8 @@ package struct ZipWriter {
                 uncompressedSize: rawEntry.uncompressedSize, compressedSize: rawEntry.compressedSize,
                 localOffset: item.localOffset)
             if item.outcome == .replaced {
-                header.flags &= ~0x8
+                header.flags &= ~(0x8 | ZipWriterLayout.deflateOptionBits)
+                header.versionNeeded = max(header.versionNeeded, ZipWriterLayout.deflateVersionNeeded)
                 header.method = 8
                 header.crc32 = item.crc32
                 values.compressedSize = item.compressedSize
