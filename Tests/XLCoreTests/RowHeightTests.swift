@@ -163,16 +163,25 @@ import Testing
         }
     }
 
-    private static func sheet(_ columns: [(column: Int, style: Int)], fixed: Bool, _ rows: String) -> [UInt8] {
+    private static func sheet(
+        _ columns: [(column: Int, style: Int)], fixed: Bool, _ rows: String, merged: [CellArea] = []
+    ) -> [UInt8] {
+        let merges = merged.map { area in
+            let first = String(UnicodeScalar(UInt8(64 + area.firstColumn))) + String(area.firstRow)
+            let last = String(UnicodeScalar(UInt8(64 + area.lastColumn))) + String(area.lastRow)
+            return "<mergeCell ref=\"\(first):\(last)\"/>"
+        }
+        let after = merges.isEmpty ? "" : "<mergeCells>" + merges.joined() + "</mergeCells>"
         let cols = columns.map { "<col min=\"\($0.column)\" max=\"\($0.column)\" width=\"9\" style=\"\($0.style)\"/>" }
         return Array(
             ("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
                 + "<sheetFormatPr defaultRowHeight=\"15\"\(fixed ? " customHeight=\"1\"" : "")/><cols>\(cols.joined())"
-                + "</cols><sheetData>\(rows)</sheetData></worksheet>").utf8)
+                + "</cols><sheetData>\(rows)</sheetData>\(after)</worksheet>").utf8)
     }
 
     /// The largest size of each face that a row of `text` holds, by row number; key 0: the columns alone.
-    private static func heights(of text: String, fixed: Bool) throws -> [Int: [Int: Int]] {
+    /// The fonts of merged cells are faces apart: Excel does not measure the row by them.
+    private static func heights(of text: String, fixed: Bool, merged: [CellArea] = []) throws -> [Int: [Int: Int]] {
         func values(_ pattern: String, _ text: Substring) throws -> [[String]] {
             try text.matches(of: Regex(pattern)).map { match in
                 match.output.dropFirst().map { $0.substring.map(String.init) ?? "" }
@@ -197,20 +206,29 @@ import Testing
                 continue
             }
             var styles: [Int] = []
+            var aside: [Int] = []
             var open = columns
             for cell in try values("<c r=\"([A-Z])[0-9]+\" s=\"([0-9])\"", row[2][...]) {
-                styles.append(Int(cell[1]) ?? 0)
+                let column = Int(cell[0].utf8.first ?? 64) - 64
+                let isMerged = merged.contains {
+                    ($0.firstRow...$0.lastRow).contains(number) && ($0.firstColumn...$0.lastColumn).contains(column)
+                }
+                if isMerged { aside.append(Int(cell[1]) ?? 0) } else { styles.append(Int(cell[1]) ?? 0) }
                 open[cell[0]] = nil
             }
             let style = try values(" s=\"([0-9])\"", row[1][...]).first.flatMap { Int($0[0]) }
             result[number] = height(styles + (style.map { [$0] } ?? Array(open.values)))
+                .merging(height(aside).map { ($0 + 100, $1) }) { $1 }
         }
         return result
     }
 
-    private static func cut(_ source: [UInt8], fonts: [StyleFont]) throws -> (edit: SheetEdit, copy: [UInt8]) {
+    private static func cut(
+        _ source: [UInt8], fonts: [StyleFont], keep: [CellArea] = [], merged: [CellArea] = []
+    ) throws -> (edit: SheetEdit, copy: [UInt8]) {
         let basis = SheetBasis(
-            boundary: DataBoundary(maxRow: 2, maxColumn: 2), styleClasses: fonts.map { _ in 0 }, fonts: fonts, keep: [])
+            boundary: DataBoundary(maxRow: 2, maxColumn: 2), styleClasses: fonts.map { _ in 0 }, fonts: fonts,
+            keep: keep.map { KeepArea(area: $0, reason: .merge) }, merged: merged)
         let tally = try SheetCutter.count(
             basis: basis, input: [], in: MemoryByteSource(source), limits: ReadLimits())
         let edit = SheetEdit(
@@ -230,7 +248,7 @@ import Testing
     @Test func randomRowsStayAsHighAsTheyAre() async throws {
         var numbers = SeededNumbers(state: 20_261_222)
         let styles = try Self.styles()
-        var (cells, changed, columns) = (Int64(0), 0, 0)
+        var (cells, changed, columns, unnamed) = (Int64(0), 0, 0, 0)
         for round in 0..<600 {
             let looks = (3...8).compactMap { column -> (column: Int, style: Int)? in
                 Int.random(in: 0..<4, using: &numbers) == 0
@@ -252,20 +270,47 @@ import Testing
                 }
                 rows += row.text
             }
-            let source = Self.sheet(looks, fixed: isFixed, rows)
-            let before = try Self.heights(of: String(decoding: source, as: UTF8.self), fixed: isFixed)
-            func compare(_ fonts: [StyleFont]) async throws -> (rows: [Int], columns: Bool, found: [L2Difference]) {
-                let (edit, copy) = try Self.cut(source, fonts: fonts)
-                let after = try Self.heights(of: String(decoding: copy, as: UTF8.self), fixed: isFixed)
+            var merged: [CellArea] = []
+            for row in [1, 4, 7] where round % 2 == 1 && Bool.random(using: &numbers) {
+                let column = Int.random(in: 1...8, using: &numbers)
+                merged.append(
+                    CellArea(
+                        firstRow: row, firstColumn: column, lastRow: row + Int.random(in: 0...2, using: &numbers),
+                        lastColumn: column + 1))
+            }
+            let source = Self.sheet(looks, fixed: isFixed, rows, merged: merged)
+            let before = try Self.heights(
+                of: String(decoding: source, as: UTF8.self), fixed: isFixed, merged: merged)
+            func compare(_ fonts: [StyleFont], names: Bool = true) async throws -> (
+                rows: [Int], columns: Bool, found: [L2Difference]
+            ) {
+                let (edit, copy) = try Self.cut(source, fonts: fonts, keep: merged, merged: names ? merged : [])
+                let after = try Self.heights(
+                    of: String(decoding: copy, as: UTF8.self), fixed: isFixed, merged: merged)
                 let bare = isFixed ? [-1: 0] : after[0]
                 let found = try await DeclaredChanges.check(
                     Self.part, source: memory(source), copy: memory(copy), sourceStyles: styles, copyStyles: styles,
                     related: L2Related(), edit: edit, limits: ReadLimits())
+                // without a plan the merges are read from the sheet as well
+                let forms = try await DeclaredChanges.check(
+                    Self.part, source: memory(source), copy: memory(copy), sourceStyles: styles, copyStyles: styles,
+                    related: L2Related(), edit: nil, limits: ReadLimits())
+                let rows = (1...9).filter { before[$0] != after[$0] ?? bare }
+                // other columns are another base to compare with
+                if before[0] == after[0] {
+                    #expect(Set(forms.compactMap(\.row)).isSuperset(of: rows), "\(round)")
+                } else {
+                    #expect(!forms.isEmpty, "\(round)")
+                }
                 cells += edit.cells?.expected.cells ?? 0
-                return ((1...9).filter { before[$0] != after[$0] ?? bare }, before[0] != after[0], found)
+                return (rows, before[0] != after[0], found)
             }
             let honest = try await compare(Self.plan)
             #expect(honest.rows.isEmpty && !honest.columns && honest.found.isEmpty, "\(round): \(honest)")
+            // a plan that says nothing of the merges takes their cells for ones that hold up the row
+            let silent = try await compare(Self.plan, names: false)
+            #expect(Set(silent.found.compactMap(\.row)).isSuperset(of: silent.rows), "\(round)")
+            unnamed += silent.rows.count
             // a plan that takes every font for the one of the Normal style
             let wrong = try await compare(Self.plan.map { _ in .quiet })
             if wrong.columns {
@@ -277,7 +322,9 @@ import Testing
                 changed += wrong.rows.count
             }
         }
-        #expect(cells > 10_000 && changed > 500 && columns > 100, "\(cells) \(changed) \(columns)")
+        #expect(
+            cells > 10_000 && changed > 500 && columns > 100 && unnamed > 20,
+            "\(cells) \(changed) \(columns) \(unnamed)")
     }
 }
 

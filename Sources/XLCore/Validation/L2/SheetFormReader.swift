@@ -47,6 +47,9 @@ enum SheetFormReader {
         /// Only these blocks of rows, and a group for every row.
         var detailedBlocks: Set<Int>?
         var collectsFormatting = false
+        /// The merges of the sheet. They stand behind the rows, so the reader is told; `DeclaredChanges` compares them
+        /// with `SheetForm.merges`.
+        var merged: [CellArea] = []
     }
 
     static func read(
@@ -258,6 +261,9 @@ private final class SheetFormHandler: XMLTagHandler {
     private var cutsInRow = 0
     private var foreignInRow = false
     private var keepCells: L2AreaCursor
+    private var merges: L2AreaCursor
+    private var mergeIndex = 0
+    private var cellIsAside = false
     private var keepLines: L2AreaCursor
     private let keptColumns: [ClosedRange<Int>]
 
@@ -295,9 +301,11 @@ private final class SheetFormHandler: XMLTagHandler {
         self.tap = tap
         edit = options.edit ?? DeclaredEdit()
         keepCells = L2AreaCursor(edit.keep)
+        merges = L2AreaCursor(options.merged)
         keepLines = L2AreaCursor(edit.keepLines)
         keptColumns = L2AreaCursor.columns(of: edit.keepLines)
         form.areas = []
+        form.merges = []
         form.inputAreas = []
     }
 
@@ -573,7 +581,10 @@ private final class SheetFormHandler: XMLTagHandler {
             switch name {
             case names.pageSetup: return startPageSetup(element, tag, window)
             case names.formatBlock: form.hasNestedFormatting = true
-            case names.merge, names.hyperlink:
+            case names.merge:
+                collect(element.attribute(names.reference), into: \.areas)
+                collect(element.attribute(names.reference), into: \.merges)
+            case names.hyperlink:
                 collect(element.attribute(names.reference), into: \.areas)
             case names.validation:
                 collect(element.attribute(names.ranges), into: \.inputAreas)
@@ -942,6 +953,8 @@ private final class SheetFormHandler: XMLTagHandler {
         heldFonts.removeAll(keepingCapacity: true)
         if let rowStyle { hold(edit.font(rowStyle)) }
         if edit.removesCells { keepCells.move(to: position) }
+        merges.move(to: position)
+        mergeIndex = 0
         // RANGE-002 §2.1–2.3
         rowIsStripped = false
         if edit.stripsLines, edit.boundary.maxRow > 0, position > edit.boundary.maxRow {
@@ -1002,8 +1015,9 @@ private final class SheetFormHandler: XMLTagHandler {
         cellsInRow += 1
         if cellKind == .plain, !isBlank(element.content, window) { cellKind = .other }
         show(cellColumn, look: styles.look(cellStyle))
+        cellIsAside = !heightIsFixed && isLeftOut()
         heights.add(
-            cell: styles.line(cellStyle), isAside: false, slot: segments[segment].slot, columnIsAside: false)
+            cell: styles.line(cellStyle), isAside: cellIsAside, slot: segments[segment].slot, columnIsAside: false)
         if cellKind == .content {
             form.boundary = DataBoundary(
                 maxRow: rowNumber, maxColumn: max(form.boundary.maxColumn, cellColumn))
@@ -1020,11 +1034,19 @@ private final class SheetFormHandler: XMLTagHandler {
             }
             return
         }
-        if !heightIsFixed, edit.removesCells { hold(edit.font(cellStyle)) }
+        if !heightIsFixed, !cellIsAside, edit.removesCells { hold(edit.font(cellStyle)) }
         let old = form.cells
         form.cells = CellArea(
             firstRow: old?.firstRow ?? rowNumber, firstColumn: min(old?.firstColumn ?? cellColumn, cellColumn),
             lastRow: rowNumber, lastColumn: max(old?.lastColumn ?? cellColumn, cellColumn))
+    }
+
+    /// §2.3a: Excel does not measure the row by this cell. Every kind of such cells is named here; `L2RowHeights` keeps
+    /// their fonts apart, so that a change among them is a change all the same.
+    private func isLeftOut() -> Bool {
+        let merged = merges.columns
+        while mergeIndex < merged.count, merged[mergeIndex].upperBound < cellColumn { mergeIndex += 1 }
+        return mergeIndex < merged.count && merged[mergeIndex].lowerBound <= cellColumn
     }
 
     /// RANGE-001 §2.2 for an empty plain cell; `show` has moved `segment` to its column.

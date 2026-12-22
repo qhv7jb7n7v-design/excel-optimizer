@@ -163,7 +163,7 @@ private struct ReferenceSheet: Decodable, CustomTestStringConvertible, Sendable 
             fonts: fonts.map { $0.map { StyleFont(face: $0[0], size: $0[1]) } ?? .unknown },
             keep: keep.compactMap { area in
                 KeptReason(rawValue: area.reason).map { KeepArea(area: area.area, reason: $0) }
-            })
+            }, merged: keep.filter { $0.reason == "merge" }.map(\.area))
     }
 
     func result(_ choice: Choice) -> Result {

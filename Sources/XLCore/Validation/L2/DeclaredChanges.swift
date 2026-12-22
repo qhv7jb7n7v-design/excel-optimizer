@@ -50,15 +50,30 @@ enum DeclaredChanges {
             sourceOptions.excludesDimension = declared.removesCells
             sourceOptions.excludesFormatting = declared.editsFormatting
         }
+        sourceOptions.merged = edit?.basis?.merged ?? []
         var copyOptions = sourceOptions
         copyOptions.edit = nil
 
-        let first = await read(source, sourceStyles, sourceOptions, copy, copyStyles, copyOptions, limits: limits)
+        var first = await read(source, sourceStyles, sourceOptions, copy, copyStyles, copyOptions, limits: limits)
         var old: SheetForm
-        let new: SheetForm
+        var new: SheetForm
         switch try forms(first, part: part) {
         case .success(let pair): (old, new) = pair
         case .failure(let failure): return failure.differences
+        }
+        // The height of a row depends on the merges, and those of the plan are not believed. Where no cell goes and no
+        // row loses its style, the declared bytes say that the rows are the same.
+        if sourceOptions.edit.map({ $0.removesCells || $0.stripsLines }) ?? true {
+            guard let merges = old.merges else { return [L2Difference(part: part, check: .unreadable)] }
+            if Set(merges) != Set(sourceOptions.merged) {
+                sourceOptions.merged = merges
+                copyOptions.merged = merges
+                first = await read(source, sourceStyles, sourceOptions, copy, copyStyles, copyOptions, limits: limits)
+                switch try forms(first, part: part) {
+                case .success(let pair): (old, new) = pair
+                case .failure(let failure): return failure.differences
+                }
+            }
         }
 
         if let declared = sourceOptions.edit {

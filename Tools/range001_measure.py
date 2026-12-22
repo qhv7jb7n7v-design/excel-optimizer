@@ -867,6 +867,12 @@ def height_is_fixed(attrs, frame):
     return one(attrs, "customHeight", "0") in TRUE
 
 
+def left_out(merged, col):
+    """Excel does not measure the row by a cell here (techcard п. 2.3a): each kind of such cells is named here.
+    merged: the merges of the row."""
+    return any(r[1] <= col <= r[3] for r in merged)
+
+
 class RowFonts:
     """The fonts that hold up the row being read: of its style and of the cells that stay, in their order."""
 
@@ -920,11 +926,14 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
         kept_here = 0
         fixed = height_is_fixed(ra, fr)
         fonts = RowFonts(styles.font(rstyle) if rstyle is not None and rstyle >= 0 else QUIET)
+        merged = [r for r in active if r[4] == "merge"]
         for s, e, col, sidx, kind, _inner in cells:
+            aside = left_out(merged, col)
             beyond = row_no > max_r or col > max_c
             if kind != "plain" or not beyond or not cells_too:
                 kept_here += 1
-                fonts.put(styles.font(sidx))
+                if not aside:
+                    fonts.put(styles.font(sidx))
                 if kind == "other" and beyond:
                     st["keptOther"] += 1
                     if keep_cells:
@@ -935,7 +944,8 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
             hit = next((r[4] for r in active if r[1] <= col <= r[3]), None)
             if hit:
                 st["keptProtected"][hit] = st["keptProtected"].get(hit, 0) + 1
-                fonts.put(styles.font(sidx))
+                if not aside:
+                    fonts.put(styles.font(sidx))
                 kept_here += 1
                 bbox = grow(bbox, row_no, col)
                 if keep_cells:
@@ -954,7 +964,8 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
                     removed_refs.append(f"{col_letters(col)}{row_no}")
             else:
                 why = "rowHeight" if a is not None and a == b else Styles.why_different(a, b)
-                fonts.put(own)
+                if not aside:
+                    fonts.put(own)
                 st["keptVisible"][why] = st["keptVisible"].get(why, 0) + 1
                 kept_here += 1
                 bbox = grow(bbox, row_no, col)
@@ -1142,7 +1153,8 @@ def public_plan(p):
 
 def row_heights(styles, cells, rows, cols, frame):
     """row -> the fonts that hold it up, the smaller ones of a face left out; key 0: a row without an element. Rows
-    of a fixed height are left out."""
+    of a fixed height are left out. The fonts of cells Excel does not measure are kept apart."""
+    merges = [r for r in frame["protected"] if r[4] == "merge"]
     def tops(fonts):
         best = {}
         for f in fonts:
@@ -1154,7 +1166,7 @@ def row_heights(styles, cells, rows, cols, frame):
     for a, b, s in cols.cols:
         width[s] = width.get(s, 0) + b - a + 1
     width[0] = width.get(0, 0) + 16384 - sum(width.values())
-    out = {0: tops(styles.font(s) for s, n in width.items() if n)}
+    out = {0: (tops(styles.font(s) for s, n in width.items() if n), frozenset())}
     of_row = {}
     for (r, c), v in cells.items():
         of_row.setdefault(r, []).append((c, v[0]))
@@ -1170,7 +1182,9 @@ def row_heights(styles, cells, rows, cols, frame):
             behind = [s for s, n in left.items() if n]
         else:
             behind = [rs]
-        out[r] = tops([styles.font(s) for _c, s in here] + [styles.font(s) for s in behind])
+        merged = [m for m in merges if m[0] <= r <= m[2]]
+        out[r] = (tops([styles.font(s) for c, s in here if not left_out(merged, c)] + [styles.font(s) for s in behind]),
+                  tops([styles.font(s) for c, s in here if left_out(merged, c)]))
     return out
 
 

@@ -56,6 +56,8 @@ struct SheetForm: Sendable {
 
     /// Merges and links of the sheet; nil: a reference could not be read.
     var areas: [CellArea]?
+    /// The merges among them; nil: some cannot be read.
+    var merges: [CellArea]?
     /// Data validation, the x14 kind too; nil: a reference could not be read.
     var inputAreas: [CellArea]?
 

@@ -2051,6 +2051,82 @@
    }
   }
  },
+ "pos_row_height_merged.xlsx": {
+  "blockers": [],
+  "note": "A1:C1 is a merged title in a large font: Excel does not measure the row by it, so D1 stays; the same in row 3",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C2",
+    "keptCells": [
+     [
+      "D1",
+      "rowHeight"
+     ],
+     [
+      "D3",
+      "merge"
+     ],
+     [
+      "E3",
+      "merge"
+     ],
+     [
+      "F3",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:F3",
+    "removedCells": [
+     "E1",
+     "D2",
+     "G3"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_row_height_names.xlsx": {
+  "blockers": [],
+  "note": "font/scheme is a part of the face: the theme may put another font in; a font with a name longer than 255 bytes is equal to nothing; sizes are rounded up to hundredths",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "A6",
+      "rowHeight"
+     ],
+     [
+      "B6",
+      "rowHeight"
+     ],
+     [
+      "C6",
+      "rowHeight"
+     ],
+     [
+      "E6",
+      "rowHeight"
+     ],
+     [
+      "A7",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:E7",
+    "removedCells": [
+     "D6",
+     "F6",
+     "B7"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
  "pos_row_height_of_sheet.xlsx": {
   "blockers": [],
   "note": "sheetFormatPr/@customHeight: rows without ht are not measured",

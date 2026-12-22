@@ -83,12 +83,17 @@ public struct SheetBasis: Codable, Sendable, Hashable {
     public let fonts: [StyleFont]
     /// Merges, links, comments, tables, pivots, format references; sorted.
     public let keep: [KeepArea]
+    /// All merges, those inside the data too: Excel measures no row by a merged cell (§2.3a); sorted.
+    public let merged: [CellArea]
 
-    public init(boundary: DataBoundary, styleClasses: [UInt32], fonts: [StyleFont], keep: [KeepArea]) {
+    public init(
+        boundary: DataBoundary, styleClasses: [UInt32], fonts: [StyleFont], keep: [KeepArea], merged: [CellArea] = []
+    ) {
         self.boundary = boundary
         self.styleClasses = styleClasses
         self.fonts = fonts
         self.keep = keep.sorted()
+        self.merged = merged.sorted()
     }
 }
 

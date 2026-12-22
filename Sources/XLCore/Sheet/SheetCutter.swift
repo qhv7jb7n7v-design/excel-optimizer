@@ -237,6 +237,10 @@ final class SheetCutPass: XMLTagHandler {
     private var cellCover = AreaCover(count: 0)
     private var lineCover = AreaCover(count: 1)
     private var inputCover = AreaCover(count: 1)
+    /// All merges, by first row.
+    private var merged: [CellArea]
+    private var nextMerged = 0
+    private var mergedCover = AreaCover(count: 0)
     /// By column, for `col`: the code of the area that touches it.
     private var columnCodes: [UInt8?] = []
     private var inputColumns: [Bool] = []
@@ -375,6 +379,7 @@ final class SheetCutPass: XMLTagHandler {
         // a decoded plan may come unsorted
         areas = (basis?.keep ?? []).map { KeepArea(area: Self.normal($0.area), reason: $0.reason) }
             .filter { reachesOut($0.area) }.sorted()
+        merged = (basis?.merged ?? []).map(Self.normal).sorted()
         self.input = (input ?? []).map(Self.normal).filter(reachesOut).sorted()
         elementCuts = elements.map { edit in
             let wanted: [String] = if case .pageSetup(let ids) = edit.selector { ids } else { [] }
@@ -384,6 +389,7 @@ final class SheetCutPass: XMLTagHandler {
         }
         tally.elementBytes = [Int64](repeating: 0, count: elements.count)
         if basis != nil { cellCover = AreaCover(count: XMLCellAddress.maxColumn + 1) }
+        if !merged.isEmpty { mergedCover = AreaCover(count: XMLCellAddress.maxColumn + 1) }
         if countsLines { coverColumns() }
         if !formats.isEmpty {
             self.formats = FormatBlockCutter(formats, vocabulary: vocabulary)
@@ -899,6 +905,12 @@ final class SheetCutPass: XMLTagHandler {
             lineCover.cover(0...0, from: row, to: area.lastRow, code: code)
             nextArea += 1
         }
+        while nextMerged < merged.count, merged[nextMerged].firstRow <= row {
+            if let columns = Self.columns(of: merged[nextMerged]) {
+                mergedCover.cover(columns, from: row, to: merged[nextMerged].lastRow, code: 0)
+            }
+            nextMerged += 1
+        }
         while nextInput < input.count, input[nextInput].firstRow <= row {
             inputCover.cover(0...0, from: row, to: input[nextInput].lastRow, code: 0)
             nextInput += 1
@@ -1093,10 +1105,17 @@ final class SheetCutPass: XMLTagHandler {
             }
         } else {
             use(column)
-            if !heightIsFixed { fonts.hold(cellStyle) }
+            if holdsRow() { fonts.hold(cellStyle) }
             stay(window)
         }
         if rowStays { window.release() }
+    }
+
+    /// The font of the cell that stays counts for the height of the row. The cells Excel leaves out when it measures
+    /// one are named here (RANGE-001, 2.3a).
+    private func holdsRow() -> Bool {
+        guard !heightIsFixed else { return false }
+        return merged.isEmpty || mergedCover.code(at: column, row: row) == nil
     }
 
     /// The rule of RANGE-001 (2.4) for the cell that ends; counts the reason if it stays past the data.

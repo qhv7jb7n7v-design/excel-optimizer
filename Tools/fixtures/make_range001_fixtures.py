@@ -446,6 +446,28 @@ def build():
        {S1: sx("A1:C7", ["A6"], [("A7", "rowHeight")], rows_removed=[6], boundary="A1:C5")},
        note="sheetFormatPr/@customHeight: rows without ht are not measured")
 
+    # 11b. a merged cell holds up no row, whatever its font; the ones after it are of the same font
+    rows = [row(1, [cell("A1", s=9, v=1), cell("B1", s=9), cell("C1", s=9), cell("D1", s=9), cell("E1", s=9)]),
+            row(2, [cell("A2", s=9, v=1), cell("B2", v=1), cell("C2", v=1), cell("D2", s=9)]),
+            row(3, [cell("D3", s=9), cell("E3", s=9), cell("F3", s=9), cell("G3", s=9)])]
+    fx("pos_row_height_merged.xlsx",
+       book([sheet_xml(rows, dimension="A1:G3", after='<mergeCells count="2"><mergeCell ref="A1:C1"/><mergeCell ref="D3:E3"/></mergeCells>')],
+            more_xfs=FONTS_XFS, more_fonts=FONTS),
+       {S1: sx("A1:F3", ["E1", "D2", "G3"], [("D1", "rowHeight"), ("D3", "merge"), ("E3", "merge"), ("F3", "rowHeight")],
+               boundary="A1:C2")},
+       note="A1:C1 is a merged title in a large font: Excel does not measure the row by it, so D1 stays; the same in row 3")
+
+    # 11c. the same name and size, but a font of the theme; a name longer than any; sizes that differ by less than 0.01
+    named = ['<font><sz val="28"/><name val="Calibri"/><scheme val="minor"/></font>', '<font><sz val="28"/><name val="Calibri"/></font>',
+             f'<font><sz val="28"/><name val="{"n" * 256}"/></font>', '<font><sz val="27.996"/><name val="Calibri"/></font>']
+    rows = DATA_3x5 + [row(6, [cell("A6", s=9), cell("B6", s=10), cell("C6", s=11), cell("D6", s=9), cell("E6", s=11), cell("F6", s=12)]),
+                       row(7, [cell("A7", s=12), cell("B7", s=10)])]
+    fx("pos_row_height_names.xlsx",
+       book([sheet_xml(rows, dimension="A1:F7")], more_xfs=FONTS_XFS, more_fonts=named),
+       {S1: sx("A1:E7", ["D6", "F6", "B7"], [(r, "rowHeight") for r in ("A6", "B6", "C6", "E6", "A7")], boundary="A1:C5")},
+       note="font/scheme is a part of the face: the theme may put another font in; a font with a name longer than 255 bytes "
+            "is equal to nothing; sizes are rounded up to hundredths")
+
     # 12. zeroHeight: a missing row is hidden, a bare <row> is visible -> the row stays (п. 2.6)
     rows = DATA_3x5 + [row(6, [cell("A6", s=1)])]
     fx("pos_hidden_by_default.xlsx",

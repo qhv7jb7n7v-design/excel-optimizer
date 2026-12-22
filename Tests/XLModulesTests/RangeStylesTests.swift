@@ -90,6 +90,8 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         "RANGE-003/excel_cf_base.xlsx": [0],
         "RANGE-001/pos_row_height.xlsx": usual + [0, 0, 0, 0],
         "RANGE-001/pos_row_height_of_sheet.xlsx": usual + [0, 0, 0, 0],
+        "RANGE-001/pos_row_height_merged.xlsx": usual + [0, 0, 0, 0],
+        "RANGE-001/pos_row_height_names.xlsx": usual + [0, 0, 0, 0],
         "RANGE-002/neg_column_height.xlsx": usual + [0, 0, 0, 0],
         "RANGE-002/pos_row_height.xlsx": usual + [0, 0, 0, 0],
     ]
