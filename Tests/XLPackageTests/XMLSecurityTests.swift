@@ -169,13 +169,20 @@ private func laughs(_ body: String) -> String {
         }
     }
 
+    private func threadCPUSeconds() -> Double {
+        var time = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
+        return Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
+    }
+
     /// libxml2 2.9.13 compares attributes of one tag pairwise (quadratic, one call, no cancellation).
     /// This records the present bound for a 2 MB tag.
     @Test func manyAttributesBound() {
         let attributes = (0..<180_000).map { " a\($0)=\"1\"" }.joined()
-        let started = Date()
+        // processor time of this thread: the clock also counts the other work of a busy machine
+        let started = threadCPUSeconds()
         #expect(failure(Array("<a\(attributes)/>".utf8)) == nil)
-        #expect(Date().timeIntervalSince(started) < timeLimitSeconds(30))
+        #expect(threadCPUSeconds() - started < timeLimitSeconds(30))
     }
 
     /// The reader accepts any encoding iconv knows from the declaration; Preflight then forbids writing
