@@ -26,7 +26,7 @@ enum ExitCode {
     static let moduleFailed: Int32 = 3
     static let blocked: Int32 = 4  // `optimize`: the book may not be written
     static let confirmationRequired: Int32 = 5  // `optimize`: a confirmation is missing
-    static let validationFailed: Int32 = 6  // `optimize`: L1 refused the result, nothing is written
+    static let validationFailed: Int32 = 6  // `optimize`: L1 or L2 refused the result, nothing is written
     static let usage: Int32 = 64  // EX_USAGE
     static let software: Int32 = 70  // EX_SOFTWARE
     static let cannotCreate: Int32 = 73  // EX_CANTCREAT

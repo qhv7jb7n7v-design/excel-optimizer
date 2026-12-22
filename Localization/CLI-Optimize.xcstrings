@@ -134,13 +134,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "unknown confirmation: %1$@ (signedPackage, iterativeCalculation, printerSettingsReset)"
+            "value": "unknown confirmation: %1$@ (signedPackage, iterativeCalculation, printerSettingsReset, usedRangeChange, futureInputFormat, conditionalFormatMerge)"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "неизвестное подтверждение: %1$@ (signedPackage, iterativeCalculation, printerSettingsReset)"
+            "value": "неизвестное подтверждение: %1$@ (signedPackage, iterativeCalculation, printerSettingsReset, usedRangeChange, futureInputFormat, conditionalFormatMerge)"
           }
         }
       }
@@ -406,13 +406,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usage: xlopt optimize <file> --out <path> [options]\n\nWrites an optimized copy. The source is never changed. By default every\nlow-risk operation is applied; medium-risk ones only with --confirm.\nThe report (before/after) goes to standard output or to --report.\n\n  --out <path>        where to write the workbook (required, but with --dry-run);\n                      never the source, not even through a link\n  --overwrite         replace --out if it exists (otherwise it is refused)\n  --only <ids>        only these operations or modules, comma-separated\n  --skip <ids>        leave these out; ids as in --only\n  --confirm <names>   confirmations given: signedPackage, iterativeCalculation,\n                      printerSettingsReset, comma-separated; a confirmed\n                      operation is selected unless it is in --skip\n  --dry-run           write nothing; show the plan with the exact estimate\n  --format md|json    report format (default: md)\n  --report <path>     write the report to a file\n  --lang ru|en        language of report and messages (default: from locale)\n  --verbose           stages on standard error\n  -h, --help          this help\n\nOperations: PKG-001 recompression, PKG-003 calcChain, META-001 (thumbnail,\nprinterSettings).\n\nExit codes: 0 done, dry run, or nothing to optimize; 2 the file is rejected;\n4 the book may not be written; 5 a confirmation is needed; 6 validation failed,\nnothing written; 64 wrong arguments; 70 internal error;\n73 the target is refused or not written; 130 interrupted."
+            "value": "Usage: xlopt optimize <file> --out <path> [options]\n\nWrites an optimized copy. The source is never changed. By default every\nlow-risk operation is applied; medium-risk ones only with --confirm.\nThe report (before/after) goes to standard output or to --report.\n\n  --out <path>        where to write the workbook (required, but with --dry-run);\n                      never the source, not even through a link\n  --overwrite         replace --out if it exists (otherwise it is refused)\n  --only <ids>        only these operations or modules, comma-separated\n  --skip <ids>        leave these out; ids as in --only\n  --confirm <names>   confirmations given: signedPackage, iterativeCalculation,\n                      printerSettingsReset, usedRangeChange,\n                      futureInputFormat, conditionalFormatMerge,\n                      comma-separated; a confirmed\n                      operation is selected unless it is in --skip\n  --dry-run           write nothing; show the plan with the exact estimate\n  --format md|json    report format (default: md)\n  --report <path>     write the report to a file\n  --lang ru|en        language of report and messages (default: from locale)\n  --verbose           stages on standard error\n  -h, --help          this help\n\nOperations: PKG-001 recompression, PKG-003 calcChain, META-001 (thumbnail,\nprinterSettings), RANGE-001 empty cells past the data (medium in a workbook with\nmacros: usedRangeChange), RANGE-002 formats of rows and columns past the data\n(futureInputFormat), RANGE-003 equal conditional formatting rules\n(conditionalFormatMerge).\n\nExit codes: 0 done, dry run, or nothing to optimize; 2 the file is rejected;\n4 the book may not be written; 5 a confirmation is needed; 6 a check of the result failed\n(L1: the package, L2: what the sheets show), nothing written; 64 wrong arguments; 70 internal error;\n73 the target is refused or not written; 130 interrupted."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Использование: xlopt optimize <файл> --out <путь> [опции]\n\nЗаписывает оптимизированную копию. Исходный файл не изменяется. По умолчанию\nприменяются все операции низкого риска; средние — только с --confirm.\nОтчёт (до/после) выводится в стандартный вывод или в --report.\n\n  --out <путь>        куда записать книгу (обязательно, кроме --dry-run);\n                      не исходный файл, в том числе по ссылке\n  --overwrite         заменить --out, если он есть (иначе отказ)\n  --only <id>         только эти операции или модули, через запятую\n  --skip <id>         исключить эти; id как в --only\n  --confirm <имена>   данные подтверждения: signedPackage, iterativeCalculation,\n                      printerSettingsReset, через запятую; подтверждённая\n                      операция выбирается, если её нет в --skip\n  --dry-run           ничего не писать; показать план с точной оценкой\n  --format md|json    формат отчёта (по умолчанию md)\n  --report <путь>     записать отчёт в файл\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --verbose           этапы в поток ошибок\n  -h, --help          эта справка\n\nОперации: PKG-001 пересжатие, PKG-003 calcChain, META-001 (миниатюра,\nпараметры печати).\n\nКоды возврата: 0 готово, пробный прогон или оптимизировать нечего;\n2 файл отклонён; 4 книгу нельзя записывать; 5 нужно подтверждение;\n6 проверка не пройдена, файл не записан; 64 неверные аргументы;\n70 внутренняя ошибка; 73 цель отклонена или не записана; 130 прервано."
+            "value": "Использование: xlopt optimize <файл> --out <путь> [опции]\n\nЗаписывает оптимизированную копию. Исходный файл не изменяется. По умолчанию\nприменяются все операции низкого риска; средние — только с --confirm.\nОтчёт (до/после) выводится в стандартный вывод или в --report.\n\n  --out <путь>        куда записать книгу (обязательно, кроме --dry-run);\n                      не исходный файл, в том числе по ссылке\n  --overwrite         заменить --out, если он есть (иначе отказ)\n  --only <id>         только эти операции или модули, через запятую\n  --skip <id>         исключить эти; id как в --only\n  --confirm <имена>   данные подтверждения: signedPackage, iterativeCalculation,\n                      printerSettingsReset, usedRangeChange,\n                      futureInputFormat, conditionalFormatMerge,\n                      через запятую; подтверждённая\n                      операция выбирается, если её нет в --skip\n  --dry-run           ничего не писать; показать план с точной оценкой\n  --format md|json    формат отчёта (по умолчанию md)\n  --report <путь>     записать отчёт в файл\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --verbose           этапы в поток ошибок\n  -h, --help          эта справка\n\nОперации: PKG-001 пересжатие, PKG-003 calcChain, META-001 (миниатюра,\nпараметры печати), RANGE-001 пустые ячейки за данными (в книге с макросами\nсредний риск: usedRangeChange), RANGE-002 формат строк и столбцов за данными\n(futureInputFormat), RANGE-003 одинаковые правила условного форматирования\n(conditionalFormatMerge).\n\nКоды возврата: 0 готово, пробный прогон или оптимизировать нечего;\n2 файл отклонён; 4 книгу нельзя записывать; 5 нужно подтверждение;\n6 проверка результата не пройдена\n(L1: пакет, L2: что показывают листы), файл не записан; 64 неверные аргументы;\n70 внутренняя ошибка; 73 цель отклонена или не записана; 130 прервано."
           }
         }
       }
@@ -705,6 +705,102 @@
         }
       }
     },
+    "md.optimize.count.columns.done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Column groups with a format past the data: %1$@ before, %2$@ now"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Групп столбцов с форматом за данными: было %1$@, стало %2$@"
+          }
+        }
+      }
+    },
+    "md.optimize.count.columns.planned": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Column groups with a format past the data: %1$@ now, %2$@ after"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Групп столбцов с форматом за данными: было %1$@, станет %2$@"
+          }
+        }
+      }
+    },
+    "md.optimize.count.rows.done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rows with a format past the data: %1$@ before, %2$@ now"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строк с форматом за данными: было %1$@, стало %2$@"
+          }
+        }
+      }
+    },
+    "md.optimize.count.rows.planned": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rows with a format past the data: %1$@ now, %2$@ after"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Строк с форматом за данными: было %1$@, станет %2$@"
+          }
+        }
+      }
+    },
+    "md.optimize.count.rules.done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conditional formatting rules on the sheets concerned: %1$@ before, %2$@ now"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правил условного форматирования на затронутых листах: было %1$@, стало %2$@"
+          }
+        }
+      }
+    },
+    "md.optimize.count.rules.planned": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conditional formatting rules on the sheets concerned: %1$@ now, %2$@ after"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правил условного форматирования на затронутых листах: было %1$@, станет %2$@"
+          }
+        }
+      }
+    },
     "md.optimize.findings.none": {
       "localizations": {
         "en": {
@@ -765,6 +861,118 @@
           "stringUnit": {
             "state": "translated",
             "value": "Уровень 1 пройден: проверено частей — %1$lld."
+          }
+        }
+      }
+    },
+    "md.optimize.l2.difference": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "md.optimize.l2.differenceRow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, row %3$lld: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, строка %3$lld: %2$@"
+          }
+        }
+      }
+    },
+    "md.optimize.l2.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level 2 refused the result: differences found — %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уровень 2 отклонил результат: найдено отличий — %1$lld."
+          }
+        }
+      }
+    },
+    "md.optimize.l2.notNeeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level 2 was not needed: no sheet was changed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уровень 2 не понадобился: листы не менялись."
+          }
+        }
+      }
+    },
+    "md.optimize.l2.passed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level 2 passed: the sheets show the same, %1$lld checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уровень 2 пройден: листы показывают то же самое, проверено листов — %1$lld."
+          }
+        }
+      }
+    },
+    "md.optimize.op.applies": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tidies the workbook, the size does not change"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "наводит порядок, размер не меняется"
+          }
+        }
+      }
+    },
+    "md.optimize.op.appliesGrows": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tidies the workbook, the size grows by +%1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "наводит порядок, размер растёт на +%1$@"
           }
         }
       }
@@ -989,6 +1197,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Удаление цепочки вычислений (calcChain)"
+          }
+        }
+      }
+    },
+    "md.optimize.opname.RANGE-001": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removal of empty cells past the data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаление пустых ячеек за данными"
+          }
+        }
+      }
+    },
+    "md.optimize.opname.RANGE-002": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removal of formats of rows and columns past the data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снятие формата строк и столбцов за данными"
+          }
+        }
+      }
+    },
+    "md.optimize.opname.RANGE-003": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merging of equal conditional formatting rules"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объединение одинаковых правил условного форматирования"
           }
         }
       }
@@ -1409,6 +1665,54 @@
         }
       }
     },
+    "md.optimize.size.gross": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All offered operations, each alone: %1$@. They share a part of the saving."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все предложенные операции по отдельности: %1$@. Часть экономии у них общая."
+          }
+        }
+      }
+    },
+    "md.optimize.size.grown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file grows: +%1$@ (+%2$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер вырастет: +%1$@ (+%2$@)"
+          }
+        }
+      }
+    },
+    "md.optimize.size.grownDone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file grew: +%1$@ (+%2$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Размер вырос: +%1$@ (+%2$@)"
+          }
+        }
+      }
+    },
     "md.optimize.size.overhead": {
       "localizations": {
         "en": {
@@ -1437,6 +1741,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Экономия: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "md.optimize.size.selected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected operations, each alone: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбранные операции по отдельности: %1$@"
           }
         }
       }

@@ -17,7 +17,7 @@ public struct OptimizationRenderer: Sendable {
         lines += policy(report)
         lines += sizes(report)
         lines += operations(report)
-        lines += l1(report)
+        lines += checks(report)
         lines += ["## " + text("md.optimize.section.findings"), ""]
         lines += findings(report.findings, redaction)
         return lines.joined(separator: "\n")
@@ -56,14 +56,24 @@ public struct OptimizationRenderer: Sendable {
             let key = report.outcome == .written ? "md.optimize.size.after" : "md.optimize.size.afterEstimated"
             lines.append("- " + text(key, [.literal(localizer.byteCount(after))]))
             let saved = sizes.before - after
+            var savedKey = "md.optimize.size.saved"
+            if saved < 0 {
+                savedKey = report.outcome == .written ? "md.optimize.size.grownDone" : "md.optimize.size.grown"
+            }
+            let magnitude = Int64(saved.magnitude)
             lines.append(
                 "- "
                     + text(
-                        "md.optimize.size.saved",
-                        [.literal(localizer.byteCount(saved)), .literal(percent(saved, of: sizes.before))]))
+                        savedKey,
+                        [.literal(localizer.byteCount(magnitude)), .literal(percent(magnitude, of: sizes.before))]))
             if let overhead = sizes.overhead {
                 lines.append("- " + text("md.optimize.size.overhead", [.literal(localizer.byteCount(overhead))]))
             }
+        }
+        if let figures = report.figures {
+            lines.append(
+                "- " + text("md.optimize.size.selected", [.literal(localizer.byteCount(figures.selected))]))
+            lines.append("- " + text("md.optimize.size.gross", [.literal(localizer.byteCount(figures.gross))]))
         }
         if let sha = report.sourceSHA256 { lines.append("- " + text("md.optimize.sha256", [.literal(sha)])) }
         if let codecs = report.codecs { lines.append("- " + text("md.optimize.codecs", [.literal(codecs)])) }
@@ -92,12 +102,26 @@ public struct OptimizationRenderer: Sendable {
                 line += "; " + text("md.optimize.op.needs", [.literal(names(entry.confirmations))])
             }
             lines.append("- " + line)
+            let done = entry.selected && report.outcome == .written ? "done" : "planned"
+            for count in entry.counts ?? [] {
+                lines.append(
+                    "  - "
+                        + text(
+                            "md.optimize.count.\(count.what.rawValue).\(done)",
+                            [.literal(localizer.integer(count.before)), .literal(localizer.integer(count.after))]))
+            }
         }
         return lines + [""]
     }
 
     private func figure(_ entry: OptimizationEntry) -> String {
         if entry.verdict == .nothingToGain { return localizer.string("md.optimize.op.nothingToGain") }
+        if entry.verdict == .applies {
+            let bytes = entry.actual ?? entry.estimate ?? 0
+            if bytes >= 0 { return localizer.string("md.optimize.op.applies") }
+            return localizer.string(
+                "md.optimize.op.appliesGrows", [.literal(localizer.byteCount(Int64(bytes.magnitude)))])
+        }
         if let actual = entry.actual {
             return localizer.string("md.optimize.op.estimateActual", [.literal(localizer.byteCount(actual))])
         }
@@ -110,9 +134,38 @@ public struct OptimizationRenderer: Sendable {
         return localizer.string("md.optimize.op.noFigure")
     }
 
-    private func l1(_ report: OptimizationReport) -> [String] {
-        guard let l1 = report.l1 else { return [] }
+    private func checks(_ report: OptimizationReport) -> [String] {
+        guard report.l1 != nil || report.l2 != nil else { return [] }
         var lines = ["## " + text("md.optimize.section.l1"), ""]
+        if let l1 = report.l1 { lines += l1Lines(l1) }
+        if let l2 = report.l2 {
+            lines += l2Lines(l2)
+        } else if report.outcome == .written {
+            lines.append(text("md.optimize.l2.notNeeded"))
+        }
+        return lines + [""]
+    }
+
+    private func l2Lines(_ l2: OptimizationL2) -> [String] {
+        if l2.passed { return [text("md.optimize.l2.passed", [.integer(Int64(l2.sheetsChecked))])] }
+        var lines = [text("md.optimize.l2.failed", [.integer(Int64(l2.differenceCount))])]
+        for difference in l2.differences.prefix(Self.differencesShown) {
+            var arguments: [TextArgument] = [
+                .part(difference.part), .literal(localizer.string("ui.optimize.l2.\(difference.check.rawValue)")),
+            ]
+            if let row = difference.row { arguments.append(.integer(Int64(row))) }
+            let key = difference.row == nil ? "md.optimize.l2.difference" : "md.optimize.l2.differenceRow"
+            lines.append("- " + text(key, arguments))
+        }
+        if l2.differenceCount > Self.differencesShown { lines.append("- …") }
+        return lines
+    }
+
+    /// The JSON report holds all the differences L2 lists.
+    private static let differencesShown = 20
+
+    private func l1Lines(_ l1: OptimizationL1) -> [String] {
+        var lines: [String] = []
         if l1.passed {
             lines.append(text("md.optimize.l1.passed", [.integer(Int64(l1.partsChecked))]))
         } else {
@@ -127,7 +180,7 @@ public struct OptimizationRenderer: Sendable {
                             [.literal("L1 " + failure.check.rawValue), .literal(reason)]))
             }
         }
-        return lines + [""]
+        return lines
     }
 
     /// Grouped by severity, the worst first.

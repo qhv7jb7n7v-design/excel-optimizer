@@ -9,18 +9,19 @@ import XLReport
 /// saves a byte, leaves no file ("nothing to optimize").
 ///
 /// Every way out has an exit code of section 7: 0 done / dry run / nothing to optimize, 2 rejected, 4 the book
-/// may not be written, 5 a confirmation is missing, 6 L1 refused the result, 64 usage, 70 internal, 73 target,
+/// may not be written, 5 a confirmation is missing, 6 L1 or L2 refused the result, 64 usage, 70 internal, 73 target,
 /// 130 interrupted. The codes 2, 4, 5, 6 also carry the report.
 struct OptimizeCommand {
     let options: OptimizeOptions
     let messages: Messages
     let diagnostics: @Sendable (String) -> Void
     /// Tests hand in stubs.
-    var optimizers: [any Optimizer] = ModuleCatalog.optimizers02
+    var optimizers: [any Optimizer] = ModuleCatalog.optimizers03
 
     /// The operations `--only` and `--skip` may name besides the module ids.
     static let knownOperations: Set<String> = [
-        "PKG-001", "PKG-003", "META-001.thumbnail", "META-001.printerSettings",
+        "PKG-001", "PKG-003", "META-001.thumbnail", "META-001.printerSettings", "RANGE-001", "RANGE-002",
+        "RANGE-003",
     ]
 
     func run() async -> Outcome {
@@ -170,11 +171,14 @@ extension OptimizeCommand {
             if Task.isCancelled { return RunResult(outcome: command.interrupted) }
             var findings = gate.findings
             let granted = Set(options.confirm)
+            /// "Was N, will be M" of the operations that are counted in things, not only in bytes.
+            var counts: [OpportunityID: [OptimizationCount]] = [:]
             func report(
                 _ outcome: OptimizationOutcome, blockers: [WriteBlocker]? = nil,
                 required: [WriteConfirmation]? = nil, selected: [OpportunityID] = [],
                 entries: [OptimizationEntry] = [], sizes: OptimizationSizes? = nil, sha: String? = nil,
-                l1: L1Report? = nil, codecs: String? = nil, parts: [PartOutcome] = []
+                l1: L1Report? = nil, codecs: String? = nil, parts: [PartOutcome] = [], l2: L2Report? = nil,
+                figures: OptimizationFigures? = nil
             ) -> OptimizationReport {
                 OptimizationReport(
                     xloptVersion: xloptVersion, outcome: outcome, format: gate.format,
@@ -184,7 +188,8 @@ extension OptimizeCommand {
                         confirmationsRequired: required ?? gate.policy.writeConfirmations,
                         confirmationsGranted: Array(granted)),
                     selected: selected, opportunities: entries, sizes: sizes, sourceSHA256: sha,
-                    l1: l1.map(OptimizationL1.init), codecs: codecs, parts: parts, findings: findings)
+                    l1: l1.map(OptimizationL1.init), codecs: codecs, parts: parts, findings: findings,
+                    l2: l2.map(OptimizationL2.init), figures: figures)
             }
             func done(_ outcome: Outcome, _ report: OptimizationReport?) -> RunResult {
                 RunResult(outcome: outcome, report: report)
@@ -221,6 +226,17 @@ extension OptimizeCommand {
                 return done(command.internalError(plan: error), nil)
             }
             let offered = planner.opportunities
+            do {
+                counts = try await Self.counts(of: offered, package: package, context: context)
+            } catch is CancellationError {
+                return RunResult(outcome: command.interrupted)
+            } catch {
+                return done(
+                    Outcome(
+                        exitCode: ExitCode.software,
+                        errors: [messages.error("cli.optimize.error.module", [RangeAnalyzer().id.rawValue])]),
+                    nil)
+            }
             /// Where a figure of an operation comes from: the dry run (`estimate`) or the write (`actual`).
             enum Source { case estimate, actual }
             func entries(
@@ -234,7 +250,7 @@ extension OptimizeCommand {
                         selected: selection.contains(opportunity.id), heuristic: opportunity.heuristic,
                         estimate: source == .estimate ? saving?.bytes : nil,
                         actual: source == .actual ? saving?.bytes : nil,
-                        verdict: saving.map { $0.verdict == .saves ? .saves : .nothingToGain })
+                        verdict: saving.map { Self.verdict($0.verdict) }, counts: counts[opportunity.id])
                 }
             }
 
@@ -306,41 +322,37 @@ extension OptimizeCommand {
                 let draft = failure.outcome.map {
                     report(
                         $0, blockers: failure.blockers, required: required, selected: chosen, entries: entries,
-                        sizes: sizes, sha: integrity.sha256, l1: failure.l1)
+                        sizes: sizes, sha: integrity.sha256, l1: failure.l1, l2: failure.l2)
                 }
                 return done(Outcome(exitCode: failure.code, errors: failure.errors), draft)
             }
 
             // 7. Without --dry-run there is no dry run: the write itself measures (В-2, review 2.4–2.5), so every
-            // part is compressed once. `--dry-run` goes through `DryRun`.
+            // part is compressed once. `--dry-run` goes through the session, which also measures every operation
+            // alone (Gross, design 3.2, section 6).
             let sourceSize = (gate.package as? ZipPackage)?.file.size ?? 0
             if options.dryRun {
-                let estimate: SavingsEstimate
-                do throws(ExecutionError) {
-                    let dry = try DryRun(source: gate, planner: planner)
-                    estimate = try await dry.estimate(selection: selection)
-                } catch {
+                let session = OptimizationSession(
+                    preflight: gate, optimizers: command.optimizers, sourceURL: URL(filePath: options.file))
+                var last: SavingsFigures?
+                for await figures in await session.figures(for: selection) { last = figures }
+                if Task.isCancelled { return RunResult(outcome: command.interrupted) }
+                guard let last, let estimate = last.estimate, last.failure == nil else {
                     return failed(
-                        error, entries: entries(selection: selection),
+                        last?.failure ?? .cancelled, entries: entries(selection: selection),
                         sizes: OptimizationSizes(before: sourceSize, after: nil, overhead: nil))
                 }
+                let figures = OptimizationFigures(gross: last.gross.bytes, selected: last.selected.bytes)
+                let isWorthWriting = estimate.isWorthWriting
                 let sizes = OptimizationSizes(
-                    before: estimate.sourceSize, after: estimate.resultSize, overhead: estimate.overhead)
-                if estimate.offered.isEmpty {
-                    return done(
-                        Outcome(exitCode: ExitCode.success),
-                        report(
-                            .nothingToOptimize, required: required, selected: chosen,
-                            entries: entries(selection: selection, savings: estimate.savings, as: .estimate),
-                            sizes: OptimizationSizes(before: estimate.sourceSize, after: nil, overhead: nil),
-                            sha: integrity.sha256, parts: estimate.parts))
-                }
+                    before: estimate.sourceSize, after: isWorthWriting ? estimate.resultSize : nil,
+                    overhead: isWorthWriting ? estimate.overhead : nil)
                 return done(
                     Outcome(exitCode: ExitCode.success),
                     report(
-                        .dryRun, required: required, selected: chosen,
+                        isWorthWriting ? .dryRun : .nothingToOptimize, required: required, selected: chosen,
                         entries: entries(selection: selection, savings: estimate.savings, as: .estimate),
-                        sizes: sizes, sha: integrity.sha256, parts: estimate.parts))
+                        sizes: sizes, sha: integrity.sha256, parts: estimate.parts, figures: figures))
             }
 
             // 8. The write
@@ -383,7 +395,62 @@ extension OptimizeCommand {
                     entries: entries(selection: selection, savings: executed.savings, as: .actual),
                     sizes: OptimizationSizes(
                         before: executed.sourceSize, after: executed.resultSize, overhead: executed.overhead),
-                    sha: executed.sourceSHA256, l1: executed.l1, codecs: executed.codecs, parts: executed.parts))
+                    sha: executed.sourceSHA256, l1: executed.l1, codecs: executed.codecs, parts: executed.parts,
+                    l2: executed.l2))
+        }
+
+        // MARK: Counts
+
+        static func verdict(_ verdict: SavingVerdict) -> OptimizationEntry.Verdict {
+            switch verdict {
+            case .saves: .saves
+            case .nothingToGain: .nothingToGain
+            case .applies: .applies
+            }
+        }
+
+        /// The rows, columns and rules RANGE-002 and RANGE-003 take away, from their plans; how many there are now,
+        /// from A-05, which reads nothing the optimizers have not read.
+        static func counts(
+            of offered: [OptimizationOpportunity], package: any ReadOnlyPackage, context: AnalysisContext
+        ) async throws -> [OpportunityID: [OptimizationCount]] {
+            let counted = offered.filter {
+                $0.module == LineStyleOptimizer.moduleID || $0.module == RuleMergeOptimizer().id
+            }
+            guard !counted.isEmpty else { return [:] }
+            let sheets = try await RangeAnalyzer().analyze(package, context: context).report.sheets
+            var found: [OpportunityID: [OptimizationCount]] = [:]
+            for opportunity in counted {
+                var rows: Int64 = 0
+                var columns: Int64 = 0
+                var rules: Int64 = 0
+                var ruledSheets: Set<PartName> = []
+                for change in opportunity.changeSet.changes {
+                    guard case .editSheet(let edit) = change.action else { continue }
+                    rows += edit.lines?.expected.rows ?? 0
+                    columns += edit.lines?.expected.columns ?? 0
+                    for block in edit.formats {
+                        rules += Int64(block.rules - block.groups.reduce(0) { $0 + $1.rules.count })
+                        ruledSheets.insert(change.part)
+                    }
+                }
+                let before: [(OptimizationCount.What, Int64, Int64)] = [
+                    (.rows, sheets.reduce(0) { $0 + ($1.tail?.formattedRows ?? 0) }, rows),
+                    (.columns, sheets.reduce(0) { $0 + Int64($1.tail?.formattedColumns ?? 0) }, columns),
+                    (
+                        .rules,
+                        sheets.filter { ruledSheets.contains($0.part) }.reduce(0) {
+                            $0 + Int64($1.rules?.total ?? 0)
+                        }, rules
+                    ),
+                ]
+                found[opportunity.id] = before.compactMap { what, total, taken in
+                    taken > 0
+                        ? OptimizationCount(what: what, before: max(total, taken), after: max(total, taken) - taken)
+                        : nil
+                }
+            }
+            return found
         }
 
         // MARK: The choice
@@ -421,6 +488,7 @@ extension OptimizeCommand {
         var outcome: OptimizationOutcome?
         var blockers: [WriteBlocker]?
         var l1: L1Report?
+        var l2: L2Report?
     }
 
     /// `ExecutionError` → exit code and words. Every case is listed: a new one must be placed here.
@@ -474,7 +542,7 @@ extension OptimizeCommand {
                 errors: [
                     messages.error(
                         "cli.optimize.error.semantics", [String(l2.differenceCount), Self.places(of: l2)])
-                ], outcome: .validationFailed)
+                ], outcome: .validationFailed, l2: l2)
         case .cancelled:
             return Mapped(code: ExitCode.interrupted, errors: [messages.error("cli.optimize.interrupted")])
         case .sourceNotWritable:

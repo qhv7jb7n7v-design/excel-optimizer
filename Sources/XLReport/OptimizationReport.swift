@@ -51,6 +51,8 @@ public struct OptimizationEntry: Codable, Sendable, Hashable {
         case saves
         /// The dry run says it takes none: "not offered".
         case nothingToGain
+        /// It takes no bytes off, but tidies the workbook (RANGE-002, RANGE-003): worth writing all the same.
+        case applies
     }
 
     public let id: OpportunityID
@@ -66,10 +68,13 @@ public struct OptimizationEntry: Codable, Sendable, Hashable {
     /// as the dry run's); nil in a dry run and when nothing was written.
     public let actual: Int64?
     public let verdict: Verdict?
+    /// What the operation takes away, in the words of the workbook (RANGE-002, RANGE-003); nil for the others.
+    public let counts: [OptimizationCount]?
 
     public init(
         id: OpportunityID, risk: RiskLevel, confirmations: [WriteConfirmation], selected: Bool,
-        heuristic: SizeEstimate?, estimate: Int64?, actual: Int64?, verdict: Verdict?
+        heuristic: SizeEstimate?, estimate: Int64?, actual: Int64?, verdict: Verdict?,
+        counts: [OptimizationCount]? = nil
     ) {
         self.id = id
         self.risk = risk
@@ -79,6 +84,29 @@ public struct OptimizationEntry: Codable, Sendable, Hashable {
         self.estimate = estimate
         self.actual = actual
         self.verdict = verdict
+        self.counts = counts
+    }
+}
+
+/// "Was N, will be M" of one kind of thing.
+public struct OptimizationCount: Codable, Sendable, Hashable {
+    public enum What: String, Codable, Sendable {
+        /// Rows past the data with a format of their own.
+        case rows
+        /// `col` elements past the data with a style.
+        case columns
+        /// Rules of conditional formatting on the sheets the operation changes.
+        case rules
+    }
+
+    public let what: What
+    public let before: Int64
+    public let after: Int64
+
+    public init(what: What, before: Int64, after: Int64) {
+        self.what = what
+        self.before = before
+        self.after = after
     }
 }
 
@@ -93,6 +121,36 @@ public struct OptimizationSizes: Codable, Sendable, Hashable {
         self.before = before
         self.after = after
         self.overhead = overhead
+    }
+}
+
+/// The savings of the operations taken one by one (design 3.2, section 6): more than the expected saving when two
+/// of them share one. Only with `--dry-run`, which alone compresses every operation by itself.
+public struct OptimizationFigures: Codable, Sendable, Hashable {
+    /// Every offered operation alone, summed.
+    public let gross: Int64
+    /// The same over the selected ones.
+    public let selected: Int64
+
+    public init(gross: Int64, selected: Int64) {
+        self.gross = gross
+        self.selected = selected
+    }
+}
+
+/// What L2 found on the sheets that were changed by rule.
+public struct OptimizationL2: Codable, Sendable, Hashable {
+    public let passed: Bool
+    public let sheetsChecked: Int
+    /// Parts, checks and rows, never a value; at most `L2Report.listLimit`.
+    public let differences: [L2Difference]
+    public let differenceCount: Int
+
+    public init(_ report: L2Report) {
+        passed = report.passed
+        sheetsChecked = report.sheetsChecked
+        differences = report.differences
+        differenceCount = report.differenceCount
     }
 }
 
@@ -125,6 +183,10 @@ public struct OptimizationReport: Codable, Sendable {
     /// SHA-256 of the source, when the check of its parts ran.
     public let sourceSHA256: String?
     public let l1: OptimizationL1?
+    /// nil: no sheet was changed by rule, or L2 did not run — never "passed".
+    public let l2: OptimizationL2?
+    /// Only with `--dry-run`.
+    public let figures: OptimizationFigures?
     public let codecs: String?
     /// What happened to every planned part (dry run: as it would).
     public let parts: [PartOutcome]
@@ -133,7 +195,8 @@ public struct OptimizationReport: Codable, Sendable {
     public init(
         xloptVersion: String, outcome: OptimizationOutcome, format: FormatInfo, policy: OptimizationPolicyEntry,
         selected: [OpportunityID], opportunities: [OptimizationEntry], sizes: OptimizationSizes?,
-        sourceSHA256: String?, l1: OptimizationL1?, codecs: String?, parts: [PartOutcome], findings: [Finding]
+        sourceSHA256: String?, l1: OptimizationL1?, codecs: String?, parts: [PartOutcome], findings: [Finding],
+        l2: OptimizationL2? = nil, figures: OptimizationFigures? = nil
     ) {
         optimizationReportVersion = Self.version
         self.xloptVersion = xloptVersion
@@ -145,6 +208,8 @@ public struct OptimizationReport: Codable, Sendable {
         self.sizes = sizes
         self.sourceSHA256 = sourceSHA256
         self.l1 = l1
+        self.l2 = l2
+        self.figures = figures
         self.codecs = codecs
         self.parts = parts.sorted { $0.part < $1.part }
         self.findings = Self.ordered(findings)
