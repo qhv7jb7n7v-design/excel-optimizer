@@ -19,6 +19,11 @@ enum Devmode {
         var bytes = try RewriteIO.readAll(source, limit: maxBytes)
         let head = replacingName(bytes.prefix(nameBytes), part: part, pseudonymizer: pseudonymizer)
         bytes.replaceSubrange(0..<head.count, with: head)
+        // review 0.2, М-6: `dmFormName` (offset 102, 32 WCHAR) names a form of paper, which a user may have made
+        if let form = formName(bytes) {
+            let name = replacingName(bytes[form], part: part, pseudonymizer: pseudonymizer)
+            bytes.replaceSubrange(form, with: name)
+        }
         if let extra = driverExtra(bytes) {
             var stream = pseudonymizer.stream(.hex, Array("devmode-extra\0".utf8) + Array(part.rawValue.utf8))
             for index in extra { bytes[index] = stream.nextByte() }
@@ -34,6 +39,15 @@ enum Devmode {
         let extra = Int(bytes[70]) | Int(bytes[71]) << 8
         guard size >= 72, size < bytes.count, extra > 0 else { return nil }
         return size..<min(size + extra, bytes.count)
+    }
+
+    /// `dmFormName`: inside the public fields (`dmSize` ≥ 166), which are inside the part; nil otherwise.
+    static func formName(_ bytes: [UInt8]) -> Range<Int>? {
+        guard bytes.count >= 72 else { return nil }
+        let size = Int(bytes[68]) | Int(bytes[69]) << 8
+        let form = 102..<102 + nameBytes
+        guard size >= form.upperBound, size <= bytes.count else { return nil }
+        return form
     }
 
     /// The same number of bytes: a name of the same number of UTF-16 units.

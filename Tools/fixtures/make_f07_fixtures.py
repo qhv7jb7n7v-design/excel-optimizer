@@ -396,6 +396,9 @@ def pos_styles_theme():
     tstyle = b.m("latin", "tablestyle", ST)
     b.markers.append({"marker": tstyle, "kind": "latin", "part": TB})
     sstyle = b.m("latin", "slicerstyle", ST)
+    # a table names a cell style (p110 of L3 0.2): the custom one is replaced as in styles.xml, the built-in one stays
+    cstyle = b.m("latin", "cellstyle", ST)
+    b.markers.append({"marker": cstyle, "kind": "latin", "part": TB})
     rows = ('<row r="1"><c r="A1" t="inlineStr"><is><t>H</t></is></c><c r="B1" t="inlineStr"><is><t>J</t></is></c>'
             '<c r="D1" t="inlineStr"><is><t>K</t></is></c></row><row r="2"><c r="A2" s="1"><v>1</v></c><c r="B2" s="2"><v>2</v></c>'
             '<c r="D2"><v>3</v></c></row>')
@@ -416,7 +419,7 @@ def pos_styles_theme():
           '<cellStyleXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
           '<cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="1" applyNumberFormat="1"/>'
           '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>'
-          f'<cellStyles count="3"><cellStyle name="Normal" xfId="0" builtinId="0"/><cellStyle name="{b.m("latin", "cellstyle", ST)}" xfId="1"/>'
+          f'<cellStyles count="3"><cellStyle name="Normal" xfId="0" builtinId="0"/><cellStyle name="{cstyle}" xfId="1"/>'
           f'<cellStyle name="{b.m("cyr", "cellstylecyr", ST)}" xfId="1" customBuiltin="0"/></cellStyles>'
           '<dxfs count="1"><dxf><font><b/></font></dxf></dxfs>'
           f'<tableStyles count="1" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16">'
@@ -432,7 +435,7 @@ def pos_styles_theme():
     b.keeps(ST, '<name val="Calibri"/>')
     b.rel("xl/workbook.xml", "rId91", RT + "styles", "styles.xml")
     b.add(TB, XML + f'<table xmlns="{NS}" id="1" name="Table1" displayName="Table1" ref="A1:B2"><tableColumns count="2">'
-          f'<tableColumn id="1" name="H"/><tableColumn id="2" name="J"/></tableColumns>'
+          f'<tableColumn id="1" name="H" dataCellStyle="{cstyle}"/><tableColumn id="2" name="J" dataCellStyle="Normal"/></tableColumns>'
           f'<tableStyleInfo name="{tstyle}" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>',
           CT + "table+xml")
     b.add(TB2, XML + f'<table xmlns="{NS}" id="2" name="Table2" displayName="Table2" ref="D1:D2"><tableColumns count="1">'
@@ -440,6 +443,7 @@ def pos_styles_theme():
           '<tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>',
           CT + "table+xml")
     b.keeps(TB2, '<tableStyleInfo name="TableStyleMedium2"')
+    b.keeps(TB, 'dataCellStyle="Normal"')
     b.rel(SH, "rId1", RT + "table", "../tables/table1.xml")
     b.rel(SH, "rId2", RT + "table", "../tables/table2.xml")
     A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -481,6 +485,99 @@ def pos_styles_theme():
     finish(b)
 
 
+# ------------------------------------------------------------------ pos_l3_structure
+
+def pos_l3_structure():
+    """What the open copies of L3 0.2 lost (22.12.2026): the anchor of a note (`commentPr`, p082), `#REF!` of a
+    formula in an extension (p102) and the attributes of SmartArt (p037) stay; the text of each is replaced."""
+    b = new_book("pos_l3_structure.xlsx")
+    WB, SH, C = "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/comments1.xml"
+    DD, DL = "xl/diagrams/data1.xml", "xl/diagrams/layout1.xml"
+    XDR = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+    A = "http://schemas.openxmlformats.org/drawingml/2006/main"
+    DGM = "http://schemas.openxmlformats.org/drawingml/2006/diagram"
+    X14 = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"
+    XM = "http://schemas.microsoft.com/office/excel/2006/main"
+    ext = (f'<extLst><ext uri="{{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}}" xmlns:x14="{X14}"><x14:dataValidations count="1" xmlns:xm="{XM}">'
+           '<x14:dataValidation type="list" allowBlank="1"><x14:formula1><xm:f>Sheet1!#REF!</xm:f></x14:formula1><xm:sqref>C1</xm:sqref>'
+           '</x14:dataValidation></x14:dataValidations></ext></extLst>')
+    b.sheet("Sheet1", sheet_xml('<row r="1"><c r="A1"><v>1</v></c></row>', ext))
+    b.keeps(SH, "<xm:f>")
+    b.keeps(SH, "!#REF!</xm:f>")
+    b.add(C, XML + f'<comments xmlns="{NS}" xmlns:xdr="{XDR}"><authors><author>{b.m("latin", "anchorauthor", C)}</author></authors>'
+          f'<commentList><comment ref="A1" authorId="0"><text><t>{b.m("latin", "anchortext", C)}</t></text>'
+          '<commentPr><anchor moveWithCells="1"><from><xdr:col>1</xdr:col><xdr:colOff>15</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>2</xdr:rowOff></from>'
+          '<to><xdr:col>3</xdr:col><xdr:colOff>15</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>16</xdr:rowOff></to></anchor></commentPr>'
+          '</comment></commentList></comments>', CT + "comments+xml")
+    b.keeps(C, "<from><xdr:col>1</xdr:col><xdr:colOff>15</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>2</xdr:rowOff></from>")
+    b.keeps(C, "<to><xdr:col>3</xdr:col><xdr:colOff>15</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>16</xdr:rowOff></to>")
+    b.rel(SH, "rId1", RT + "comments", "../comments1.xml")
+    layout = "urn:microsoft.com/office/officeart/2005/8/layout/default"
+    b.add(DD, XML + f'<dgm:dataModel xmlns:dgm="{DGM}" xmlns:a="{A}"><dgm:ptLst>'
+          f'<dgm:pt modelId="{{11111111-2222-4333-8444-555555555555}}" type="doc"><dgm:prSet loTypeId="{layout}" loCatId="list" '
+          'qsTypeId="urn:microsoft.com/office/officeart/2005/8/quickstyle/simple1" csTypeId="urn:microsoft.com/office/officeart/2005/8/colors/accent1_2" phldr="1"/>'
+          '<dgm:spPr/><dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></dgm:t></dgm:pt>'
+          f'<dgm:pt modelId="{{11111111-2222-4333-8444-555555555556}}"><dgm:prSet phldrT="[Text]"/><dgm:spPr/>'
+          f'<dgm:t><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>{b.m("cyr", "smartart", DD)}</a:t></a:r></a:p></dgm:t></dgm:pt>'
+          '<dgm:pt modelId="{11111111-2222-4333-8444-555555555557}" type="pres"><dgm:prSet presAssocID="{11111111-2222-4333-8444-555555555555}" '
+          'presName="diagram" presStyleCnt="0"><dgm:presLayoutVars><dgm:dir/><dgm:resizeHandles val="exact"/></dgm:presLayoutVars></dgm:prSet><dgm:spPr/></dgm:pt>'
+          '</dgm:ptLst><dgm:cxnLst><dgm:cxn modelId="{11111111-2222-4333-8444-555555555558}" srcId="{11111111-2222-4333-8444-555555555555}" '
+          'destId="{11111111-2222-4333-8444-555555555556}" srcOrd="0" destOrd="0"/></dgm:cxnLst><dgm:bg/><dgm:whole/></dgm:dataModel>',
+          "application/vnd.openxmlformats-officedocument.drawingml.diagramData+xml")
+    b.keeps(DD, f'type="doc"><dgm:prSet loTypeId="{layout}" loCatId="list"')
+    b.keeps(DD, 'presName="diagram" presStyleCnt="0"><dgm:presLayoutVars><dgm:dir/><dgm:resizeHandles val="exact"/>')
+    b.keeps(DD, '<dgm:prSet phldrT="[Text]"/>')
+    b.add(DL, XML + f'<dgm:layoutDef xmlns:dgm="{DGM}" xmlns:a="{A}" uniqueId="{layout}"><dgm:title val=""/><dgm:desc val=""/>'
+          '<dgm:catLst><dgm:cat type="list" pri="400"/></dgm:catLst><dgm:layoutNode name="diagram"><dgm:varLst><dgm:dir/></dgm:varLst>'
+          '<dgm:alg type="snake"><dgm:param type="grDir" val="tL"/></dgm:alg><dgm:shape xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:blip=""><dgm:adjLst/></dgm:shape>'
+          '<dgm:constrLst><dgm:constr type="w" for="ch" forName="node" refType="w"/></dgm:constrLst></dgm:layoutNode></dgm:layoutDef>',
+          "application/vnd.openxmlformats-officedocument.drawingml.diagramLayout+xml")
+    b.keeps(DL, '<dgm:alg type="snake"><dgm:param type="grDir" val="tL"/></dgm:alg>')
+    b.keeps(DL, '<dgm:constr type="w" for="ch" forName="node" refType="w"/>')
+    b.rel(WB, "rId80", RT + "diagramData", "diagrams/data1.xml")
+    b.rel(WB, "rId81", RT + "diagramLayout", "diagrams/layout1.xml")
+    finish(b)
+
+
+# ------------------------------------------------------------------ pos_review_attributes
+
+def pos_review_attributes():
+    """Review 0.2: data in attributes (В-2: form controls, tables, sort lists, DDE) and GUIDs as values of cells
+    (В-4) are replaced; the settings next to them stay."""
+    b = new_book("pos_review_attributes.xlsx")
+    WB, SH, S, TB = "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/sharedStrings.xml", "xl/tables/table1.xml"
+    CP, EL = "xl/ctrlProps/ctrlProp1.xml", "xl/externalLinks/externalLink1.xml"
+    name = b.m("latin", "ctrlsheet", WB)
+    b.markers.append({"marker": name, "kind": "latin", "part": CP})
+    sst(b, [f"<t>{b.m('guid', '', S)}</t>", "<t>H</t>"])
+    rows = (f'<row r="1"><c r="A1" t="s"><v>1</v></c><c r="B1" t="inlineStr"><is><t>{{{b.m("guid", "", SH)}}}</t></is></c>'
+            f'<c r="C1" t="str"><f>"x"</f><v>{b.m("guid", "", SH)}</v></c></row><row r="2"><c r="A2" t="s"><v>0</v></c></row>')
+    tail = (f'<sheetProtection algorithmName="SHA-512" hashValue="{b.m("latin", "pwhash", SH)}==" saltValue="{b.m("latin", "pwsalt", SH)}==" '
+            'spinCount="100000" sheet="1" objects="1" scenarios="1"/>'
+            '<autoFilter ref="A1:A2"><sortState ref="A2:A2">'
+            f'<sortCondition ref="A2:A2" customList="{b.m("latin", "customlist", SH)},{b.m("cyr", "customlist2", SH)}"/></sortState></autoFilter>'
+            '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>')
+    b.sheet(name, sheet_xml(rows, tail))
+    b.keeps(SH, '<sortCondition ref="A2:A2" customList="')
+    b.keeps(SH, 'spinCount="100000" sheet="1" objects="1" scenarios="1"/>')
+    b.add(TB, XML + f'<table xmlns="{NS}" id="1" name="Table1" displayName="Table1" ref="A1:A2" comment="{b.m("latin", "tablecomment", TB)}">'
+          f'<tableColumns count="1"><tableColumn id="1" uniqueName="{b.m("latin", "uniquename", TB)}" name="H"/></tableColumns></table>',
+          CT + "table+xml")
+    b.rel(SH, "rId1", RT + "table", "../tables/table1.xml")
+    b.add(CP, XML + '<formControlPr xmlns="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" objectType="Drop" '
+          f'dropStyle="combo" dx="16" fmlaLink="$B$1" fmlaRange="{name}!$A$1:$A$3" sel="0" val="0"><itemLst>'
+          f'<item val="{b.m("cyr", "listitem", CP)}"/></itemLst></formControlPr>', "application/vnd.ms-excel.controlproperties+xml")
+    b.keeps(CP, 'objectType="Drop" dropStyle="combo" dx="16" fmlaLink="$B$1" fmlaRange="')
+    b.keeps(CP, '!$A$1:$A$3" sel="0" val="0">')
+    b.rel(SH, "rId2", RT + "ctrlProp", "../ctrlProps/ctrlProp1.xml")
+    b.add(EL, XML + f'<externalLink xmlns="{NS}"><ddeLink ddeService="Excel" ddeTopic="C:\\Users\\{b.m("latin", "ddeuser", EL)}\\Book.xlsx">'
+          '<ddeItems><ddeItem name="R1C1" advise="1"/></ddeItems></ddeLink></externalLink>', CT + "externalLink+xml")
+    b.keeps(EL, 'ddeService="Excel" ddeTopic="C:\\')
+    b.keeps(EL, '.xlsx"><ddeItems><ddeItem name="R1C1" advise="1"/>')
+    b.rel(WB, "rId61", RT + "externalLink", "externalLinks/externalLink1.xml")
+    finish(b)
+
+
 # ------------------------------------------------------------------ pos_docprops
 
 def pos_docprops():
@@ -508,11 +605,11 @@ def pos_docprops():
     cust = ('<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" '
             'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
             f'<property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="2" name="MSIP_Label_x_Enabled"><vt:lpwstr>true</vt:lpwstr></property>'
-            f'<property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="3" name="MSIP_Label_x_SiteId"><vt:lpwstr>{b.m("guid", "", U)}</vt:lpwstr></property>'
+            f'<property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="3" name="MSIP_Label_{b.m("guid", "", U)}_SiteId"><vt:lpwstr>{b.m("guid", "", U)}</vt:lpwstr></property>'
             f'<property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="4" name="MSIP_Label_x_Name"><vt:lpwstr>{b.m("latin", "cname", U)}</vt:lpwstr></property>'
             f'<property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="5" name="Project"><vt:i4>{b.m("num", "", U)}</vt:i4></property></Properties>')
     b.add(U, XML + cust, "application/vnd.openxmlformats-officedocument.custom-properties+xml")
-    b.keeps(U, 'name="MSIP_Label_x_SiteId"')
+    # review 0.2, В-2: names of custom properties are data, a GUID in them (the label of a tenant) too
     b.rel("", "rId2", PKG + "metadata/core-properties", K)
     b.rel("", "rId3", RT + "extended-properties", A)
     b.rel("", "rId4", RT + "custom-properties", U)
@@ -570,7 +667,7 @@ def pos_drawing_chart():
           f'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="{NSR}" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">'
           '<xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
           '<xdr:to><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>9</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
-          f'<xdr:sp macro="Macro1" textlink="Sheet1!$A$1"><xdr:nvSpPr><xdr:cNvPr id="2" name="{b.m("latin", "spname", D)}" descr="{b.m("cyr", "spdescr", D)}" title="{b.m("latin", "sptitle", D)}"/><xdr:cNvSpPr/></xdr:nvSpPr>'
+          f'<xdr:sp macro="{b.m("latin", "macro", D)}" textlink="Sheet1!$A$1"><xdr:nvSpPr><xdr:cNvPr id="2" name="{b.m("latin", "spname", D)}" descr="{b.m("cyr", "spdescr", D)}" title="{b.m("latin", "sptitle", D)}"/><xdr:cNvSpPr/></xdr:nvSpPr>'
           '<xdr:spPr/><xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr lang="ru-RU"/>'
           f'<a:t>{b.m("latin", "drawtext", D)}</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>'
           '<xdr:twoCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
@@ -578,7 +675,7 @@ def pos_drawing_chart():
           '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="3" name="Chart 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>'
           '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
           '<c:chart r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>', CT_DRAW)
-    b.keeps(D, 'macro="Macro1"')
+    # review 0.2, В-2: the macro of a shape is replaced as a location
     b.rel(D, "rId1", RT + "chart", "../charts/chart1.xml")
     b.rel(SH, "rId1", RT + "drawing", "../drawings/drawing1.xml")
     b.add(CH, chart_xml(b, CH, "Sheet1", "dc"), CT_CHART)
@@ -936,6 +1033,44 @@ def neg_vba():
     neg(b, "opaqueContent", 4, {"writesFile": False, "withScrubOpaque": {"exitCode": 0, "markersGone": True}})
 
 
+def neg_richdata():
+    """Rich values (pictures in cells, linked data types) and charts of Office 2016 are opaque (review 0.2, В-1; p056
+    of L3 0.2): refused without --scrub-opaque, a filler with it."""
+    b = small("neg_richdata.xlsx")
+    RV, RS = "xl/richData/rdrichvalue.xml", "xl/richData/rdrichvaluestructure.xml"
+    RD = "http://schemas.microsoft.com/office/spreadsheetml/2017/richdata"
+    b.add(RV, XML + f'<rvData xmlns="{RD}" count="1"><rv s="0"><v>5</v><v>{b.m("latin", "richvalue", RV)}</v></rv></rvData>',
+          "application/vnd.ms-excel.rdrichvalue+xml")
+    b.add(RS, XML + f'<rvStructures xmlns="{RD}" count="1"><s t="_linkedEntity"><k n="_Display" t="i"/><k n="{b.m("latin", "richkey", RS)}" t="s"/></s></rvStructures>',
+          "application/vnd.ms-excel.rdrichvaluestructure+xml")
+    b.rel("xl/workbook.xml", "rId100", "http://schemas.microsoft.com/office/2017/06/relationships/rdRichValue", "richData/rdrichvalue.xml")
+    b.rel("xl/workbook.xml", "rId101", "http://schemas.microsoft.com/office/2017/06/relationships/rdRichValueStructure", "richData/rdrichvaluestructure.xml")
+    b.note = "review 0.2, В-1 (the cheap way): rich values are opaque; refused without --scrub-opaque (exit 4), a filler with it"
+    neg(b, "opaqueContent", 4, {"writesFile": False, "withScrubOpaque": {"exitCode": 0, "markersGone": True,
+                                                                         "fillerParts": [RV, RS]}})
+
+
+def neg_zip_comment():
+    """Review 0.2, В-7: a comment in the ZIP headers would go into the copy as it is: refused (exit 4)."""
+    b = small("neg_zip_comment.xlsx")
+    path = write(b)
+    with zipfile.ZipFile(path, "a") as z:
+        z.comment = b"made by a user of a marker tool"
+    b.note = "review 0.2, В-7: comments and unknown extra fields of the ZIP headers are refused, nothing is written"
+    EXPECT[b.name] = {"kind": "neg", "markers": b.markers, "note": b.note,
+                      "expect": {"exitCode": 4, "refusal": "archiveMetadata", "writesFile": False}}
+
+
+def neg_instruction():
+    """Review 0.2, М-1: a processing instruction with data is copied as it is by the rewrite: the part is opaque."""
+    b = new_book("neg_instruction.xlsx")
+    SH = "xl/worksheets/sheet1.xml"
+    b.sheet("Sheet1", f'<?zq {b.m("latin", "instruction", SH)}?>' + sheet_xml('<row r="1"><c r="A1"><v>1</v></c></row>'))
+    b.note = "review 0.2, М-1: a processing instruction with data makes its part opaque (exit 4; a filler with --scrub-opaque)"
+    neg(b, "opaqueContent", 4, {"writesFile": False, "withScrubOpaque": {"exitCode": 0, "markersGone": True,
+                                                                         "fillerParts": [SH]}})
+
+
 def neg_vml_unparseable():
     b = new_book("neg_vml_unparseable.xlsx")
     SH, V = "xl/worksheets/sheet1.xml", "xl/drawings/vmlDrawing1.vml"
@@ -977,8 +1112,8 @@ def neg_out_is_source():
 def main():
     for f in (pos_cells, pos_formulas, pos_sheet_names, pos_comments, pos_docprops, pos_links, pos_drawing_chart,
               pos_pivot_table, pos_images, pos_devmode, pos_unknown_ext, pos_entities, pos_customxml_utf16, pos_vml_gfxdata,
-              pos_vml_controls, pos_styles_theme,
-              neg_xlsb, neg_utf16, neg_vba, neg_vml_unparseable, neg_signed_unconfirmed, neg_out_is_source):
+              pos_vml_controls, pos_styles_theme, pos_l3_structure, pos_review_attributes,
+              neg_xlsb, neg_utf16, neg_vba, neg_richdata, neg_zip_comment, neg_instruction, neg_vml_unparseable, neg_signed_unconfirmed, neg_out_is_source):
         f()
     exp = {"_readme": "markers: every place of techcard F-07 (item 2). 'as' = as-written form when it differs from the marker (entities, %HH, _xHHHH_, CDATA); "
                       "'encoding' = utf-16le / utf-16be when the marker is stored as UTF-16. After anonymization no marker may remain in any byte of any part (check_f07.py --result). "

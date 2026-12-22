@@ -1,6 +1,29 @@
 {
  "_readme": "markers: every place of techcard F-07 (item 2). 'as' = as-written form when it differs from the marker (entities, %HH, _xHHHH_, CDATA); 'encoding' = utf-16le / utf-16be when the marker is stored as UTF-16. After anonymization no marker may remain in any byte of any part (check_f07.py --result). 'keep' = byte strings that must survive. Refusal names are provisional until T9/T10 fix the enum. excel_* books are listed in excel_todo.md.",
  "fixtures": {
+  "neg_instruction.xlsx": {
+   "expect": {
+    "exitCode": 4,
+    "refusal": "opaqueContent",
+    "withScrubOpaque": {
+     "exitCode": 0,
+     "fillerParts": [
+      "xl/worksheets/sheet1.xml"
+     ],
+     "markersGone": true
+    },
+    "writesFile": false
+   },
+   "kind": "neg",
+   "markers": [
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatininstruction",
+     "part": "xl/worksheets/sheet1.xml"
+    }
+   ],
+   "note": "review 0.2, М-1: a processing instruction with data makes its part opaque (exit 4; a filler with --scrub-opaque)"
+  },
   "neg_out_is_source.xlsx": {
    "expect": {
     "alsoHardLink": true,
@@ -22,6 +45,40 @@
     }
    ],
    "note": "run with --out equal to the source file (and a hard link to it): refusal exit 73, the source stays byte-identical (НФТ-1)"
+  },
+  "neg_richdata.xlsx": {
+   "expect": {
+    "exitCode": 4,
+    "refusal": "opaqueContent",
+    "withScrubOpaque": {
+     "exitCode": 0,
+     "fillerParts": [
+      "xl/richData/rdrichvalue.xml",
+      "xl/richData/rdrichvaluestructure.xml"
+     ],
+     "markersGone": true
+    },
+    "writesFile": false
+   },
+   "kind": "neg",
+   "markers": [
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinneg",
+     "part": "xl/worksheets/sheet1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinrichvalue",
+     "part": "xl/richData/rdrichvalue.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinrichkey",
+     "part": "xl/richData/rdrichvaluestructure.xml"
+    }
+   ],
+   "note": "review 0.2, В-1 (the cheap way): rich values are opaque; refused without --scrub-opaque (exit 4), a filler with it"
   },
   "neg_signed_unconfirmed.xlsx": {
    "expect": {
@@ -127,6 +184,22 @@
     }
    ],
    "note": "АН-6 = А: .xlsb is refused with advice to save as .xlsx (exit 4 blocked); nothing is written"
+  },
+  "neg_zip_comment.xlsx": {
+   "expect": {
+    "exitCode": 4,
+    "refusal": "archiveMetadata",
+    "writesFile": false
+   },
+   "kind": "neg",
+   "markers": [
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinneg",
+     "part": "xl/worksheets/sheet1.xml"
+    }
+   ],
+   "note": "review 0.2, В-7: comments and unknown extra fields of the ZIP headers are refused, nothing is written"
   },
   "pos_cells.xlsx": {
    "keep": [
@@ -353,10 +426,6 @@
     {
      "part": "docProps/app.xml",
      "text": "<Application>Microsoft Excel</Application><AppVersion>16.0300</AppVersion>"
-    },
-    {
-     "part": "docProps/custom.xml",
-     "text": "name=\"MSIP_Label_x_SiteId\""
     }
    ],
    "kind": "pos",
@@ -427,13 +496,18 @@
      "part": "docProps/custom.xml"
     },
     {
+     "kind": "guid",
+     "marker": "b1c2d3e4-000e-4222-8333-44445555660e",
+     "part": "docProps/custom.xml"
+    },
+    {
      "kind": "latin",
      "marker": "Zqsecretlatincname",
      "part": "docProps/custom.xml"
     },
     {
      "kind": "num",
-     "marker": "4815162507",
+     "marker": "4815162518",
      "part": "docProps/custom.xml"
     }
    ]
@@ -441,16 +515,17 @@
   "pos_drawing_chart.xlsx": {
    "keep": [
     {
-     "part": "xl/drawings/drawing1.xml",
-     "text": "macro=\"Macro1\""
-    },
-    {
      "part": "xl/charts/chart1.xml",
      "text": "<c:formatCode>General</c:formatCode>"
     }
    ],
    "kind": "pos",
    "markers": [
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinmacro",
+     "part": "xl/drawings/drawing1.xml"
+    },
     {
      "kind": "latin",
      "marker": "Zqsecretlatinspname",
@@ -488,12 +563,12 @@
     },
     {
      "kind": "cjk",
-     "marker": "秘密标记壬寅",
+     "marker": "秘密标记癸酉",
      "part": "xl/charts/chart1.xml"
     },
     {
      "kind": "num",
-     "marker": "4815162441",
+     "marker": "4815162452",
      "part": "xl/charts/chart1.xml"
     }
    ]
@@ -735,6 +810,64 @@
     }
    ],
    "note": "image parts are replaced by a placeholder of the same format and size in pixels (АН-5 = А): marker text must disappear, PNG 16x12, JPEG 8x8, GIF 1x1 keep their dimensions"
+  },
+  "pos_l3_structure.xlsx": {
+   "keep": [
+    {
+     "part": "xl/worksheets/sheet1.xml",
+     "text": "<xm:f>"
+    },
+    {
+     "part": "xl/worksheets/sheet1.xml",
+     "text": "!#REF!</xm:f>"
+    },
+    {
+     "part": "xl/comments1.xml",
+     "text": "<from><xdr:col>1</xdr:col><xdr:colOff>15</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>2</xdr:rowOff></from>"
+    },
+    {
+     "part": "xl/comments1.xml",
+     "text": "<to><xdr:col>3</xdr:col><xdr:colOff>15</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>16</xdr:rowOff></to>"
+    },
+    {
+     "part": "xl/diagrams/data1.xml",
+     "text": "type=\"doc\"><dgm:prSet loTypeId=\"urn:microsoft.com/office/officeart/2005/8/layout/default\" loCatId=\"list\""
+    },
+    {
+     "part": "xl/diagrams/data1.xml",
+     "text": "presName=\"diagram\" presStyleCnt=\"0\"><dgm:presLayoutVars><dgm:dir/><dgm:resizeHandles val=\"exact\"/>"
+    },
+    {
+     "part": "xl/diagrams/data1.xml",
+     "text": "<dgm:prSet phldrT=\"[Text]\"/>"
+    },
+    {
+     "part": "xl/diagrams/layout1.xml",
+     "text": "<dgm:alg type=\"snake\"><dgm:param type=\"grDir\" val=\"tL\"/></dgm:alg>"
+    },
+    {
+     "part": "xl/diagrams/layout1.xml",
+     "text": "<dgm:constr type=\"w\" for=\"ch\" forName=\"node\" refType=\"w\"/>"
+    }
+   ],
+   "kind": "pos",
+   "markers": [
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinanchorauthor",
+     "part": "xl/comments1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinanchortext",
+     "part": "xl/comments1.xml"
+    },
+    {
+     "kind": "cyr",
+     "marker": "Секретовкириллицаsmartart",
+     "part": "xl/diagrams/data1.xml"
+    }
+   ]
   },
   "pos_links.xlsx": {
    "keep": [
@@ -1071,6 +1204,102 @@
     }
    ]
   },
+  "pos_review_attributes.xlsx": {
+   "keep": [
+    {
+     "part": "xl/worksheets/sheet1.xml",
+     "text": "<sortCondition ref=\"A2:A2\" customList=\""
+    },
+    {
+     "part": "xl/worksheets/sheet1.xml",
+     "text": "spinCount=\"100000\" sheet=\"1\" objects=\"1\" scenarios=\"1\"/>"
+    },
+    {
+     "part": "xl/ctrlProps/ctrlProp1.xml",
+     "text": "objectType=\"Drop\" dropStyle=\"combo\" dx=\"16\" fmlaLink=\"$B$1\" fmlaRange=\""
+    },
+    {
+     "part": "xl/ctrlProps/ctrlProp1.xml",
+     "text": "!$A$1:$A$3\" sel=\"0\" val=\"0\">"
+    },
+    {
+     "part": "xl/externalLinks/externalLink1.xml",
+     "text": "ddeService=\"Excel\" ddeTopic=\"C:\\"
+    },
+    {
+     "part": "xl/externalLinks/externalLink1.xml",
+     "text": ".xlsx\"><ddeItems><ddeItem name=\"R1C1\" advise=\"1\"/>"
+    }
+   ],
+   "kind": "pos",
+   "markers": [
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinctrlsheet",
+     "part": "xl/workbook.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinctrlsheet",
+     "part": "xl/ctrlProps/ctrlProp1.xml"
+    },
+    {
+     "kind": "guid",
+     "marker": "b1c2d3e4-0002-4222-8333-444455556602",
+     "part": "xl/sharedStrings.xml"
+    },
+    {
+     "kind": "guid",
+     "marker": "b1c2d3e4-0003-4222-8333-444455556603",
+     "part": "xl/worksheets/sheet1.xml"
+    },
+    {
+     "kind": "guid",
+     "marker": "b1c2d3e4-0004-4222-8333-444455556604",
+     "part": "xl/worksheets/sheet1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinpwhash",
+     "part": "xl/worksheets/sheet1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinpwsalt",
+     "part": "xl/worksheets/sheet1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatincustomlist",
+     "part": "xl/worksheets/sheet1.xml"
+    },
+    {
+     "kind": "cyr",
+     "marker": "Секретовкириллицаcustomlist2",
+     "part": "xl/worksheets/sheet1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatintablecomment",
+     "part": "xl/tables/table1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinuniquename",
+     "part": "xl/tables/table1.xml"
+    },
+    {
+     "kind": "cyr",
+     "marker": "Секретовкириллицаlistitem",
+     "part": "xl/ctrlProps/ctrlProp1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinddeuser",
+     "part": "xl/externalLinks/externalLink1.xml"
+    }
+   ]
+  },
   "pos_sheet_names.xlsx": {
    "keep": [
     {
@@ -1223,6 +1452,10 @@
      "text": "<tableStyleInfo name=\"TableStyleMedium2\""
     },
     {
+     "part": "xl/tables/table1.xml",
+     "text": "dataCellStyle=\"Normal\""
+    },
+    {
      "part": "xl/theme/theme1.xml",
      "text": "<a:latin typeface=\"Calibri Light\" panose=\"020F0302020204030204\"/>"
     },
@@ -1257,6 +1490,16 @@
      "part": "xl/styles.xml"
     },
     {
+     "kind": "latin",
+     "marker": "Zqsecretlatincellstyle",
+     "part": "xl/styles.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatincellstyle",
+     "part": "xl/tables/table1.xml"
+    },
+    {
      "kind": "cyr",
      "marker": "Секретовкириллицаfmtlit",
      "part": "xl/styles.xml"
@@ -1265,11 +1508,6 @@
      "as": "\\Z\\q\\s\\e\\c\\r\\e\\t\\l\\a\\t\\i\\n\\f\\m\\t\\e\\s\\c",
      "kind": "latin",
      "marker": "Zqsecretlatinfmtesc",
-     "part": "xl/styles.xml"
-    },
-    {
-     "kind": "latin",
-     "marker": "Zqsecretlatincellstyle",
      "part": "xl/styles.xml"
     },
     {

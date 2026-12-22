@@ -211,11 +211,11 @@ import Testing
         let first = try #require(result.split(separator: ";").first)
         #expect(first.hasPrefix("&#"))
         let value = try #require(UInt32(first.dropFirst(2)))
-        #expect((0x410...0x42F).contains(value))  // upper-case Cyrillic: the case of the original
+        #expect((0x410...0x42F).contains(value) || value == 0x401)  // upper-case Cyrillic: the case of the original
         let second = try #require(result.split(separator: ";").last)
         #expect(second.hasPrefix("&#x"))
         let hex = try #require(UInt32(second.dropFirst(3), radix: 16))
-        #expect((0x410...0x42F).contains(hex))
+        #expect((0x410...0x42F).contains(hex) || hex == 0x401)
     }
 
     @Test func aWordWrittenWithReferencesGivesTheWordWrittenOut() {

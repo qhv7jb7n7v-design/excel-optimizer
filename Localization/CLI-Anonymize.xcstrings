@@ -513,6 +513,22 @@
         }
       }
     },
+    "md.anonymize.refusal.archiveMetadata": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ZIP headers of these parts carry comments or extra fields that the copy would keep as they are. Save the book again in Excel and try once more:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В заголовках ZIP этих частей есть комментарии или дополнительные поля, которые попали бы в копию без изменений. Сохраните книгу в Excel заново и повторите:"
+          }
+        }
+      }
+    },
     "md.anonymize.refusal.notWritable": {
       "localizations": {
         "en": {

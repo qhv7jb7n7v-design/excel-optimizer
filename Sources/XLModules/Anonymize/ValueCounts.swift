@@ -45,18 +45,20 @@ package struct ReplacedValues: Sendable, Equatable {
         case .formula, .vmlSetting: .formula
         case .location: .location
         case .titleOfPart: .sheetName
-        case .keep, .text, .header, .author, .customValue, .unknown, .everything, .formatCode: .text
+        case .keep, .text, .cellText, .header, .author, .customValue, .unknown, .everything, .formatCode: .text
         }
     }
 
     static func kind(_ rule: AttributeRule, element: String?) -> Kind {
         switch rule {
-        case .number: .number
+        case .number, .bound: .number
         case .cacheValue: element == "n" ? .number : .text
         case .formula, .fieldFormula: .formula
         case .location: .location
         case .sheetName: .sheetName
-        case .text, .date, .unknown, .everything, .encoded, .formatCode, .styleName: .text
+        case .text, .date, .dateBound, .unknown, .everything, .encoded, .formatCode, .styleName, .cellStyleName,
+            .propertyName, .hex:
+            .text
         }
     }
 }

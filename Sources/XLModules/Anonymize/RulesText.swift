@@ -124,7 +124,9 @@ enum StructuralForm {
         if Pseudonymizer.isGUID(bytes) { return true }
         let text = String(decoding: bytes, as: UTF8.self)
         if ["true", "false", "TRUE", "FALSE", "True", "False"].contains(text) { return true }
-        if isNumberList(bytes) || isReferenceList(text) || isISODate(bytes) { return true }
+        // a text node `INV2024` is a word, not a reference (review 0.2, М-4): there only `$A$1`, `A1:B2` are
+        if isNumberList(bytes) || isISODate(bytes) { return true }
+        if isReferenceList(text), qualifiedNames || text.contains("$") || text.contains(":") { return true }
         if qualifiedNames, isQualifiedName(bytes) { return true }
         return false
     }
@@ -303,5 +305,28 @@ enum BuiltinStyle {
         guard let tone = ["Light", "Medium", "Dark", "Other"].first(where: rest.hasPrefix) else { return false }
         let digits = rest.dropFirst(tone.count)
         return !digits.isEmpty && digits.count <= 3 && digits.allSatisfy(\.isASCII) && digits.allSatisfy(\.isNumber)
+    }
+}
+
+/// `property/@name` of custom properties (review 0.2, В-2): any name is replaced as text, and a GUID inside it
+/// (`MSIP_Label_<GUID>_Enabled`, the label of an organization) by a GUID, so that its form stays.
+enum PropertyName {
+    static func rewrite(_ bytes: [UInt8], _ pseudonymizer: Pseudonymizer) -> [UInt8] {
+        var result: [UInt8] = []
+        result.reserveCapacity(bytes.count)
+        var start = 0
+        var index = 0
+        while index + 36 <= bytes.count {
+            if Pseudonymizer.isGUID(Array(bytes[index..<index + 36])) {
+                result += pseudonymizer.text(Array(bytes[start..<index]))
+                result += pseudonymizer.guid(Array(bytes[index..<index + 36]))
+                index += 36
+                start = index
+            } else {
+                index += 1
+            }
+        }
+        result += pseudonymizer.text(Array(bytes[start...]))
+        return result
     }
 }

@@ -640,6 +640,118 @@ private func isXML(_ part: String) -> Bool {
         let name = String(try #require(try? /<tableStyle name="([^"]*)"/.firstMatch(in: styles)).output.1)
         #expect(name != "Zqsecretlatintablestyle")
         #expect(table.contains("<tableStyleInfo name=\"\(name)\""))
+        // a cell style named by a table: the custom one as in styles.xml, the built-in one as it is (p110)
+        let cellStyles = try /<cellStyle name="([^"]*)" xfId="1"\/>/.firstMatch(in: styles)
+        let cellStyle = String(try #require(cellStyles).output.1)
+        #expect(cellStyle != "Zqsecretlatincellstyle")
+        #expect(table.contains("dataCellStyle=\"\(cellStyle)\""))
+        #expect(table.contains("dataCellStyle=\"Normal\""))
+    }
+
+    // MARK: L3 0.2 and review 0.2 (22.12.2026)
+
+    /// The value of the first attribute of this name.
+    private func value(_ name: String, in xml: String) -> String? {
+        guard let start = xml.range(of: " \(name)=\"") else { return nil }
+        let rest = xml[start.upperBound...]
+        guard let end = rest.firstIndex(of: "\"") else { return nil }
+        return String(rest[..<end])
+    }
+
+    @Test func anchorsOfNotesStay() throws {
+        let xml =
+            "<comments \(main) xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\">"
+            + "<commentList><comment ref=\"A1\" authorId=\"0\"><text><t>Secret</t></text><commentPr><anchor>"
+            + "<from><xdr:col>1</xdr:col><xdr:colOff>15</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>2</xdr:rowOff></from>"
+            + "</anchor></commentPr></comment></commentList></comments>"
+        let out = try rewrite(xml, family: .spreadsheet)
+        #expect(out.contains("<xdr:col>1</xdr:col><xdr:colOff>15</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>2<"))
+        #expect(!out.contains("Secret"))
+    }
+
+    @Test func aDeletedReferenceOfAnExtensionStays() throws {
+        let xml =
+            "<worksheet \(main)><extLst><ext uri=\"{X}\" xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\">"
+            + "<xm:f>Sheet1!#REF!</xm:f></ext></extLst></worksheet>"
+        let out = try rewrite(xml, family: .spreadsheet)
+        #expect(out.contains("!#REF!</xm:f>"))
+        #expect(!out.contains("Sheet1!"))
+    }
+
+    @Test func smartArtKeepsItsAttributes() throws {
+        let xml =
+            "<dgm:dataModel xmlns:dgm=\"http://schemas.openxmlformats.org/drawingml/2006/diagram\" "
+            + "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><dgm:ptLst><dgm:pt modelId=\"1\" type=\"doc\">"
+            + "<dgm:prSet loTypeId=\"urn:microsoft.com/office/officeart/2005/8/layout/default\" presName=\"diagram\"/>"
+            + "<dgm:t><a:p><a:r><a:t>Secret words</a:t></a:r></a:p></dgm:t></dgm:pt></dgm:ptLst></dgm:dataModel>"
+        let out = try rewrite(xml, family: .diagram)
+        #expect(out.contains("<dgm:prSet loTypeId=\"urn:microsoft.com/office/officeart/2005/8/layout/default\""))
+        #expect(out.contains("type=\"doc\""))
+        #expect(out.contains("presName=\"diagram\""))
+        #expect(!out.contains("Secret"))
+    }
+
+    @Test func olapCachesAreOpaque() throws {
+        let xml =
+            "<pivotCacheDefinition \(main)><cacheHierarchies><cacheHierarchy uniqueName=\"[Sales]\"/>"
+            + "</cacheHierarchies></pivotCacheDefinition>"
+        var scanner = TagScan.Scanner()
+        scanner.feed(Array(xml.utf8)[...])
+        #expect(!scanner.finish().all.isDisjoint(with: Anonymizer.olapElements))
+    }
+
+    @Test func guidsOfCellsAreReplacedByGuids() throws {
+        let guid = "1b2c3d4e-0000-4111-8222-333344445555"
+        let xml =
+            "<sst \(main)><si><t>\(guid)</t></si><si><r><t>{\(guid)}</t></r></si></sst>"
+        let out = try rewrite(xml, family: .spreadsheet)
+        #expect(!out.contains(guid))
+        let pattern = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
+        let found = out.matches(of: pattern).map { String($0.output) }
+        #expect(found.count == 2 && found[0] == found[1])
+        // an id that other parts name stays (`x14:id` of a conditional format)
+        let ids =
+            "<worksheet \(main)><x14:id xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\">"
+            + "{\(guid)}</x14:id></worksheet>"
+        let kept = try rewrite(ids, family: .spreadsheet)
+        #expect(kept.contains(guid))
+    }
+
+    @Test func passwordsOfProtectionsLoseTheirHashes() throws {
+        let xml =
+            "<worksheet \(main)><sheetProtection password=\"CC1A\" algorithmName=\"SHA-512\" "
+            + "hashValue=\"QWxhZGRpbjpvcGVuIHNlc2FtZQ==\" saltValue=\"c2FsdHNhbHQ=\" spinCount=\"100000\"/></worksheet>"
+        let out = try rewrite(xml, family: .spreadsheet)
+        #expect(!out.contains("CC1A") && !out.contains("QWxhZGRpbjpvcGVuIHNlc2FtZQ") && !out.contains("c2FsdHNhbHQ"))
+        #expect(out.contains("algorithmName=\"SHA-512\"") && out.contains("spinCount=\"100000\""))
+        let hash = try #require(value("hashValue", in: out))
+        #expect(hash.hasSuffix("==") && Data(base64Encoded: hash) != nil)
+        let password = try #require(value("password", in: out))
+        #expect(password.count == 4 && password.allSatisfy(\.isHexDigit))
+    }
+
+    @Test func instructionsWithDataAreSeen() {
+        var with = TagScan.Scanner()
+        with.feed(Array("<?xml version=\"1.0\"?><?zq Secret?><a/>".utf8)[...])
+        _ = with.finish()
+        #expect(with.hasInstructionData)
+        var without = TagScan.Scanner()
+        without.feed(Array("<?xml version=\"1.0\"?><?mso-contentType ?><a/>".utf8)[...])
+        _ = without.finish()
+        #expect(!without.hasInstructionData)
+    }
+
+    @Test func boundsOfPivotCachesBoundTheirItems() throws {
+        let xml =
+            "<pivotCacheDefinition \(main)><cacheFields><cacheField name=\"A\"><sharedItems containsNumber=\"1\" "
+            + "containsInteger=\"1\" minValue=\"1\" maxValue=\"4\"><n v=\"1\"/><n v=\"2\"/><n v=\"3\"/><n v=\"4\"/>"
+            + "</sharedItems></cacheField></cacheFields></pivotCacheDefinition>"
+        let out = try rewrite(xml, family: .spreadsheet)
+        let low = try #require(value("minValue", in: out).flatMap(Double.init))
+        let high = try #require(value("maxValue", in: out).flatMap(Double.init))
+        let items = out.matches(of: /<n v="([^"]*)"\/>/).compactMap { Double(String($0.output.1)) }
+        #expect(items.count == 4 && Set(items).count == 4)
+        #expect(items.allSatisfy { low <= $0 && $0 <= high })
     }
 
     @Test(arguments: [

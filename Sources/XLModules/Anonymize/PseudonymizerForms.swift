@@ -108,3 +108,74 @@ extension Pseudonymizer {
         }
     }
 }
+
+// MARK: Bounds of pivot caches
+
+extension Pseudonymizer {
+    /// A bound of the replaced items of a cache field, for `minValue` (`upper: false`) and `maxValue`, of the same
+    /// length: `number` keeps the zeros and the place of the first digit that is not a zero, so a replaced item of
+    /// `[min, max]` lies in `[10^p(min), 10^(p(max)+1))` for positive bounds (p: the place of that digit). `123.45`
+    /// is bounded below by `100.00` and above by `100000`; negative bounds take the other bound of their magnitude.
+    /// An integer bound without room for one more digit (`999` above `123`) holds for integer items only. Nil for
+    /// anything that is not a plain decimal number (an exponent): then it is replaced as a number, as before.
+    static func bound(_ bytes: [UInt8], upper: Bool) -> [UInt8]? {
+        var body = bytes[...]
+        var sign: [UInt8] = []
+        if let first = body.first, first == UInt8(ascii: "-") || first == UInt8(ascii: "+") {
+            sign = [first]
+            body = body.dropFirst()
+        }
+        let negative = sign == [UInt8(ascii: "-")]
+        let point = body.firstIndex(of: UInt8(ascii: "."))
+        let integer = Array(body[..<(point ?? body.endIndex)])
+        let fraction = point.map { Array(body[body.index(after: $0)...]) } ?? []
+        let isDigit: (UInt8) -> Bool = { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }
+        guard !integer.isEmpty || !fraction.isEmpty, integer.allSatisfy(isDigit), fraction.allSatisfy(isDigit)
+        else { return nil }
+        let digits = integer + fraction
+        // zero bounds everything of its sign and stays
+        guard let lead = digits.firstIndex(where: { $0 != UInt8(ascii: "0") }) else { return bytes }
+        let zero = UInt8(ascii: "0")
+        let one = UInt8(ascii: "1")
+        func written(_ digits: [UInt8]) -> [UInt8] {
+            sign + digits[..<integer.count] + (point == nil ? [] : [UInt8(ascii: ".")] + digits[integer.count...])
+        }
+        // the magnitude: below, the first digit becomes 1 and the rest 0; above, a 1 one place higher
+        if upper != negative {
+            if lead > 0 {
+                var bound = [UInt8](repeating: zero, count: digits.count)
+                bound[lead - 1] = one
+                return written(bound)
+            }
+            if point != nil, !fraction.isEmpty {
+                return sign + [one] + [UInt8](repeating: zero, count: digits.count)
+            }
+            return sign + [UInt8](repeating: UInt8(ascii: "9"), count: integer.count) + (point == nil ? [] : [0x2E])
+        }
+        var bound = [UInt8](repeating: zero, count: digits.count)
+        bound[lead] = one
+        return written(bound)
+    }
+
+    /// A bound of the replaced dates of a cache field, for `minDate` and `maxDate`: `isoDate` gives years 1900…2099,
+    /// so the earliest and the latest moment of that range, in the form of the value. Nil if it is not a date.
+    static func dateBound(_ bytes: [UInt8], upper: Bool) -> [UInt8]? {
+        guard bytes.count >= 10, bytes[4] == 0x2D, bytes[7] == 0x2D else { return nil }
+        let template = Array((upper ? "2099-12-31T23:59:59" : "1900-01-01T00:00:00").utf8)
+        var result = bytes
+        for index in 0..<min(bytes.count, 19) where bytes[index] >= 0x30 && bytes[index] <= 0x39 {
+            guard template[index] >= 0x30 && template[index] <= 0x39 else { return nil }
+            result[index] = template[index]
+        }
+        // a fraction of a second: 9s above, zeros below; the zone stays
+        var index = 19
+        if index < bytes.count, bytes[index] == 0x2E {
+            index += 1
+            while index < bytes.count, bytes[index] >= 0x30 && bytes[index] <= 0x39 {
+                result[index] = upper ? 0x39 : 0x30
+                index += 1
+            }
+        }
+        return result
+    }
+}

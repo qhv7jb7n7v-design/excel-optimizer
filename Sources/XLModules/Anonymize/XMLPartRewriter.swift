@@ -35,6 +35,8 @@ struct XMLPartRewriter: Sendable {
     let sheets: SheetNameTable
     /// The sheets of the book, lower-cased: `TitlesOfParts` tells them from named ranges.
     let sheetNames: Set<String>
+    /// Names of the built-in cell styles of the book (`BuiltinCellStyles`): references to them stay.
+    var builtinCellStyles: Set<String> = []
     let limits: ReadLimits
     let observer: (any AnonymizerObserver)?
     /// The counts of replaced values (T10), recorded once a part is rewritten whole.
@@ -46,6 +48,7 @@ struct XMLPartRewriter: Sendable {
         var delegate = RulesDelegate(
             part: part, plan: plan, pseudonymizer: pseudonymizer, sheets: sheets, sheetNames: sheetNames,
             observer: observer)
+        delegate.builtinCellStyles = builtinCellStyles
         do throws(XMLRewriteError) {
             _ = try XMLRewrite.run(&delegate, from: source, to: sink, limits: limits)
         } catch {
@@ -75,6 +78,7 @@ struct RulesDelegate: XMLRewriteDelegate {
     let pseudonymizer: Pseudonymizer
     let sheets: SheetNameTable
     let sheetNames: Set<String>
+    var builtinCellStyles: Set<String> = []
     let observer: (any AnonymizerObserver)?
     let vocabulary: XMLVocabulary
     let attributeElements: [String]
@@ -243,12 +247,14 @@ struct RulesDelegate: XMLRewriteDelegate {
             return nil
         case .text:
             return Pseudonymizer.isGUID(bytes) ? nil : changed(bytes, pseudonymizer.text(bytes))
+        case .cellText:
+            return changed(bytes, cellText(bytes))
         case .cell(let type):
             switch type {
             case nil, "n": return changed(bytes, pseudonymizer.number(bytes))
             case "d": return changed(bytes, pseudonymizer.isoDate(bytes) ?? pseudonymizer.text(bytes))
             case "s", "b", "e": return nil
-            default: return changed(bytes, pseudonymizer.text(bytes))
+            default: return changed(bytes, cellText(bytes))
             }
         case .number:
             return changed(bytes, pseudonymizer.number(bytes))
@@ -307,11 +313,16 @@ struct RulesDelegate: XMLRewriteDelegate {
             return changed(bytes, pseudonymizer.number(bytes))
         case .date:
             return changed(bytes, pseudonymizer.isoDate(bytes) ?? pseudonymizer.text(bytes))
+        case .bound(let upper):
+            return changed(bytes, Pseudonymizer.bound(bytes, upper: upper) ?? pseudonymizer.number(bytes))
+        case .dateBound(let upper):
+            let bound = Pseudonymizer.dateBound(bytes, upper: upper)
+            return changed(bytes, bound ?? pseudonymizer.isoDate(bytes) ?? pseudonymizer.text(bytes))
         case .cacheValue:
             switch element {
             case "n": return changed(bytes, pseudonymizer.number(bytes))
             case "d": return changed(bytes, pseudonymizer.isoDate(bytes) ?? pseudonymizer.text(bytes))
-            default: return changed(bytes, pseudonymizer.text(bytes))
+            default: return changed(bytes, cellText(bytes))
             }
         case .unknown:
             if StructuralForm.isRelationshipID(bytes) { return nil }
@@ -323,10 +334,25 @@ struct RulesDelegate: XMLRewriteDelegate {
                 bytes, EncodedData.placeholder(bytes, pseudonymizer: pseudonymizer) ?? pseudonymizer.text(bytes))
         case .formatCode:
             return formatCode(bytes)
+        case .cellStyleName:
+            if let units = RawXMLText.units(bytes), builtinCellStyles.contains(RawXMLText.decoded(units)) {
+                return nil
+            }
+            if BuiltinStyle.isBuiltin(bytes) { return nil }
+            return Pseudonymizer.isGUID(bytes) ? nil : changed(bytes, pseudonymizer.text(bytes))
+        case .hex:
+            return changed(bytes, pseudonymizer.guid(bytes))
+        case .propertyName:
+            return changed(bytes, PropertyName.rewrite(bytes, pseudonymizer))
         case .styleName:
             if BuiltinStyle.isBuiltin(bytes) { return nil }
             return Pseudonymizer.isGUID(bytes) ? nil : changed(bytes, pseudonymizer.text(bytes))
         }
+    }
+
+    /// The value of a cell or of a cache item: a GUID by a GUID (В-4), anything else as text.
+    private func cellText(_ bytes: [UInt8]) -> [UInt8] {
+        Pseudonymizer.isGUID(bytes) ? pseudonymizer.guid(bytes) : pseudonymizer.text(bytes)
     }
 
     /// A number format: its literal text is replaced, its codes stay (`FormatCode`).
@@ -338,7 +364,9 @@ struct RulesDelegate: XMLRewriteDelegate {
     /// The policy of unknown XML: structure stays, a formula keeps its references, a location keeps its form.
     private mutating func unknown(_ bytes: [UInt8], qualifiedNames: Bool) -> [UInt8]? {
         if StructuralForm.matches(bytes, qualifiedNames: qualifiedNames) { return nil }
-        if looksLikeFormula(bytes) { return formula(bytes) }
+        // `INV2024` in a text node is a word that happens to be a cell (review 0.2, М-4)
+        let isBareCell = !qualifiedNames && StructuralForm.isReferenceList(String(decoding: bytes, as: UTF8.self))
+        if !isBareCell, looksLikeFormula(bytes) { return formula(bytes) }
         if StructuralForm.looksLikeLocation(bytes) { return changed(bytes, pseudonymizer.location(bytes)) }
         return changed(bytes, pseudonymizer.text(bytes))
     }
@@ -442,13 +470,22 @@ struct RulesDelegate: XMLRewriteDelegate {
         return changed(bytes, new)
     }
 
-    /// Text of unknown XML that is a formula with references to cells: `Sheet1!$A$1`, `SUM(A1:B2)`. Words alone are
+    /// Text of unknown XML that is a formula with references to cells or error values: `Sheet1!$A$1`, `SUM(A1:B2)`,
+    /// `Sheet1!#REF!`. Words alone are
     /// not (a formula keeps defined names, so `Secret` would stay).
     private func looksLikeFormula(_ bytes: [UInt8]) -> Bool {
         guard let units = RawXMLText.units(bytes) else { return false }
         let text = RawXMLText.decoded(units)
         let tokens = FormulaLexer.tokens(of: text)
-        guard tokens.contains(where: { if case .reference = $0.kind { true } else { false } }) else { return false }
+        // `Model!#REF!`: a reference whose cells were deleted (p102 of L3 0.2) is a formula too
+        guard
+            tokens.contains(where: {
+                switch $0.kind {
+                case .reference, .error: true
+                default: false
+                }
+            })
+        else { return false }
         return tokens.allSatisfy { token in
             switch token.kind {
             case .reference, .sheetName, .op, .syntax, .whitespace, .externalIndex, .number, .string, .error,

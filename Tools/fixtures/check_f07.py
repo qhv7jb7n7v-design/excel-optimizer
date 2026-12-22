@@ -160,12 +160,16 @@ def check_source(folder, name, e):
         if ex == "opaqueContent":
             vml = [d for n, d in ents if n.endswith(".vml")]
             vba = [d for n, d in ents if n.endswith("vbaProject.bin")]
-            if not vml and not vba:
-                errs.append("neg opaque: neither VML nor vbaProject.bin")
+            rich = [d for n, d in ents if n.startswith("xl/richData/")]
+            instruction = any(n.endswith(".xml") and b"<?zq " in d for n, d in ents)
+            if not vml and not vba and not rich and not instruction:
+                errs.append("neg opaque: neither VML, vbaProject.bin nor richData")
             if vml and well_formed(vml[0]):
                 errs.append("neg_vml_unparseable: VML is well-formed (must not be)")
         if ex == "signedPackage" and "_xmlsignatures/sig1.xml" not in names:
             errs.append("neg_signed: no signature part")
+        if ex == "archiveMetadata" and not zipfile.ZipFile(path).comment:
+            errs.append("neg_zip_comment: the archive has no comment")
         if ex == "outputIsSource":
             pass
     return errs

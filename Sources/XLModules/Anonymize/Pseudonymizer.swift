@@ -13,11 +13,23 @@ struct Pseudonymizer: Sendable {
     /// The HMAC with the key and the label already in: copied for every value, so the key is prepared once, not
     /// once per value (T10: 100 MB of numbers took 95 s). The bytes are the same as hashing it all each time.
     private let labelled: KeyedHash
+    /// The key of the permutation of words and digits: `HMAC(key, label ‖ 0 ‖ 0xFE)`, its first 16 bytes.
+    private let permutationKey: SipKey
 
     init(key: SymmetricKey) {
         var mac = KeyedHash(key: key)
         Self.update(&mac, Self.label + [0])
         labelled = mac
+        var derived = mac
+        Self.update(&derived, [0xFE])
+        let bytes = derived.finalize()
+        var k0: UInt64 = 0
+        var k1: UInt64 = 0
+        for index in 0..<8 {
+            k0 |= UInt64(bytes[index]) << (8 * UInt64(index))
+            k1 |= UInt64(bytes[8 + index]) << (8 * UInt64(index))
+        }
+        permutationKey = SipKey(k0: k0, k1: k1)
     }
 
     enum Domain: UInt8 {
@@ -214,8 +226,59 @@ struct Pseudonymizer: Sendable {
         return result
     }
 
-    /// The word, folded to lower case, is the value; the letters keep their class of UTF-8 length and their case.
+    /// The form of a value for the permutation: the domain, the attempt, then what the caller adds.
+    private func form(_ domain: Domain, _ attempt: Int, capacity: Int) -> [UInt8] {
+        var form: [UInt8] = [domain.rawValue, 0]
+        form.reserveCapacity(capacity + 6)
+        form += Self.bigEndian(UInt32(truncatingIfNeeded: attempt))
+        return form
+    }
+
+    /// One to one (`MixedRadixPermutation`): every letter of the word is an index in its alphabet (`Letters.Group`),
+    /// in lower case, and the word is permuted as one value; the letters keep their alphabet and their case. A word
+    /// with a letter of no alphabet is replaced by its hash as before (not one to one). A letter written as a
+    /// reference (`&#1048;`) is the letter it stands for; if its replacement needs more digits than the reference
+    /// has, that letter alone is picked by the hash.
     private func replaceLetters(_ units: [PseudoUnit], _ token: Range<Int>, _ attempt: Int, _ result: inout [UInt32?]) {
+        var positions: [Int] = []
+        var values: [UInt32] = []
+        var radices: [UInt32] = []
+        var groups: [Letters.Group] = []
+        var form = form(.letters, attempt, capacity: token.count)
+        for position in token {
+            let unit = units[position]
+            guard let (group, index) = Letters.indexed(unit.scalar) else {
+                return hashLetters(units, token, attempt, &result)
+            }
+            form.append(unit.isProtected ? 0 : group.rawValue)
+            guard !unit.isProtected else { continue }
+            positions.append(position)
+            values.append(index)
+            radices.append(group.count)
+            groups.append(group)
+        }
+        MixedRadixPermutation.apply(&values, radices: radices, key: permutationKey, form: form)
+        var fallback: [UInt32?]?
+        for (offset, position) in positions.enumerated() {
+            let unit = units[position]
+            let letter = groups[offset].letter(values[offset], upperCase: Letters.isUpperCase(unit.scalar))
+            if let reference = unit.reference,
+                PseudoText.digitCount(letter, radix: reference.isHex ? 16 : 10) > reference.digits
+            {
+                if fallback == nil {
+                    var hashed = result
+                    hashLetters(units, token, attempt, &hashed)
+                    fallback = hashed
+                }
+                result[position] = fallback?[position] ?? nil
+                continue
+            }
+            result[position] = letter
+        }
+    }
+
+    /// The word, folded to lower case, is the value; the letters keep their class of UTF-8 length and their case.
+    private func hashLetters(_ units: [PseudoUnit], _ token: Range<Int>, _ attempt: Int, _ result: inout [UInt32?]) {
         var folded: [UInt8] = []
         for position in token { folded.append(contentsOf: Letters.folded(units[position].scalar)) }
         var letters = stream(.letters, folded, attempt: attempt)
@@ -229,15 +292,25 @@ struct Pseudonymizer: Sendable {
         }
     }
 
-    /// Zero stays zero, anything else becomes 1…9: one function for a digit string wherever it stands.
+    /// Zero stays zero, anything else becomes 1…9, one to one: the digits that are not zeros are permuted as one
+    /// value of radix 9 (`MixedRadixPermutation`), the places of the zeros are its form. One function for a digit
+    /// string wherever it stands.
     private func replaceDigits(_ units: [PseudoUnit], _ token: Range<Int>, _ attempt: Int, _ result: inout [UInt32?]) {
-        var digits = stream(.digits, token.map { UInt8(truncatingIfNeeded: units[$0].scalar) }, attempt: attempt)
+        var positions: [Int] = []
+        var values: [UInt32] = []
+        var form = form(.digits, attempt, capacity: token.count)
         for position in token {
-            let byte = digits.nextByte()
             let unit = units[position]
-            guard !unit.isProtected, unit.scalar != 0x30 else { continue }
-            result[position] = 0x31 + UInt32(byte) % 9
+            let fixed = unit.isProtected || unit.scalar == 0x30
+            form.append(fixed ? 0 : 1)
+            guard !fixed else { continue }
+            positions.append(position)
+            values.append(unit.scalar - 0x31)
         }
+        guard !positions.isEmpty else { return }
+        MixedRadixPermutation.apply(
+            &values, radices: [UInt32](repeating: 9, count: values.count), key: permutationKey, form: form)
+        for (offset, position) in positions.enumerated() { result[position] = 0x31 + values[offset] }
     }
 
     /// `%D0%98` becomes `%HH%HH` of ASCII letters; `%20`, `%2F` and other separators stay.
