@@ -458,13 +458,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This workbook has macros, and the used range of its sheets will get smaller. UsedRange, SpecialCells(xlLastCell) and End(xlDown) over empty cells may see a smaller area, so a macro may go through fewer rows."
+            "value": "This workbook has macros, and the used range of its sheets may get smaller. UsedRange, SpecialCells(xlLastCell) and End(xlDown) over empty cells may see a smaller area, so a macro may go through fewer rows. A macro that reads the format of empty cells may get a different answer."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В книге есть макросы, а используемый диапазон листов станет меньше. UsedRange, SpecialCells(xlLastCell) и End(xlDown) по пустым ячейкам могут увидеть меньшую область, и макрос пройдёт меньше строк."
+            "value": "В книге есть макросы, а используемый диапазон листов может стать меньше. UsedRange, SpecialCells(xlLastCell) и End(xlDown) по пустым ячейкам могут увидеть меньшую область, и макрос пройдёт меньше строк. Макрос, который читает формат пустых ячеек, может получить другой ответ."
           }
         }
       }
@@ -1514,13 +1514,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Macros may go through fewer rows: the used range of the sheets gets smaller."
+            "value": "Macros may go through fewer rows: the used range of the sheets may get smaller."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Макросы могут обработать меньше строк: используемый диапазон листов станет меньше."
+            "value": "Макросы могут обработать меньше строк: используемый диапазон листов может стать меньше."
           }
         }
       }

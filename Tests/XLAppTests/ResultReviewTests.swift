@@ -77,7 +77,7 @@ private let source = PlanSource(name: "book.xlsx", size: 40_000)
         #expect(run.report.l2 == nil)
         let screen = ResultPresenter(language: language).screen(run.report, outcome: .saved, plan: nil)
         #expect(screen.semanticsPassed == nil)
-        #expect(screen.semantics.contains(language == .ru ? "настройки принтера" : "printer settings"))
+        #expect(screen.semantics.contains(language == .ru ? "параметры принтера" : "printer settings"))
     }
 
     /// М-5: one operation shares its saving with nobody.
