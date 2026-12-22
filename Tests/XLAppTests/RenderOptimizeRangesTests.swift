@@ -139,7 +139,93 @@ private func states(of report: ExecutionReport) throws -> [(name: String, report
         OptimizationExport(localizer: Localizer(language: language), action: ReportExportAction { _ in }))
 }
 
+private let noData = opportunityID("RANGE-001.noData")
+
+/// The plan and the confirmations of a blank form in a book with macros: without the clearing and with it, and the
+/// result of the write with it.
+@MainActor private func form(
+    _ language: ReportLanguage
+) async throws -> (left: PlanScreen, taken: PlanScreen, asked: [WriteConfirmation], report: ExecutionReport) {
+    let folder = try Workfolder()
+    defer { folder.remove() }
+    let (_, found) = await openedSession(try folder.copy("RANGE-001/pos_form_macros.xlsm"))
+    let model = try #require(found)
+    await model.settle()
+    let source = PlanSource(name: "pos_form_macros.xlsm", size: 40_000)
+    let left = try #require(model.planScreen(source: source, language: language))
+    model.toggle(noData)
+    await model.settle()
+    let taken = try #require(model.planScreen(source: source, language: language))
+    model.requestSave()
+    guard case .confirming(let asked) = model.phase else { throw PlannedBookError.noPackage("nothing asked") }
+    model.confirm(Set(asked))
+    model.save(to: folder.url.appending(path: "copy.xlsm"))
+    await model.writeTask?.value
+    guard case .result(let report) = model.phase else { throw PlannedBookError.noPackage("no result") }
+    return (left, taken, asked, report)
+}
+
+/// The same plan as if five sheets had no data, one of them with the longest name Excel allows.
+@MainActor private func fiveSheets(_ screen: PlanScreen, _ language: ReportLanguage) -> PlanScreen {
+    let names = ["Бланк заявки на поставку 2026г.", "Акт сверки", "Заявка", "Накладная", "Пропуск"]
+    let cards = screen.cards.map { card in
+        guard card.id == noData else { return card }
+        var card = card
+        card.sheets = PlanPresenter(language: language).sheetLine(names)
+        card.allSheets = names
+        return card
+    }
+    return PlanScreen(
+        availability: screen.availability, sourceLine: screen.sourceLine, banners: screen.banners,
+        signedNote: screen.signedNote, cards: cards, notOffered: screen.notOffered, notDone: screen.notDone,
+        total: screen.total, risk: screen.risk, riskText: screen.riskText, isLocked: screen.isLocked,
+        canSave: screen.canSave, saveHint: screen.saveHint)
+}
+
 @MainActor @Suite(.serialized) struct RenderOptimizeRangesTests {
+    /// The clearing of sheets without data: left and taken, one sheet and five, the sheet of confirmations with the
+    /// used range of a book with macros, and the result.
+    @Test(arguments: ReportLanguage.allCases)
+    func theSheetsWithoutData(language: ReportLanguage) async throws {
+        let done = try await form(language)
+        let text = ReportText(language: language)
+        #expect(done.asked == [.blankSheetFormats, .usedRangeChange])
+        for (name, screen) in [("left", done.left), ("taken", done.taken)] {
+            for (count, shown) in [("one", screen), ("five", fiveSheets(screen, language))] {
+                let card = try #require(shown.cards.first { $0.id == noData })
+                #expect(card.isSelected == (name == "taken") && card.sheets != nil && card.warning != nil)
+                #expect(planRawKeys(in: shown) == [])
+                try expectDrawn(
+                    OptimizePlanView(screen: shown, text: text).padding(24),
+                    "nodata-plan-\(name)-\(count)-\(language.rawValue)")
+            }
+        }
+        let five = try #require(fiveSheets(done.taken, language).cards.first { $0.id == noData })
+        let hint = OptimizeSpeech.hint(five, text: text)
+        #expect(five.allSheets.allSatisfy { hint.contains($0) })
+
+        let sheet = OptimizeConfirmSheet(
+            presentation: ConfirmationPresenter(language: language).presentation(of: done.asked, sheets: 1),
+            text: text, proceed: { _ in }, cancel: {})
+        #expect(NSHostingView(rootView: sheet).fittingSize.height <= WindowMetrics.minimumHeight)
+        for appearance in appearances {
+            let drawn = try #require(picture(sheet, width: 480, appearance.value), "\(appearance.name)")
+            if let folder = ProcessInfo.processInfo.environment["XLOPT_PLAN_SNAPSHOTS"] {
+                try #require(drawn.representation(using: .png, properties: [:])).write(
+                    to: URL(filePath: folder)
+                        .appending(path: "nodata-sheet-\(language.rawValue)-\(appearance.name).png"))
+            }
+        }
+
+        let presenter = ResultPresenter(language: language)
+        for (count, plan) in [("one", done.taken), ("five", fiveSheets(done.taken, language))] {
+            let screen = presenter.screen(done.report, outcome: .saved, plan: plan)
+            #expect(screen.rows.first { $0.id == noData.rawValue }?.detail != nil)
+            #expect(planRawKeys(in: screen) == [])
+            try expectDrawn(resultView(screen, language), "nodata-result-\(count)-\(language.rawValue)")
+        }
+    }
+
     /// Three states, three signs and three texts: told apart without colour. The file that grew shows a plus.
     @Test(arguments: ReportLanguage.allCases)
     func theResultScreen(language: ReportLanguage) async throws {
