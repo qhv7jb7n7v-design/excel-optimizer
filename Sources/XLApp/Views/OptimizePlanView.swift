@@ -73,7 +73,11 @@ struct OptimizePlanView: View {
         if let total = screen.total {
             OptimizeTotal(total: total, text: text)
         }
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
+            // right over the button, and read just before it
+            if let risk = screen.risk, let words = screen.riskText {
+                RiskLine(risk: risk, words: words).accessibilityElement(children: .combine)
+            }
             Button(text(.optimizeSave), action: save)
                 .keyboardShortcut("s", modifiers: .command)
                 .buttonStyle(.borderedProminent)
@@ -81,7 +85,7 @@ struct OptimizePlanView: View {
                 .accessibilityFocused($saveFocused)
                 .accessibilityHint(screen.saveHint ?? "")
             if let hint = screen.saveHint {
-                Text(hint).font(.callout).foregroundStyle(.secondary)
+                Text(hint).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -181,22 +185,33 @@ struct OptimizeNotes: View {
     }
 }
 
-/// "12.4 MB → 9.1 MB", the saving and how sure the figure is; one element for VoiceOver.
+/// The three figures (design 3.2, sections 6 and 7): what the file becomes with the selection, then the selected
+/// and all the offered operations, each alone. The first is what counts: it is large, and one element for VoiceOver.
 struct OptimizeTotal: View {
     let total: PlanTotal
     let text: ReportText
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(text(.optimizeTotalTitle)).font(.headline).accessibilityAddTraits(.isHeader)
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(total.sizesText).font(.title3.monospacedDigit())
-                Text(total.savedText).font(.title3.monospacedDigit().weight(.semibold))
-                Spacer(minLength: 0)
-                HStack(spacing: 6) {
-                    if total.status == .refining { ProgressView().controlSize(.small) }
-                    Text(total.statusText).foregroundStyle(.secondary)
-                }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(text(.optimizeTotalTitle)).font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                // always there: the line does not change its height when the calculation begins or ends
+                ProgressView().controlSize(.small)
+                    .opacity(total.status == .refining ? 1 : 0)
+                    .accessibilityHidden(true)
+                Text(total.statusText).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                SteadyFigure(words: total.sizesText).font(.title3)
+                SteadyFigure(words: total.savedText).font(.title3.weight(.semibold))
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(total.spoken)
+            if let selected = total.selectedText { alone(selected) }
+            if let gross = total.grossText { alone(gross) }
+            if let note = total.sharedNote {
+                Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if let overhead = total.overheadText {
                 DisclosureGroup(text(.details)) {
@@ -206,6 +221,9 @@ struct OptimizeTotal: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(total.spoken)
+    }
+
+    private func alone(_ words: String) -> some View {
+        Text(words).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
     }
 }
