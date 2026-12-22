@@ -21,6 +21,8 @@ package struct FormatTally: Sendable, Hashable {
 ///
 /// - No group: the element goes. One: rules are cut in place and `sqref` gets its value, every other byte stays.
 ///   Several: a start tag with its `sqref`, the bytes of its rules and the end tag for each group.
+/// - A group with the areas of the element, in their order, keeps the bytes of its `sqref` however they are written:
+///   the plan is made from areas and says `A1:A1048576` for `A:A`. L2 accepts exactly that (`DeclaredChanges`).
 /// - Rules the plan does not name for a changed element are not guessed: the count must agree.
 /// - `extLst`, other namespaces and comments are never cut or repeated: such an edit is refused.
 final class FormatBlockCutter {
@@ -108,6 +110,53 @@ final class FormatBlockCutter {
             previous = byte
         }
         return previous != UInt8(ascii: " ")
+    }
+
+    /// The same areas in the same order. What cannot be read is the same only as text.
+    private static func isSame(_ planned: String, _ written: String) -> Bool {
+        if planned == written { return true }
+        guard let planned = areas(planned), let written = areas(written) else { return false }
+        return planned == written
+    }
+
+    /// `A1`, `A1:B2`, `A:C`, `3:5`, with or without "$", separated by white space; nil for anything else.
+    private static func areas(_ text: String) -> [CellArea]? {
+        var result: [CellArea] = []
+        for piece in text.utf8.split(whereSeparator: RawTag.isSpace) {
+            let ends = piece.split(separator: UInt8(ascii: ":"), omittingEmptySubsequences: false)
+            guard ends.count <= 2, let first = ends.first.flatMap(corner), let last = ends.last.flatMap(corner),
+                (first.row == nil) == (last.row == nil), (first.column == nil) == (last.column == nil),
+                ends.count == 2 || (first.row != nil && first.column != nil)
+            else { return nil }
+            let rows = [first.row ?? 1, last.row ?? XMLCellAddress.maxRow].sorted()
+            let columns = [first.column ?? 1, last.column ?? XMLCellAddress.maxColumn].sorted()
+            result.append(
+                CellArea(firstRow: rows[0], firstColumn: columns[0], lastRow: rows[1], lastColumn: columns[1]))
+        }
+        return result.isEmpty ? nil : result
+    }
+
+    /// nil: not a cell, a column or a row of a sheet.
+    private static func corner(_ text: Substring.UTF8View) -> (row: Int?, column: Int?)? {
+        let dollar = UInt8(ascii: "$")
+        var rest = text
+        if rest.first == dollar { rest = rest.dropFirst() }
+        var column: Int?
+        while let byte = rest.first, case let letter = byte & 0xDF, letter >= 0x41, letter <= 0x5A {
+            let value = (column ?? 0) * 26 + Int(letter) - 0x40
+            guard value <= XMLCellAddress.maxColumn else { return nil }
+            column = value
+            rest = rest.dropFirst()
+        }
+        if column != nil, rest.first == dollar { rest = rest.dropFirst() }
+        if rest.isEmpty { return column == nil || text.last == dollar ? nil : (nil, column) }
+        var row = 0
+        for byte in rest {
+            guard byte >= 0x30, byte <= 0x39 else { return nil }
+            row = row * 10 + Int(byte) - 0x30
+            guard row <= XMLCellAddress.maxRow else { return nil }
+        }
+        return row == 0 ? nil : (row, column)
     }
 
     func takePatches() -> [SplicePatch] {
@@ -228,7 +277,7 @@ final class FormatBlockCutter {
         guard let areas else { return nil }  // the walk has failed
         if plan.edit.groups.count == 1 {
             let sqref = plan.edit.groups[0].sqref
-            if sqref != areas.text { add(.value, areas.value, replacement: Array(sqref.utf8)) }
+            if !Self.isSame(sqref, areas.text) { add(.value, areas.value, replacement: Array(sqref.utf8)) }
             return nil
         }
         defer { window.release() }
@@ -270,7 +319,7 @@ final class FormatBlockCutter {
             if window.withBytes(range, { built.append(contentsOf: $0) }) == nil { isRead = false }
         }
         for group in groups {
-            if group.sqref == areas.text {
+            if Self.isSame(group.sqref, areas.text) {
                 copy(element.startTag)
             } else {
                 copy(element.start..<areas.value.lowerBound)

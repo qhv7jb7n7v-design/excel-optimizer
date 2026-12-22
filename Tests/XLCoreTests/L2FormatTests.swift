@@ -210,6 +210,83 @@ private func check(_ book: Book, copy: [UInt8], edits: [FormatBlockEdit]?) async
     }
 }
 
+// MARK: - ranges in the words of the source
+
+/// The plan is made from areas and writes `A:A` as `A1:A1048576`; the copy keeps the bytes of the source (T3).
+@Suite struct L2FormatRangeTests {
+    private static let whole = "A1:A1048576"
+
+    private func differences(
+        _ source: [String], _ copy: [String], _ edits: [FormatBlockEdit]
+    ) async throws -> [L2Difference] {
+        let styles = try styles()
+        return try await DeclaredChanges.check(
+            part, source: memory(document(source)), copy: memory(document(copy)), sourceStyles: styles,
+            copyStyles: styles, related: L2Related(areas: [], pivotPriorities: []), edit: SheetEdit(formats: edits),
+            limits: ReadLimits())
+    }
+
+    /// The second rule is a copy of the first and goes.
+    private func pair(_ sqref: String) -> String { block(sqref, rule("A1&gt;5", 1), rule("A1&gt;5", 2)) }
+    private func one(_ sqref: String) -> String { block(sqref, rule("A1&gt;5", 1)) }
+    private func edit(_ sqref: String) -> [FormatBlockEdit] {
+        [FormatBlockEdit(block: 0, rules: 2, groups: [FormatGroup(sqref: sqref, rules: [0])])]
+    }
+
+    @Test(arguments: [
+        ("A:A", whole), ("$A:$A", whole), ("3:5", "A3:XFD5"), ("A:A C1", whole + " C1"), ("B2:A1", "A1:B2"),
+        ("$A$1", "A1"), ("A1:A1", "A1"),
+    ])
+    func theWordsOfTheSourceAreAccepted(written: String, planned: String) async throws {
+        #expect(try await differences([pair(written)], [one(written)], edit(planned)) == [])
+        #expect(try await differences([pair(written)], [one(planned)], edit(planned)) == [], "as before")
+    }
+
+    @Test(arguments: [
+        ("A:A", "$A:$A", whole),  // a third way to write the same cells
+        ("A:A", "A1:$A$1048576", whole),
+        ("A:A", "A:A", "A1:A1048575"),  // one cell less in the plan
+        ("A1:A3", "A1:A3", "A1:A4"),
+        ("A1:A3", "A1:A4", "A1:A3"),
+        ("A1 C1", "A1 C1", "C1 A1"),  // another order
+        ("A1&#32;C1", "A1&#32;C1", "A1 C1"),  // L2 reads bytes, and does not guess
+    ])
+    func anythingElseIsRefused(written: String, copied: String, planned: String) async throws {
+        let found = try await differences([pair(written)], [one(copied)], edit(planned))
+        #expect(found.contains { $0.check == .formatRules }, "\(found)")
+    }
+
+    @Test func theWordsBelongToTheirOwnBlockAndGroup() async throws {
+        // two blocks for the same cells, each written in its own way
+        let source = [pair("A:A"), block("$A:$A", rule("A1&lt;2", 3), rule("A1&lt;2", 4))]
+        let edits = [0, 1].map {
+            FormatBlockEdit(block: $0, rules: 2, groups: [FormatGroup(sqref: Self.whole, rules: [0])])
+        }
+        func copy(_ first: String, _ second: String) -> [String] {
+            [one(first), block(second, rule("A1&lt;2", 3))]
+        }
+        #expect(try await differences(source, copy("A:A", "$A:$A"), edits) == [])
+        #expect(try await !differences(source, copy("A:A", "A:A"), edits).isEmpty)
+        #expect(try await !differences(source, copy("$A:$A", "$A:$A"), edits).isEmpty)
+
+        // one block in two groups: only the group with the areas of the block may keep its words
+        let two = [block("A:A", rule("A1&gt;5", 1), rule("A1&lt;2", 2)), block("B:B", rule("B1&lt;2", 3))]
+        let split = [
+            FormatBlockEdit(
+                block: 0, rules: 2,
+                groups: [
+                    FormatGroup(sqref: Self.whole, rules: [0]), FormatGroup(sqref: "A1:B1048576", rules: [1]),
+                ]), FormatBlockEdit(block: 1, rules: 1, groups: []),
+        ]
+        func groups(_ first: String, _ second: String) -> [String] {
+            [one(first), block(second, rule("A1&lt;2", 2))]
+        }
+        #expect(try await differences(two, groups("A:A", "A1:B1048576"), split) == [])
+        #expect(try await !differences(two, groups("A:A", "A:A"), split).isEmpty)
+        #expect(try await !differences(two, groups("A1:B1048576", "A:A"), split).isEmpty)
+    }
+}
+
 // MARK: - rules by hand
 
 private let head =

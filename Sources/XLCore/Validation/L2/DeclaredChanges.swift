@@ -231,8 +231,9 @@ enum DeclaredChanges {
         return true
     }
 
-    /// The blocks the edit does not name are the same bytes; a named one became its groups, in their order. The
-    /// rules themselves are compared by `FormatRules`.
+    /// The blocks the edit does not name are the same bytes; a named one became its groups, in their order, each
+    /// with the ranges of the plan or with those of its own block left as they were. The rules themselves are
+    /// compared by `FormatRules`.
     private static func blocksAgree(
         _ old: [SheetForm.FormatBlock], _ new: [SheetForm.FormatBlock], edits: [FormatBlockEdit]
     ) -> Bool {
@@ -244,7 +245,7 @@ enum DeclaredChanges {
                 guard edit.rules == block.rules else { return false }
                 for group in edit.groups {
                     guard next < new.count, new[next].rules == group.rules.count,
-                        new[next].sqref.elementsEqual(group.sqref.utf8)
+                        rangesAgree(new[next].sqref, planned: Array(group.sqref.utf8), source: block.sqref)
                     else { return false }
                     next += 1
                 }
@@ -255,6 +256,14 @@ enum DeclaredChanges {
         }
         // an edit left over names no block, or one block twice
         return next == new.count && rest.isEmpty
+    }
+
+    /// The text of the plan; or the bytes of the source (`A:A`), when the plan names the same areas in the same
+    /// order in another way (`A1:A1048576`). A third way of writing them is nobody's, and is refused.
+    private static func rangesAgree(_ copy: [UInt8], planned: [UInt8], source: [UInt8]) -> Bool {
+        if copy == planned { return true }
+        guard copy == source, let areas = L2Reference.areas(source), !areas.isEmpty else { return false }
+        return areas == L2Reference.areas(planned)
     }
 }
 
