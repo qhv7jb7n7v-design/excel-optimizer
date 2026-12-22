@@ -8,11 +8,12 @@ public struct AnalysisContext: Sendable {
     public let limits: ReadLimits
     public let budget: DecompressionBudget  // shared across all concurrent part reads
     public let log: any CoreLog  // ADR-0004
+    public let memo: AnalysisMemo  // results of the passes over the sheets (ADR-0012, 7)
 
     public init(
         format: FormatInfo, policy: FormatPolicy, index: PackageIndex, graph: PackageGraph,
         ownership: PartOwnership, sheets: SheetDirectory, limits: ReadLimits,
-        budget: DecompressionBudget, log: any CoreLog
+        budget: DecompressionBudget, log: any CoreLog, memo: AnalysisMemo = AnalysisMemo()
     ) {
         self.format = format
         self.policy = policy
@@ -23,6 +24,7 @@ public struct AnalysisContext: Sendable {
         self.limits = limits
         self.budget = budget
         self.log = log
+        self.memo = memo
     }
 }
 
