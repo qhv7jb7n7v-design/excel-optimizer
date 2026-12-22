@@ -29,6 +29,31 @@ private func basis(
 
 private enum Choice: CaseIterable { case cells, lines, both }
 
+extension SheetTally.PatchCounts {
+    fileprivate subscript(choice: Choice) -> Int {
+        switch choice {
+        case .cells: cells
+        case .lines: lines
+        case .both: together
+        }
+    }
+}
+
+/// SplitMix64: the same sheets on every run.
+private struct Numbers: RandomNumberGenerator {
+    var state: UInt64
+
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var value = state
+        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+        return value ^ (value >> 31)
+    }
+
+    mutating func pick(_ options: String...) -> String { options.randomElement(using: &self) ?? "" }
+}
+
 /// The edit the analysis would plan: the counts come from the counting mode.
 private func plan(
     _ basis: SheetBasis, input: [CellArea], _ choice: Choice, _ tally: SheetTally, elements: [XMLEdit] = []
@@ -270,6 +295,7 @@ private enum Reference {
             let cut = try SheetCutter.locate(
                 plan(basis, input: input, choice, tally), in: try package.stream(part), limits: limits)
             if cut.tally != (choice == .cells ? cellsOnly : tally) { found.append("\(choice): another tally") }
+            compare("\(choice) patches", cut.patches.patches.count, tally.patches[choice])
             var hash = SHA256()
             try drain(PatchedSource(try package.stream(part), patches: cut.patches)) { hash.update(bufferPointer: $0) }
             compare(
@@ -541,6 +567,115 @@ private enum Reference {
         let ranges = try XMLSplice.locate([edit(1).spliceEdit], in: MemoryByteSource(odd), limits: ReadLimits())
         #expect(alone.patches.patches.map(\.range) == ranges.map { $0.offset..<$0.end })
         #expect(alone.patches.patches.count == 1)
+    }
+}
+
+// MARK: - the number of patches
+
+@Suite struct SheetCutterPatchCountTests {
+    /// Columns, rows and cells with everything that joins patches or keeps them apart.
+    private static func random(_ numbers: inout Numbers) -> String {
+        var body = numbers.pick("", "<dimension ref=\"A1\"/>", "<dimension ref=\"A1:Z99\"/>")
+        body += numbers.pick("", "<sheetFormatPr defaultColWidth=\"9\"/>")
+        if Bool.random(using: &numbers) {
+            body += "<cols>"
+            for column in 1...4 {
+                let style = numbers.pick("", " style=\"1\"", " style=\"2\"")
+                body +=
+                    "<col min=\"\(column)\" max=\"\(column)\"\(style)\(numbers.pick("", " width=\"9\"", " width=\"5\""))/>"
+                body += numbers.pick("", " ")
+            }
+            body += "</cols>"
+        }
+        body += "<sheetData>"
+        for row in 1...Int.random(in: 1...12, using: &numbers) {
+            body += "<row r=\"\(row)\""
+            body += numbers.pick(
+                "", " s=\"1\" customFormat=\"1\"", " customFormat=\"1\" ht=\"5\" s=\"1\"",
+                " s=\"2\" customFormat=\"1\"",
+                " ht=\"9\"")
+            body += ">"
+            for column in ["A", "B", "C", "D"] where Bool.random(using: &numbers) {
+                body += "<c r=\"\(column)\(row)\"\(numbers.pick("", " s=\"1\"", " s=\"2\"", " s=\"3\""))"
+                body += numbers.pick("/>", "/>", "/>", "></c>", row < 5 ? "><v>1</v></c>" : "/>")
+                body += numbers.pick("", "", " ")
+            }
+            body += "</row>" + numbers.pick("", "", "\n")
+        }
+        return body + "</sheetData>"
+    }
+
+    /// The boundary of the data, as pass 1 finds it.
+    private static func boundary(_ bytes: [UInt8]) throws -> DataBoundary {
+        let probe = BoundaryProbe()
+        _ = try XMLReader(vocabulary: BoundaryProbe.vocabulary, limits: ReadLimits()).parse(
+            MemoryByteSource(bytes), handler: probe)
+        return DataBoundary(maxRow: probe.maxRow, maxColumn: probe.maxColumn)
+    }
+
+    /// The number the count gives is the number `locate` makes, for each choice.
+    @Test func randomSheets() throws {
+        var numbers = Numbers(state: 7)
+        var differsFromSum = 0
+        var seen: Set<Int> = []
+        for _ in 0..<300 {
+            let bytes = sheet(Self.random(&numbers))
+            let found = try Self.boundary(bytes)
+            let basis = basis(row: found.maxRow, column: found.maxColumn)
+            let tally = try count(bytes, basis)
+            for choice in Choice.allCases {
+                let cut = try SheetCutter.locate(
+                    plan(basis, input: [], choice, tally), in: MemoryByteSource(bytes), limits: ReadLimits())
+                #expect(
+                    cut.patches.patches.count == tally.patches[choice],
+                    "\(choice) \(String(decoding: bytes, as: UTF8.self))")
+                seen.insert(tally.patches[choice])
+            }
+            if tally.patches.together != tally.patches.cells + tally.patches.lines { differsFromSum += 1 }
+        }
+        #expect(differsFromSum > 20 && seen.count > 10, "\(differsFromSum) \(seen.count)")
+    }
+
+    /// Cells with white space between them are a patch each. The limit is the last number that goes, for the count
+    /// and for `locate` alike.
+    @Test func theLimit() throws {
+        let row = "<row r=\"2\" ht=\"5\"><c r=\"A2\"/> <c r=\"B2\"/> <c r=\"C2\"/></row>"
+        let lines = (3...6).map { "<row r=\"\($0)\" s=\"1\" customFormat=\"1\"/>\n" }.joined()
+        let data = "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>"
+        func attempt(_ rows: String, limit: Int, _ expected: SheetTally.PatchCounts, _ choice: Choice) throws {
+            let bytes = sheet("<dimension ref=\"A1:C2\"/><sheetData>\(data)\(rows)</sheetData>")
+            let tally = try count(bytes, basis())
+            #expect(tally.patches == expected)
+            func counted(_ limit: Int) throws {
+                _ = try SheetCutter.count(
+                    basis: basis(), input: [], in: MemoryByteSource(bytes), limits: ReadLimits(), patchLimit: limit)
+            }
+            func located(_ limit: Int) throws {
+                _ = try SheetCutter.locate(
+                    plan(basis(), input: [], choice, tally), in: MemoryByteSource(bytes), limits: ReadLimits(),
+                    patchLimit: limit)
+            }
+            try counted(limit)
+            try located(limit)
+            #expect(throws: SheetCutError.tooManyPatches) { try counted(limit - 1) }
+            #expect(throws: SheetCutError.tooManyPatches) { try located(limit - 1) }
+        }
+        func counts(_ cells: Int, _ lines: Int, _ together: Int) -> SheetTally.PatchCounts {
+            var counts = SheetTally.PatchCounts()
+            (counts.cells, counts.lines, counts.together) = (cells, lines, together)
+            return counts
+        }
+        try attempt(row, limit: 4, counts(4, 0, 4), .cells)  // three cells and `dimension`
+        try attempt(lines, limit: 4, counts(0, 4, 4), .lines)
+        try attempt(row + lines, limit: 8, counts(4, 4, 8), .both)
+    }
+
+    @Test func withoutAnInputOnlyTheCellsAreCounted() throws {
+        let bytes = sheet(
+            "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\" s=\"1\" customFormat=\"1\"><c r=\"A2\"/></row>"
+                + "</sheetData>")
+        let tally = try count(bytes, basis(), input: nil)
+        #expect(tally.patches.cells == 1 && tally.patches.lines == 0 && tally.patches.together == 0)
     }
 }
 

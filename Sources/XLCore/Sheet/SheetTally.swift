@@ -1,3 +1,5 @@
+import XLPackage
+
 /// What `SheetCutter` found on one sheet. One reading gives the numbers of every choice the user can make: RANGE-001
 /// alone, RANGE-002 alone, and both (design 3.2, section 2.3). It holds no addresses of the workbook but `usedArea`.
 package struct SheetTally: Sendable, Hashable {
@@ -29,8 +31,21 @@ package struct SheetTally: Sendable, Hashable {
     package internal(set) var keptRows = Kept()
     package internal(set) var keptColumns = Kept()
 
+    /// How many patches `locate` would make, the new `dimension` included; `elements` and `formats` are not counted.
+    package internal(set) var patches = PatchCounts()
+
     /// Source bytes cut by `SheetEdit.elements`, one number for each edit.
     package internal(set) var elementBytes: [Int64] = []
+
+    /// For the three choices. Both together may need fewer patches than either: a row that goes is one patch.
+    package struct PatchCounts: Sendable, Hashable {
+        /// RANGE-001 alone, RANGE-002 alone, both.
+        package internal(set) var cells = 0
+        package internal(set) var lines = 0
+        package internal(set) var together = 0
+
+        var largest: Int { max(cells, lines, together) }
+    }
 
     package struct Kept: Sendable, Hashable {
         /// By protected area, and `otherMarkup`.
@@ -86,6 +101,22 @@ struct StyleClasses {
         if style == other { return style != Self.unreadable }
         let known = number(style)
         return known != Self.unknown && known == number(other)
+    }
+}
+
+/// Counts patches as `SplicePatchList` joins them, without keeping any: a cut goes on where the last one of its kind
+/// ended. The cuts must come in the order of the document.
+struct PatchCounter {
+    private(set) var count = 0
+    private var kind = SplicePatch.Kind.value
+    private var end: Int64 = -1
+
+    /// `pieces` cuts that do not touch each other, the first one at the start of `range`, the last one at its end.
+    mutating func add(_ kind: SplicePatch.Kind, _ range: Range<Int64>, pieces: Int = 1) {
+        let goesOn = kind == self.kind && range.lowerBound == end
+        count += goesOn ? pieces - 1 : pieces
+        self.kind = kind
+        end = range.upperBound
     }
 }
 

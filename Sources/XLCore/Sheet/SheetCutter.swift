@@ -30,17 +30,24 @@ package enum SheetCutError: Error, Sendable, Equatable {
 package enum SheetCutter {
     /// Counts for the plan, without patches: RANGE-001 alone, RANGE-002 alone and both, in one reading.
     /// `input` nil: RANGE-002 is not looked at.
+    ///
+    /// Throws `tooManyPatches` when one of the three would need more than `patchLimit`, the limit of `locate`: the
+    /// user may still choose any of them.
     package static func count(
-        basis: SheetBasis, input: [CellArea]?, in source: some ByteSource, limits: ReadLimits
+        basis: SheetBasis, input: [CellArea]?, in source: some ByteSource, limits: ReadLimits,
+        patchLimit: Int = SplicePatchList.defaultLimit
     ) throws(SheetCutError) -> SheetTally {
         let pass = SheetCutPass(basis: basis, input: input)
         try run(pass, over: source, limits: limits)
-        return try pass.finish().tally
+        let tally = try pass.finish().tally
+        guard tally.patches.largest <= patchLimit else { throw .tooManyPatches }
+        return tally
     }
 
     /// The patches of `edit`; throws `countsDiffer` when they are not exactly what the plan expects.
     package static func locate(
-        _ edit: SheetEdit, in source: some ByteSource, limits: ReadLimits
+        _ edit: SheetEdit, in source: some ByteSource, limits: ReadLimits,
+        patchLimit: Int = SplicePatchList.defaultLimit
     ) throws(SheetCutError) -> SheetCut {
         guard edit.basis != nil || (edit.cells == nil && edit.lines == nil),
             edit.elements.allSatisfy({ $0.expectedMatches >= 0 })
@@ -48,7 +55,7 @@ package enum SheetCutter {
         let isRuled = edit.cells != nil || edit.lines != nil
         let pass = SheetCutPass(
             basis: isRuled ? edit.basis : nil, input: edit.lines?.input, elements: edit.elements.map(\.spliceEdit),
-            cutsCells: edit.cells != nil, cutsLines: edit.lines != nil, formats: edit.formats)
+            cutsCells: edit.cells != nil, cutsLines: edit.lines != nil, formats: edit.formats, patchLimit: patchLimit)
         try run(pass, over: source, limits: limits)
         let cut = try pass.finish()
         if let cells = edit.cells, cells.expected != cut.tally.cellCounts { throw .countsDiffer }
@@ -208,7 +215,7 @@ final class SheetCutPass: XMLTagHandler {
     private let countsLines: Bool
     private let cutsCells: Bool
     private let cutsLines: Bool
-    private var patches = SplicePatchList()
+    private var patches: SplicePatchList
     private var tally = SheetTally()
 
     // protected areas that reach past the data, by first row
@@ -279,7 +286,16 @@ final class SheetCutPass: XMLTagHandler {
     private var childEnd: Int64 = 0
     private var cellCuts: [Range<Int64>] = []
     private var cutCells: Int64 = 0
+    /// The runs of those cells without anything between them, and where they start and end.
+    private var cutRuns = 0
+    private var runsStart: Int64 = 0
+    private var runsEnd: Int64 = -1
     private var cutBytes: Int64 = 0
+
+    // the patches each choice would need
+    private var cellPatches = PatchCounter()
+    private var linePatches = PatchCounter()
+    private var joinedPatches = PatchCounter()
 
     // the open cell
     private var inCell = false
@@ -303,8 +319,9 @@ final class SheetCutPass: XMLTagHandler {
     /// Without `basis` only `elements` and `formats` are applied: rows, cells and columns are not judged.
     init(
         basis: SheetBasis?, input: [CellArea]?, elements: [SpliceEdit] = [], cutsCells: Bool = false,
-        cutsLines: Bool = false, formats: [FormatBlockEdit] = []
+        cutsLines: Bool = false, formats: [FormatBlockEdit] = [], patchLimit: Int = SplicePatchList.defaultLimit
     ) {
+        patches = SplicePatchList(limit: patchLimit)
         var names = CutIDs.elements + CutIDs.attributes + [XMLName(.officeRelationships, "id")]
         for case .attribute(let name) in elements.map(\.removal) where !names.contains(name) { names.append(name) }
         if !formats.isEmpty { names += FormatBlockCutter.names.filter { !names.contains($0) } }
@@ -390,9 +407,18 @@ final class SheetCutPass: XMLTagHandler {
             tally.keptCells = kept(keptCodes, keptCellStyles, tally.keptCells)
             tally.keptRows = kept(keptRowCodes, keptRowStyles, tally.keptRows)
             tally.keptColumns = kept(keptColumnCodes, keptColumnStyles, tally.keptColumns)
-            if cutsCells, tally.cells > 0, let dimension {
+            tally.patches.cells = cellPatches.count
+            if countsLines {
+                tally.patches.lines = linePatches.count
+                tally.patches.together = joinedPatches.count
+            }
+            if tally.cells > 0, let dimension {
                 let area = used.map(Self.reference) ?? "A1"
-                if area != dimension.text { add(.value, dimension.value, replacement: Array(area.utf8)) }
+                if area != dimension.text {
+                    tally.patches.cells += 1
+                    if countsLines { tally.patches.together += 1 }
+                    if cutsCells { add(.value, dimension.value, replacement: Array(area.utf8)) }
+                }
             }
         }
         if let error = formats?.finish() { throw error }
@@ -655,6 +681,8 @@ final class SheetCutPass: XMLTagHandler {
         let bytes = range.upperBound - range.lowerBound
         tally.lineBytesAlone += bytes
         tally.lineBytesTogether += bytes
+        linePatches.add(kind, range)
+        joinedPatches.add(kind, range)
         if cutsLines { add(kind, range) }
     }
 
@@ -720,6 +748,8 @@ final class SheetCutPass: XMLTagHandler {
         cellCuts.removeAll(keepingCapacity: true)
         cutCells = 0
         cutBytes = 0
+        cutRuns = 0
+        runsEnd = -1
         rowStyle = nil
         if let text = element.text(ids.customFormat) {
             switch Self.boolean(text) {
@@ -740,6 +770,7 @@ final class SheetCutPass: XMLTagHandler {
             guard let span = window.attribute(id, of: element, tag) else { return }
             styleCuts.append(span.range)
         }
+        styleCuts.sort { $0.lowerBound < $1.lowerBound }
     }
 
     private func openAreas() {
@@ -833,11 +864,37 @@ final class SheetCutPass: XMLTagHandler {
             tally.lineBytesTogether += goesTogether ? shell : styleBytes
         }
 
+        countPatches(
+            element.range, cellsTakeRow: goesWithCells, linesTakeRow: goesAlone, bothTakeRow: goesTogether)
+
         guard cutsCells || cutsLines else { return }
         let goes = cutsCells ? (cutsLines ? goesTogether : goesWithCells) : goesAlone
         if goes { return add(.element, element.range) }
         if cutsLines { for range in styleCuts { add(.attribute, range) } }
         if cutsCells { for range in cellCuts { add(.element, range) } }
+    }
+
+    /// The patches of the row that ends, for each choice: the row, if it goes, or what is cut inside it.
+    private func countPatches(
+        _ row: Range<Int64>, cellsTakeRow: Bool, linesTakeRow: Bool, bothTakeRow: Bool
+    ) {
+        if cellsTakeRow { cellPatches.add(.element, row) } else { countRuns(&cellPatches) }
+        guard countsLines else { return }
+        if linesTakeRow { linePatches.add(.element, row) } else { countStyles(&linePatches) }
+        if bothTakeRow {
+            joinedPatches.add(.element, row)
+        } else {
+            countStyles(&joinedPatches)
+            countRuns(&joinedPatches)
+        }
+    }
+
+    private func countRuns(_ counter: inout PatchCounter) {
+        if cutRuns > 0 { counter.add(.element, runsStart..<runsEnd, pieces: cutRuns) }
+    }
+
+    private func countStyles(_ counter: inout PatchCounter) {
+        for range in styleCuts { counter.add(.attribute, range) }
     }
 
     // MARK: cells
@@ -881,6 +938,11 @@ final class SheetCutPass: XMLTagHandler {
         if removes(element, window) {
             cutCells += 1
             cutBytes += element.end - element.start
+            if element.start != runsEnd {
+                if cutRuns == 0 { runsStart = element.start }
+                cutRuns += 1
+            }
+            runsEnd = element.end
             if cutsCells {
                 if let last = cellCuts.last, last.upperBound == element.start {
                     cellCuts[cellCuts.count - 1] = last.lowerBound..<element.end

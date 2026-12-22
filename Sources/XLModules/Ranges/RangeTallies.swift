@@ -21,7 +21,7 @@ struct RangeTallies: Sendable {
     /// A sheet with something past its data that must stay as it is, for a reason A-05 does not report.
     struct Skipped: Sendable, Equatable {
         enum Reason: Sendable, Equatable {
-            /// `SheetCutter`, or the check of the copy (L2), would refuse it.
+            /// `SheetCutter`, or the check of the copy (L2), would refuse it; also for the number of its patches.
             case unexpectedMarkup
             case unreadable(PartReadError)
         }
@@ -44,8 +44,14 @@ struct RangeTallies: Sendable {
     /// Only for XML workbooks. Throws nothing but `CancellationError`.
     ///
     /// The value counts for nothing in the limits of the memo: its lists are the ones pass 0 and pass 1 have paid for.
-    static func load(from package: any ReadOnlyPackage, context: AnalysisContext) async throws -> RangeTallies {
-        let found = try await context.memo.value(for: memoKey) { try await read(from: package, context: context) }
+    ///
+    /// `patchLimit` is for tests; the first call for a workbook decides.
+    static func load(
+        from package: any ReadOnlyPackage, context: AnalysisContext, patchLimit: Int = SplicePatchList.defaultLimit
+    ) async throws -> RangeTallies {
+        let found = try await context.memo.value(for: memoKey) {
+            try await read(from: package, context: context, patchLimit: patchLimit)
+        }
         // a later read may have met the limit
         return await context.memo.isLimitExceeded ? RangeTallies(isBlocked: true) : found
     }
@@ -59,7 +65,7 @@ struct RangeTallies: Sendable {
     }
 
     private static func read(
-        from package: any ReadOnlyPackage, context: AnalysisContext
+        from package: any ReadOnlyPackage, context: AnalysisContext, patchLimit: Int
     ) async throws -> RangeTallies {
         let visible: VisibleStyles
         do {
@@ -97,7 +103,7 @@ struct RangeTallies: Sendable {
 
         let limits = context.limits
         let results = try await forEachPart(candidates, width: width) { candidate in
-            try count(candidate, visible, references.areas(on: candidate.part), limits) {
+            try count(candidate, visible, references.areas(on: candidate.part), limits, patchLimit) {
                 try package.stream(candidate.part)
             }
         }
@@ -125,7 +131,7 @@ struct RangeTallies: Sendable {
 
     private static func count(
         _ candidate: Candidate, _ visible: VisibleStyles, _ references: [KeepArea], _ limits: ReadLimits,
-        open: () throws -> PartStream
+        _ patchLimit: Int, open: () throws -> PartStream
     ) throws -> Result<Sheet, SkippedError> {
         func skipped(_ reason: Skipped.Reason) -> Result<Sheet, SkippedError> {
             .failure(SkippedError(sheet: Skipped(part: candidate.part, name: candidate.name, reason: reason)))
@@ -142,12 +148,8 @@ struct RangeTallies: Sendable {
         let input = scan.inputIsUnreadable || boundary.maxRow == 0 ? nil : scan.input.sorted()
         do {
             guard try SheetFrameCheck.passes(try open(), limits: limits) else { return skipped(.unexpectedMarkup) }
-            let tally = try SheetCutter.count(basis: basis, input: input, in: try open(), limits: limits)
-            // a style that is no number: L2 refuses the sheet
-            let styles = tally.keptCells.styles + tally.keptRows.styles + tally.keptColumns.styles
-            guard !styles.contains(where: { $0.style < 0 || $0.fallback < 0 }) else {
-                return skipped(.unexpectedMarkup)
-            }
+            let tally = try SheetCutter.count(
+                basis: basis, input: input, in: try open(), limits: limits, patchLimit: patchLimit)
             return .success(
                 Sheet(part: candidate.part, name: candidate.name, basis: basis, input: input, tally: tally))
         } catch let error as SheetCutError {

@@ -252,8 +252,6 @@ private let tail = "<row r=\"2\"><c r=\"A2\" t=\"n\"/></row>"
         "<cols><col min=\"2\" max=\"2\"/><col min=\"1\" max=\"1\"/></cols><sheetData>%</sheetData>",
         "<cols><col min=\"1\" max=\"1\"/></cols><sheetFormatPr defaultRowHeight=\"15\"/><sheetData>%</sheetData>",
         "<sheetData>%</sheetData><cols><col min=\"1\" max=\"1\"/></cols>",
-        "<sheetData>%<row r=\"3\"><c r=\"A3\" s=\"x\"/></row></sheetData>",
-        "<sheetData>%<row r=\"3\" s=\"1\" customFormat=\"maybe\"><c r=\"A3\"/></row></sheetData>",
     ])
     func refusedSheets(sheet: String) async throws {
         try await withBook(sheet: sheet.replacingOccurrences(of: "%", with: data + tail)) { book in
@@ -276,8 +274,13 @@ private let tail = "<row r=\"2\"><c r=\"A2\" t=\"n\"/></row>"
         }
     }
 
-    /// A-05 has said it: overlapping columns, rows out of order, addresses off the sheet, a merge nobody can read.
+    /// A-05 has said it: overlapping columns, rows out of order, addresses off the sheet, a merge nobody can read,
+    /// styles that are no numbers, inside the data too.
     @Test(arguments: [
+        "<sheetData>%<row r=\"3\"><c r=\"A3\" s=\"x\"/></row></sheetData>",
+        "<sheetData>%<row r=\"3\" s=\"1\" customFormat=\"maybe\"><c r=\"A3\"/></row></sheetData>",
+        "<sheetData><row r=\"1\"><c r=\"A1\" s=\"x\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\"/></row></sheetData>",
+        "<sheetData><row r=\"1\" s=\"x\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\"/></row></sheetData>",
         "<cols><col min=\"1\" max=\"3\"/><col min=\"2\" max=\"4\"/></cols><sheetData>%</sheetData>",
         "<sheetData>%<row r=\"2\"/></sheetData>", "<sheetData>%<row r=\"3\"><c r=\"XFE3\"/></row></sheetData>",
         "<sheetData>%</sheetData><mergeCells><mergeCell ref=\"#REF!\"/></mergeCells>",
@@ -288,6 +291,27 @@ private let tail = "<row r=\"2\"><c r=\"A2\" t=\"n\"/></row>"
             #expect(output.opportunities.isEmpty && output.findings.isEmpty)
             let analysis = try await RangeAnalyzer().analyze(book.package, context: book.context)
             #expect(analysis.findings.map(\.code.rawValue) == ["RANGE-001.unreadableSheet"])
+        }
+    }
+
+    /// More patches than a write may hold: the sheet is left alone, and said.
+    @Test func tooManyPatches() async throws {
+        let rows = "\(data)<row r=\"2\"><c r=\"A2\"/> <c r=\"B2\"/> <c r=\"C2\"/></row>"
+        for (limit, isOffered) in [(3, true), (2, false)] {
+            try await withBook(sheet: "<sheetData>\(rows)<row r=\"3\" ht=\"5\"/></sheetData>") { book in
+                // the row goes as one patch unless something in it stays
+                let output = try await book.propose()
+                #expect(output.opportunities.count == 1)
+            }
+            let kept = rows.replacingOccurrences(of: "<row r=\"2\">", with: "<row r=\"2\" ht=\"5\">")
+            try await withBook(sheet: "<sheetData>\(kept)</sheetData>") { book in
+                let tallies = try await RangeTallies.load(from: book.package, context: book.context, patchLimit: limit)
+                #expect(tallies.sheets.count == (isOffered ? 1 : 0))
+                #expect(tallies.skipped.map(\.reason) == (isOffered ? [] : [.unexpectedMarkup]))
+                let output = try await book.propose()  // the same tallies
+                #expect(output.opportunities.count == (isOffered ? 1 : 0))
+                #expect(codes(output) == (isOffered ? [] : ["RANGE-001.unreadableSheet"]))
+            }
         }
     }
 

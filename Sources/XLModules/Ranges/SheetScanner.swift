@@ -598,8 +598,25 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         hot.pointee.column = 0
         hot.pointee.rowHasContent = false
         hot.pointee.placeIsLost = false
-        hot.pointee.rowIsStyled = element.text(ids.customFormat).flatMap(XMLValues.boolean) ?? false
+        hot.pointee.rowIsStyled = false
+        if let text = element.text(ids.customFormat) {
+            if let isStyled = XMLValues.boolean(text) {
+                hot.pointee.rowIsStyled = isStyled
+            } else {
+                problem(.unexpectedMarkup)
+            }
+        }
+        // the check of a copy (L2) reads both in every row, in force or not, and refuses the sheet
+        if let text = element.text(ids.s), !Self.isStyleNumber(text) { problem(.unexpectedMarkup) }
         hot.pointee.rowCount += 1
+    }
+
+    /// As `L2Tag.integer` reads it: at most ten digits, spaces around them.
+    private static func isStyleNumber(_ text: String) -> Bool {
+        var bytes = text.utf8[...]
+        while bytes.first == 0x20 { bytes.removeFirst() }
+        while bytes.last == 0x20 { bytes.removeLast() }
+        return (1...10).contains(bytes.count) && bytes.allSatisfy { (0x30...0x39).contains($0) }
     }
 
     private func startCell(_ element: borrowing XMLStartElement) {
@@ -626,7 +643,13 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         }
         hot.pointee.inCell = true
         hot.pointee.cellHasContent = false
-        if element.has(ids.s) { known += 1 }
+        switch element.number(ids.s) {
+        case .absent: break
+        case .value: known += 1
+        case .invalid:
+            known += 1
+            problem(.unexpectedMarkup)
+        }
         if element.attributeCount > known, element.has(ids.t) { known += 1 }
         hot.pointee.cellIsPlain = element.attributeCount == known
         if !hot.pointee.cellIsPlain { hot.pointee.cellHasContent = element.has(ids.cm) || element.has(ids.vm) }

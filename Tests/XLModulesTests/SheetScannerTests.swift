@@ -1,8 +1,8 @@
 import Foundation
 import Testing
-import XLCore
 import XLPackage
 
+@testable import XLCore
 @testable import XLModules
 
 private let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
@@ -161,6 +161,58 @@ private func utf16(_ text: String) -> [UInt8] {
             #expect(other.formats == whole.formats && other.cost == whole.cost)
         }
         #expect(whole.formatFormulas.count == 1 && whole.formats.ruleCount == 1 && whole.tail.cells == 1)
+    }
+
+    /// Whether L2 reads the sheet at all.
+    private func isReadByL2(_ rows: String) -> Bool {
+        let source = MemoryByteSource(Array(sheet(rows).utf8))
+        let form = try? SheetFormReader.read(source, styles: .none, options: .init(), limits: ReadLimits())
+        return form != nil
+    }
+
+    /// The styles L2 refuses, and the ones it reads, in the data and past it, are the ones the scan does.
+    @Test(arguments: [
+        ("1", true), ("0", true), (" 1 ", true), ("007", true), ("", false), (" ", false), ("x", false), ("-1", false),
+        ("+1", false), ("1.0", false), ("1 2", false), ("99999999999999999999", false),
+    ])
+    func stylesOfL2(style: String, isReadable: Bool) throws {
+        let data = "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>"
+        let variants = [
+            "<row r=\"1\"><c r=\"A1\" s=\"\(style)\"><v>1</v></c></row>",
+            data + "<row r=\"2\"><c r=\"A2\" s=\"\(style)\"/></row>",
+            "<row r=\"1\" s=\"\(style)\"><c r=\"A1\"><v>1</v></c></row>",
+            "<row r=\"1\" s=\"\(style)\" customFormat=\"1\"><c r=\"A1\"><v>1</v></c></row>",
+            data + "<row r=\"2\" s=\"\(style)\" customFormat=\"0\"/>",
+        ]
+        for rows in variants {
+            #expect(isReadByL2(rows) == isReadable, "\(rows)")
+            let scan = try scan(rows)
+            #expect(scan.hasReadableCells == isReadable, "\(rows)")
+            #expect(scan.cellProblem == (isReadable ? nil : .unexpectedMarkup), "\(rows)")
+        }
+    }
+
+    /// More than ten digits: L2 refuses them on a row.
+    @Test func longStyleNumbers() throws {
+        for (digits, isReadable) in [(10, true), (11, false)] {
+            let rows = "<row r=\"1\" s=\"\(String(repeating: "0", count: digits))\"/>"
+            #expect(isReadByL2(rows) == isReadable)
+            #expect(try scan(rows).hasReadableCells == isReadable)
+        }
+    }
+
+    @Test(arguments: [
+        ("1", true), ("0", true), ("true", true), ("false", true), ("TRUE", false), ("yes", false), ("", false),
+        (" 1", false), ("2", false),
+    ])
+    func customFormatOfL2(value: String, isReadable: Bool) throws {
+        for rows in [
+            "<row r=\"1\" customFormat=\"\(value)\"><c r=\"A1\"><v>1</v></c></row>",
+            "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\" s=\"1\" customFormat=\"\(value)\"/>",
+        ] {
+            #expect(isReadByL2(rows) == isReadable, "\(rows)")
+            #expect(try scan(rows).hasReadableCells == isReadable, "\(rows)")
+        }
     }
 
     @Test func brokenPartIsAnError() {
