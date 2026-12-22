@@ -88,3 +88,91 @@ import XLReport
         }
     }
 }
+
+/// M-8 (review 0.3): ⌘Q during a write.
+@MainActor
+@Suite struct QuitDuringWriteTests {
+    private func blockedWrite(_ folder: Workfolder, name: String) async throws -> (
+        model: OptimizationModel, target: URL, source: URL, reached: DispatchSemaphore, go: DispatchSemaphore
+    ) {
+        let file = try folder.copy("PKG-003/pos_calcchain.xlsx")
+        let reached = DispatchSemaphore(value: 0)
+        let go = DispatchSemaphore(value: 0)
+        let (_, found) = await openedSession(file) { BlockingAtValidation(inner: $0, reached: reached, go: go) }
+        let model = try #require(found)
+        await model.settle()
+        model.requestSave()
+        let target = folder.url.appending(path: name)
+        model.save(to: target)
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            DispatchQueue.global().async {
+                reached.wait()
+                done.resume()
+            }
+        }
+        return (model, target, file, reached, go)
+    }
+
+    @Test func withoutAWriteTheProgramQuitsAtOnceAndAsksNothing() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (_, found) = await openedSession(try folder.copy("PKG-003/pos_calcchain.xlsx"))
+        let model = try #require(found)
+        await model.settle()
+        var asked = false
+
+        let may = await QuitGuard.shared.prepareToQuit(among: [model]) {
+            asked = true
+            return true
+        }
+
+        #expect(may && !asked)
+    }
+
+    @Test func quittingCancelsTheWriteAndWaitsUntilTheTemporaryFileIsGone() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let name = "quit-\(UUID().uuidString).xlsx"
+        let (model, target, source, _, go) = try await blockedWrite(folder, name: name)
+        let before = try sha(source)
+        #expect(model.isWriting)
+        let leftovers = { () -> [String] in
+            (try? FileManager.default.contentsOfDirectory(atPath: folder.url.path))?.sorted() ?? []
+        }
+
+        // the user says "cancel and quit"; the writer is inside the check of the result
+        async let may = QuitGuard.shared.prepareToQuit(among: [model]) { true }
+        try await Task.sleep(for: .milliseconds(50))
+        go.signal()
+
+        #expect(await may)
+        // the answer came after the cleanup: nothing of the write is left, the source is as it was
+        #expect(!model.isWriting)
+        #expect(!FileManager.default.fileExists(atPath: target.path))
+        #expect(leftovers() == ["pos_calcchain.xlsx"])
+        #expect(try sha(source) == before)
+        guard case .plan = model.phase else {
+            Issue.record("phase \(model.phase)")
+            return
+        }
+    }
+
+    @Test func keepingTheWriteLeavesItRunningAndTheCopyIsMade() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let name = "keep-\(UUID().uuidString).xlsx"
+        let (model, target, _, _, go) = try await blockedWrite(folder, name: name)
+
+        let may = await QuitGuard.shared.prepareToQuit(among: [model]) { false }
+        #expect(!may)
+        #expect(model.isWriting)
+        go.signal()
+        await model.writeTask?.value
+
+        guard case .result = model.phase else {
+            Issue.record("phase \(model.phase)")
+            return
+        }
+        #expect(FileManager.default.fileExists(atPath: target.path))
+    }
+}

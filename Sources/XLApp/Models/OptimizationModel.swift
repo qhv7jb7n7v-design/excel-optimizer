@@ -129,6 +129,7 @@ public final class OptimizationModel {
         self.analyzed = analyzed
         self.debounce = debounce
         prepareTask = Task { [weak self] in await self?.prepare() }
+        QuitGuard.shared.register(self)
     }
 
     deinit {
@@ -236,6 +237,15 @@ public final class OptimizationModel {
     public func cancelWrite() {
         guard case .writing(let progress) = phase, progress.phase != .committing else { return }
         writeTask?.cancel()
+    }
+
+    /// For the end of the program: stops a write that can still be stopped and returns when the write is over
+    /// and its temporary file is gone. A write already in the commit is not stopped; it is short and atomic, so
+    /// this waits for it (design 2.2, 4.2). Without a write it returns at once.
+    func cancelWriteAndWait() async {
+        guard let task = writeTask, isWriting else { return }
+        cancelWrite()
+        await task.value
     }
 
     /// Back from the sheet, the panel, a result or an error. The selection stays.
