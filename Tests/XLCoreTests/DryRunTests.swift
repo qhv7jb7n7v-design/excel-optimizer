@@ -456,6 +456,14 @@ final class SheetBook {
     static let relationship = #" r:id="rId1""#
     static let secondBlock = rules("A2", 2)
 
+    /// The cells of the two rules of the sheet, which RANGE-003 makes one: as short as they can be named...
+    static let ranges = "A1:A2 F1:G59999"
+    /// ...and the same cells in 60 pieces: nothing changes for L2, and the sheet becomes longer than it was.
+    static let rangesInPieces: String = {
+        let starts = (0..<60).map { $0 == 0 ? 1 : $0 * 977 + $0 * $0 * 37 % 900 } + [60_000]
+        return "A1:A2 " + zip(starts, starts.dropFirst()).map { "F\($0):G\($1 - 1)" }.joined(separator: " ")
+    }()
+
     static func rules(_ sqref: String, _ priority: Int) -> String {
         #"<conditionalFormatting sqref="\#(sqref)"><cfRule type="expression" priority="\#(priority)">"#
             + "<formula>1</formula></cfRule></conditionalFormatting>"
@@ -470,7 +478,7 @@ final class SheetBook {
             #"<worksheet xmlns="\#(main)" xmlns:r="\#(office)"><dimension ref="A1:D10"/>"#
             + #"<cols><col min="1" max="1" width="9" style="1"/><col min="3" max="3" width="9"\#(columnStyle)/></cols>"#
             + #"<sheetData><row r="1"><c r="A1"><v>1</v></c>\#(cell)</row>\#(data)\#(styledRow)\#(emptyRow)"#
-            + #"<row r="10"\#(rowStyle)>\#(cellOfBoth)</row></sheetData>\#(rules("A1", 1))\#(secondBlock)"#
+            + #"<row r="10"\#(rowStyle)>\#(cellOfBoth)</row></sheetData>\#(rules("A1 F1:G59999", 1))\#(secondBlock)"#
             + #"<pageSetup orientation="landscape"\#(relationship)/></worksheet>"#
         return Array(text.utf8)
     }()
@@ -482,8 +490,8 @@ final class SheetBook {
 
     static let basis = SheetBasis(boundary: DataBoundary(maxRow: 7, maxColumn: 1), styleClasses: [0, 0], keep: [])
 
-    /// - Parameter ranges: of the rule that stays: a long text makes the sheet larger than it was.
-    static func operations(ranges: String = "A1:A2") throws -> [OptimizationOpportunity] {
+    /// - Parameter ranges: of the rule that stays, `ranges` or `rangesInPieces`.
+    static func operations(ranges: String = ranges) throws -> [OptimizationOpportunity] {
         let tally = try SheetCutter.count(basis: basis, input: [], in: MemoryByteSource(sheet), limits: ReadLimits())
         let page = XMLEdit(
             selector: .pageSetup(relationshipIds: ["rId1"]), removal: .attribute(XMLName(.officeRelationships, "id")),
@@ -588,9 +596,7 @@ final class SheetBook {
 
     /// Every selection: the estimate is the write, per operation too; PKG-001 gets what it would have saved alone,
     /// the rest goes by the bytes cut.
-    @Test(arguments: [
-        "A1:A2", "A1:A2 " + (0..<60).map { "B\($0 * 977 + 13):C\($0 * 991 + 29)" }.joined(separator: " "),
-    ])
+    @Test(arguments: [SheetBook.ranges, SheetBook.rangesInPieces])
     func everySelectionIsSharedByBytes(ranges: String) async throws {
         let book = try SheetBook()
         let result = try await book.open()
@@ -602,9 +608,10 @@ final class SheetBook {
         #expect(recompressed > 0)
         for selection in subsets(operations.map(\.id)) {
             let estimate = try await dryRun.estimate(selection: selection)
-            let report = try await book.write(
-                selection, planner, result, requireSaving: false,
-                checksMeaning: ranges == "A1:A2" || !selection.contains(SheetBook.range3))
+            let report = try await book.write(selection, planner, result, requireSaving: false)
+            if ranges == SheetBook.rangesInPieces, selection == [SheetBook.range3, SheetBook.recompress] {
+                #expect(try #require(report.savings.first { $0.id == SheetBook.range3 }).bytes < 0)
+            }
             #expect(estimate.savings == report.savings, "\(selection.sorted())")
             #expect(estimate.overhead == report.overhead && estimate.resultSize == report.resultSize)
             #expect(estimate.savings.reduce(0) { $0 + $1.bytes } + estimate.overhead == estimate.saved)
