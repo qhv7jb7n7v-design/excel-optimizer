@@ -145,6 +145,10 @@ private struct Scanner {
     let b: [UInt8]
     var i = 0
     var tokens: [FormulaToken] = []
+    /// The run of quotes last measured by `closingQuote(after:)`.
+    private var quoteRun = 0..<0
+    /// The last search of `lastOfOddRun(from:)`: from `from` on, the first run of odd length ends at `last`.
+    private var oddRun: (from: Int, last: Int)?
 
     init(bytes: [UInt8]) { b = bytes }
 
@@ -314,17 +318,7 @@ private struct Scanner {
 
     /// `'name'!`, `'[1]name'!`, `'a:b'!`, `'C:\dir\[Book.xlsx]name'!`; anything else with a quote is `.other`.
     private mutating func quotedSheet() {
-        var j = i + 1
-        while j < b.count {
-            if b[j] == UInt8(ascii: "'") {
-                if at(j + 1) == UInt8(ascii: "'") {
-                    j += 2
-                    continue
-                }
-                break
-            }
-            j += 1
-        }
+        let j = closingQuote(after: i)
         guard j < b.count, at(j + 1) == UInt8(ascii: "!") else {
             emit(.other, i, i + 1)
             i += 1
@@ -358,6 +352,45 @@ private struct Scanner {
         emit(.syntax, j, j + 1)  // the closing quote
         emit(.syntax, j + 1, j + 2)  // `!`
         i = j + 2
+    }
+
+    /// The quote that closes a name opened by the quote at `open`: the first quote after it that is not one of a
+    /// pair `''`, or `b.count`. Linear over the whole formula (22.12.2026): a run of quotes is measured once and
+    /// the search for a run of odd length is remembered, so that each quote of a long run does not scan to the end.
+    private mutating func closingQuote(after open: Int) -> Int {
+        let quote = UInt8(ascii: "'")
+        if !quoteRun.contains(open) {
+            var end = open
+            while end < b.count, b[end] == quote { end += 1 }
+            quoteRun = open..<end
+        }
+        // quotes left in the run after `open`: pairs are skipped, an odd one left over closes the name
+        if (quoteRun.upperBound - open - 1) % 2 == 1 { return quoteRun.upperBound - 1 }
+        return lastOfOddRun(from: quoteRun.upperBound)
+    }
+
+    /// The last quote of the first run of an odd number of quotes at or after `from` (`b.count` if none); `from` is
+    /// never inside a run. The lexer only moves forward, so one remembered search answers every `from` up to it.
+    private mutating func lastOfOddRun(from: Int) -> Int {
+        if let known = oddRun, known.from <= from, from <= known.last { return known.last }
+        let quote = UInt8(ascii: "'")
+        var k = from
+        var last = b.count
+        while k < b.count {
+            guard b[k] == quote else {
+                k += 1
+                continue
+            }
+            var end = k
+            while end < b.count, b[end] == quote { end += 1 }
+            if (end - k) % 2 == 1 {
+                last = end - 1
+                break
+            }
+            k = end
+        }
+        oddRun = (from, last)
+        return last
     }
 
     private func indexOf(_ byte: UInt8, from: Int, before: Int) -> Int? {

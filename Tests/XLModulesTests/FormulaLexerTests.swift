@@ -243,6 +243,20 @@ struct FormulaLexerTests {
         #expect(dump("Sheet1!MyName") == ["sheet:Sheet1", "name:MyName"])
         #expect(dump("2019!A1") == ["sheet:2019", "ref:A1"])
         #expect(dump("A1:B2") == ["ref:A1", "ref:B2"])  // no `!`: a range, not a 3D prefix
+        // a run of quotes: pairs are skipped from each quote on, an odd one left over closes the name
+        #expect(dump("'''!A1") == ["ref:A1"])  // an empty quoted name, `''!`
+        #expect(dump("x''''A1+'a''b'!C3") == ["name:x", "ref:A1", "sheet':a''b", "ref:C3"])
+    }
+
+    @Test("quotes that never close a sheet name are read in linear time")
+    func quotesInLinearTime() {
+        let start = ContinuousClock.now
+        for pattern in ["'", "''x", "x'", "'a'b"] {
+            let text = "x" + String(repeating: pattern, count: (1 << 20) / pattern.utf8.count)
+            let tokens = FormulaLexer.tokens(of: text)
+            #expect(tokens.last?.range.upperBound == text.utf8.count)
+        }
+        #expect(ContinuousClock.now - start < timeLimit(4))
     }
 
     @Test("external references")
