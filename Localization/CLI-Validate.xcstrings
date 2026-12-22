@@ -390,13 +390,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compared: values, formulas, visible formatting, column widths, row heights, conditional formatting and the other parts. The report does not show whether empty cells that show nothing were removed from the copy. The comparison does not replace opening the copy in Excel."
+            "value": "Compared: values, formulas, visible formatting, column widths, row heights, conditional formatting and the other parts. The report does not show whether empty cells that show nothing, formats of empty rows and columns, or repeats of identical rules were removed from the copy. The comparison does not replace opening the copy in Excel."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сравнивались значения, формулы, видимое оформление, ширина столбцов, высота строк, условное форматирование и остальные части. Отчёт не показывает, убраны ли из копии пустые ячейки, в которых ничего не видно. Сравнение не заменяет открытие в Excel."
+            "value": "Сравнивались значения, формулы, видимое оформление, ширина столбцов, высота строк, условное форматирование и остальные части. Отчёт не показывает, убраны ли из копии пустые ячейки, в которых ничего не видно, формат пустых строк и столбцов и повторы одинаковых правил. Сравнение не заменяет открытие в Excel."
           }
         }
       }

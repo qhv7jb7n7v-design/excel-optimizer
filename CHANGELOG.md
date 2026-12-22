@@ -10,10 +10,14 @@ All notable changes by version. Full release notes (RU/EN) are in [docs/release-
 «Диапазоны»: меньше пустого на листах и сравнение листов перед сохранением. / “Ranges”: less emptiness on the sheets, and
 a comparison of the sheets before saving.
 
+- **Новое по умолчанию:** `xlopt optimize` без `--only` удаляет и пустые ячейки за данными; отказаться —
+  `--skip RANGE-001`. / **New by default:** `xlopt optimize` without `--only` also removes empty cells past the data; to
+  keep them, use `--skip RANGE-001`.
 - RANGE-001: удаление пустых ячеек за данными, в которых ничего не видно; в книгах с макросами — с подтверждением. /
   RANGE-001: removal of empty cells past the data that show nothing; with confirmation in workbooks with macros.
-- RANGE-002: снятие формата, заранее заданного для пустых строк и столбцов за данными, с подтверждением. / RANGE-002:
-  removal of the format set in advance for empty rows and columns past the data, with confirmation.
+- RANGE-002: снятие формата, заранее заданного для пустых строк за данными, с подтверждением; у пустых столбцов — только
+  если от него не зависит высота строк. / RANGE-002: removal of the format set in advance for empty rows past the data,
+  with confirmation; for empty columns, only if the row heights do not depend on it.
 - RANGE-003: объединение одинаковых правил условного форматирования, с подтверждением. / RANGE-003: merging of identical
   conditional formatting rules, with confirmation.
 - Сравнение листов копии с исходным файлом перед сохранением (L2) и команда `xlopt validate`. / A comparison of the

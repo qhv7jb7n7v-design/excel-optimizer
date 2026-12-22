@@ -391,7 +391,7 @@ private func withBook(_ body: (URL, URL) async throws -> Void) async throws {
             let out = folder.appending(path: "out.xlsx")
             let outcome = await run([fixture("PKG-003/pos_calcchain.xlsx"), "--out", out.path])
             #expect(outcome.exitCode == 0)
-            #expect(output(outcome).contains("there was nothing to compare"), "\(output(outcome))")
+            #expect(output(outcome).contains("No comparison of the sheets was needed"), "\(output(outcome))")
             #expect(!output(outcome).contains("Sheets checked"))
         }
     }

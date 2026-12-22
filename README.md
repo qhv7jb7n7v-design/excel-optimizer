@@ -33,7 +33,8 @@
 Есть в исходном коде, но не в файлах на странице Releases:
 
 - **пустые ячейки за данными**, в которых ничего не видно, удаляются; в книгах с макросами — только с подтверждением;
-- **формат, заранее заданный для пустых строк и столбцов за данными,** убирается — только с подтверждением;
+- **формат, заранее заданный для пустых строк за данными,** убирается — только с подтверждением. У пустых столбцов —
+  лишь если от него не зависит высота строк, поэтому формат столбцов часто остаётся;
 - **одинаковые правила условного форматирования** объединяются — только с подтверждением;
 - **сравнение листов:** если операция меняла ячейки, строки, столбцы или правила, копия до сохранения сравнивается с
   исходным файлом — значения, формулы, видимое оформление. При отличиях она не сохраняется;
@@ -101,7 +102,8 @@ sudo install -m 755 xlopt /usr/local/bin/xlopt
 (в коде нет сетевых вызовов, это проверяет CI).
 
 > **Экспериментальная команда.** Проверка результата и аудит остатков не гарантируют, что в копии не осталось
-> данных. Просмотрите копию перед публикацией или отправкой.
+> данных. Просмотрите копию перед публикацией или отправкой. Некоторые копии Excel открывает только с
+> восстановлением; исправление перенесено на одну из следующих версий.
 
 ```bash
 xlopt anonymize книга.xlsx --out обезличенная.xlsx
@@ -162,7 +164,7 @@ xlopt analyze Книга.xlsx --format json --out Книга.report.json
 операции среднего риска — только с `--confirm <имена>` (`signedPackage`, `iterativeCalculation`, `printerSettingsReset`):
 
 ```bash
-xlopt optimize Книга.xlsx --dry-run                      # план с точной оценкой, ничего не записывается
+xlopt optimize Книга.xlsx --dry-run                      # план и точный размер копии, ничего не записывается
 xlopt optimize Книга.xlsx --out Книга.small.xlsx        # записать копию, отчёт «до/после» — в стандартный вывод
 xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSettingsReset --format json --report r.json
 ```
@@ -181,15 +183,25 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 | Операция | Что делает | Подтверждение (`--confirm`) |
 | --- | --- | --- |
 | `RANGE-001` | удаляет пустые ячейки за данными, в которых ничего не видно | в книгах с макросами — `usedRangeChange`: макросы могут обработать меньше строк |
-| `RANGE-002` | убирает формат, заранее заданный для пустых строк и столбцов за данными | `futureInputFormat`: данные, введённые туда позже, могут получить обычный формат |
+| `RANGE-002` | убирает формат, заранее заданный для пустых строк за данными; у пустых столбцов — только если от него не зависит высота строк | `futureInputFormat`: данные, введённые туда позже, могут получить обычный формат |
 | `RANGE-003` | объединяет одинаковые правила условного форматирования | `conditionalFormatMerge`: правка общего правила изменит весь его диапазон |
 
+**Новое поведение по умолчанию.** С версии 0.3 `xlopt optimize` без `--only` удаляет и пустые ячейки за данными
+(`RANGE-001`; в книгах с макросами — только с подтверждением). Данные, введённые туда позже, могут получить обычный
+формат. Чтобы ячейки остались, добавьте `--skip RANGE-001`:
+
 ```bash
+xlopt optimize Книга.xlsx --out Книга.small.xlsx --skip RANGE-001
 xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm futureInputFormat,conditionalFormatMerge
 ```
 
+Подтверждённая операция выбирается сама, если её не исключили `--skip` или `--only`. `RANGE-003` не объединяет правила
+«повторяющиеся» и «уникальные значения», «первые и последние», «выше и ниже среднего»: удаляются только точные копии на
+том же диапазоне. Макросы, которые обращаются к правилам по номеру, после объединения проверьте.
+
 `RANGE-002` и `RANGE-003` наводят порядок и могут не уменьшить файл. Если вы их подтвердили, копия сохраняется и без
-экономии; план и отчёт скажут, на сколько она больше.
+экономии; план и отчёт скажут, на сколько она больше. `--dry-run` считает размер копии точно, а экономию `RANGE-002` и
+`RANGE-003` по отдельности — примерно.
 
 #### `xlopt validate` (с версии 0.3, ещё не выпущена)
 
@@ -203,7 +215,8 @@ xlopt validate Книга.xlsx Книга.small.xlsx --lang ru
 Команда сделана для копий, записанных `xlopt` или приложением. Книга, пересохранённая в Excel, покажет много отличий:
 Excel перенумеровывает стили и строки. Книги `.xlsb` не сравниваются. Коды возврата: 0 — отличий нет; 6 — есть отличия;
 2 — файл нельзя сравнить или сравнение неполное; 64 — неверные аргументы; 70 — внутренняя ошибка; 73 — отчёт не
-записан; 130 — прервано. Сравнение не заменяет открытие копии в Excel. Отчёт содержит имена обоих файлов и имена листов
+записан; 130 — прервано. Отчёт не показывает, что убрано намеренно: пустые ячейки, формат пустых строк и столбцов,
+повторы одинаковых правил. Сравнение не заменяет открытие копии в Excel. Отчёт содержит имена обоих файлов и имена листов
 с отличиями.
 
 ## Приватность
@@ -417,7 +430,8 @@ The report can be saved as Markdown (in the interface language) or JSON. The `xl
 It is in the source code, but not in the files on the Releases page:
 
 - **empty cells past the data** that show nothing are removed; in workbooks with macros, only with confirmation;
-- **the format set in advance for empty rows and columns past the data** is removed, only with confirmation;
+- **the format set in advance for empty rows past the data** is removed, only with confirmation. For empty columns, only
+  if the row heights do not depend on it, so column formats often stay;
 - **identical conditional formatting rules** are merged, only with confirmation;
 - **comparison of the sheets:** if an operation changed cells, rows, columns or rules, the copy is compared with the
   original file before it is saved: values, formulas, visible formatting. If they differ, it is not saved;
@@ -483,7 +497,8 @@ length: to show a developer the structure and the formulas of a file without sho
 changed and the data does not leave the Mac (the code has no network calls; CI checks that).
 
 > **Experimental command.** The result check and the audit of left-overs do not guarantee that no data is
-> left in the copy. Look the copy over before you publish or send it.
+> left in the copy. Look the copy over before you publish or send it. Excel opens some copies only with a repair;
+> the fix has moved to a later version.
 
 ```bash
 xlopt anonymize book.xlsx --out anonymized.xlsx
@@ -545,7 +560,7 @@ Writes an optimized copy; the source file is never changed. By default every low
 medium-risk ones only with `--confirm <names>` (`signedPackage`, `iterativeCalculation`, `printerSettingsReset`):
 
 ```bash
-xlopt optimize Book.xlsx --dry-run                      # the plan with an exact estimate, nothing is written
+xlopt optimize Book.xlsx --dry-run                      # the plan and the exact size of the copy; nothing is written
 xlopt optimize Book.xlsx --out Book.small.xlsx          # write the copy; the before/after report goes to stdout
 xlopt optimize Book.xlsx --out Book.small.xlsx --confirm printerSettingsReset --format json --report r.json
 ```
@@ -564,15 +579,25 @@ Version 0.3 (not released yet) adds these operations:
 | Operation | What it does | Confirmation (`--confirm`) |
 | --- | --- | --- |
 | `RANGE-001` | removes empty cells past the data that show nothing | in workbooks with macros, `usedRangeChange`: macros may go through fewer rows |
-| `RANGE-002` | removes the format set in advance for empty rows and columns past the data | `futureInputFormat`: data entered there later may get the default format |
+| `RANGE-002` | removes the format set in advance for empty rows past the data; for empty columns, only if the row heights do not depend on it | `futureInputFormat`: data entered there later may get the default format |
 | `RANGE-003` | merges identical conditional formatting rules | `conditionalFormatMerge`: editing a merged rule changes its whole range |
 
+**New default behavior.** From version 0.3 on, `xlopt optimize` without `--only` also removes empty cells past the data
+(`RANGE-001`; in workbooks with macros, only with confirmation). Data entered there later may get the default format. To
+keep the cells, add `--skip RANGE-001`:
+
 ```bash
+xlopt optimize Book.xlsx --out Book.small.xlsx --skip RANGE-001
 xlopt optimize Book.xlsx --out Book.small.xlsx --confirm futureInputFormat,conditionalFormatMerge
 ```
 
+A confirmed operation is selected by itself unless `--skip` or `--only` leaves it out. `RANGE-003` does not merge rules for
+duplicate and unique values, top and bottom, above and below average: only exact copies on the same range are removed.
+Check macros that refer to rules by number after a merge.
+
 `RANGE-002` and `RANGE-003` tidy the workbook up and may not make the file smaller. Once you confirm them, the copy is
-saved even without a saving; the plan and the report say by how much it is larger.
+saved even without a saving; the plan and the report say by how much it is larger. `--dry-run` gives the exact size of the
+copy, but the savings of `RANGE-002` and `RANGE-003` taken alone are approximate.
 
 ##### `xlopt validate` (from version 0.3, not released yet)
 
@@ -586,7 +611,8 @@ xlopt validate Book.xlsx Book.small.xlsx --lang en
 It is made for copies written by `xlopt` or the app. A workbook saved again in Excel shows many differences, because
 Excel renumbers styles and rows. `.xlsb` workbooks are not compared. Exit codes: 0 — no differences; 6 — there are
 differences; 2 — a file cannot be compared, or the comparison is incomplete; 64 — wrong arguments; 70 — internal error;
-73 — the report was not written; 130 — interrupted. The comparison does not replace opening the copy in Excel. The report
+73 — the report was not written; 130 — interrupted. The report does not show what was removed on purpose: empty cells,
+formats of empty rows and columns, repeats of identical rules. The comparison does not replace opening the copy in Excel. The report
 contains the names of both files and of the sheets that differ.
 
 ### Privacy
