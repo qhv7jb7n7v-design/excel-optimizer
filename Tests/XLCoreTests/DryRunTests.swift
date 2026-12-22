@@ -368,10 +368,7 @@ private func write(
         hooks.compressed = { part in seen.withLock { $0.append(part.rawValue) } }
         _ = try await Executor.execute(
             request, source: result, integrity: nil, progress: NoExecutionProgress(), hooks: hooks)
-        let again = plan.changes.filter {
-            guard $0.recompressionRequested, case .edit = $0.action else { return false }
-            return true
-        }.map(\.part.rawValue)
+        let again = plan.changes.filter(\.isMeasuredTwice).map(\.part.rawValue)
         return (seen.withLock { $0 }.reduce(into: [:]) { $0[$1, default: 0] += 1 }, Set(again))
     }
 
@@ -435,5 +432,266 @@ private func write(
         }
         // no target and no temporary file
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == ["once.xlsx"])
+    }
+}
+
+// MARK: - Sheets edited by rule (ADR-0012, items 3–5; design 3.2, 4.3 and 6; T17)
+
+/// A workbook with one sheet made for these tests, and the operations of 0.3 on it.
+final class SheetBook {
+    static let part = PartName(rawValue: "/xl/worksheets/sheet1.xml")
+    static let range1 = OpportunityID(rawValue: "RANGE-001")
+    static let range2 = OpportunityID(rawValue: "RANGE-002")
+    static let range3 = OpportunityID(rawValue: "RANGE-003")
+    static let meta = OpportunityID(rawValue: "META-001")
+    static let recompress = OpportunityID(rawValue: "PKG-001")
+
+    // what each operation cuts, as it stands in the sheet
+    static let cell = #"<c r="C1" s="1"/>"#
+    static let styledRow = #"<row r="8" s="1" customFormat="1"/>"#
+    static let emptyRow = #"<row r="9"><c r="B9"/></row>"#
+    static let cellOfBoth = #"<c r="D10"/>"#
+    static let columnStyle = #" style="1""#
+    static let rowStyle = #" s="1" customFormat="1""#
+    static let relationship = #" r:id="rId1""#
+    static let secondBlock = rules("A2", 2)
+
+    static func rules(_ sqref: String, _ priority: Int) -> String {
+        #"<conditionalFormatting sqref="\#(sqref)"><cfRule type="expression" priority="\#(priority)">"#
+            + "<formula>1</formula></cfRule></conditionalFormatting>"
+    }
+
+    static let sheet: [UInt8] = {
+        let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        // rows of data: enough for a real compression
+        let data = (2...7).map { #"<row r="\#($0)"><c r="A\#($0)"><v>\#($0 * 7919)</v></c></row>"# }.joined()
+        let text =
+            #"<worksheet xmlns="\#(main)" xmlns:r="\#(office)"><dimension ref="A1:D10"/>"#
+            + #"<cols><col min="1" max="1" width="9" style="1"/><col min="3" max="3" width="9"\#(columnStyle)/></cols>"#
+            + #"<sheetData><row r="1"><c r="A1"><v>1</v></c>\#(cell)</row>\#(data)\#(styledRow)\#(emptyRow)"#
+            + #"<row r="10"\#(rowStyle)>\#(cellOfBoth)</row></sheetData>\#(rules("A1", 1))\#(secondBlock)"#
+            + #"<pageSetup orientation="landscape"\#(relationship)/></worksheet>"#
+        return Array(text.utf8)
+    }()
+
+    static let basis = SheetBasis(boundary: DataBoundary(maxRow: 7, maxColumn: 1), styleClasses: [0, 0], keep: [])
+
+    /// - Parameter ranges: of the rule that stays: a long text makes the sheet larger than it was.
+    static func operations(ranges: String = "A1:A2") throws -> [OptimizationOpportunity] {
+        let tally = try SheetCutter.count(basis: basis, input: [], in: MemoryByteSource(sheet), limits: ReadLimits())
+        let page = XMLEdit(
+            selector: .pageSetup(relationshipIds: ["rId1"]), removal: .attribute(XMLName(.officeRelationships, "id")),
+            expectedMatches: 1)
+        let formats = [
+            FormatBlockEdit(block: 0, rules: 1, groups: [FormatGroup(sqref: ranges, rules: [0])]),
+            FormatBlockEdit(block: 1, rules: 1, groups: []),
+        ]
+        func operation(_ id: OpportunityID, _ action: PartAction, _ benefit: Benefit = .size) -> OptimizationOpportunity
+        {
+            OptimizationOpportunity(
+                id: id, risk: .low, changeSet: ChangeSet([PartChange(part: part, action: action)]), benefit: benefit)
+        }
+        return [
+            operation(range1, .editSheet(SheetEdit(basis: basis, cells: CellTrim(expected: tally.cellCounts)))),
+            operation(
+                range2,
+                .editSheet(SheetEdit(basis: basis, lines: LineStyleTrim(input: [], expected: tally.lineCounts))), .tidy),
+            operation(range3, .editSheet(SheetEdit(formats: formats)), .tidy),
+            operation(meta, .edit([page])), operation(recompress, .recompressIfSmaller),
+        ]
+    }
+
+    let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-book-\(UUID().uuidString)")
+    let url: URL
+
+    /// A fixture with printer settings and `sheet` instead of its own.
+    init(level: Int = 1) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        url = folder.appending(path: "source.xlsx")
+        let script = """
+            import sys, zipfile
+            with zipfile.ZipFile(sys.argv[1]) as old, zipfile.ZipFile(sys.argv[2], "w", zipfile.ZIP_DEFLATED,
+                    compresslevel=int(sys.argv[3])) as new:
+                sheet = sys.stdin.buffer.read()
+                for name in old.namelist():
+                    new.writestr(name, sheet if name == "xl/worksheets/sheet1.xml" else old.read(name))
+            """
+        let fixture = Fixtures.url("META-001/pos_printer_settings.xlsx")
+        let made = ExecutorReferenceTests.python(
+            ["python3", "-I", "-c", script, fixture.path, url.path, String(level)], input: Data(Self.sheet))
+        try #require(made.status == 0)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    var names: [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted() }
+
+    func open() async throws -> PreflightResult {
+        let result = await open(url)
+        try #require(result.policy.writeBlockers == [])
+        return result
+    }
+
+    private func open(_ url: URL) async -> PreflightResult {
+        await preflight(url, limits: ReadLimits(), log: SilentLog())
+    }
+
+    /// Writes the selection. Until T15 `L1Validator` refuses every `editSheet`: only that one failure is taken out.
+    func write(
+        _ selection: Set<OpportunityID>, _ planner: Planner, _ result: PreflightResult, requireSaving: Bool
+    ) async throws(ExecutionError) -> ExecutionReport {
+        let closed = L1Failure(.editedParts, .modelDiffers, subjects: [.part(Self.part)])
+        let hooks = Executor.Hooks(l1: { report in
+            L1Report(
+                failures: report.failures.filter { $0 != closed }, partsChecked: report.partsChecked,
+                duration: report.duration)
+        })
+        let plan: ExecutionPlan
+        do throws(PlanError) { plan = try planner.plan(selection: selection) } catch { throw .plan(error) }
+        return try await Executor.execute(
+            ExecutionRequest(
+                plan: plan, granted: Set(WriteConfirmation.allCases),
+                destination: .sibling(folder.appending(path: "copy.xlsx"), overwrite: true), source: url,
+                requireSaving: requireSaving),
+            source: result, integrity: nil, progress: NoExecutionProgress(), hooks: hooks)
+    }
+}
+
+@Suite(.enabled(if: ExecutorReferenceTests.available, "python3 is not available")) struct SheetAttributionTests {
+    private func length(_ texts: String...) -> Int64 { texts.reduce(0) { $0 + Int64($1.utf8.count) } }
+
+    /// The bytes every operation cuts from the sheet, from its text and not from the cutter.
+    private func weights(_ selection: Set<OpportunityID>) -> [OpportunityID: Int64] {
+        let both = selection.isSuperset(of: [SheetBook.range1, SheetBook.range2])
+        var result = [
+            SheetBook.range1: length(SheetBook.cell, SheetBook.emptyRow, SheetBook.cellOfBoth),
+            // row 10 goes only when both are selected; its shell is then RANGE-002's
+            SheetBook.range2: length(SheetBook.styledRow, SheetBook.columnStyle)
+                + (both ? length(#"<row r="10">"#, SheetBook.rowStyle, "</row>") : length(SheetBook.rowStyle)),
+            SheetBook.range3: length(SheetBook.secondBlock), SheetBook.meta: length(SheetBook.relationship),
+        ]
+        result = result.filter { selection.contains($0.key) }
+        return result
+    }
+
+    /// Every selection: the estimate is the write, per operation too; PKG-001 gets what it would have saved alone,
+    /// the rest goes by the bytes cut.
+    @Test(arguments: [
+        "A1:A2", "A1:A2 " + (0..<60).map { "B\($0 * 977 + 13):C\($0 * 991 + 29)" }.joined(separator: " "),
+    ])
+    func everySelectionIsSharedByBytes(ranges: String) async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        let operations = try SheetBook.operations(ranges: ranges)
+        let planner = try Planner(policy: result.policy, opportunities: operations)
+        let dryRun = try DryRun(source: result, planner: planner)
+        let alone = try await dryRun.estimate(selection: [SheetBook.recompress])
+        let recompressed = try #require(alone.savings.first).bytes
+        #expect(recompressed > 0)
+        for selection in subsets(operations.map(\.id)) {
+            let estimate = try await dryRun.estimate(selection: selection)
+            let report = try await book.write(selection, planner, result, requireSaving: false)
+            #expect(estimate.savings == report.savings, "\(selection.sorted())")
+            #expect(estimate.overhead == report.overhead && estimate.resultSize == report.resultSize)
+            #expect(estimate.savings.reduce(0) { $0 + $1.bytes } + estimate.overhead == estimate.saved)
+
+            let outcome = try #require(report.parts.first)
+            var rest = outcome.compressedBefore - outcome.compressedAfter
+            var expected: [OpportunityID: Int64] = [:]
+            if selection.contains(SheetBook.recompress) {
+                expected[SheetBook.recompress] = recompressed
+                rest -= recompressed
+            }
+            let weights = weights(selection)
+            // one `edit` alone: ADR-0010, all of it
+            let sum = weights.values.reduce(0, +)
+            for (id, weight) in weights { expected[id] = rest * weight / sum }
+            if let first = weights.keys.min() {
+                expected[first, default: 0] += rest - weights.values.reduce(0) { $0 + rest * $1 / sum }
+            }
+            let shares = Dictionary(uniqueKeysWithValues: report.savings.map { ($0.id, $0.bytes) })
+            #expect(shares == expected, "\(selection.sorted())")
+
+            for saving in report.savings {
+                let isTidy = try #require(operations.first { $0.id == saving.id }).benefit == .tidy
+                #expect(saving.verdict == (saving.bytes > 0 ? .saves : isTidy ? .applies : .nothingToGain))
+            }
+        }
+    }
+
+    @Test func theCountsAreKeptWithTheFigure() async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        let operations = try SheetBook.operations()
+        let dryRun = try DryRun(source: result, planner: try Planner(policy: result.policy, opportunities: operations))
+        var first: [Set<OpportunityID>: SavingsEstimate] = [:]
+        for selection in subsets(operations.map(\.id)) {
+            first[selection] = try await dryRun.estimate(selection: selection)
+        }
+        let log = await dryRun.compressionLog
+        #expect(Set(log).count == log.count)
+        for (selection, estimate) in first { #expect(try await dryRun.estimate(selection: selection) == estimate) }
+        #expect(await dryRun.compressionLog == log)
+    }
+
+    @Test func whoDeletesTheSheetGetsAllOfIt() async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        let deleter = OpportunityID(rawValue: "Z-DELETE")
+        // a cut by selector and `delete` conflict
+        let sheetOperations = try SheetBook.operations().filter { $0.id != SheetBook.meta }
+        let planner = try Planner(
+            policy: result.policy,
+            opportunities: sheetOperations + [
+                OptimizationOpportunity(
+                    id: deleter, risk: .low,
+                    changeSet: ChangeSet([PartChange(part: SheetBook.part, action: .delete)]))
+            ])
+        let estimate = try await DryRun(source: result, planner: planner).estimateAll()
+        let footprint = try #require(estimate.parts.first).footprintBefore
+        for saving in estimate.savings {
+            // the sheet is gone: there is nothing left to tidy either
+            #expect(saving.bytes == (saving.id == deleter ? footprint : 0), "\(saving.id)")
+            #expect(saving.verdict == (saving.id == deleter ? .saves : .nothingToGain), "\(saving.id)")
+        }
+    }
+
+    /// Two sizes of large sheets multiplied do not fit in 64 bits.
+    @Test func sharesOfVeryLargeSheetsDoNotOverflow() {
+        let ids = [SheetBook.range1, SheetBook.range2]
+        let edits = [
+            SheetEdit(basis: SheetBook.basis, cells: CellTrim(expected: CellTrimCounts(cells: 1, rows: 0))),
+            SheetEdit(
+                basis: SheetBook.basis,
+                lines: LineStyleTrim(
+                    input: [],
+                    expected: LineStyleCounts(
+                        rows: 1, columns: 0, removedColumns: 0, removedRowsAlone: 0, removedRowsWithCells: 0))),
+        ]
+        let merged = SheetEdit(basis: SheetBook.basis, cells: edits[0].cells, lines: edits[1].lines)
+        let plan = ExecutionPlan(
+            selected: ids,
+            changes: [
+                PlannedChange(
+                    part: SheetBook.part, action: .editSheet(merged),
+                    contributions: zip(ids, edits).map { Contribution(opportunity: $0, action: .editSheet($1)) })
+            ], scope: .full, requiredConfirmations: [])
+        var counts = SheetCounts()
+        counts.tally.cellBytes = 3 << 32
+        counts.tally.lineBytesTogether = 1 << 32
+        counts.tally.lineBytesAlone = 1
+        func shares(after: Int64) -> [OpportunityID: Int64] {
+            Attribution.attribute(
+                plan: plan,
+                outcomes: [
+                    PartOutcome(
+                        part: SheetBook.part, kind: .edited, compressedBefore: 4 << 32, compressedAfter: after,
+                        uncompressedBefore: 0, uncompressedAfter: 0, footprintBefore: 0)
+                ], originals: [:], sheets: [SheetBook.part.asciiLowercased: counts])
+        }
+        #expect(shares(after: 0) == [ids[0]: 3 << 32, ids[1]: 1 << 32])
+        // a sheet that grew
+        #expect(shares(after: 8 << 32) == [ids[0]: -(3 << 32), ids[1]: -(1 << 32)])
     }
 }

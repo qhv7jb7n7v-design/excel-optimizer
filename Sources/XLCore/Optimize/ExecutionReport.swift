@@ -26,8 +26,8 @@ public struct ExecutionReport: Codable, Sendable, Equatable {
 
     public var saved: Int64 { sourceSize - resultSize }
 
-    /// The opportunities that took bytes off.
-    public var offered: [OpportunityID] { savings.filter { $0.verdict == .saves }.map(\.id) }
+    /// The opportunities that took bytes off or tidied the workbook.
+    public var offered: [OpportunityID] { savings.filter { $0.verdict != .nothingToGain }.map(\.id) }
 }
 
 public struct PartOutcome: Codable, Sendable, Hashable {

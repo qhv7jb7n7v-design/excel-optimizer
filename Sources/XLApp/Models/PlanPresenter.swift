@@ -226,7 +226,7 @@ public struct PlanPresenter: Sendable {
         if damaged { return (false, nil) }  // the banner says it
         if checking { return (false, localizer.string(UIKey.optimizeHintChecking.rawValue)) }
         if selection.isEmpty { return (false, localizer.string(UIKey.optimizeHintNothingSelected.rawValue)) }
-        if status == .exact, let chosen = input.chosen, chosen.saved <= 0 {
+        if status == .exact, let chosen = input.chosen, !chosen.isWorthWriting {
             return (false, localizer.string(UIKey.optimizeHintNothingToOptimize.rawValue))
         }
         return (true, nil)

@@ -635,6 +635,62 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
     }
 }
 
+// MARK: - A copy that is no smaller (ADR-0012, item 4; design 3.2, 4.3)
+
+@Suite(.enabled(if: ExecutorReferenceTests.available, "python3 is not available")) struct WorthWritingTests {
+    /// Every operation and every pair on a sheet our codec has already made as small as it can, with a RANGE-003
+    /// whose ranges take more than its rule gave.
+    @Test func tidyOperationsAreWrittenWithoutASaving() async throws {
+        let book = try SheetBook()
+        let first = try await book.open()
+        let recompression = try Planner(policy: first.policy, opportunities: [try recompression(first)])
+        _ = try await book.write([SheetBook.recompress], recompression, first, requireSaving: true)
+        try FileManager.default.removeItem(at: book.url)
+        try FileManager.default.moveItem(at: book.folder.appending(path: "copy.xlsx"), to: book.url)
+
+        let ranges = "A1:A2 " + (0..<60).map { "B\($0 * 977 + 13):C\($0 * 991 + 29)" }.joined(separator: " ")
+        let operations = try SheetBook.operations(ranges: ranges)
+        let result = try await book.open()
+        let planner = try Planner(policy: result.policy, opportunities: operations)
+        let dryRun = try DryRun(source: result, planner: planner)
+        let ids = operations.map(\.id)
+        let before = try sha256(book.url)
+        var refused: Set<Set<OpportunityID>> = []
+        var grown = 0
+        for selection in Set(ids.flatMap { one in ids.map { Set([one, $0]) } }) {
+            let estimate = try await dryRun.estimate(selection: selection)
+            do throws(ExecutionError) {
+                let report = try await book.write(selection, planner, result, requireSaving: true)
+                #expect(estimate.isWorthWriting, "\(selection)")
+                #expect(report.savings == estimate.savings && report.resultSize == estimate.resultSize)
+                #expect(report.offered == estimate.offered && !report.offered.isEmpty)
+                if report.saved < 0 { grown += 1 }
+                #expect(book.names == ["copy.xlsx", "source.xlsx"])
+                try? FileManager.default.removeItem(at: report.target)
+            } catch {
+                guard case .nothingToGain(let report) = error else {
+                    Issue.record("\(selection): \(error)")
+                    continue
+                }
+                refused.insert(selection)
+                #expect(!estimate.isWorthWriting && report.savings == estimate.savings, "\(selection)")
+                #expect(report.offered.isEmpty)
+                #expect(book.names == ["source.xlsx"])
+            }
+            let shares = Dictionary(uniqueKeysWithValues: estimate.savings.map { ($0.id, $0) })
+            if selection.contains(SheetBook.range3) {
+                let share = try #require(shares[SheetBook.range3])
+                #expect(share.bytes < 0 && share.verdict == .applies, "\(selection)")
+                #expect(!refused.contains(selection))
+            }
+            if selection.contains(SheetBook.range2) { #expect(!refused.contains(selection)) }
+        }
+        #expect(refused.contains([SheetBook.recompress]))
+        #expect(grown >= 3)
+        #expect(try sha256(book.url) == before)
+    }
+}
+
 // MARK: - Parts above the buffer: streamed zlib-6
 
 /// A sheet above 256 MiB goes through the streamed codec (ADR-0002): once recompressed as it is, once with a cut.
@@ -719,6 +775,20 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
         #expect(outcome.kind == .edited)
         #expect(outcome.uncompressedAfter == size - Int64(#" r:id="rId1""#.utf8.count))
         #expect(try sha256(source) == before)
+
+        // a sheet edit is counted on the streamed way too (T17)
+        let package = try #require(result.package as? ZipPackage)
+        let writer = ZipWriter(source: package.file, index: package.index)
+        let entry = try #require(writer.entry(of: sheet))
+        let change = PlannedChange(part: sheet, action: .editSheet(SheetEdit(elements: [cut])), contributions: [])
+        let transformer = try PartTransformer(
+            plan: ExecutionPlan(selected: [], changes: [change], scope: .full, requiredConfirmations: []),
+            package: package, xmlLimits: ReadLimits(), writer: writer)
+        guard case .stream = try await transformer.replacement(entry) else {
+            Issue.record("the sheet was buffered")
+            return
+        }
+        #expect(transformer.sheetCounts[entry]?.tally.elementBytes == [Int64(#" r:id="rId1""#.utf8.count)])
         #expect(space.names == ["edited.xlsx", "large.xlsx", "recompressed.xlsx"])
     }
 }

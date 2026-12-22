@@ -143,7 +143,7 @@ public final class OptimizationModel {
         case .checking, .damaged: return false
         case .sound, .unknown: break
         }
-        if estimateStatus == .exact, let estimate, estimate.saved <= 0 { return false }
+        if estimateStatus == .exact, let estimate, !estimate.isWorthWriting { return false }
         return true
     }
 

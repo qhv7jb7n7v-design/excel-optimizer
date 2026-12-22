@@ -28,17 +28,28 @@ struct PartRewrite: Sendable {
     let rewriter: any PartRewriter
 }
 
+/// What the operations took from one sheet, counted by the pass that found the patches: the weights of
+/// `Attribution` (ADR-0012, item 5). Numbers only.
+struct SheetCounts: Sendable, Hashable {
+    var tally = SheetTally()
+    var formats = FormatTally()
+}
+
 /// Where an edited part changes, found by its first pass.
 enum LocatedChanges: Sendable {
     case cuts([SpliceRange])
-    case patches(SplicePatchList)
+    case patches(SplicePatchList, SheetCounts)
 
     /// How many bytes longer the new content is than the source; negative: shorter.
     var sizeChange: Int64 {
         switch self {
         case .cuts(let ranges): -ranges.reduce(0) { $0 + $1.length }
-        case .patches(let patches): patches.sizeChange
+        case .patches(let patches, _): patches.sizeChange
         }
+    }
+
+    var sheet: SheetCounts? {
+        if case .patches(_, let counts) = self { counts } else { nil }
     }
 
     /// The new content, and why it could not be read if the edges of a change were not where they should be.
@@ -47,7 +58,7 @@ enum LocatedChanges: Sendable {
         case .cuts(let ranges):
             let source = SplicedSource(stream, ranges: ranges)
             return (source, { source.spliceFailure })
-        case .patches(let patches):
+        case .patches(let patches, _):
             let source = PatchedSource(stream, patches: patches)
             return (source, { source.spliceFailure })
         }
@@ -59,6 +70,8 @@ struct CompressedPart: Sendable {
     let bytes: [UInt8]
     let crc32: UInt32
     let uncompressedSize: UInt64
+    /// Of a sheet edit.
+    var sheet: SheetCounts?
 }
 
 /// Not Sendable: the writer's task owns it; the compression tasks it starts get only Sendable values.
@@ -75,6 +88,8 @@ final class PartTransformer {
     private let package: ZipPackage
     private let xmlLimits: ReadLimits
     private let window: Int
+    /// By entry: every sheet edit whose replacement was handed out.
+    private(set) var sheetCounts: [Int: SheetCounts] = [:]
 
     /// - Parameters:
     ///   - package: the source, opened for these reads without the limit of compression ratio (Р-4: what
@@ -175,6 +190,7 @@ final class PartTransformer {
         } onCancel: {
             task.cancel()
         }.get()
+        sheetCounts[entry] = part.sheet
         fill()
         return .compressed(part.bytes, crc32: part.crc32, uncompressedSize: part.uncompressedSize)
     }
@@ -227,7 +243,8 @@ final class PartTransformer {
         guard Int64(content.count) <= Deflater.bufferLimit else { throw .unwritable(reason: "bufferLimit") }
         if Task.isCancelled { throw .cancelled }
         let bytes = content.withUnsafeBytes { Deflater.compress($0) }
-        return CompressedPart(bytes: bytes, crc32: crc, uncompressedSize: UInt64(content.count))
+        return CompressedPart(
+            bytes: bytes, crc32: crc, uncompressedSize: UInt64(content.count), sheet: changes?.sheet)
     }
 
     /// The rewriter's content in memory, exactly as long as the source part (ADR-0011).
@@ -289,6 +306,7 @@ final class PartTransformer {
         let package = package
         if let rewrite = job.rewrite { return Self.streamedRewrite(job, rewrite, package: package) }
         let changes = try Self.locate(job, package: package, limits: xmlLimits)
+        sheetCounts[job.entry] = changes?.sheet
         if let changes, job.sourceSize + changes.sizeChange <= Deflater.bufferLimit {
             // small enough after the cuts: the buffered codec, as the dry run decides it too
             return Self.wrap(try Self.compress(job, package: package, limits: xmlLimits, located: changes))
@@ -372,7 +390,8 @@ final class PartTransformer {
         if let sheet = job.sheet {
             let stream = try open(job, package)
             do throws(SheetCutError) {
-                return .patches(try SheetCutter.locate(sheet, in: stream, limits: limits).patches)
+                let found = try SheetCutter.locate(sheet, in: stream, limits: limits)
+                return .patches(found.patches, SheetCounts(tally: found.tally, formats: found.formats))
             } catch {
                 throw map(error, part: job.part)
             }

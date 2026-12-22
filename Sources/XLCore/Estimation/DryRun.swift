@@ -17,6 +17,8 @@ struct PartFigure: Sendable, Hashable {
     let compressed: Int64
     let crc32: UInt32
     let uncompressed: UInt64
+    /// Of a sheet edit: what `Attribution` weighs its operations by.
+    var sheet: SheetCounts?
 }
 
 struct FigureKey: Hashable, Sendable {
@@ -92,7 +94,7 @@ public actor DryRun {
         // 1. What the codec makes of every part, for what the cache has not seen
         try await learn(plan.changes.filter { $0.action != .delete })
         // 2. r(orig) of edited parts that PKG-001 also asked for (6.2)
-        let originals = plan.changes.filter { $0.recompressionRequested && isEdit($0.action) }.map {
+        let originals = plan.changes.filter { $0.isMeasuredTwice }.map {
             PlannedChange(part: $0.part, action: .recompressIfSmaller, contributions: [])
         }
         try await learn(originals)
@@ -100,11 +102,13 @@ public actor DryRun {
         // 3. The writer into a counter
         let transformer = try PartTransformer(plan: plan, package: reader, xmlLimits: xmlLimits, writer: writer)
         var stand: [Int: PartFigure] = [:]
+        var sheets: [String: SheetCounts] = [:]
         for change in plan.changes where change.action != .delete {
             guard let entry = writer.entry(of: change.part), let figure = figure(change.part, change.action) else {
                 throw .unwritable(reason: "figureMissing")
             }
             stand[entry] = figure
+            sheets[change.part.asciiLowercased] = figure.sheet
         }
         let written: ZipWriteResult
         do {
@@ -127,8 +131,8 @@ public actor DryRun {
             }
         }
         let attributed = Attribution.summarize(
-            plan: plan, outcomes: parts, originals: originalSizes, sourceSize: package.file.size,
-            resultSize: written.size)
+            plan: plan, outcomes: parts, originals: originalSizes, sheets: sheets,
+            sourceSize: package.file.size, resultSize: written.size)
         return SavingsEstimate(
             selected: plan.selected, sourceSize: package.file.size, resultSize: written.size,
             savings: attributed.savings, overhead: attributed.overhead, parts: parts,
@@ -139,10 +143,6 @@ public actor DryRun {
 
     private func figure(_ part: PartName, _ action: PartAction) -> PartFigure? {
         figures[FigureKey(part: part.asciiLowercased, action: action)]
-    }
-
-    private func isEdit(_ action: PartAction) -> Bool {
-        if case .edit = action { true } else { false }
     }
 
     /// Compresses the parts with these actions that are not in the cache yet, through the same transformer as
@@ -159,7 +159,7 @@ public actor DryRun {
                     let change = missing.first(where: { writer.entry(of: $0.part) == entry })
                 else { continue }
                 if Task.isCancelled { throw ExecutionError.cancelled }
-                let figure: PartFigure
+                var figure: PartFigure
                 switch try await transformer.replacement(entry) {
                 case .compressed(let bytes, let crc32, let size):
                     figure = PartFigure(compressed: Int64(bytes.count), crc32: crc32, uncompressed: size)
@@ -169,6 +169,7 @@ public actor DryRun {
                     figure = PartFigure(
                         compressed: counter.bytesWritten, crc32: summary.crc32, uncompressed: summary.uncompressedSize)
                 }
+                figure.sheet = transformer.sheetCounts[entry]
                 learned[FigureKey(part: change.part.asciiLowercased, action: change.action)] = figure
                 compressionLog.append(FigureKey(part: change.part.asciiLowercased, action: change.action))
             }

@@ -13,8 +13,9 @@ public struct ExecutionRequest: Sendable {
     /// The path the source was opened from: the target is compared with it, and it must still lead to the
     /// file that was read when the result is committed.
     public let source: URL
-    /// No preliminary dry run is needed to learn that a selection is useless (В-2, review 2.4–2.5): when no
-    /// selected opportunity takes a byte off, the result is not committed and the run ends with
+    /// No preliminary dry run is needed to learn that a selection is useless (В-2, review 2.4–2.5): when nothing
+    /// is worth writing (`isWorthWriting`: no selected opportunity takes a byte off, and none is `tidy` with
+    /// something to change, ADR-0012 §4), the result is not committed and the run ends with
     /// `ExecutionError.nothingToGain` (the temporary file is removed, the target is never created).
     public let requireSaving: Bool
 
@@ -89,7 +90,7 @@ public enum ExecutionError: Error, Sendable, Equatable {
     case replacementDirectoryUnavailable
     /// The writer refused the plan (a part of 4 GiB, a damaged ZIP64 field): an error of the plan, not the user's.
     case unwritable(reason: String)
-    /// `requireSaving`: the write and L1 went through, but no opportunity saves a byte, so nothing was
+    /// `requireSaving`: the write and L1 went through, but the copy is not worth writing, so nothing was
     /// committed. The report is what would have been written (`target` was not created).
     case nothingToGain(ExecutionReport)
     // ADR-0011: rewrite (`Executor.rewrite`)
@@ -101,8 +102,8 @@ public enum ExecutionError: Error, Sendable, Equatable {
 }
 
 public enum Executor {
-    /// The free space wanted besides the size of the source: the result is never larger (cuts only remove,
-    /// a replacement only happens when smaller), plus room for the file system.
+    /// The free space wanted besides the size of the source: cuts only remove, a replacement only happens when
+    /// smaller, and the `sqref` that RANGE-003 makes longer compress to little; plus room for the file system.
     public static let spareBytes: Int64 = 16 << 20
 
     /// - Parameter integrity: the report of `SourceIntegrity` if it already ran (after analysis); otherwise it
@@ -275,8 +276,14 @@ public enum Executor {
         let originals = try await compressedOriginals(
             plan: plan, reader: reader, xmlLimits: context.limits, writer: writer, needed: needed, folder: folder,
             hooks: hooks)
+        var sheets: [String: SheetCounts] = [:]
+        for change in plan.changes {
+            guard let entry = writer.entry(of: change.part) else { continue }
+            sheets[change.part.asciiLowercased] = transformer.sheetCounts[entry]
+        }
         let attributed = Attribution.summarize(
-            plan: plan, outcomes: parts, originals: originals, sourceSize: package.file.size, resultSize: written.size)
+            plan: plan, outcomes: parts, originals: originals, sheets: sheets, sourceSize: package.file.size,
+            resultSize: written.size)
         try checkCancellation()
 
         // 7. L1 on the temporary file; L1-8 hashes the source again
@@ -315,7 +322,7 @@ public enum Executor {
         }
 
         // 7b. Nothing to gain: no commit, the temporary file goes (`defer`)
-        if request.requireSaving, !attributed.savings.contains(where: { $0.verdict == .saves }) {
+        if request.requireSaving, !attributed.savings.isWorthWriting {
             throw .nothingToGain(makeReport(committedAt: validated))
         }
 
@@ -340,10 +347,9 @@ public enum Executor {
         plan: ExecutionPlan, reader: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter, needed: Int64,
         folder: URL, hooks: Hooks
     ) async throws(ExecutionError) -> [String: Int64] {
-        let asked = plan.changes.filter {
-            guard $0.recompressionRequested, case .edit = $0.action else { return false }
-            return true
-        }.map { PlannedChange(part: $0.part, action: .recompressIfSmaller, contributions: []) }
+        let asked = plan.changes.filter(\.isMeasuredTwice).map {
+            PlannedChange(part: $0.part, action: .recompressIfSmaller, contributions: [])
+        }
         guard !asked.isEmpty else { return [:] }
         let measuring = ExecutionPlan(selected: [], changes: asked, scope: .none, requiredConfirmations: [])
         let transformer = try PartTransformer(plan: measuring, package: reader, xmlLimits: xmlLimits, writer: writer)
