@@ -1,0 +1,499 @@
+import Foundation
+import Testing
+import XLCore
+import XLPackage
+
+@testable import XLModules
+
+private let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+private let extensionSpaces =
+    "xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" "
+    + "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\" "
+    + "xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\""
+
+/// Gives at most `step` bytes at a time.
+private final class SlowSource: ByteSource {
+    private let source: MemoryByteSource
+    private let step: Int
+
+    init(_ bytes: [UInt8], step: Int) {
+        source = MemoryByteSource(bytes)
+        self.step = step
+    }
+
+    func read(into buffer: UnsafeMutableRawBufferPointer) throws(PartReadError) -> Int {
+        try source.read(into: UnsafeMutableRawBufferPointer(rebasing: buffer[..<min(step, buffer.count)]))
+    }
+}
+
+private func scan(_ bytes: [UInt8], limit: MemoCost = .bookLimit, step: Int = .max) throws -> SheetScan {
+    try SheetScanner.scan(limits: ReadLimits(), limit: limit) { SlowSource(bytes, step: step) }
+}
+
+private func sheet(before: String = "", _ rows: String, after: String = "") -> String {
+    "<worksheet xmlns=\"\(main)\" \(extensionSpaces)>\(before)<sheetData>\(rows)</sheetData>\(after)</worksheet>"
+}
+
+private func scan(before: String = "", _ rows: String, after: String = "") throws -> SheetScan {
+    try scan(Array(sheet(before: before, rows, after: after).utf8))
+}
+
+private func area(_ text: String) throws -> CellArea {
+    try #require(SheetRangeText.areas(text)?.first)
+}
+
+private func utf16(_ text: String) -> [UInt8] {
+    [0xFF, 0xFE] + text.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+}
+
+@Suite struct SheetScannerCellTests {
+    @Test func boundaryIsTheLastRowAndColumnWithContent() throws {
+        let scan = try scan(
+            "<row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"D1\" s=\"2\"/></row>"
+                + "<row r=\"3\"><c r=\"A3\" s=\"1\"/><c r=\"B3\"><f>A1</f></c><c r=\"C3\" s=\"1\"/></row>"
+                + "<row r=\"5\"><c r=\"A5\" s=\"1\"/></row>")
+        #expect(scan.boundary == DataBoundary(maxRow: 3, maxColumn: 2))
+        #expect(scan.tail.cells == 3)  // D1, C3, A5; A3 is a hole in the data
+        #expect(scan.cellCount == 6)
+        #expect(scan.contentCount == 2)
+        #expect(scan.rowCount == 3)
+        #expect(scan.hasReadableCells)
+    }
+
+    /// The exact bytes of the elements, however they are written.
+    @Test func tailBytesAreTheBytesOfTheElements() throws {
+        let cells = ["<c r=\"A9\" s=\"1\"/>", "<c  r = 'B9'\r\n s='12' ></c >", "<c r=\"C9\" t=\"n\"/>"]
+        let scan = try scan(
+            "<row r=\"1\"><c r=\"C1\"><v>1</v></c></row><row r=\"9\">\(cells.joined(separator: " "))</row>")
+        #expect(scan.tail.cells == 3)
+        #expect(scan.tail.bytes == Int64(cells.joined().utf8.count))
+    }
+
+    @Test(arguments: [
+        ("<v/>", ""), ("<f>1</f>", ""), ("<is><t>x</t></is>", ""), ("", "cm=\"1\""), ("", "vm=\"1\""),
+        ("<mc:AlternateContent><mc:Choice Requires=\"x14\"><v>1</v></mc:Choice></mc:AlternateContent>", ""),
+    ])
+    func contentOfACell(children: String, attributes: String) throws {
+        let scan = try scan("<row r=\"7\"><c r=\"E7\" \(attributes)>\(children)</c></row>")
+        #expect(scan.boundary == DataBoundary(maxRow: 7, maxColumn: 5))
+        #expect(scan.tail.cells == 0)
+    }
+
+    /// Kept by pass 2 as `otherMarkup`: neither content nor a candidate.
+    @Test(arguments: ["ph=\"1\"/>", "x14:s=\"1\"/>", "><extLst/></c>", "><x14:v/></c>"])
+    func otherMarkupOfACell(rest: String) throws {
+        let scan = try scan("<row r=\"7\"><c r=\"E7\" \(rest)</row>")
+        #expect(scan.boundary == DataBoundary(maxRow: 0, maxColumn: 0))
+        #expect(scan.tail.cells == 0)
+        #expect(scan.cellCount == 1)
+        #expect(scan.hasReadableCells)
+    }
+
+    @Test func missingAddressesAreCounted() throws {
+        let scan = try scan("<row><c/><c r=\"D1\"/><c><v>1</v></c></row><row r=\"4\"/><row><c><v>1</v></c><c/></row>")
+        #expect(scan.boundary == DataBoundary(maxRow: 5, maxColumn: 5))
+        #expect(scan.cellProblem == nil)
+    }
+
+    @Test(arguments: [
+        ("<row r=\"2\"/><row r=\"2\"/>", SheetScan.CellProblem.rowOrder), ("<row r=\"2\"/><row r=\"1\"/>", .rowOrder),
+        ("<row r=\"x\"/>", .rowOrder), ("<row r=\"0\"/>", .rowOrder), ("<row r=\"1048577\"/>", .rowOrder),
+        ("<row r=\"1048576\"/><row/>", .rowOrder),
+        ("<row r=\"1\"><c r=\"B1\"/><c r=\"B1\"/></row>", .cellOrder),
+        ("<row r=\"1\"><c r=\"B1\"/><c r=\"A1\"/></row>", .cellOrder),
+        ("<row r=\"1\"><c r=\"A2\"/></row>", .cellAddress), ("<row r=\"1\"><c r=\"1\"/></row>", .cellAddress),
+        ("<row r=\"1\"><c r=\"XFE1\"/></row>", .cellAddress), ("<row r=\"1\"><c r=\"XFD1\"/><c/></row>", .cellAddress),
+        ("<mc:AlternateContent/>", .unexpectedMarkup), ("<c r=\"A1\"/>", .unexpectedMarkup),
+        ("<row r=\"1\"><mc:Fallback><c><v>1</v></c></mc:Fallback></row>", .cellAddress),
+    ])
+    func unreadableSheet(rows: String, problem: SheetScan.CellProblem) throws {
+        let scan = try scan(rows)
+        #expect(scan.cellProblem == problem)
+        #expect(!scan.hasReadableCells)
+    }
+
+    /// A cell in unexpected markup is content; the place of a cell without an address after it is not known.
+    @Test func cellsInsideUnexpectedMarkupAreContent() throws {
+        let strange =
+            "<mc:AlternateContent><mc:Choice Requires=\"x14\"><c r=\"H2\" s=\"1\"/></mc:Choice></mc:AlternateContent>"
+        let known = try scan("<row r=\"2\"><c r=\"A2\"/>\(strange)<c r=\"J2\"/></row>")
+        #expect(known.boundary == DataBoundary(maxRow: 2, maxColumn: 8))
+        #expect(known.tail.cells == 1)
+        #expect(known.cellProblem == nil)
+        #expect(try scan("<row r=\"2\"><c r=\"A2\"/>\(strange)<c/></row>").cellProblem == .cellAddress)
+        #expect(try scan("<row r=\"2\"><extLst><ext uri=\"u\"/></extLst></row>").cellProblem == nil)
+    }
+
+    @Test func styledRowsBelowTheData() throws {
+        let scan = try scan(
+            "<row r=\"1\" s=\"1\" customFormat=\"1\"/><row r=\"2\"><c r=\"A2\"><v>1</v></c></row>"
+                + "<row r=\"3\" s=\"1\" customFormat=\"true\"/><row r=\"4\" s=\"1\"/><row r=\"5\" customFormat=\"0\"/>")
+        #expect(scan.tail.styledRows == 1)
+    }
+
+    /// Any cut of the input gives the same scan.
+    @Test func chunksDoNotMatter() throws {
+        let bytes = Array(
+            sheet(
+                before: "<cols><col min=\"1\" max=\"2\" style=\"3\"/></cols>",
+                "<row r=\"1\"><c r=\"A1\"><f>CELL(&quot;format&quot;,B1)</f></c><c r=\"B1\" s=\"1\"/></row>",
+                after: "<conditionalFormatting sqref=\"A1:B2\"><cfRule type=\"expression\" priority=\"1\">"
+                    + "<formula>A1&gt;1</formula></cfRule></conditionalFormatting>"
+            ).utf8)
+        let whole = try scan(bytes)
+        for step in [1, 2, 3, 7] {
+            let other = try scan(bytes, step: step)
+            #expect(other.boundary == whole.boundary && other.tail == whole.tail)
+            #expect(other.columns == whole.columns && other.formatFormulas == whole.formatFormulas)
+            #expect(other.formats == whole.formats && other.cost == whole.cost)
+        }
+        #expect(whole.formatFormulas.count == 1 && whole.formats.ruleCount == 1 && whole.tail.cells == 1)
+    }
+
+    @Test func brokenPartIsAnError() {
+        #expect(throws: PartReadError.self) { try scan(Array("<worksheet xmlns=\"\(main)\"><sheetData>".utf8)) }
+    }
+
+    @Test func utf16SheetIsReadButNotEdited() throws {
+        let scan = try scan(utf16(sheet("<row r=\"2\"><c r=\"A2\"><f>CELL(\"format\",B9)</f></c><c r=\"B2\"/></row>")))
+        #expect(scan.refusal == .encoding)
+        #expect(!scan.hasReadableCells)
+        #expect(scan.tail == SheetTail(cells: 1, bytes: nil))
+        #expect(scan.formatFormulas.map(\.text) == ["CELL(\"format\",B9)"])
+    }
+
+    @Test func anotherRootIsRefused() throws {
+        #expect(try scan(Array("<chartsheet xmlns=\"\(main)\"/>".utf8)).refusal == .notWorksheet)
+    }
+}
+
+@Suite struct SheetScannerFrameTests {
+    @Test func defaultsAndColumns() throws {
+        let scan = try scan(
+            before: "<dimension ref=\"A1:Z9\"/><sheetFormatPr defaultColWidth=\"9.5\" zeroHeight=\"1\"/>"
+                + "<cols><col min=\"3\" max=\"16384\" style=\"2\" width=\"9.5\"/><col min=\"1\" max=\"2\" hidden=\"1\"/></cols>",
+            "")
+        #expect(scan.dimension == "A1:Z9")
+        #expect(scan.defaultColumnWidth == "9.5")
+        #expect(scan.keepsBareRows)
+        #expect(
+            scan.columns == [
+                SheetColumn(first: 1, last: 2, style: nil, width: nil, hasOtherAttributes: true),
+                SheetColumn(first: 3, last: 16384, style: 2, width: "9.5", hasOtherAttributes: false),
+            ])
+    }
+
+    @Test(arguments: [
+        "<col min=\"1\" max=\"3\"/><col min=\"3\" max=\"4\"/>", "<col min=\"2\" max=\"1\"/>", "<col min=\"1\"/>",
+        "<col min=\"1\" max=\"16385\"/>", "<col min=\"1\" max=\"1\" style=\"-1\"/>",
+    ])
+    func unreadableColumns(columns: String) throws {
+        #expect(try scan(before: "<cols>\(columns)</cols>", "").cellProblem == .columns)
+    }
+
+    @Test func frameInUnexpectedPlace() throws {
+        let inside = "<mc:AlternateContent><mc:Fallback>%</mc:Fallback></mc:AlternateContent>"
+        for element in ["<cols><col min=\"1\" max=\"1\"/></cols>", "<sheetData/>", "<sheetFormatPr/>"] {
+            let scan = try scan(before: inside.replacingOccurrences(of: "%", with: element), "")
+            #expect(scan.cellProblem == .unexpectedMarkup)
+        }
+    }
+
+    @Test func areas() throws {
+        let scan = try scan(
+            "",
+            after: "<mergeCells><mergeCell ref=\"A1:B2\"/></mergeCells><hyperlinks><hyperlink ref=\"C9\"/></hyperlinks>"
+                + "<dataValidations><dataValidation sqref=\"D1:D5 $F$1\"/></dataValidations><extLst><ext uri=\"u\">"
+                + "<x14:dataValidations><x14:dataValidation><x14:formula1><xm:f>CELL(\"color\",A1)</xm:f></x14:formula1>"
+                + "<xm:sqref>H1:H3</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>")
+        #expect(
+            try scan.protected == [
+                KeepArea(area: area("A1:B2"), reason: .merge), KeepArea(area: area("C9"), reason: .hyperlink),
+            ])
+        #expect(try scan.input == [area("D1:D5"), area("F1"), area("H1:H3")])
+        #expect(!scan.inputIsUnreadable)
+        #expect(scan.formatFormulasOutsideCells == ["CELL(\"color\",A1)"])
+        #expect(scan.cost.areas == 5)
+    }
+
+    @Test func unreadableAreas() throws {
+        #expect(
+            try scan("", after: "<mergeCells><mergeCell ref=\"#REF!\"/></mergeCells>").cellProblem == .protectedArea)
+        #expect(try scan("", after: "<dataValidations><dataValidation/></dataValidations>").inputIsUnreadable)
+        let noRange = "<extLst><ext><x14:dataValidation/></ext></extLst>"
+        #expect(try scan("", after: noRange).inputIsUnreadable)
+    }
+
+    @Test func rangeTexts() throws {
+        #expect(try area("B:D") == CellArea(firstRow: 1, firstColumn: 2, lastRow: 1_048_576, lastColumn: 4))
+        #expect(try area("$5:3") == CellArea(firstRow: 3, firstColumn: 1, lastRow: 5, lastColumn: 16_384))
+        #expect(try area("C3:$A$1") == CellArea(firstRow: 1, firstColumn: 1, lastRow: 3, lastColumn: 3))
+        #expect(SheetRangeText.areas("A1\n B2 ")?.count == 2)
+        for text in ["", " ", "A", "5", "A1:", ":", "A:5", "A1:B", "A0", "XFE1", "A1:B2:C3", "A1,B2"] {
+            #expect(SheetRangeText.areas(text) == nil, "\(text)")
+        }
+    }
+}
+
+@Suite struct SheetScannerFormulaTests {
+    @Test(arguments: [
+        ("CELL(\"format\",A1)", true), ("1+cell (\"filename\")", true), ("_xlfn.CELL(A1,B1)", true),
+        ("GET.CELL(6,A1)", true),
+        ("IF(A1,\"CELL(\",2)", false), ("SUM(Cells!A1)", false), ("SUM('CELL'!A1)", false), ("XCELL(1)", false),
+        ("\"CELL(", true), ("CELL'(1)", true), ("SUM(A1:B2)", false), ("", false), ("CEL", false), ("TARGET.X", false),
+    ])
+    func formulasThatMayReadAFormat(formula: String, expected: Bool) {
+        #expect(FormatFormulaTest.mayReadFormat(formula) == expected)
+    }
+
+    private func shared(_ cells: [(cell: String, attributes: String, text: String)]) throws -> [FormatFormula] {
+        let rows = cells.map { cell in
+            let row = cell.cell.drop { $0.isLetter }
+            return
+                "<row r=\"\(row)\"><c r=\"\(cell.cell)\"><f t=\"shared\" \(cell.attributes)>\(cell.text)</f></c></row>"
+        }
+        return try scan(rows.joined()).formatFormulas
+    }
+
+    @Test func usersOfASharedFormula() throws {
+        let reader = "CELL(&quot;format&quot;,F1)"
+        let found = try shared([
+            ("B1", "si=\"7\"", ""), ("C2", "si=\"1\" ref=\"C2:C4\"", "A1+1"), ("D3", "si=\"7\" ref=\"D3:D5\"", reader),
+            ("C4", "si=\"1\"", ""), ("E5", "si=\"7\"", ""),
+        ])
+        #expect(found.count == 1)
+        #expect(found.first?.cell == XMLCellAddress(row: 3, column: 4))
+        #expect(found.first?.kind == .shared && found.first?.reference == "D3:D5")
+        #expect(try found.first?.users == area("B1:E5"))
+        #expect(found.first?.usersAreUnclear == false)
+    }
+
+    @Test func unclearUsers() throws {
+        let reader = "CELL(&quot;format&quot;,F1)"
+        for other in [("A9", "si=\"7\" ref=\"A9\"", "1"), ("A9", "", ""), ("A9", "si=\"x\"", "")] {
+            #expect(try shared([("D3", "si=\"7\" ref=\"D3\"", reader), other]).first?.usersAreUnclear == true)
+        }
+        #expect(
+            try shared([("A1", "si=\"7\" ref=\"A1\"", "1"), ("D3", "si=\"7\" ref=\"D3\"", reader)]).first?
+                .usersAreUnclear
+                == true)
+        #expect(try shared([("D3", "ref=\"D3\"", reader)]).first?.usersAreUnclear == true)
+    }
+}
+
+@Suite struct SheetScannerFormattingTests {
+    @Test func blocksAndRules() throws {
+        let scan = try scan(
+            "",
+            after: "<conditionalFormatting sqref=\"C4:C6 B1:B3\" pivot=\"1\">"
+                + "<cfRule type=\"cellIs\" dxfId=\"3\" priority=\"2\" operator=\"equal\"><formula>1</formula></cfRule>"
+                + "<cfRule priority=\"1\" type=\"colorScale\"><colorScale><cfvo type=\"min\"/><cfvo val=\"5\" type=\"num\"/>"
+                + "<color rgb=\"FF0000FF\"/></colorScale></cfRule></conditionalFormatting>")
+        #expect(scan.formats.problem == nil)
+        let block = try #require(scan.formats.blocks.first)
+        #expect(block.isPivot && !block.hasExtension)
+        #expect(block.base == XMLCellAddress(row: 1, column: 2))
+        #expect(
+            block.rules == [
+                ConditionalRule(
+                    type: "cellIs", priority: 2,
+                    attributes: [.init(name: "dxfId", value: "3"), .init(name: "operator", value: "equal")],
+                    formulas: ["1"], hasExtension: false),
+                ConditionalRule(
+                    type: "colorScale", priority: 1, attributes: [],
+                    children: "(colorScale(cfvo type:3:min)(cfvo type:3:num val:1:5)(color rgb:8:FF0000FF))",
+                    hasExtension: false),
+            ])
+    }
+
+    @Test func pairWithAnExtendedRule() throws {
+        let scan = try scan(
+            "",
+            after: "<conditionalFormatting sqref=\"A1\"><cfRule type=\"dataBar\" priority=\"1\"><dataBar/><extLst><ext>"
+                + "<x14:id> {G} </x14:id></ext></extLst></cfRule></conditionalFormatting><extLst><ext>"
+                + "<x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule type=\"dataBar\" id=\"{G}\"/>"
+                + "<x14:cfRule type=\"expression\" priority=\"4\" id=\"{H}\"><xm:f>CELL(\"type\",A1)</xm:f></x14:cfRule>"
+                + "<xm:sqref>A1:A3 C1</xm:sqref></x14:conditionalFormatting><x14:conditionalFormatting>"
+                + "<x14:cfRule priority=\"5\" id=\"{I}\"/></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>"
+        )
+        let rule = try #require(scan.formats.blocks.first?.rules.first)
+        #expect(rule.hasExtension && rule.extensionIDs == ["{G}"])
+        let areas = try [area("A1:A3"), area("C1")]
+        #expect(
+            scan.formats.extended == [
+                ExtendedRule(id: "{G}", priority: nil, areas: areas),
+                ExtendedRule(id: "{H}", priority: 4, areas: areas),
+                ExtendedRule(id: "{I}", priority: 5, areas: nil),
+            ])
+        #expect(scan.formatFormulasOutsideCells == ["CELL(\"type\",A1)"])
+        #expect(scan.cost.rules == 4)
+    }
+
+    /// What nobody knows is never compared.
+    @Test(arguments: [
+        ("new=\"1\"", ""), ("", "<extLst/>"), ("", "<x14:any/>"), ("", "<iconSet new=\"1\"/>"),
+        ("", "<dataBar><extLst/></dataBar>"), ("", "<dataBar>text</dataBar>"),
+    ])
+    func unknownMarkupOfARule(attributes: String, children: String) throws {
+        let scan = try scan(
+            "",
+            after: "<conditionalFormatting sqref=\"A1\"><cfRule type=\"expression\" priority=\"1\" \(attributes)>"
+                + "\(children)</cfRule></conditionalFormatting>")
+        #expect(scan.formats.blocks.first?.rules.first?.hasExtension == true)
+        #expect(scan.formats.problem == nil)
+    }
+
+    @Test func problems() throws {
+        let block = "<conditionalFormatting sqref=\"A1\"><cfRule priority=\"1\"/></conditionalFormatting>"
+        let wrapped = "<mc:AlternateContent><mc:Choice Requires=\"x14\">\(block)</mc:Choice></mc:AlternateContent>"
+        #expect(try scan("", after: block + wrapped).formats.problem == .unexpectedMarkup)
+        #expect(try scan("", after: block + wrapped).formats.ruleCount == 1)
+        for (from, to) in [
+            ("sqref=\"A1\"", ""), ("sqref=\"A1\"", "sqref=\"?\""), ("priority=\"1\"", ""), ("\"1\"", "\"a\""),
+        ] {
+            let broken = block.replacingOccurrences(of: from, with: to)
+            #expect(try scan("", after: broken).formats.problem == .unreadable)
+        }
+        // cells that cannot be read do not stop RANGE-003
+        #expect(try scan("<row r=\"0\"/>", after: block).formats.problem == nil)
+    }
+}
+
+@Suite struct SheetScannerLimitTests {
+    private static let rules = String(
+        repeating:
+            "<conditionalFormatting sqref=\"A1 B2\"><cfRule type=\"expression\" priority=\"1\"><formula>A1</formula>"
+            + "</cfRule></conditionalFormatting>", count: 20)
+
+    @Test(arguments: [
+        MemoCost(rules: 19), MemoCost(ruleTextBytes: 100), MemoCost(areas: 39), MemoCost(formatFormulas: 0),
+    ])
+    func overTheLimit(tight: MemoCost) throws {
+        // the one figure under test is tight, the others are not
+        func open(_ value: Int, _ wide: Int) -> Int { value > 0 ? value : wide }
+        let isFormula = tight == .zero
+        let limit = MemoCost(
+            rules: open(tight.rules, 1000), ruleTextBytes: open(tight.ruleTextBytes, 1 << 20),
+            areas: open(tight.areas, 1000), formatFormulas: isFormula ? 0 : 10)
+        let text = sheet("<row><c><f>CELL(A1,A1)</f></c></row>", after: Self.rules)
+        let scan = try scan(Array(text.utf8), limit: limit)
+        #expect(scan.isOverLimit && !scan.hasReadableCells)
+        #expect(!scan.cost.fits(in: limit))
+        #expect(scan.formats == SheetFormats() && scan.formatFormulas.isEmpty)
+        #expect(try !Self.fits(text).isOverLimit)
+    }
+
+    private static func fits(_ text: String) throws -> SheetScan { try XLModulesTests.scan(Array(text.utf8)) }
+
+    /// Users of ordinary shared formulas are not held, however many there are.
+    @Test func sharedFormulasCostNothing() throws {
+        let rows = (1...2_000).map {
+            "<row><c><f t=\"shared\" si=\"\($0)\" ref=\"A\($0)\">1</f></c><c><f t=\"shared\" si=\"\($0)\"/></c></row>"
+        }
+        #expect(try scan(rows.joined()).cost == .zero)
+    }
+}
+
+// MARK: - fixtures against the reference
+
+private struct SilentLog: CoreLog {
+    func debug(_ message: @autoclosure () -> String) {}
+    func warning(_ message: @autoclosure () -> String) {}
+}
+
+/// Every worksheet of a fixture, through the memo; nil for a workbook with binary sheets.
+private func scans(_ fixture: String) async throws -> [String: SheetScan]? {
+    let gate = await preflight(Fixtures.url(fixture), limits: ReadLimits(), log: SilentLog())
+    let context = try #require(gate.context)
+    let package = try #require(gate.package)
+    var result: [String: SheetScan] = [:]
+    for entry in context.sheets.entries where entry.kind == .worksheet {
+        guard let part = entry.part else { continue }
+        guard part.rawValue.hasSuffix(".xml") else { return nil }
+        result[part.rawValue.hasPrefix("/") ? String(part.rawValue.dropFirst()) : part.rawValue] =
+            try await SheetScanner.scan(part, of: package, context: context)
+    }
+    #expect(await !context.memo.isLimitExceeded)
+    return result
+}
+
+@Suite struct SheetScannerFixtureTests {
+    @Test func range001() async throws {
+        var compared = 0
+        var boundaries = 0
+        for (file, expected) in try expectations("RANGE-001") {
+            guard let sheets = expected["sheets"]?.object else { continue }
+            let scans = try #require(try await scans("RANGE-001/\(file)"))
+            for (part, sheet) in sheets {
+                let scan = try #require(scans[part], "\(file) \(part)")
+                #expect(scan.hasReadableCells && scan.formats.problem == nil, "\(file)")
+                // only some fixtures name the boundary; for the others the size of the tail speaks
+                if let boundary = sheet["boundary"]?.string.flatMap({ SheetRangeText.areas($0)?.first }) {
+                    #expect(scan.boundary.maxRow == boundary.lastRow, "\(file) \(part)")
+                    #expect(scan.boundary.maxColumn == boundary.lastColumn, "\(file) \(part)")
+                    boundaries += 1
+                }
+                let kept = sheet["keptCells"]?.array?.filter { $0.array?.last?.string != "otherMarkup" } ?? []
+                let removed = sheet["removedCells"]?.array ?? []
+                #expect(scan.tail.cells == Int64(kept.count + removed.count), "\(file) \(part)")
+                compared += 1
+            }
+        }
+        #expect(compared >= 25 && boundaries >= 6)
+    }
+
+    /// A workbook blocked for its formulas gives the resolver something to look at.
+    @Test func blockedByFormulas() async throws {
+        for (file, expected) in try expectations("RANGE-001") where file.hasPrefix("neg_cell_") {
+            #expect(expected["blockers"]?.strings == ["formatDependentFormulas"])
+            // the relative name holds its `CELL` or its reference in workbook.xml, the call is in a cell all the same
+            let scans = try #require(try await scans("RANGE-001/\(file)"))
+            #expect(
+                scans.values.contains { !$0.formatFormulas.isEmpty || !$0.formatFormulasOutsideCells.isEmpty },
+                "\(file)")
+        }
+        let outside = try #require(try await scans("RANGE-001/neg_cell_shared_outside.xlsx"))
+        let formula = try #require(outside.values.flatMap(\.formatFormulas).first)
+        let range = try #require(formula.reference.flatMap { SheetRangeText.areas($0)?.first })
+        let users = try #require(formula.users)
+        #expect(
+            users.lastRow > range.lastRow || users.lastColumn > range.lastColumn || users.firstRow < range.firstRow
+                || users.firstColumn < range.firstColumn)
+    }
+
+    @Test func range002() async throws {
+        var compared = 0
+        for (file, expected) in try expectations("RANGE-002") {
+            guard let alone = expected["alone"], file != "neg_no_data.xlsx" else { continue }
+            let scan = try #require(try await scans("RANGE-002/\(file)")?.values.first)
+            let rows = (alone["rows"]?.array?.count ?? 0) + (alone["rowsKept"]?.array?.count ?? 0)
+            #expect(scan.tail.styledRows == Int64(rows), "\(file)")
+            let columns = scan.columns.filter { ($0.style ?? 0) > 0 && $0.last > scan.boundary.maxColumn }
+            #expect(
+                columns.count == (alone["cols"]?.array?.count ?? 0) + (alone["colsKept"]?.array?.count ?? 0), "\(file)")
+            compared += 1
+        }
+        #expect(compared >= 14)
+    }
+
+    @Test func range003() async throws {
+        var compared = 0
+        for (file, expected) in try expectations("RANGE-003") {
+            guard let sheet = expected["sheet"] else { continue }
+            let scan = try #require(try await scans("RANGE-003/\(file)")?.values.first)
+            let isOdd = file == "neg_alternate_content.xlsx"
+            #expect(scan.formats.problem == (isOdd ? .unexpectedMarkup : nil), "\(file)")
+            let rules = scan.formats.blocks.flatMap(\.rules)
+            let priorities = Set(rules.map(\.priority))
+            for row in (sheet["removed"]?.array ?? []) + (sheet["kept"]?.array ?? []) {
+                let priority = try #require(row.array?.first?.int)
+                #expect(priorities.contains(priority), "\(file) \(priority)")
+            }
+            let broken = rules.filter { $0.formulas.contains { $0.contains("#REF!") } }
+            #expect(broken.count == sheet["brokenReferences"]?.int, "\(file)")
+            #expect(scan.cost.rules == rules.count + scan.formats.extended.count, "\(file)")
+            compared += 1
+        }
+        #expect(compared >= 27)
+    }
+}

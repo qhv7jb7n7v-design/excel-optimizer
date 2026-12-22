@@ -1,0 +1,913 @@
+import XLCore
+import XLPackage
+
+/// Pass 1 over a worksheet: one reading for the three range operations (design 3.2, section 3.1).
+enum SheetScanner {
+    /// The scan of `part`, read once per opened workbook.
+    ///
+    /// Throws `PartReadError`, `CancellationError`, and `AnalysisMemoError.limitExceeded` when the workbook holds more
+    /// than `MemoCost.bookLimit`. Decide by `context.memo.isLimitExceeded` after all sheets.
+    static func scan(
+        _ part: PartName, of package: any ReadOnlyPackage, context: AnalysisContext
+    ) async throws -> SheetScan {
+        let limits = context.limits
+        return try await context.memo.value(
+            for: MemoKey<SheetScan>("sheetScan", part: part), cost: { $0.cost },
+            compute: { try scan(limits: limits) { try package.stream(part) } })
+    }
+
+    /// `open` gives the part from its start. It is called twice when the byte offsets cannot be had: the second
+    /// reading goes without them, so that formulas of a UTF-16 sheet are not missed.
+    ///
+    /// `limit` bounds what is held while reading; a sheet over it gives a scan with `isOverLimit` and a `cost`
+    /// above `limit`.
+    static func scan<Source: ByteSource>(
+        limits: ReadLimits, limit: MemoCost = .bookLimit, open: () throws -> Source
+    ) throws -> SheetScan {
+        let pass = SheetPass(limit: limit, knowsBytes: true)
+        let source = try open()
+        do throws(SpliceError) {
+            _ = try XMLTagWalk.run(
+                pass, over: source, vocabulary: SheetNames.vocabulary, tracked: SheetNames.tracked, limits: limits)
+            return pass.finish(refusal: nil)
+        } catch {
+            switch error {
+            case .read(let error): throw error
+            case .cancelled: throw CancellationError()
+            case .unsupportedEncoding:
+                return try scanWithoutOffsets(.encoding, limits: limits, limit: limit, open: open)
+            case .desync, .overlap, .matchCount:
+                return try scanWithoutOffsets(.offsets, limits: limits, limit: limit, open: open)
+            }
+        }
+    }
+
+    private static func scanWithoutOffsets<Source: ByteSource>(
+        _ refusal: SheetScan.Refusal, limits: ReadLimits, limit: MemoCost, open: () throws -> Source
+    ) throws -> SheetScan {
+        let pass = SheetPass(limit: limit, knowsBytes: false)
+        _ = try readXML(try open(), vocabulary: SheetNames.vocabulary, limits: limits, handler: pass)
+        return pass.finish(refusal: refusal)
+    }
+}
+
+// MARK: - formulas that may read a format
+
+/// A cheap test for the texts pass 1 keeps. It may keep too much, never too little: which calls read a format,
+/// and of which cells, is decided after all sheets are read (RANGE-001, 2.8).
+enum FormatFormulaTest {
+    static func mayReadFormat(_ formula: String) -> Bool {
+        guard mentionsFunction(formula) else { return false }
+        let tokens = FormulaLexer.tokens(of: formula)
+        if tokens.last?.kind == .string { return true }  // a string without its closing quote
+        let bytes = Array(formula.utf8)
+        return tokens.contains { token in
+            switch token.kind {
+            case .other: true  // what the lexer cannot read is not judged here
+            case .function, .definedName, .tableName: isReader(bytes[token.range])
+            default: false
+            }
+        }
+    }
+
+    /// `CELL` or `GET.` anywhere, in either case.
+    private static func mentionsFunction(_ formula: String) -> Bool {
+        var formula = formula
+        return formula.withUTF8 { bytes in
+            guard bytes.count >= 4 else { return false }
+            for index in 0...(bytes.count - 4) {
+                switch bytes[index] | 0x20 {
+                case UInt8(ascii: "c"):
+                    if bytes[index + 1] | 0x20 == UInt8(ascii: "e"), bytes[index + 2] | 0x20 == UInt8(ascii: "l"),
+                        bytes[index + 3] | 0x20 == UInt8(ascii: "l")
+                    {
+                        return true
+                    }
+                case UInt8(ascii: "g"):
+                    if bytes[index + 1] | 0x20 == UInt8(ascii: "e"), bytes[index + 2] | 0x20 == UInt8(ascii: "t"),
+                        bytes[index + 3] == UInt8(ascii: ".")
+                    {
+                        return true
+                    }
+                default: break
+                }
+            }
+            return false
+        }
+    }
+
+    /// `CELL`, `GET.…`, with or without `_xlfn.`; `Cell` as a defined name passes too, for `CELL (`.
+    private static func isReader(_ name: ArraySlice<UInt8>) -> Bool {
+        var name = String(decoding: name, as: UTF8.self).uppercased()
+        if name.hasPrefix("_XLFN.") { name.removeFirst(6) }
+        return name == "CELL" || name.hasPrefix("GET.")
+    }
+}
+
+// MARK: - names
+
+private enum SheetNames {
+    static let worksheet = main("worksheet")
+    static let cell = main("c")
+    static let value = main("v")
+    static let row = main("row")
+    static let formula = main("f")
+    static let inlineString = main("is")
+    static let sheetData = main("sheetData")
+    static let formatDefaults = main("sheetFormatPr")
+    static let columns = main("cols")
+    static let column = main("col")
+    static let dimension = main("dimension")
+    static let mergeCell = main("mergeCell")
+    static let hyperlink = main("hyperlink")
+    static let validation = main("dataValidation")
+    static let validationFormula1 = main("formula1")
+    static let validationFormula2 = main("formula2")
+    static let formatting = main("conditionalFormatting")
+    static let rule = main("cfRule")
+    static let ruleFormula = main("formula")
+    static let colorScale = main("colorScale")
+    static let dataBar = main("dataBar")
+    static let iconSet = main("iconSet")
+    static let threshold = main("cfvo")
+    static let color = main("color")
+    static let extensions = main("extLst")
+    static let extendedFormatting = XMLName(.spreadsheetML2009, "conditionalFormatting")
+    static let extendedRule = XMLName(.spreadsheetML2009, "cfRule")
+    static let extendedValidation = XMLName(.spreadsheetML2009, "dataValidation")
+    static let extendedID = XMLName(.spreadsheetML2009, "id")
+
+    static let ruleAttributes = [
+        "aboveAverage", "bottom", "dxfId", "equalAverage", "operator", "percent", "rank", "stdDev", "stopIfTrue",
+        "text",
+        "timePeriod",
+    ]
+    /// Attributes of the elements inside a rule (CT_ColorScale, CT_DataBar, CT_IconSet, CT_Cfvo, CT_Color).
+    static let childAttributes: [(element: XMLName, attributes: [String])] = [
+        (colorScale, []),
+        (dataBar, ["maxLength", "minLength", "showValue"]),
+        (iconSet, ["iconSet", "percent", "reverse", "showValue"]),
+        (threshold, ["gte", "type", "val"]),
+        (color, ["auto", "indexed", "rgb", "theme", "tint"]),
+    ]
+
+    /// SAX2 names are looked up in this order: what a sheet has millions of comes first.
+    static let vocabulary: XMLVocabulary = {
+        let elements = [
+            cell, value, formula, row, inlineString, main("t"), worksheet, sheetData, formatDefaults, columns, column,
+            dimension, mergeCell, hyperlink, validation, validationFormula1, validationFormula2, formatting, rule,
+            ruleFormula, colorScale, dataBar, iconSet, threshold, color, extensions, extendedFormatting, extendedRule,
+            extendedValidation, extendedID,
+        ]
+        var attributes = [
+            "r", "s", "t", "cm", "vm", "customFormat", "ref", "si", "sqref", "pivot", "min", "max", "style", "width",
+            "defaultColWidth", "zeroHeight", "thickTop", "thickBottom", "type", "priority", "id",
+        ]
+        attributes += ruleAttributes + childAttributes.flatMap(\.attributes)
+        return XMLVocabulary(elements + attributes.map { XMLName(nil, $0) })
+    }()
+
+    /// What the byte offsets are used for.
+    static let tracked = [cell, row]
+
+    private static func main(_ name: String) -> XMLName { XMLName(.spreadsheetML, name) }
+}
+
+/// The names as SAX2 reports them, looked up once per pass.
+private struct SheetIDs {
+    struct Element {
+        let id: XMLNameID?
+        let label: String
+        let attributes: [(name: String, id: XMLNameID?)]
+    }
+
+    let worksheet = Self.id(SheetNames.worksheet)
+    let cell = Self.id(SheetNames.cell)
+    let value = Self.id(SheetNames.value)
+    let row = Self.id(SheetNames.row)
+    let formula = Self.id(SheetNames.formula)
+    let inlineString = Self.id(SheetNames.inlineString)
+    let sheetData = Self.id(SheetNames.sheetData)
+    let formatDefaults = Self.id(SheetNames.formatDefaults)
+    let columns = Self.id(SheetNames.columns)
+    let column = Self.id(SheetNames.column)
+    let dimension = Self.id(SheetNames.dimension)
+    let mergeCell = Self.id(SheetNames.mergeCell)
+    let hyperlink = Self.id(SheetNames.hyperlink)
+    let validation = Self.id(SheetNames.validation)
+    let validationFormula1 = Self.id(SheetNames.validationFormula1)
+    let validationFormula2 = Self.id(SheetNames.validationFormula2)
+    let formatting = Self.id(SheetNames.formatting)
+    let rule = Self.id(SheetNames.rule)
+    let ruleFormula = Self.id(SheetNames.ruleFormula)
+    let extensions = Self.id(SheetNames.extensions)
+    let extendedFormatting = Self.id(SheetNames.extendedFormatting)
+    let extendedRule = Self.id(SheetNames.extendedRule)
+    let extendedValidation = Self.id(SheetNames.extendedValidation)
+    let extendedID = Self.id(SheetNames.extendedID)
+
+    let r = Self.id("r")
+    let s = Self.id("s")
+    let t = Self.id("t")
+    let cm = Self.id("cm")
+    let vm = Self.id("vm")
+    let customFormat = Self.id("customFormat")
+    let ref = Self.id("ref")
+    let si = Self.id("si")
+    let sqref = Self.id("sqref")
+    let pivot = Self.id("pivot")
+    let min = Self.id("min")
+    let max = Self.id("max")
+    let style = Self.id("style")
+    let width = Self.id("width")
+    let defaultColumnWidth = Self.id("defaultColWidth")
+    let rowDefaults = ["zeroHeight", "thickTop", "thickBottom"].map { Self.id($0) }
+    let type = Self.id("type")
+    let priority = Self.id("priority")
+    let identifier = Self.id("id")
+    let ruleAttributes = SheetNames.ruleAttributes.map { (name: $0, id: Self.id($0)) }
+    let ruleChildren = SheetNames.childAttributes.map { child in
+        Element(
+            id: Self.id(child.element), label: child.element.localName,
+            attributes: child.attributes.map { (name: $0, id: Self.id($0)) })
+    }
+
+    private static func id(_ name: XMLName) -> XMLNameID? { SheetNames.vocabulary.id(of: name) }
+    private static func id(_ attribute: String) -> XMLNameID? { id(XMLName(nil, attribute)) }
+}
+
+extension XMLStartElement {
+    fileprivate func text(_ name: XMLNameID?) -> String? { name.flatMap { attribute($0) } }
+    fileprivate func has(_ name: XMLNameID?) -> Bool { name.map { hasAttribute($0) } ?? false }
+    fileprivate func number(_ name: XMLNameID?) -> XMLAttributeValueOf<Int> { name.map { integer($0) } ?? .absent }
+}
+
+// MARK: - the pass
+
+/// The empty cells of a set of rows, by column.
+private struct ColumnCounts {
+    var cells = [Int64](repeating: 0, count: XMLCellAddress.maxColumn + 1)
+    var bytes = [Int64](repeating: 0, count: XMLCellAddress.maxColumn + 1)
+}
+
+/// The users of the shared formulas that may read a format. Usually the declaring cell comes first and there is
+/// nothing to hold but one bit per `si`; a user in front of its declaration is held until that comes.
+private struct SharedFormulas {
+    /// Excel numbers them from 0; one bit each, at most 2 MiB.
+    private static let maxNumber = 1 << 24
+
+    private var declared: [UInt64] = []
+    private var readers: Set<Int> = []
+    private var declaredTwice: Set<Int> = []
+    private var users: [Int: CellArea] = [:]
+    /// Some user has no usable `si` or address.
+    private(set) var hasUnknownUser = false
+
+    mutating func declare(_ number: Int?, readsFormat: Bool) {
+        guard let number, number < Self.maxNumber else {
+            hasUnknownUser = true
+            return
+        }
+        let isRepeated = isDeclared(number)
+        if number >> 6 >= declared.count {
+            declared.append(contentsOf: repeatElement(0, count: (number >> 6) + 1 - declared.count))
+        }
+        declared[number >> 6] |= 1 << UInt64(number & 63)
+        if readsFormat {
+            readers.insert(number)
+            if isRepeated { declaredTwice.insert(number) }
+        } else if readers.contains(number) {
+            declaredTwice.insert(number)
+        } else {
+            users[number] = nil
+        }
+    }
+
+    /// Returns whether one more rectangle is held now.
+    mutating func use(_ number: Int?, at cell: XMLCellAddress?) -> Bool {
+        guard let number, number < Self.maxNumber, let cell else {
+            hasUnknownUser = true
+            return false
+        }
+        if isDeclared(number), !readers.contains(number) { return false }
+        guard let area = users[number] else {
+            users[number] = CellArea(
+                firstRow: cell.row, firstColumn: cell.column, lastRow: cell.row, lastColumn: cell.column)
+            return true
+        }
+        users[number] = CellArea(
+            firstRow: min(area.firstRow, cell.row), firstColumn: min(area.firstColumn, cell.column),
+            lastRow: max(area.lastRow, cell.row), lastColumn: max(area.lastColumn, cell.column))
+        return false
+    }
+
+    func users(of number: Int?) -> (area: CellArea?, areUnclear: Bool) {
+        guard let number else { return (nil, true) }
+        return (users[number], hasUnknownUser || declaredTwice.contains(number))
+    }
+
+    private func isDeclared(_ number: Int) -> Bool {
+        number >> 6 < declared.count && declared[number >> 6] & (1 << UInt64(number & 63)) != 0
+    }
+}
+
+/// The handler of pass 1, with byte offsets (`XMLTagHandler`) or without (`XMLEventHandler`).
+///
+/// An element is taken for a row or a cell only on its exact path. Whatever stands elsewhere is content or a
+/// problem, never an empty cell.
+private final class SheetPass: XMLTagHandler, XMLEventHandler {
+    private enum TextTarget {
+        case cellFormula, ruleFormula, otherFormula, extendedArea, validationArea, identifier, inRule
+    }
+
+    private struct OpenFormula {
+        let kind: FormatFormula.Kind
+        let reference: String?
+        let number: Int?
+        let cell: XMLCellAddress?
+    }
+
+    private let ids = SheetIDs()
+    private let limit: MemoCost
+    private let knowsBytes: Bool
+    private var scan = SheetScan()
+    private var used = MemoCost.zero
+    private var target: TextTarget?
+
+    // sheetData
+    private var inSheetData = false
+    private var sawSheetData = false
+    /// The depth of the open element that is not on the path row/c; its subtree holds content only.
+    private var strangeDepth: Int?
+    private var inRow = false
+    private var row = 0
+    private var column = 0
+    private var rowHasContent = false
+    private var rowIsStyled = false
+    /// Cells inside strange markup of this row: the place of a cell without `r` after them is not known.
+    private var placeIsLost = false
+    private var inCell = false
+    private var cellHasContent = false
+    private var cellIsPlain = false
+    private var maxRow = 0
+    private var maxColumn = 0
+    /// Rows up to the last one with content, and the rows after it; the second joins the first at the next content.
+    private var above = ColumnCounts()
+    private var below = ColumnCounts()
+    private var belowColumns: [Int] = []
+    private var styledRowsBelow: Int64 = 0
+
+    // formulas of cells
+    private var formula: OpenFormula?
+    private var shared = SharedFormulas()
+    private var sharedNumbers: [Int?] = []  // of `scan.formatFormulas`
+    private var outsideFormulas: Set<String> = []
+
+    // the rest of the sheet
+    private var inColumns = false
+    private var inBlock = false
+    private var inRule = false
+    private var ruleChildDepth: Int?
+    private var extendedDepth: Int?
+    private var extendedFirst = 0
+    private var extendedAreas: [CellArea]?
+    private var extendedAreaCount = 0
+    private var validationDepth: Int?
+    private var validationAreaCount = 0
+
+    init(limit: MemoCost, knowsBytes: Bool) {
+        self.limit = limit
+        self.knowsBytes = knowsBytes
+    }
+
+    // MARK: events
+
+    func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
+        start(element)
+    }
+
+    func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
+        end(depth: element.depth, length: element.end - element.start)
+    }
+
+    func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
+        end(depth: depth, length: 0)
+    }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        let directive = inSheetData ? startInSheetData(element) : startOutside(element)
+        return scan.isOverLimit ? .stop : directive
+    }
+
+    private func end(depth: Int, length: Int64) -> XMLDirective {
+        if inSheetData { endInSheetData(depth: depth, length: length) } else { endOutside(depth: depth) }
+        return scan.isOverLimit ? .stop : .proceed
+    }
+
+    func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
+        let wanted = target
+        target = nil
+        switch wanted {
+        case .cellFormula: endFormula(value)
+        case .ruleFormula:
+            hold(value)
+            editRule { $0.formulas.append(value) }
+            noteOutside(value)
+        case .otherFormula: noteOutside(value)
+        case .extendedArea:
+            extendedAreaCount += 1
+            extendedAreas = SheetRangeText.areas(value)
+        case .validationArea:
+            validationAreaCount += 1
+            addInput(value)
+        case .identifier:
+            let id = String(value.drop { $0.isWhitespace }.reversed().drop { $0.isWhitespace }.reversed())
+            hold(id)
+            editRule { $0.extensionIDs.append(id) }
+        case .inRule:
+            if value.contains(where: { !$0.isWhitespace }) { editRule { $0.hasExtension = true } }
+        case nil: break
+        }
+        return scan.isOverLimit ? .stop : .proceed
+    }
+
+    /// Text is collected for one element at a time; inside it everything goes on as usual.
+    private func collect(_ wanted: TextTarget) -> XMLDirective {
+        guard target == nil else { return .proceed }
+        target = wanted
+        return .collectText
+    }
+
+    func finish(refusal: SheetScan.Refusal?) -> SheetScan {
+        if scan.refusal == nil { scan.refusal = refusal }
+        guard !scan.isOverLimit else {
+            var empty = SheetScan()
+            empty.refusal = scan.refusal
+            empty.cellProblem = scan.cellProblem
+            empty.isOverLimit = true
+            empty.cost = used
+            return empty
+        }
+        scan.boundary = DataBoundary(maxRow: maxRow, maxColumn: maxColumn)
+        scan.tail = tail()
+        sortColumns()
+        for (index, number) in sharedNumbers.enumerated() where scan.formatFormulas[index].kind == .shared {
+            let (area, areUnclear) = shared.users(of: number)
+            scan.formatFormulas[index].users = area
+            scan.formatFormulas[index].usersAreUnclear = areUnclear
+        }
+        scan.formatFormulasOutsideCells = outsideFormulas.sorted()
+        scan.cost = used
+        return scan
+    }
+
+    // MARK: what is held
+
+    private func add(_ cost: MemoCost) {
+        used = used + cost
+        if !used.fits(in: limit) { scan.isOverLimit = true }
+    }
+
+    /// Each string costs a fixed sum besides its bytes, so that many short ones are bounded too.
+    private func hold(_ text: String) {
+        add(MemoCost(ruleTextBytes: text.utf8.count + 32))
+    }
+
+    private func problem(_ found: SheetScan.CellProblem) {
+        if scan.cellProblem == nil { scan.cellProblem = found }
+    }
+
+    private func formatProblem(_ found: SheetFormats.Problem) {
+        if scan.formats.problem == nil { scan.formats.problem = found }
+    }
+
+    private func noteOutside(_ formula: String) {
+        guard FormatFormulaTest.mayReadFormat(formula), outsideFormulas.insert(formula).inserted else { return }
+        hold(formula)
+        add(MemoCost(formatFormulas: 1))
+    }
+
+    // MARK: sheetData
+
+    private func startInSheetData(_ element: borrowing XMLStartElement) -> XMLDirective {
+        let depth = element.depth
+        if strangeDepth != nil { return startStrange(element) }
+        if inCell {
+            if element.name == ids.value || element.name == ids.inlineString {
+                cellHasContent = true
+            } else if element.name == ids.formula {
+                cellHasContent = true
+                return startFormula(element, at: XMLCellAddress(row: row, column: column))
+            }
+            cellIsPlain = false
+            return .proceed
+        }
+        if depth == 3, element.name == ids.cell {
+            startCell(element)
+        } else if depth == 2, element.name == ids.row {
+            startRow(element)
+        } else {
+            strangeDepth = depth
+            if depth == 2 { problem(.unexpectedMarkup) }
+            return startStrange(element)
+        }
+        return .proceed
+    }
+
+    /// Inside markup that is not on the path row/c, such as `mc:AlternateContent`: every cell counts as content.
+    private func startStrange(_ element: borrowing XMLStartElement) -> XMLDirective {
+        if element.name == ids.cell {
+            placeIsLost = true
+            if let cell = ids.r.flatMap({ element.cellAddress($0).value }), inRow, cell.row == row {
+                rowHasContent = true
+                maxColumn = max(maxColumn, cell.column)
+            } else {
+                problem(.cellAddress)
+            }
+        } else if element.name == ids.row {
+            problem(.unexpectedMarkup)
+        } else if element.name == ids.formula {
+            return startFormula(element, at: nil)
+        }
+        return .proceed
+    }
+
+    private func startRow(_ element: borrowing XMLStartElement) {
+        let last = row
+        switch element.number(ids.r) {
+        case .absent: row = last + 1
+        case .value(let number): row = number
+        case .invalid: problem(.rowOrder)
+        }
+        if row <= last || row > XMLCellAddress.maxRow {
+            problem(.rowOrder)
+            row = min(row, XMLCellAddress.maxRow)
+        }
+        inRow = true
+        column = 0
+        rowHasContent = false
+        placeIsLost = false
+        rowIsStyled = element.text(ids.customFormat).flatMap(XMLValues.boolean) ?? false
+        scan.rowCount += 1
+    }
+
+    private func startCell(_ element: borrowing XMLStartElement) {
+        let last = column
+        var known = 0
+        switch ids.r.map({ element.cellAddress($0) }) ?? .absent {
+        case .value(let cell):
+            known = 1
+            column = cell.column
+            if cell.row != row { problem(.cellAddress) } else if column <= last { problem(.cellOrder) }
+        case .absent:
+            column = last + 1
+            if placeIsLost || column > XMLCellAddress.maxColumn {
+                problem(.cellAddress)
+                column = min(column, XMLCellAddress.maxColumn)
+            }
+        case .invalid:
+            known = 1
+            problem(.cellAddress)
+        }
+        inCell = true
+        cellHasContent = false
+        if element.has(ids.s) { known += 1 }
+        if element.attributeCount > known, element.has(ids.t) { known += 1 }
+        cellIsPlain = element.attributeCount == known
+        if !cellIsPlain { cellHasContent = element.has(ids.cm) || element.has(ids.vm) }
+        scan.cellCount += 1
+    }
+
+    private func endInSheetData(depth: Int, length: Int64) {
+        if let strange = strangeDepth {
+            if depth == strange { strangeDepth = nil }
+            return
+        }
+        switch depth {
+        case 3: endCell(length: length)
+        case 2: endRow()
+        case 1: inSheetData = false
+        default: break
+        }
+    }
+
+    private func endCell(length: Int64) {
+        inCell = false
+        if cellHasContent {
+            scan.contentCount += 1
+            rowHasContent = true
+            maxColumn = max(maxColumn, column)
+        } else if cellIsPlain, column > 0 {
+            if below.cells[column] == 0 { belowColumns.append(column) }
+            below.cells[column] += 1
+            below.bytes[column] += length
+        }
+    }
+
+    private func endRow() {
+        inRow = false
+        guard rowHasContent else {
+            if rowIsStyled { styledRowsBelow += 1 }
+            return
+        }
+        maxRow = row
+        styledRowsBelow = 0
+        // no more work than there were empty cells
+        for column in belowColumns {
+            above.cells[column] += below.cells[column]
+            above.bytes[column] += below.bytes[column]
+            below.cells[column] = 0
+            below.bytes[column] = 0
+        }
+        belowColumns.removeAll(keepingCapacity: true)
+    }
+
+    private func tail() -> SheetTail {
+        let right = (maxColumn + 1)..<(XMLCellAddress.maxColumn + 1)
+        let cells = above.cells[right].reduce(0, +) + below.cells.reduce(0, +)
+        let bytes = above.bytes[right].reduce(0, +) + below.bytes.reduce(0, +)
+        return SheetTail(cells: cells, bytes: knowsBytes ? bytes : nil, styledRows: styledRowsBelow)
+    }
+
+    // MARK: formulas of cells
+
+    private func startFormula(_ element: borrowing XMLStartElement, at cell: XMLCellAddress?) -> XMLDirective {
+        guard target == nil else { return .proceed }
+        guard element.attributeCount > 0 else {
+            formula = OpenFormula(kind: .normal, reference: nil, number: nil, cell: cell)
+            return collect(.cellFormula)
+        }
+        let kind: FormatFormula.Kind =
+            switch element.text(ids.t) {
+            case nil, "normal": .normal
+            case "shared": .shared
+            case "array": .array
+            case "dataTable": .dataTable
+            default: .unknown
+            }
+        formula = OpenFormula(
+            kind: kind, reference: element.text(ids.ref), number: element.number(ids.si).value, cell: cell)
+        return collect(.cellFormula)
+    }
+
+    private func endFormula(_ text: String) {
+        guard let open = formula else { return }
+        formula = nil
+        let readsFormat = !text.isEmpty && FormatFormulaTest.mayReadFormat(text)
+        if open.kind == .shared {
+            if !text.isEmpty, open.reference != nil {
+                shared.declare(open.number, readsFormat: readsFormat)
+            } else if shared.use(open.number, at: open.cell) {
+                add(MemoCost(areas: 1))
+            }
+        }
+        guard readsFormat else { return }
+        hold(text)
+        hold(open.reference ?? "")
+        add(MemoCost(formatFormulas: 1))
+        sharedNumbers.append(open.number)
+        scan.formatFormulas.append(
+            FormatFormula(cell: open.cell, kind: open.kind, reference: open.reference, text: text))
+    }
+
+    // MARK: around sheetData
+
+    private func startOutside(_ element: borrowing XMLStartElement) -> XMLDirective {
+        let depth = element.depth
+        if depth == 0 {
+            guard element.name == ids.worksheet else {
+                scan.refusal = .notWorksheet
+                return .stop
+            }
+            return .proceed
+        }
+        if inRule { return startInRule(element) }
+        switch element.name {
+        case nil: return startUnknown(element)
+        case ids.sheetData:
+            if depth == 1, !sawSheetData { inSheetData = true } else { problem(.unexpectedMarkup) }
+            sawSheetData = true
+        case ids.formatDefaults: readDefaults(element)
+        case ids.columns:
+            if depth == 1 { inColumns = true } else { problem(.unexpectedMarkup) }
+        case ids.column: readColumn(element)
+        case ids.dimension:
+            if depth == 1, let ref = element.text(ids.ref) {
+                hold(ref)
+                scan.dimension = ref
+            }
+        case ids.mergeCell: protect(element, .merge)
+        case ids.hyperlink: protect(element, .hyperlink)
+        case ids.validation: addInput(element.text(ids.sqref) ?? "")
+        case ids.formula, ids.validationFormula1, ids.validationFormula2, ids.ruleFormula:
+            return collect(.otherFormula)
+        case ids.formatting: startBlock(element)
+        case ids.rule: startRule(element)
+        case ids.extendedFormatting:
+            extendedDepth = depth
+            extendedFirst = scan.formats.extended.count
+            extendedAreas = nil
+            extendedAreaCount = 0
+        case ids.extendedRule: addExtendedRule(element)
+        case ids.extendedValidation:
+            validationDepth = depth
+            validationAreaCount = 0
+        default: return startUnknown(element)
+        }
+        return .proceed
+    }
+
+    /// `xm:sqref` and `xm:f` are in a namespace the reader does not name: they are told apart by their place, a child
+    /// of the x14 element or something deeper ([MS-XLSX] CT_ConditionalFormatting, CT_DataValidation of x14).
+    private func startUnknown(_ element: borrowing XMLStartElement) -> XMLDirective {
+        if inBlock, element.depth == 2 { editBlock { $0.hasExtension = true } }
+        guard let outer = extendedDepth ?? validationDepth else { return .proceed }
+        switch element.namespace {
+        case .spreadsheetML, .spreadsheetML2009, .markupCompatibility: return .proceed
+        default: break
+        }
+        guard element.depth == outer + 1 else { return collect(.otherFormula) }
+        return collect(extendedDepth != nil ? .extendedArea : .validationArea)
+    }
+
+    private func endOutside(depth: Int) {
+        if inRule {
+            if ruleChildDepth != nil { editRule { $0.children += ")" } }
+            if ruleChildDepth == depth { ruleChildDepth = nil }
+            if depth == 2 { inRule = false }
+            return
+        }
+        if depth == 1 {
+            inColumns = false
+            inBlock = false
+        }
+        if depth == extendedDepth {
+            extendedDepth = nil
+            let areas = extendedAreaCount == 1 ? extendedAreas : nil
+            add(MemoCost(areas: areas?.count ?? 0))  // once: the rules share the list
+            for index in extendedFirst..<scan.formats.extended.count { scan.formats.extended[index].areas = areas }
+            extendedAreas = nil
+        }
+        if depth == validationDepth {
+            validationDepth = nil
+            if validationAreaCount != 1 { scan.inputIsUnreadable = true }
+        }
+    }
+
+    private func readDefaults(_ element: borrowing XMLStartElement) {
+        guard element.depth == 1 else { return problem(.unexpectedMarkup) }
+        scan.defaultColumnWidth = element.text(ids.defaultColumnWidth)
+        hold(scan.defaultColumnWidth ?? "")
+        for id in ids.rowDefaults {
+            // a value that is no boolean keeps the rows too
+            if let text = element.text(id), XMLValues.boolean(text) != false { scan.keepsBareRows = true }
+        }
+    }
+
+    private func readColumn(_ element: borrowing XMLStartElement) {
+        guard inColumns, element.depth == 2 else { return problem(.unexpectedMarkup) }
+        let style = element.number(ids.style)
+        guard let first = element.number(ids.min).value, let last = element.number(ids.max).value, first >= 1,
+            first <= last, last <= XMLCellAddress.maxColumn, style != .invalid,
+            scan.columns.count < XMLCellAddress.maxColumn  // more of them overlap
+        else { return problem(.columns) }
+        let width = element.text(ids.width)
+        let known = 2 + (style == .absent ? 0 : 1) + (width == nil ? 0 : 1)
+        hold(width ?? "")
+        scan.columns.append(
+            SheetColumn(
+                first: first, last: last, style: style.value, width: width,
+                hasOtherAttributes: element.attributeCount > known))
+    }
+
+    private func sortColumns() {
+        scan.columns.sort { ($0.first, $0.last) < ($1.first, $1.last) }
+        if zip(scan.columns, scan.columns.dropFirst()).contains(where: { $0.last >= $1.first }) { problem(.columns) }
+    }
+
+    private func protect(_ element: borrowing XMLStartElement, _ reason: KeptReason) {
+        guard let areas = SheetRangeText.areas(element.text(ids.ref) ?? "") else { return problem(.protectedArea) }
+        add(MemoCost(areas: areas.count))
+        scan.protected += areas.map { KeepArea(area: $0, reason: reason) }
+    }
+
+    private func addInput(_ text: String) {
+        guard let areas = SheetRangeText.areas(text) else {
+            scan.inputIsUnreadable = true
+            return
+        }
+        add(MemoCost(areas: areas.count))
+        scan.input += areas
+    }
+
+    // MARK: conditional formatting
+
+    private func startBlock(_ element: borrowing XMLStartElement) {
+        guard element.depth == 1 else { return formatProblem(.unexpectedMarkup) }
+        let areas = SheetRangeText.areas(element.text(ids.sqref) ?? "")
+        if areas == nil { formatProblem(.unreadable) }
+        let pivot = element.text(ids.pivot)
+        let known = (element.has(ids.sqref) ? 1 : 0) + (pivot == nil ? 0 : 1)
+        add(MemoCost(ruleTextBytes: 64, areas: areas?.count ?? 0))
+        inBlock = true
+        scan.formats.blocks.append(
+            ConditionalBlock(
+                areas: areas ?? [], isPivot: pivot.map { XMLValues.boolean($0) != false } ?? false,
+                hasExtension: element.attributeCount > known))
+    }
+
+    private func startRule(_ element: borrowing XMLStartElement) {
+        guard inBlock, element.depth == 2 else { return formatProblem(.unexpectedMarkup) }
+        let type = element.text(ids.type)
+        let priorityText = element.text(ids.priority)
+        let priority = priorityText.flatMap(XMLValues.int)
+        if priority == nil { formatProblem(.unreadable) }
+        let attributes = attributes(ids.ruleAttributes, of: element)
+        let known = attributes.count + (type == nil ? 0 : 1) + (priorityText == nil ? 0 : 1)
+        add(MemoCost(rules: 1))
+        hold(type ?? "")
+        for attribute in attributes { hold(attribute.value) }
+        inRule = true
+        ruleChildDepth = nil
+        editBlock {
+            $0.rules.append(
+                ConditionalRule(
+                    type: type ?? "", priority: priority ?? 0, attributes: attributes,
+                    hasExtension: element.attributeCount > known))
+        }
+    }
+
+    private func startInRule(_ element: borrowing XMLStartElement) -> XMLDirective {
+        if element.depth == 3 {
+            if element.name == ids.ruleFormula { return collect(.ruleFormula) }
+            if appendChild(element) {
+                ruleChildDepth = 3
+                return collect(.inRule)
+            }
+            editRule { $0.hasExtension = true }
+        } else if ruleChildDepth != nil {
+            if !appendChild(element) {
+                editRule {
+                    $0.hasExtension = true
+                    $0.children += "("
+                }
+            }
+        } else if element.name == ids.extendedID {
+            return collect(.identifier)
+        } else if element.name == ids.rule {
+            formatProblem(.unexpectedMarkup)
+        } else if element.name == ids.ruleFormula {
+            return collect(.otherFormula)
+        }
+        return .proceed
+    }
+
+    /// False if the element is none of the known children of a rule.
+    private func appendChild(_ element: borrowing XMLStartElement) -> Bool {
+        guard let name = element.name, let child = ids.ruleChildren.first(where: { $0.id == name }) else {
+            return false
+        }
+        let attributes = attributes(child.attributes, of: element)
+        // the length in front of a value makes the text readable in one way only
+        let text = attributes.reduce(into: "(" + child.label) {
+            $0 += " \($1.name):\($1.value.utf8.count):\($1.value)"
+        }
+        hold(text)
+        let hasOthers = element.attributeCount > attributes.count
+        editRule {
+            $0.children += text
+            if hasOthers { $0.hasExtension = true }
+        }
+        return true
+    }
+
+    private func attributes(
+        _ names: [(name: String, id: XMLNameID?)], of element: borrowing XMLStartElement
+    ) -> [ConditionalRule.Attribute] {
+        var found: [ConditionalRule.Attribute] = []
+        for (name, id) in names {
+            if let value = element.text(id) { found.append(ConditionalRule.Attribute(name: name, value: value)) }
+        }
+        return found
+    }
+
+    private func addExtendedRule(_ element: borrowing XMLStartElement) {
+        let id = element.text(ids.identifier)
+        add(MemoCost(rules: 1))
+        hold(id ?? "")
+        scan.formats.extended.append(
+            ExtendedRule(id: id, priority: element.text(ids.priority).flatMap(XMLValues.int), areas: nil))
+    }
+
+    private func editBlock(_ body: (inout ConditionalBlock) -> Void) {
+        guard !scan.formats.blocks.isEmpty else { return }
+        body(&scan.formats.blocks[scan.formats.blocks.count - 1])
+    }
+
+    private func editRule(_ body: (inout ConditionalRule) -> Void) {
+        editBlock { block in
+            guard !block.rules.isEmpty else { return }
+            body(&block.rules[block.rules.count - 1])
+        }
+    }
+}
