@@ -872,6 +872,51 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
         #expect(Set([0, 3, 4, 7, 9, 10].map { looks[$0] }).count == 6)
     }
 
+    /// A module that forgets the range of a formula, or the filters of a pivot table, plans to empty it. Every count
+    /// agrees with the plan; the look is the same as well, but the cells wait for values.
+    @Test(arguments: ["array", "dataTable", "new", "shared"])
+    func aForgottenRangeOfAFormulaIsFound(type: String) async throws {
+        let styles = try styles()
+        let data = "<row r=\"1\"><c r=\"A1\"><f t=\"\(type)\" ref=\"A1:A3\" si=\"0\">1</f><v>7</v></c></row>"
+        func check(_ row: String, _ copy: String, cells: Int64?, lines: Int64?) async throws -> [L2Difference] {
+            let edit = SheetEdit(
+                basis: SheetBasis(boundary: DataBoundary(maxRow: 1, maxColumn: 1), styleClasses: [0, 0], keep: []),
+                cells: cells.map { CellTrim(expected: CellTrimCounts(cells: $0, rows: $0)) },
+                lines: lines.map {
+                    LineStyleTrim(
+                        input: [],
+                        expected: LineStyleCounts(
+                            rows: $0, columns: 0, removedColumns: 0, removedRowsAlone: 0, removedRowsWithCells: 0))
+                })
+            let texts = [row, copy].map { Array((head + "<sheetData>\(data)\($0)</sheetData></worksheet>").utf8) }
+            return try await XLCoreTests.check(
+                Case(part: sheetPart, source: texts[0], copy: texts[1], edit: edit, styles: styles, related: []))
+        }
+        let isFound = type != "shared"  // its cells have an `f` each: an empty one gets nothing
+        let cell = try await check("<row r=\"3\"><c r=\"A3\" s=\"1\"/></row>", "", cells: 1, lines: nil)
+        #expect(cell.contains { $0.check == .undeclaredChange } == isFound && cell.isEmpty != isFound)
+        let line = try await check(
+            "<row r=\"3\" s=\"1\" customFormat=\"1\" ht=\"9\"/>", "<row r=\"3\" ht=\"9\"/>", cells: nil, lines: 1)
+        #expect(line.contains { $0.check == .undeclaredChange } == isFound && line.isEmpty != isFound)
+        // below the range nothing is protected
+        #expect(try await check("<row r=\"4\"><c r=\"A4\" s=\"1\"/></row>", "", cells: 1, lines: nil) == [])
+    }
+
+    /// A range that cannot be read: nobody knows which cells wait for values.
+    @Test func anUnreadableRangeOfAFormulaIsRefused() async throws {
+        let data = "<row r=\"1\"><c r=\"A1\"><f t=\"array\">1</f><v>7</v></c></row>"
+        let edit = SheetEdit(
+            basis: SheetBasis(boundary: DataBoundary(maxRow: 1, maxColumn: 1), styleClasses: [0, 0], keep: []),
+            cells: CellTrim(expected: CellTrimCounts(cells: 1, rows: 1)))
+        let source = head + "<sheetData>\(data)<row r=\"3\"><c r=\"A3\" s=\"1\"/></row></sheetData></worksheet>"
+        let copy = head + "<sheetData>\(data)</sheetData></worksheet>"
+        let found = try await check(
+            Case(
+                part: sheetPart, source: Array(source.utf8), copy: Array(copy.utf8), edit: edit, styles: styles(),
+                related: []))
+        #expect(found.map(\.check) == [.unreadable])
+    }
+
     /// Fills 0 and 1 with contents Excel does not respect ([MS-OI29500], 18.8.21 b): each is itself only, and a
     /// module that believes the file is found out though every count agrees with its plan.
     @Test(arguments: [
@@ -921,12 +966,13 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
     /// style. Every count agrees with the plan, and the change of the look is still found.
     @Test(arguments: [
         "<alignment horizontal=\"fill\"/>", "<alignment horizontal=\"centerContinuous\"/>",
-        "<extLst><ext uri=\"u\"/></extLst>", "<alignment new=\"1\"/>",
+        "<extLst><ext uri=\"u\"/></extLst>", "<alignment new=\"1\"/>", "pivotButton",
     ])
     func aMistakeOfTheModuleAboutAStyleIsFound(content: String) async throws {
         let styles = try styles(
             "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><cellXfs><xf/>"
-                + "<xf>\(content)</xf></cellXfs></styleSheet>")
+                + (content == "pivotButton" ? "<xf pivotButton=\"1\"/>" : "<xf>\(content)</xf>")
+                + "</cellXfs></styleSheet>")
         let data = "<row r=\"1\"><c r=\"A1\" s=\"1\"><v>7</v></c>"
         let wrong = SheetBasis(boundary: DataBoundary(maxRow: 1, maxColumn: 1), styleClasses: [0, 0], keep: [])
         func found(_ source: String, _ copy: String, _ cells: CellTrimCounts?, _ lines: LineStyleCounts?) async throws
@@ -968,7 +1014,7 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
         let ordinary = try looks(
             "", "",
             [
-                "<xf numFmtId=\"1\" fontId=\"1\" xfId=\"1\" quotePrefix=\"1\" pivotButton=\"1\"/>",
+                "<xf numFmtId=\"1\" fontId=\"1\" xfId=\"1\" quotePrefix=\"1\" pivotButton=\"0\"/>",
                 "<xf applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\" "
                     + "applyProtection=\"1\" xmlns:w=\"urn:w\"/>",
                 "<xf><alignment readingOrder=\"1\"/><protection/></xf>",

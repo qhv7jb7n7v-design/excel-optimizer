@@ -113,6 +113,9 @@ struct KeepAreas: Sendable, Equatable {
             return
         }
         areas += parsed.map { KeepArea(area: $0, reason: source.reason) }
+        if source == .pivot {
+            areas += parsed.compactMap(handler.filterArea).map { KeepArea(area: $0, reason: .pivot) }
+        }
         switch source {
         case .table:
             tableFormulas += handler.formulas
@@ -179,11 +182,14 @@ private final class SidePartHandler: XMLEventHandler {
     private static let conditionalFormat2009 = XMLName(.spreadsheetML2009, "conditionalFormat")
     private static let columnFormula = XMLName(.spreadsheetML, "calculatedColumnFormula")
     private static let totalsFormula = XMLName(.spreadsheetML, "totalsRowFormula")
+    private static let pageField = XMLName(.spreadsheetML, "pageField")
     private static let ref = XMLName(nil, "ref")
+    private static let pageRows = XMLName(nil, "rowPageCount")
+    private static let pageColumns = XMLName(nil, "colPageCount")
     private static let priority = XMLName(nil, "priority")
     static let vocabulary = XMLVocabulary([
         table, location, comment, threadedComment, conditionalFormat, conditionalFormat2009, columnFormula,
-        totalsFormula, ref, priority,
+        totalsFormula, pageField, ref, pageRows, pageColumns, priority,
     ])
 
     private(set) var tables: [String] = []
@@ -196,6 +202,28 @@ private final class SidePartHandler: XMLEventHandler {
     /// A range is missing, or there are more than a part may hold.
     private(set) var isIncomplete = false
     private var held = Kept()
+    /// Report filters: how many there are, and how `location` says they stand; nil: not said, or no number.
+    private var filters = 0
+    private var filterRows: Int?
+    private var filterColumns: Int?
+    private var saysFilters = false
+
+    /// The report filters stand above the table and are not in `location/@ref` ([MS-OI29500], 18.10.1.49 b): a label
+    /// and a value side by side, a free column between two pairs, a free row before the table (not checked in Excel).
+    /// When the counts do not tell, everything above the table is taken. nil: there are no filters.
+    func filterArea(above table: CellArea) -> CellArea? {
+        guard filters > 0 || saysFilters, table.firstRow > 1 else { return nil }
+        let whole = KeepAreas.wholeSheet
+        guard let rows = filterRows, let columns = filterColumns, (1...whole.lastRow).contains(rows),
+            (1...whole.lastColumn).contains(columns), rows * columns >= filters
+        else {
+            return CellArea(
+                firstRow: 1, firstColumn: 1, lastRow: table.firstRow - 1, lastColumn: whole.lastColumn)
+        }
+        return CellArea(
+            firstRow: max(table.firstRow - rows - 1, 1), firstColumn: table.firstColumn, lastRow: table.firstRow - 1,
+            lastColumn: min(table.firstColumn + 3 * columns - 1, whole.lastColumn))
+    }
 
     private func id(_ name: XMLName) -> XMLNameID? { Self.vocabulary.id(of: name) }
 
@@ -220,7 +248,16 @@ private final class SidePartHandler: XMLEventHandler {
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
         guard let name = element.name else { return .proceed }
         if name == id(Self.table), element.depth == 0 { return take(element, into: &tables) }
-        if name == id(Self.location) { return take(element, into: &locations) }
+        if name == id(Self.location) {
+            let rows = id(Self.pageRows).flatMap { element.attribute($0) }
+            let columns = id(Self.pageColumns).flatMap { element.attribute($0) }
+            filterRows = rows.flatMap(XMLValues.uint32).map { Int($0) }
+            filterColumns = columns.flatMap(XMLValues.uint32).map { Int($0) }
+            // zero is the default of both
+            saysFilters = (rows != nil && filterRows != 0) || (columns != nil && filterColumns != 0)
+            return take(element, into: &locations)
+        }
+        if name == id(Self.pageField) { filters += 1 }
         if name == id(Self.comment) { return take(element, into: &comments) }
         if name == id(Self.threadedComment) { return take(element, into: &threadedComments) }
         if name == id(Self.conditionalFormat) || name == id(Self.conditionalFormat2009) {

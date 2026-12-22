@@ -210,6 +210,49 @@
   "note": "a sheet without data is a prepared form: nothing is offered",
   "offered": false
  },
+ "neg_pivot_button.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "pivot"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "pivot"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "pivot"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "pivot"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "note": "pivotButton is a part of how a cell is drawn (§18.8.45)",
+  "offered": false
+ },
  "neg_reserved_fill_0.xlsx": {
   "alone": {
    "cols": [],
@@ -667,6 +710,61 @@
   "note": "CELL reads the format of A8: row 8 keeps its style",
   "offered": true
  },
+ "pos_formula_ranges.xlsx": {
+  "alone": {
+   "cols": [
+    "J:J"
+   ],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "formulaRange"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [
+    9
+   ],
+   "rowsKept": [
+    [
+     8,
+     "formulaRange"
+    ]
+   ],
+   "rowsRemoved": [
+    9
+   ]
+  },
+  "blockers": [],
+  "both": {
+   "cols": [
+    "J:J"
+   ],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "formulaRange"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [
+    9
+   ],
+   "rowsKept": [
+    [
+     8,
+     "formulaRange"
+    ]
+   ],
+   "rowsRemoved": [
+    9
+   ]
+  },
+  "note": "an array formula C5:C8 and a data table B2:F2 write into row 8 and column E; a shared formula A5:A9 does not",
+  "offered": true
+ },
  "pos_hidden_by_default.xlsx": {
   "alone": {
    "cols": [],
@@ -757,6 +855,69 @@
    "rowsRemoved": []
   },
   "note": "prefix, single quotes, spaces, CRLF, customFormat='true'",
+  "offered": true
+ },
+ "pos_pivot_filters.xlsx": {
+  "alone": {
+   "cols": [
+    "J:J"
+   ],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "pivot"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [
+    6
+   ],
+   "rowsKept": [
+    [
+     7,
+     "pivot"
+    ],
+    [
+     8,
+     "pivot"
+    ]
+   ],
+   "rowsRemoved": [
+    6
+   ]
+  },
+  "blockers": [],
+  "both": {
+   "cols": [
+    "J:J"
+   ],
+   "colsDropped": [],
+   "colsKept": [
+    [
+     "E:E",
+     "pivot"
+    ]
+   ],
+   "removedCells": [],
+   "rows": [
+    6
+   ],
+   "rowsKept": [
+    [
+     7,
+     "pivot"
+    ],
+    [
+     8,
+     "pivot"
+    ]
+   ],
+   "rowsRemoved": [
+    6
+   ]
+  },
+  "note": "report filters in rows 7 and 8 above the table E10:F12",
   "offered": true
  },
  "pos_row_same_as_columns.xlsx": {

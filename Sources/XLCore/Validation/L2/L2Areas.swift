@@ -252,7 +252,7 @@ enum L2Areas {
             let summary = try XMLReader(vocabulary: handler.vocabulary, limits: limits)
                 .parse(try package.stream(part), handler: handler)
             guard !summary.cancelled, !summary.stoppedEarly else { throw .xml(line: 0, column: 0, offset: 0) }
-            related.areas += handler.areas
+            related.areas += handler.areas + handler.filterAreas
             related.pivotPriorities.formUnion(handler.priorities)
         }
         return related
@@ -274,10 +274,42 @@ private final class L2AreaHandler: XMLEventHandler {
     private let priority: XMLNameID?
     private(set) var areas: [CellArea] = []
     private(set) var priorities: Set<Int> = []
+    private let pageField: XMLNameID?
+    private let pageRows: XMLNameID?
+    private let pageColumns: XMLNameID?
+    private var pages = (rows: XMLAttributeValueOf<Int>.absent, columns: XMLAttributeValueOf<Int>.absent)
+    private var pageFields = 0
+
+    /// Where the report filters of a pivot table are: `location/@ref` leaves them out ([MS-OI29500], 18.10.1.49 b).
+    /// They fill `rowPageCount` rows by `colPageCount` pairs of cells from the first column of the table on, with a
+    /// free column after each pair and a free row before the table. Counts that cannot hold them: all rows above.
+    var filterAreas: [CellArea] {
+        func isNothing(_ count: XMLAttributeValueOf<Int>) -> Bool { count == .absent || count == .value(0) }
+        if pageFields == 0, isNothing(pages.rows), isNothing(pages.columns) { return [] }
+        var height = L2Reference.lastRow
+        var width: Int?
+        if case .value(let rows) = pages.rows, case .value(let columns) = pages.columns, rows > 0, columns > 0,
+            rows <= L2Reference.lastRow, columns <= L2Reference.lastColumn, rows * columns >= pageFields
+        {
+            height = rows + 1
+            width = columns * 3
+        }
+        return areas.filter { $0.firstRow > 1 }.map { table in
+            let first = width == nil ? 1 : table.firstColumn
+            return CellArea(
+                firstRow: max(1, table.firstRow - height), firstColumn: first, lastRow: table.firstRow - 1,
+                lastColumn: min(L2Reference.lastColumn, first + (width ?? L2Reference.lastColumn) - 1))
+        }
+    }
 
     init(_ name: XMLName) {
         let format = XMLName(.spreadsheetML, "conditionalFormat")
-        vocabulary = XMLVocabulary([name, format, XMLName(nil, "ref"), XMLName(nil, "priority")])
+        let field = XMLName(.spreadsheetML, "pageField")
+        let plain = ["ref", "priority", "rowPageCount", "colPageCount"].map { XMLName(nil, $0) }
+        vocabulary = XMLVocabulary([name, format, field] + plain)
+        pageField = name.localName == "location" ? vocabulary.id(of: field) : nil
+        pageRows = vocabulary.id(of: XMLName(nil, "rowPageCount"))
+        pageColumns = vocabulary.id(of: XMLName(nil, "colPageCount"))
         formatName = vocabulary.id(of: format)
         priority = vocabulary.id(of: XMLName(nil, "priority"))
         element = vocabulary.id(of: name)
@@ -291,7 +323,11 @@ private final class L2AreaHandler: XMLEventHandler {
             priorities.insert(number)
             return .proceed
         }
+        if element.name == pageField { pageFields += 1 }
         guard element.name == self.element else { return .proceed }
+        if pageField != nil, let pageRows, let pageColumns {
+            pages = (element.integer(pageRows), element.integer(pageColumns))
+        }
         guard let reference, let text = element.attribute(reference), let found = L2Reference.areas(Array(text.utf8)),
             !found.isEmpty
         else { return .stop }

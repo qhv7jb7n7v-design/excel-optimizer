@@ -1733,6 +1733,22 @@
         }
       }
     },
+    "md.kept.formulaRange": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ranges of array formulas and data tables"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "диапазоны формул массива и таблиц данных"
+          }
+        }
+      }
+    },
     "md.kept.hyperlink": {
       "localizations": {
         "en": {

@@ -16,6 +16,8 @@ struct VisibleStyleKey: Hashable, Sendable {
     let rotation: UInt32
     let locked: Bool
     let hidden: Bool
+    /// The cell is drawn with the button of a pivot table (§18.8.45).
+    let pivotButton: Bool
 
     /// `alignment/@horizontal` that carries the text of a cell over the empty ones to its right, as long as they
     /// have the same value (ECMA-376 Part 1, §18.18.40).
@@ -25,7 +27,7 @@ struct VisibleStyleKey: Hashable, Sendable {
 
     /// The key of the default format: nothing visible, locked.
     static let plain = VisibleStyleKey(
-        fill: nil, border: nil, spread: .none, rotation: 0, locked: true, hidden: false)
+        fill: nil, border: nil, spread: .none, rotation: 0, locked: true, hidden: false, pivotButton: false)
 }
 
 /// The visible keys of `cellXfs` and their classes.
@@ -66,7 +68,8 @@ struct VisibleStyles: Sendable {
         if own.fill != other.fill { return .fill }
         if own.border != other.border { return .border }
         if own.spread != other.spread || own.rotation != other.rotation { return .alignment }
-        return own == other ? nil : .protection
+        if own.locked != other.locked || own.hidden != other.hidden { return .protection }
+        return own == other ? nil : .pivot
     }
 }
 
@@ -386,12 +389,13 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
             let locked = flag(protections.first?.attribute("locked"), otherwise: true),
             let hidden = flag(protections.first?.attribute("hidden"), otherwise: false),
             let spread = spread(alignments.first?.attribute("horizontal")),
+            let pivotButton = flag(xf.attribute("pivotButton"), otherwise: false),
             let rotation = alignments.first?.attribute("textRotation").map(XMLValues.uint32) ?? 0
         else { return nil }
         return VisibleStyleKey(
             fill: fill, border: border,
             spread: spread, rotation: fill == nil && border == nil ? 0 : rotation,
-            locked: locked, hidden: hidden)
+            locked: locked, hidden: hidden, pivotButton: pivotButton)
     }
 
     /// nil: no value of `ST_HorizontalAlignment`.

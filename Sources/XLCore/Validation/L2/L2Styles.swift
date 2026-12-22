@@ -73,6 +73,7 @@ struct L2Styles: Sendable, Equatable {
         let rotation: Int
         let isLocked: Bool
         let isHidden: Bool
+        let hasButton: Bool
     }
 
     fileprivate init(_ tables: L2StylesHandler.Tables) {
@@ -101,7 +102,7 @@ struct L2Styles: Sendable, Equatable {
         for (index, format) in tables.formats.enumerated() {
             guard format.isKnown, let fillID = format.fill, let borderID = format.border, let spread = format.spread,
                 let rotation = format.rotation,
-                let isLocked = format.isLocked, let isHidden = format.isHidden,
+                let isLocked = format.isLocked, let isHidden = format.isHidden, let hasButton = format.hasButton,
                 let fill = number(fillID, in: fills.byIndex), let border = number(borderID, in: borders.byIndex)
             else {
                 looks.append(Self.unknown(index))
@@ -110,7 +111,7 @@ struct L2Styles: Sendable, Equatable {
             // rotation slants the sides and the fill of a cell; without either there is nothing to slant
             let key = Key(
                 fill: fill, border: border, spread: spread, rotation: fill == 0 && border == 0 ? 0 : rotation,
-                isLocked: isLocked, isHidden: isHidden)
+                isLocked: isLocked, isHidden: isHidden, hasButton: hasButton)
             if let known = classes[key] {
                 looks.append(known)
                 continue
@@ -122,7 +123,7 @@ struct L2Styles: Sendable, Equatable {
             }
             hasher.update(data: fills.texts[fill])
             hasher.update(data: borders.texts[border])
-            hasher.update(data: [spread, isLocked ? 1 : 0, isHidden ? 1 : 0] as [UInt8])
+            hasher.update(data: [spread, isLocked ? 1 : 0, isHidden ? 1 : 0, hasButton ? 1 : 0] as [UInt8])
             withUnsafeBytes(of: Int64(key.rotation).littleEndian) { hasher.update(bufferPointer: $0) }
             classes[key] = digests.count
             looks.append(digests.count)
@@ -153,6 +154,8 @@ private final class L2StylesHandler: XMLTagHandler {
         var rotation: Int? = 0
         var isLocked: Bool? = true
         var isHidden: Bool? = false
+        /// The rendering of the cell includes the button of a pivot table (ECMA-376 Part 1, §18.8.45).
+        var hasButton: Bool? = false
         /// Nothing in it but what the standard names for an `xf`.
         var isKnown = true
     }
@@ -199,7 +202,7 @@ private final class L2StylesHandler: XMLTagHandler {
         "extLst",
     ].map(main)
     private static let attributes = [
-        "fillId", "borderId", "horizontal", "textRotation", "locked", "hidden", "patternType", "style",
+        "fillId", "borderId", "pivotButton", "horizontal", "textRotation", "locked", "hidden", "patternType", "style",
     ].map { XMLName(nil, $0) }
     static let vocabulary = XMLVocabulary(elements + attributes)
     static let tracked = elements
@@ -221,6 +224,7 @@ private final class L2StylesHandler: XMLTagHandler {
     private let extensions = id("extLst")
     private let fillID = attributeID("fillId")
     private let borderID = attributeID("borderId")
+    private let pivotButton = attributeID("pivotButton")
     private let horizontal = attributeID("horizontal")
     private let textRotation = attributeID("textRotation")
     private let locked = attributeID("locked")
@@ -364,7 +368,8 @@ private final class L2StylesHandler: XMLTagHandler {
         guard element.name != nil, element.name == expected else { return .stop }
         if section == .formats {
             current = Format()
-            if let fillID, let borderID {
+            if let fillID, let borderID, let pivotButton {
+                current.hasButton = Self.boolean(element.attribute(pivotButton), default: false)
                 current.fill = Self.index(element.integer(fillID))
                 current.border = Self.index(element.integer(borderID))
             }

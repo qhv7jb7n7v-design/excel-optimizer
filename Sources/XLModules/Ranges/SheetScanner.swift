@@ -727,7 +727,27 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             }
         formula = OpenFormula(
             kind: kind, reference: element.text(ids.ref), number: element.number(ids.si).value, cell: cell)
+        switch kind {
+        case .normal, .shared: break  // a cell without `f` of its own gets nothing from a shared formula
+        case .array, .dataTable, .unknown: protectRange(of: element, at: cell)
+        }
         return collect(.cellFormula)
+    }
+
+    /// The formula stands in one cell and gives values to all of `f/@ref` (ECMA-376 Part 1, §18.3.1.40): a cell there
+    /// that has none yet gets one with the next calculation, and needs its format then. It is no data now, so the
+    /// boundary stays where it is.
+    private func protectRange(of element: borrowing XMLStartElement, at cell: XMLCellAddress?) {
+        guard let areas = SheetRangeText.areas(element.text(ids.ref) ?? ""), areas.count == 1, let area = areas.first
+        else { return problem(.protectedArea) }
+        // most array formulas fill their own cell, which is data: nothing to hold
+        if let cell, area.firstRow == cell.row, area.lastRow == cell.row, area.firstColumn == cell.column,
+            area.lastColumn == cell.column
+        {
+            return
+        }
+        add(MemoCost(areas: 1))
+        scan.protected.append(KeepArea(area: area, reason: .formulaRange))
     }
 
     private func endFormula(_ text: String) {

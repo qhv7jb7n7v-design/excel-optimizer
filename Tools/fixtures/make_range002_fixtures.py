@@ -69,6 +69,20 @@ def build():
        "extLst or a foreign attribute in an xf: what it shows is not known", offered=False,
        rowsKept=[[8, "unknownStyle"], [9, "unknownStyle"]], colsKept=[["E:E", "unknownStyle"]])
     col = '<col min="5" max="5" width="9" style="{}"/>'
+    tail = '<col min="10" max="10" width="9" style="1"/>'
+    fx("pos_formula_ranges.xlsx",
+       F.book([sheet(F.range_rows() + [styled(8, 1), styled(9, 1)], col.format(1) + tail)]),
+       "an array formula C5:C8 and a data table B2:F2 write into row 8 and column E; a shared formula A5:A9 does not",
+       rows=[9], rowsRemoved=[9], rowsKept=[[8, "formulaRange"]], cols=["J:J"], colsKept=[["E:E", "formulaRange"]])
+    fx("neg_pivot_button.xlsx", F.book([sheet(DATA + [styled(8, 9)], col.format(9))], more_xfs=[F.BUTTON]),
+       "pivotButton is a part of how a cell is drawn (§18.8.45)", offered=False, rowsKept=[[8, "pivot"]],
+       colsKept=[["E:E", "pivot"]])
+    fx("pos_pivot_filters.xlsx",
+       F.book([sheet(DATA + [styled(6, 1), styled(7, 1), styled(8, 1)], col.format(1) + tail)],
+              **F.pivot(F.NS_T, 'ref="E10:F12" firstHeaderRow="1" firstDataRow="1" firstDataCol="1" rowPageCount="2" '
+                                'colPageCount="1"', 2)),
+       "report filters in rows 7 and 8 above the table E10:F12", rows=[6], rowsRemoved=[6],
+       rowsKept=[[7, "pivot"], [8, "pivot"]], cols=["J:J"], colsKept=[["E:E", "pivot"]])
     fx("neg_reserved_fill_0.xlsx",
        F.book([sheet(DATA + [styled(8, 3)], col.format(3))], fills=[F.YELLOW, F.GRAY, F.YELLOW]),
        "fill 0 says yellow, Excel shows none ([MS-OI29500], 18.8.21 b): yellow is not the default format", offered=False,

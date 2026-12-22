@@ -58,6 +58,28 @@ STYLES_BODY = (
     '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>')
 
 
+BUTTON = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" pivotButton="1"/>'
+# 9 cells of formulas that give values to a range: an array C5:C8, a data table B2:F2, a shared formula A5:A9
+RANGES = {"C5": '<c r="C5" s="1"><f t="array" ref="C5:C8">A1:A4*2</f><v>2</v></c>',
+          "B2": '<c r="B2"><f t="dataTable" ref="B2:F2" dt2D="0" dtr="1" r1="A1"/><v>4</v></c>',
+          "A5": '<c r="A5"><f t="shared" ref="A5:A9" si="0">B5+1</f><v>5</v></c>',
+          "B5": '<c r="B5"><f t="array" ref="B5">SUM(A1:A4*2)</f><v>20</v></c>'}
+
+
+def range_rows(row_2_tail=()):
+    return [row(r, [RANGES.get(f"{c}{r}", cell(f"{c}{r}", v=r)) for c in "ABC"] + (list(row_2_tail) if r == 2 else []))
+            for r in range(1, 6)]
+
+
+def pivot(ns, location, fields):
+    """A pivot table with report filters. Enough for the reference; Excel would want a cache as well."""
+    body = f'<pivotFields count="{fields}">' + "<pivotField/>" * fields + "</pivotFields>"
+    body += f'<pageFields count="{fields}">' + "".join(f'<pageField fld="{i}"/>' for i in range(fields)) + "</pageFields>"
+    data = XML + f'<pivotTableDefinition xmlns="{ns}" name="P" cacheId="1" dataCaption="V"><location {location}/>{body}'
+    return {"sheet_rels": {0: [("rId1", NSR_T + "/pivotTable", "../pivotTables/pivotTable1.xml")]},
+            "extra_parts": {"xl/pivotTables/pivotTable1.xml": (CT + "pivotTable+xml", data + "</pivotTableDefinition>")}}
+
+
 YELLOW = '<fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill>'
 NO_FILL = '<fill><patternFill patternType="none"/></fill>'
 GRAY = '<fill><patternFill patternType="gray125"/></fill>'
@@ -271,6 +293,36 @@ def build():
        book([sheet_xml(rows, dimension="A1:C6")], more_xfs=[FILL_3], fills=[NO_FILL, GRAY_RED, YELLOW, GRAY_RED]),
        {S1: sx("A1:C6", ["B6"], [("A6", "fill"), ("C6", "fill")], boundary="A1:C5")},
        note="fills 1 and 3 have the same text, a red gray125; Excel shows fill 1 without the colour")
+
+    # 3d. a formula of a range writes there with the next calculation; the empty cells of its range wait for values
+    rows = range_rows([cell("D2", s=1), cell("E2", s=1), cell("F2", s=1), cell("G2", s=1)]) + [
+        row(r, [cell(f"A{r}", s=1), cell(f"B{r}", s=1), cell(f"C{r}", s=1)]) for r in range(6, 10)]
+    fx("pos_formula_ranges.xlsx", book([sheet_xml(rows, dimension="A1:G9")]),
+       {S1: sx("A1:F8", ["G2", "A6", "B6", "A7", "B7", "A8", "B8", "A9", "B9", "C9"],
+               [("D2", "formulaRange"), ("E2", "formulaRange"), ("F2", "formulaRange"), ("C6", "formulaRange"),
+                ("C7", "formulaRange"), ("C8", "formulaRange")], rows_removed=[9], boundary="A1:C5")},
+       note="the ranges of an array formula and of a data table (§18.3.1.40) stay and do not move the boundary; the ref "
+            "of a shared formula says nothing: its cells have an f each")
+    fx("pos_pivot_button.xlsx",
+       book([sheet_xml(DATA_3x5 + [row(6, [cell("A6", s=9), cell("B6", s=1)])], dimension="A1:C6")], more_xfs=[BUTTON]),
+       {S1: sx("A1:C6", ["B6"], [("A6", "pivot")], boundary="A1:C5")},
+       note="pivotButton is a part of how the cell is drawn (§18.8.45)")
+    rows = DATA_3x5 + [row(6, [cell("E6", s=1)]), row(7, [cell("D7", s=1), cell("E7", s=1), cell("F7", s=1), cell("H7", s=1)]),
+                       row(8, [cell("F8", s=1)]), row(10, [cell("E10", s=1), cell("G10", s=1)])]
+    fx("pos_pivot_filters.xlsx",
+       book([sheet_xml(rows, dimension="A1:H10")],
+            **pivot(NS_T, 'ref="E10:F12" firstHeaderRow="1" firstDataRow="1" firstDataCol="1" rowPageCount="2" '
+                          'colPageCount="1"', 2)),
+       {S1: sx("A1:F10", ["E6", "D7", "H7", "G10"], [("E7", "pivot"), ("F7", "pivot"), ("F8", "pivot"), ("E10", "pivot")],
+               rows_removed=[6], boundary="A1:C5")},
+       note="two report filters above the table, rows 7 and 8: location/@ref does not hold them ([MS-OI29500], 18.10.1.49 b)")
+    fx("pos_pivot_filters_uncounted.xlsx",
+       book([sheet_xml(rows, dimension="A1:H10")],
+            **pivot(NS_T, 'ref="E10:F12" firstHeaderRow="1" firstDataRow="1" firstDataCol="1"', 2)),
+       {S1: sx("A1:H10", ["G10"],
+               [("E6", "pivot"), ("D7", "pivot"), ("E7", "pivot"), ("F7", "pivot"), ("H7", "pivot"), ("F8", "pivot"),
+                ("E10", "pivot")], boundary="A1:C5")},
+       note="report filters without their counts: every row above the table stays")
 
     # 4. fallback is the row style when customFormat=1, else the column style
     rows = DATA_3x5 + [row(6, [cell("A6", s=3), cell("B6", s=1)], ' s="3" customFormat="1"'),

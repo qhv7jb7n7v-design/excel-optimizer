@@ -180,7 +180,7 @@ private struct ReferenceSheet: Decodable, CustomTestStringConvertible, Sendable 
         for (index, reason) in ["fill", "border", "alignment"].enumerated() where own[index] != other[index] {
             return reason
         }
-        return "protection"
+        return own[3...4] == other[3...4] ? "pivot" : "protection"
     }
 
     func reasons(_ kept: SheetTally.Kept) -> [String: Int64] {
@@ -242,7 +242,7 @@ private enum Reference {
                 except (ValueError, zlib.error):
                     continue
                 keep = sc["frame"]["protected"] + R.side_refs(pkg, name) + list(extra)
-                keys = [None if k is None else [str(x) for x in k] for k in styles.keys] or [["", "", "False", "True", "False"]]
+                keys = [None if k is None else [str(x) for x in k] for k in styles.keys] or [["", "", "False", "True", "False", "False"]]
                 out.update(file=path, part=name, maxRow=sc["maxR"], maxColumn=sc["maxC"], keys=keys,
                            keep=[area(r) for r in keep], input=[area(r + ("validation",)) for r in sc["frame"]["dv"]])
                 print(json.dumps(out), flush=True)

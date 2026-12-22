@@ -1616,6 +1616,59 @@
    }
   }
  },
+ "pos_formula_ranges.xlsx": {
+  "blockers": [],
+  "note": "the ranges of an array formula and of a data table (§18.3.1.40) stay and do not move the boundary; the ref of a shared formula says nothing: its cells have an f each",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "D2",
+      "formulaRange"
+     ],
+     [
+      "E2",
+      "formulaRange"
+     ],
+     [
+      "F2",
+      "formulaRange"
+     ],
+     [
+      "C6",
+      "formulaRange"
+     ],
+     [
+      "C7",
+      "formulaRange"
+     ],
+     [
+      "C8",
+      "formulaRange"
+     ]
+    ],
+    "newDimension": "A1:F8",
+    "removedCells": [
+     "G2",
+     "A6",
+     "B6",
+     "A7",
+     "B7",
+     "A8",
+     "B8",
+     "A9",
+     "B9",
+     "C9"
+    ],
+    "removedRows": [
+     9
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
  "pos_hidden_by_default.xlsx": {
   "blockers": [],
   "note": "rows without an element are hidden by default (§18.3.1.81 zeroHeight): removing row 6 would hide it",
@@ -1682,6 +1735,113 @@
     "newDimension": "A1",
     "removedCells": [
      "B1"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_pivot_button.xlsx": {
+  "blockers": [],
+  "note": "pivotButton is a part of how the cell is drawn (§18.8.45)",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "A6",
+      "pivot"
+     ]
+    ],
+    "newDimension": "A1:C6",
+    "removedCells": [
+     "B6"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_pivot_filters.xlsx": {
+  "blockers": [],
+  "note": "two report filters above the table, rows 7 and 8: location/@ref does not hold them ([MS-OI29500], 18.10.1.49 b)",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "E7",
+      "pivot"
+     ],
+     [
+      "F7",
+      "pivot"
+     ],
+     [
+      "F8",
+      "pivot"
+     ],
+     [
+      "E10",
+      "pivot"
+     ]
+    ],
+    "newDimension": "A1:F10",
+    "removedCells": [
+     "E6",
+     "D7",
+     "H7",
+     "G10"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_pivot_filters_uncounted.xlsx": {
+  "blockers": [],
+  "note": "report filters without their counts: every row above the table stays",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "E6",
+      "pivot"
+     ],
+     [
+      "D7",
+      "pivot"
+     ],
+     [
+      "E7",
+      "pivot"
+     ],
+     [
+      "F7",
+      "pivot"
+     ],
+     [
+      "H7",
+      "pivot"
+     ],
+     [
+      "F8",
+      "pivot"
+     ],
+     [
+      "E10",
+      "pivot"
+     ]
+    ],
+    "newDimension": "A1:H10",
+    "removedCells": [
+     "G10"
     ],
     "removedRows": [],
     "rowsKept": {}

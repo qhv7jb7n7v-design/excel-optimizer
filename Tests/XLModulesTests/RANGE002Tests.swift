@@ -377,6 +377,14 @@ private let referenceSheets: [String: (alone: String, both: String)] = [
         "8a7eda687bdadbc8b9f0b7526c36568d4ad639140be91b2e6731d9ce6fb54c78",
         "8a7eda687bdadbc8b9f0b7526c36568d4ad639140be91b2e6731d9ce6fb54c78"
     ),
+    "pos_formula_ranges.xlsx": (
+        "1081410df27625374c8703e0557218b3dd4411dd87dfe2a01a64bfb943f4e0f0",
+        "1081410df27625374c8703e0557218b3dd4411dd87dfe2a01a64bfb943f4e0f0"
+    ),
+    "pos_pivot_filters.xlsx": (
+        "219cc48acbea92521759819ca2d7d38092d1cc829da9ad4e49ffe3076c0d8daa",
+        "219cc48acbea92521759819ca2d7d38092d1cc829da9ad4e49ffe3076c0d8daa"
+    ),
     "pos_format_reference.xlsx": (
         "fe8a7d773dca713642972b151477f7805dc44cfcf7780846eb76db0f018d17f0",
         "fe8a7d773dca713642972b151477f7805dc44cfcf7780846eb76db0f018d17f0"

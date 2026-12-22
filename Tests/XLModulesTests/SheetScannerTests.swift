@@ -278,6 +278,31 @@ private func utf16(_ text: String) -> [UInt8] {
         #expect(scan.cost.areas == 5)
     }
 
+    /// `f/@ref` of a formula that fills a range (§18.3.1.40). It is no data: the boundary is that of the cells.
+    @Test func rangesOfFormulas() throws {
+        func scanned(_ formula: String) throws -> SheetScan {
+            try scan("<row r=\"2\"><c r=\"B2\"><f \(formula)</c><c r=\"C2\" s=\"1\"/></row>")
+        }
+        for type in ["array", "dataTable", "new"] {
+            let found = try scanned("t=\"\(type)\" ref=\"B2:D9\"/>")
+            #expect(try found.protected == [KeepArea(area: area("B2:D9"), reason: .formulaRange)])
+            #expect(found.boundary == DataBoundary(maxRow: 2, maxColumn: 2) && found.hasReadableCells)
+            #expect(found.cost.areas == 1)
+            // its own cell is data already: nothing to hold, however many there are
+            #expect(try scanned("t=\"\(type)\" ref=\"B2\">1</f>").protected.isEmpty)
+            #expect(try scanned("t=\"\(type)\" ref=\"B2\">1</f>").cost == .zero)
+            for unreadable in ["", "ref=\"\"", "ref=\"#REF!\"", "ref=\"B2 B4\"", "ref=\"B2:XFE3\""] {
+                #expect(try scanned("t=\"\(type)\" \(unreadable)>1</f>").cellProblem == .protectedArea, "\(unreadable)")
+            }
+        }
+        for ordinary in [
+            "t=\"shared\" si=\"0\" ref=\"B2:B9\">1</f>", "t=\"normal\">1</f>", ">1</f>", "t=\"shared\" si=\"0\"/>",
+        ] {
+            let found = try scanned(ordinary)
+            #expect(found.protected.isEmpty && found.hasReadableCells, "\(ordinary)")
+        }
+    }
+
     @Test func unreadableAreas() throws {
         #expect(
             try scan("", after: "<mergeCells><mergeCell ref=\"#REF!\"/></mergeCells>").cellProblem == .protectedArea)

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 
+@testable import XLCore
 @testable import XLModules
 
 private struct SilentLog: CoreLog {
@@ -78,6 +79,8 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         "RANGE-002/pos_alignment.xlsx": aligned,
         "RANGE-001/pos_style_extension.xlsx": extended,
         "RANGE-001/pos_reserved_fill_1_colour.xlsx": usual + [6],
+        "RANGE-001/pos_pivot_button.xlsx": usual + [6],
+        "RANGE-002/neg_pivot_button.xlsx": usual + [6],
         "RANGE-002/neg_reserved_fill_1_colour.xlsx": usual + [6],
         "RANGE-002/neg_style_extension.xlsx": extended,
         "RANGE-001/excel_cf_tail.xlsx": [0, 0],
@@ -237,13 +240,66 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         }
     }
 
+    /// `pivotButton` belongs to how a cell is drawn (§18.8.45).
+    @Test func pivotButton() throws {
+        let read = try styles(
+            xfs: ["", "0", "false", "1", "true", "yes"].map { xf($0.isEmpty ? "" : "pivotButton=\"\($0)\"") })
+        #expect(read.classes == [0, 0, 0, 1, 1, VisibleStyles.unknownClass])
+        #expect(read.whyKept(style: 3, insteadOf: 0) == .pivot)
+        #expect(read.whyKept(style: 0, insteadOf: 4) == .pivot)
+    }
+
+    /// Where the report filters stand ([MS-OI29500], 18.10.1.49 b), in the module and in L2, which has code of its own:
+    /// if they differed, a copy would be refused. The table is at E10:F12.
+    @Test(
+        arguments: [
+            ("", 0, nil), ("rowPageCount=\"0\" colPageCount=\"0\"", 0, nil),
+            ("rowPageCount=\"1\" colPageCount=\"1\"", 1, "E8:G9"),
+            ("rowPageCount=\"2\" colPageCount=\"1\"", 2, "E7:G9"),
+            ("rowPageCount=\"1\" colPageCount=\"2\"", 2, "E8:J9"),
+            ("rowPageCount=\"2\" colPageCount=\"2\"", 3, "E7:J9"),
+            ("rowPageCount=\"1\" colPageCount=\"1\"", 0, "E8:G9"),
+            ("rowPageCount=\"99\" colPageCount=\"9999\"", 1, "E1:XFD9"),
+            // the counts do not tell: everything above the table
+            ("", 1, "A1:XFD9"), ("rowPageCount=\"1\" colPageCount=\"1\"", 2, "A1:XFD9"),
+            ("rowPageCount=\"1\"", 1, "A1:XFD9"),
+            ("rowPageCount=\"1\"", 0, "A1:XFD9"), ("rowPageCount=\"x\" colPageCount=\"1\"", 1, "A1:XFD9"),
+            ("rowPageCount=\"9999999999\" colPageCount=\"1\"", 1, "A1:XFD9"),
+        ] as [(String, Int, String?)])
+    func reportFilters(counts: String, fields: Int, expected: String?) async throws {
+        func bytes(_ reference: String) -> [UInt8] {
+            let pages = String(repeating: "<pageField fld=\"0\"/>", count: fields)
+            let pivot =
+                "<pivotTableDefinition xmlns=\"\(main)\"><location ref=\"\(reference)\" \(counts)/>"
+                + "<pageFields>\(pages)</pageFields></pivotTableDefinition>"
+            return workbook(
+                sheetRelationships: [("\(office)/pivotTable", "pivotTables/pivotTable1.xml")],
+                parts: [PackagePart("xl/pivotTables/pivotTable1.xml", pivot)])
+        }
+        for reference in ["E10:F12", "E1:F3"] {
+            let found = try await withFile(bytes(reference), extension: "xlsx") { url in
+                let opened = try await Opened(url)
+                let module = try await KeepAreas.load(
+                    sheet: opened.sheet, from: opened.package, context: opened.context)
+                let check = try L2Areas.related(
+                    to: opened.sheet, graph: opened.context.graph, package: opened.package, limits: ReadLimits())
+                #expect(module.areas.allSatisfy { $0.reason == .pivot })
+                #expect(module.areas.map(\.area) == check.areas.sorted())
+                return module.areas.map(\.area.reference)
+            }
+            // nothing is above the first row
+            let filters = reference == "E1:F3" ? nil : expected
+            #expect(Set(found) == Set([reference] + (filters.map { [$0] } ?? [])), "\(reference)")
+        }
+    }
+
     /// НФТ-3: an attribute nobody knows. The ones of the standard are ordinary, whatever they say.
     @Test func attributesOfAnXf() throws {
         let unknown = VisibleStyles.unknownClass
         let applied = ["NumberFormat", "Font", "Fill", "Border", "Alignment", "Protection"]
         let ordinary =
             applied.map { "apply\($0)=\"1\"" } + [
-                "quotePrefix=\"1\"", "pivotButton=\"1\"", "xfId=\"3\"", "xmlns:v=\"urn:any\"",
+                "quotePrefix=\"1\"", "pivotButton=\"0\"", "xfId=\"3\"", "xmlns:v=\"urn:any\"",
             ]
         #expect(try styles(xfs: [xf()] + ordinary.map { xf($0) }).classes == [0] + ordinary.map { _ in 0 })
         #expect(

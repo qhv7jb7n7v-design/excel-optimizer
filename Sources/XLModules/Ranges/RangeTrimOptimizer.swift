@@ -104,7 +104,7 @@ public struct RangeTrimOptimizer: Optimizer {
     private static func isVisible(_ reason: KeptReason) -> Bool {
         switch reason {
         case .fill, .border, .alignment, .protection, .unknownStyle: true
-        case .merge, .hyperlink, .comment, .table, .pivot, .formatReference, .otherMarkup: false
+        case .merge, .hyperlink, .comment, .table, .pivot, .formatReference, .formulaRange, .otherMarkup: false
         }
     }
 

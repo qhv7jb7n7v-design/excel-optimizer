@@ -190,7 +190,7 @@ def child(node, tag):
 TRUE = {"1", "true"}
 SPREADING = {"centerContinuous", "fill"}
 HORIZONTAL = SPREADING | {"general", "left", "center", "right", "justify", "distributed"}   # ST_HorizontalAlignment
-PLAIN_KEY = ("", "", ("", 0), True, False)
+PLAIN_KEY = ("", "", ("", 0), True, False, False)        # fill, border, alignment, locked, hidden, pivot button
 # what the standard names in an xf, a fill and a border (ECMA-376 Part 1, 18.8): element -> attributes, children
 COLOR = ({"auto", "indexed", "rgb", "theme", "tint"}, set())
 SIDES = {"left", "right", "top", "bottom", "diagonal", "vertical", "horizontal", "start", "end"}
@@ -280,10 +280,15 @@ class Styles:
                 continue
             # the text of a cell goes on over empty cells aligned alike (ECMA-376 Part 1, 18.18.40); rotation slants
             # the sides and the fill of a cell, so it counts only where one of them is visible
+            button = xf.attrs.get("pivotButton", "0")
+            if button not in ("0", "1", "true", "false"):
+                self.keys.append(None)
+                continue
+            button = button in TRUE                 # drawn in the cell (18.8.45)
             spread = (horizontal if horizontal in SPREADING else "", int(rotation) if fill[1] or border[1] else 0)
             locked = pr is None or pr.attrs.get("locked", "1") in TRUE
             hidden = pr is not None and pr.attrs.get("hidden", "0") in TRUE
-            self.keys.append((fill[0] if fill[1] else "", border[0] if border[1] else "", spread, locked, hidden))
+            self.keys.append((fill[0] if fill[1] else "", border[0] if border[1] else "", spread, locked, hidden, button))
 
     def key(self, index):
         if index == 0 and not self.keys:
@@ -297,7 +302,7 @@ class Styles:
         for i, name in enumerate(("fill", "border", "alignment")):
             if a[i] != b[i]:
                 return name
-        return "protection"
+        return "protection" if a[3:5] != b[3:5] else "pivot"
 
 
 # ---------------------------------------------------------------- sheet stream
@@ -469,6 +474,20 @@ class Rects:
         return self.active
 
 
+def filter_area(table, location, data):
+    """Report filters of a pivot table: not in location/@ref ([MS-OI29500], 18.10.1.49 b). rowPageCount rows of
+    colPageCount label-value pairs, a free column after each pair, a free row before the table; counts that do not
+    tell protect all rows above."""
+    fields = sum(n.tag == "pageField" for n in walk_tree(tree(data)))
+    said = [location.get(k, "0") for k in ("rowPageCount", "colPageCount")]
+    if table[0] == 1 or (not fields and said == ["0", "0"]):
+        return []
+    rows, cols = (int(x) if x.isdigit() else 0 for x in said)
+    if not 1 <= rows <= 1048576 or not 1 <= cols <= 16384 or rows * cols < fields:
+        return [(1, 1, table[0] - 1, 16384)]
+    return [(max(1, table[0] - rows - 1), table[1], table[0] - 1, min(16384, table[1] + 3 * cols - 1))]
+
+
 def side_refs(pkg, sheet):
     """Protected rectangles from parts related to the sheet: tables, pivot tables, comments, threaded comments."""
     out = []
@@ -484,6 +503,8 @@ def side_refs(pkg, sheet):
                (kind == "comment" and n.tag in ("comment", "threadedComment")):
                 for rect in parse_sqref(n.attrs.get("ref", "")):
                     out.append(rect + (kind,))
+                    if kind == "pivot":
+                        out += [r + (kind,) for r in filter_area(rect, n.attrs, data)]
     return out
 
 
@@ -726,6 +747,7 @@ def scan_sheet(pkg, sheet, z9=False):
     n_cells = n_content = n_plain_styled = n_rows = 0
     fn = {"cell": 0, "cellSafe": 0, "indirect": 0, "offset": 0, "wholeColumn": 0}
     first = True
+    ranges = []                                             # of array formulas and data tables
     readers = []                                            # (row, column, f attributes, text) of format readers
     for _off, row_no, _ra, body, _w, cells, _bo in walk(tok):
         if first:
@@ -739,6 +761,16 @@ def scan_sheet(pkg, sheet, z9=False):
                 n_content += 1
                 max_r, max_c = max(max_r, row_no), max(max_c, col)
                 if inner and b"f" in inner:
+                    for fm in F_TAG.finditer(inner):
+                        # an array formula and a data table give values to all of ref (18.3.1.40); shared cells have
+                        # an f each. Its own cell is content already
+                        a = attrs_of(fm.group(1)) if fm.group(1) else {}
+                        if one(a, "t", "normal") not in ("normal", "shared"):
+                            area = parse_sqref(one(a, "ref", ""))
+                            if len(area) != 1:
+                                raise ValueError("range of an array formula")
+                            if area[0] != (row_no, col, row_no, col):
+                                ranges.append(area[0] + ("formulaRange",))
                     for fm in FORMULA.finditer(inner):
                         text = fm.group(1) or b""
                         unsafe = False
@@ -756,6 +788,7 @@ def scan_sheet(pkg, sheet, z9=False):
     if comp:
         zsize += len(comp.flush())
     frame = sheet_frame(tok.prefix, tok.suffix)
+    frame["protected"] += ranges
     return {"maxR": max_r, "maxC": max_c, "cells": n_cells, "content": n_content, "emptyStyled": n_plain_styled,
             "rows": n_rows, "fn": fn, "frame": frame, "z9": zsize, "formatFormulas": readers, "prefixLen": len(tok.prefix)}
 

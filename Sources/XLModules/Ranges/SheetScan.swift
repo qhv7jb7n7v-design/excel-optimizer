@@ -28,7 +28,7 @@ struct SheetScan: Sendable {
         case unexpectedMarkup
         /// Column elements that cannot be read or overlap.
         case columns
-        /// A merge or a hyperlink whose range cannot be read.
+        /// A merge, a hyperlink, an array formula or a data table whose range cannot be read.
         case protectedArea
     }
 
@@ -53,7 +53,7 @@ struct SheetScan: Sendable {
     /// Sorted, disjoint.
     var columns: [SheetColumn] = []
 
-    /// Merges and hyperlinks. Tables, comments and pivots are in other parts (pass 0).
+    /// Merges, hyperlinks, and the ranges of array formulas and data tables. Tables, comments and pivots are in other parts (pass 0).
     var protected: [KeepArea] = []
     /// Data validation, main and x14: input fields for RANGE-002.
     var input: [CellArea] = []

@@ -305,6 +305,7 @@ private final class SheetFormHandler: XMLTagHandler {
                 }
                 return startCell(element) ? .proceed : .stop
             default:
+                if element.name == names.formula { collectRange(of: element) }
                 if element.name == names.value || element.name == names.formula || element.name == names.inlineText {
                     cellKind = .content
                 } else if cellKind == .plain {
@@ -582,6 +583,25 @@ private final class SheetFormHandler: XMLTagHandler {
             return
         }
         form[keyPath: list]?.append(contentsOf: found)
+    }
+
+    /// An array formula and a data table are written in one cell and calculated for all of `ref` (ECMA-376 Part 1,
+    /// §18.3.1.40): its empty cells are taken for protected, and a formula of a type nobody knows for the same.
+    /// Cells of a shared formula have an `f` each, so its `ref` says nothing of the empty ones.
+    private func collectRange(of formula: borrowing XMLStartElement) {
+        guard formula.attributeCount > 0, let type = formula.attribute(names.type), type != "normal", type != "shared"
+        else { return }
+        guard let text = formula.attribute(names.reference), let found = L2Reference.areas(Array(text.utf8)),
+            found.count == 1, let area = found.first
+        else {
+            form.areas = nil
+            return
+        }
+        // its own cell has the formula and is content anyway
+        let isOwnCell =
+            area.firstRow == rowNumber && area.lastRow == rowNumber && area.firstColumn == cellColumn
+            && area.lastColumn == cellColumn
+        if !isOwnCell { collect(text, into: \.areas) }
     }
 
     private func startPageSetup(

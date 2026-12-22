@@ -18,6 +18,7 @@ public enum KeptReason: String, Codable, Sendable, Hashable, CaseIterable {
     case fill, border, alignment, protection, unknownStyle  // visible key differs from the fallback
     case merge, hyperlink, comment, table, pivot  // protected areas
     case formatReference  // CELL() reads its format (§2.8)
+    case formulaRange  // an array formula or a data table writes its results there
     case otherMarkup
 }
 
