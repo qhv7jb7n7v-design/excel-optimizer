@@ -195,10 +195,11 @@ private func laughs(_ body: String) -> String {
 
     /// A reader that ignores cancellation is still bounded by the limits.
     @Test func stopsOnCancellationFalseIsBounded() async {
-        let task = Task { () -> [PartReadError?] in
+        let task = Task { () -> (errors: [PartReadError?], seconds: Double) in
             while !Task.isCancelled { await Task.yield() }
+            let started = threadCPUSeconds()  // no suspension from here on: one thread
             let reader = XMLReader(vocabulary: Names.vocabulary, limits: ReadLimits(), stopsOnCancellation: false)
-            return [manyNamespaces(200_000), String(repeating: "<a>", count: 1_000_000)].map { xml -> PartReadError? in
+            let errors = [manyNamespaces(200_000), String(repeating: "<a>", count: 1_000_000)].map { xml -> PartReadError? in
                 do throws(PartReadError) {
                     _ = try reader.parse(MemoryByteSource(Array(xml.utf8)), handler: TextCollector())
                     return nil
@@ -206,12 +207,12 @@ private func laughs(_ body: String) -> String {
                     return error
                 }
             }
+            return (errors, threadCPUSeconds() - started)
         }
-        let started = Date()
         task.cancel()
-        let errors = await task.value
-        #expect(errors == [.limitExceeded(.namespaces), .limitExceeded(.depth)])
-        #expect(Date().timeIntervalSince(started) < timeLimitSeconds(10))
+        let result = await task.value
+        #expect(result.errors == [.limitExceeded(.namespaces), .limitExceeded(.depth)])
+        #expect(result.seconds < timeLimitSeconds(10))
     }
 
     /// A repeated tag compresses about 700:1: the ratio limit stops it; below that limit the size limits would.
