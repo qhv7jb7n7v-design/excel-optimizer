@@ -294,7 +294,9 @@ struct VBACodePage: Sendable {
         } else if let code = singleByte[page] {
             // byte by byte, so that a byte without a meaning does not fail the whole text
             let table = (UInt8.min...UInt8.max).map { byte -> Unicode.Scalar in
-                String(bytes: [byte], encoding: encoding(code))?.unicodeScalars.first ?? "\u{FFFD}"
+                let scalar = String(bytes: [byte], encoding: encoding(code))?.unicodeScalars.first ?? "\u{FFFD}"
+                // Foundation on Linux gives an undefined byte as a C1 control, not as no text
+                return byte >= 0x80 && (0x80..<0xA0).contains(scalar.value) ? "\u{FFFD}" : scalar
             }
             // ASCII must come out as it is and the upper half must have a meaning
             guard table[..<0x80].enumerated().allSatisfy({ $0.offset == Int($0.element.value) }),
