@@ -362,3 +362,21 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
         #expect(hits == StyleMentionHits())
     }
 }
+
+@Suite struct StyleGraphBasisTests {
+    /// A format without `xfId` is on sample 0 and is not one of the written numbers.
+    @Test func basisCountsWrittenNumbers() async throws {
+        let styles = styleSheet(["Foo", "Bar"], formats: "<xf/><xf xfId=\"0\"/><xf xfId=\"2\"/>")
+        let basis = try #require(try await graph(styles).basis)
+        #expect(basis.part == PartName(rawValue: "/xl/styles.xml"))
+        #expect(basis.samples == 3)
+        #expect(basis.formats == 3)
+        #expect(basis.formatsBySample == [1, 0, 1])
+        #expect(basis.names.map(\.sample) == [0, 1, 2])
+        #expect(basis.names.map(\.isUnused) == [false, true, false])
+    }
+
+    @Test func noBasisWhenRefused() async throws {
+        #expect(try await graph(styleSheet(formats: "<xf xfId=\"9\"/>")).basis == nil)
+    }
+}

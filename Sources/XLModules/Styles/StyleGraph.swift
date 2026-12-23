@@ -19,6 +19,20 @@ struct StyleGraph: Sendable {
     /// By sample: how many `cellXfs` entries name it.
     var formatsBySample: [UInt32] = []
 
+    /// What a plan is made of (design 5.2, 3): numbers only. nil when STYLE-003 is not offered. The twins of the
+    /// merge are added by STYLE-002.
+    var basis: StyleBasis? {
+        guard refusal == nil, let part = scan.part else { return nil }
+        var written = formatsBySample
+        // not written is sample 0, which the list counted them on
+        if let first = written.indices.first { written[first] -= UInt32(clamping: scan.formatsWithoutSample) }
+        return StyleBasis(
+            part: part, samples: scan.sampleCount, formats: scan.formatSamples.count, formatsBySample: written,
+            names: zip(scan.styles, kept).map { style, kept in
+                StyleName(sample: UInt32(clamping: style.sample), isUnused: kept == nil)
+            })
+    }
+
     static let memoKey = MemoKey<StyleGraph>("STYLE.graph")
 
     /// Names of unused styles, in the order of `cellStyles`.

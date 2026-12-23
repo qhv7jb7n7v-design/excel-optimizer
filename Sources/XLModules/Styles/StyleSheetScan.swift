@@ -31,8 +31,10 @@ struct StyleSheetScan: Sendable {
     var refusal: StyleRefusal?
     var part: PartName?
     var sampleCount = 0
-    /// By `cellXfs/xf`: its `xfId`.
+    /// By `cellXfs/xf`: its `xfId`, 0 when it has none.
     var formatSamples: [UInt32] = []
+    /// How many of them have none: the basis of a change counts the numbers that are written.
+    var formatsWithoutSample = 0
     var styles: [StyleEntry] = []
     /// Values of `*CellStyle` attributes in this part, in lower case.
     var mentioned: Set<String> = []
@@ -180,10 +182,12 @@ private final class StylePass: XMLTagHandler {
                 if let sampleNumber, element.hasAttribute(sampleNumber) { refuse(.unexpectedMarkup) }
                 scan.sampleCount += 1
             case .formats:
-                scan.formatSamples.append(UInt32(clamping: number(element, tag, window)))
+                let written = number(element, tag, window)
+                if written == nil { scan.formatsWithoutSample += 1 }
+                scan.formatSamples.append(UInt32(clamping: written ?? 0))
             case .names:
                 inStyle = true
-                scan.styles.append(entry(of: element, sample: number(element, tag, window)))
+                scan.styles.append(entry(of: element, sample: number(element, tag, window) ?? 0))
             }
             if max(scan.sampleCount, scan.formatSamples.count, scan.styles.count) > StyleSheetScan.maxElements {
                 refuse(.limitExceeded)
@@ -228,10 +232,10 @@ private final class StylePass: XMLTagHandler {
         if !scan.styles.isEmpty { scan.styles[scan.styles.count - 1].hasExtension = true }
     }
 
-    /// `xfId` as the file spells it: one to ten digits and nothing else. 0 when it is not written; a number past
+    /// `xfId` as the file spells it: one to ten digits and nothing else. nil when it is not written; a number past
     /// every list when it cannot be taken.
-    private func number(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> Int {
-        guard let sampleNumber, element.hasAttribute(sampleNumber) else { return 0 }
+    private func number(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> Int? {
+        guard let sampleNumber, element.hasAttribute(sampleNumber) else { return nil }
         guard let span = window.attribute(sampleNumber, of: element, tag), let bytes = window.bytes(span.value),
             (1...10).contains(bytes.count), bytes.allSatisfy({ (0x30...0x39).contains($0) }),
             let value = Int(String(decoding: bytes, as: UTF8.self))
