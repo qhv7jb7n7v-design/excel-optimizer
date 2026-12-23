@@ -1,0 +1,154 @@
+{
+ "neg_mac_excel.xlsx": {
+  "cells": {},
+  "note": "the namespaces of Excel for Mac and docProps/app.xml: not Google",
+  "origin": null,
+  "places": {}
+ },
+ "neg_macro_function.xlsm": {
+  "cells": {},
+  "note": "a function of a macro with the name of a newer one: not Google, nothing to say",
+  "origin": null,
+  "places": {}
+ },
+ "neg_plain_export.xlsx": {
+  "cells": {},
+  "note": "from Google, and Excel understands everything",
+  "origin": "export",
+  "places": {}
+ },
+ "neg_stand_in_as_text.xlsx": {
+  "cells": {},
+  "note": "the word in a constant is no function",
+  "origin": null,
+  "places": {}
+ },
+ "pos_frozen.xlsx": {
+  "cells": {
+   "gs.frozen": {
+    "1": {
+     "count": 2,
+     "first": [
+      "A1",
+      "A4"
+     ]
+    }
+   },
+   "gs.frozenRest": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A2"
+     ]
+    }
+   }
+  },
+  "functions": {
+   "FILTER": 1,
+   "QUERY": 1
+  },
+  "note": "two formulas and one more cell of a result",
+  "origin": "export",
+  "places": {}
+ },
+ "pos_no_prefix.xlsx": {
+  "cells": {
+   "gs.noPrefix": {
+    "1": {
+     "count": 3,
+     "first": [
+      "A1",
+      "A2",
+      "A4"
+     ]
+    }
+   }
+  },
+  "note": "XLOOKUP is written right",
+  "origin": "export",
+  "places": {}
+ },
+ "pos_resaved.xlsx": {
+  "cells": {
+   "gs.frozen": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A1"
+     ]
+    }
+   }
+  },
+  "note": "no signs of the export, the stand-in function stays",
+  "origin": "trace",
+  "places": {}
+ },
+ "pos_rule.xlsx": {
+  "cells": {},
+  "note": "a function of Google in a rule is written as it is",
+  "origin": "export",
+  "places": {
+   "rule": {
+    "gs.googleOnly": 1
+   }
+  }
+ },
+ "pos_text_format.xlsx": {
+  "cells": {
+   "gs.textFormat": {
+    "1": {
+     "count": 2,
+     "first": [
+      "A1",
+      "A2"
+     ]
+    }
+   }
+  },
+  "note": "letters in quotes and a format from a cell do not count",
+  "origin": "export",
+  "places": {}
+ },
+ "pos_wont_open.xlsx": {
+  "cells": {
+   "gs.noPrefix": {
+    "1": {
+     "count": 4,
+     "first": [
+      "A1",
+      "A2",
+      "A4",
+      "A7"
+     ]
+    }
+   },
+   "gs.parameterName": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A2"
+     ]
+    }
+   },
+   "gs.rangeInBraces": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A3"
+     ]
+    }
+   },
+   "gs.sortNoPrefix": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A1"
+     ]
+    }
+   }
+  },
+  "note": "the three formulas Excel refused to open; an array of constants is fine, and so is an address as the body of LAMBDA",
+  "origin": "export",
+  "places": {}
+ }
+}
