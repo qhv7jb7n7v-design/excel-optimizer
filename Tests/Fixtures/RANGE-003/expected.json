@@ -159,7 +159,7 @@
  },
  "neg_tied_block.xlsx": {
   "blockers": [],
-  "note": "different rules of one element share a priority: Excel's order of them depends on how many rules there are, so nothing goes from such an element, into it or into the place of its rules",
+  "note": "different rules of one element share a priority: Excel's order of them depends on how many rules the sheet has, so nothing on the sheet changes",
   "offered": false,
   "sheet": {
    "brokenReferences": 0,
@@ -186,6 +186,46 @@
     ],
     [
      8,
+     "ruleBetween"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_tied_sheet.xlsx": {
+  "blockers": [],
+  "note": "two rules of one element share a priority, so the repeats in other elements stay as well",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     3,
+     "ruleBetween"
+    ],
+    [
+     5,
+     "ruleBetween"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_tied_x14.xlsx": {
+  "blockers": [],
+  "note": "two x14 rules share a priority: the sheet stays as it is",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     3,
+     "ruleBetween"
+    ],
+    [
+     5,
      "ruleBetween"
     ]
    ],

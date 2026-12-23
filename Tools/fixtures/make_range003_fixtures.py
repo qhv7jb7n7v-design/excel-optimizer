@@ -103,10 +103,20 @@ def build():
             + cf("C1:C3", rule(4, "$Z$5")) + cf("C1:C3", rule(5, "$Z$5"), rule(5, "$Z$6", dxf=2))
             + cf("D1:D3", twin, rule(6, "$Z$7", dxf=2), twin)
             + cf("E1:E3", rule(7, "$Z$8"), rule(7, "$Z$8", body=ext)) + cf("E1:E3", rule(8, "$Z$8"))),
-       "different rules of one element share a priority: Excel's order of them depends on how many rules there are, so "
-       "nothing goes from such an element, into it or into the place of its rules",
+       "different rules of one element share a priority: Excel's order of them depends on how many rules the sheet has, "
+       "so nothing on the sheet changes",
        kept=[(1, "ruleBetween"), (1, "ruleBetween"), (3, "ruleBetween"), (5, "ruleBetween"), (6, "ruleBetween"),
              (8, "ruleBetween")])
+    apart = cf("B1:B3", rule(2, "$Z$3")) + cf("B4:B6", rule(3, "$Z$3")) + cf("C1:C4", rule(4, kind="duplicateValues"),
+                                                                            rule(5, kind="duplicateValues"))
+    fx("neg_tied_sheet.xlsx", book(cf("A1:A3", rule(1, "$Z$1"), rule(1, "$Z$2", dxf=2)) + apart),
+       "two rules of one element share a priority, so the repeats in other elements stay as well",
+       kept=[(3, "ruleBetween"), (5, "ruleBetween")])
+    fx("neg_tied_x14.xlsx",
+       book(apart + x14("A4:A6", "".join(
+           f'<x14:cfRule type="expression" priority="1" id="{{00000000-0000-0000-0000-00000000000{n}}}">'
+           f"<xm:f>Sheet1!B4&gt;{n}</xm:f></x14:cfRule>" for n in (1, 2)))),
+       "two x14 rules share a priority: the sheet stays as it is", kept=[(3, "ruleBetween"), (5, "ruleBetween")])
     fx("pos_tied_elements.xlsx",
        book(cf("A1:A3", rule(1, "$Z$1")) + cf("A1:A3", rule(1, "$Z$2", dxf=2)) + cf("A1:A3", rule(1, "$Z$1"))
             + cf("B1:B3", rule(2, "$Z$3"), rule(2, "$Z$3"))),

@@ -24,10 +24,11 @@ a comparison of the sheets before saving.
   lose their formats.
 - В книгах с макросами удаление пустых ячеек и снятие формата требуют и подтверждения `usedRangeChange`. / In workbooks
   with macros the removal of empty cells and of formats also needs the confirmation `usedRangeChange`.
-- RANGE-003: объединение одинаковых правил условного форматирования, с подтверждением. / RANGE-003: merging of identical
-  conditional formatting rules, with confirmation. Если в одном элементе у разных правил одинаковый `priority`, этот
-  элемент не меняется: от числа правил в нём зависит, какое Excel применит первым. / If different rules of one element
-  share a `priority`, that element stays as it is: which rule Excel applies first depends on how many there are.
+- RANGE-003: объединение одинаковых правил условного форматирования, с подтверждением. Если в одном элементе у разных
+  правил одинаковый `priority`, на этом листе правила не меняются: какое Excel применит первым, зависит от числа правил
+  на листе. / RANGE-003: merging
+  of identical conditional formatting rules, with confirmation. If different rules of one element share a `priority`,
+  the rules of that sheet stay as they are: which one Excel applies first depends on how many rules the sheet has.
 - Сравнение листов копии с исходным файлом перед сохранением (L2) и команда `xlopt validate`. / A comparison of the
   sheets of the copy with the original file before saving (L2), and the `xlopt validate` command.
 - **Изменение против 0.2:** `xlopt optimize` и `xlopt anonymize` отказывают с кодом 73, если расширение `--out` не такое,

@@ -83,6 +83,8 @@ struct RuleMerger {
     private let blocks: [ConditionalBlock]
     private var rules: [Rule] = []
     private var firstRule: [Int] = []  // by block
+    /// Two x14 rules share a priority; which block they are in is not known here.
+    private var hasExtendedTie = false
     private var owners = AreaIndex<Owner>()
     /// Of the rules something was compared with; the ranges of the others are those of their block.
     private var cells: [Int: CellSet] = [:]
@@ -117,8 +119,10 @@ struct RuleMerger {
         plan.rulesBefore = rules.count
         // the priority of a pair is on the main rule
         let paired = Set(blocks.flatMap { $0.rules.flatMap(\.extensionIDs) })
+        var extendedPriorities: Set<Int> = []
         for rule in formats.extended {
             if rule.priority == nil, let id = rule.id, paired.contains(id) { continue }
+            if let priority = rule.priority, !extendedPriorities.insert(priority).inserted { hasExtendedTie = true }
             for area in rule.areas ?? [KeepAreas.wholeSheet] { owners.insert(area, .extended(priority: rule.priority)) }
         }
     }
@@ -130,16 +134,16 @@ struct RuleMerger {
         let cells: [CellArea]
     }
 
-    /// The blocks where two different rules share a priority. Which of them Excel takes first depends on how many
-    /// rules the block has (checked in Excel, 23.12.2026), so such a block is left as it is: nothing goes from it,
-    /// and none of its rules gets cells or takes the place of another. Between blocks the order of the file counts.
-    private func tiedBlocks(_ outcomes: [ConditionalRuleKey.Outcome]) -> Set<Int> {
+    /// Whether some block has two different rules of one priority. Which of them Excel takes first depends on how many
+    /// rules the whole sheet has (checked in Excel, 23.12.2026: one more rule on empty cells changes colours), so the
+    /// sheet is left as it is. Between blocks the order of the file counts.
+    private func hasTiedBlock(_ outcomes: [ConditionalRuleKey.Outcome]) -> Bool {
+        if hasExtendedTie { return true }
         /// nil: never compared, so unlike any other.
         func key(_ rule: Int) -> ConditionalRuleKey? {
             guard case .key(let key) = outcomes[rule], key.ruleClass != .drawing else { return nil }
             return key
         }
-        var tied: Set<Int> = []
         for (index, block) in blocks.enumerated() {
             var first: [Int: Int] = [:]
             for rule in firstRule[index]..<(firstRule[index] + block.rules.count) {
@@ -147,19 +151,14 @@ struct RuleMerger {
                     first[rules[rule].priority] = rule
                     continue
                 }
-                if key(rule) == nil || key(rule) != key(other) {
-                    tied.insert(index)
-                    break
-                }
+                if key(rule) == nil || key(rule) != key(other) { return true }
             }
         }
-        return tied
+        return false
     }
 
     private mutating func run(_ outcomes: [ConditionalRuleKey.Outcome]) throws {
-        let tied = tiedBlocks(outcomes)
-        /// Keys met in a tied block.
-        var left: Set<ConditionalRuleKey> = []
+        let isTied = hasTiedBlock(outcomes)
         var survivors: [ConditionalRuleKey: [Int]] = [:]
         var copies: [Copy: Int] = [:]
         var seen: Set<ConditionalRuleKey> = []
@@ -169,12 +168,10 @@ struct RuleMerger {
             switch outcomes[rule] {
             case .refused(let refusal):
                 plan.kept.append(.init(rule: rule, reason: KeptRuleReason(refusal)))
-            case .key(let key) where key.ruleClass != .drawing && tied.contains(rules[rule].block):
+            case .key(let key) where isTied && key.ruleClass != .drawing:
                 if !seen.insert(key).inserted { plan.kept.append(.init(rule: rule, reason: .ruleBetween)) }
-                left.insert(key)
             case .key(let key) where key.ruleClass == .cell:
-                seen.insert(key)
-                try join(rule, key, &survivors[key, default: []], left.contains(key) ? .ruleBetween : nil)
+                try join(rule, key, &survivors[key, default: []])
             case .key(let key):
                 let isRepeated = !seen.insert(key).inserted
                 if key.ruleClass == .range {
@@ -197,10 +194,8 @@ struct RuleMerger {
         plan.merged.append(.init(rule: rule, survivor: survivor, how: how))
     }
 
-    private mutating func join(
-        _ rule: Int, _ key: ConditionalRuleKey, _ survivors: inout [Int], _ obstacle: KeptRuleReason?
-    ) throws {
-        var reason = obstacle
+    private mutating func join(_ rule: Int, _ key: ConditionalRuleKey, _ survivors: inout [Int]) throws {
+        var reason: KeptRuleReason?
         for survivor in survivors {
             switch try attempt(rule, survivor, key) {
             case .success(let how): return remove(rule, survivor, how)

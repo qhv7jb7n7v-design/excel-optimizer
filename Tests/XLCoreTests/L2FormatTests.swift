@@ -476,9 +476,9 @@ private func compare(
         #expect(try differences(split, [outside, edits[1]]) == [difference])
     }
 
-    /// Excel's order of different rules with one priority depends on how many the block has: no change of such a
-    /// block is right, though the list of every cell is the same and the plan and its bytes agree.
-    @Test func aBlockWithDifferentRulesOfOnePriorityStays() throws {
+    /// Excel's order of different rules with one priority depends on how many the sheet has: no change of such a
+    /// sheet is right, though the list of every cell is the same and the plan and its bytes agree.
+    @Test func aSheetWithDifferentRulesOfOnePriorityStays() throws {
         let styles = try styles()
         func differences(
             _ rules: [String], keeps: [Int], sqref: String = "A2:A3", rest: [String] = [], planned: Bool = true
@@ -502,6 +502,21 @@ private func compare(
         // a rule that is never compared is unlike any other
         let foreign = one.replacing("</cfRule>", with: "<extLst><ext uri=\"1\"/></extLst></cfRule>")
         #expect(try differences([one, one, foreign], keeps: [0, 2]) == caught)
+        // the block itself is whole, and a repeat goes from another one
+        func elsewhere(_ tied: String, _ after: String? = nil, planned: Bool = true) throws -> [L2Difference] {
+            let (first, second) = (rule("$A$1&gt;7", 8), rule("$A$1&gt;7", 9))
+            let edit = FormatBlockEdit(block: 0, rules: 2, groups: [FormatGroup(sqref: "D2:D3", rules: [0])])
+            return try FormatRules.differences(
+                source: document([block("D2:D3", first + second), tied]),
+                copy: document([block("D2:D3", first), after ?? tied]), sourceStyles: styles, copyStyles: styles,
+                pivotPriorities: [], edits: planned ? [edit] : nil, part: part, limits: ReadLimits())
+        }
+        #expect(try elsewhere(block("A2:A3", one + two)) == caught)
+        #expect(try elsewhere(block("A2:A3", one + two), planned: false) == caught)
+        #expect(try elsewhere(block("A2:A3", one + one)) == [])
+        #expect(try elsewhere(block("A2:A3", one) + block("A2:A3", two)) == [])
+        // the tie is in the copy alone
+        #expect(!(try elsewhere(block("A2:A3", one + rule("$A$1&lt;2", 5)), block("A2:A3", one + two))).isEmpty)
         // only repeats share the priority
         #expect(try differences([one, one, rule("$A$1&lt;2", 5)], keeps: [0, 2]) == [])
         #expect(try differences([one, two, two], keeps: [0, 1, 2]) == [])

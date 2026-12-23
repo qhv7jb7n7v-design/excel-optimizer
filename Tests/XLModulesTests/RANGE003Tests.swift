@@ -315,8 +315,8 @@ private func ranges(_ formats: SheetFormats, _ plan: RuleMergePlan) throws -> [I
         #expect(try plan(formats).merged.count == 2)
     }
 
-    /// Excel's order of different rules with one priority in one block depends on how many rules the block has.
-    @Test func blocksWithDifferentRulesOfOnePriorityStay() throws {
+    /// Excel's order of different rules with one priority in one block depends on how many rules the sheet has.
+    @Test func sheetsWithDifferentRulesOfOnePriorityStay() throws {
         var numbers = Numbers(state: 11)
         var (tied, merged) = (0, 0)
         for _ in 0..<500 {
@@ -327,14 +327,13 @@ private func ranges(_ formats: SheetFormats, _ plan: RuleMergePlan) throws -> [I
                 block.rules = (0..<Int.random(in: 1...4, using: &numbers)).map { place in
                     ConditionalRule(
                         type: "expression",
-                        priority: number * 4 + (Int.random(in: 0...2, using: &numbers) == 0 ? 1 : place + 1),
+                        priority: number * 4 + (Int.random(in: 0...19, using: &numbers) == 0 ? 1 : place + 1),
                         attributes: [], formulas: ["$Z$\(Int.random(in: 1...3, using: &numbers))"],
                         hasExtension: Int.random(in: 0...9, using: &numbers) == 0)
                 }
                 formats.blocks.append(block)
             }
             let plan = try plan(formats)
-            let owner = formats.blocks.enumerated().flatMap { index, block in block.rules.map { _ in index } }
             let frozen = formats.blocks.indices.filter { index in
                 let rules = formats.blocks[index].rules
                 return rules.indices.contains { a in
@@ -345,12 +344,11 @@ private func ranges(_ formats: SheetFormats, _ plan: RuleMergePlan) throws -> [I
                     }
                 }
             }
-            #expect(Set(plan.edits.map(\.block)).isDisjoint(with: frozen))
-            #expect(!plan.merged.contains { frozen.contains(owner[$0.rule]) || frozen.contains(owner[$0.survivor]) })
-            tied += frozen.count
+            #expect(frozen.isEmpty || (plan.edits.isEmpty && plan.merged.isEmpty))
+            tied += frozen.isEmpty ? 0 : 1
             merged += plan.merged.count
         }
-        #expect(tied > 300 && merged > 300)
+        #expect(tied > 100 && merged > 300)
     }
 
     /// Rules of one element keep their order when it is split.
@@ -500,7 +498,7 @@ private func opened(_ url: URL) async -> (package: any ReadOnlyPackage, context:
             #expect(
                 try changed == texts.mapValues { try CellSet.canonical(areas(#require($0.string)), &work) }, "\(file)")
         }
-        #expect(compared == 32)
+        #expect(compared == 34)
     }
 
     /// A sheet L2 could not check, or one that takes too long, is not offered, and the user is told why.

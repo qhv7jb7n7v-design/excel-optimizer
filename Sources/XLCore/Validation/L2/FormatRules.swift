@@ -36,8 +36,11 @@ enum FormatRules {
             if Task.isCancelled { throw .cancelled }
             return unreadable
         }
-        // no cell can tell: the order of these rules is not the one of the file
-        if found.isEmpty, tiedBlocks(rules) != tiedBlocks(others) {
+        // no cell can tell: the order of these rules is not the one of the file, and it depends on all of them
+        if found.isEmpty, hasTiedBlock(rules) || hasTiedBlock(others),
+            inOrder(rules) != inOrder(others) || extended(old) != extended(new)
+                || old.filter(\.isExtended).map(\.areas) != new.filter(\.isExtended).map(\.areas)
+        {
             found.append(L2Difference(part: part, check: .formatRules))
         }
         rules += others
@@ -66,30 +69,42 @@ enum FormatRules {
     /// analysis does not foresee this one; no sheet of the corpus comes near.
     private static let substitutionLimit = 200_000_000
 
-    // MARK: blocks nobody may change
+    // MARK: sheets nobody may change
 
-    private struct TiedBlock: Equatable {
-        let areas: [CellArea]
-        /// In the order of the file.
-        let rules: [[Int]]
+    /// Whether two rules of one block that are not the same have one priority. Excel's order of them depends on how
+    /// many rules the whole sheet has (RANGE-003 §2.4, checked in Excel), so only the very same rules show the same.
+    private static func hasTiedBlock(_ rules: [Resolved]) -> Bool {
+        var blocks: [Int: [Resolved]] = [:]
+        for rule in rules where rule.priority != nil { blocks[rule.block, default: []].append(rule) }
+        return blocks.values.contains { rules in
+            // `resolve` sorts by priority: equal ones are neighbours
+            zip(rules, rules.dropFirst()).contains {
+                $0.priority == $1.priority && ($0.isAlone || $1.isAlone || $0.identity != $1.identity)
+            }
+        }
     }
 
-    /// The blocks where two rules that are not the same have one priority: Excel's order of them depends on how many
-    /// rules the block has (RANGE-003 §2.4, checked in Excel), so only the very same block shows the same.
-    private static func tiedBlocks(_ rules: [Resolved]) -> [TiedBlock] {
-        var blocks: [Int: [Resolved]] = [:]
-        for rule in rules { blocks[rule.block, default: []].append(rule) }
-        return blocks.sorted { $0.key < $1.key }.compactMap { _, rules in
-            // `resolve` sorts by priority: equal ones are neighbours
-            let isTied = zip(rules, rules.dropFirst()).contains {
-                $0.priority == $1.priority && $0.priority != nil
-                    && ($0.isAlone || $1.isAlone || $0.identity != $1.identity)
-            }
-            guard isTied else { return nil }
-            return TiedBlock(
-                areas: rules[0].areas.sorted(),
-                rules: rules.sorted { $0.place < $1.place }.map { [$0.identity, $0.priority ?? -1] })
+    private struct Unchanged: Equatable {
+        var areas: [CellArea]
+        /// Of a rule: what it says and its priority.
+        var rules: [[Int]] = []
+    }
+
+    /// All rules in the order of the file, by blocks.
+    private static func inOrder(_ rules: [Resolved]) -> [Unchanged] {
+        var blocks: [Unchanged] = []
+        var last: Int?
+        for rule in rules.sorted(by: { ($0.block, $0.place) < ($1.block, $1.place) }) {
+            if rule.block != last { blocks.append(Unchanged(areas: rule.areas)) }
+            last = rule.block
+            blocks[blocks.count - 1].rules.append([rule.identity, rule.priority ?? -1])
         }
+        return blocks
+    }
+
+    /// Of x14 rules every byte: `resolve` leaves out those paired with a main rule.
+    private static func extended(_ blocks: [Block]) -> [[[UInt8]]] {
+        blocks.filter(\.isExtended).map { [$0.text] + $0.rules.map(\.digest) }
     }
 
     // MARK: one zone

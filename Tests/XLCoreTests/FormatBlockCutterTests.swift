@@ -194,7 +194,7 @@ private func cells(_ sqref: String) -> Set<String> {
     @Test(.enabled(if: Reference.fixtures != nil, "python3 is not available"))
     func fixturesGiveTheBytesOfTheReference() throws {
         let sheets = try #require(Reference.fixtures)
-        #expect(Set(sheets.map(\.file)).count == 31)  // all but the .xlsb
+        #expect(Set(sheets.map(\.file)).count == 33)  // all but the .xlsb
         #expect(sheets.count { !$0.edits.isEmpty } >= 15)
         #expect(sheets.contains { $0.edits.contains { $0.groups.count > 1 } })
         for sheet in sheets {
@@ -220,7 +220,7 @@ private func cells(_ sqref: String) -> Set<String> {
             #expect(Set(ranges.values.map(cells)).isSubset(of: written), "\(name)")
             compared += 1
         }
-        #expect(compared == 31)
+        #expect(compared == 33)
     }
 
     /// Real workbooks: XLOPT_FORMAT_BOOKS is a file with one path per line. Prints numbers only.

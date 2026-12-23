@@ -376,7 +376,8 @@ def comparable(r):
 
 
 def is_tied(block):
-    """Two different rules of one element share a priority: Excel's order of them depends on how many rules there are."""
+    """Two different rules of one element share a priority: Excel's order of them depends on the number
+    of rules on the sheet."""
     first = {}
     for r in block.rules:
         s = first.setdefault(r.priority, r)
@@ -397,19 +398,17 @@ def decide(sheet, pivot_prio=(), exact_copies=True):
     for r in sheet.rules:
         if r.priority in pivot_prio and (not r.why or comparable(r)):
             r.why = "pivot"
-    tied = {id(b) for b in sheet.blocks if is_tied(b)}
-    seen, left = set(), set()                                  # keys met; keys met in a tied element
+    ps = [p for p, _, _, _ in sheet.x14 if p is not None]
+    tied = len(ps) != len(set(ps)) or any(is_tied(b) for b in sheet.blocks)     # then the whole sheet stays
+    seen = set()                                               # keys met
     for r in sorted(sheet.rules, key=lambda r: (r.priority, r.el.start)):
-        k = rule_key(r)
-        if id(r.block) in tied and (r.why != "wholeRangeRule" or comparable(r)):
+        if tied and (r.why != "wholeRangeRule" or comparable(r)):
+            k = rule_key(r)
             if k is not None:
                 if k in seen:
                     kept.append((r, "ruleBetween"))
                 seen.add(k)
-                left.add(k)
             continue
-        if k is not None:
-            seen.add(k)
         if r.why == "wholeRangeRule" and not r.ext and not r.block.ext and not r.block.pivot:
             k = (r.shape, tuple(r.formulas))
             first = next((s for s in whole.get(k, []) if same_cells(s.rects, r.rects)), None)
@@ -417,13 +416,13 @@ def decide(sheet, pivot_prio=(), exact_copies=True):
                 r.alive = False
                 removed.append((r, first, "exactCopy"))
             else:
-                if k in whole or k in left:
+                if k in whole:
                     kept.append((r, "wholeRangeRule"))
                 whole.setdefault(k, []).append(r)
             continue
         if r.why:
             continue
-        reason = "ruleBetween" if k in left else None
+        reason = None
         for s in groups.get(r.key(), []):
             how = try_merge(s, r, where)
             if how in ("covered", "extended"):
@@ -563,6 +562,11 @@ def verify_sheet(old, new, limit=10 ** 9):
         return b"".join(out) + s.tail[p:]
     if rest(old) != rest(new):
         errs.append("bytes outside conditionalFormatting changed")
+    order = lambda s: [([r.rects for r in b.rules[:1]], [(r.priority, r.type, tuple(r.formulas), r.shape) for r in b.rules])
+                       for b in s.blocks]
+    if any(len({r.shape + tuple(r.formulas) for r in b.rules if r.priority == p}) > 1
+           for s in (old, new) for b in s.blocks for p in {r.priority for r in b.rules}) and order(old) != order(new):
+        errs.append("different rules of one element share a priority, and the rules changed")
     if [x[:3] for x in old.x14] != [x[:3] for x in new.x14]:
         errs.append("x14 rules changed")
     for cell in corner_cells(old.rules, old.x14, limit):
