@@ -46,15 +46,38 @@ struct BlockingAtValidation: OptimizationService {
         progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void
     ) async throws(ExecutionError) -> ExecutionReport {
         let once = OnceFlag()
-        return try await inner.execute(selection, granted: granted, to: target) { phase, done, total in
-            progress(phase, done, total)
-            if phase == .validating, once.take() {
-                reached.signal()
-                go.wait()
+        // The wait below blocks its thread. It must not be a thread of the shared pool of Swift: with a few
+        // cores (a CI runner) several such tests would hold the whole pool, and the sleeps and the other writes
+        // that the tests need to go on would never get a thread. So the write runs on a queue of its own.
+        let outcome: Result<ExecutionReport, ExecutionError> = await withTaskExecutorPreference(BlockingWork.executor) {
+            do throws(ExecutionError) {
+                return .success(
+                    try await inner.execute(selection, granted: granted, to: target) { phase, done, total in
+                        progress(phase, done, total)
+                        if phase == .validating, once.take() {
+                            reached.signal()
+                            go.wait()
+                        }
+                    })
+            } catch {
+                return .failure(error)
             }
         }
+        return try outcome.get()
     }
     func cancel() async { await inner.cancel() }
+}
+
+/// Runs the jobs of a task on a concurrent dispatch queue, not on the cooperative pool: a job that waits for a
+/// semaphore holds a thread of this queue only.
+final class BlockingWork: TaskExecutor {
+    static let executor = BlockingWork()
+    private let queue = DispatchQueue(label: "xlopt.tests.blocking-work", attributes: .concurrent)
+
+    func enqueue(_ job: consuming ExecutorJob) {
+        let unowned = UnownedJob(job)
+        queue.async { unowned.runSynchronously(on: self.asUnownedTaskExecutor()) }
+    }
 }
 
 final class OnceFlag: Sendable {
