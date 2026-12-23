@@ -228,12 +228,14 @@ final class MentionReader: XMLEventHandler {
     /// nil: the numbers of this part are compared elsewhere.
     private let targets: LinkTargets?
     private let places = MentionReader.places
-    private(set) var callsRemovedName = false
+    private(set) var found: RemovedNames.Found
     private(set) var leadsElsewhere = false
+    var callsRemovedName: Bool { !found.isEmpty }
 
-    init(names: RemovedNames, targets: LinkTargets?) {
+    init(names: RemovedNames, targets: LinkTargets?, limit: Int = 1) {
         self.names = names
         self.targets = targets
+        found = RemovedNames.Found(limit: limit)
     }
 
     func read(_ source: any ByteSource, limits: ReadLimits) throws(SheetFormError) {
@@ -269,13 +271,13 @@ final class MentionReader: XMLEventHandler {
     }
 
     private var directive: XMLDirective {
-        (callsRemovedName || names.isEmpty) && (leadsElsewhere || targets == nil) ? .stop : .proceed
+        (found.isFull || names.isEmpty) && (leadsElsewhere || targets == nil) ? .stop : .proceed
     }
 
     private func look(at formula: String) {
         var formula = formula
         formula.withUTF8 { bytes in
-            if !callsRemovedName, !names.isEmpty, names.areCalled(in: bytes) { callsRemovedName = true }
+            if !found.isFull, !names.isEmpty { names.find(calledIn: bytes, &found) }
             if !leadsElsewhere, let targets, !targets.keepsAll(in: bytes) { leadsElsewhere = true }
         }
     }
@@ -291,10 +293,11 @@ final class HyperlinkReader: XMLEventHandler {
     private static let targetID = vocabulary.id(of: target)
 
     private let names: RemovedNames
-    private(set) var callsRemovedName = false
+    private(set) var found: RemovedNames.Found
 
-    init(names: RemovedNames) {
+    init(names: RemovedNames, limit: Int = 1) {
         self.names = names
+        found = RemovedNames.Found(limit: limit)
     }
 
     func read(_ source: any ByteSource, limits: ReadLimits) throws(SheetFormError) {
@@ -313,8 +316,10 @@ final class HyperlinkReader: XMLEventHandler {
             element.attribute(typeID)?.lowercased().hasSuffix("/hyperlink") == true
         else { return .proceed }
         let place = Array(target.utf8.dropFirst())
-        callsRemovedName = [place, Self.decoded(place)].contains { $0.withUnsafeBufferPointer(names.areCalled) }
-        return callsRemovedName ? .stop : .proceed
+        for text in [place, Self.decoded(place)] {
+            text.withUnsafeBufferPointer { names.find(calledIn: $0, &found) }
+        }
+        return found.isFull ? .stop : .proceed
     }
 
     /// `%41` is `A`; a `%` without two digits stays.
@@ -342,6 +347,108 @@ final class HyperlinkReader: XMLEventHandler {
         case UInt8(ascii: "A")...UInt8(ascii: "F"): byte - UInt8(ascii: "A") + 10
         case UInt8(ascii: "a")...UInt8(ascii: "f"): byte - UInt8(ascii: "a") + 10
         default: nil
+        }
+    }
+}
+
+/// What the copy says about removed names, part by part: formulas, macros, queries and hyperlinks. For the check of a
+/// write and for `xlopt validate`.
+struct CopyMentions: Sendable {
+    enum Content { case formulas, macros, queries, relationships, other }
+
+    enum Reading {
+        case read(RemovedNames.Found, leadsElsewhere: Bool)
+        /// A project of macros or queries nobody can read in the copy.
+        case unreadable(sourceReads: Bool)
+    }
+
+    let source: ZipPackage
+    let copy: ZipPackage
+    let workbook: PartName
+    let contentTypes: ContentTypes
+    let limits: ReadLimits
+
+    /// What a part of the copy may hold that calls a name. By the content type or by the name of the part: either
+    /// is enough to look.
+    func content(of part: PartName) -> Content {
+        let name = part.asciiLowercased
+        if part.relationshipsSource != nil { return .relationships }
+        if part.isPackageMetadata { return .other }
+        if MashupReader.isCandidate(part) { return .queries }
+        // no formula of the workbook stands there
+        if name.hasPrefix("/customxml/") || name.hasPrefix("/docprops/") { return .other }
+        let type = contentTypes.contentType(of: part)?.lowercased() ?? ""
+        if type == "application/vnd.ms-office.vbaproject" || name.hasSuffix("/vbaproject.bin") { return .macros }
+        let isMarkup =
+            type.hasSuffix("xml") && !type.hasPrefix("image/") || type.hasSuffix("vmldrawing")
+            || name.hasSuffix(".xml") || name.hasSuffix(".vml")
+        return isMarkup ? .formulas : .other
+    }
+
+    /// - Parameters:
+    ///   - targets: nil: the numbers of this part are compared elsewhere.
+    ///   - positions: of the removed names in the source: the forms of a macro project are searched for their texts.
+    ///   - limit: reading stops at this many names.
+    func read(
+        _ part: PartName, names: RemovedNames, targets: LinkTargets?, positions: Set<Int>, limit: Int
+    ) throws(SheetFormError) -> Reading {
+        switch content(of: part) {
+        case .formulas:
+            let reader = MentionReader(names: names, targets: targets, limit: limit)
+            try reader.read(open(part, in: copy), limits: limits)
+            return .read(reader.found, leadsElsewhere: reader.leadsElsewhere)
+        case .relationships:
+            let reader = HyperlinkReader(names: names, limit: limit)
+            try reader.read(open(part, in: copy), limits: limits)
+            return .read(reader.found, leadsElsewhere: false)
+        case .macros: return try macros(part, names, positions, limit)
+        case .queries: return try queries(part, names, limit)
+        case .other: return .read(RemovedNames.Found(), leadsElsewhere: false)
+        }
+    }
+
+    private func macros(
+        _ part: PartName, _ names: RemovedNames, _ positions: Set<Int>, _ limit: Int
+    ) throws(SheetFormError) -> Reading {
+        guard case .project(let project) = VBAReader.read(part, in: copy, limits: limits) else {
+            if case .project = VBAReader.read(part, in: source, limits: limits) {
+                return .unreadable(sourceReads: true)
+            }
+            if Task.isCancelled { throw .cancelled }
+            return .unreadable(sourceReads: false)
+        }
+        var found = RemovedNames.Found(limit: limit)
+        for module in project.modules where !found.isFull { names.find(mentionedIn: module, &found) }
+        guard !found.isFull, project.hasForms else { return .read(found, leadsElsewhere: false) }
+        let texts = try BookNameTexts.read(positions, open(workbook, in: source), limits: limits)
+        guard let inForms = project.mentionedInForms(texts, fold: { $0.lowercased() }) else { throw .cancelled }
+        for (text, isThere) in zip(texts, inForms) where isThere { found.add(RemovedNames.hash(of: text)) }
+        return .read(found, leadsElsewhere: false)
+    }
+
+    private func queries(
+        _ part: PartName, _ names: RemovedNames, _ limit: Int
+    ) throws(SheetFormError) -> Reading {
+        func read(_ package: ZipPackage) -> MashupReading {
+            MashupReader.read(part, in: package, limits: limits, budget: DecompressionBudget(limit: .max))
+        }
+        var found = RemovedNames.Found(limit: limit)
+        switch read(copy) {
+        case .absent: break
+        case .queries(let queries): names.find(mentionedIn: queries.text, &found)
+        case .unreadable:
+            if case .queries = read(source) { return .unreadable(sourceReads: true) }
+            if Task.isCancelled { throw .cancelled }
+            return .unreadable(sourceReads: false)
+        }
+        return .read(found, leadsElsewhere: false)
+    }
+
+    func open(_ part: PartName, in package: ZipPackage) throws(SheetFormError) -> any ByteSource {
+        do throws(PartReadError) {
+            return try package.stream(part)
+        } catch {
+            throw .unreadable(row: nil)
         }
     }
 }

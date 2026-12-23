@@ -401,25 +401,53 @@ struct RemovedNames: Sendable {
 
     var isEmpty: Bool { hashes.isEmpty }
 
+    /// Which of them were found, by hash, as many as `limit`: what is kept does not grow with the mentions. The write
+    /// asks for one, which is enough to refuse; `xlopt validate` names them.
+    struct Found: Sendable, Equatable {
+        let limit: Int
+        private(set) var hashes: Set<UInt64> = []
+
+        init(limit: Int = 1) {
+            self.limit = limit
+        }
+
+        var isEmpty: Bool { hashes.isEmpty }
+        var isFull: Bool { hashes.count >= limit }
+
+        mutating func add(_ hash: UInt64) {
+            if !isFull { hashes.insert(hash) }
+        }
+    }
+
+    /// Adds those a formula of the copy calls.
+    func find(calledIn formula: UnsafeBufferPointer<UInt8>, _ found: inout Found) {
+        L2Formula.scan(formula, word: { add(formula, $0, to: &found) }, number: { _, _ in })
+    }
+
+    /// Adds those that are words of a macro or a query.
+    func find(mentionedIn text: String, _ found: inout Found) {
+        var text = text
+        text.withUTF8 { bytes in L2Formula.words(bytes, in: bytes.indices) { add(bytes, $0, to: &found) } }
+    }
+
+    private func add(_ bytes: UnsafeBufferPointer<UInt8>, _ word: Range<Int>, to found: inout Found) {
+        guard !found.isFull else { return }
+        let hash = Self.hash(UnsafeBufferPointer(rebasing: bytes[word]))
+        if hashes.contains(hash) { found.add(hash) }
+    }
+
     /// Whether a formula of the copy calls one of them.
     func areCalled(in formula: UnsafeBufferPointer<UInt8>) -> Bool {
-        var found = false
-        L2Formula.scan(formula, word: { if !found, holds(formula, $0) { found = true } }, number: { _, _ in })
-        return found
+        var found = Found()
+        find(calledIn: formula, &found)
+        return !found.isEmpty
     }
 
     /// Whether one of them is a word of a macro or a query.
     func areMentioned(in text: String) -> Bool {
-        var text = text
-        return text.withUTF8 { bytes in
-            var found = false
-            L2Formula.words(bytes, in: bytes.indices) { if !found, holds(bytes, $0) { found = true } }
-            return found
-        }
-    }
-
-    private func holds(_ bytes: UnsafeBufferPointer<UInt8>, _ word: Range<Int>) -> Bool {
-        hashes.contains(Self.hash(UnsafeBufferPointer(rebasing: bytes[word])))
+        var found = Found()
+        find(mentionedIn: text, &found)
+        return !found.isEmpty
     }
 
     static func hash(of name: String) -> UInt64 {

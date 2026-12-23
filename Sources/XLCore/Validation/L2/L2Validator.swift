@@ -149,16 +149,16 @@ enum L2Validator {
             // a number is compared above in a part of the plan, and is as it was in any other
             let compared = Set((work.parts.map(\.part) + work.sheets.map(\.part) + [workbook]).map(\.asciiLowercased))
             for part in books.result.index.parts {
-                switch books.content(of: part) {
+                switch books.mentions.content(of: part) {
                 case .relationships:
                     // no part of the count: what it says belongs to its owner
-                    if !removed.isEmpty { jobs.append { books.hyperlinks(part, removed) } }
+                    if !removed.isEmpty { jobs.append { books.look(through: part, removed) } }
                     continue
                 case .formulas:
                     let own = compared.contains(part.asciiLowercased) || targets.isIdentity ? nil : targets
                     jobs.append { books.look(through: part, removed, own) }
-                case .macros where !removed.isEmpty: jobs.append { books.macros(part, removed, work.names) }
-                case .queries where !removed.isEmpty: jobs.append { books.queries(part, removed) }
+                case .macros where !removed.isEmpty, .queries where !removed.isEmpty:
+                    jobs.append { books.look(through: part, removed, positions: work.names) }
                 default: continue
                 }
                 parts.append(part)
@@ -168,8 +168,6 @@ enum L2Validator {
 
     /// Both packages and the styles of both.
     fileprivate struct Books: Sendable {
-        enum Content { case formulas, macros, queries, relationships, other }
-
         let source: ZipPackage
         let result: ZipPackage
         let workbook: PartName
@@ -177,6 +175,7 @@ enum L2Validator {
         let sourceStyles: L2Styles
         let resultStyles: L2Styles
         let limits: ReadLimits
+        let mentions: CopyMentions
 
         /// nil: one of them cannot be opened, or its styles cannot be read.
         init?(result: ReadOnlyFile, source: PreflightResult) {
@@ -200,6 +199,9 @@ enum L2Validator {
                 let part = try L2Styles.part(graph: context.graph, mainPart: mainPart)
                 sourceStyles = try Self.styles(part, in: self.source, limits: limits)
                 resultStyles = try Self.styles(part, in: self.result, limits: limits)
+                mentions = CopyMentions(
+                    source: self.source, copy: self.result, workbook: mainPart,
+                    contentTypes: context.graph.contentTypes, limits: limits)
             } catch {
                 return nil
             }
@@ -230,23 +232,6 @@ enum L2Validator {
             }
         }
 
-        /// What a part of the copy may hold that calls a name. By the content type or by the name of the part: either
-        /// is enough to look.
-        func content(of part: PartName) -> Content {
-            let name = part.asciiLowercased
-            if part.relationshipsSource != nil { return .relationships }
-            if part.isPackageMetadata { return .other }
-            if MashupReader.isCandidate(part) { return .queries }
-            // no formula of the workbook stands there
-            if name.hasPrefix("/customxml/") || name.hasPrefix("/docprops/") { return .other }
-            let type = graph.contentTypes.contentType(of: part)?.lowercased() ?? ""
-            if type == "application/vnd.ms-office.vbaproject" || name.hasSuffix("/vbaproject.bin") { return .macros }
-            let isMarkup =
-                type.hasSuffix("xml") && !type.hasPrefix("image/") || type.hasSuffix("vmldrawing")
-                || name.hasSuffix(".xml") || name.hasSuffix(".vml")
-            return isMarkup ? .formulas : .other
-        }
-
         private func finding(
             _ part: PartName, _ body: () throws(SheetFormError) -> [L2Check]
         ) -> Result<[L2Difference], L2Error> {
@@ -274,62 +259,21 @@ enum L2Validator {
         }
 
         func look(
-            through part: PartName, _ names: RemovedNames, _ targets: LinkTargets?
+            through part: PartName, _ names: RemovedNames, _ targets: LinkTargets? = nil, positions: Set<Int> = []
         ) -> Result<[L2Difference], L2Error> {
             finding(part) { () throws(SheetFormError) in
-                let reader = MentionReader(names: names, targets: targets)
-                try reader.read(open(part, in: result), limits: limits)
-                return (reader.callsRemovedName ? [.definedNames] : []) + (reader.leadsElsewhere ? [.linkTargets] : [])
-            }
-        }
-
-        func hyperlinks(_ part: PartName, _ names: RemovedNames) -> Result<[L2Difference], L2Error> {
-            finding(part) { () throws(SheetFormError) in
-                let reader = HyperlinkReader(names: names)
-                try reader.read(open(part, in: result), limits: limits)
-                return reader.callsRemovedName ? [.definedNames] : []
-            }
-        }
-
-        /// A project nobody can read is no refusal: the user was told so before. One the source gives and the copy
-        /// does not is.
-        func macros(_ part: PartName, _ names: RemovedNames, _ positions: Set<Int>) -> Result<[L2Difference], L2Error> {
-            finding(part) { () throws(SheetFormError) in
-                guard case .project(let project) = VBAReader.read(part, in: result, limits: limits) else {
-                    if case .project = VBAReader.read(part, in: source, limits: limits) { return [.unreadable] }
-                    if Task.isCancelled { throw .cancelled }
-                    return []
-                }
-                if project.modules.contains(where: names.areMentioned) { return [.definedNames] }
-                guard project.hasForms else { return [] }
-                let texts = try BookNameTexts.read(positions, open(workbook, in: source), limits: limits)
-                guard let found = project.mentionedInForms(texts, fold: { $0.lowercased() }) else { throw .cancelled }
-                return found.contains(true) ? [.definedNames] : []
-            }
-        }
-
-        func queries(_ part: PartName, _ names: RemovedNames) -> Result<[L2Difference], L2Error> {
-            finding(part) { () throws(SheetFormError) in
-                func read(_ package: ZipPackage) -> MashupReading {
-                    MashupReader.read(part, in: package, limits: limits, budget: DecompressionBudget(limit: .max))
-                }
-                switch read(result) {
-                case .absent: return []
-                case .queries(let queries): return names.areMentioned(in: queries.text) ? [.definedNames] : []
-                case .unreadable:
-                    if case .queries = read(source) { return [.unreadable] }
-                    if Task.isCancelled { throw .cancelled }
-                    return []
+                switch try mentions.read(part, names: names, targets: targets, positions: positions, limit: 1) {
+                case .read(let found, let leadsElsewhere):
+                    return (found.isEmpty ? [] : [.definedNames]) + (leadsElsewhere ? [.linkTargets] : [])
+                // a project nobody can read is no refusal: the user was told so before; one the source gives and the
+                // copy does not is
+                case .unreadable(let sourceReads): return sourceReads ? [.unreadable] : []
                 }
             }
         }
 
         func open(_ part: PartName, in package: ZipPackage) throws(SheetFormError) -> any ByteSource {
-            do throws(PartReadError) {
-                return try package.stream(part)
-            } catch {
-                throw .unreadable(row: nil)
-            }
+            try mentions.open(part, in: package)
         }
     }
 }
