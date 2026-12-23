@@ -327,8 +327,11 @@ private struct AddressReader {
         byte <= 32 || "(){},;+*^&=<>!".utf8.contains(byte)
     }
 
-    private static let extensions: [[UInt8]] =
-        [".xl", ".ods", ".csv", ".txt", ".mdb", ".accdb", ".htm", ".xml", ".dbf", ".doc", ".ppt", ".pdf", ".odc"]
+    private static let marks: [[UInt8]] =
+        [
+            "://", "mailto:", "www.", ".xl", ".ods", ".csv", ".txt", ".mdb", ".accdb", ".htm", ".xml", ".dbf", ".doc",
+            ".ppt", ".pdf", ".odc",
+        ]
         .map { Array($0.utf8) }
 
     private static func isAddress(_ text: ArraySlice<UInt8>, isTitle: Bool) -> Bool {
@@ -339,8 +342,18 @@ private struct AddressReader {
         }
         guard hasSlash || text.contains(UInt8(ascii: ".")) || text.contains(UInt8(ascii: ":")) else { return false }
         let lower = text.map { $0 &- 65 < 26 ? $0 | 0x20 : $0 }
-        func holds(_ part: some Collection<UInt8>) -> Bool { lower.contains(part) }
-        return hasSlash && lower.contains(UInt8(ascii: ".")) || holds("://".utf8) || holds("mailto:".utf8)
-            || holds("www.".utf8) || extensions.contains { holds($0) }
+        return hasSlash && lower.contains(UInt8(ascii: ".")) || marks.contains { holds(lower, $0) }
+    }
+
+    /// A plain loop: `contains(_:)` of the standard library builds a table for every search, and a book may have
+    /// tens of thousands of names, each word of which is searched for every mark.
+    private static func holds(_ text: [UInt8], _ mark: [UInt8]) -> Bool {
+        guard let first = mark.first, text.count >= mark.count else { return false }
+        for start in 0...(text.count - mark.count) where text[start] == first {
+            var length = 1
+            while length < mark.count, text[start + length] == mark[length] { length += 1 }
+            if length == mark.count { return true }
+        }
+        return false
     }
 }
