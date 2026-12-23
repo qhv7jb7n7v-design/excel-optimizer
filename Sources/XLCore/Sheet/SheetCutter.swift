@@ -221,23 +221,6 @@ enum RawTag {
 
 // MARK: - numbers of links
 
-/// Shows the bytes to the scanner before the parser gets them.
-private final class ScannedSource: ByteSource {
-    private let source: any ByteSource
-    private let scanner: NumberScanner
-
-    init(_ source: some ByteSource, _ scanner: NumberScanner) {
-        self.source = source
-        self.scanner = scanner
-    }
-
-    func read(into buffer: UnsafeMutableRawBufferPointer) throws(PartReadError) -> Int {
-        let count = try source.read(into: buffer)
-        if count > 0 { scanner.feed(UnsafeRawBufferPointer(rebasing: buffer[..<count])) }
-        return count
-    }
-}
-
 /// `SheetEdit.numbers`: finds the new digits of a sheet, as `FormulaPartCutter` does it for the other parts. The pass
 /// decides what becomes of them.
 ///
@@ -265,16 +248,10 @@ private final class LinkDigits {
 
     /// nil: the moves contradict themselves.
     init?(_ numbers: LinkNumbers, _ vocabulary: XMLVocabulary, _ ids: CutIDs) {
-        var moves: [UInt32: UInt32] = [:]
-        for move in numbers.moves {
-            guard move.old > 0, move.new > 0, move.old != move.new,
-                moves.updateValue(move.new, forKey: move.old) == nil
-            else { return nil }
-        }
-        guard !moves.isEmpty, numbers.expected >= 0, Set(moves.values).count == moves.count else { return nil }
-        self.moves = moves
-        expected = numbers.expected
-        scanner = NumberScanner(Set(moves.keys))
+        guard let moves = LinkMoves(numbers) else { return nil }
+        self.moves = moves.table
+        expected = moves.expected
+        scanner = moves.scanner()
         places = FormulaPlaces.Lookup(vocabulary)
         cellTexts = [ids.value, ids.inlineString]
     }

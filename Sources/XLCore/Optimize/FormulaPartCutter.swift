@@ -49,7 +49,7 @@ package enum FormulaPartCutter {
         patchLimit: Int = SplicePatchList.defaultLimit
     ) throws(FormulaPartCutError) -> FormulaPartCut {
         guard let pass = FormulaPartPass(edit, patchLimit: patchLimit) else { throw .invalidEdit }
-        let watched: any ByteSource = pass.scanner.map { NumberWatch(source, scanner: $0) } ?? source
+        let watched: any ByteSource = pass.scanner.map { ScannedSource(source, $0) } ?? source
         do throws(SpliceError) {
             _ = try walk(pass, watched, limits)
         } catch {
@@ -139,18 +139,11 @@ private final class FormulaPartPass: XMLTagHandler {
         guard !edit.elements.isEmpty || edit.names != nil || edit.links != nil || edit.numbers != nil,
             Self.isSound(edit.names), Self.isSound(edit.links)
         else { return nil }
-        var moves: [UInt32: UInt32] = [:]
-        if let numbers = edit.numbers {
-            for move in numbers.moves {
-                guard move.old > 0, move.new > 0, move.old != move.new,
-                    moves.updateValue(move.new, forKey: move.old) == nil
-                else { return nil }
-            }
-            guard !moves.isEmpty, numbers.expected >= 0, Set(moves.values).count == moves.count else { return nil }
-        }
-        self.moves = moves
-        expected = edit.numbers?.expected
-        scanner = moves.isEmpty ? nil : NumberScanner(Set(moves.keys))
+        let numbers = edit.numbers.flatMap(LinkMoves.init)
+        guard (numbers == nil) == (edit.numbers == nil) else { return nil }
+        moves = numbers?.table ?? [:]
+        expected = numbers?.expected
+        scanner = numbers?.scanner()
         patches = SplicePatchList(limit: patchLimit)
 
         var names = FormulaPlaces.names
@@ -399,23 +392,6 @@ private final class FormulaPartPass: XMLTagHandler {
 }
 
 // MARK: - every [N] of the bytes
-
-/// Hands the bytes on and shows them to the scanner first.
-private final class NumberWatch: ByteSource {
-    private let source: any ByteSource
-    private let scanner: NumberScanner
-
-    init(_ source: some ByteSource, scanner: NumberScanner) {
-        self.source = source
-        self.scanner = scanner
-    }
-
-    func read(into buffer: UnsafeMutableRawBufferPointer) throws(PartReadError) -> Int {
-        let count = try source.read(into: buffer)
-        if count > 0 { scanner.feed(UnsafeRawBufferPointer(rebasing: buffer[..<count])) }
-        return count
-    }
-}
 
 /// Finds `[N]` with N of a set in the bytes of an XML part, also when characters of it are written as references.
 /// Comments and processing instructions are no content and are passed over. It knows no elements: whoever reads the
