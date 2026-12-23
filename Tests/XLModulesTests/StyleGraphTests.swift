@@ -198,6 +198,24 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
         #expect(removed(found) == ["B"])
     }
 
+    /// The sample goes with its name, so what nobody knows in it keeps the name (НФТ-3).
+    @Test(arguments: [
+        "<xf><extLst/></xf>", "<xf><x/></xf>", "<xf foo=\"1\"/>", "<xf xmlns:a=\"urn:a\" a:fontId=\"1\"/>",
+        "<xf><alignment foo=\"1\"/></xf>", "<xf><protection><x/></protection></xf>", "<xf>text</xf>",
+    ])
+    func extendedSampleKeeps(sample: String) async throws {
+        let found = try await graph(styleSheet(["Foo", "Bar"], samples: "<xf/>\(sample)<xf/>"))
+        #expect(removed(found) == ["Bar"])
+        #expect(found.kept[1] == .hasExtension)
+    }
+
+    @Test func ordinarySampleGoes() async throws {
+        let sample =
+            "<xf numFmtId=\"1\" applyFont=\"1\" quotePrefix=\"1\">\n <alignment wrapText=\"1\"/>"
+            + "<protection locked=\"0\"/></xf>"
+        #expect(try await removed(graph(styleSheet(samples: "<xf/>\(sample)"))) == ["Foo"])
+    }
+
     private static func table(_ attribute: String) -> String {
         "<table xmlns=\"\(main)\" id=\"1\" name=\"T\" ref=\"A1:A2\" \(attribute)/>"
     }

@@ -77,7 +77,7 @@ struct StyleGraph: Sendable {
                 if style.sample == 0 { return .normal }
                 if samples[style.sample] > 0 { return .referencedByCellXf }
                 if mentions.names.contains(style.name.lowercased()) { return .referencedByTable }
-                if style.hasExtension { return .hasExtension }
+                if style.hasExtension || scan.extendedSamples.contains(style.sample) { return .hasExtension }
                 if let guid = style.guid, mentions.guids.contains(guid) { return .hasExtension }
                 return nil
             }

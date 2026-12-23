@@ -36,6 +36,8 @@ struct StyleSheetScan: Sendable {
     /// How many of them have none: the basis of a change counts the numbers that are written.
     var formatsWithoutSample = 0
     var styles: [StyleEntry] = []
+    /// Samples with a child or an attribute nobody knows: a cut would take it along (НФТ-3).
+    var extendedSamples: Set<Int> = []
     /// Values of `*CellStyle` attributes in this part, in lower case.
     var mentioned: Set<String> = []
 
@@ -123,8 +125,22 @@ private enum StyleNames {
     static let format = main("xf")
     static let style = main("cellStyle")
     static let sampleNumber = XMLName(nil, "xfId")
+    static let alignment = main("alignment")
+    static let protection = main("protection")
     static let tracked = [format, style]
-    static let vocabulary = XMLVocabulary([styleSheet, sampleList, nameList, formatList, format, style, sampleNumber])
+    static let vocabulary = XMLVocabulary(
+        [styleSheet, sampleList, nameList, formatList, format, style, alignment, protection, sampleNumber])
+
+    /// What ECMA-376 Part 1 has for an `xf` of `cellStyleXfs` (§18.8.45, §18.8.1, §18.8.33).
+    static let sampleAttributes: Set<String> = [
+        "numFmtId", "fontId", "fillId", "borderId", "quotePrefix", "pivotButton", "applyNumberFormat", "applyFont",
+        "applyFill", "applyBorder", "applyAlignment", "applyProtection",
+    ]
+    static let alignmentAttributes: Set<String> = [
+        "horizontal", "vertical", "textRotation", "wrapText", "indent", "relativeIndent", "justifyLastLine",
+        "shrinkToFit", "readingOrder",
+    ]
+    static let protectionAttributes: Set<String> = ["locked", "hidden"]
 
     private static func main(_ name: String) -> XMLName { XMLName(.spreadsheetML, name) }
 }
@@ -138,6 +154,7 @@ private final class StylePass: XMLTagHandler {
     private var list: List?
     private var seen: Set<List> = []
     private var inStyle = false
+    private var inSample = false
     private var hasStyleSheet = false
 
     private let styleSheet = StyleNames.vocabulary.id(of: StyleNames.styleSheet)
@@ -146,6 +163,8 @@ private final class StylePass: XMLTagHandler {
     private let formatList = StyleNames.vocabulary.id(of: StyleNames.formatList)
     private let format = StyleNames.vocabulary.id(of: StyleNames.format)
     private let style = StyleNames.vocabulary.id(of: StyleNames.style)
+    private let alignment = StyleNames.vocabulary.id(of: StyleNames.alignment)
+    private let protection = StyleNames.vocabulary.id(of: StyleNames.protection)
     private let sampleNumber = StyleNames.vocabulary.id(of: StyleNames.sampleNumber)
 
     func refuse(_ reason: StyleRefusal) {
@@ -180,7 +199,9 @@ private final class StylePass: XMLTagHandler {
             switch list {
             case .samples:
                 if let sampleNumber, element.hasAttribute(sampleNumber) { refuse(.unexpectedMarkup) }
+                inSample = true
                 scan.sampleCount += 1
+                checkSample(element, StyleNames.sampleAttributes)
             case .formats:
                 let written = number(element, tag, window)
                 if written == nil { scan.formatsWithoutSample += 1 }
@@ -197,11 +218,20 @@ private final class StylePass: XMLTagHandler {
         }
         if name != nil, name == format || name == style { refuse(.unexpectedMarkup) }
         if inStyle { extendStyle() }
+        if inSample {
+            if depth == 3, name != nil, name == alignment {
+                checkSample(element, StyleNames.alignmentAttributes)
+            } else if depth == 3, name != nil, name == protection {
+                checkSample(element, StyleNames.protectionAttributes)
+            } else {
+                extendSample()
+            }
+        }
         return .proceed
     }
 
     func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
-        if depth == 2 { inStyle = false }
+        if depth == 2 { (inStyle, inSample) = (false, false) }
         if depth == 1 { list = nil }
         return .proceed
     }
@@ -210,10 +240,12 @@ private final class StylePass: XMLTagHandler {
         end(name, depth: element.depth)
     }
 
-    var wantsTextRuns: Bool { inStyle }
+    var wantsTextRuns: Bool { inStyle || inSample }
 
     func textRun(_ value: String, depth: Int) -> XMLDirective {
-        if value.contains(where: { !$0.isWhitespace }) { extendStyle() }
+        guard value.contains(where: { !$0.isWhitespace }) else { return .proceed }
+        if inStyle { extendStyle() }
+        if inSample { extendSample() }
         return .proceed
     }
 
@@ -230,6 +262,19 @@ private final class StylePass: XMLTagHandler {
 
     private func extendStyle() {
         if !scan.styles.isEmpty { scan.styles[scan.styles.count - 1].hasExtension = true }
+    }
+
+    private func checkSample(_ element: borrowing XMLStartElement, _ known: Set<String>) {
+        guard element.attributeCount > 0 else { return }
+        var isKnown = true
+        element.forEachNamedAttribute { local, uri, _ in
+            if uri != nil || !known.contains(local) { isKnown = false }
+        }
+        if !isKnown { extendSample() }
+    }
+
+    private func extendSample() {
+        scan.extendedSamples.insert(scan.sampleCount - 1)
     }
 
     /// `xfId` as the file spells it: one to ten digits and nothing else. nil when it is not written; a number past
