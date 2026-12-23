@@ -2,8 +2,7 @@
 
 [RU](ru.md) · **EN**
 
-> Draft. It describes version 0.3, which is not released yet. Version 0.2 has no operations on empty cells, formats and
-> conditional formatting, no comparison of sheets and no `xlopt validate` command.
+This help describes version 0.3. What has changed since 0.2 is in the [release notes](../release-notes/0.3.0.md#english).
 
 - [What the app does](#what-the-app-does)
 - [Installation and first launch](#installation-and-first-launch)
@@ -85,8 +84,8 @@ the findings.
 
 A finding does not mean that the app will fix it. It fixes only what is listed in the “Optimization” section.
 
-To save a report, choose “File → Export Report”. **The report contains the file name and the names of sheets, tables and
-PivotTables.** It has no cell values. Look it through before you send it to anyone.
+To save a report, choose “File → Export Report”. **The report contains the file name, the names of sheets, tables and
+PivotTables, and the SHA-256 of the workbook.** It has no cell values. Look it through before you send it to anyone.
 
 ## Optimization
 
@@ -98,6 +97,9 @@ PivotTables.** It has no cell values. Look it through before you send it to anyo
 5. Open the copy in Excel and look at the main sheets. Only then decide what to do with the original.
 
 The savings of single operations cannot simply be added up: a part of them is shared. Trust “Total of the selection”.
+
+To save the optimization report, use the result screen or “File → Export Report → Optimization Report”. **It contains the
+names of sheets and the SHA-256 of the workbook,** but no file name and no cell values.
 
 ## Operations
 
@@ -113,7 +115,8 @@ The savings of single operations cannot simply be added up: a part of them is sh
 Formulas and values stay.
 
 **When not to select it:** iterative calculation is on in the workbook and the result depends on the order of
-recalculation. The risk is then medium, and the confirmation `iterativeCalculation` is needed.
+recalculation. If such calculation is on, or this could not be determined, the risk is medium and the confirmation
+`iterativeCalculation` is needed.
 
 ### Removal of the thumbnail
 
@@ -134,7 +137,8 @@ the copy.
 
 `RANGE-001`, low risk; medium in workbooks with macros. Removes empty cells below and to the right of the data that have a
 format but show nothing on the sheet. They usually appear when a format was dragged over thousands of spare rows. Cells
-with fills and borders stay, and so do those that the height of a row depends on.
+with fills, borders, protection and visible alignment stay, and so do those that the height of a row depends on. In
+workbooks with macros the confirmation `usedRangeChange` is needed.
 
 **What you risk:** data entered there later may get the default format. A date will then show as a number, and a code will
 lose its leading zeros.
@@ -144,7 +148,8 @@ lose its leading zeros.
 ### Cleaning of sheets without data
 
 `RANGE-001.noData`, medium risk, confirmation `blankSheetFormats`. Does the same on sheets that have neither values nor
-formulas. By default such sheets are not changed.
+formulas. By default such sheets are not changed. In workbooks with macros the confirmation `usedRangeChange` is needed as
+well.
 
 **When not to select it:** the workbook has blank forms or templates, see
 [Blank forms and templates](#blank-forms-and-templates).
@@ -153,7 +158,8 @@ formulas. By default such sheets are not changed.
 
 `RANGE-002`, medium risk, confirmation `futureInputFormat`. Removes the format set for whole empty rows below the data;
 for empty columns, only if the row heights do not depend on it. Column widths, row heights, fills and borders stay. The
-operation tidies up and rarely saves space; the file may even grow a little.
+format of a column that holds data does not change. In workbooks with macros the confirmation `usedRangeChange` is needed as
+well. The operation tidies up and rarely saves space; the file may even grow a little.
 
 **When not to select it:** columns have a format set in advance for future data, for example date or text.
 
@@ -185,11 +191,14 @@ If a macro refers to conditional formatting rules by number, check it after merg
 
 ### Conditional formatting
 
-- Rules are merged if they have the same condition and format and their result depends only on the cell itself.
+- Rules are merged if they have the same condition and format and the result in a cell does not depend on the range the
+  rule applies to.
+- Identical rules may stay if another rule acts between them on the same cells.
 - Of the rules for duplicate and unique values, top and bottom, above and below average, only exact copies on the same
   range are removed.
 - Color scales, data bars and icon sets do not change.
-- Rules of PivotTables and rules with random numbers are not merged.
+- Rules of PivotTables, rules with random numbers and rules whose formula could not be read are not merged.
+- If the rules of a sheet are too complex to compare, they stay as they are on that sheet.
 
 After the merge, editing a merged rule changes its whole range at once.
 
@@ -208,15 +217,22 @@ The copy is first written to a temporary file and appears in the chosen folder o
 - **Comparison of sheets:** if an operation changed cells, rows, columns or rules, the values, formulas and visible
   formatting are compared with the original ones.
 
-The check does not replace opening the copy in Excel: the app does not run Excel itself.
+The check does not replace opening the copy in Excel: the app does not run Excel itself. Before the release of 0.3 we opened
+copies in Excel for Mac, but not in Excel for Windows.
 
 | What you see | What it means and what to do |
 | --- | --- |
 | “The result check failed” or “Copy not saved: the check found a difference” | There is no copy, and the original file is intact. Most likely this is an error in the app. Go back to the plan, deselect the operations that change sheets, and [tell us](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues) |
 | “The copy cannot be saved” | The file is built in an unusual way and cannot be changed safely. The reason is in the findings |
 | “The original file has changed” | It was saved after the analysis. Open it again |
-| “It cannot be saved here” | The name belongs to the original file, the extension is different, or a safe write is not possible on this disk. Choose another place |
+| “It cannot be saved here” | The name belongs to the original file or to a file that has just appeared, or the extension is not that of the original file. Choose another name or place |
+| “The copy could not be written” | The message gives the reason. If there is too little space or the disk does not allow a safe write, choose another place. If a part of the workbook would be compressed beyond the limit with which the app reads files, go back to the plan and deselect the operation that changes it |
+| “A part of the workbook cannot be read” | Most likely the file is damaged. Open it in Excel, save a copy and try with that copy |
 | “There is nothing to optimize here” | The selected operations do not make the file smaller. No copy is created |
+
+Sometimes the app refuses the whole workbook although nothing is wrong with it: if its styles, or a sheet that refers to
+printer settings, are stored in UTF-16, or if the internal lists of the workbook contain duplicates. In that case no copy is
+saved and the original file does not change. None of the 242 workbooks checked had this; it will be fixed in a later version.
 
 ## The xlopt command line
 
@@ -258,6 +274,14 @@ A workbook with macros:
 xlopt optimize Book.xlsm --out Book.small.xlsm --confirm futureInputFormat,usedRangeChange
 ```
 
+Clean the sheets without data too, if none of them is a blank form:
+
+```bash
+xlopt optimize Book.xlsx --out Book.small.xlsx --confirm blankSheetFormats
+```
+
+`--skip RANGE-001` leaves out the cleaning of sheets without data too. `--out` must have the extension of the original file.
+
 Compare the original file and the copy:
 
 ```bash
@@ -265,7 +289,8 @@ xlopt validate Book.xlsx Book.small.xlsx --lang en
 ```
 
 `validate` is meant for copies written by Excel Optimizer. If you save the copy again in Excel, the command may find many
-differences: Excel renumbers styles and shared strings. It does not compare `.xlsb` workbooks.
+differences: Excel renumbers styles and shared strings. It does not compare `.xlsb` workbooks. Its
+report contains the names of both files and of the sheets that differ.
 
 Exit codes:
 
@@ -274,7 +299,7 @@ Exit codes:
 | 0 | done; for `optimize`, also a dry run or “nothing to optimize” (there is no copy then); for `validate`, no differences |
 | 2 | the file was rejected or could not be read; for `validate`, it cannot be compared or the comparison is incomplete |
 | 3 | `analyze`: one of the analysis modules ended with an error |
-| 4 | `optimize`: a copy of this workbook cannot be written |
+| 4 | `optimize`: a copy of this workbook cannot be written; if the compression limit is the cause, the message names the part, and `--skip` leaves out the operation. `anonymize`: the copy cannot be made |
 | 5 | a confirmation is needed |
 | 6 | `optimize`: the check failed, no copy was written; `validate`: the workbooks differ |
 | 64 | wrong arguments |
@@ -303,7 +328,10 @@ Expand “Not offered” and “What will not be done, and why”. Common reason
 - there is nothing to reduce: for example, the copy is already optimized;
 - the empty cells belong to a table, a PivotTable, a merged range or data validation, or have a note or a hyperlink;
 - the empty cells have visible fills or borders, or the height of rows depends on them;
-- a formula reads cell formats through `CELL`;
+- a formula reads cell formats through `CELL`, or the workbook has Excel 4.0 macros;
+- the workbook holds too many ranges, rules or formulas;
+- the sheet is not in UTF-8 or has unexpected markup: usually only that sheet is skipped;
+- the calculation chain, the thumbnail or the printer settings are only called that in the file, but are another part;
 - it is an `.xlsb` file: its sheets are neither checked nor changed;
 - the sheet has no data: there is a separate operation for it;
 - the file is available for analysis only.
