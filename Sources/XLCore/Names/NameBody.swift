@@ -1,0 +1,447 @@
+// What a defined name is made of (techcard NAME-001, 1 and 2.1): the key names are compared by, the words a body
+// mentions, its link numbers and its kind. Words and kinds follow `Tools/name001_measure.py`.
+
+import Foundation
+
+/// The key two names are compared by, wider than Excel may be, so that a doubt keeps a name: `ß` = `ss`,
+/// `İ` = `ı` = `i`, `ς` = `σ` (`fold` of the reference).
+package enum NameKey {
+    package static func of(_ text: String) -> [UInt8] {
+        var key: [UInt8] = []
+        var text = text
+        text.withUTF8 { append($0, to: &key) }
+        return key
+    }
+
+    /// Appends the key of the UTF-8 text `word`. ASCII and Cyrillic go byte by byte, anything else through `general`.
+    package static func append(_ word: UnsafeBufferPointer<UInt8>, to out: inout [UInt8]) {
+        let start = out.count
+        var i = 0
+        while i < word.count {
+            let byte = word[i]
+            if byte < 0x80 {
+                out.append(byte &- 65 < 26 ? byte | 0x20 : byte)
+                i += 1
+                continue
+            }
+            // U+0400…U+052F: the lead bytes D0…D4
+            if byte >= 0xD0, byte <= 0xD4, i + 1 < word.count {
+                let scalar = Int(byte & 0x1F) << 6 | Int(word[i + 1] & 0x3F)
+                let index = scalar - firstTabled
+                if index >= 0, index < table.count, table[index] != 0 {
+                    out.append(UInt8(table[index] >> 8))
+                    out.append(UInt8(table[index] & 0xFF))
+                    i += 2
+                    continue
+                }
+            }
+            out.removeSubrange(start...)
+            out.append(contentsOf: general(String(decoding: word, as: UTF8.self)).utf8)
+            return
+        }
+    }
+
+    private static let firstTabled = 0x400
+
+    /// The keys of U+0400…U+052F as two UTF-8 bytes, taken from `general`; 0: the key has another length.
+    private static let table: [UInt16] = (firstTabled..<0x530).map { value in
+        guard let scalar = Unicode.Scalar(value) else { return 0 }
+        let key = Array(general(String(scalar)).utf8)
+        return key.count == 2 ? UInt16(key[0]) << 8 | UInt16(key[1]) : 0
+    }
+
+    /// Lower, upper, lower, then `i` + U+0307 (the lower form of `İ`) is `i`.
+    package static func general(_ text: String) -> String {
+        let folded = text.lowercased().uppercased().lowercased()
+        guard folded.utf8.contains(where: { $0 >= 0x80 }) else { return folded }
+        var result = String.UnicodeScalarView()
+        var afterI = false
+        for scalar in folded.unicodeScalars {
+            if !(afterI && scalar == "\u{307}") { result.append(scalar) }
+            afterI = scalar == "i"
+        }
+        return String(result)
+    }
+}
+
+/// The body of one defined name, read once. Nothing of the text is kept.
+package struct NameBody: Equatable, Sendable {
+    /// The first of these that applies (`body_kind` of the reference).
+    package enum Kind: UInt8, Sendable {
+        /// A macro of Excel 4.0 or of VBA: by the attributes of the name or a `GET.*`, `EVALUATE` call.
+        case macro
+        case empty
+        /// `[N]` of another book in front of a sheet or a name.
+        case external
+        /// Only `#REF!`, with a sheet or without.
+        case refError
+        /// `#REF!` inside an expression.
+        case partRefError
+        case ordinary
+    }
+
+    /// The group of the list the user ticks. To be joined with `NameGroup` of design 4.2 (same cases and order).
+    package enum Listing: UInt8, Sendable { case broken, external, ordinary, hidden }
+
+    /// How often `[number]` stands where it is renumbered: in front of a sheet or a name, not in a string.
+    package struct Number: Equatable, Sendable {
+        package var number: UInt32
+        package var count: Int
+    }
+
+    package var kind: Kind
+    /// The books the body refers to (`[N]!`, `[N]Sheet!`, `'[N]Sheet'!`, N ≠ 0), sorted.
+    package var links: [UInt32]
+    /// Every `[N]` of the body, also in strings and in columns of tables: each holds its link. Sorted.
+    package var brackets: [UInt32]
+    /// The part of `brackets` that moves when links before them are removed, sorted by number.
+    package var numbers: [Number]
+
+    /// - Parameter isMacro: `function`, `vbProcedure` or `xlm` of the name is set.
+    package init(_ body: String, isMacro: Bool = false) {
+        var body = body
+        var brackets: Set<UInt32> = []
+        let links = body.withUTF8 { bytes in
+            if bytes.contains(UInt8(ascii: "[")) { brackets = Self.anyBrackets(bytes) }
+            return Self.links(bytes)
+        }
+        self.links = links.sorted()
+        self.brackets = brackets.union(links).sorted()
+        numbers = brackets.isEmpty ? [] : Self.renumbered(body)
+        kind = Self.kind(of: body, isMacro: isMacro, hasLinks: !links.isEmpty)
+    }
+
+    /// `kind` alone: what the table of names keeps, without collecting the numbers.
+    package static func kind(of body: String, isMacro: Bool = false) -> Kind {
+        var body = body
+        let hasLinks = body.withUTF8 { !links($0).isEmpty }
+        return kind(of: body, isMacro: isMacro, hasLinks: hasLinks)
+    }
+
+    private static func links(_ bytes: UnsafeBufferPointer<UInt8>) -> Set<UInt32> {
+        var links: Set<UInt32> = []
+        if bytes.contains(UInt8(ascii: "[")) { scan(bytes, word: { _ in }, link: { links.insert($0) }) }
+        return links
+    }
+
+    private static func kind(of body: String, isMacro: Bool, hasLinks: Bool) -> Kind {
+        if isMacro || callsXLM(body) { return .macro }
+        if trimmed(body).isEmpty { return .empty }
+        if hasLinks { return .external }
+        if body.utf8.contains(UInt8(ascii: "#")) {
+            if isOnlyRefError(body) { return .refError }
+            if body.utf8.contains("#REF!".utf8) { return .partRefError }
+        }
+        return .ordinary
+    }
+
+    package static func listing(_ kind: Kind, isHidden: Bool) -> Listing {
+        switch kind {
+        case .refError, .partRefError: .broken
+        case .external: .external
+        case .macro, .empty, .ordinary: isHidden ? .hidden : .ordinary
+        }
+    }
+
+    /// The words of a formula that can be names: of the names themselves, after `Sheet!` of this book and inside
+    /// strings. Sheet titles, error values and names of other books are none.
+    package static func words(of body: String, _ visit: (UnsafeBufferPointer<UInt8>) -> Void) {
+        var body = body
+        body.withUTF8 { scan($0, word: visit, link: { _ in }) }
+    }
+
+    /// Every run of bytes between separators, quotes not told apart: for a text that is not read as a formula.
+    package static func plainWords(of bytes: UnsafeBufferPointer<UInt8>, _ visit: (UnsafeBufferPointer<UInt8>) -> Void)
+    {
+        var i = 0
+        while i < bytes.count {
+            let end = wordEnd(bytes, from: i)
+            if end > i {
+                visit(UnsafeBufferPointer(rebasing: bytes[i..<end]))
+                i = end
+            } else {
+                i += separator(bytes, at: i)
+            }
+        }
+    }
+
+    /// Whether `name` reads as one word; a search by words never finds another one.
+    package static func isOneWord(_ name: String) -> Bool {
+        var name = name
+        return name.withUTF8 { !$0.isEmpty && wordEnd($0, from: 0) == $0.count }
+    }
+
+    /// `GET.*(` or `EVALUATE(`, also inside a string: that blocks more than it must, never less.
+    package static func callsXLM(_ body: String) -> Bool {
+        var text = body
+        guard text.withUTF8({ holds($0, "get.") || holds($0, "evaluate") }) else { return false }
+        return body.range(
+            of: #"(?<![\w.])(?:GET\.[A-Z.]+|EVALUATE)\s*\("#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// Whether `bytes` hold `word`, a lower case ASCII text, without regard to case.
+    private static func holds(_ bytes: UnsafeBufferPointer<UInt8>, _ word: StaticString) -> Bool {
+        let count = word.utf8CodeUnitCount
+        guard bytes.count >= count else { return false }
+        return word.withUTF8Buffer { wanted in
+            (0...(bytes.count - count)).contains { start in
+                (0..<count).allSatisfy { i in
+                    let byte = bytes[start + i]
+                    return (byte &- 65 < 26 ? byte | 0x20 : byte) == wanted[i]
+                }
+            }
+        }
+    }
+
+    // MARK: kinds
+
+    private static func trimmed(_ body: String) -> Substring.UnicodeScalarView {
+        var scalars = Substring(body).unicodeScalars
+        while let first = scalars.first, isSpace(first) { scalars.removeFirst() }
+        while let last = scalars.last, isSpace(last) { scalars.removeLast() }
+        return scalars
+    }
+
+    private static func isSpace(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 9...13, 28...32, 0x85, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000: true
+        default: false
+        }
+    }
+
+    /// `#REF!`, `Sheet!#REF!` or `'Sheet 1'!#REF!` and nothing else.
+    private static func isOnlyRefError(_ body: String) -> Bool {
+        let text = Array(String(Substring(trimmed(body))).utf8)
+        let error = Array("#REF!".utf8)
+        guard text.count >= error.count, text.suffix(error.count).elementsEqual(error) else { return false }
+        var sheet = text.dropLast(error.count)
+        guard let bang = sheet.popLast() else { return true }
+        guard bang == UInt8(ascii: "!") else { return false }
+        let quote = UInt8(ascii: "'")
+        if sheet.first != quote { return !sheet.contains(quote) && !sheet.contains(UInt8(ascii: "!")) }
+        guard sheet.count >= 2, sheet.last == quote else { return false }
+        var run = 0
+        for byte in sheet.dropFirst().dropLast() {
+            if byte == quote {
+                run += 1
+            } else {
+                if run % 2 == 1 { return false }
+                run = 0
+            }
+        }
+        return run % 2 == 0
+    }
+
+    // MARK: link numbers
+
+    /// `[` and one to five digits and `]`, anywhere.
+    private static func anyBrackets(_ bytes: UnsafeBufferPointer<UInt8>) -> Set<UInt32> {
+        var found: Set<UInt32> = []
+        for i in bytes.indices where bytes[i] == UInt8(ascii: "[") {
+            if let index = bracket(bytes, at: i), index.end - i <= 7 { found.insert(index.number) }
+        }
+        return found
+    }
+
+    private static func renumbered(_ body: String) -> [Number] {
+        let bytes = Array(body.utf8)
+        var counts: [UInt32: Int] = [:]
+        for token in FormulaLexer.tokens(of: body) where token.kind == .externalIndex {
+            let digits = String(decoding: bytes[token.range], as: UTF8.self)
+            if let number = UInt32(digits), number != 0 { counts[number, default: 0] += 1 }
+        }
+        return counts.sorted { $0.key < $1.key }.map { Number(number: $0.key, count: $0.value) }
+    }
+
+    /// `[digits]` at `i`; `end` is past the `]`. A number too large is the largest.
+    private static func bracket(
+        _ bytes: UnsafeBufferPointer<UInt8>, at i: Int
+    ) -> (number: UInt32, isZero: Bool, end: Int)? {
+        guard i < bytes.count, bytes[i] == UInt8(ascii: "[") else { return nil }
+        var j = i + 1
+        var number: UInt64 = 0
+        while j < bytes.count, bytes[j] &- 48 < 10 {
+            number = min(number * 10 + UInt64(bytes[j] - 48), UInt64(UInt32.max))
+            j += 1
+        }
+        guard j > i + 1, j < bytes.count, bytes[j] == UInt8(ascii: "]") else { return nil }
+        // the reference tells the book itself by the text "0"
+        return (UInt32(number), j == i + 2 && bytes[i + 1] == UInt8(ascii: "0"), j + 1)
+    }
+
+    // MARK: the scan (`TOK` of the reference)
+
+    /// Words and book numbers of a formula. Linear: a run of bytes is read at most twice.
+    private static func scan(
+        _ bytes: UnsafeBufferPointer<UInt8>, word: (UnsafeBufferPointer<UInt8>) -> Void, link: (UInt32) -> Void
+    ) {
+        var i = 0
+        var strings = Quotes(bytes, UInt8(ascii: "\""))
+        var sheets = Quotes(bytes, UInt8(ascii: "'"))
+        while i < bytes.count {
+            let byte = bytes[i]
+            if byte == UInt8(ascii: "\"") {
+                if let close = strings.closing(i) {
+                    plainWords(of: UnsafeBufferPointer(rebasing: bytes[(i + 1)..<close]), word)
+                    i = close + 1
+                } else {
+                    i += 1
+                }
+                continue
+            }
+            if byte == UInt8(ascii: "#"), i + 1 < bytes.count, bytes[i + 1] &- 65 < 26 {
+                i += 2
+                while i < bytes.count, bytes[i] &- 65 < 26 || bytes[i] &- 48 < 10 || bytes[i] == 95 || bytes[i] == 47 {
+                    i += 1
+                }
+                if i < bytes.count, bytes[i] == UInt8(ascii: "!") || bytes[i] == UInt8(ascii: "?") { i += 1 }
+                continue
+            }
+            if let end = prefixed(bytes, at: i, word: word, link: link, quotes: &sheets) {
+                i = end
+                continue
+            }
+            let end = wordEnd(bytes, from: i)
+            if end > i {
+                word(UnsafeBufferPointer(rebasing: bytes[i..<end]))
+                i = end
+            } else {
+                i += separator(bytes, at: i)
+            }
+        }
+    }
+
+    /// `[N]Sheet!word`, `'…'!word`, `Sheet:Sheet!word`, `!word` at `start`; the index past it, or nil.
+    private static func prefixed(
+        _ bytes: UnsafeBufferPointer<UInt8>, at start: Int, word: (UnsafeBufferPointer<UInt8>) -> Void,
+        link: (UInt32) -> Void, quotes: inout Quotes
+    ) -> Int? {
+        var i = start
+        var book: (number: UInt32, isZero: Bool)?
+        if let index = bracket(bytes, at: start), startsAfterSeparator(bytes, start) {
+            book = (index.number, index.isZero)
+            i = index.end
+        }
+        if i < bytes.count, bytes[i] == UInt8(ascii: "'") {
+            guard let close = quotes.closing(i) else { return nil }
+            if book == nil, let index = bracket(bytes, at: i + 1) { book = (index.number, index.isZero) }
+            i = close + 1
+        } else {
+            var end = wordEnd(bytes, from: i)
+            if end > i, end < bytes.count, bytes[end] == UInt8(ascii: ":") {
+                let second = wordEnd(bytes, from: end + 1)
+                if second > end + 1 { end = second }
+            }
+            i = end
+        }
+        guard i < bytes.count, bytes[i] == UInt8(ascii: "!") else { return nil }
+        i += 1
+        let end = wordEnd(bytes, from: i)
+        if let book, !book.isZero {
+            link(book.number)
+        } else if end > i {
+            word(UnsafeBufferPointer(rebasing: bytes[i..<end]))
+        }
+        return end
+    }
+
+    private static func startsAfterSeparator(_ bytes: UnsafeBufferPointer<UInt8>, _ i: Int) -> Bool {
+        guard i > 0 else { return true }
+        let last = bytes[i - 1]
+        if last == UInt8(ascii: "[") || last == UInt8(ascii: "]") { return false }
+        if last < 0x80 { return separator(bytes, at: i - 1) > 0 }
+        // a blank of two or three bytes ends here
+        return (i >= 2 && separator(bytes, at: i - 2) == 2) || (i >= 3 && separator(bytes, at: i - 3) == 3)
+    }
+
+    private static func wordEnd(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
+        var i = start
+        while i < bytes.count, separator(bytes, at: i) == 0 { i += 1 }
+        return i
+    }
+
+    private static let asciiSeparators: [Bool] = {
+        var table = [Bool](repeating: false, count: 128)
+        for byte in "\t\n\u{B}\u{C}\r\u{1C}\u{1D}\u{1E}\u{1F} ()[]{}!'\":;,+-*/^&=<>%@#$|~`".utf8 {
+            table[Int(byte)] = true
+        }
+        return table
+    }()
+
+    /// The length of the separator at `i`: punctuation of formulas or a blank of Unicode; 0: a byte of a word.
+    private static func separator(_ bytes: UnsafeBufferPointer<UInt8>, at i: Int) -> Int {
+        let byte = bytes[i]
+        if byte < 0x80 { return asciiSeparators[Int(byte)] ? 1 : 0 }
+        guard i + 1 < bytes.count else { return 0 }
+        let second = bytes[i + 1]
+        if byte == 0xC2 { return second == 0x85 || second == 0xA0 ? 2 : 0 }
+        guard byte >= 0xE1, byte <= 0xE3, i + 2 < bytes.count else { return 0 }
+        let third = bytes[i + 2]
+        switch (byte, second) {
+        case (0xE1, 0x9A): return third == 0x80 ? 3 : 0
+        case (0xE2, 0x80): return third <= 0x8A || third == 0xA8 || third == 0xA9 || third == 0xAF ? 3 : 0
+        case (0xE2, 0x81): return third == 0x9F ? 3 : 0
+        case (0xE3, 0x80): return third == 0x80 ? 3 : 0
+        default: return 0
+        }
+    }
+}
+
+/// Where a text in quotes ends: at the first quote after the opening one that is not one of a pair; when nothing
+/// does, the first quote of the last pair closes, as the regular expression of the reference backtracks. The scan only
+/// moves forward and both searches are remembered, so that a long run of quotes is not read once per quote.
+private struct Quotes {
+    private let bytes: UnsafeBufferPointer<UInt8>
+    private let quote: UInt8
+    /// The run of quotes measured last.
+    private var run = 0..<0
+    /// From `from` on, the first run of odd length ends at `last`; `bytes.count`: there is none.
+    private var odd: (from: Int, last: Int)?
+    private var lastQuote: Int?
+
+    init(_ bytes: UnsafeBufferPointer<UInt8>, _ quote: UInt8) {
+        self.bytes = bytes
+        self.quote = quote
+    }
+
+    /// - Parameter open: the position of a quote.
+    mutating func closing(_ open: Int) -> Int? {
+        if !run.contains(open) {
+            var end = open
+            while end < bytes.count, bytes[end] == quote { end += 1 }
+            run = open..<end
+        }
+        let inside = run.upperBound - open - 1  // quotes of the run after the opening one
+        if inside % 2 == 1 { return run.upperBound - 1 }
+        let found = lastOfOddRun(from: run.upperBound)
+        if found < bytes.count { return found }
+        if let last = last(), last >= run.upperBound { return last - 1 }
+        return inside >= 2 ? run.upperBound - 2 : nil
+    }
+
+    private mutating func lastOfOddRun(from: Int) -> Int {
+        if let odd, odd.from <= from, from <= odd.last { return odd.last }
+        var i = from
+        var last = bytes.count
+        while i < bytes.count {
+            guard bytes[i] == quote else {
+                i += 1
+                continue
+            }
+            var end = i
+            while end < bytes.count, bytes[end] == quote { end += 1 }
+            if (end - i) % 2 == 1 {
+                last = end - 1
+                break
+            }
+            i = end
+        }
+        odd = (from, last)
+        return last
+    }
+
+    private mutating func last() -> Int? {
+        if lastQuote == nil { lastQuote = bytes.lastIndex(of: quote) ?? -1 }
+        return lastQuote.flatMap { $0 < 0 ? nil : $0 }
+    }
+}

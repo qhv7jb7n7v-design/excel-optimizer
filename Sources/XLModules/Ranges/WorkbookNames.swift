@@ -1,5 +1,5 @@
 // Pass 0 of A-05 (design 3.2, 3): the defined names of the workbook as the resolver of `CELL` references needs
-// them (RANGE-001, 2.8), and whether the workbook runs XLM, which blocks it whole.
+// them (RANGE-001, 2.8), and whether the workbook runs XLM, which blocks it whole. The part is read by `NameTable`.
 
 import Foundation
 import XLCore
@@ -26,6 +26,8 @@ struct WorkbookNames: Sendable {
     private var unscoped: Set<String> = []  // folded names with an unreadable `localSheetId`
     /// Texts of names that may read formatting: each of them is resolved as a formula of a cell is.
     private(set) var formulas: [String] = []
+    /// All names, for the operations on names (design 4.2, 4.1).
+    private(set) var table = NameTable.Builder().finished()
     /// `GET.*` or `EVALUATE` in a name, a name with `xlm`, or a macro sheet (RANGE-001, 2.8, item 7).
     private(set) var usesXLM: Bool
 
@@ -73,8 +75,8 @@ struct WorkbookNames: Sendable {
     }
 
     /// - Parameter localSheetId: the attribute as written; nil: a name of the workbook.
-    fileprivate mutating func define(_ name: String, localSheetId: String?, isXLM: Bool, body: String) {
-        if isXLM || Self.usesXLMFunction(body) { usesXLM = true }
+    private mutating func define(_ name: String, localSheetId: String?, isXLM: Bool, body: String) {
+        if isXLM || NameBody.callsXLM(body) { usesXLM = true }
         if Self.mayReadFormatting(body) { formulas.append(body) }
         let folded = Self.folded(name)
         var scope: Int?
@@ -87,13 +89,6 @@ struct WorkbookNames: Sendable {
         }
         let key = Key(localSheetId: scope, name: folded)
         bodies[key] = bodies.keys.contains(key) ? .some(nil) : .some(body)
-    }
-
-    /// As the reference reads it: also inside a string, which blocks more than it must, never less.
-    private static func usesXLMFunction(_ body: String) -> Bool {
-        guard mayReadFormatting(body) || body.lowercased().contains("evaluate") else { return false }
-        return body.range(
-            of: #"(?<![\w.])(?:GET\.[A-Z.]+|EVALUATE)\s*\("#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     static let memoKey = MemoKey<WorkbookNames>("RANGE.names")
@@ -118,53 +113,13 @@ struct WorkbookNames: Sendable {
     }
 
     static func read(_ source: some ByteSource, sheets: SheetDirectory, limits: ReadLimits) throws -> WorkbookNames {
-        let handler = DefinedNamesHandler(WorkbookNames(sheets: sheets))
-        _ = try readXML(source, vocabulary: DefinedNamesHandler.vocabulary, limits: limits, handler: handler)
-        if handler.isOverLimit { throw PartReadError.limitExceeded(.items) }
-        return handler.names
-    }
-}
-
-private final class DefinedNamesHandler: XMLEventHandler {
-    private static let definedName = XMLName(.spreadsheetML, "definedName")
-    private static let name = XMLName(nil, "name")
-    private static let localSheetId = XMLName(nil, "localSheetId")
-    private static let xlm = XMLName(nil, "xlm")
-    static let vocabulary = XMLVocabulary([definedName, name, localSheetId, xlm])
-
-    private(set) var names: WorkbookNames
-    private(set) var isOverLimit = false
-    private var open: (name: String, localSheetId: String?, isXLM: Bool)?
-    private var held = Kept()
-
-    init(_ names: WorkbookNames) {
-        self.names = names
-    }
-
-    private func attribute(_ name: XMLName, of element: borrowing XMLStartElement) -> String? {
-        Self.vocabulary.id(of: name).flatMap { element.attribute($0) }
-    }
-
-    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
-        guard element.name != nil, element.name == Self.vocabulary.id(of: Self.definedName) else { return .proceed }
-        open = (
-            attribute(Self.name, of: element) ?? "", attribute(Self.localSheetId, of: element),
-            // a value nobody can read counts as XLM
-            attribute(Self.xlm, of: element).map { XMLValues.boolean($0) ?? true } ?? false
-        )
-        return .collectText
-    }
-
-    func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
-        guard let definition = open else { return .proceed }
-        open = nil
-        held.add(definition.name)
-        held.add(value)
-        guard !held.exceeds(KeptLimits.definedNames) else {
-            isOverLimit = true
-            return .stop
-        }
-        names.define(definition.name, localSheetId: definition.localSheetId, isXLM: definition.isXLM, body: value)
-        return .proceed
+        var names = WorkbookNames(sheets: sheets)
+        let table = try withoutActuallyEscaping(
+            { (name: NameTable.Definition) in
+                names.define(name.name, localSheetId: name.localSheetId, isXLM: name.isXLM, body: name.body)
+            },
+            do: { try NameTable.read(source, limits: limits, each: $0) })
+        names.table = table
+        return names
     }
 }
