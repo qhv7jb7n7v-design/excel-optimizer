@@ -36,8 +36,10 @@ package enum FormulaPlaces {
                 }
             }
         }
-        return list(.spreadsheetDrawing, ["sp", "pic", "cxnSp", "graphicFrame"], ["macro"])
-            + list(.spreadsheetDrawing, ["sp"], ["textlink"])
+        // the shapes of a sheet and those drawn on a chart
+        return [XMLNamespace.spreadsheetDrawing, .chartDrawing].flatMap {
+            list($0, ["sp", "pic", "cxnSp", "graphicFrame"], ["macro"]) + list($0, ["sp"], ["textlink"])
+        }
             + list(.spreadsheetML, ["controlPr"], ["macro", "linkedCell", "listFillRange"])
             + list(
                 .spreadsheetML2009, ["formControlPr"], ["fmlaLink", "fmlaRange", "fmlaGroup", "fmlaTxbx", "fmlaMacro"])

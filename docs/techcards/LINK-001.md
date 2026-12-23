@@ -41,6 +41,7 @@ LINK-001 отвечает на вопрос «почему книга проси
 | связанный объект OLE | `oleObject/@link` = `[N]!''''` | **нет, пока не проверено в Excel**: связь держится, а если её номер должен измениться, операция для книги не предлагается (п. 2.3). Это формула ([2.1.635 b](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/19190ae3-5734-48eb-a919-b89d0b3ce114), [3.2.3.1.9](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/9892ca21-73c9-4655-b488-f146c6dd5a94)) |
 | DDE | формула `[N]!'тема'` | да; **не проверено** |
 | фигуры и рисунки | `@macro="[N]!Макрос"`, `@textlink` | да; `@textlink` проверен в Excel (Э-2), `@macro` — **не проверен** |
+| фигуры на диаграмме (`chartUserShapes`) | `cdr:sp/@textlink`, `@macro` у `cdr:sp`, `pic`, `cxnSp`, `graphicFrame` | да; **не проверено в Excel** |
 | элементы управления | `controlPr/@macro`, `@linkedCell`, `@listFillRange`; `ctrlProp/@fmla*`; VML `x:Fmla*` | да |
 | таблицы | `calculatedColumnFormula`, `totalsRowFormula` | да |
 | вычисляемые поля и элементы сводной | `@formula` | да |

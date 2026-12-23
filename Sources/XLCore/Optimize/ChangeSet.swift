@@ -256,6 +256,7 @@ extension XMLNamespace {
         case .chart2012: "chart2012"
         case .chartEx: "chartEx"
         case .excel2006: "excel2006"
+        case .chartDrawing: "chartDrawing"
         case .other: nil
         }
     }
@@ -265,7 +266,7 @@ extension XMLNamespace {
         .extendedProperties, .customProperties, .docPropsVTypes, .contentTypes, .packageRelationships,
         .coreProperties, .digitalSignature, .markupCompatibility, .vml, .vmlOffice, .svg2016, .drawing2010,
         .spreadsheetML2009, .spreadsheetML2010, .threadedComments, .vmlExcel,
-        .chart2012, .chartEx, .excel2006,
+        .chart2012, .chartEx, .excel2006, .chartDrawing,
     ]
 
     static func token(_ token: String) -> XMLNamespace? {

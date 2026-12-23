@@ -61,6 +61,43 @@ private let builder = """
     F.write(os.path.dirname(sys.argv[2]), os.path.basename(sys.argv[2]), parts)
     """
 
+/// A chart with a text box drawn on it that shows a cell of the second of two books; nothing uses the first.
+private let chartShapeBuilder = """
+    import os, sys
+    sys.path.insert(0, sys.argv[1] + "/fixtures")
+    import make_name001_fixtures as M
+    import make_range001_fixtures as F
+    ns = "http://schemas.openxmlformats.org/drawingml/2006/"
+    a, c = f'xmlns:a="{ns}main"', f'xmlns:c="{ns}chart"'
+    box = "<a:xfrm><a:off x='0' y='0'/><a:ext cx='900000' cy='300000'/></a:xfrm><a:prstGeom prst='rect'><a:avLst/></a:prstGeom>"
+    drawing = (F.XML + f'<xdr:wsDr xmlns:xdr="{ns}spreadsheetDrawing" {a}><xdr:twoCellAnchor><xdr:from><xdr:col>4</xdr:col>'
+               "<xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>11</xdr:col>"
+               "<xdr:colOff>0</xdr:colOff><xdr:row>16</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=''>"
+               "<xdr:nvGraphicFramePr><xdr:cNvPr id='2' name='Chart 1'/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>"
+               "<xdr:xfrm><a:off x='0' y='0'/><a:ext cx='0' cy='0'/></xdr:xfrm><a:graphic>"
+               f"<a:graphicData uri='{ns}chart'><c:chart {c} xmlns:r='{F.NSR_T}' r:id='rId1'/></a:graphicData></a:graphic>"
+               "</xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>")
+    chart = (F.XML + f"<c:chartSpace {c} {a} xmlns:r='{F.NSR_T}'><c:chart><c:plotArea><c:layout/><c:barChart><c:barDir val='col'/>"
+             "<c:grouping val='clustered'/><c:ser><c:idx val='0'/><c:order val='0'/><c:val><c:numRef><c:f>Sheet1!$A$1:$A$3</c:f>"
+             "</c:numRef></c:val></c:ser><c:axId val='1'/><c:axId val='2'/></c:barChart><c:catAx><c:axId val='1'/><c:scaling>"
+             "<c:orientation val='minMax'/></c:scaling><c:delete val='0'/><c:axPos val='b'/><c:crossAx val='2'/></c:catAx>"
+             "<c:valAx><c:axId val='2'/><c:scaling><c:orientation val='minMax'/></c:scaling><c:delete val='0'/>"
+             "<c:axPos val='l'/><c:crossAx val='1'/></c:valAx></c:plotArea></c:chart><c:userShapes r:id='rId1'/></c:chartSpace>")
+    shapes = (F.XML + f"<c:userShapes {c} {a}><cdr:relSizeAnchor xmlns:cdr='{ns}chartDrawing'><cdr:from><cdr:x>0.1</cdr:x>"
+              "<cdr:y>0.1</cdr:y></cdr:from><cdr:to><cdr:x>0.5</cdr:x><cdr:y>0.3</cdr:y></cdr:to>"
+              "<cdr:sp macro='' textlink='[2]Data!$A$1'><cdr:nvSpPr><cdr:cNvPr id='2' name='TextBox 1'/><cdr:cNvSpPr txBox='1'/>"
+              f"</cdr:nvSpPr><cdr:spPr>{box}</cdr:spPr><cdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang='en-US'/>"
+              "<a:t>2</a:t></a:r></a:p></cdr:txBody></cdr:sp></cdr:relSizeAnchor></c:userShapes>")
+    sheet = F.sheet_xml([F.row(r, [F.cell(f"A{r}", v=r)]) for r in (1, 2, 3)], after='<drawing r:id="rId1"/>')
+    parts = M.book([sheet], links=2, sheet_rels={0: [("rId1", M.RT + "drawing", "../drawings/drawing1.xml")]}, extra_parts={
+        "xl/drawings/drawing1.xml": (M.CT_DRAWING, drawing),
+        "xl/drawings/_rels/drawing1.xml.rels": (None, F.rels([("rId1", M.RT + "chart", "../charts/chart1.xml")])),
+        "xl/charts/chart1.xml": ("application/vnd.openxmlformats-officedocument.drawingml.chart+xml", chart),
+        "xl/charts/_rels/chart1.xml.rels": (None, F.rels([("rId1", M.RT + "chartUserShapes", "../drawings/drawing2.xml")])),
+        "xl/drawings/drawing2.xml": ("application/vnd.openxmlformats-officedocument.drawingml.chartshapes+xml", shapes)})
+    F.write(os.path.dirname(sys.argv[2]), os.path.basename(sys.argv[2]), parts)
+    """
+
 private func withCombinedBook(_ body: (URL, URL) async throws -> Void) async throws {
     try await inTemporaryFolder { folder in
         let book = folder.appending(path: "combined.xlsx")
@@ -70,6 +107,24 @@ private func withCombinedBook(_ body: (URL, URL) async throws -> Void) async thr
 }
 
 @Suite struct NameCombinationTests {
+    /// The shapes of a chart are no unknown place: their numbers move like those of the shapes of a sheet.
+    @Test(.enabled(if: BookReference.isAvailable, "python3 is not available"))
+    func aShapeOnAChartFollowsItsLink() async throws {
+        try await inTemporaryFolder { folder in
+            let book = folder.appending(path: "shapes.xlsx")
+            try #require(BookReference.run(chartShapeBuilder, [book.path]) != nil, "the book was not built")
+            let source = try await RangeSource(book, optimizers: ModuleCatalog.optimizers04)
+            let copy = folder.appending(path: "copy.xlsx")
+            let report = try await source.write([links], to: copy)
+            #expect(report.l1.passed && report.l2?.passed == true)
+            let gate = try await RangeSource(copy).gate
+            let stream = try #require(gate.package).stream(PartName(rawValue: "/xl/drawings/drawing2.xml"))
+            var bytes = [UInt8](repeating: 0, count: 1 << 16)
+            let count = try bytes.withUnsafeMutableBytes { try stream.read(into: $0) }
+            #expect(String(decoding: bytes[..<count], as: UTF8.self).contains("textlink='[1]Data!$A$1'"))
+        }
+    }
+
     /// Every choice of the groups, with and without the links: alone, with the rule of the conditional formats, and
     /// with everything else.
     @Test(.enabled(if: BookReference.isAvailable, "python3 is not available"))

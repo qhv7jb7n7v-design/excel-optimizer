@@ -199,7 +199,7 @@ private struct RangeRun {
         }
         let rules =
             formatting == .checked
-            ? try rules(
+            ? rules(
                 of: scan.formats, repeated: try repeated(in: scan.formats, on: part, related, maker, names), name,
                 subjects)
             : nil

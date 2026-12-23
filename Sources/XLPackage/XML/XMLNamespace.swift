@@ -8,6 +8,7 @@ public enum XMLNamespace: Hashable, Sendable {
     case vmlExcel  // `x:` of VML: notes and form controls (`x:ClientData`)
     case spreadsheetML2009, spreadsheetML2010, threadedComments  // slicers, timelines, comment threads (A-02)
     case chart2012, chartEx, excel2006  // formulas of newer charts and of `extLst` of sheets (LINK-001)
+    case chartDrawing  // shapes drawn on a chart (LINK-001)
     case other(UInt32)  // interned id of an unknown URI, stable within one parse
 
     /// Conformance is nil for package, Microsoft and unknown namespaces. An unknown URI resolves to `.other(0)`;
@@ -29,6 +30,7 @@ public enum XMLNamespace: Hashable, Sendable {
             (.drawingML, "drawingml/2006/main", "drawingml/main"),
             (.spreadsheetDrawing, "drawingml/2006/spreadsheetDrawing", "drawingml/spreadsheetDrawing"),
             (.chart, "drawingml/2006/chart", "drawingml/chart"),
+            (.chartDrawing, "drawingml/2006/chartDrawing", "drawingml/chartDrawing"),
             (.picture, "drawingml/2006/picture", "drawingml/picture"),
             (.extendedProperties, "officeDocument/2006/extended-properties", "officeDocument/extendedProperties"),
             (.customProperties, "officeDocument/2006/custom-properties", "officeDocument/customProperties"),
