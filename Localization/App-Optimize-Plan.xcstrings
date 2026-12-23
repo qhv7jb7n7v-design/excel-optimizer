@@ -965,18 +965,34 @@
         }
       }
     },
-    "ui.optimize.list.fileName": {
+    "ui.optimize.list.searchFailed": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Names and links"
+            "value": "The workbook could not be read, so the search did not run."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Имена и связи"
+            "value": "Книгу прочитать не удалось, поиск не выполнен."
+          }
+        }
+      }
+    },
+    "ui.optimize.list.fileName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can be removed - names and links"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Можно удалить – имена и связи"
           }
         }
       }
@@ -1050,13 +1066,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link addresses are replaced by hashes in the file."
+            "value": "Link addresses and URLs are replaced by hashes. Other text of the names stays readable: check the file before sending it."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Адреса связей в файле заменены хешами."
+            "value": "Адреса связей и URL заменены хешами. Остальной текст имён виден: просмотрите файл перед отправкой."
           }
         }
       }
@@ -1130,13 +1146,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Names and links that can be removed"
+            "value": "Everything that can be removed"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Имена и связи, которые можно удалить"
+            "value": "Всё, что можно удалить"
+          }
+        }
+      }
+    },
+    "ui.optimize.list.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All names and links that can be removed, unticked groups included."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все имена и связи, которые можно удалить, в том числе из неотмеченных групп."
           }
         }
       }

@@ -71,6 +71,7 @@ struct ValidateOptions: Equatable {
     var format = ReportFormat.md
     var report: String?
     var removedList: String?
+    var overwrite = false
     var verbose = false
 }
 
@@ -227,7 +228,7 @@ enum ArgumentParser {
     static func validate(_ arguments: [String]) throws(UsageError) -> ValidateInvocation {
         let scanned = try scan(
             arguments, valued: ["--format", "--report", "--removed-list", "--lang"],
-            flags: ["--verbose", "--help", "-h"])
+            flags: ["--overwrite", "--verbose", "--help", "-h"])
         let format = try reportFormat(scanned)
         if scanned.seen.contains("--help") { return .help }
 
@@ -238,7 +239,8 @@ enum ArgumentParser {
         return .run(
             ValidateOptions(
                 source: source, copy: files[1], format: format ?? .md, report: scanned.values["--report"],
-                removedList: scanned.values["--removed-list"], verbose: scanned.seen.contains("--verbose")))
+                removedList: scanned.values["--removed-list"], overwrite: scanned.seen.contains("--overwrite"),
+                verbose: scanned.seen.contains("--verbose")))
     }
 
     static func analyze(_ arguments: [String]) throws(UsageError) -> AnalyzeInvocation {

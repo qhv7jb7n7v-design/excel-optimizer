@@ -263,6 +263,16 @@ private func decode(_ outcome: Outcome) throws -> ComparisonReport {
         #expect(!FileManager.default.fileExists(atPath: folder.path("report.md")))
         #expect([source, copy].map { try? Data(contentsOf: URL(filePath: $0)) } == before)
         #expect(await run(["validate", source, copy, "--removed-list"]).exitCode == 64)
+
+        // an existing list needs `--overwrite`, as with `optimize`
+        let list = folder.path("list.txt")
+        try Data("kept".utf8).write(to: URL(filePath: list))
+        let refused = await run(["validate", source, copy, "--removed-list", list])
+        #expect(refused.exitCode == 73 && refused.errors.first?.contains("--overwrite") == true, "\(refused.errors)")
+        #expect(try Data(contentsOf: URL(filePath: list)) == Data("kept".utf8))
+        let replaced = await run(["validate", source, copy, "--removed-list", list, "--overwrite"])
+        #expect(replaced.exitCode == 0, "\(replaced.errors)")
+        #expect(try Data(contentsOf: URL(filePath: list)) != Data("kept".utf8))
     }
 
     @Test func aValueIsNoColumnRowOrFormulaOfTheList() {

@@ -79,6 +79,32 @@ import XLReport
         #expect(AppSavePanel.parentWindow(main: nil, key: nil) == nil)
     }
 
+    /// Review 0.4, В-1: a panel on a window that already has the list as its sheet is never shown.
+    @Test func thePanelBelongsToTheListSheetWhileItIsUp() {
+        final class Window: NSWindow {
+            var listSheet: NSWindow?
+            override var attachedSheet: NSWindow? { listSheet }
+        }
+        func window() -> Window {
+            let window = Window(
+                contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered,
+                defer: true)
+            window.isReleasedWhenClosed = false
+            return window
+        }
+        let main = window()
+        let list = window()
+        list.identifier = AppSavePanel.namesListWindow
+        main.listSheet = list
+
+        #expect(AppSavePanel.parentWindow(main: main, key: list) === list)
+        #expect(AppSavePanel.parentWindow(main: main, key: main) === list)
+        #expect(AppSavePanel.parentWindow(main: nil, key: list) === list)
+        // any other sheet is the closing confirmation: the panel stays on the window under it
+        main.listSheet = window()
+        #expect(AppSavePanel.parentWindow(main: main, key: main.listSheet) === main)
+    }
+
     /// M-20: the way out of "not enough space" is another place, not the plan.
     @Test func aFullDiskOffersAnotherPlace() {
         for language in ReportLanguage.allCases {

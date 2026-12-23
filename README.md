@@ -201,8 +201,9 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 | `LINK-001` | удаляет внешние связи (с другими книгами), на которые ничто не ссылается, вместе с сохранёнными данными | `externalLinkRemoval` |
 
 Обращения к именам из других книг, документов и макросов проверить нельзя. `--only NAME-001` называет только первые две
-группы. `--removed-list` пишет после копии тот же список удалённого, что и `xlopt validate`; адреса связей в нём и в
-отчёте заменены хешами.
+группы. `--removed-list` пишет после копии тот же список удалённого, что и `xlopt validate`; адреса связей и URL в нём и в
+отчёте заменены хешами, а остальной текст имени (имя сервера, адрес почты) виден: перед отправкой другим просмотрите
+список. Существующий список без `--overwrite` не заменяется.
 
 ```bash
 xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm definedNameRemoval,externalLinkRemoval --removed-list удалено.txt
@@ -646,7 +647,9 @@ Names and links (from version 0.4). All these operations are of medium risk:
 
 References to the names from other workbooks, documents and macros cannot be checked. `--only NAME-001` names the first
 two groups only. `--removed-list` writes, after the copy, the same list of what is gone as `xlopt validate`; link
-addresses in it and in the report are replaced by hashes.
+addresses and URLs in it and in the report are replaced by hashes,
+while other text of a name (a server name, an e-mail address) stays readable: check the list before you send it. An
+existing list is not replaced without `--overwrite`.
 
 ```bash
 xlopt optimize Book.xlsx --out Book.small.xlsx --confirm definedNameRemoval,externalLinkRemoval --removed-list removed.txt

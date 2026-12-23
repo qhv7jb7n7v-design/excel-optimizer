@@ -18,7 +18,8 @@ struct ValidateCommand {
         }
         let listFiles = options.removedList.map { path in
             [options.source, options.copy].map {
-                OutputFile(path: path, input: $0, keyFile: nil, workbook: options.report)
+                OutputFile(
+                    path: path, input: $0, keyFile: nil, workbook: options.report, overwrite: options.overwrite)
             }
         }
         do throws(OutputFile.Refusal) {
@@ -144,7 +145,8 @@ struct ValidateCommand {
         switch refusal {
         case .isInput: messages.error("cli.validate.error.listIsInput")
         case .isWorkbook: messages.error("cli.validate.error.listIsReport")
-        case .notFile, .isKey, .wrongExtension, .exists:
+        case .exists: messages.error("cli.optimize.error.listExists", [options.removedList ?? ""])
+        case .notFile, .isKey, .wrongExtension:
             messages.error("cli.validate.error.listNotFile", [options.removedList ?? ""])
         }
     }

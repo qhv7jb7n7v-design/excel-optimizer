@@ -35,6 +35,8 @@ public final class NamesListModel {
     /// What the list shows, in the order of the workbook.
     public private(set) var rows: [RowID] = []
     public private(set) var isSearching = false
+    /// The workbook could not be read for the search: not the same as nothing found.
+    public private(set) var searchFailed = false
     /// The words of the rows read so far.
     public private(set) var loaded: [RowID: Row] = [:]
 
@@ -48,6 +50,8 @@ public final class NamesListModel {
     @ObservationIgnored private let names: [(index: UInt32, group: NameGroup)]
     @ObservationIgnored private let links: [UInt32]
     @ObservationIgnored private var wanted: Set<RowID> = []
+    /// The rows on the screen; their words are kept when the others are dropped.
+    @ObservationIgnored private var visible: Set<RowID> = []
     @ObservationIgnored private(set) var loadTask: Task<Void, Never>?
     @ObservationIgnored private(set) var searchTask: Task<Void, Never>?
 
@@ -55,6 +59,7 @@ public final class NamesListModel {
     static let page = 200
     /// Words kept; a list scrolled through does not keep them all.
     static let cacheLimit = 4_000
+    @ObservationIgnored var cacheLimit = NamesListModel.cacheLimit
     /// Characters of what a name refers to that are kept and shown; a formula may be thousands long.
     nonisolated static let referenceLimit = 200
 
@@ -81,6 +86,7 @@ public final class NamesListModel {
         searchTask?.cancel()
         fileTask?.cancel()
         wanted = []
+        visible = []
         isSearching = false
     }
 
@@ -112,6 +118,7 @@ public final class NamesListModel {
         searchTask?.cancel()
         let all = shown()
         let text = query.trimmingCharacters(in: .whitespaces)
+        searchFailed = false
         guard !text.isEmpty else {
             rows = all
             isSearching = false
@@ -131,7 +138,8 @@ public final class NamesListModel {
                 search.cancel()
             }
             guard !Task.isCancelled, let self else { return }
-            rows = found
+            rows = found ?? []
+            searchFailed = found == nil
             isSearching = false
         }
     }
@@ -139,7 +147,7 @@ public final class NamesListModel {
     /// The rows whose name (for a link: address or part) holds `text`, whatever the case.
     private nonisolated static func matching(
         _ text: String, among all: [RowID], kind: Kind, source: NamesListSource
-    ) -> [RowID] {
+    ) -> [RowID]? {
         let values = all.map(\.value)
         let list = RemovedList(names: kind == .names ? values : [], links: kind == .links ? values : [])
         var found: Set<UInt32> = []
@@ -156,7 +164,7 @@ public final class NamesListModel {
                 }
             }
         } catch {
-            return []
+            return nil
         }
         return all.filter { found.contains($0.value) }
     }
@@ -165,10 +173,17 @@ public final class NamesListModel {
 
     /// A row came onto the screen. Rows asked for at once are read in one pass.
     public func need(_ id: RowID, language: ReportLanguage) {
-        guard !isClosed, loaded[id] == nil else { return }
+        guard !isClosed else { return }
+        visible.insert(id)
+        guard loaded[id] == nil else { return }
         wanted.insert(id)
         guard loadTask == nil else { return }
         loadTask = Task { [weak self] in await self?.read(language) }
+    }
+
+    /// A row left the screen.
+    public func gone(_ id: RowID) {
+        visible.remove(id)
     }
 
     private func read(_ language: ReportLanguage) async {
@@ -189,7 +204,7 @@ public final class NamesListModel {
                 pass.cancel()
             }
             guard !Task.isCancelled else { break }
-            if loaded.count + read.count > Self.cacheLimit { loaded = [:] }
+            if loaded.count + read.count > cacheLimit { loaded = loaded.filter { visible.contains($0.key) } }
             loaded.merge(read) { _, new in new }
         }
         loadTask = nil

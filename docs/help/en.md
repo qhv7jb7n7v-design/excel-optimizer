@@ -184,11 +184,13 @@ are in four groups, and the checkbox is on a group:
 | Hidden | names hidden from the Name Manager | no |
 
 Ordinary and hidden names also need the confirmation `plainNameRemoval`. The card itself is not selected until you turn
-it on. “Show the list…” opens the names: the name, the sheet, the group and what it refers to. The list can be saved to
-a file.
+it on. “Show the list…” opens the names: the name, the sheet, the group and what it refers to. The list holds everything that can be
+removed, unticked groups included, and can be saved to a file. Link addresses and URLs in it are replaced by hashes, but
+other text of a name, such as a server name or an e-mail address, stays readable: check the list before you send it.
 
 **What you risk:** references to these names from other workbooks, Word documents, queries and macros outside cannot be
-checked. They will show an error. A name that a formula or a macro composes from pieces (INDIRECT) is not found.
+checked. They will show an error. A name that a formula or a macro composes from pieces (INDIRECT, EVALUATE) is not found. The
+same goes for an address in HYPERLINK composed from pieces: it is not recognized, and the name it leads to may be removed.
 
 **When not to select:** the names were made for navigation, for another workbook or for an add-in.
 
@@ -223,7 +225,8 @@ the confirmation `usedRangeChange`. After the optimization, run the main macros 
 If a macro refers to conditional formatting rules by number, check it after merging rules as well.
 
 Names and external links are searched for in the text of the macros too. A name that a macro composes from pieces is not
-found. If the text of the macros cannot be read, names are not removed.
+found. If the text of the macros cannot be read, the only names removed are the broken ones and those that point to other
+workbooks.
 
 ### Conditional formatting
 
@@ -330,6 +333,9 @@ xlopt validate Book.xlsx Book.small.xlsx --lang en
 `validate` is meant for copies written by Excel Optimizer. If you save the copy again in Excel, the command may find many
 differences: Excel renumbers styles and shared strings. It does not compare `.xlsb` workbooks. Its
 report contains the names of both files and of the sheets that differ.
+
+With `--removed-list <file>` the command also writes the list of removed names and links; an existing file is replaced
+only with `--overwrite`.
 
 Exit codes:
 

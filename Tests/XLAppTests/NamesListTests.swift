@@ -232,6 +232,62 @@ private func screen(_ model: OptimizationModel, _ language: ReportLanguage = .en
         #expect(list.loadTask?.isCancelled != false)
     }
 
+    @Test func theWordsOfTheRowsOnTheScreenStayWhenTheCacheIsFull() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (list, _) = try await self.list("NAME-001/pos_groups_all.xlsx", in: folder)
+        let shown = try #require(list.rows.first)
+        let passed = try #require(list.rows.last)
+        #expect(shown != passed)
+        list.cacheLimit = 1
+        list.need(passed, language: .en)
+        await list.loadTask?.value
+        list.gone(passed)
+        list.need(shown, language: .en)
+        await list.loadTask?.value
+        #expect(list.loaded[shown] != nil && list.loaded[passed] == nil)
+        // the cache is full again, and the row on the screen keeps its words
+        list.need(passed, language: .en)
+        await list.loadTask?.value
+        #expect(list.loaded[shown] != nil && list.loaded[passed] != nil)
+    }
+
+    @Test func aWorkbookThatCannotBeReadIsNotAnEmptySearch() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (list, _) = try await self.list("NAME-001/pos_groups_all.xlsx", in: folder)
+        // the same file, the same length, no workbook in it any more
+        let url = folder.url.appending(path: "pos_groups_all.xlsx")
+        let handle = try FileHandle(forWritingTo: url)
+        let length = try handle.seekToEnd()
+        try handle.seek(toOffset: 0)
+        try handle.write(contentsOf: Data(count: Int(length)))
+        try handle.close()
+        list.search("Bad")
+        await list.searchTask?.value
+        #expect(list.searchFailed && list.rows.isEmpty && !list.isSearching)
+        list.search("")
+        #expect(!list.searchFailed && !list.rows.isEmpty)
+    }
+
+    @Test func theListSheetIsNamedSoThatThePanelFindsIt() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (list, _) = try await self.list("NAME-001/pos_groups_all.xlsx", in: folder)
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 640, height: 400), styleMask: [.borderless],
+            backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(
+            rootView: NamesListView(model: list, text: ReportText(language: .en), close: {}))
+        window.contentView?.layoutSubtreeIfNeeded()
+        for _ in 0..<50 where window.identifier != AppSavePanel.namesListWindow {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(window.identifier == AppSavePanel.namesListWindow)
+    }
+
     @Test func theListReadsTheOpenedWorkbookNotThePath() async throws {
         let folder = try Workfolder()
         defer { folder.remove() }

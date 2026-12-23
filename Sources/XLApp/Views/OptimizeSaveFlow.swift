@@ -124,10 +124,17 @@ final class AppSavePanel: SavePanel {
     /// The window a sheet belongs to. Right after "Continue" the key window is the confirmation sheet that is
     /// still closing: a panel attached to it would close with it and look like a cancel (review 0.2, M-16). The
     /// main window is the one under the sheet.
+    ///
+    /// The list of names is a sheet that stays: a panel or an alert on the window under it is never shown (review
+    /// 0.4, В-1), so while the list is up it belongs to the list.
     static func parentWindow(main: NSWindow? = NSApp.mainWindow, key: NSWindow? = NSApp.keyWindow) -> NSWindow? {
-        if let main { return main }
-        return key?.sheetParent ?? key
+        if key?.identifier == namesListWindow { return key }
+        let window = main ?? key?.sheetParent ?? key
+        if let sheet = window?.attachedSheet, sheet.identifier == namesListWindow { return sheet }
+        return window
     }
+
+    static let namesListWindow = NSUserInterfaceItemIdentifier("names-list")
 
     func refuse(title: String, message: String) async {
         let alert = NSAlert()

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import XLCore
 import XLReport
@@ -13,6 +14,7 @@ struct NamesListView: View {
     let close: () -> Void
 
     @State private var failure: String?
+    @State private var saving: Task<Void, Never>?
 
     private var localizer: Localizer { text.localizer }
 
@@ -21,6 +23,10 @@ struct NamesListView: View {
             Text(text(.optimizeListTitle))
                 .font(.title3.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
+            Text(text(.optimizeListNote))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             controls
             list
             if let failure {
@@ -29,7 +35,7 @@ struct NamesListView: View {
             HStack {
                 Text(count).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
-                Button(text(.optimizeListSave)) { Task { await save() } }
+                Button(text(.optimizeListSave)) { saving = Task { await save() } }
                     .disabled(model.rows.isEmpty)
                 Button(text(.optimizeListClose), action: close).keyboardShortcut(.defaultAction)
             }
@@ -37,7 +43,12 @@ struct NamesListView: View {
         .padding(20)
         .frame(width: 640, height: WindowMetrics.minimumHeight - 80)
         .accessibilityElement(children: .contain)
-        .onDisappear { model.close() }
+        .background(SheetMark().accessibilityHidden(true))
+        .onDisappear {
+            // a panel still open over this sheet goes with it
+            saving?.cancel()
+            model.close()
+        }
     }
 
     @ViewBuilder private var controls: some View {
@@ -81,10 +92,14 @@ struct NamesListView: View {
             .truncationMode(.middle)
             .accessibilityElement(children: .combine)
             .onAppear { model.need(id, language: localizer.language) }
+            .onDisappear { model.gone(id) }
         }
         .overlay {
             if model.isSearching {
                 ProgressView(text(.optimizeListSearching))
+            } else if model.searchFailed {
+                Label(text(.optimizeListSearchFailed), systemImage: "xmark.octagon")
+                    .fixedSize(horizontal: false, vertical: true)
             } else if model.rows.isEmpty {
                 Text(text(.optimizeListEmpty)).foregroundStyle(.secondary)
             }
@@ -148,4 +163,17 @@ struct NamesListView: View {
         guard let outcome else { throw CancellationError() }
         try outcome.get()
     }
+}
+
+/// Names the window of the sheet, so that a panel is attached to it and not to the window under it.
+private struct SheetMark: NSViewRepresentable {
+    final class Mark: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            window?.identifier = AppSavePanel.namesListWindow
+        }
+    }
+
+    func makeNSView(context: Context) -> Mark { Mark() }
+    func updateNSView(_ view: Mark, context: Context) {}
 }

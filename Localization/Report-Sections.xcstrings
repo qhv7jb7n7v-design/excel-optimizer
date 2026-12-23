@@ -2358,13 +2358,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "May be reached through INDIRECT"
+            "value": "The name may be composed during calculation (INDIRECT, EVALUATE)"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Могут вызываться через ДВССЫЛ (INDIRECT)"
+            "value": "Имя может собираться во время расчёта (ДВССЫЛ/INDIRECT, EVALUATE)"
           }
         }
       }
@@ -3030,13 +3030,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Binary settings of ActiveX controls are not searched."
+            "value": "Binary settings of ActiveX controls are not searched fully: names only as plain text, links not at all."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Двоичные настройки элементов ActiveX не просматриваются."
+            "value": "Двоичные настройки элементов ActiveX просматриваются не полностью: имена — только как обычный текст, связи — никак."
           }
         }
       }
@@ -3046,13 +3046,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Formulas build references from text (INDIRECT): a name composed this way is not found."
+            "value": "Names are composed while the workbook calculates (INDIRECT, EVALUATE): a name composed this way is not found."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Формулы собирают ссылки из текста (ДВССЫЛ, INDIRECT): имя, составленное так, не находится."
+            "value": "Имена собираются во время расчёта (ДВССЫЛ/INDIRECT, EVALUATE): имя, составленное так, не находится."
           }
         }
       }

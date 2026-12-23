@@ -16,7 +16,7 @@ jobs:
   macos:
     name: macOS arm64 — build, test, lint
     runs-on: macos-26
-    timeout-minutes: 40  # with the release build of xlopt and the release files
+    timeout-minutes: 60  # with the release build of xlopt and the release files
     env:
       HEAVY_TESTS: "HeavyNamesTests|CombinationTests"
       CLOCK_TESTS: "AnalyzerLoadTests|LinearTime"
@@ -31,6 +31,7 @@ jobs:
       - name: SwiftLint (ADR-0005)
         run: Tools/lint.sh
       - name: Build
+        id: build
         run: swift build
       # Three steps, every test in at least one of them: the tests that look at the clock do not share the
       # runner with the ones that keep it busy for minutes (23.12.2026: 204 s for a test that takes 3 s alone on a Mac).
@@ -42,10 +43,14 @@ jobs:
           # growth, which is orders of magnitude, so a wide scale is still meaningful.
           XLOPT_TIME_SCALE: "10"
       - name: Test, the heavy books
+        # runs after a failed test step too, not after a failed build
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: Tools/test.sh --skip-build --filter "$HEAVY_TESTS"
         env:
           XLOPT_TIME_SCALE: "10"
       - name: Test, the time guards
+        # runs after a failed test step too, not after a failed build
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: Tools/test.sh --skip-build --filter "$CLOCK_TESTS"
         env:
           XLOPT_TIME_SCALE: "10"
