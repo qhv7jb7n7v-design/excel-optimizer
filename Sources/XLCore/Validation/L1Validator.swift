@@ -457,7 +457,7 @@ final class L1Run {
 
         // (c) no selector matches any more; those of a sheet are looked for in its model below
         try checkNoSelectorMatches(
-            edits.filter { !$0.selector.isPageSetup }.map(\.spliceEdit), in: resultPart, resultReader: resultReader,
+            edits.filter { $0.modelPageSetupIds.isEmpty }.map(\.spliceEdit), in: resultPart, resultReader: resultReader,
             limits: limits, subject: subject)
 
         // (a), (d): it parses; its model is the source's minus what was removed; same root
@@ -484,13 +484,15 @@ final class L1Run {
 
         var removedRelationships = Set<[UInt8]>()
         var removedOverrides = Set<String>()
+        var namedIds = Set<[UInt8]>()
         var pageSetupIds = Set<[UInt8]>()
         for edit in edits {
             switch edit.selector {
             case .relationship(let id): removedRelationships.insert(Array(id.utf8))
             case .contentTypeOverride(let part): removedOverrides.insert(part.asciiLowercased)
-            case .pageSetup(let ids): pageSetupIds.formUnion(ids.map { Array($0.utf8) })
+            case .pageSetup(let ids): namedIds.formUnion(ids.map { Array($0.utf8) })
             }
+            pageSetupIds.formUnion(edit.modelPageSetupIds)
         }
         if sourcePart.relationshipsSource != nil {
             let expected = expectedModel.relationships.filter { element in
@@ -511,7 +513,7 @@ final class L1Run {
                 fail(.editedParts, .selectorStillMatches, [subject])
             }
             // a sheet: no reference may name a relationship the plan removed (META-001, 11.5)
-            let removed = pageSetupIds.union(removedRelationshipIds(of: sourcePart))
+            let removed = namedIds.union(removedRelationshipIds(of: sourcePart))
             if !actualModel.references.isDisjoint(with: removed) {
                 fail(.editedParts, .removedIdReferenced, [subject])
             }
@@ -601,13 +603,14 @@ final class L1Run {
         guard !edit.elements.isEmpty || !relationships.isEmpty else { return }
         // the selectors of a sheet and the references to what is gone, in one reading
         try checkNoSelectorMatches(
-            edit.elements.filter { !$0.selector.isPageSetup }.map(\.spliceEdit), in: resultPart,
+            edit.elements.filter { $0.modelPageSetupIds.isEmpty }.map(\.spliceEdit), in: resultPart,
             resultReader: resultReader, limits: limits, subject: subject)
+        var removed = relationships
         var pageSetupIds = Set<[UInt8]>()
         for element in edit.elements {
-            if case .pageSetup(let ids) = element.selector { pageSetupIds.formUnion(ids.map { Array($0.utf8) }) }
+            if case .pageSetup(let ids) = element.selector { removed.formUnion(ids.map { Array($0.utf8) }) }
+            pageSetupIds.formUnion(element.modelPageSetupIds)
         }
-        let removed = relationships.union(pageSetupIds)
         switch XMLModel.read(resultPart, from: resultReader, limits: limits) {
         case .success(let model):
             namedRelationships[resultPart.asciiLowercased] = model.references
@@ -802,11 +805,19 @@ extension XMLEdit {
     }
 }
 
-extension ElementSelector {
-    var isPageSetup: Bool {
-        if case .pageSetup = self { true } else { false }
+extension XMLEdit {
+    /// Ids that no `pageSetup` may carry after this edit, if the model of the part can tell: the edit cuts the element
+    /// or its `r:id`. Empty for any other edit, whose selector is looked for in the part itself.
+    fileprivate var modelPageSetupIds: Set<[UInt8]> {
+        guard case .pageSetup(let ids) = selector else { return [] }
+        switch removal {
+        case .attribute(let name) where name != XMLName(.officeRelationships, "id"): return []
+        case .attribute, .element: return Set(ids.map { Array($0.utf8) })
+        }
     }
+}
 
+extension ElementSelector {
     var spliceSelector: SpliceSelector {
         switch self {
         case .relationship(let id): .relationship(id: id)
