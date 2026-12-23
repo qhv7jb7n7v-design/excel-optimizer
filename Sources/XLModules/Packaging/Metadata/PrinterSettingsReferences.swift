@@ -19,17 +19,20 @@ final class PrinterSettingsReferences: XMLEventHandler {
     private(set) var pageSetupMatches: [String: Int] = [:]
     /// Ids used by anything else.
     private(set) var usedElsewhere: Set<String> = []
+    /// The depth of `sheetData` while the walk is inside it.
+    private var dataDepth: Int?
 
     init(wanted: Set<String>) {
         self.wanted = wanted
     }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
-        // cells carry no references; the millions of elements of the data are not looked at
-        if let sheetDataID, element.name == sheetDataID { return .skipChildren }
-        let isPageSetup = pageSetupID != nil && element.name == pageSetupID
+        // cells should carry no references, but one that does would be left without its relationship. A `pageSetup`
+        // in there is no page setup: the cells are not ours to edit
+        if let depth = dataDepth, element.depth <= depth { dataDepth = nil }
+        if dataDepth == nil, let sheetDataID, element.name == sheetDataID { dataDepth = element.depth }
         for (localName, value) in element.attributes(in: .officeRelationships) where wanted.contains(value) {
-            if isPageSetup && localName == "id" {
+            if dataDepth == nil && pageSetupID != nil && element.name == pageSetupID && localName == "id" {
                 pageSetupMatches[value, default: 0] += 1
             } else {
                 usedElsewhere.insert(value)

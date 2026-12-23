@@ -57,7 +57,7 @@ private let allowedKeys: Set<String> = [
 @Suite struct META001ThumbnailTests {
     @Test func thumbnailMatchesTheReference() async throws {
         let rows = try expectations("META-001")
-        #expect(rows.count == 16)
+        #expect(rows.count == 18)
         var checked = 0
         for (fixture, row) in rows.sorted(by: { $0.key < $1.key }) where fixture.contains("thumbnail") {
             let label: Comment = "\(fixture)"
@@ -203,7 +203,7 @@ private func stringMap(_ value: JSONValue?) -> [String: String] {
             }
             checked += 1
         }
-        #expect(checked == 7)
+        #expect(checked == 9)
     }
 
     @Test func everyPageSetupEditHasItsMatches() async throws {
@@ -304,6 +304,21 @@ private func stringMap(_ value: JSONValue?) -> [String: String] {
             "<worksheet xmlns=\"\(main)\" xmlns:r=\"\(rel)\"><pageSetup r:foo=\"rIdP\"/></worksheet>")
         #expect(handler.usedElsewhere == ["rIdP"])
         #expect(handler.pageSetupMatches.isEmpty)
+    }
+
+    /// The edit leaves the cells alone, so nothing in there may lose its relationship.
+    @Test func aPageSetupAmongTheCellsIsAUseElsewhere() throws {
+        let page = "<pageSetup r:id=\"rIdP\"/>"
+        let open = "<worksheet xmlns=\"\(main)\" xmlns:r=\"\(rel)\">"
+        let inside = try scan("\(open)<sheetData><row><c>\(page)</c></row></sheetData></worksheet>")
+        #expect(inside.usedElsewhere == ["rIdP"])
+        #expect(inside.pageSetupMatches.isEmpty)
+        let both = try scan("\(open)<sheetData><row><c>\(page)</c></row></sheetData>\(page)</worksheet>")
+        #expect(both.usedElsewhere == ["rIdP"])
+        #expect(both.pageSetupMatches == ["rIdP": 1])
+        let empty = try scan("\(open)<sheetData/>\(page)</worksheet>")
+        #expect(empty.usedElsewhere.isEmpty)
+        #expect(empty.pageSetupMatches == ["rIdP": 1])
     }
 
     @Test func aPlainAttributeOutsideTheNamespaceIsNotAUse() throws {

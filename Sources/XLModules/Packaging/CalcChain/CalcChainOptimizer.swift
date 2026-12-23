@@ -39,6 +39,21 @@ public struct CalcChainOptimizer: Optimizer {
         }
         guard !candidates.isEmpty else { return OptimizerOutput(findings: findings) }
 
+        switch try RelationshipUses.contains(
+            Set(candidates.map(\.relationship.id)), in: mainPart, binary: context.format.kind == .xlsb, package,
+            context.limits)
+        {
+        case false?: break
+        case true?:
+            findings.append(
+                factory.finding("relationshipUsed", .warning, arguments: [.part(mainPart)], subjects: [.part(mainPart)])
+            )
+            return OptimizerOutput(findings: findings)
+        case nil:
+            findings.append(factory.partUnreadable(mainPart, reason: .malformed))
+            return OptimizerOutput(findings: findings)
+        }
+
         let iterative = try CalcSettingsReader.read(
             package, mainPart: mainPart, binary: context.format.kind == .xlsb, limits: context.limits)
         let overrides = try ContentTypeOverrides.read(package, limits: context.limits)

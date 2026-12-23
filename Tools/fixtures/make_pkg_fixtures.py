@@ -387,6 +387,15 @@ def pkg003():
     ent[0] = ("[Content_Types].xml", ent[0][1].replace(
         f'<Override PartName="/xl/calcChain.xml" ContentType="{CT_CALC}"/>', ""))
     wrong("neg_calcchain_untyped.xlsx", ent, "xl/calcChain.xml", "typed application/xml by Default: not certain")
+
+    ent = book(calc=True, rows=20)
+    end = "</workbook>"
+    assert ent[2][0] == "xl/workbook.xml" and end in ent[2][1]
+    ent[2] = (ent[2][0], ent[2][1].replace(end, '<extLst><ext uri="urn:example" r:id="rId2"/></extLst>' + end))
+    write(f, "neg_relationship_used.xlsx", ent)
+    e["neg_relationship_used.xlsx"] = {
+        "offered": False, "notOffered": ["relationshipUsed:xl/workbook.xml"],
+        "note": "the workbook names the relationship to calcChain: it would be left without its end"}
     return f, e
 
 
@@ -503,6 +512,18 @@ def meta001():
     write(f, "neg_printer_settings_referenced.xlsx", book(rows=5, **ref_pr))
     rec("neg_printer_settings_referenced.xlsx", report={p1: "referencedOutsidePageSetup"},
         note="the relationship id is used outside pageSetup/@r:id: cutting the attribute is not enough")
+
+    page = '<pageSetup paperSize="9" orientation="portrait" r:id="rId1"/>'
+    assert page in pr["sheet_tail"]
+    ent = [(n, d.replace(page, "").replace("</c>", page + "</c>", 1) if n == sh else d) for n, d in book(rows=5, **pr)]
+    write(f, "neg_printer_settings_in_cell.xlsx", ent)
+    rec("neg_printer_settings_in_cell.xlsx", report={p1: "referencedOutsidePageSetup"},
+        note="a pageSetup inside a cell is against the schema (Excel opens the book): the edit leaves the cells alone, "
+             "so the relationship it names stays")
+    ent = [(n, d.replace("</c>", page + "</c>", 1) if n == sh else d) for n, d in book(rows=5, **pr)]
+    write(f, "neg_printer_settings_in_cell_and_page.xlsx", ent)
+    rec("neg_printer_settings_in_cell_and_page.xlsx", report={p1: "referencedOutsidePageSetup"},
+        note="the same, and a real pageSetup names the relationship too")
 
     custom = (XML + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" '
               'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'

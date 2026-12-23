@@ -18,7 +18,8 @@ public enum L1Check: String, Codable, Sendable, CaseIterable, Comparable {
     /// A sheet changed by rule (ADR-0012) is the source with the patches of the rule; it is parsed only when it
     /// also loses a relationship or an element by selector.
     case editedParts
-    /// L1-7: OPC of the result (П-1): every part has a type, no broken relationships, no new orphans.
+    /// L1-7: OPC of the result (П-1): every part has a type, no broken relationships, no new orphans, and no
+    /// part, changed or not, names a relationship its `.rels` has lost.
     case opcIntegrity
     /// L1-8: the source has not changed since it was checked (НФТ-1).
     case sourceUnchanged

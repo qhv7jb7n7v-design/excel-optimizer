@@ -673,6 +673,22 @@
         }
       }
     },
+    "finding.PKG-003.relationshipUsed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part %1$@ names the relationship to the calculation chain: the chain is not removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть %1$@ ссылается на цепочку вычислений: цепочка не удаляется."
+          }
+        }
+      }
+    },
     "finding.PKG-003.sharedTarget": {
       "localizations": {
         "en": {

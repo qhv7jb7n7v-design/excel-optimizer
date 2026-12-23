@@ -61,6 +61,8 @@ final class L1Run {
 
     private(set) var failures: [L1Failure] = []
     private(set) var partsChecked = 0
+    /// What the edited parts of the result name in the relationships namespace, by the OPC key of the part.
+    private(set) var namedRelationships: [String: Set<[UInt8]>] = [:]
 
     init(
         result: ReadOnlyFile, source: PreflightResult, sourceSHA256: String, plan: ExecutionPlan,
@@ -189,6 +191,9 @@ final class L1Run {
 
         try checkCRC(resultReader, index: index)
         checkOPC(resultPreflight, sourceGraph: context.graph)
+        try checkLostRelationships(
+            source: context.graph, result: resultPreflight.context?.graph, index: index, reader: resultReader,
+            limits: limits)
         try compareBytes(comparisons, sourceFile: sourcePackage.file)
     }
 
@@ -498,6 +503,7 @@ final class L1Run {
                 fail(.editedParts, .modelDiffers, [subject])
             }
         } else {
+            namedRelationships[resultPart.asciiLowercased] = actualModel.references
             // a sheet: no reference may name a relationship the plan removed (META-001, 11.5)
             let removed = pageSetupIds.union(removedRelationshipIds(of: sourcePart))
             if !actualModel.references.isDisjoint(with: removed) {
@@ -595,6 +601,7 @@ final class L1Run {
         }
         switch XMLModel.read(resultPart, from: resultReader, limits: limits) {
         case .success(let model):
+            namedRelationships[resultPart.asciiLowercased] = model.references
             if !model.references.isDisjoint(with: removed) {
                 fail(.editedParts, .removedIdReferenced, [subject])
             }

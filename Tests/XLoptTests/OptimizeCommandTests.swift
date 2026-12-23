@@ -488,7 +488,7 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
         var keys = ["PKG-001.partSkipped", "PKG-001.nothingToGain"]
         keys += [
             "notAPart", "targetMissing", "sharedTarget", "targetHasRelationships", "relationshipIdRepeated",
-            "notCalcChain",
+            "notCalcChain", "relationshipUsed",
         ]
         .map { "PKG-003.\($0)" }
         keys += ["iterativeCalculation", "calcSettingsUnknown", "partUnreadable"].map { "PKG-003.\($0)" }

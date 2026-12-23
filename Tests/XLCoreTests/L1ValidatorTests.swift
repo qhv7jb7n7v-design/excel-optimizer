@@ -619,6 +619,42 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
         #expect(failure(report, .editedParts, .removedIdReferenced)?.subjects == [subject("/xl/worksheets/sheet1.xml")])
     }
 
+    // MARK: L1-7, references to a lost relationship
+
+    /// The plan cuts the relationship and forgets the sheet: no byte of the sheet changes (or only its
+    /// compression), and L1 reads it all the same.
+    @Test(arguments: [false, true])
+    func aReferenceLeftInAPartThePlanDoesNotEditIsCaught(_ recompressed: Bool) async throws {
+        let printer = opportunities[2]
+        let forgetful = OptimizationOpportunity(
+            id: printer.id, risk: .medium, confirmations: printer.confirmations,
+            changeSet: ChangeSet(printer.changeSet.changes.filter { $0.part != part("/xl/worksheets/sheet1.xml") }))
+        var result = sourceEntries()
+        result[Name.contentTypes].cut(printerOverride)
+        result[Name.sheetRels].cut(printerRelationship)
+        if recompressed { result[Name.sheet].recompress() }
+        result.remove(at: Name.printer)
+        let report = try await validate(
+            result: archive(result), offered: (recompressed ? [opportunities[0]] : []) + [forgetful])
+        #expect(
+            report.failures == [
+                L1Failure(.opcIntegrity, .removedIdReferenced, subjects: [subject("/xl/worksheets/sheet1.xml")])
+            ])
+    }
+
+    /// Any part, not only a sheet; and the ids come from the two files, not from the plan.
+    @Test func aReferenceLeftInTheWorkbookIsCaught() async throws {
+        var source = sourceEntries()
+        let text = String(decoding: source[Name.workbook].content, as: UTF8.self)
+        source[Name.workbook] = .poor(
+            "xl/workbook.xml", text.replacing("<calcPr ", with: "<calcPr r:any=\"rId2\" "), descriptor: true)
+        let report = try await validate(source: source, result: archive(correctResult(source)))
+        #expect(
+            report.failures == [
+                L1Failure(.opcIntegrity, .removedIdReferenced, subjects: [subject("/xl/workbook.xml")])
+            ])
+    }
+
     @Test func anotherHeaderFieldOfAnEditedPartIsCaught() async throws {
         var result = correctResult()
         result[Name.sheetRels].externalAttributes = 0x20

@@ -202,19 +202,28 @@ def write_zip(b, z, deleted, new_data):
 
 # ---------------------------------------------------------------- OPC graph
 
-def parse_xml(data):
-    """Root namespace, element list (ns, local, attrs). Expat with DTD refused (no entity expansion)."""
+def parse_xml(data, mark_inside=None):
+    """Root namespace, element list (ns, local, attrs). Expat with DTD refused (no entity expansion).
+    Names of the elements inside `mark_inside` get it as a prefix: "sheetData/c"."""
     items = []
+    open_names = []
     p = expat.ParserCreate(namespace_separator=" ")
 
     def start(name, attrs):
         ns, _, local = name.rpartition(" ")
-        items.append((ns, local, attrs))
+        items.append((ns, f"{mark_inside}/{local}" if mark_inside in open_names else local, attrs))
+        if mark_inside:
+            open_names.append(local)
+
+    def end(_name):
+        if mark_inside:
+            open_names.pop()
 
     def dtd(*_a):
         raise ValueError("DTD is forbidden")
 
     p.StartElementHandler = start
+    p.EndElementHandler = end
     p.StartDoctypeDeclHandler = dtd
     p.Parse(data, True)
     return items
@@ -371,10 +380,19 @@ def deletion_candidates(pkg, rtypes, source, check, code):
     return found, notes
 
 
+def names_relationship(pkg, part, rid):
+    """Whether the part itself uses the relationship: an r-namespace attribute, or a string of .xlsb."""
+    data = pkg.read(part)
+    if pkg.is_xlsb():
+        return struct.pack("<I", len(rid)) + rid.encode("utf-16-le") in data
+    return any(k.rpartition(" ")[0] in NS_REL and v == rid for _, _, a in parse_xml(data) for k, v in a.items())
+
+
 def page_setup_refs(pkg, sheet):
-    """r:id values per element of an XML sheet: [(element local name, attribute value)] for r-namespace ids."""
+    """r:id values per element of an XML sheet: [(element local name, attribute value)] for r-namespace ids.
+    A pageSetup among the cells is no page setup: the edit leaves the cells alone."""
     refs = []
-    for ns, local, a in parse_xml(pkg.read(sheet)):
+    for ns, local, a in parse_xml(pkg.read(sheet), "sheetData"):
         for k, v in a.items():
             ans, _, alocal = k.rpartition(" ")
             if ans in NS_REL:
@@ -463,6 +481,8 @@ def plan(path, ops=ALL_OPS, declined=()):
         op = {"risk": "LOW", "confirmations": list(confirmations), "delete": [], "bytes": 0, "findings": []}
         if pkg.main:
             items, notes = deletion_candidates(pkg, RT_CALC, pkg.main, is_calc_chain, "notCalcChain")
+            if any(names_relationship(pkg, pkg.main, r[2]) for _, r in items):
+                items, notes = [], notes + [("relationshipUsed", pkg.main)]
             op["findings"] += [f"{c}:{t}" for c, t in notes]
             if items:
                 it = iterative_calc(pkg)

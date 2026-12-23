@@ -74,6 +74,13 @@
   "note": "no relationship: an orphan, not PKG-003 (PKG-002)",
   "offered": false
  },
+ "neg_relationship_used.xlsx": {
+  "notOffered": [
+   "relationshipUsed:xl/workbook.xml"
+  ],
+  "note": "the workbook names the relationship to calcChain: it would be left without its end",
+  "offered": false
+ },
  "neg_shared_target.xlsx": {
   "notOffered": [
    "sharedTarget:xl/calcChain.xml"

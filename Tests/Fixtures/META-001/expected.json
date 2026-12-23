@@ -14,6 +14,28 @@
   },
   "risk": "LOW"
  },
+ "neg_printer_settings_in_cell.xlsx": {
+  "confirmations": [],
+  "delete": [],
+  "note": "a pageSetup inside a cell is against the schema (Excel opens the book): the edit leaves the cells alone, so the relationship it names stays",
+  "offered": true,
+  "overrides": [],
+  "printerSettingsReportOnly": {
+   "xl/printerSettings/printerSettings1.bin": "referencedOutsidePageSetup"
+  },
+  "risk": "LOW"
+ },
+ "neg_printer_settings_in_cell_and_page.xlsx": {
+  "confirmations": [],
+  "delete": [],
+  "note": "the same, and a real pageSetup names the relationship too",
+  "offered": true,
+  "overrides": [],
+  "printerSettingsReportOnly": {
+   "xl/printerSettings/printerSettings1.bin": "referencedOutsidePageSetup"
+  },
+  "risk": "LOW"
+ },
  "neg_printer_settings_is_strings.xlsx": {
   "confirmations": [],
   "delete": [],
