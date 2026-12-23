@@ -606,3 +606,245 @@ private func scans(_ fixture: String) async throws -> [String: SheetScan]? {
         #expect(compared >= 27)
     }
 }
+
+// MARK: - names and links (NAME-001, LINK-001; design 4.2, 4.2)
+
+private struct Mentioned: Equatable, CustomStringConvertible {
+    var names: [String] = []
+    var held: [UInt32] = []
+    var fixed: [UInt32] = []
+    var counts: [UInt32: Int] = [:]
+    var indirect = ""
+
+    init(
+        _ names: [String] = [], held: [UInt32] = [], fixed: [UInt32] = [], counts: [UInt32: Int] = [:],
+        indirect: String = ""
+    ) {
+        (self.names, self.held, self.fixed, self.counts, self.indirect) = (names, held, fixed, counts, indirect)
+    }
+
+    init(_ use: WordUse, _ table: NameTable?) {
+        use.texts.visit { text in
+            #expect(use.texts.contains(text))
+            if let table { names.append(String(decoding: table.key(ofText: text), as: UTF8.self)) }
+        }
+        names.sort()
+        held = use.links.held
+        fixed = use.links.fixed
+        counts = Dictionary(uniqueKeysWithValues: use.links.counts.map { ($0.number, $0.count) })
+        indirect = use.computesIndirect ? "computed" : use.callsIndirect ? "constant" : ""
+    }
+
+    var description: String { "\(names) held \(held) fixed \(fixed) counts \(counts) \(indirect)" }
+}
+
+private func table(_ names: [String]) -> NameTable {
+    var builder = NameTable.Builder()
+    for name in names { builder.add(name, localSheetId: nil, isHidden: false, isMacro: false, body: "1") }
+    return builder.finished()
+}
+
+/// What a sheet mentions of `names`, and that nothing else of the scan depends on the search.
+private func mentioned(
+    _ names: [String], _ bytes: [UInt8], step: Int = .max, limits: ReadLimits = ReadLimits()
+) throws -> Mentioned {
+    let names = table(names)
+    func scanned(_ search: WordSearch) throws -> SheetScan {
+        try SheetScanner.scan(limits: limits, search: search) { SlowSource(bytes, step: step) }
+    }
+    var scan = try scanned(WordSearch(names: names, hasLinks: true))
+    let use = try #require(scan.words)
+    scan.words = nil
+    #expect(String(describing: scan) == String(describing: try scanned(WordSearch(names: nil, hasLinks: false))))
+    return Mentioned(use, names)
+}
+
+private func mentioned(
+    _ names: [String] = [], before: String = "", _ rows: String = "", after: String = ""
+) throws -> Mentioned {
+    try mentioned(names, Array(sheet(before: before, rows, after: after).utf8))
+}
+
+private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1</v></c></row>" }
+
+@Suite struct SheetScannerWordTests {
+    /// Every sheet of the fixtures as `read_sheet` of `Tools/name001_measure.py` reads it; `counts` are by hand.
+    @Test func fixtures() async throws {
+        let expected: [String: [Mentioned]] = [
+            "LINK-001/neg_ole_link_moves.xlsx": [Mentioned(held: [2], fixed: [2])],
+            "LINK-001/neg_string_literal.xlsx": [Mentioned(held: [2, 3], counts: [3: 1])],
+            "LINK-001/neg_unknown_and_known.xlsx": [Mentioned(held: [2], fixed: [2], counts: [2: 1])],
+            "LINK-001/neg_unknown_place.xlsx": [Mentioned(held: [2], fixed: [2])],
+            "LINK-001/neg_used_everywhere.xlsx": [Mentioned(held: [1], counts: [1: 1])],
+            "LINK-001/neg_utf16_sheet.xlsx": [Mentioned(held: [2], fixed: [2])],
+            "LINK-001/pos_after_names.xlsx": [Mentioned(["live"], held: [3], counts: [3: 1])],
+            "LINK-001/pos_groups_link_held.xlsx": [Mentioned(["text"], held: [3], counts: [3: 1])],
+            "LINK-001/pos_ole_link.xlsx": [Mentioned(held: [1], fixed: [1])],
+            "LINK-001/pos_renumber_forms.xlsx": [Mentioned(held: [2, 3], counts: [2: 3, 3: 3])],
+            "LINK-001/pos_structured_column.xlsx": [Mentioned(held: [2, 3, 4], counts: [4: 1])],
+            "LINK-001/pos_unused_last.xlsx": [Mentioned(held: [1], counts: [1: 1])],
+            "NAME-001/neg_case.xlsx": [Mentioned(["used", "моёимя"])],
+            "NAME-001/neg_every_place.xlsx": [Mentioned(["incell", "incf", "indv", "inlink", "inx14"])],
+            "NAME-001/neg_indirect.xlsx": [Mentioned(["bytext"], indirect: "computed")],
+            "NAME-001/neg_indirect_constant.xlsx": [Mentioned(["rate", "total"], indirect: "constant")],
+            "NAME-001/neg_string_literal.xlsx": [Mentioned(["mentioned"])],
+            "NAME-001/neg_unusual_case.xlsx": [Mentioned(["id", "strasse"])],
+            "NAME-001/pos_chain.xlsx": [Mentioned(["top"])],
+            "NAME-001/pos_ref_error.xlsx": [Mentioned(["badused"])],
+            "NAME-001/pos_scope.xlsx": [Mentioned(["rate"]), Mentioned(["rate"]), Mentioned(["other", "third"])],
+            "NAME-001/pos_unused.xlsx": [Mentioned(["used"])],
+            "NAME-001/pos_utf16_sheet.xlsx": [Mentioned(["inwide"])],
+        ]
+        var compared = 0
+        for card in ["NAME-001", "LINK-001"] {
+            for (file, _) in try expectations(card) {
+                let name = "\(card)/\(file)"
+                let gate = await preflight(Fixtures.url(name), limits: ReadLimits(), log: SilentLog())
+                let context = try #require(gate.context)
+                let table = try await WordSearch.load(from: #require(gate.package), context: context).names
+                let scans = try #require(try await scans(name))
+                let found = try scans.sorted { $0.key < $1.key }.map { Mentioned(try #require($0.value.words), table) }
+                #expect(found == expected[name] ?? [Mentioned()], "\(name)")
+                compared += 1
+            }
+        }
+        #expect(compared == 43)
+    }
+
+    @Test func aBookWithoutNamesAndLinksIsNotSearched() async throws {
+        #expect(try scan(cell("[1]Data!A1+Rate")).words == nil)
+        for scan in try #require(try await scans("RANGE-003/excel_cf_base.xlsx")).values { #expect(scan.words == nil) }
+    }
+
+    /// A name counts wherever it stands, also in markup nobody knows.
+    @Test(arguments: [
+        "<c r=\"A1\"><f>RATE*2</f></c>", "<c r=\"A1\"><f t=\"array\" ref=\"A1\">\"Rate\"</f></c>",
+        "<c r=\"A1\"><f>Ra<!-- -->t&#101;</f></c>", "<c r=\"A1\"><f><![CDATA[Rate]]></f></c>",
+        "<c r=\"A1\"><extLst><ext uri=\"u\"><x14:y z=\"Rate\"/></ext></extLst></c>",
+        "<c r=\"A1\"><x14:y>1</x14:y><x14:y>=Rate</x14:y></c>",
+        "<mc:AlternateContent><mc:Choice Requires=\"Rate\"/></mc:AlternateContent>",
+        "<extLst><x14:y>(Rate)</x14:y></extLst>",
+    ])
+    func aNameInARow(cells: String) throws {
+        #expect(try mentioned(["Rate"], "<row r=\"1\">\(cells)</row>") == Mentioned(["rate"]))
+    }
+
+    @Test(arguments: [
+        "<hyperlinks><hyperlink ref=\"A1\" location=\"Rate\"/></hyperlinks>",
+        "<headerFooter><oddHeader>&amp;C\"Rate\"</oddHeader></headerFooter>",
+        "<scenarios><scenario name=\"x\" x14:new=\"Rate\"/></scenarios>",
+        "<controls><mc:AlternateContent><mc:Choice Requires=\"x14\"><control><controlPr linkedCell=\"Rate\"/>"
+            + "</control></mc:Choice></mc:AlternateContent></controls>",
+        "<conditionalFormatting sqref=\"A1\"><cfRule type=\"dataBar\" priority=\"1\"><dataBar>"
+            + "<cfvo type=\"formula\" val=\"Rate\"/></dataBar></cfRule></conditionalFormatting>",
+        "<extLst><ext><x14:sparkline><xm:f>Rate</xm:f></x14:sparkline></ext></extLst>",
+        "<extLst><ext><u:a xmlns:u=\"urn:u\">x<u:b/>Rate<u:b/></u:a></ext></extLst>",
+        "<extLst><ext><x14:conditionalFormatting><x14:cfRule><xm:f>Rate</xm:f></x14:cfRule><xm:sqref>A1</xm:sqref>"
+            + "</x14:conditionalFormatting></ext></extLst>",
+        "<sheetData><row><c><v>Rate</v></c></row></sheetData>",
+    ])
+    func aNameAroundTheCells(markup: String) throws {
+        for bytes in [Array(sheet("", after: markup).utf8), utf16(sheet("", after: markup))] {
+            for step in [1, .max] {
+                #expect(try mentioned(["Rate"], bytes, step: step) == Mentioned(["rate"]))
+            }
+        }
+    }
+
+    /// Values, texts of cells and their known attributes are no mention; neither are names of other books and sheets.
+    @Test func noMention() throws {
+        let rows =
+            "<row r=\"1\" x14:a=\"Rate\"><c r=\"A1\" t=\"str\"><f>[1]!Rate+Rate!A1+Rates+#REF!</f><v>Rate</v></c>"
+            + "<c t=\"inlineStr\"><is><r><t>Rate</t></r></is></c></row>"
+        #expect(try mentioned(["Rate", "REF"], rows) == Mentioned(held: [1], counts: [1: 1]))
+    }
+
+    @Test(arguments: [
+        ("INDIRECT(\"Rate\")", "constant"), ("indirect ( \"a\"\"b\" ,1)", "constant"), ("INDIRECT(A1)", "computed"),
+        ("INDIRECT(\"R\"&amp;\"ate\")", "computed"), ("INDIRECT(", "computed"), ("INDIRECT(\"R", "computed"),
+        ("MY_INDIRECT(A1)", ""), ("INDIRECTLY(A1)", ""), ("INDIRECT", ""), ("\"INDIRECT(A1)\"", "computed"),
+        ("MAP(A1:A2,_xleta.INDIRECT)", "computed"), ("INDIRECT(\"a\")+INDIRECT(A1)", "computed"),
+    ])
+    func indirect(formula: String, expected: String) throws {
+        #expect(try mentioned(["X"], cell(formula)).indirect == expected)
+        let rule =
+            "<conditionalFormatting sqref=\"A1\"><cfRule type=\"expression\" priority=\"1\"><formula>\(formula)"
+            + "</formula></cfRule></conditionalFormatting>"
+        #expect(try mentioned(["X"], after: rule).indirect == expected)
+    }
+
+    @Test(arguments: [
+        ("[2]Data!A1+'[2]My &amp; Data'!A1+[7]!Rate", Mentioned(held: [2, 7], counts: [2: 2, 7: 1])),
+        ("&apos;[2]It&apos;&apos;s&apos;!A1", Mentioned(held: [2], counts: [2: 1])),
+        ("&#91;2]Data!A1+[3]Data!A1", Mentioned(held: [2, 3], fixed: [2], counts: [3: 1])),
+        ("<![CDATA[[2]Data!A1]]>", Mentioned(held: [2], fixed: [2])),
+        ("[2]Da<!-- -->ta!A1", Mentioned(held: [2], fixed: [2])),
+        ("\"[2]\"&amp;Tab[3]", Mentioned(held: [2, 3])), ("[0]!Rate", Mentioned()),
+        ("[20000]!a+[20001]!a", Mentioned(held: [20_000], counts: [20_000: 1])),
+        ("[2 ]Data!A1", Mentioned()), ("{[2]", Mentioned(held: [2])),
+    ])
+    fileprivate func numbersOfACell(formula: String, expected: Mentioned) throws {
+        for step in [1, .max] {
+            #expect(try mentioned([], Array(sheet(cell(formula)).utf8), step: step) == expected)
+        }
+        // without the bytes nothing can be edited
+        let wide = try mentioned([], utf16(sheet(cell(formula))))
+        #expect(wide.held == expected.held && wide.counts.isEmpty)
+        #expect(Set(wide.fixed) == Set(expected.fixed).union(expected.counts.keys))
+    }
+
+    @Test(arguments: [
+        (
+            "<controls><control><controlPr macro=\"[2]!Run\"/></control></controls>",
+            Mentioned(held: [2], counts: [2: 1])
+        ),
+        (
+            "<controls><control><controlPr macro=\"&#91;2]!Run\"/></control></controls>",
+            Mentioned(held: [2], fixed: [2])
+        ),
+        ("<control macro=\"[2]!Run\"/>", Mentioned(held: [2], fixed: [2])),
+        ("<oleObjects><oleObject link=\"[2]!''''\"/></oleObjects>", Mentioned(held: [2], fixed: [2])),
+        ("<headerFooter><oddHeader>[2]</oddHeader></headerFooter>", Mentioned(held: [2], fixed: [2])),
+        (
+            "<dataValidations><dataValidation prompt=\"[3]\" sqref=\"A1\"><formula1>[2]D!A1</formula1></dataValidation>"
+                + "</dataValidations>", Mentioned(held: [2, 3], fixed: [3], counts: [2: 1])
+        ),
+        (
+            "<extLst><ext><x14:sparkline><xm:f>[2]D!A1</xm:f><xm:sqref>A1</xm:sqref></x14:sparkline></ext></extLst>",
+            Mentioned(held: [2], counts: [2: 1])
+        ),
+        ("<extLst><ext><x14:y><xm:g>[2]D!A1</xm:g></x14:y></ext></extLst>", Mentioned(held: [2], fixed: [2])),
+        (
+            "<conditionalFormatting sqref=\"A1\"><cfRule type=\"expression\" priority=\"1\"><formula>[2]D!A1</formula>"
+                + "<formula>[2]D!A2</formula></cfRule></conditionalFormatting>", Mentioned(held: [2], counts: [2: 2])
+        ),
+        ("<extLst><xm:f>[2]D!A1<x14:y>[3]D!A1</x14:y></xm:f></extLst>", Mentioned(held: [2, 3], fixed: [2, 3])),
+    ])
+    fileprivate func numbersAroundTheCells(markup: String, expected: Mentioned) throws {
+        for step in [1, .max] {
+            #expect(try mentioned([], Array(sheet("", after: markup).utf8), step: step) == expected)
+        }
+    }
+
+    /// What was not read to its end is not known, never empty.
+    @Test func anUnfinishedSheetGivesNoAnswer() throws {
+        let search = WordSearch(names: table(["Rate"]), hasLinks: true)
+        let other = Array("<dialogsheet xmlns=\"\(main)\"/>".utf8)
+        #expect(try SheetScanner.scan(limits: ReadLimits(), search: search) { MemoryByteSource(other) }.words == nil)
+        let merged = Array(sheet("", after: "<mergeCells><mergeCell ref=\"A1:B2\"/></mergeCells>").utf8)
+        let tight = MemoCost(rules: 0, ruleTextBytes: 0, areas: 0, formatFormulas: 0)
+        let over = try SheetScanner.scan(limits: ReadLimits(), limit: tight, search: search) {
+            MemoryByteSource(merged)
+        }
+        #expect(over.isOverLimit && over.words == nil)
+    }
+
+    /// Few met names of many are kept as a list, many as bits.
+    @Test func setsOfTexts() throws {
+        let names = (0..<1000).map { "Name_\($0)" }
+        for count in [0, 1, 3, 7, 8, 9, 200, 1000] {
+            let rows = names.prefix(count).map(cell).joined()
+            #expect(try mentioned(names, rows).names == names.prefix(count).map { $0.lowercased() }.sorted())
+        }
+    }
+}

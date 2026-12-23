@@ -1,0 +1,301 @@
+// What a sheet mentions, for the operations on names and links (design 4.2, 4.2): which defined names, which external
+// links by their number, and whether an address is computed. Found in the one reading of the sheet (`SheetScanner`).
+// Every doubt goes one way: the name or the link stays.
+
+import XLCore
+import XLPackage
+
+/// Of one sheet, or of the part of a book one reader has seen.
+struct WordUse: Sendable, Equatable {
+    /// The texts of `NameTable` that stand somewhere, by number.
+    var texts = TextSet()
+    var links = LinkUse()
+    /// `INDIRECT(` in a formula.
+    var callsIndirect = false
+    /// Its address is not one text constant: it may call any name (NAME-001, 2.3).
+    var computesIndirect = false
+}
+
+/// Which `[N]` stand where; only numbers up to `limit`, sorted.
+struct LinkUse: Sendable, Equatable {
+    /// More links than that are not worked on (design 4.2, 8).
+    static let limit: UInt32 = 20_000
+
+    /// Met anywhere: these links stay.
+    var held: [UInt32] = []
+    /// Met, among other places, where the number is not edited: these links must not move.
+    var fixed: [UInt32] = []
+    /// How often a number stands where it is edited: `NumberedPart.counts`.
+    var counts: [LinkCount] = []
+}
+
+/// Numbers of texts, 0 ..< `count`: bits, or a list when that is shorter. A book has up to 122 thousand names and may
+/// have hundreds of sheets that mention few of them.
+struct TextSet: Sendable, Equatable {
+    private var bits: [UInt64] = []
+    private var list: [UInt32] = []
+
+    init() {}
+
+    fileprivate init(_ bits: [UInt64]) {
+        let count = bits.reduce(0) { $0 + $1.nonzeroBitCount }
+        if count * 2 >= bits.count {
+            self.bits = bits
+        } else {
+            list.reserveCapacity(count)
+            Self.visit(bits) { list.append(UInt32($0)) }
+        }
+    }
+
+    func contains(_ text: Int) -> Bool {
+        if text >> 6 < bits.count { return bits[text >> 6] & 1 << UInt64(text & 63) != 0 }
+        var low = 0
+        var high = list.count
+        while low < high {
+            let middle = (low + high) / 2
+            if list[middle] < text { low = middle + 1 } else { high = middle }
+        }
+        return low < list.count && list[low] == text
+    }
+
+    /// In order.
+    func visit(_ body: (Int) -> Void) {
+        Self.visit(bits, body)
+        for text in list { body(Int(text)) }
+    }
+
+    private static func visit(_ bits: [UInt64], _ body: (Int) -> Void) {
+        for (index, word) in bits.enumerated() {
+            var rest = word
+            while rest != 0 {
+                body(index << 6 + rest.trailingZeroBitCount)
+                rest &= rest - 1
+            }
+        }
+    }
+}
+
+/// What to look for in a workbook. A book without names and links is not searched at all.
+struct WordSearch: Sendable {
+    /// nil: there are none, or they cannot be read, and then nothing is offered.
+    let names: NameTable?
+    let hasLinks: Bool
+
+    init(names: NameTable?, hasLinks: Bool) {
+        self.names = names.flatMap { $0.textCount > 0 ? $0 : nil }
+        self.hasLinks = hasLinks
+    }
+
+    var isEmpty: Bool { names == nil && !hasLinks }
+
+    /// Found once per workbook. A failure to read the names is the finding of those who need them, not of a sheet.
+    static func load(from package: any ReadOnlyPackage, context: AnalysisContext) async throws -> WordSearch {
+        try await context.memo.value(for: MemoKey<WordSearch>("NAME.search")) {
+            var names: NameTable?
+            do {
+                names = try await WorkbookNames.load(from: package, context: context).table
+            } catch is PartReadError {
+            } catch is AnalysisMemoError {
+            }
+            let main = context.graph.relationships(from: nil).first { $0.kind == .officeDocument }
+            var hasLinks = false
+            if case .part(let workbook) = main?.target {
+                hasLinks = context.graph.relationships(from: workbook).contains { $0.kind.rawValue == "externalLink" }
+            }
+            return WordSearch(names: names, hasLinks: hasLinks)
+        }
+    }
+}
+
+/// Gathers a `WordUse` while a part is read.
+final class WordCollector {
+    /// Whether the digits of a number that `FormulaLexer` takes for a link can be edited where they stand.
+    enum Spelling {
+        /// Decided by `settle`, when the bytes of the formula are known.
+        case pending
+        /// Written digit by digit.
+        case plain
+        /// The place is closed, or the part is not edited at all.
+        case closed
+    }
+
+    private let names: NameTable?
+    private let hasLinks: Bool
+
+    private var met: [UInt64]
+    private var scratch: [UInt8] = []
+    private var use = WordUse()
+    private var held: Set<UInt32> = []
+    private var fixed: Set<UInt32> = []
+    private var counts: [UInt32: Int] = [:]
+    private var waiting: [(text: String, numbers: [BracketNumber])] = []
+
+    init(_ search: WordSearch) {
+        names = search.names
+        hasLinks = search.hasLinks
+        met = [UInt64](repeating: 0, count: ((search.names?.textCount ?? 0) + 63) >> 6)
+    }
+
+    var readsLinks: Bool { hasLinks }
+    var hasWaiting: Bool { !waiting.isEmpty }
+
+    /// The text of a formula, wherever formulas stand.
+    func formula(_ text: String, _ spelling: Spelling) {
+        if names != nil {
+            NameBody.words(of: text, note)
+            noteIndirect(text)
+        }
+        guard hasLinks else { return }
+        let numbers = BracketNumber.all(in: text).filter { 1...LinkUse.limit ~= $0.number }
+        guard !numbers.isEmpty else { return }
+        var pending: [BracketNumber] = []
+        for number in numbers {
+            held.insert(number.number)
+            switch (number.meaning, spelling) {
+            case (.text, _): break
+            case (.link, .plain): counts[number.number, default: 0] += 1
+            case (.link, .pending): pending.append(number)
+            case (.link, .closed), (.unknown, _): fixed.insert(number.number)
+            }
+        }
+        if !pending.isEmpty { waiting.append((text, pending)) }
+    }
+
+    /// The bytes of the element whose formulas are `pending`, from `offset` on; nil: they are not known.
+    func settle(_ raw: [UInt8]?, at offset: Int64) {
+        for (text, numbers) in waiting {
+            let places = raw.map { RawFormula($0, at: offset, in: .content, text: text) }
+            for number in numbers {
+                if places?.digits(number.range) != nil {
+                    counts[number.number, default: 0] += 1
+                } else {
+                    fixed.insert(number.number)
+                }
+            }
+        }
+        waiting.removeAll()
+    }
+
+    /// A text or an attribute that is no formula we know: every word counts, and a number in it cannot move.
+    func other(_ text: String) {
+        var text = text
+        text.withUTF8 { bytes in
+            if names != nil { NameBody.plainWords(of: bytes, note) }
+            if hasLinks { noteNumbers(bytes) }
+        }
+    }
+
+    /// Every attribute of an element. `isPlain` is asked only about a formula that may hold a number: whether nothing
+    /// in the tag is written as a character reference.
+    func attributes(
+        of element: borrowing XMLStartElement, _ places: FormulaPlaces.Lookup, isPlain: () -> Bool
+    ) {
+        let formulas = element.name.map { places.attributes(of: $0) } ?? []
+        element.forEachAttribute { name, _, value in
+            guard let place = formulas.first(where: { $0.name == name }) else { return other(value) }
+            let isEdited = place.access == .edited && hasLinks && RawFormula.mayHoldNumber(value) && isPlain()
+            formula(value, isEdited ? .plain : .closed)
+        }
+    }
+
+    func finish() -> WordUse {
+        settle(nil, at: 0)
+        use.texts = TextSet(met)
+        use.links = LinkUse(
+            held: held.sorted(), fixed: fixed.sorted(),
+            counts: counts.sorted { $0.key < $1.key }.map { LinkCount(number: $0.key, count: $0.value) })
+        return use
+    }
+
+    // MARK: -
+
+    private func note(_ word: UnsafeBufferPointer<UInt8>) {
+        guard let text = names?.text(ofWord: word, scratch: &scratch) else { return }
+        met[text >> 6] |= 1 << UInt64(text & 63)
+    }
+
+    /// `[` and digits and `]`, whatever stands around.
+    private func noteNumbers(_ bytes: UnsafeBufferPointer<UInt8>) {
+        var index = 0
+        while index < bytes.count {
+            index += 1
+            guard bytes[index - 1] == UInt8(ascii: "[") else { continue }
+            let start = index
+            var number: UInt32 = 0
+            while index < bytes.count, bytes[index] &- 48 < 10 {
+                number = min(number * 10 + UInt32(bytes[index] - 48), LinkUse.limit + 1)
+                index += 1
+            }
+            guard index > start, index < bytes.count, bytes[index] == UInt8(ascii: "]") else { continue }
+            if 1...LinkUse.limit ~= number {
+                held.insert(number)
+                fixed.insert(number)
+            }
+        }
+    }
+
+    // MARK: INDIRECT
+
+    /// As `INDIRECT` of the reference reads it, inside a text constant too. `_xleta.INDIRECT`, the function handed on
+    /// as a value, has no address to look at.
+    private func noteIndirect(_ formula: String) {
+        guard !use.computesIndirect else { return }
+        var formula = formula
+        formula.withUTF8 { bytes in
+            let word: StaticString = "indirect"
+            let length = word.utf8CodeUnitCount
+            var start = 0
+            while start + length <= bytes.count {
+                defer { start += 1 }
+                guard bytes[start] | 0x20 == UInt8(ascii: "i"),
+                    word.withUTF8Buffer({ word in (1..<length).allSatisfy { bytes[start + $0] | 0x20 == word[$0] } })
+                else { continue }
+                let isValue = Self.hasPrefix("_xleta.", before: start, in: bytes)
+                if start > 0, FormulaLexer.isNameByte(bytes[start - 1]), !isValue { continue }
+                var index = Self.skipBlanks(bytes, from: start + length)
+                guard index < bytes.count, bytes[index] == UInt8(ascii: "(") else {
+                    if isValue { use.computesIndirect = true }
+                    continue
+                }
+                use.callsIndirect = true
+                index = Self.skipBlanks(bytes, from: index + 1)
+                if !Self.isConstant(bytes, at: index) { use.computesIndirect = true }
+            }
+        }
+    }
+
+    private static func hasPrefix(
+        _ prefix: StaticString, before end: Int, in bytes: UnsafeBufferPointer<UInt8>
+    ) -> Bool {
+        let length = prefix.utf8CodeUnitCount
+        guard end >= length else { return false }
+        return prefix.withUTF8Buffer { prefix in
+            (0..<length).allSatisfy {
+                let byte = bytes[end - length + $0]
+                return (byte &- 65 < 26 ? byte | 0x20 : byte) == prefix[$0]
+            }
+        }
+    }
+
+    /// One text constant and then `,` or `)`.
+    private static func isConstant(_ bytes: UnsafeBufferPointer<UInt8>, at start: Int) -> Bool {
+        let quote = UInt8(ascii: "\"")
+        guard start < bytes.count, bytes[start] == quote else { return false }
+        var index = start + 1
+        while index < bytes.count {
+            if bytes[index] == quote {
+                guard index + 1 < bytes.count, bytes[index + 1] == quote else { break }
+                index += 1
+            }
+            index += 1
+        }
+        index = skipBlanks(bytes, from: index + 1)
+        return index < bytes.count && (bytes[index] == UInt8(ascii: ",") || bytes[index] == UInt8(ascii: ")"))
+    }
+
+    private static func skipBlanks(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
+        var index = start
+        while index < bytes.count, bytes[index] == 0x20 || 0x09...0x0D ~= bytes[index] { index += 1 }
+        return index
+    }
+}

@@ -1,7 +1,8 @@
 import XLCore
 import XLPackage
 
-/// Pass 1 over a worksheet: one reading for the three range operations (design 3.2, section 3.1).
+/// Pass 1 over a worksheet: one reading for the three range operations (design 3.2, section 3.1) and for the search of
+/// names and links (design 4.2, 4.2).
 enum SheetScanner {
     /// The scan of `part`, read once per opened workbook.
     ///
@@ -13,18 +14,22 @@ enum SheetScanner {
         let limits = context.limits
         return try await context.memo.value(
             for: MemoKey<SheetScan>("sheetScan", part: part), cost: { $0.cost },
-            compute: { try scan(limits: limits) { try package.stream(part) } })
+            compute: {
+                let search = try await WordSearch.load(from: package, context: context)
+                return try scan(limits: limits, search: search) { try package.stream(part) }
+            })
     }
 
     /// `open` gives the part from its start. It is called twice when the byte offsets cannot be had: the second
     /// reading goes without them, so that formulas of a UTF-16 sheet are not missed.
     ///
     /// `limit` bounds what is held while reading; a sheet over it gives a scan with `isOverLimit` and a `cost`
-    /// above `limit`.
+    /// above `limit`. Nothing but `SheetScan.words` depends on `search`.
     static func scan<Source: ByteSource>(
-        limits: ReadLimits, limit: MemoCost = .bookLimit, open: () throws -> Source
+        limits: ReadLimits, limit: MemoCost = .bookLimit, search: WordSearch = WordSearch(names: nil, hasLinks: false),
+        open: () throws -> Source
     ) throws -> SheetScan {
-        let pass = SheetPass(limit: limit, knowsBytes: true)
+        let pass = SheetPass(limit: limit, knowsBytes: true, search: search)
         let source = try open()
         do throws(SpliceError) {
             _ = try XMLTagWalk.run(
@@ -35,17 +40,18 @@ enum SheetScanner {
             case .read(let error): throw error
             case .cancelled: throw CancellationError()
             case .unsupportedEncoding:
-                return try scanWithoutOffsets(.encoding, limits: limits, limit: limit, open: open)
+                return try scanWithoutOffsets(.encoding, limits: limits, limit: limit, search: search, open: open)
             case .desync, .overlap, .matchCount:
-                return try scanWithoutOffsets(.offsets, limits: limits, limit: limit, open: open)
+                return try scanWithoutOffsets(.offsets, limits: limits, limit: limit, search: search, open: open)
             }
         }
     }
 
     private static func scanWithoutOffsets<Source: ByteSource>(
-        _ refusal: SheetScan.Refusal, limits: ReadLimits, limit: MemoCost, open: () throws -> Source
+        _ refusal: SheetScan.Refusal, limits: ReadLimits, limit: MemoCost, search: WordSearch,
+        open: () throws -> Source
     ) throws -> SheetScan {
-        let pass = SheetPass(limit: limit, knowsBytes: false)
+        let pass = SheetPass(limit: limit, knowsBytes: false, search: search)
         _ = try readXML(try open(), vocabulary: SheetNames.vocabulary, limits: limits, handler: pass)
         return pass.finish(refusal: refusal)
     }
@@ -175,8 +181,10 @@ private enum SheetNames {
             "defaultColWidth", "zeroHeight", "thickTop", "thickBottom", "customHeight", "type", "priority", "id",
         ]
         attributes += ruleAttributes + childAttributes.flatMap(\.attributes)
-        return XMLVocabulary(elements + attributes.map { XMLName(nil, $0) })
+        return XMLVocabulary(elements + attributes.map { XMLName(nil, $0) } + FormulaPlaces.names)
     }()
+
+    static let formulaPlaces = FormulaPlaces.Lookup(vocabulary)
 
     /// What the byte offsets are used for.
     static let tracked = [cell, row]
@@ -345,6 +353,12 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private var used = MemoCost.zero
     private var target: TextTarget?
 
+    /// nil: there is nothing to look for.
+    private let words: WordCollector?
+    private let places = SheetNames.formulaPlaces
+    /// The open element whose text is a formula; what stands deeper in it is no formula we know.
+    private var formulaDepth: Int?
+
     /// What the events of rows and cells touch. It lives behind a pointer: memory reached that way has no dynamic
     /// exclusivity checks, which cost a third of the time of this class on its own properties (as in `SAXState`).
     private struct Hot {
@@ -354,6 +368,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         var sawSheetData = false
         /// The depth of the open element that is not on the path row/c; its subtree holds content only.
         var strangeDepth: Int?
+        /// The same inside a cell: a child that is not `f`, `v` or `is`.
+        var oddDepth: Int?
         var inRow = false
         var row = 0
         /// 0 before the first cell of a row, then up to `XMLCellAddress.maxColumn`.
@@ -400,7 +416,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private var validationDepth: Int?
     private var validationAreaCount = 0
 
-    init(limit: MemoCost, knowsBytes: Bool) {
+    init(limit: MemoCost, knowsBytes: Bool, search: WordSearch) {
+        words = search.isEmpty ? nil : WordCollector(search)
         self.limit = limit
         self.knowsBytes = knowsBytes
         hot = .allocate(capacity: 1)
@@ -424,20 +441,71 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     // MARK: events
 
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
-        start(element)
+        guard let words else { return startElement(element) }
+        let wasOpen = formulaDepth != nil
+        let wasOutside = isOutsideCells
+        let directive = startElement(element)
+        search(element, wasOutside) {
+            window.withBytes(tag.range) { !SheetPass.holdsCharacterReference($0) } ?? false
+        }
+        if words.readsLinks, !wasOpen, formulaDepth != nil { window.hold(from: tag.start) }
+        return directive
     }
 
     func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
-        end(depth: element.depth, length: element.end - element.start)
+        let directive = end(depth: element.depth, length: element.end - element.start)
+        if let words, formulaDepth == element.depth {
+            if words.hasWaiting { words.settle(window.bytes(element.content), at: element.contentStart) }
+            if words.readsLinks { window.release() }
+            formulaDepth = nil
+        }
+        return directive
     }
 
     func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
-        end(depth: depth, length: 0)
+        if formulaDepth == depth { formulaDepth = nil }
+        return end(depth: depth, length: 0)
     }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        let wasOutside = isOutsideCells
+        let directive = startElement(element)
+        search(element, wasOutside) { false }
+        return directive
+    }
+
+    private func startElement(_ element: borrowing XMLStartElement) -> XMLDirective {
         let directive = hot.pointee.inSheetData ? startInSheetData(element) : startOutside(element)
         return hot.pointee.isOverLimit ? .stop : directive
+    }
+
+    // MARK: words and links
+
+    /// Everything but the known markup of rows and cells: there a name stands only in `f`, which goes to `endFormula`.
+    private var isOutsideCells: Bool {
+        !hot.pointee.inSheetData || hot.pointee.strangeDepth != nil || hot.pointee.oddDepth != nil
+    }
+
+    var wantsTextRuns: Bool { words != nil && target != .cellFormula && isOutsideCells }
+
+    /// After the element was started, when a strange one is known as such.
+    private func search(_ element: borrowing XMLStartElement, _ wasOutside: Bool, isPlain: () -> Bool) {
+        guard let words, wasOutside || isOutsideCells else { return }
+        words.attributes(of: element, places, isPlain: isPlain)
+        if formulaDepth == nil, let name = element.name, places.isText(name) { formulaDepth = element.depth }
+    }
+
+    func textRun(_ value: String, depth: Int) -> XMLDirective {
+        if formulaDepth == depth { words?.formula(value, spelling) } else { words?.other(value) }
+        return .proceed
+    }
+
+    /// A sheet read without its bytes is not edited.
+    private var spelling: WordCollector.Spelling { knowsBytes ? .pending : .closed }
+
+    /// `&#91;1]`: libxml2 gives the character, the digits cannot be edited there.
+    private static func holdsCharacterReference(_ tag: UnsafeBufferPointer<UInt8>) -> Bool {
+        zip(tag, tag.dropFirst()).contains { $0 == UInt8(ascii: "&") && $1 == UInt8(ascii: "#") }
     }
 
     private func end(depth: Int, length: Int64) -> XMLDirective {
@@ -449,7 +517,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         let wanted = target
         target = nil
         switch wanted {
-        case .cellFormula: endFormula(value)
+        case .cellFormula:
+            words?.formula(value, spelling)
+            endFormula(value)
         case .ruleFormula:
             hold(value)
             editRule { $0.formulas.append(value) }
@@ -501,6 +571,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             scan.formatFormulas[index].usersAreUnclear = areUnclear
         }
         scan.formatFormulasOutsideCells = outsideFormulas.sorted()
+        if scan.refusal != .notWorksheet { scan.words = words?.finish() }
         scan.cost = used
         return scan
     }
@@ -549,6 +620,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
                     return startFormula(element, at: XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column))
                 }
             }
+            if depth == 4, name != ids.value, name != ids.inlineString { hot.pointee.oddDepth = depth }
             hot.pointee.cellIsPlain = false
             return .proceed
         }
@@ -656,7 +728,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         case 3: endCell(length: length)
         case 2: endRow()
         case 1: hot.pointee.inSheetData = false
-        default: break
+        default: if depth == hot.pointee.oddDepth { hot.pointee.oddDepth = nil }
         }
     }
 
@@ -713,6 +785,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
 
     private func startFormula(_ element: borrowing XMLStartElement, at cell: XMLCellAddress?) -> XMLDirective {
         guard target == nil else { return .proceed }
+        if words != nil { formulaDepth = element.depth }
         guard element.attributeCount > 0 else {
             formula = OpenFormula(kind: .normal, reference: nil, number: nil, cell: cell)
             return collect(.cellFormula)

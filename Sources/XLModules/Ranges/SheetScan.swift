@@ -67,6 +67,10 @@ struct SheetScan: Sendable {
 
     var formats = SheetFormats()
 
+    /// The names and the links the sheet mentions (design 4.2, 4.2). nil: the workbook has neither, or the sheet was
+    /// not read to its end (`notWorksheet`, `isOverLimit`): what it mentions is not known then.
+    var words: WordUse?
+
     /// What the lists above hold; over a limit when `isOverLimit`.
     var cost = MemoCost.zero
     /// The sheet holds more than the limits of a workbook: the lists are empty, the rest was not read.
