@@ -124,6 +124,7 @@ public struct CompoundFile: Sendable {
         let name: String  // upper-cased
         let storage: String  // the storage that holds it, upper-cased; "" for the root
         let depth: Int  // 0: in the root storage
+        let storageIndex: UInt32  // the directory entry of the storage: two storages may share a name
         fileprivate let stream: Stream
     }
 
@@ -134,30 +135,33 @@ public struct CompoundFile: Sendable {
         guard count > 0 else { throw CompoundFileError.corrupted(.directoryTree) }
         var result: [Entry] = []
         var visited: Set<UInt32> = [0]  // an entry has one place in one tree
-        var pending = [(index: Self.le32(directory, 76), storage: "", depth: 0)]
-        while let (index, storage, depth) = pending.popLast() {
+        var pending = [(index: Self.le32(directory, 76), storage: "", depth: 0, owner: UInt32(0))]
+        while let (index, storage, depth, owner) = pending.popLast() {
             guard index != Self.noEntry else { continue }
             guard index < count, visited.insert(index).inserted else {
                 throw CompoundFileError.corrupted(.directoryTree)
             }
             let offset = Int(index) * Self.directoryEntrySize
-            pending.append((Self.le32(directory, offset + 68), storage, depth))
-            pending.append((Self.le32(directory, offset + 72), storage, depth))
+            pending.append((Self.le32(directory, offset + 68), storage, depth, owner))
+            pending.append((Self.le32(directory, offset + 72), storage, depth, owner))
             let type = directory[offset + 66]
             guard Self.le16(directory, offset + 64) >= 2, type == 1 || type == 2 else { continue }
             let name = try Self.name(directory, at: offset)
             if type == 1 {
-                pending.append((Self.le32(directory, offset + 76), name, depth + 1))
+                pending.append((Self.le32(directory, offset + 76), name, depth + 1, index))
             } else {
-                result.append(Entry(name: name, storage: storage, depth: depth, stream: stream(directory, at: offset)))
+                result.append(
+                    Entry(
+                        name: name, storage: storage, depth: depth, storageIndex: owner,
+                        stream: stream(directory, at: offset)))
             }
         }
         return result
     }
 
-    /// The whole stream, or an error if its chain is shorter than its size. `left` is what the caller may still
-    /// read: streams of a sound file never hold more than the file, while a damaged directory may name one chain
-    /// many times. Memory is taken as the sectors come, not by the declared size.
+    /// The whole stream, or an error if its chain is shorter than its size or comes back to itself. `left` is what
+    /// the caller may still read: streams of a sound file never hold more than the file, while a damaged directory
+    /// may name one chain many times. Memory is taken as the sectors come, not by the declared size.
     func contents(of entry: Entry, left: inout Int64) throws(CompoundFileError) -> [UInt8] {
         guard let size = Int(exactly: entry.stream.size), Int64(size) <= left else {
             throw CompoundFileError.corrupted(.outOfBounds)
@@ -171,10 +175,12 @@ public struct CompoundFile: Sendable {
         var result: [UInt8] = []
         var current = entry.stream.start
         var cache = TableCache()
+        var visited: Set<UInt32> = []
         while result.count < size {
             guard current <= Self.lastRegular, Int(current) < entries else {
                 throw CompoundFileError.corrupted(.outOfBounds)
             }
+            guard visited.insert(current).inserted else { throw CompoundFileError.corrupted(.chainLoop) }
             let bytes = isMini ? try miniSector(Int(current)) : try sectorBytes(current)
             // a sector cut short may only be the last one
             guard bytes.count == (isMini ? Self.miniSectorSize : sectorSize) || result.count + bytes.count >= size
@@ -189,10 +195,7 @@ public struct CompoundFile: Sendable {
     // MARK: directory
 
     private func directory() throws(CompoundFileError) -> [UInt8] {
-        let chain = try chain(directoryStart)
-        guard Int64(chain.count) * Int64(sectorSize) <= maxStreamBytes else {
-            throw CompoundFileError.corrupted(.outOfBounds)
-        }
+        let chain = try chain(directoryStart, maxBytes: maxStreamBytes)
         var directory: [UInt8] = []
         for sector in chain { directory += try sectorBytes(sector) }
         guard directory.count.isMultiple(of: Self.directoryEntrySize) else {
@@ -279,13 +282,16 @@ public struct CompoundFile: Sendable {
         return Self.le32(cache.bytes, offset)
     }
 
-    private func chain(_ start: UInt32) throws(CompoundFileError) -> [UInt32] {
+    private func chain(_ start: UInt32, maxBytes: Int64 = .max) throws(CompoundFileError) -> [UInt32] {
         var result: [UInt32] = []
         var current = start
         var cache = TableCache()
         let entries = fatSectors.count * (sectorSize / 4)
         while current <= Self.lastRegular {
             guard result.count < sectorCount else { throw CompoundFileError.corrupted(.chainLoop) }
+            guard Int64(result.count + 1) * Int64(sectorSize) <= maxBytes else {
+                throw CompoundFileError.corrupted(.outOfBounds)
+            }
             result.append(current)
             current =
                 Int(current) < entries

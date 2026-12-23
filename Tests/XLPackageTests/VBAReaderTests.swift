@@ -161,9 +161,10 @@ private func directory(_ names: [String], page: Int = 1251) -> [UInt8] {
 }
 
 private func container(
-    _ modules: [(String, [UInt8])], page: Int = 1251, dir: [UInt8]? = nil, forms: [[UInt8]] = []
+    _ modules: [(String, [UInt8])], page: Int = 1251, dir: [UInt8]? = nil, forms: [[UInt8]] = [],
+    others: [(String, [UInt8])] = []
 ) -> Container {
-    let streams = modules.map { ($0.0, cache + compressed($0.1)) }
+    let streams = modules.map { ($0.0, cache + compressed($0.1)) } + others
     let dir = compressed(dir ?? directory(modules.map(\.0), page: page))
     return Container(
         [("VBA", [("dir", dir)] + streams)] + forms.enumerated().map { ("Form\($0.offset)", [("f", $0.element)]) })
@@ -225,7 +226,7 @@ private let source = "Attribute VB_Name = \"Module1\"\r\nRange(\"Rate\")\r\n"
         let long = String(repeating: "x = x + 1\r\n", count: 2000)
         let reading = try read(container([("Module1", Array(source.utf8)), ("Long", Array(long.utf8))]).bytes)
         #expect(reading.project?.modules == [source, long])
-        #expect(reading.project?.hasForms == false)
+        #expect(reading.project?.compiled == [cache, cache])
         #expect(reading.project?.mentionedInForms(["rate"]) { $0 } == [false])
     }
 
@@ -256,6 +257,10 @@ private let source = "Attribute VB_Name = \"Module1\"\r\nRange(\"Rate\")\r\n"
             #expect(try read(container([("M", [0x41, 0x83])], page: 932).bytes).defect == .codePage)
         }
     #endif
+
+    @Test func brokenUTF8() throws {
+        #expect(try read(container([("M", [0x41, 0xD0, 0x42])], page: 65001).bytes).defect == .codePage)
+    }
 
     @Test(arguments: [0, 1, 437, 1200, 65535])
     func unknownCodePage(page: Int) throws {
@@ -320,6 +325,9 @@ private let source = "Attribute VB_Name = \"Module1\"\r\nRange(\"Rate\")\r\n"
         #expect(try read(Container([("VBA", [("Module1", cache)])]).bytes).defect == .directory)
         let twice = Container([("VBA", [("dir", compressed(directory(["M"]))), ("M", [1]), ("m", [1])])])
         #expect(try read(twice.bytes).defect == .directory)
+        let streams = [("dir", compressed(directory(["Module1"]))), ("Module1", cache + compressed(module.1))]
+        #expect(try read(Container([("VBA", streams), ("vba", [("Other", [1])])]).bytes).defect == .directory)
+        #expect(try read(Container([("VBA", streams), ("Form", [("Other", [1])])]).bytes).project != nil)
     }
 
     @Test func brokenContainer() throws {
@@ -344,6 +352,33 @@ private let source = "Attribute VB_Name = \"Module1\"\r\nRange(\"Rate\")\r\n"
         #expect(try damaged(4000, sound.entry("Module1") + 120) == .container)
         #expect(try damaged(5_000_000, sound.entry("Long") + 116) == .container)
         #expect(try damaged(64, 56) == .container)
+    }
+
+    /// A stream made of one sector over and over.
+    @Test func chainsThatComeBack() throws {
+        let long = [UInt8](repeating: 0x41, count: 9000)
+        let sound = container([("Module1", Array((source + source + source).utf8)), ("Long", long)])
+        func first(_ name: String) -> UInt32 {
+            let field = sound.bytes[(sound.entry(name) + 116)..<(sound.entry(name) + 120)]
+            return field.reversed().reduce(0) { $0 << 8 | UInt32($1) }
+        }
+        var damaged = sound
+        damaged.put32(first("Long"), at: sound.fatOffset + Int(first("Long")) * 4)
+        #expect(try read(damaged.bytes).defect == .container)
+        damaged = sound
+        damaged.put32(first("Module1"), at: sound.miniFATOffset + Int(first("Module1")) * 4)
+        #expect(try read(damaged.bytes).defect == .container)
+    }
+
+    /// The directory is given up at the limit, not after its whole chain.
+    @Test func longDirectory() throws {
+        let sound = container([("Module1", Array(source.utf8))])
+        let size = Int64((sound.names.count * 128 + 511) / 512 * 512)
+        let file = ReadOnlyFile(bytes: sound.bytes)
+        #expect(try CompoundFile.open(file, maxStreamBytes: size).allStreams().count == 2)
+        #expect(throws: CompoundFileError.corrupted(.outOfBounds)) {
+            try CompoundFile.open(file, maxStreamBytes: size - 1)
+        }
     }
 
     /// One chain under many names: the sum of the streams may not pass the size of the file.
@@ -431,6 +466,75 @@ private let source = "Attribute VB_Name = \"Module1\"\r\nRange(\"Rate\")\r\n"
         #expect(project.mentionedInForms(keys) { $0.lowercased() } == expected)
     }
 
+    // MARK: compiled code
+
+    @Test func compiledCodeIsSearched() throws {
+        let utf16 = "Итог_1".utf16.flatMap { u16(Int($0)) }
+        let others: [(String, [UInt8])] = [
+            ("_VBA_PROJECT", [0xCC, 0x61] + Array("PreRate!".utf8)), ("__SRP_0", [9] + utf16),
+            ("Unlisted", [0, 0xD1, 0xF2, 0xE0, 0xE2, 0xEA, 0xE0, 0]),  // "Ставка" in 1251
+        ]
+        let project = try #require(try read(container([("M", Array(source.utf8))], others: others).bytes).project)
+        #expect(project.hasForms && project.forms.isEmpty && project.compiled.count == 4)
+        let found = project.mentionedInForms(["rate", "итог_1", "ставка", "cache", "plain"]) { $0.lowercased() }
+        #expect(found == [true, true, true, true, false])
+    }
+
+    #if canImport(Darwin)
+        /// Bytes that are no text do not hide a name in a multi-byte page.
+        @Test func compiledCodeInAMultiBytePage() throws {
+            let bytes: [UInt8] = [0xFF, 0x00, 0x85, 0x00, 0x83, 0x65, 0xB1, 0x41, 0xFD, 0x83]  // "テｱA"
+            let project = try #require(
+                try read(container([("M", [0x41])], page: 932, others: [("__SRP_0", bytes)]).bytes).project)
+            #expect(project.mentionedInForms(["テｱa", "テb"]) { $0.lowercased() } == [true, false])
+        }
+    #endif
+
+    /// The start of the table of lines, as in modules Excel wrote.
+    private static func table(_ lines: UInt8) -> [UInt8] {
+        [UInt8](repeating: 0xFF, count: 70) + [0xFE, 0xCA, 1, 0, lines, 0] + [UInt8](repeating: 0xFF, count: 10)
+    }
+
+    @Test(
+        arguments: [
+            ("Attribute VB_Name = \"M\"\r\n", table(0), false),  // an empty module
+            ("Attribute VB_Name = \"M\"\r\n", table(3), true), ("", table(3), true), (" \r\n\t", table(3), true),
+            ("Attribute VB_Name = \"M\"\r\n", table(0) + table(9), true),
+            ("Attribute VB_Name = \"M\"\r\n\r\n", table(1), false),  // a blank line is a line of the program
+            ("Attribute VB_Name = \"M\"\r\nOption Explicit\r\n", table(3), false),
+            ("Attribute VB_Name = \"M\"\r\n", [UInt8](repeating: 1, count: 64), true),  // no table known
+            ("Attribute VB_Name = \"M\"\r\n", [UInt8](repeating: 1, count: 63), false),
+            ("Attribute VB_Name = \"M\"\r\n", [], false),
+        ] as [(String, [UInt8], Bool)])
+    func aModuleWithCompiledCodeOnly(text: String, code: [UInt8], isRefused: Bool) throws {
+        let dir =
+            record(3, u16(1252)) + record(15, u16(1)) + moduleRecords("M", offset: UInt32(code.count)) + record(16, [])
+        let streams = [("dir", compressed(dir)), ("M", code + compressed(Array(text.utf8)))]
+        let reading = try read(Container([("VBA", streams)]).bytes)
+        #expect(reading.defect == (isRefused ? .noSource : nil))
+    }
+
+    /// Past the budget nothing is searched and every name stays.
+    @Test func searchBudget() throws {
+        let form = [UInt8](repeating: 0x41, count: 936)
+        var project = VBAProject(
+            modules: [], forms: [form], compiled: [], codePage: try #require(VBACodePage(1252)))
+        let keys = ["b", "", "cc", "dd"]
+        project.searchBudget = 1000 * 4 * 34  // two lengths
+        #expect(project.mentionedInForms(keys) { $0 } == [false, false, false, false])
+        project.searchBudget -= 1
+        #expect(project.mentionedInForms(keys) { $0 } == [true, false, true, true])
+    }
+
+    /// 32 KB on the disk: 2 000 lengths of names in 4 MiB took hours.
+    @Test func manyLengthsInALongForm() throws {
+        let project = VBAProject(
+            modules: [], forms: [[UInt8](repeating: 0x71, count: 4 << 20)], compiled: [],
+            codePage: try #require(VBACodePage(1252)))
+        let keys = (0..<2000).map { "q" + String(repeating: "x", count: $0) }
+        #expect(project.mentionedInForms(keys) { $0.lowercased() } == keys.map { _ in true })
+    }
+
     /// The search against `contains` on a small alphabet, where partial and overlapping matches are common.
     @Test func searchAgreesWithPlainOne() {
         var random = SplitMix64(state: 0x26)
@@ -511,6 +615,7 @@ private let source = "Attribute VB_Name = \"Module1\"\r\nRange(\"Rate\")\r\n"
         var modules = 0
         var forms = 0
         var characters = 0
+        var compiled = 0
         var defects: [String: Int] = [:]
         for case let url as URL in files?.allObjects ?? [] {
             guard let found = try? readings(url) else { continue }
@@ -519,13 +624,15 @@ private let source = "Attribute VB_Name = \"Module1\"\r\nRange(\"Rate\")\r\n"
                     projects += 1
                     modules += project.modules.count
                     forms += project.forms.count
+                    compiled += project.compiled.reduce(0) { $0 + $1.count }
                     characters += project.modules.reduce(0) { $0 + $1.unicodeScalars.count }
                 }
                 if let defect = reading.defect { defects[defect.rawValue, default: 0] += 1 }
             }
         }
         print(
-            "vba corpus: \(projects) read, \(modules) modules, \(forms) forms, \(characters) characters, \(defects)")
+            "vba corpus: \(projects) read, \(modules) modules, \(forms) forms, \(characters) characters, "
+                + "\(compiled) bytes compiled, \(defects)")
         #expect(defects.isEmpty)
     }
 }

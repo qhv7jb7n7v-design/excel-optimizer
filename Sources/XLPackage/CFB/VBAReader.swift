@@ -2,7 +2,9 @@ import Foundation
 
 // The text of a VBA project: `vbaProject.bin` is a compound file ([MS-CFB]); its stream `VBA/dir` names the code page
 // and the modules ([MS-OVBA] 2.3.4.2), and each module holds its source compressed (2.4.1). Forms keep the names they
-// use (RowSource, ControlSource) in the binary stream `f` of their storage ([MS-OFORMS]). Macros are never run.
+// use (RowSource, ControlSource) in the binary stream `f` of their storage ([MS-OFORMS]). The compiled code (before the
+// source of a module, in `_VBA_PROJECT` and in `__SRP_*`) may differ from the source; it is searched as bytes, like
+// the forms. Macros are never run.
 
 /// Why a project cannot be read. Codes only: nothing of the macros gets into a message.
 package enum VBADefect: String, Sendable, Equatable {
@@ -11,7 +13,7 @@ package enum VBADefect: String, Sendable, Equatable {
     case directory  // `VBA/dir`: missing, damaged, or not in agreement with the streams
     case codePage  // unknown, or the text is not in it
     case compression
-    case noSource  // a module without its source text
+    case noSource  // a module without its source text, or with compiled code only
     case limit
     case io
     case cancelled  // the task was cancelled: the caller calls checkCancellation()
@@ -29,9 +31,14 @@ package struct VBAProject: Sendable {
     package let modules: [String]
     /// The streams `f` of forms and of frames inside them.
     let forms: [[UInt8]]
+    /// Compiled code and the other streams of the storage `VBA`: all that is no source text.
+    let compiled: [[UInt8]]
     let codePage: VBACodePage
+    /// What `mentionedInForms` may spend, in bytes passed: some seconds.
+    var searchBudget = 1 << 30
 
-    package var hasForms: Bool { !forms.isEmpty }
+    /// Whether there are bytes to search: forms or compiled code.
+    package var hasForms: Bool { !forms.isEmpty || !compiled.isEmpty }
 }
 
 extension VBAProject: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
@@ -108,9 +115,13 @@ package enum VBAReader {
             throw Failure(error)
         }
         var sources: [String: CompoundFile.Entry] = [:]
+        var storage: UInt32?
         for entry in entries where entry.depth == 1 && entry.storage == "VBA" {
-            // two streams of one name: readers would disagree which one runs
-            guard sources.updateValue(entry, forKey: entry.name) == nil else { throw Failure(.directory) }
+            // two streams or two storages of one name: readers would disagree which one runs
+            guard sources.updateValue(entry, forKey: entry.name) == nil,
+                storage ?? entry.storageIndex == entry.storageIndex
+            else { throw Failure(.directory) }
+            storage = entry.storageIndex
         }
         var left = Int64(bytes.count)
         func contents(_ entry: CompoundFile.Entry) throws(Failure) -> [UInt8] {
@@ -128,15 +139,27 @@ package enum VBAReader {
         guard let codePage = VBACodePage(directory.codePage) else { throw Failure(.codePage) }
 
         var modules: [String] = []
+        var compiled: [[UInt8]] = []
+        var others = sources
+        others["DIR"] = nil
         for module in directory.modules {
             if Task.isCancelled { throw Failure(.cancelled) }
             guard let entry = sources[CompoundFile.upperCased(module.stream)] else { throw Failure(.directory) }
+            others[entry.name] = nil
             let stream = try contents(entry)
             guard module.offset < stream.count, stream[module.offset] == 1 else { throw Failure(.noSource) }
             guard let text = codePage.decode(try decompress(stream[module.offset...], left: &textLeft)) else {
                 throw Failure(.codePage)
             }
+            let code = stream[..<module.offset]
+            guard !isCompiledOnly(text, code) else { throw Failure(.noSource) }
             modules.append(text)
+            if !code.isEmpty { compiled.append(Array(code)) }
+        }
+        for name in others.keys.sorted() {
+            guard let entry = others[name] else { continue }
+            let stream = try contents(entry)
+            if !stream.isEmpty { compiled.append(stream) }
         }
 
         var forms: [[UInt8]] = []
@@ -148,7 +171,27 @@ package enum VBAReader {
             guard formBytes <= limits.maxVBAFormBytes else { throw Failure(.limit) }
             forms.append(form)
         }
-        return VBAProject(modules: modules, forms: forms, codePage: codePage)
+        return VBAProject(modules: modules, forms: forms, compiled: compiled, codePage: codePage)
+    }
+
+    /// Whether the source holds `Attribute` lines only while `code`, the bytes before it, holds more lines of a
+    /// program than the source has blank ones. Excel writes such bytes for an empty module too. Their format is not
+    /// published; in all books of Excel seen so far the table of lines starts with 0xCAFE, a version of 1 and the
+    /// number of lines. Bytes without a table count as code, unless they are too few to hold one.
+    static func isCompiledOnly(_ source: String, _ code: ArraySlice<UInt8>) -> Bool {
+        guard code.count >= 64 else { return false }
+        var blank = 0
+        for line in source.utf8.split(separator: 0x0A, omittingEmptySubsequences: false) {
+            let text = line.drop { [0x20, 0x09, 0x0D].contains($0) }
+            if text.isEmpty { blank += 1 } else if !text.starts(with: "Attribute ".utf8) { return false }
+        }
+        var hasTable = false
+        let mark: [UInt8] = [0xFE, 0xCA, 0x01, 0x00]
+        for index in code.indices.dropLast(5) where code[index] == mark[0] && code[index...].starts(with: mark) {
+            guard Int(code[index + 4]) | Int(code[index + 5]) << 8 <= blank else { return true }
+            hasTable = true
+        }
+        return !hasTable
     }
 
     // MARK: compression
@@ -308,10 +351,10 @@ struct VBACodePage: Sendable {
         }
     }
 
-    /// nil: the text is not in a multi-byte page.
+    /// nil: the text is not in UTF-8 or in a multi-byte page.
     func decode(_ bytes: [UInt8]) -> String? {
         switch kind {
-        case .utf8: return String(decoding: bytes, as: UTF8.self)
+        case .utf8: return String(validating: bytes, as: UTF8.self)
         case .multiByte(let encoding): return String(bytes: bytes, encoding: encoding)
         case .singleByte(let table):
             var text: [UInt8] = []
@@ -321,29 +364,77 @@ struct VBACodePage: Sendable {
             return String(decoding: text, as: UTF8.self)
         }
     }
+
+    /// Text among other bytes: what is no character is replaced, and the next byte starts anew.
+    func decodeLoosely(_ bytes: [UInt8]) -> String {
+        switch kind {
+        case .utf8: return String(decoding: bytes, as: UTF8.self)
+        case .singleByte: return decode(bytes) ?? ""
+        case .multiByte(let encoding):
+            var known: [UInt16: [UInt8]] = [:]
+            func character(_ pair: ArraySlice<UInt8>) -> [UInt8] {
+                let key = pair.reduce(0) { $0 << 8 | UInt16($1) }
+                if let seen = known[key] { return seen }
+                let text = String(bytes: pair, encoding: encoding) ?? ""
+                let found = text.unicodeScalars.count == 1 ? Array(text.utf8) : []
+                known[key] = found
+                return found
+            }
+            var text: [UInt8] = []
+            var index = 0
+            while index < bytes.count {
+                if bytes[index] < 0x80 {
+                    text.append(bytes[index])
+                    index += 1
+                    continue
+                }
+                let pair = character(bytes[index..<min(index + 2, bytes.count)])
+                if !pair.isEmpty {
+                    text += pair
+                    index += 2
+                    continue
+                }
+                let single = character(bytes[index...index])  // half-width kana
+                text += single.isEmpty ? [0xEF, 0xBF, 0xBD] : single
+                index += 1
+            }
+            return String(decoding: text, as: UTF8.self)
+        }
+    }
 }
 
-// MARK: names in forms
+// MARK: names in forms and in compiled code
 
 extension VBAProject {
-    /// Which of `keys` stand anywhere in a form, inside a longer word too: the streams are binary and have no words.
-    /// `keys` are names already passed through `fold`, the key of comparison; the forms go through it here. A form is
-    /// read as single bytes (Latin-1 and the code page of the project) and as UTF-16 from both offsets.
-    /// The answer is parallel to `keys`; nil if the task was cancelled.
+    /// Which of `keys` stand anywhere in a form or in compiled code, inside a longer word too: the streams are binary
+    /// and have no words. `keys` are names already passed through `fold`, the key of comparison; the streams go
+    /// through it here. A stream is read as single bytes (Latin-1 and the code page of the project) and as UTF-16 from
+    /// both offsets.
+    /// The answer is parallel to `keys`; nil if the task was cancelled. When the search would take longer than
+    /// `searchBudget`, it is not made, and every name counts as mentioned.
     package func mentionedInForms(_ keys: [String], fold: (String) -> String) -> [Bool]? {
         guard hasForms else { return [Bool](repeating: false, count: keys.count) }
         var search = SubstringSearch(keys)
-        for form in forms {
-            var readings = [String(String.UnicodeScalarView(form.map { Unicode.Scalar($0) }))]
-            if let text = codePage.decode(form) { readings.append(text) }
-            for start in 0...1 {
-                let units = stride(from: start, to: form.count - 1, by: 2).map {
-                    UInt16(form[$0]) | UInt16(form[$0 + 1]) << 8
-                }
-                readings.append(String(decoding: units, as: UTF16.self))
+        // four readings, each made (about as much work as 32 passes) and passed once per length of a name; the small
+        // addition is for streams of no size
+        let bytes = (forms + compiled).reduce(0) { $0 + $1.count + 64 }
+        guard bytes <= searchBudget / 4 / (search.passes + 32) else { return keys.map { !$0.isEmpty } }
+        for stream in forms + compiled {
+            var seen: [[UInt8]] = []
+            func look(_ reading: String) -> Bool {
+                let text = Array(fold(reading).utf8)
+                if seen.contains(text) { return true }
+                defer { seen.append(text) }
+                return search.look(in: text)
             }
-            for reading in readings {
-                guard search.look(in: Array(fold(reading).utf8)) else { return nil }
+            guard look(String(String.UnicodeScalarView(stream.map { Unicode.Scalar($0) }))),
+                look(codePage.decodeLoosely(stream))
+            else { return nil }
+            for start in 0...1 {
+                let units = stride(from: start, to: stream.count - 1, by: 2).map {
+                    UInt16(stream[$0]) | UInt16(stream[$0 + 1]) << 8
+                }
+                guard look(String(decoding: units, as: UTF16.self)) else { return nil }
             }
         }
         return search.found
@@ -382,6 +473,9 @@ struct SubstringSearch {
     private var groups: [Group]
     private(set) var found: [Bool]
 
+    /// How many times a text is passed: the lengths with a needle still to find.
+    var passes: Int { groups.count { !$0.byHash.isEmpty } }
+
     /// An empty needle is never found.
     init(_ keys: [String]) {
         needles = keys.map { Array($0.utf8) }
@@ -397,7 +491,7 @@ struct SubstringSearch {
 
     /// false: the task was cancelled.
     mutating func look(in text: [UInt8]) -> Bool {
-        for position in groups.indices where groups[position].length <= text.count {
+        for position in groups.indices where groups[position].length <= text.count && !groups[position].byHash.isEmpty {
             if Task.isCancelled { return false }
             let length = groups[position].length
             var hash = text[..<(length - 1)].reduce(0) { $0 &* Self.base &+ UInt64($1) }
@@ -405,6 +499,7 @@ struct SubstringSearch {
             while let candidate = Self.next(in: text, from: &start, hash: &hash, group: groups[position]) {
                 guard groups[position].byHash[candidate.hash] != nil else { continue }
                 check(text[candidate.start..<candidate.start + length], hash: candidate.hash, group: position)
+                if groups[position].byHash.isEmpty { break }
             }
         }
         return true
