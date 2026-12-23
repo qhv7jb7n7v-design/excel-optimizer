@@ -55,7 +55,10 @@ ANY_INDEX = re.compile(r"\[(\d{1,5})\]")
 INDIRECT = re.compile(r"(?<![\w.])INDIRECT\s*\(\s*(\"(?:[^\"]|\"\")*\"\s*[,)])?", re.I)
 F_TEXT = re.compile(rb"<(?:[\w.\-]+:)?(?:f|formula|formula1|formula2|Fmla\w+|calculatedColumnFormula|totalsRowFormula)\b[^>]*>"
                     rb"([^<]*)<")
-ATTR_VALUE = re.compile(rb"=\s*(?:\"([^\"]*)\"|'([^']*)')")
+# the address of a namespace is no mention: its alternative takes the declaration and gives two empty groups
+ATTR_VALUE = re.compile(rb"\sxmlns(?::[\w.\-]+)?\s*=\s*(?:\"[^\"]*\"|'[^']*')|=\s*(?:\"([^\"]*)\"|'([^']*)')")
+# the heading of a column only looks like a name (В-7); formulas of tables and pivots count as before
+HEADING = re.compile(rb"(<(?:[\w.\-]+:)?(?:tableColumn|queryTableField|cacheField)\b[^>]*?)\sname\s*=\s*(?:\"[^\"]*\"|'[^']*')")
 TEXT_NODE = re.compile(rb">([^<>]+)<")
 CELL_TEXT = re.compile(rb"<(?:[\w.\-]+:)?[vt]\b[^>]*>([^<]*[^<0-9.\-+E][^<]*)<")
 # attributes that hold a formula or a macro reference
@@ -392,8 +395,8 @@ class Book:
         strings = {(r[4] or "").lower() for r in pkg.rels if r[3] in RT_STRINGS}
         for part in sorted(pkg.parts):
             low = part.lower()
-            if low in strings or low == main or low.startswith("customxml/"):
-                continue
+            if low in strings or low == main or low.startswith("customxml/") or low == "[content_types].xml":
+                continue                                         # a word of a MIME type is no mention
             if low.endswith(".rels"):
                 continue
             if not low.endswith((".xml", ".vml")) or SKIP.search(low):
@@ -429,7 +432,9 @@ class Book:
         for b in pieces(self.pkg, part):
             if not part.lower().endswith(".vml"):
                 self.unknown |= outside_formulas(b)
-            t = {unescape(x) for x in TEXT_NODE.findall(b)} | {unescape(x or y) for x, y in ATTR_VALUE.findall(b)}
+                self.loose.loose |= outside_formulas(b)          # "[2]" in a heading still holds the link
+            words = HEADING.sub(rb"\1", b)
+            t = {unescape(x) for x in TEXT_NODE.findall(words)} | {unescape(x or y) for x, y in ATTR_VALUE.findall(words)}
             strict = {unescape(x) for x in F_TEXT.findall(b)} | {unescape(x or y) for x, y in F_ATTR.findall(b)}
             self.other.add("\n".join(strict))
             self.loose.add("\n".join(t))

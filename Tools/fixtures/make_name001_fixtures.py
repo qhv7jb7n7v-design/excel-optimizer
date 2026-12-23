@@ -269,6 +269,24 @@ def build_names():
        blockers=["sharedWorkbookHistory"])
 
 
+    table = (B.XML + f'<table xmlns="{B.NS_T}" id="1" name="Table1" displayName="Table1" ref="A1:B2"><tableColumns count="2">'
+             '<tableColumn id="1" name="Head"/><tableColumn id="2" name="Second"><calculatedColumnFormula>InTable*2'
+             "</calculatedColumnFormula></tableColumn></tableColumns></table>")
+    query = (B.XML + f'<queryTable xmlns="{B.NS_T}" name="Data" connectionId="1"><queryTableRefresh><queryTableFields count="1">'
+             '<queryTableField id="1" name="Loaded" tableColumnId="1"/></queryTableFields></queryTableRefresh></queryTable>')
+    pivot = (B.XML + f'<pivotCacheDefinition xmlns="{B.NS_T}"><cacheSource type="worksheet"><worksheetSource ref="A1:B2" sheet="Sheet1"/>'
+             '</cacheSource><cacheFields count="1"><cacheField name="Field" formula="InField*2"/></cacheFields></pivotCacheDefinition>')
+    fx(c, "pos_column_heading.xlsx",
+       book([sheet("1")], "".join(dn(n, a1) for n in ("Head", "Loaded", "Field", "main", "InTable", "InField")),
+            sheet_rels={0: [("rId1", RT + "table", "../tables/table1.xml"),
+                            ("rId2", RT + "queryTable", "../queryTables/queryTable1.xml")]},
+            more_rels=[("rIdP", RT + "pivotCacheDefinition", "pivotCache/pivotCacheDefinition1.xml")],
+            extra_parts={"xl/tables/table1.xml": (B.CT + "table+xml", table),
+                         "xl/queryTables/queryTable1.xml": (B.CT + "queryTable+xml", query),
+                         "xl/pivotCache/pivotCacheDefinition1.xml": (B.CT + "pivotCacheDefinition+xml", pivot)}),
+       ["Head", "Loaded", "Field", "main"], ["InTable", "InField"],
+       note="the heading of a column is no mention, nor is a word of a namespace address; formulas of tables and pivots are")
+
     # ---- the choice of groups (п. 2.1, 10): keptNames are the ticked names that a left name needs
     first = ("broken", "external")
     fx(c, "pos_groups_left_holds.xlsx",

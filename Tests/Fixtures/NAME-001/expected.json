@@ -287,6 +287,23 @@
   "renumber": {},
   "warnings": []
  },
+ "pos_column_heading.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InField",
+   "InTable"
+  ],
+  "note": "the heading of a column is no mention, nor is a word of a namespace address; formulas of tables and pivots are",
+  "removedLinks": [],
+  "removedNames": [
+   "Field",
+   "Head",
+   "Loaded",
+   "main"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "pos_groups_all.xlsx": {
   "blockers": [],
   "keptNames": [],
