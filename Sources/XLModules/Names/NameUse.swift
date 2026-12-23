@@ -18,9 +18,16 @@ struct NameBodies: Sendable {
     private var textEnds: [UInt32] = []
     private var numbers: [Number] = []
     private var numberEnds: [UInt32] = []
-    /// Names with an `INDIRECT` of a computed address.
+    /// Names with an `INDIRECT`, and with a `HYPERLINK`, of a computed address.
     private var indirect: Set<Int> = []
+    private var addresses: Set<Int> = []
+    /// Names that lead to one of `macroSheets`.
+    private var macros: Set<Int> = []
+    /// The keys of the titles of the macro sheets.
+    private let macroSheets: Set<[UInt8]>
     private var scratch: [UInt8] = []
+
+    init(macroSheets: Set<[UInt8]> = []) { self.macroSheets = macroSheets }
 
     var count: Int { textEnds.count }
 
@@ -35,6 +42,8 @@ struct NameBodies: Sendable {
     }
 
     func computesIndirect(_ name: Int) -> Bool { indirect.contains(name) }
+    func computesAddress(_ name: Int) -> Bool { addresses.contains(name) }
+    func leadsToMacroSheet(_ name: Int) -> Bool { macros.contains(name) }
 
     /// The body of the next name; `visit` gets every `[N]` of it that may be a link.
     mutating func add(_ body: String, _ names: NameTable?, _ visit: (BracketNumber) -> Void) {
@@ -48,11 +57,14 @@ struct NameBodies: Sendable {
                 let distinct = Set(texts[start...]).sorted()
                 texts.replaceSubrange(start..., with: distinct)
             }
-            if NameBody.mayCallIndirect(body) {
+            if NameBody.mayCallAddress(body) {
                 let collector = WordCollector(WordSearch(names: names, hasLinks: false))
                 collector.formula(body, .closed)
-                if collector.finish().computesIndirect { indirect.insert(count) }
+                let use = collector.finish()
+                if use.computesIndirect { indirect.insert(count) }
+                if use.computesAddress { addresses.insert(count) }
             }
+            if !macroSheets.isEmpty, !macroSheets.isDisjoint(with: NameBody.sheets(of: body)) { macros.insert(count) }
         }
         var found: [UInt32: UInt32] = [:]
         for number in BracketNumber.all(in: body) where 1...LinkUse.limit ~= number.number {
@@ -68,7 +80,7 @@ struct NameBodies: Sendable {
 struct NameUse: Sendable {
     /// Why a name stays. The first that applies, in this order but for the last three, which come from a search.
     enum Reason: UInt8, Sendable, CaseIterable {
-        /// `_xl…`: Office keeps all of them to itself.
+        /// `_xl…`: Office keeps all of them to itself; `Print_Area` and the like as other programs write them.
         case builtin
         case slicer
         /// The range a query fills.
@@ -76,7 +88,7 @@ struct NameUse: Sendable {
         case solver
         /// Of a custom view the workbook still has.
         case customView
-        /// A macro of Excel 4.0 or of VBA.
+        /// A macro of Excel 4.0 or of VBA, `Auto_Open…` and the like, a name that leads to a macro sheet.
         case macro
         /// A search by words would never find it.
         case notOneWord
@@ -86,7 +98,10 @@ struct NameUse: Sendable {
         case unreadableScope
         /// A query reads the list of all names, or cannot be read: ordinary names, hidden or not, stay.
         case powerQueryList
-        /// A formula, a chart, a table, a hyperlink, any other text or attribute.
+        /// The macros could not be read: ordinary names, hidden or not, stay.
+        case vbaUnreadable
+        /// A formula, a chart, a table, a hyperlink, any other text or attribute; the text of a cell when the address
+        /// of a `HYPERLINK` is computed.
         case mentioned
         case inQuery
         case inMacro
@@ -103,6 +118,8 @@ struct NameUse: Sendable {
     let reasons: [Reason?]
     /// A formula or a name in use calls `INDIRECT` with a computed address.
     let isIndirect: Bool
+    /// The same of `HYPERLINK`: a text of a cell may name its target.
+    let readsAddresses: Bool
 
     var kept: [Reason: Int] {
         reasons.reduce(into: [:]) { counts, reason in if let reason { counts[reason, default: 0] += 1 } }
@@ -119,18 +136,20 @@ struct NameUse: Sendable {
         let ofText = NamesByText(table)
         let ownReasons = (0..<table.textCount).map { reason(ofText: $0, table, mentions) }
         for name in 0..<table.count {
-            if let reason = ownReasons[Int(table.textOf[name])] ?? reason(of: name, table, mentions) {
+            if let reason = ownReasons[Int(table.textOf[name])] ?? reason(of: name, table, bodies, mentions) {
                 keep(name, reason)
             }
         }
         for (texts, reason) in [
-            (mentions.parts, Reason.mentioned), (mentions.queries, .inQuery), (mentions.macros, .inMacro),
+            (mentions.parts, Reason.mentioned), (mentions.cells, .mentioned), (mentions.queries, .inQuery),
+            (mentions.macros, .inMacro),
         ] {
             for text in 0..<table.textCount where texts.contains(text) {
                 for name in ofText[text] { keep(Int(name), reason) }
             }
         }
         var isIndirect = false
+        var readsAddresses = mentions.computesAddress
         func keepAllButErrors() {
             isIndirect = true
             for name in 0..<table.count where table.kinds[name] != .refError { keep(name, .indirect) }
@@ -140,19 +159,22 @@ struct NameUse: Sendable {
         var followed = BookMentions.Texts(count: table.textCount)
         while let name = pending.popLast() {
             if !isIndirect, bodies.computesIndirect(name) { keepAllButErrors() }
+            if bodies.computesAddress(name) { readsAddresses = true }
             for text in bodies.texts(of: name) where !followed.contains(Int(text)) {
                 followed.insert(Int(text))
                 for name in ofText[Int(text)] { keep(Int(name), .liveName) }
             }
         }
-        return NameUse(reasons: reasons, isIndirect: isIndirect)
+        return NameUse(reasons: reasons, isIndirect: isIndirect, readsAddresses: readsAddresses)
     }
 
     /// By the text alone (NAME-001, 2.4). MS-OI29500 2.1.568 m keeps every name that begins with `_xl` for Office.
     private static func reason(ofText text: Int, _ table: NameTable, _ mentions: BookMentions) -> Reason? {
         let key = table.key(ofText: text)
         func begins(with prefix: String) -> Bool { key.starts(with: prefix.utf8) }
-        if begins(with: "_xl") { return .builtin }
+        if begins(with: "_xl") || builtins.contains(where: { key.elementsEqual($0.utf8) }) { return .builtin }
+        // Excel runs every macro whose name begins so
+        if ["auto_open", "auto_close", "auto_activate", "auto_deactivate"].contains(where: begins) { return .macro }
         if ["slicer_", "срез_", "nativetimeline_", "timeline_"].contains(where: begins) { return .slicer }
         if begins(with: "externaldata") || mentions.queryTables.contains(text) { return .queryTable }
         if begins(with: "solver_") { return .solver }
@@ -160,12 +182,20 @@ struct NameUse: Sendable {
         return nil
     }
 
-    private static func reason(of name: Int, _ table: NameTable, _ mentions: BookMentions) -> Reason? {
-        if table.kinds[name] == .macro { return .macro }
+    /// Without their `_xlnm.`, as other programs write them.
+    private static let builtins = ["print_area", "print_titles", "criteria", "extract", "database"]
+
+    private static func reason(
+        of name: Int, _ table: NameTable, _ bodies: NameBodies, _ mentions: BookMentions
+    ) -> Reason? {
+        if table.kinds[name] == .macro || bodies.leadsToMacroSheet(name) { return .macro }
         if table.flags[name].contains(.notOneWord) { return .notOneWord }
         if table.flags[name].contains(.duplicate) { return .duplicate }
         if table.scopes[name] == NameTable.unreadableScope { return .unreadableScope }
-        if mentions.readsNameList, [.ordinary, .hidden].contains(table.listing(of: name)) { return .powerQueryList }
+        if [.ordinary, .hidden].contains(table.listing(of: name)) {
+            if mentions.readsNameList { return .powerQueryList }
+            if mentions.macrosAreUnreadable { return .vbaUnreadable }
+        }
         return nil
     }
 

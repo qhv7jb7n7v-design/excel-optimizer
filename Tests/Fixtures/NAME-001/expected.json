@@ -1,4 +1,60 @@
 {
+ "neg_activex_binary.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InControl",
+   "Форма"
+  ],
+  "mustCatch": [
+   "InControl"
+  ],
+  "note": "a control is searched as the designer of a form; the warning stays",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": [
+   "activeXBinary"
+  ]
+ },
+ "neg_auto_macros.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "Auto_ActivateX",
+   "Auto_Deactivate",
+   "Auto_Open_Report",
+   "Grouped",
+   "Key",
+   "OnMacroSheet",
+   "auto_close"
+  ],
+  "note": "names that start a macro of Excel 4.0, lead to a macro sheet or have a key or a group of a macro",
+  "removedLinks": [],
+  "removedNames": [
+   "MyAuto_Open",
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_builtin_names.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "0!Print_Area",
+   "Criteria",
+   "Database",
+   "Extract",
+   "PRINT_TITLES"
+  ],
+  "note": "built-in names without _xlnm., as other programs write them",
+  "removedLinks": [],
+  "removedNames": [
+   "Print_Area_2"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "neg_case.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -42,6 +98,31 @@
   "removedLinks": [],
   "removedNames": [
    "Nowhere"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_hyperlink_address.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "By_space",
+   "InPath",
+   "Local",
+   "Marked",
+   "Result",
+   "Rich",
+   "Whole"
+  ],
+  "mustCatch": [
+   "Whole",
+   "Marked",
+   "Rich"
+  ],
+  "note": "the address of HYPERLINK is computed: a name that is the text of a cell, or stands after # in one, stays",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain",
+   "Sentence"
   ],
   "renumber": {},
   "warnings": []
@@ -98,16 +179,30 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_indirect_in_rule.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "Any"
+  ],
+  "note": "a computed address in the limit of a data bar",
+  "removedLinks": [],
+  "removedNames": [
+   "Broken"
+  ],
+  "renumber": {},
+  "warnings": [
+   "indirect"
+  ]
+ },
  "neg_macro_name.xlsm": {
   "blockers": [],
   "keptNames": [
-   "Fn"
+   "Fn",
+   "Plain"
   ],
   "note": "the project is a stub: macros could not be searched",
   "removedLinks": [],
-  "removedNames": [
-   "Plain"
-  ],
+  "removedNames": [],
   "renumber": {},
   "warnings": [
    "vba",
@@ -161,6 +256,23 @@
    "powerQuery"
   ]
  },
+ "neg_property_link.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InLink"
+  ],
+  "mustCatch": [
+   "InLink"
+  ],
+  "note": "a property of the document linked to a name; the name and the value of the property are no mention",
+  "removedLinks": [],
+  "removedNames": [
+   "InName",
+   "InValue"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "neg_query_table.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -212,6 +324,21 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_unicode_form.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "Café",
+   "Йод"
+  ],
+  "note": "a letter and its accent apart are the same letter",
+  "removedLinks": [],
+  "removedNames": [
+   "Cafe",
+   "Résumé"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "neg_unusual_case.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -258,11 +385,31 @@
  },
  "neg_vba_no_source.xlsm": {
   "blockers": [],
-  "keptNames": [],
-  "note": "the source of a module is not there: a warning, as for a damaged project",
-  "removedLinks": [],
-  "removedNames": [
+  "keptNames": [
    "Plain"
+  ],
+  "note": "the source of a module is not there, as in a damaged project: ordinary names stay",
+  "removedLinks": [],
+  "removedNames": [],
+  "renumber": {},
+  "warnings": [
+   "vba",
+   "vbaUnreadable"
+  ]
+ },
+ "neg_vba_unreadable_used.xlsm": {
+  "blockers": [],
+  "keptNames": [
+   "Hid",
+   "Rate"
+  ],
+  "note": "the code page of the project is unknown: a macro may use any name; broken names and names of other books still go",
+  "removedLinks": [
+   1
+  ],
+  "removedNames": [
+   "Bad",
+   "Far"
   ],
   "renumber": {},
   "warnings": [
@@ -360,6 +507,20 @@
   "removedNames": [
    "Hid",
    "Vis"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_hyperlink_constant.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "Named"
+  ],
+  "note": "a constant address names its target; a call in an unused name reads no texts",
+  "removedLinks": [],
+  "removedNames": [
+   "DeadLink",
+   "Whole"
   ],
   "renumber": {},
   "warnings": []

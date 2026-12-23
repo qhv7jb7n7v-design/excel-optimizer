@@ -133,7 +133,7 @@ def compound(tree):
     return head + table(fat) + table(chains) + folder + bytes(mini).ljust(512 * n_mini, b"\0")
 
 
-def vba_project(modules, forms=None, page=1251):
+def vba_project(modules, forms=None, page=1251, encoding=None):
     """vbaProject.bin with sources only: a reader of texts needs no more, Excel would not open it."""
     def rec(kind, data):
         return struct.pack("<HI", kind, len(data)) + data
@@ -141,7 +141,7 @@ def vba_project(modules, forms=None, page=1251):
     vba = {}
     for name, text in modules.items():
         cache = b"\x01cache of " + name.encode()                 # skipped by its size: MODULEOFFSET
-        vba[name] = cache + ovba_compress(text.encode(f"cp{page}"))
+        vba[name] = cache + ovba_compress(text.encode(encoding or f"cp{page}"))
         d += (rec(0x19, name.encode()) + rec(0x1A, name.encode()) + rec(0x32, name.encode("utf-16-le"))
               + rec(0x31, struct.pack("<I", len(cache))) + rec(0x21, b"") + rec(0x2B, b""))
     vba["dir"] = ovba_compress(d + rec(16, b""))
@@ -230,7 +230,7 @@ def build_names():
             + dn("DeadIndirect", "INDIRECT(Sheet1!$A$1)") + dn("ByCell", a1)),
        ["DeadText", "Mentioned", "DeadIndirect", "ByCell"], note="texts and INDIRECT of unused names hold nothing")
     fx(c, "neg_macro_name.xlsm", book([sheet("1")], dn("Fn", "GET.CELL(7,Sheet1!$A$1)") + dn("Plain", a1), ext="xlsm", vba=True),
-       ["Plain"], ["Fn"], warnings=["vba", "vbaUnreadable"], note="the project is a stub: macros could not be searched")
+       [], ["Fn", "Plain"], warnings=["vba", "vbaUnreadable"], note="the project is a stub: macros could not be searched")
 
     module = ('Attribute VB_Name = "Module1"\r\nSub Run()\r\n  Range("Rate").Value = [Total] + Range("Ставка").Value\r\n'
               "  ' old: InComment\r\n  Range(\"Half\" & \"Name\").Clear\r\n  Range(\"Rates\").Clear\r\nEnd Sub\r\n")
@@ -245,8 +245,14 @@ def build_names():
        note="names in the text of modules and forms stay, broken ones too; a name put together from pieces is not found: the warning stays")
     no_source = book([sheet("1")], dn("Plain", a1), ext="xlsm", vba=True)
     no_source["xl/vbaProject.bin"] = vba_project({"Module1": module}).replace(b"\x01cache of Module1\x01", b"\x01cache of Module1\x02")
-    fx(c, "neg_vba_no_source.xlsm", no_source, ["Plain"], [], warnings=["vba", "vbaUnreadable"],
-       note="the source of a module is not there: a warning, as for a damaged project")
+    fx(c, "neg_vba_no_source.xlsm", no_source, [], ["Plain"], warnings=["vba", "vbaUnreadable"],
+       note="the source of a module is not there, as in a damaged project: ordinary names stay")
+    page = book([sheet("1")], dn("Rate", a1) + dn("Hid", a1, hidden=1) + dn("Bad", "#REF!") + dn("Far", "[1]Data!$A$1"),
+                links=1, ext="xlsm", vba=True)
+    page["xl/vbaProject.bin"] = vba_project({"Module1": 'Sub Run()\r\n  Range("Rate").Value = 1\r\nEnd Sub\r\n'}, page=10001,
+                                            encoding="ascii")
+    fx(c, "neg_vba_unreadable_used.xlsm", page, ["Bad", "Far"], ["Hid", "Rate"], links=[1], warnings=["vba", "vbaUnreadable"],
+       note="the code page of the project is unknown: a macro may use any name; broken names and names of other books still go")
 
     def mashup(source):
         z = io.BytesIO()
@@ -286,6 +292,60 @@ def build_names():
                          "xl/pivotCache/pivotCacheDefinition1.xml": (B.CT + "pivotCacheDefinition+xml", pivot)}),
        ["Head", "Loaded", "Field", "main"], ["InTable", "InField"],
        note="the heading of a column is no mention, nor is a word of a namespace address; formulas of tables and pivots are")
+
+    # ---- the review of 23.12.2026
+    props = (B.XML + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" '
+             'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><property '
+             'fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="InName" linkTarget="InLink"><vt:lpwstr>InValue</vt:lpwstr>'
+             "</property></Properties>")
+    linked = book([sheet("1")], "".join(dn(n, a1) for n in ("InLink", "InName", "InValue")),
+                  extra_parts={"docProps/custom.xml": ("application/vnd.openxmlformats-officedocument.custom-properties+xml", props)})
+    linked["_rels/.rels"] = linked["_rels/.rels"].replace(
+        "</Relationships>", f'<Relationship Id="rIdC" Type="{RT}custom-properties" Target="docProps/custom.xml"/></Relationships>')
+    fx(c, "neg_property_link.xlsx", linked, ["InName", "InValue"], ["InLink"], must_catch=["InLink"],
+       note="a property of the document linked to a name; the name and the value of the property are no mention")
+    strings = (B.XML + f'<sst xmlns="{B.NS_T}"><si><r><t>Ri</t></r><r><t>ch</t></r><rPh sb="0" eb="1"><t>x</t></rPh></si>'
+               "<si><t>see Sentence</t></si></sst>")
+    shown = book([sheet('HYPERLINK("#"&amp;A9,"go")', texts=["Whole", "#Marked", "other.xlsx#'S 1'!InPath", "Sheet1!Local", "By space"])
+                  .replace("</row></sheetData>", '</row><row r="8"><c r="A8" t="str"><f>LEFT("Resulted",6)</f><v>Result</v></c></row></sheetData>')],
+                 "".join(dn(n, a1) for n in ("Whole", "Marked", "InPath", "Local", "By_space", "Rich", "Result", "Sentence", "Plain")),
+                 more_rels=[("rIdS", RT + "sharedStrings", "sharedStrings.xml")],
+                 extra_parts={"xl/sharedStrings.xml": (B.CT + "sharedStrings+xml", strings)})
+    fx(c, "neg_hyperlink_address.xlsx", shown, ["Plain", "Sentence"],
+       ["By_space", "InPath", "Local", "Marked", "Result", "Rich", "Whole"], must_catch=["Whole", "Marked", "Rich"],
+       note="the address of HYPERLINK is computed: a name that is the text of a cell, or stands after # in one, stays")
+    fx(c, "pos_hyperlink_constant.xlsx",
+       book([sheet('HYPERLINK("#Named","go")', texts=["Whole"])], dn("Named", a1) + dn("Whole", a1)
+            + dn("DeadLink", "HYPERLINK(Sheet1!$A$1)")),
+       ["DeadLink", "Whole"], ["Named"], note="a constant address names its target; a call in an unused name reads no texts")
+    macro_sheet = B.XML + f'<xm:macrosheet xmlns:xm="{B.NS_XM}" xmlns="{B.NS_T}"><sheetData/></xm:macrosheet>'
+    auto = book([sheet("1")], "".join(dn(n, a1) for n in ("Auto_Open_Report", "auto_close", "Auto_ActivateX", "Auto_Deactivate", "MyAuto_Open"))
+                + dn("OnMacroSheet", "'My macros'!$A$1") + dn("Key", a1, shortcutKey="k") + dn("Grouped", a1, functionGroupId=14)
+                + dn("Plain", a1),
+                more_rels=[("rIdM", "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet", "macrosheets/sheet1.xml")],
+                extra_parts={"xl/macrosheets/sheet1.xml": ("application/vnd.ms-excel.macrosheet+xml", macro_sheet)})
+    auto["xl/workbook.xml"] = auto["xl/workbook.xml"].replace(
+        "</sheets>", '<sheet name="My macros" sheetId="9" r:id="rIdM"/></sheets>')
+    fx(c, "neg_auto_macros.xlsx", auto, ["MyAuto_Open", "Plain"],
+       ["Auto_ActivateX", "Auto_Deactivate", "Auto_Open_Report", "Grouped", "Key", "OnMacroSheet", "auto_close"],
+       note="names that start a macro of Excel 4.0, lead to a macro sheet or have a key or a group of a macro")
+    fx(c, "neg_builtin_names.xlsx",
+       book([sheet("1")], dn("Print_Area", a1, localSheetId=0) + dn("PRINT_TITLES", "#REF!") + dn("Criteria", a1) + dn("Extract", a1)
+            + dn("Database", a1) + dn("Print_Area_2", a1)),
+       ["Print_Area_2"], ["0!Print_Area", "Criteria", "Database", "Extract", "PRINT_TITLES"],
+       note="built-in names without _xlnm., as other programs write them")
+    bar = ('<conditionalFormatting sqref="A1"><cfRule type="dataBar" priority="1"><dataBar><cfvo type="min"/>'
+           '<cfvo type="formula" val="INDIRECT(B1)"/><color rgb="FF638EC6"/></dataBar></cfRule></conditionalFormatting>')
+    fx(c, "neg_indirect_in_rule.xlsx", book([sheet("1", after=bar)], dn("Any", a1) + dn("Broken", "#REF!")), ["Broken"], ["Any"],
+       warnings=["indirect"], note="a computed address in the limit of a data bar")
+    fx(c, "neg_unicode_form.xlsx",
+       book([sheet("Cafe\u0301+\u0419од")], dn("Caf\u00e9", a1) + dn("И\u0306од", a1) + dn("R\u00e9sum\u00e9", a1) + dn("Cafe", a1)),
+       ["Cafe", "R\u00e9sum\u00e9"], ["Caf\u00e9", "И\u0306од"], note="a letter and its accent apart are the same letter")
+    fx(c, "neg_activex_binary.xlsx",
+       book([sheet("1")], dn("InControl", a1) + dn("Форма", a1) + dn("Plain", a1), extra_parts={"xl/activeX/activeX1.bin": (
+           "application/vnd.ms-office.activeX", b"\0\2\x20\0InControl\0\0" + "Форма".encode("utf-16-le") + b"\0\0")}),
+       ["Plain"], ["InControl", "Форма"], warnings=["activeXBinary"], must_catch=["InControl"],
+       note="a control is searched as the designer of a form; the warning stays")
 
     # ---- the choice of groups (п. 2.1, 10): keptNames are the ticked names that a left name needs
     first = ("broken", "external")
@@ -346,6 +406,13 @@ def build_links():
             extra_parts={"xl/drawings/drawing1.xml": (CT_DRAWING, drawing)}),
        links=[1], renumber={2: 1}, contains={"xl/drawings/drawing1.xml": ['macro="[1]!Run"']},
        note="a button that runs a macro of another book")
+    fx(c, "pos_x14_validation.xlsx",
+       book([sheet("1", after=f'<extLst><ext uri="{{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}}" xmlns:x14="{X14}"><x14:dataValidations '
+                              f'count="1"><x14:dataValidation type="list" xmlns:xm="{B.NS_XM}"><x14:formula1><xm:f>[2]Data!$A$1:$A$3'
+                              "</xm:f></x14:formula1><xm:sqref>B1</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>")],
+            links=2),
+       links=[1], renumber={2: 1}, contains={s1: ["<xm:f>[1]Data!$A$1:$A$3</xm:f>"]},
+       note="the list of a drop-down of a newer version stands in another book")
     fx(c, "neg_unknown_place.xlsx",
        book([sheet("1", after='<extLst><ext uri="{00000000-0000-0000-0000-000000000000}" xmlns:u="urn:example:unknown">'
                               '<u:thing ref="[2]Data!A1"/></ext></extLst>')], links=2),
@@ -371,6 +438,17 @@ def build_links():
        book([sheet("[2]Data!A1", after='<extLst><ext uri="{00000000-0000-0000-0000-000000000000}" xmlns:u="urn:example:unknown">'
                                        '<u:thing ref="[2]Data!A1"/></ext></extLst>')], links=2),
        warnings=["linkNumberInUnknownPlace"], note="the number stands in a formula and in an unknown place")
+
+    def table(heading, formula):
+        text = (B.XML + f'<table xmlns="{B.NS_T}" id="1" name="Table1" displayName="Table1" ref="A1:A2"><tableColumns count="1">'
+                f'<tableColumn id="1" name="{heading}"><calculatedColumnFormula>{formula}</calculatedColumnFormula></tableColumn>'
+                "</tableColumns></table>")
+        return {"sheet_rels": {0: [("rId1", RT + "table", "../tables/table1.xml")]},
+                "extra_parts": {"xl/tables/table1.xml": (B.CT + "table+xml", text)}}
+    fx(c, "pos_column_heading.xlsx", book([sheet("[5]Data!A1")], links=5, **table("[4]", "1")), links=[1, 2, 3, 4], renumber={5: 1},
+       note="the heading of a column is a text: it holds no link")
+    fx(c, "neg_column_heading_moves.xlsx", book([sheet("[5]Data!A1")], links=5, **table("[5]", "[2]Data!A1")),
+       warnings=["linkNumberInUnknownPlace"], note="a heading in a part whose numbers change: the edit could not tell them apart")
     wide = book([sheet("[2]Data!A1")], links=2)
     wide[s1] = wide[s1].replace('encoding="UTF-8"', 'encoding="UTF-16"').encode("utf-16")
     fx(c, "neg_utf16_sheet.xlsx", wide, warnings=["linkNumberInUnknownPlace"], note="the number would change in a sheet we do not edit")

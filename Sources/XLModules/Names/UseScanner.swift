@@ -21,6 +21,8 @@ struct BookMentions: Sendable {
 
     /// Sheets, other parts, addresses of hyperlinks.
     var parts: Texts
+    /// Texts of cells that a computed address may be made of: `CellTexts`, read only when there is such an address.
+    var cells: Texts
     var queries: Texts
     var macros: Texts
     /// The names of ranges that queries fill.
@@ -34,6 +36,8 @@ struct BookMentions: Sendable {
     var places: [NumberedPart] = []
     /// `INDIRECT` with an address that is not one text constant.
     var computesIndirect = false
+    /// The same of `HYPERLINK`.
+    var computesAddress = false
 
     var hasQueries = false
     /// A query reads the list of all names, or some query cannot be read.
@@ -48,6 +52,7 @@ struct BookMentions: Sendable {
 
     fileprivate init(texts: Int) {
         parts = Texts(count: texts)
+        cells = parts
         queries = parts
         macros = parts
         queryTables = parts
@@ -58,6 +63,7 @@ struct BookMentions: Sendable {
         held.formUnion(use.links.held)
         fixed.formUnion(use.links.fixed)
         if use.computesIndirect { computesIndirect = true }
+        if use.computesAddress { computesAddress = true }
     }
 }
 
@@ -101,7 +107,9 @@ enum UseScanner {
 
         var main: WorkbookUse?
         let book = try read(workbook, package) {
-            try PartPass.read(workbook, of: package, limits: limits, search: search, isWorkbook: true)
+            try PartPass.read(
+                workbook, of: package, limits: limits, search: search, isWorkbook: true,
+                macroSheets: macroSheets(context))
         }
         // the names and the links are cut there, so it has to be in UTF-8
         if let book, book.knowsBytes, !book.workbook.isStrange {
@@ -118,20 +126,14 @@ enum UseScanner {
             try addQueries(to: &mentions, names, package, context)
             try addMacros(to: &mentions, names, package, context)
         }
-        mentions.hasBinaryControls = context.index.parts.contains { part in
-            let name = part.asciiLowercased
-            guard let start = name.range(of: "activex", options: .backwards), name.hasSuffix(".bin") else {
-                return false
-            }
-            return name[start.upperBound...].dropLast(4).allSatisfy { $0.isASCII && $0.isNumber }
-        }
+        try addControls(to: &mentions, search.names, package, context)
         mentions.unreadable.sort()
         mentions.places.sort { $0.part < $1.part }
         return (mentions, main)
     }
 
     /// nil: the part cannot be read. Throws `PartReadError.io` and `CancellationError` only.
-    private static func read<Value>(
+    static func read<Value>(
         _ part: PartName, _ package: any ReadOnlyPackage, _ body: () throws -> Value
     ) throws -> Value? {
         do {
@@ -144,7 +146,17 @@ enum UseScanner {
 
     // MARK: sheets
 
-    private static func worksheets(_ context: AnalysisContext) -> [PartName] {
+    /// The keys of their titles.
+    private static func macroSheets(_ context: AnalysisContext) -> Set<[UInt8]> {
+        Set(
+            context.sheets.entries.compactMap { entry in
+                guard entry.kind == .macrosheet || entry.kind == .intlMacrosheet, case .value(let title) = entry.name
+                else { return nil }
+                return NameKey.of(title.value)
+            })
+    }
+
+    static func worksheets(_ context: AnalysisContext) -> [PartName] {
         var seen: Set<PartName> = []
         return context.sheets.entries.compactMap { entry in
             guard entry.kind == .worksheet, let part = entry.part, seen.insert(part).inserted else { return nil }
@@ -285,7 +297,7 @@ enum UseScanner {
                 for module in project.modules { collector.other(module) }
                 guard project.hasForms else { continue }
                 let keys = (0..<names.textCount).map { String(decoding: names.key(ofText: $0), as: UTF8.self) }
-                let fold = { (text: String) in String(decoding: NameKey.of(text), as: UTF8.self) }
+                let fold = { (text: String) in String(decoding: NameKey.ofBinary(text), as: UTF8.self) }
                 guard let found = project.mentionedInForms(keys, fold: fold) else { throw CancellationError() }
                 for (text, isFound) in found.enumerated() where isFound { mentions.macros.insert(text) }
             case .unreadable(let defect):
@@ -294,6 +306,28 @@ enum UseScanner {
             }
         }
         mentions.macros.formUnion(collector.finish().texts)
+    }
+
+    /// `activeXN.bin`, the saved state of a control: searched as the designer of a form.
+    private static func addControls(
+        to mentions: inout BookMentions, _ names: NameTable?, _ package: any ReadOnlyPackage,
+        _ context: AnalysisContext
+    ) throws {
+        let controls = context.index.parts.filter { part in
+            let name = part.asciiLowercased
+            guard let start = name.range(of: "activex", options: .backwards), name.hasSuffix(".bin") else {
+                return false
+            }
+            return name[start.upperBound...].dropLast(4).allSatisfy { $0.isASCII && $0.isNumber }
+        }
+        mentions.hasBinaryControls = !controls.isEmpty
+        guard let names, !controls.isEmpty else { return }
+        var search = ControlSearch(names)
+        for part in controls {
+            let isRead = try read(part, package) { try search.look(in: package.stream(part)) }
+            if isRead != true { mentions.unreadable.append(part) }
+        }
+        for text in search.found { mentions.macros.insert(text) }
     }
 }
 
@@ -328,13 +362,17 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
         ["sst", "styleSheet", "calcChain", "comments", "pivotCacheRecords", "externalLink"].map(main) + [
             XMLName(.drawingML, "theme"), XMLName(.threadedComments, "ThreadedComments"),
             XMLName(.threadedComments, "personList"), XMLName(.coreProperties, "coreProperties"),
-            XMLName(.extendedProperties, "Properties"), XMLName(.customProperties, "Properties"),
+            XMLName(.extendedProperties, "Properties"),
         ]
+    /// Of these only `property/@linkTarget` counts: a property may show a named range (ECMA-376 Part 1, §22.3.2.2).
+    private static let customProperties = XMLName(.customProperties, "Properties")
+    private static let linkTarget = XMLName(nil, "linkTarget")
 
     private static let vocabulary: XMLVocabulary = {
         var seen: Set<XMLName> = []
         let own = [
             name, guid, relationshipID, vml, definedName, externalReference, sheet, customView, queryTable,
+            customProperties, linkTarget,
         ]
         return XMLVocabulary((FormulaPlaces.names + own + columns + silent).filter { seen.insert($0).inserted })
     }()
@@ -346,7 +384,8 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     private static let ids = (
         name: id(name), guid: id(guid), relationship: id(relationshipID), vml: id(vml), definedName: id(definedName),
         externalReference: id(externalReference), sheet: id(sheet), customView: id(customView),
-        queryTable: id(queryTable), externalLink: id(externalLink)
+        queryTable: id(queryTable), externalLink: id(externalLink), customProperties: id(customProperties),
+        linkTarget: id(linkTarget)
     )
 
     private let isWorkbook: Bool
@@ -355,31 +394,36 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     private let words: WordCollector
     /// Loose texts of VML: a number there is a colour (`window [65]`), no link.
     private let withoutNumbers: WordCollector
-    /// The heading of a column, the title of a sheet, the attributes of a name: no word of them uses a name.
+    /// The title of a sheet, the attributes of a name: no word of them uses a name.
     private let onlyNumbers: WordCollector
+    /// The heading of a column: it uses neither a name nor a link.
+    private let headings: WordCollector
     private let search: WordSearch
 
     private var isVML = false
+    private var isCustomProperties = false
     private var formulaDepth: Int?
     private var nameDepth: Int?
     private var body: String?
     private var use = PartUse()
     private var workbook = WorkbookUse()
 
-    private init(_ search: WordSearch, isWorkbook: Bool, knowsBytes: Bool) {
+    private init(_ search: WordSearch, isWorkbook: Bool, macroSheets: Set<[UInt8]>, knowsBytes: Bool) {
+        workbook.bodies = NameBodies(macroSheets: macroSheets)
         self.search = search
         self.isWorkbook = isWorkbook
         self.knowsBytes = knowsBytes
         words = WordCollector(search)
         withoutNumbers = WordCollector(WordSearch(names: search.names, hasLinks: false))
         onlyNumbers = WordCollector(WordSearch(names: nil, hasLinks: search.hasLinks))
+        headings = WordCollector(WordSearch(names: nil, hasLinks: search.hasLinks))
     }
 
     static func read(
         _ part: PartName, of package: any ReadOnlyPackage, limits: ReadLimits, search: WordSearch,
-        isWorkbook: Bool = false
+        isWorkbook: Bool = false, macroSheets: Set<[UInt8]> = []
     ) throws -> (use: PartUse, workbook: WorkbookUse, knowsBytes: Bool) {
-        let pass = PartPass(search, isWorkbook: isWorkbook, knowsBytes: true)
+        let pass = PartPass(search, isWorkbook: isWorkbook, macroSheets: macroSheets, knowsBytes: true)
         do throws(SpliceError) {
             _ = try XMLTagWalk.run(
                 pass, over: try stream(part, package), vocabulary: vocabulary, tracked: tracked, limits: limits)
@@ -389,7 +433,7 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
             case .read(let error): throw error
             case .cancelled: throw CancellationError()
             case .unsupportedEncoding, .desync, .overlap, .matchCount:
-                let pass = PartPass(search, isWorkbook: isWorkbook, knowsBytes: false)
+                let pass = PartPass(search, isWorkbook: isWorkbook, macroSheets: macroSheets, knowsBytes: false)
                 _ = try readXML(package.stream(part), vocabulary: vocabulary, limits: limits, handler: pass)
                 return pass.finish()
             }
@@ -406,12 +450,16 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
 
     private func finish() -> (use: PartUse, workbook: WorkbookUse, knowsBytes: Bool) {
         use.words = [words, withoutNumbers, onlyNumbers].map { $0.finish() }
+        if use.words.contains(where: { !$0.links.counts.isEmpty }) {
+            // the numbers of this part change, and the edit does not tell a heading from an unknown place
+            use.words.append(WordUse(links: LinkUse(fixed: headings.finish().links.fixed)))
+        }
         return (use, workbook, knowsBytes)
     }
 
     // MARK: events
 
-    var wantsTextRuns: Bool { nameDepth == nil }
+    var wantsTextRuns: Bool { nameDepth == nil && !isCustomProperties }
 
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
         let wasOpen = formulaDepth != nil || nameDepth != nil
@@ -435,10 +483,15 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
         let name = element.name
         if depth == 0, let name {
             isVML = name == Self.ids.vml
+            isCustomProperties = name == Self.ids.customProperties
             if Self.silentIDs.contains(name) {
                 use.isLinkPart = name == Self.ids.externalLink
                 return .stop
             }
+        }
+        if isCustomProperties {
+            if let target = Self.ids.linkTarget.flatMap({ element.attribute($0) }) { words.other(target) }
+            return .proceed
         }
         // markup inside the body of a name: its text is still read as one
         guard nameDepth == nil, let name else {
@@ -463,7 +516,7 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
         let formulas = Self.places.attributes(of: name)
         element.forEachAttribute { attribute, _, value in
             if let attribute, attribute == Self.ids.name {
-                onlyNumbers.other(value)
+                headings.other(value)
             } else if let place = formulas.first(where: { $0.name == attribute }) {
                 let isEdited = place.access == .edited && RawFormula.mayHoldNumber(value) && isPlain()
                 words.formula(value, isEdited ? .plain : .closed)

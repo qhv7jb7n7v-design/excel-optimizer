@@ -4,7 +4,7 @@
 import Foundation
 
 /// The key two names are compared by, wider than Excel may be, so that a doubt keeps a name: `ß` = `ss`,
-/// `İ` = `ı` = `i`, `ς` = `σ` (`fold` of the reference).
+/// `İ` = `ı` = `i`, `ς` = `σ`, a letter with its accent apart is the same letter (`fold` of the reference).
 package enum NameKey {
     package static func of(_ text: String) -> [UInt8] {
         var key: [UInt8] = []
@@ -50,8 +50,16 @@ package enum NameKey {
         return key.count == 2 ? UInt16(key[0]) << 8 | UInt16(key[1]) : 0
     }
 
-    /// Lower, upper, lower, then `i` + U+0307 (the lower form of `İ`) is `i`.
-    package static func general(_ text: String) -> String {
+    /// The keys of a text that is not made of words, as read from a binary part: as it is and with its accents joined.
+    /// What stands behind a name there may be noise that looks like an accent.
+    package static func ofBinary(_ text: String) -> [UInt8] {
+        let apart = general(text, joined: false)
+        let joined = general(text)
+        return apart.utf8.elementsEqual(joined.utf8) ? Array(joined.utf8) : Array(apart.utf8) + [0] + joined.utf8
+    }
+
+    /// Lower, upper, lower, then `i` + U+0307 (the lower form of `İ`) is `i`; `joined`: in the form NFC.
+    package static func general(_ text: String, joined: Bool = true) -> String {
         let folded = text.lowercased().uppercased().lowercased()
         guard folded.utf8.contains(where: { $0 >= 0x80 }) else { return folded }
         var result = String.UnicodeScalarView()
@@ -60,7 +68,9 @@ package enum NameKey {
             if !(afterI && scalar == "\u{307}") { result.append(scalar) }
             afterI = scalar == "i"
         }
-        return String(result)
+        // below U+0300 there is nothing to join
+        guard joined, result.contains(where: { $0.value >= 0x300 }) else { return String(result) }
+        return String(result).precomposedStringWithCanonicalMapping
     }
 }
 
@@ -179,10 +189,26 @@ package struct NameBody: Equatable, Sendable {
             options: [.regularExpression, .caseInsensitive]) != nil
     }
 
-    /// Whether `INDIRECT` stands anywhere in it, in either case: a cheap test before the calls are read.
-    package static func mayCallIndirect(_ body: String) -> Bool {
+    /// Whether `INDIRECT` or `HYPERLINK` stands anywhere in it, in either case: a cheap test before the calls are read.
+    package static func mayCallAddress(_ body: String) -> Bool {
         var body = body
-        return body.withUTF8 { holds($0, "indirect") }
+        return body.withUTF8 { holds($0, "indirect") || holds($0, "hyperlink") }
+    }
+
+    /// The keys of the sheets of this book that stand in front of `!`, in formulas; both ends of `First:Last!`.
+    package static func sheets(of body: String) -> Set<[UInt8]> {
+        var body = body
+        var keys: Set<[UInt8]> = []
+        body.withUTF8 { bytes in
+            scan(
+                bytes, word: { _ in }, link: { _ in },
+                sheet: { title in
+                    // `''` is one quote; no title holds ":"
+                    let title = String(decoding: title, as: UTF8.self).replacing("''", with: "'")
+                    for part in title.split(separator: ":") { keys.insert(NameKey.of(String(part))) }
+                })
+        }
+        return keys
     }
 
     /// Whether `bytes` hold `word`, a lower case ASCII text, without regard to case.
@@ -279,7 +305,8 @@ package struct NameBody: Equatable, Sendable {
 
     /// Words and book numbers of a formula. Linear: a run of bytes is read at most twice.
     private static func scan(
-        _ bytes: UnsafeBufferPointer<UInt8>, word: (UnsafeBufferPointer<UInt8>) -> Void, link: (UInt32) -> Void
+        _ bytes: UnsafeBufferPointer<UInt8>, word: (UnsafeBufferPointer<UInt8>) -> Void, link: (UInt32) -> Void,
+        sheet: (UnsafeBufferPointer<UInt8>) -> Void = { _ in }
     ) {
         var i = 0
         var strings = Quotes(bytes, UInt8(ascii: "\""))
@@ -303,7 +330,7 @@ package struct NameBody: Equatable, Sendable {
                 if i < bytes.count, bytes[i] == UInt8(ascii: "!") || bytes[i] == UInt8(ascii: "?") { i += 1 }
                 continue
             }
-            if let end = prefixed(bytes, at: i, word: word, link: link, quotes: &sheets) {
+            if let end = prefixed(bytes, at: i, word: word, link: link, sheet: sheet, quotes: &sheets) {
                 i = end
                 continue
             }
@@ -320,7 +347,7 @@ package struct NameBody: Equatable, Sendable {
     /// `[N]Sheet!word`, `'…'!word`, `Sheet:Sheet!word`, `!word` at `start`; the index past it, or nil.
     private static func prefixed(
         _ bytes: UnsafeBufferPointer<UInt8>, at start: Int, word: (UnsafeBufferPointer<UInt8>) -> Void,
-        link: (UInt32) -> Void, quotes: inout Quotes
+        link: (UInt32) -> Void, sheet: (UnsafeBufferPointer<UInt8>) -> Void, quotes: inout Quotes
     ) -> Int? {
         var i = start
         var book: (number: UInt32, isZero: Bool)?
@@ -328,9 +355,14 @@ package struct NameBody: Equatable, Sendable {
             book = (index.number, index.isZero)
             i = index.end
         }
+        var title = i..<i
         if i < bytes.count, bytes[i] == UInt8(ascii: "'") {
             guard let close = quotes.closing(i) else { return nil }
-            if book == nil, let index = bracket(bytes, at: i + 1) { book = (index.number, index.isZero) }
+            title = (i + 1)..<close
+            if book == nil, let index = bracket(bytes, at: i + 1) {
+                book = (index.number, index.isZero)
+                title = min(index.end, close)..<close
+            }
             i = close + 1
         } else {
             var end = wordEnd(bytes, from: i)
@@ -338,6 +370,7 @@ package struct NameBody: Equatable, Sendable {
                 let second = wordEnd(bytes, from: end + 1)
                 if second > end + 1 { end = second }
             }
+            title = i..<end
             i = end
         }
         guard i < bytes.count, bytes[i] == UInt8(ascii: "!") else { return nil }
@@ -345,8 +378,9 @@ package struct NameBody: Equatable, Sendable {
         let end = wordEnd(bytes, from: i)
         if let book, !book.isZero {
             link(book.number)
-        } else if end > i {
-            word(UnsafeBufferPointer(rebasing: bytes[i..<end]))
+        } else {
+            if !title.isEmpty { sheet(UnsafeBufferPointer(rebasing: bytes[title])) }
+            if end > i { word(UnsafeBufferPointer(rebasing: bytes[i..<end])) }
         }
         return end
     }

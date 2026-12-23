@@ -301,7 +301,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
     }
 
     @Test func thereAreFixtures() {
-        #expect(Self.fixtures.count == 35)
+        #expect(Self.fixtures.count == 44)
     }
 
     @Test(arguments: fixtures)

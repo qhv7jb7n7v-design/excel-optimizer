@@ -116,7 +116,7 @@ private func numbers(_ action: PartAction) -> LinkNumbers? {
                 }
             }
         }
-        #expect(compared == 44)
+        #expect(compared == 56)
     }
 
     @Test func namesLeftForOthers() async throws {
@@ -136,6 +136,17 @@ private func numbers(_ action: PartAction) -> LinkNumbers? {
 private let schemas = "http://schemas.openxmlformats.org/"
 private let main = schemas + "spreadsheetml/2006/main"
 private let office = schemas + "officeDocument/2006/relationships"
+
+private final class SlowBytes: ByteSource {
+    private var rest: ArraySlice<UInt8>
+    init(_ bytes: [UInt8]) { rest = bytes[...] }
+
+    func read(into buffer: UnsafeMutableRawBufferPointer) throws(PartReadError) -> Int {
+        let count = min(3, rest.count, buffer.count)
+        for index in 0..<count { buffer[index] = rest.removeFirst() }
+        return count
+    }
+}
 
 private struct Book {
     var names = ""
@@ -271,7 +282,6 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
             + "<c15:sqref>[2]Data!A1</c15:sqref></c:chartSpace>",
         "<c:userShapes xmlns:c=\"C\" xmlns:cdr=\"urn:cdr\"><cdr:sp macro=\"[2]!Run\"/></c:userShapes>",
         "<x xmlns=\"\(main)\"><objectPr macro=\"[2]!Run\"/></x>",
-        "<table xmlns=\"\(main)\"><tableColumn name=\"[2]\"/></table>",
         "<c:chartSpace xmlns:c=\"C\"><c:f>&#91;2]Data!A1</c:f></c:chartSpace>",
         "<c:chartSpace xmlns:c=\"C\"><c:f>[2]Data!A1<!-- --></c:f></c:chartSpace>",
         "<c:chartSpace xmlns:c=\"C\"><c:f>[2]Data!A1</c:f><c:x>[2]</c:x></c:chartSpace>",
@@ -318,11 +328,82 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
     }
 
     @Test(arguments: [
-        ("INDIRECT(A1)", true), ("1+Indirect (A1)", true), ("INDIREC", false), ("", false),
+        ("INDIRECT(A1)", true), ("1+Indirect (A1)", true), ("INDIREC", false), ("", false), ("HyperLink(A1)", true),
         ("1+\u{A0}INDIRECT\u{A0}(A1)", true), ("_xlfn.InDirect\n(A1)", true),
     ])
-    func mayCallIndirect(body: String, may: Bool) {
-        #expect(NameBody.mayCallIndirect(body) == may)
+    func mayCallAddress(body: String, may: Bool) {
+        #expect(NameBody.mayCallAddress(body) == may)
+    }
+
+    /// `property/@linkTarget` alone: the name and the value of a property are texts of the user.
+    @Test(arguments: [
+        ("linkTarget=\"Rate\"", true), ("linkTarget=\"S!Rate\"", true), ("name=\"Rate\"", false), ("pid=\"2\"", false),
+    ])
+    func customProperties(attribute: String, isMentioned: Bool) async throws {
+        let text =
+            "<Properties xmlns=\"\(schemas)officeDocument/2006/custom-properties\"><property \(attribute)>"
+            + "<x>Rate</x></property></Properties>"
+        #expect(try await reason("custom.xml", text) == (isMentioned ? .mentioned : nil))
+    }
+
+    /// A heading holds no link; in a part whose numbers change it must not be one of them.
+    @Test func numbersInHeadings() async throws {
+        func links(_ formula: String) async throws -> [BookLink] {
+            let table =
+                "<table xmlns=\"\(main)\"><tableColumn name=\"[3]\"><calculatedColumnFormula>\(formula)"
+                + "</calculatedColumnFormula></tableColumn></table>"
+            return try #require(
+                try await Book(links: 3, parts: [("tables/t.xml", "table", table)]).open().use?.basis
+            ).links
+        }
+        #expect(try await links("1").allSatisfy { !$0.isHeld && $0.isMovable })
+        let edited = try await links("[2]D!A1")
+        #expect(edited.map(\.isHeld) == [false, true, false] && edited.map(\.isMovable) == [true, true, false])
+    }
+
+    /// The texts of cells count only when some address is computed, in a cell or in a name in use.
+    @Test(arguments: [
+        ("<f>HYPERLINK(\"#\"&amp;B1)</f>", "", true), ("<f>HYPERLINK(\"#x\")</f>", "", false),
+        ("<f>Go</f>", "B1", true),
+        ("<f>1</f>", "B1", false), ("<f>Go</f>", "&quot;#x&quot;", false),
+    ])
+    func textsOfCells(cell: String, address: String, isRead: Bool) async throws {
+        let names = name("Rate", "1") + (address.isEmpty ? "" : name("Go", "HYPERLINK(\(address))"))
+        for (text, isNamed) in [
+            ("Rate", true), (" S!Rate ", true), ("see #S!Rate", true), ("see Rate", false), ("R<x/>ate", true),
+        ] {
+            let sheet = "\(cell)</c><c t=\"inlineStr\"><is><t>\(text)</t><rPh><t>Rate</t></rPh></is>"
+            let use = try #require(try await Book(names: names, sheet: sheet).open().use)
+            #expect(use.names?.reasons[0] == (isRead && isNamed ? .mentioned : nil), "\(text)")
+        }
+    }
+
+    @Test func aStringPartThatCannotBeRead() async throws {
+        let book = try await Book(
+            names: name("Rate", "1"), sheet: "<f>HYPERLINK(B1)</f>",
+            parts: [("strings.xml", "sharedStrings", "<sst xmlns=\"\(main)\"><si></sst>")]
+        ).open()
+        #expect(try #require(book.use).obstacles == [.unreadablePart])
+    }
+
+    @Test func namesInControls() throws {
+        var builder = NameTable.Builder()
+        for name in ["Rate", "Ставка", "a", "Free", "Café"] {
+            builder.add(name, localSheetId: nil, isHidden: false, isMacro: false, body: "1")
+        }
+        let table = builder.finished()
+        func found(_ bytes: [UInt8]) throws -> [Int] {
+            var search = ControlSearch(table)
+            #expect(try search.look(in: SlowBytes(bytes)))
+            return search.found.sorted()
+        }
+        func wide(_ text: String) -> [UInt8] { text.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] } }
+        #expect(try found(Array("\0xRATEs\0".utf8)) == [0, 2])
+        #expect(try found([1] + wide("СТАВКА")) == [1])
+        // an accent that is noise after the name, and one that belongs to it
+        #expect(try found(wide("ставка\u{306}")) == [1, 2])
+        #expect(try found(wide("CAFE\u{301}")) == [2, 4])
+        #expect(try found([]) == [] && found([0x61]) == [2])
     }
 
     @Test func aPartThatCannotBeRead() async throws {

@@ -70,6 +70,8 @@ struct NameTable: Sendable {
         NameKey.of(name).withUnsafeBytes { find($0).text }
     }
 
+    func text(ofKey key: UnsafeRawBufferPointer) -> Int? { find(key).text }
+
     // MARK: the hash table
 
     /// The text with this key, or the free slot where it belongs. Seeded per process: no file chooses its collisions.
@@ -131,7 +133,7 @@ struct NameTable: Sendable {
 
         /// - Parameters:
         ///   - localSheetId: the attribute as written; nil: a name of the workbook.
-        ///   - isMacro: `function`, `vbProcedure` or `xlm` is set.
+        ///   - isMacro: `function`, `vbProcedure` or `xlm` is set, or there is a key or a group of a macro.
         mutating func add(_ name: String, localSheetId: String?, isHidden: Bool, isMacro: Bool, body: String) {
             let key = NameKey.of(name)
             let text = table.intern(key)
@@ -205,7 +207,10 @@ private final class DefinedNamesHandler: XMLEventHandler {
     private static let function = XMLName(nil, "function")
     private static let vbProcedure = XMLName(nil, "vbProcedure")
     private static let xlm = XMLName(nil, "xlm")
-    static let vocabulary = XMLVocabulary([definedName, name, localSheetId, hidden, function, vbProcedure, xlm])
+    /// Only a macro has them, whatever their value (ECMA-376 Part 1, §18.2.5).
+    private static let macroMarks = ["shortcutKey", "functionGroupId"].map { XMLName(nil, $0) }
+    static let vocabulary = XMLVocabulary(
+        [definedName, name, localSheetId, hidden, function, vbProcedure, xlm] + macroMarks)
 
     private struct Open {
         let name: String
@@ -241,7 +246,8 @@ private final class DefinedNamesHandler: XMLEventHandler {
             name: attribute(Self.name, of: element) ?? "", localSheetId: attribute(Self.localSheetId, of: element),
             isHidden: flag(Self.hidden, of: element, unreadable: false),
             isMacro: isXLM || flag(Self.function, of: element, unreadable: true)
-                || flag(Self.vbProcedure, of: element, unreadable: true),
+                || flag(Self.vbProcedure, of: element, unreadable: true)
+                || Self.macroMarks.contains { attribute($0, of: element) != nil },
             isXLM: isXLM)
         return .collectText
     }

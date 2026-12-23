@@ -19,6 +19,7 @@ import re
 import struct
 import sys
 import time
+import unicodedata
 import zipfile
 import zlib
 from xml.parsers import expat
@@ -31,6 +32,7 @@ import range001_measure as R  # noqa: E402
 
 RT_LINK = {P.RT_T + "externalLink", P.RT_S + "externalLink"}
 RT_STRINGS = {P.RT_T + "sharedStrings", P.RT_S + "sharedStrings"}
+RT_MACROSHEET = {"http://schemas.microsoft.com/office/2006/relationships/" + x for x in ("xlMacrosheet", "xlIntlMacrosheet")}
 RT_REVISIONS = {P.RT_T + "revisionHeaders", P.RT_S + "revisionHeaders"}
 RT_MISSING = "http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlPathMissing"
 MAX_PART = 512 * 1024 * 1024
@@ -41,9 +43,10 @@ WORDS = re.compile(WORD)
 
 
 def fold(s):
-    """Key to compare names: wider than Excel may be, so a doubt keeps the name (ß = ss, İ = ı = i, ς = σ)."""
+    """Key to compare names: wider than Excel may be, so a doubt keeps the name (ß = ss, İ = ı = i, ς = σ), and
+    a letter with its accent apart is the same letter (NFC)."""
     s = s.casefold()
-    return s if s.isascii() else s.replace("i\u0307", "i").replace("ı", "i")
+    return s if s.isascii() else unicodedata.normalize("NFC", s.replace("i\u0307", "i").replace("ı", "i"))
 
 
 # groups: string literal | link number | quoted sheet | plain sheet | word after "!" | word
@@ -57,12 +60,15 @@ OUTSIDE = re.compile(r'"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'(?=!)|\[')
 INSIDE = re.compile(r"'.|[\[\]]", re.S)
 SHEET_AHEAD = re.compile(r"(?:'|[\w.\\\x80-\U0010ffff][\w.\\:\x80-\U0010ffff]*!|!)")
 INDIRECT = re.compile(r"(?<![\w.])(?:_xl[a-z]*\.)*INDIRECT\s*\(\s*(\"(?:[^\"]|\"\")*\"\s*[,)])?", re.I)
+HYPERLINK = re.compile(INDIRECT.pattern.replace("INDIRECT", "HYPERLINK"), re.I)
 F_TEXT = re.compile(rb"<(?:[\w.\-]+:)?(?:f|formula|formula1|formula2|Fmla\w+|calculatedColumnFormula|totalsRowFormula)\b[^>]*>"
-                    rb"([^<]*)<")
+                    rb"(?!\s*<[^/])([^<]*)<")                      # x14:formula1 only holds an xm:f, which is the formula
 # the address of a namespace is no mention: its alternative takes the declaration and gives two empty groups
 ATTR_VALUE = re.compile(rb"\sxmlns(?::[\w.\-]+)?\s*=\s*(?:\"[^\"]*\"|'[^']*')|=\s*(?:\"([^\"]*)\"|'([^']*)')")
 # the heading of a column only looks like a name (В-7); formulas of tables and pivots count as before
-HEADING = re.compile(rb"(<(?:[\w.\-]+:)?(?:tableColumn|queryTableField|cacheField)\b[^>]*?)\sname\s*=\s*(?:\"[^\"]*\"|'[^']*')")
+HEADING = re.compile(rb"(<(?:[\w.\-]+:)?(?:tableColumn|queryTableField|cacheField)\b[^>]*?)\sname\s*=\s*(\"[^\"]*\"|'[^']*')")
+LINK_TARGET = re.compile(rb"\slinkTarget\s*=\s*(?:\"([^\"]*)\"|'([^']*)')")
+CUSTOM_PROPERTIES = "docprops/custom.xml"
 TEXT_NODE = re.compile(rb">([^<>]+)<")
 CELL_TEXT = re.compile(rb"<(?:[\w.\-]+:)?[vt]\b[^>]*>([^<]*[^<0-9.\-+E][^<]*)<")
 # attributes that hold a formula or a macro reference
@@ -73,9 +79,13 @@ XLM = re.compile(r"(?<![\w.])(?:_xl[a-z]*\.)*(?:GET\.[A-Z.]+|EVALUATE)\s*\(", re
 ERROR_ONLY = re.compile(r"\s*(?:(?:'(?:[^']|'')*'|[^'!]*)!)?#REF!\s*$")
 # names that belong to a feature and not to formulas
 # MS-OI29500 2.1.568 m: Office treats every name beginning with "_xl" as restricted
-RESERVED = (("_xl", "builtin"), ("slicer_", "slicer"),
+# a sheet macro of Excel 4.0 starts by the beginning of its name
+RESERVED = (*((f"auto_{x}", "macroName") for x in ("open", "close", "activate", "deactivate")), ("_xl", "builtin"), ("slicer_", "slicer"),
             ("срез_", "slicer"), ("nativetimeline_", "slicer"), ("timeline_", "slicer"), ("externaldata", "queryTable"),
             ("solver_", "solver"))
+BUILTIN = {"print_area", "print_titles", "criteria", "extract", "database"}    # as other programs write them, without "_xlnm."
+MACRO_FLAGS = ("function", "vbProcedure", "xlm")
+MACRO_MARKS = ("shortcutKey", "functionGroupId")                                # whatever the value
 WVU = re.compile(r"z_([0-9a-f]{8}(?:_[0-9a-f]{4}){3}_[0-9a-f]{12})_\.wvu\.", re.I)
 SKIP = re.compile(r"(?:^|/)(?:sharedstrings|styles|calcchain|theme\d*|comments\d*|threadedcomment\d*|person\d*"
                   r"|pivotcacherecords\d*|externallink\d+)\.xml$|^docprops/|/externallinks/|/comments/|/theme/|/persons/", re.I)
@@ -119,6 +129,8 @@ class Uses:
     def __init__(self):
         self.words, self.qual, self.links, self.loose, self.lits = set(), set(), set(), set(), set()
         self.unclear = set()
+        self.titles = set()                                      # sheets of this book in front of "!"
+        self.address = False                                     # HYPERLINK with an address other than one literal
         self.indirect = [0, 0]                                   # all calls, calls with an argument other than one literal
 
     def add(self, text):
@@ -131,6 +143,9 @@ class Uses:
                 continue
             m = IN_QUOTES.match(quoted)
             n = ext or (m[1] if m else "")
+            if not n or n == "0":
+                title = (quoted[m.end():] if m else quoted).replace("''", "'") or sheet
+                self.titles.update(fold(x) for x in title.split(":"))
             if n and n != "0":
                 self.links.add(int(n))
             elif after:
@@ -143,6 +158,7 @@ class Uses:
         for m in INDIRECT.finditer(text):
             self.indirect[0] += 1
             self.indirect[1] += not m[1]
+        self.address |= any(not m[1] for m in HYPERLINK.finditer(text))
 
 
 def pieces(pkg, part):
@@ -251,7 +267,7 @@ def workbook(pkg):
 
 
 def body_kind(n):
-    if any(n.attrs.get(k) in R.TRUE for k in ("function", "vbProcedure", "xlm")) or XLM.search(n.body):
+    if any(n.attrs.get(k) in R.TRUE for k in MACRO_FLAGS) or any(k in n.attrs for k in MACRO_MARKS) or XLM.search(n.body):
         return "macro"
     if not n.body.strip():
         return "empty"
@@ -388,6 +404,61 @@ def macros(pkg):
         return None
 
 
+def controls(pkg):
+    """Saved ActiveX controls (activeXN.bin), read as the designers of forms: single bytes and UTF-16."""
+    out = []
+
+    def add(s):
+        s = s.casefold()                                          # also as it is: an accent that is noise must not join a name
+        out.extend((s, fold(s)))
+    for part in sorted(pkg.parts):
+        if re.search(r"activex\d*\.bin$", part, re.I):
+            s = pkg.read(part, MAX_PART)
+            for text in (s.decode("latin-1"), *(s[k:].decode("utf-16-le", "replace") for k in (0, 1))):
+                add(text)
+    return Macros(forms=out)
+
+
+def cell_strings(pkg, sheets):
+    """Texts of cells, whole: shared and inline strings without phonetic runs, results of formulas."""
+    out, now = set(), {"text": None, "phonetic": 0, "take": False, "str": False}
+
+    def start(tag, a):
+        t = tag.rpartition(" ")[2]
+        if t in ("si", "is"):
+            now["text"] = []
+        elif t == "rPh":
+            now["phonetic"] += 1
+        elif t == "c":
+            now["str"] = a.get("t") == "str"
+        elif t == "v" and now["str"]:
+            now["text"], now["take"] = [], True
+        elif t == "t" and now["text"] is not None and not now["phonetic"]:
+            now["take"] = True
+
+    def end(tag):
+        t = tag.rpartition(" ")[2]
+        if t in ("t", "v"):
+            now["take"] = False
+        if t == "rPh":
+            now["phonetic"] -= 1
+        if t in ("si", "is", "v") and now["text"] is not None:
+            out.add("".join(now["text"]))
+            now["text"] = None
+
+    def text(x):
+        if now["take"]:
+            now["text"].append(x)
+    for part in sorted(pkg.parts):
+        if part.lower() in sheets:
+            p = expat.ParserCreate(namespace_separator=" ")
+            p.StartElementHandler, p.EndElementHandler, p.CharacterDataHandler = start, end, text
+            for chunk in R.entry_chunks(pkg, part):
+                p.Parse(chunk, False)
+            p.Parse(b"", True)
+    return out
+
+
 def mashup(pkg):
     """Power Query (MS-QDEFF): (parts found, words of the M source, reads the whole CurrentWorkbook list)."""
     found, words, whole = 0, set(), False
@@ -424,12 +495,22 @@ class Book:
         self.sheets = {}                                           # sheet number -> strict uses
         self.other, self.loose = Uses(), other                     # charts, pivots…; every attribute and text node
         self.queries, self.bad, self.unknown = set(), [], set()
+        kinds = {r[2]: r[3] for r in pkg.rels if r[1].lower() == main}
+        self.macro_titles = {t for t, i in zip(self.titles, ids) if kinds.get(i) in RT_MACROSHEET}
         strings = {(r[4] or "").lower() for r in pkg.rels if r[3] in RT_STRINGS}
+        self.with_texts = {p.lower() for p in pkg.parts if p.lower() in strings or p.lower() in self.sheet_of
+                           and not p.lower().startswith("xl/macrosheets/")}
+        self.addresses = None                                      # address_words, read only when needed
         for part in sorted(pkg.parts):
             low = part.lower()
             if low in strings or low == main or low.startswith("customxml/") or low == "[content_types].xml":
                 continue                                         # a word of a MIME type is no mention
             if low.endswith(".rels"):
+                continue
+            if low == CUSTOM_PROPERTIES:                         # a property linked to a name; the rest is no mention
+                for x, y in LINK_TARGET.findall(pkg.read(part, MAX_PART)):
+                    self.loose.add(unescape(x or y))
+                    self.unknown |= {int(n) for n in ANY_INDEX.findall(unescape(x or y))}
                 continue
             if not low.endswith((".xml", ".vml")) or SKIP.search(low):
                 continue
@@ -453,7 +534,7 @@ class Book:
         for rels in {r[0] for r in pkg.rels} - paths:              # hyperlinks "#Name" kept as relationships
             for m in re.finditer(rb"Target\s*=\s*[\"'][^\"'#]*#([^\"']+)", pkg.read(rels, P.MAX_META_PART)):
                 self.loose.add(unescape(m[1]))
-        self.vba = macros(pkg)
+        self.vba, self.controls = macros(pkg), controls(pkg)
         try:
             self.mashups, self.m_words, self.m_whole = mashup(pkg)
         except Exception:  # noqa: BLE001 - unreadable query: every ordinary name may be used
@@ -461,17 +542,34 @@ class Book:
         self.indirect = [0, 0]                                     # set by decide
 
     def read_other(self, part):
+        own, headings = Uses(), set()
         for b in pieces(self.pkg, part):
-            if not part.lower().endswith(".vml"):
-                self.unknown |= outside_formulas(b)
-                self.loose.loose |= outside_formulas(b)          # "[2]" in a heading still holds the link
             words = HEADING.sub(rb"\1", b)
+            headings |= {int(n) for _, x in HEADING.findall(b) for n in ANY_INDEX.findall(unescape(x))}
+            if not part.lower().endswith(".vml"):
+                self.unknown |= outside_formulas(words)
+                self.loose.loose |= outside_formulas(words)
             t = {unescape(x) for x in TEXT_NODE.findall(words)} | {unescape(x or y) for x, y in ATTR_VALUE.findall(words)}
             strict = {unescape(x) for x in F_TEXT.findall(b)} | {unescape(x or y) for x, y in F_ATTR.findall(b)}
             self.other.add("\n".join(strict))
+            own.add("\n".join(strict))
             self.loose.add("\n".join(t))
             for m in re.finditer(rb"<(?:[\w.\-]+:)?queryTable\b[^>]*?\sname\s*=\s*\"([^\"]*)\"", b):
                 self.queries.add(fold(re.sub(r"\W", "_", unescape(m[1]))))
+        if own.links:                                              # a heading holds nothing, but a part is edited whole
+            self.unknown |= headings
+
+    def address_words(self):
+        """What texts of cells can hand to HYPERLINK: words after "#", or a name that is the whole text, also after
+        "Sheet!" and with "_" for blanks: "#"&A1 has no "#" in the cell."""
+        if self.addresses is None:
+            self.addresses = set()
+            for text in cell_strings(self.pkg, self.with_texts):
+                if "#" in text:
+                    self.addresses.update(fold(w) for w in WORDS.findall(text.partition("#")[2]))
+                tail = text.strip().rpartition("!")[2]
+                self.addresses.update(fold(x) for x in (tail, re.sub(r"[\s\-]", "_", tail)) if WORDS.fullmatch(x))
+        return self.addresses
 
     def cell_texts(self):
         """Texts a cell can hand to INDIRECT, also with spaces replaced by "_"."""
@@ -493,7 +591,9 @@ class Book:
             return "customView" if m[1].lower() in self.views else None
         if fold(name.name) in self.queries:
             return "queryTable"
-        if body_kind(name) == "macro":
+        if low in BUILTIN:
+            return "builtin"
+        if body_kind(name) == "macro" or name.uses.titles & self.macro_titles:
             return "macroName"
         if not WORDS.fullmatch(name.name):
             return "notOneWord"                                    # a search by words would never find it
@@ -538,8 +638,8 @@ class Book:
             s = self.soft(n, ())
             if not s and sum(x.name.lower() == n.name.lower() for x in index[(n.scope, fold(n.name))]) > 1:
                 s = "duplicate"
-            if not s and self.m_whole and body_kind(n) == "ordinary":
-                s = "powerQueryWhole"                              # the query reads the list of all names
+            if not s and group(n) in ("ordinary", "hidden"):       # the query reads the list of all names; no macro was read
+                s = "powerQueryWhole" if self.m_whole else "vbaUnreadable" if self.vba is None else None
             if s:
                 keep([n], s)
         for i, u in self.sheets.items():
@@ -552,6 +652,9 @@ class Book:
             """Texts and INDIRECT of formulas that are alive: those of unused names hold nothing."""
             for w in {fold(w) for x in u.lits for w in WORDS.findall(x)} & anywhere.keys():
                 keep(anywhere[w], "textInFormula")
+            if u.address:
+                for w in self.address_words() & anywhere.keys():
+                    keep(anywhere[w], "cellText")
             if u.indirect[1] and not texts:
                 if indirect == "broken":
                     texts.append(set())
@@ -560,7 +663,7 @@ class Book:
                 texts.append(self.cell_texts())
                 for w in texts[0] & anywhere.keys():
                     keep(anywhere[w], "cellText")
-        for u in (*self.sheets.values(), self.other):
+        for u in (*self.sheets.values(), self.other, self.loose):  # cfvo/@val is a formula among loose attributes
             soft_uses(u)
         for w in (self.loose.words | {q[1] for q in self.loose.qual}) & anywhere.keys():
             keep(anywhere[w], "anyAttribute")
@@ -568,11 +671,13 @@ class Book:
             keep(anywhere[w], "powerQuery")
         for w in (self.vba or Macros()).among(anywhere.keys()):
             keep(anywhere[w], "vba")
+        for w in self.controls.among(anywhere.keys()):
+            keep(anywhere[w], "control")
         while stack:
             n = stack.pop()
             resolve(n.uses, n.scope, "liveName")
             soft_uses(n.uses)
-        live = (*self.sheets.values(), self.other, *(n.uses for n in self.names if n.why))
+        live = (*self.sheets.values(), self.other, self.loose, *(n.uses for n in self.names if n.why))
         self.indirect = [sum(u.indirect[i] for u in live) for i in (0, 1)]
         return [n for n in self.names if n.why is None]
 
@@ -874,8 +979,10 @@ def verify(path, result_path, p, groups=GROUPS):
     said = set()                                                     # text constants too: INDIRECT("Name") would become #REF!
     for u in (*b.sheets.values(), b.other, b.loose, *(n.uses for n in b.names)):
         said |= u.words | {x[1] for x in u.qual} | {fold(w) for x in u.lits for w in WORDS.findall(x)}
+        if u.address:
+            said |= b.address_words()
     lost = {fold(n["name"]) for n in p["names"]}
-    if (said | b.m_words) & lost or (b.vba or Macros()).among(lost):    # macros and queries as well
+    if (said | b.m_words) & lost or any(m and m.among(lost) for m in (b.vba, b.controls)):    # macros and queries as well
         errs.append("removedNameMentioned")
     if p["names"] and again:
         errs.append("notStable")                                     # a second run must find nothing

@@ -88,7 +88,7 @@ struct BookUse: Sendable {
         guard !search.isEmpty else { return nil }
         if table.count > NameUse.limit { return refused(.tooManyNames, table) }
 
-        let (mentions, main) = try await UseScanner.scan(search, workbook: workbook, from: package, context: context)
+        var (mentions, main) = try await UseScanner.scan(search, workbook: workbook, from: package, context: context)
         var obstacles: Set<Obstacle> = []
         if context.graph.relationships.contains(where: { $0.kind.rawValue == "revisionHeaders" }) {
             obstacles.insert(.sharedWorkbookHistory)
@@ -118,7 +118,16 @@ struct BookUse: Sendable {
         var names: NameUse?
         var basis: BookBasis?
         if obstacles.isEmpty, let main {
-            let use = NameUse.decide(table, main.bodies, mentions)
+            var use = NameUse.decide(table, main.bodies, mentions)
+            if use.readsAddresses {
+                let cells = try await CellTexts.read(table, from: package, context: context)
+                mentions.cells = cells.texts
+                unreadable += cells.unreadable
+                use = NameUse.decide(table, main.bodies, mentions)
+            }
+            guard unreadable.isEmpty else {
+                return refused(.unreadablePart, table, unreadable: unreadable[0], links: linkCount)
+            }
             names = use
             if let candidates = candidates(table, use, main.bodies) {
                 basis = BookBasis(

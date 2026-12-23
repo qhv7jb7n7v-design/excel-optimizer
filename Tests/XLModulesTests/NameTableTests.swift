@@ -28,6 +28,7 @@ private func words(_ body: String) -> [String] {
     @Test(arguments: [
         ("Total", "TOTAL"), ("Ставка", "СТАВКА"), ("Ёмкость", "ёМКОСТЬ"), ("Straße", "STRASSE"), ("Straße", "STRAẞE"),
         ("İd", "id"), ("ıd", "ID"), ("σ", "ς"), ("Σ", "ς"), ("ﬁx", "FIX"),
+        ("Caf\u{E9}", "CAFE\u{301}"), ("Йод", "и\u{306}од"), ("Ёж", "е\u{308}ж"),
     ])
     func sameKey(first: String, second: String) {
         #expect(NameKey.of(first) == NameKey.of(second))
@@ -51,6 +52,15 @@ private func words(_ body: String) -> [String] {
         for text in texts {
             #expect(NameKey.of(text) == Array(NameKey.general(text).utf8), "\(text.unicodeScalars.map(\.value))")
         }
+    }
+
+    @Test(arguments: [
+        ("Sheet1!$A$1+Total", ["sheet1"]), ("'It''s [1]'!Rate", ["it's [1]"]), ("First:Last!x", ["first", "last"]),
+        ("[1]Far!x+'[2]Far too'!x+[3]!x", []), ("[0]!x+[0]Here!x+'[0]Here too'!x", ["here", "here too"]),
+        ("\"Text!x\"&Total", []), ("Макросы!R1", ["макросы"]),
+    ])
+    func sheetsOfABody(body: String, sheets: [String]) {
+        #expect(NameBody.sheets(of: body) == Set(sheets.map { Array($0.utf8) }))
     }
 
     @Test(arguments: [

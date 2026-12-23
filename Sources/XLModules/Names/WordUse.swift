@@ -14,6 +14,8 @@ struct WordUse: Sendable, Equatable {
     var callsIndirect = false
     /// Its address is not one text constant: it may call any name (NAME-001, 2.3).
     var computesIndirect = false
+    /// The same of `HYPERLINK(`: its target may be named by the text of a cell.
+    var computesAddress = false
 }
 
 /// Which `[N]` stand where; only numbers up to `limit`, sorted.
@@ -143,7 +145,7 @@ final class WordCollector {
     func formula(_ text: String, _ spelling: Spelling) {
         if names != nil {
             NameBody.words(of: text, note)
-            noteIndirect(text)
+            noteCalls(text)
         }
         guard hasLinks else { return }
         let numbers = BracketNumber.all(in: text).filter { 1...LinkUse.limit ~= $0.number }
@@ -176,8 +178,10 @@ final class WordCollector {
         waiting.removeAll()
     }
 
-    /// A text or an attribute that is no formula we know: every word counts, and a number in it cannot move.
+    /// A text or an attribute that is no formula we know: every word counts, and a number in it cannot move. It may be
+    /// a formula all the same, as `cfvo/@val` is.
     func other(_ text: String) {
+        if names != nil { noteCalls(text) }
         var text = text
         text.withUTF8 { bytes in
             if names != nil { NameBody.plainWords(of: bytes, note) }
@@ -234,35 +238,51 @@ final class WordCollector {
         }
     }
 
-    // MARK: INDIRECT
+    // MARK: INDIRECT and HYPERLINK
 
-    /// As `INDIRECT` of the reference reads it, inside a text constant too. `_xleta.INDIRECT`, the function handed on
-    /// as a value, has no address to look at. A blank of Unicode is a blank here too: L2 does not see a computed
-    /// address, so a call missed here may cost a name in use.
-    private func noteIndirect(_ formula: String) {
-        guard !use.computesIndirect else { return }
+    /// One look at every byte: most formulas have neither function, and a book has millions of them.
+    ///
+    /// As `INDIRECT` of the reference reads it, inside a text constant too. A blank of Unicode is a blank here too: L2
+    /// does not see a computed address, so a call missed here may cost a name in use.
+    private func noteCalls(_ formula: String) {
+        if use.computesIndirect, use.computesAddress { return }
         var formula = formula
         formula.withUTF8 { bytes in
-            let word: StaticString = "indirect"
-            let length = word.utf8CodeUnitCount
-            var start = 0
-            while start + length <= bytes.count {
-                defer { start += 1 }
-                guard bytes[start] | 0x20 == UInt8(ascii: "i"),
-                    word.withUTF8Buffer({ word in (1..<length).allSatisfy { bytes[start + $0] | 0x20 == word[$0] } })
-                else { continue }
-                let isValue = Self.hasPrefix("_xleta.", before: start, in: bytes)
-                if !isValue, Self.isInName(bytes, Self.skipPrefixes(bytes, before: start)) { continue }
-                var index = Self.skipBlanks(bytes, from: start + length)
-                guard index < bytes.count, bytes[index] == UInt8(ascii: "(") else {
-                    if isValue { use.computesIndirect = true }
-                    continue
+            var index = 0
+            while index < bytes.count {
+                let letter = bytes[index] | 0x20
+                index += 1
+                if letter == UInt8(ascii: "i") {
+                    guard let call = Self.call(of: "indirect", at: index - 1, in: bytes) else { continue }
+                    if call != .ofFunction { use.callsIndirect = true }
+                    if call != .constant { use.computesIndirect = true }
+                } else if letter == UInt8(ascii: "h") {
+                    guard let call = Self.call(of: "hyperlink", at: index - 1, in: bytes) else { continue }
+                    if call != .constant { use.computesAddress = true }
                 }
-                use.callsIndirect = true
-                index = Self.skipBlanks(bytes, from: index + 1)
-                if !Self.isConstant(bytes, at: index) { use.computesIndirect = true }
             }
         }
+    }
+
+    private enum Call {
+        /// The address is one text constant.
+        case constant
+        case computed
+        /// `_xleta.INDIRECT`: the function handed on as a value, with no address to look at.
+        case ofFunction
+    }
+
+    /// The call of `word`, a function in lower case, at `start`; nil: there is none.
+    private static func call(of word: StaticString, at start: Int, in bytes: UnsafeBufferPointer<UInt8>) -> Call? {
+        let length = word.utf8CodeUnitCount
+        guard start + length <= bytes.count,
+            word.withUTF8Buffer({ word in (1..<length).allSatisfy { bytes[start + $0] | 0x20 == word[$0] } })
+        else { return nil }
+        let isValue = hasPrefix("_xleta.", before: start, in: bytes)
+        if !isValue, isInName(bytes, skipPrefixes(bytes, before: start)) { return nil }
+        let open = skipBlanks(bytes, from: start + length)
+        guard open < bytes.count, bytes[open] == UInt8(ascii: "(") else { return isValue ? .ofFunction : nil }
+        return isConstant(bytes, at: skipBlanks(bytes, from: open + 1)) ? .constant : .computed
     }
 
     private static func hasPrefix(

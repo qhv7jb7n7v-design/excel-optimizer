@@ -671,6 +671,7 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
     /// Every sheet of the fixtures as `read_sheet` of `Tools/name001_measure.py` reads it; `counts` are by hand.
     @Test func fixtures() async throws {
         let expected: [String: [Mentioned]] = [
+            "LINK-001/neg_column_heading_moves.xlsx": [Mentioned(held: [5], counts: [5: 1])],
             "LINK-001/neg_ole_link_moves.xlsx": [Mentioned(held: [2], fixed: [2])],
             "LINK-001/neg_string_literal.xlsx": [Mentioned(held: [2, 3], counts: [3: 1])],
             "LINK-001/neg_unknown_and_known.xlsx": [Mentioned(held: [2], fixed: [2], counts: [2: 1])],
@@ -678,18 +679,23 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
             "LINK-001/neg_used_everywhere.xlsx": [Mentioned(held: [1], counts: [1: 1])],
             "LINK-001/neg_utf16_sheet.xlsx": [Mentioned(held: [2], fixed: [2])],
             "LINK-001/pos_after_names.xlsx": [Mentioned(["live"], held: [3], counts: [3: 1])],
+            "LINK-001/pos_column_heading.xlsx": [Mentioned(held: [5], counts: [5: 1])],
             "LINK-001/pos_groups_link_held.xlsx": [Mentioned(["text"], held: [3], counts: [3: 1])],
             "LINK-001/pos_ole_link.xlsx": [Mentioned(held: [1], fixed: [1])],
             "LINK-001/pos_renumber_forms.xlsx": [Mentioned(held: [2, 3], counts: [2: 3, 3: 3])],
             "LINK-001/pos_structured_column.xlsx": [Mentioned(held: [2, 3, 4], counts: [4: 1])],
             "LINK-001/pos_unused_last.xlsx": [Mentioned(held: [1], counts: [1: 1])],
+            "LINK-001/pos_x14_validation.xlsx": [Mentioned(held: [2], counts: [2: 1])],
             "NAME-001/neg_case.xlsx": [Mentioned(["used", "моёимя"])],
             "NAME-001/neg_every_place.xlsx": [Mentioned(["incell", "incf", "indv", "inlink", "inx14"])],
             "NAME-001/neg_indirect.xlsx": [Mentioned(["bytext"], indirect: "computed")],
             "NAME-001/neg_indirect_constant.xlsx": [Mentioned(["rate", "total"], indirect: "constant")],
+            "NAME-001/neg_indirect_in_rule.xlsx": [Mentioned(indirect: "computed")],
             "NAME-001/neg_string_literal.xlsx": [Mentioned(["mentioned"])],
+            "NAME-001/neg_unicode_form.xlsx": [Mentioned(["café", "йод"])],
             "NAME-001/neg_unusual_case.xlsx": [Mentioned(["id", "strasse"])],
             "NAME-001/pos_chain.xlsx": [Mentioned(["top"])],
+            "NAME-001/pos_hyperlink_constant.xlsx": [Mentioned(["named"])],
             "NAME-001/pos_ref_error.xlsx": [Mentioned(["badused"])],
             "NAME-001/pos_scope.xlsx": [Mentioned(["rate"]), Mentioned(["rate"]), Mentioned(["other", "third"])],
             "NAME-001/pos_unused.xlsx": [Mentioned(["used"])],
@@ -708,7 +714,7 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
                 compared += 1
             }
         }
-        #expect(compared == 44)
+        #expect(compared == 56)
     }
 
     @Test func aBookWithoutNamesAndLinksIsNotSearched() async throws {

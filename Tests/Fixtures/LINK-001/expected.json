@@ -1,4 +1,15 @@
 {
+ "neg_column_heading_moves.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "a heading in a part whose numbers change: the edit could not tell them apart",
+  "removedLinks": [],
+  "removedNames": [],
+  "renumber": {},
+  "warnings": [
+   "linkNumberInUnknownPlace"
+  ]
+ },
  "neg_groups_none.xlsx": {
   "blockers": [],
   "groups": [
@@ -141,6 +152,22 @@
   "renumber": {},
   "warnings": []
  },
+ "pos_column_heading.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "the heading of a column is a text: it holds no link",
+  "removedLinks": [
+   1,
+   2,
+   3,
+   4
+  ],
+  "removedNames": [],
+  "renumber": {
+   "5": 1
+  },
+  "warnings": []
+ },
  "pos_groups_link_held.xlsx": {
   "blockers": [],
   "contains": {
@@ -259,6 +286,24 @@
   ],
   "removedNames": [],
   "renumber": {},
+  "warnings": []
+ },
+ "pos_x14_validation.xlsx": {
+  "blockers": [],
+  "contains": {
+   "xl/worksheets/sheet1.xml": [
+    "<xm:f>[1]Data!$A$1:$A$3</xm:f>"
+   ]
+  },
+  "keptNames": [],
+  "note": "the list of a drop-down of a newer version stands in another book",
+  "removedLinks": [
+   1
+  ],
+  "removedNames": [],
+  "renumber": {
+   "2": 1
+  },
   "warnings": []
  }
 }
