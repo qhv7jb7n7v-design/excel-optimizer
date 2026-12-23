@@ -19,7 +19,8 @@ package enum MashupDefect: String, Sendable, Equatable {
 package struct MashupQueries: Sendable {
     package let text: String
     /// Some query may use a name that its text does not mention: it takes the list `Excel.CurrentWorkbook()` in any
-    /// way but `{[Name="literal"]}`, or reaches functions by a computed name (`#shared`, `Expression.Evaluate`).
+    /// way but `{[Name="literal"]}`, or reaches functions by a computed name (`#shared`, `#sections`,
+    /// `Expression.Evaluate`) or by one with an escape in it (`#"Excel.Current#(0057)orkbook"`).
     package let readsWholeNameList: Bool
 
     init(text: String) {
@@ -47,10 +48,12 @@ package enum MashupReader {
     static let maxEncodedBytes = 32 << 20
     static let maxSourceBytes = 32 << 20
 
-    /// `customXml/item*.xml`, where Excel keeps the queries. `read` accepts a part of any name.
+    /// Any XML part under `customXml` but the properties of an item. Excel keeps the queries in `item*.xml`, other
+    /// programs need not. `read` accepts a part of any name.
     package static func isCandidate(_ part: PartName) -> Bool {
         let name = part.asciiLowercased
-        return name.hasPrefix("/customxml/item") && name.hasSuffix(".xml")
+        guard name.hasPrefix("/customxml/"), name.hasSuffix(".xml") else { return false }
+        return !name[(name.lastIndex(of: "/") ?? name.startIndex)...].hasPrefix("/itemprops")
     }
 
     /// Reads one part. A part with another root costs its first chunk only. `budget` is the one of `package`:
@@ -252,15 +255,64 @@ extension MashupQueries {
     /// literal with an escape (`#(0041)`) or a doubled quote is not the name as written, so it does not count as one.
     static func readsWholeNameList(_ text: [UInt8]) -> Bool {
         let list = Array("Excel.CurrentWorkbook".utf8)
-        let computed = [Array("#shared".utf8), Array("Expression.Evaluate".utf8)]
+        let computed = [Array("#shared".utf8), Array("#sections".utf8), Array("Expression.Evaluate".utf8)]
         for index in text.indices where text[index] == UInt8(ascii: "E") || text[index] == UInt8(ascii: "#") {
             let rest = text[index...]
             if computed.contains(where: { rest.starts(with: $0) }) { return true }
+            if isDisguised(rest, [list] + computed) { return true }
             guard rest.starts(with: list) else { continue }
             var scanner = Scanner(text: text, index: index + list.count)
             guard scanner.takesOneName() else { return true }
         }
         return false
+    }
+
+    /// Whether `text` starts with a quoted identifier, `#"…"`, that an escape makes one of `names`. An escape that is
+    /// not known may stand for anything.
+    private static func isDisguised(_ text: ArraySlice<UInt8>, _ names: [[UInt8]]) -> Bool {
+        let quote = UInt8(ascii: "\"")
+        guard text.starts(with: [UInt8(ascii: "#"), quote]) else { return false }
+        var name: [UInt8] = []
+        var hasEscape = false
+        var index = text.startIndex + 2
+        while index < text.endIndex {
+            if text[index] == quote {
+                guard text[(index + 1)...].first == quote else { break }
+                index += 1
+            } else if text[index...].starts(with: "#(".utf8) {
+                hasEscape = true
+                guard let end = text[index...].prefix(100).firstIndex(of: UInt8(ascii: ")")),
+                    let characters = unescaped(text[(index + 2)..<end])
+                else { return true }
+                name += characters
+                index = end + 1
+                continue
+            }
+            name.append(text[index])
+            index += 1
+        }
+        return hasEscape && names.contains(name)
+    }
+
+    /// What stands between `#(` and `)`: `cr`, `lf`, `tab`, `#` or the four or eight digits of a character, or several
+    /// of them with commas.
+    private static func unescaped(_ text: ArraySlice<UInt8>) -> [UInt8]? {
+        var out: [UInt8] = []
+        for item in text.split(separator: UInt8(ascii: ","), omittingEmptySubsequences: false) {
+            let item = String(decoding: item, as: UTF8.self)
+            switch item {
+            case "cr": out.append(0x0D)
+            case "lf": out.append(0x0A)
+            case "tab": out.append(0x09)
+            case "#": out.append(UInt8(ascii: "#"))
+            default:
+                guard [4, 8].contains(item.utf8.count), let code = UInt32(item, radix: 16),
+                    let scalar = Unicode.Scalar(code)
+                else { return nil }
+                out += Array(String(Character(scalar)).utf8)
+            }
+        }
+        return out
     }
 
     private struct Scanner {

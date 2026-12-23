@@ -107,7 +107,15 @@ extension MashupReading {
         #expect(MashupReader.isCandidate(PartName(rawValue: "/customXml/item12.xml")))
         #expect(MashupReader.isCandidate(PartName(rawValue: "/CustomXML/Item.xml")))
         #expect(!MashupReader.isCandidate(PartName(rawValue: "/customXml/_rels/item1.xml.rels")))
-        #expect(!MashupReader.isCandidate(PartName(rawValue: "/xl/workbook.xml")))
+        for name in ["/customXml/queries.xml", "/customXml/a/b.XML", "/customXml/itemProps/a.xml", "/customXml/.xml"] {
+            #expect(MashupReader.isCandidate(PartName(rawValue: name)), "\(name)")
+        }
+        for name in [
+            "/xl/workbook.xml", "/customXml/itemProps1.xml", "/customXml/ItemProps12.xml", "/customXml/data.bin",
+            "/customXml/_rels/queries.xml.rels", "/xl/customXml/item1.xml", "/customXml.xml",
+        ] {
+            #expect(!MashupReader.isCandidate(PartName(rawValue: name)), "\(name)")
+        }
     }
 
     @Test func missingPart() throws {
@@ -257,8 +265,13 @@ extension MashupReading {
         ("List = Excel.CurrentWorkbook, All = List()", true),
         ("Excel.Workbook(File.Contents(\"a\"))", false),
         ("Record.Field(#shared, \"Excel.\" & Rest)()", true),
-        ("Expression.Evaluate(Text)", true),
-        ("shared Q = #table({}, {})", false),
+        ("Expression.Evaluate(Text)", true), ("Record.Field(#sections[Section1], Name)", true),
+        (##"#"Excel.Current#(0057)orkbook"()"##, true), (##"#"#(0045,0078)cel.#(00000043)urrentWorkbook""##, true),
+        (##"#"Expression#(002E)Evaluate"(Text)"##, true), (##"#"a #(new)" = 1"##, true), (##"#"a #(lf"##, true),
+        (##"#"#(D800)" = 1"##, true),
+        // names of steps as Excel writes them
+        (##"#"Changed Type" = #"a ""b"" #(lf)#(tab)#(cr)#(#)", Tab = "#(tab)""##, false),
+        (##"#"open"##, false), ("#\"", false),
     ])
     func wholeList(text: String, expected: Bool) {
         #expect(MashupQueries(text: text).readsWholeNameList == expected)
