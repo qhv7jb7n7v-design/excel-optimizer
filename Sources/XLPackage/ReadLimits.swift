@@ -18,6 +18,11 @@ public struct ReadLimits: Codable, Sendable {
     public var maxXMLDepth = 256  // libxml2 does not limit nesting in SAX mode
     public var maxUnknownNamespaces = 4_096  // distinct URIs outside the vocabulary, per part
     public var maxConcurrentPartReads = 4  // min(4, cores) at runtime (A2-5)
+    // Macros (design 4.2, section 8). Past any of them the project counts as not read.
+    public var maxVBAProjectBytes: Int64 = 64 << 20  // `vbaProject.bin`
+    public var maxVBATextBytes = 64 << 20  // decompressed text of all modules
+    public var maxVBAFormBytes = 4 << 20  // the forms are searched once per length of a name
+    public var maxVBAModules = 10_000  // modules and forms
 
     public init() {}
 

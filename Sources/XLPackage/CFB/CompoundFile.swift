@@ -7,7 +7,8 @@ public enum CompoundFileError: Error, Sendable, Equatable {
     case io(errno: Int32)
 }
 
-/// An OLE compound file ([MS-CFB]), read only as far as F-01 needs: the directory and the start of a stream.
+/// An OLE compound file ([MS-CFB]). F-01 reads the root storage and the start of a stream; the macros need every
+/// storage and whole streams (`allStreams`, `contents`).
 /// Every sector number and chain length is checked; nothing is allocated from a length the file declares.
 public struct CompoundFile: Sendable {
     private static let endOfChain: UInt32 = 0xFFFF_FFFE
@@ -17,7 +18,7 @@ public struct CompoundFile: Sendable {
     private static let miniSectorSize = 64
     private static let noEntry: UInt32 = 0xFFFF_FFFF
 
-    private struct Stream: Sendable {
+    fileprivate struct Stream: Sendable {
         let start: UInt32
         let size: UInt64
     }
@@ -32,6 +33,7 @@ public struct CompoundFile: Sendable {
     private var miniCutoff: UInt64 = 0
     private var miniFATSectors: [UInt32] = []
     private var miniStreamSectors: [UInt32] = []
+    private var directoryStart: UInt32 = 0
 
     /// The streams and storages directly in the root storage, upper-cased per [MS-CFB] §2.6.4 (simple case
     /// mapping). What an embedded object holds in its own storage is not listed.
@@ -72,7 +74,8 @@ public struct CompoundFile: Sendable {
         var result = CompoundFile(
             file: file, sectorSize: sectorSize, sectorCount: sectorCount, fatSectors: fatSectors,
             maxStreamBytes: maxStreamBytes)
-        try result.readDirectory(start: le32(header, 48))
+        result.directoryStart = le32(header, 48)
+        try result.readRootStorage(try result.directory())
         result.miniCutoff = UInt64(le32(header, 56))
         let miniFATStart = le32(header, 60)
         if miniFATStart <= lastRegular { result.miniFATSectors = try result.existingChain(miniFATStart) }
@@ -114,10 +117,79 @@ public struct CompoundFile: Sendable {
         return Array(result.prefix(wanted))
     }
 
+    // MARK: every storage
+
+    /// A stream and where it lies. The whole path is not kept: storages nested thousands deep would make it long.
+    struct Entry: Sendable {
+        let name: String  // upper-cased
+        let storage: String  // the storage that holds it, upper-cased; "" for the root
+        let depth: Int  // 0: in the root storage
+        fileprivate let stream: Stream
+    }
+
+    /// The streams of all storages, in no particular order.
+    func allStreams() throws(CompoundFileError) -> [Entry] {
+        let directory = try directory()
+        let count = directory.count / Self.directoryEntrySize
+        guard count > 0 else { throw CompoundFileError.corrupted(.directoryTree) }
+        var result: [Entry] = []
+        var visited: Set<UInt32> = [0]  // an entry has one place in one tree
+        var pending = [(index: Self.le32(directory, 76), storage: "", depth: 0)]
+        while let (index, storage, depth) = pending.popLast() {
+            guard index != Self.noEntry else { continue }
+            guard index < count, visited.insert(index).inserted else {
+                throw CompoundFileError.corrupted(.directoryTree)
+            }
+            let offset = Int(index) * Self.directoryEntrySize
+            pending.append((Self.le32(directory, offset + 68), storage, depth))
+            pending.append((Self.le32(directory, offset + 72), storage, depth))
+            let type = directory[offset + 66]
+            guard Self.le16(directory, offset + 64) >= 2, type == 1 || type == 2 else { continue }
+            let name = try Self.name(directory, at: offset)
+            if type == 1 {
+                pending.append((Self.le32(directory, offset + 76), name, depth + 1))
+            } else {
+                result.append(Entry(name: name, storage: storage, depth: depth, stream: stream(directory, at: offset)))
+            }
+        }
+        return result
+    }
+
+    /// The whole stream, or an error if its chain is shorter than its size. `left` is what the caller may still
+    /// read: streams of a sound file never hold more than the file, while a damaged directory may name one chain
+    /// many times. Memory is taken as the sectors come, not by the declared size.
+    func contents(of entry: Entry, left: inout Int64) throws(CompoundFileError) -> [UInt8] {
+        guard let size = Int(exactly: entry.stream.size), Int64(size) <= left else {
+            throw CompoundFileError.corrupted(.outOfBounds)
+        }
+        left -= Int64(size)
+        // the only value the format allows (§2.2)
+        guard miniCutoff == 4096 else { throw CompoundFileError.corrupted(.outOfBounds) }
+        let isMini = entry.stream.size < miniCutoff
+        let table = isMini ? miniFATSectors : fatSectors
+        let entries = table.count * (sectorSize / 4)
+        var result: [UInt8] = []
+        var current = entry.stream.start
+        var cache = TableCache()
+        while result.count < size {
+            guard current <= Self.lastRegular, Int(current) < entries else {
+                throw CompoundFileError.corrupted(.outOfBounds)
+            }
+            let bytes = isMini ? try miniSector(Int(current)) : try sectorBytes(current)
+            // a sector cut short may only be the last one
+            guard bytes.count == (isMini ? Self.miniSectorSize : sectorSize) || result.count + bytes.count >= size
+            else { throw CompoundFileError.corrupted(.outOfBounds) }
+            result += bytes
+            if result.count < size { current = try tableEntry(Int(current), in: table, cache: &cache) }
+        }
+        result.removeSubrange(size...)
+        return result
+    }
+
     // MARK: directory
 
-    private mutating func readDirectory(start: UInt32) throws(CompoundFileError) {
-        let chain = try chain(start)
+    private func directory() throws(CompoundFileError) -> [UInt8] {
+        let chain = try chain(directoryStart)
         guard Int64(chain.count) * Int64(sectorSize) <= maxStreamBytes else {
             throw CompoundFileError.corrupted(.outOfBounds)
         }
@@ -126,7 +198,7 @@ public struct CompoundFile: Sendable {
         guard directory.count.isMultiple(of: Self.directoryEntrySize) else {
             throw CompoundFileError.corrupted(.directoryTruncated)
         }
-        try readRootStorage(directory)
+        return directory
     }
 
     /// Walks the sibling tree under entry 0, the root storage ([MS-CFB] §2.6). Nested storages are not entered.
@@ -147,13 +219,19 @@ public struct CompoundFile: Sendable {
             let nameLength = Int(Self.le16(directory, offset + 64))
             let type = directory[offset + 66]
             guard nameLength >= 2, type == 1 || type == 2 else { continue }
-            guard nameLength <= 64 else { throw CompoundFileError.corrupted(.outOfBounds) }
-            var units: [UInt16] = []
-            for position in stride(from: offset, to: offset + nameLength - 2, by: 2) {
-                units.append(Self.le16(directory, position))
-            }
-            streams[Self.upperCased(String(decoding: units, as: UTF16.self))] = stream(directory, at: offset)
+            streams[try Self.name(directory, at: offset)] = stream(directory, at: offset)
         }
+    }
+
+    /// Upper-cased; the caller checked that the length is at least 2.
+    private static func name(_ directory: [UInt8], at offset: Int) throws(CompoundFileError) -> String {
+        let length = Int(le16(directory, offset + 64))
+        guard length <= 64 else { throw CompoundFileError.corrupted(.outOfBounds) }
+        var units: [UInt16] = []
+        for position in stride(from: offset, to: offset + length - 2, by: 2) {
+            units.append(le16(directory, position))
+        }
+        return upperCased(String(decoding: units, as: UTF16.self))
     }
 
     /// With 512-byte sectors (version 3) only the low half of the size counts: some writers leave the high half

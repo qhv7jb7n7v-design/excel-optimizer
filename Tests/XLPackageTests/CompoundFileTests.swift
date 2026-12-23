@@ -16,6 +16,10 @@ private func exercise(_ bytes: [UInt8]) throws {
             for name in container.streamNames {
                 _ = try container.streamPrefix(name, upTo: 1 << 20)
             }
+            var left = file.size
+            for entry in try container.allStreams() {
+                _ = try container.contents(of: entry, left: &left)
+            }
         } catch {}
     }
 }
@@ -38,6 +42,28 @@ private func exercise(_ bytes: [UInt8]) throws {
         let container = try CompoundFile.open(file, maxStreamBytes: 8 << 20)
         #expect(container.streamNames.contains(stream))
         #expect(BIFFRecords.hasFilePass(try container.streamPrefix("workbook", upTo: 1 << 20)) == encrypted)
+    }
+
+    /// Whole streams agree with the starts F-01 reads; nested storages are listed with the storage that holds them.
+    @Test(arguments: ["neg_lo_xls_biff8.xls", "neg_lo_xls_encrypted.xls", "neg_lo_encrypted.xlsx"])
+    func wholeStreams(name: String) throws {
+        let file = try ReadOnlyFile(url: Fixtures.url("F-01/\(name)"))
+        let container = try CompoundFile.open(file, maxStreamBytes: 8 << 20)
+        let entries = try container.allStreams()
+        let root = entries.filter { $0.depth == 0 }
+        #expect(!root.isEmpty)
+        #expect(root.allSatisfy { $0.storage.isEmpty && container.streamNames.contains($0.name) })
+        #expect(entries.allSatisfy { $0.depth == 0 || !$0.storage.isEmpty })
+        for entry in root {
+            var left = file.size
+            let whole = try container.contents(of: entry, left: &left)
+            #expect(whole == (try container.streamPrefix(entry.name, upTo: 8 << 20)))
+            #expect(left == file.size - Int64(whole.count))
+            var tooLittle = Int64(whole.count) - 1
+            #expect(throws: CompoundFileError.corrupted(.outOfBounds)) {
+                try container.contents(of: entry, left: &tooLittle)
+            }
+        }
     }
 
     @Test func filePassStopsAtTheEndOfTheGlobals() {
