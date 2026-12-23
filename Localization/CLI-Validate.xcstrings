@@ -337,6 +337,22 @@
         }
       }
     },
+    "md.validate.name.reserved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "removed, but Excel uses it by itself"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "удалено, но Excel использует его сам"
+          }
+        }
+      }
+    },
     "md.validate.name.unmatched": {
       "localizations": {
         "en": {

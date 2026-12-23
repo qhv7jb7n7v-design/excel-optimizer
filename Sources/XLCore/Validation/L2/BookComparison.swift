@@ -85,6 +85,8 @@ public struct BookNameDifference: Codable, Sendable, Hashable, Comparable {
         case used
         /// The source has no such name at this place: added, changed or moved. The first one only.
         case unmatched
+        /// The copy lacks it, and Excel or a macro takes it without a mention: `Auto_Open`, `Print_Area`.
+        case reserved
     }
 
     public let kind: Kind
@@ -267,6 +269,9 @@ private final class BookComparisonRun {
     /// False: `xl/workbook.xml` is compared by its bytes.
     private var isWorkbookMatched = false
     private var removedTexts = RemovedNames([])
+    private var kinds = RemovedNameKinds()
+    /// Functions of the copy with a computed address.
+    private var calls: L2Calls = []
     /// The names that are mentioned, by hash, and where: no more than `listLimit`.
     private var mentioned: [UInt64: PartName] = [:]
     private(set) var removed = RemovedList(names: [], links: [])
@@ -364,6 +369,10 @@ private final class BookComparisonRun {
             isWorkbookMatched = true
             removed = RemovedList(names: positions.map { UInt32($0) }, links: removed.links)
             removedTexts = RemovedNames(positions.map { source.names[$0].text })
+            guard !positions.isEmpty else { return }
+            kinds = try RemovedNameKinds.read(
+                Set(positions), try stream(workbook, old), macroSheets: RemovedNameKinds.macroSheets(old.context),
+                limits: old.limits)
         } catch {
             // it is not known what differs, only that the bytes do
             try checkCancellation()
@@ -421,13 +430,12 @@ private final class BookComparisonRun {
             limits: old.limits)
         let texts = removedTexts
         let positions = Set(removed.names.map { Int($0) })
-        typealias Outcome = Result<CopyMentions.Reading, SheetFormError>
         var jobs: [(part: PartName, content: CopyMentions.Content, run: @Sendable () -> Outcome)] = []
         for part in new.package.index.parts {
             let content = search.content(of: part)
             switch content {
             case .other: continue
-            case .relationships, .macros, .queries: if texts.isEmpty { continue }
+            case .relationships, .macros, .queries, .controls: if texts.isEmpty { continue }
             case .formulas: break
             }
             if content != .relationships { names.partsSearched += 1 }
@@ -447,6 +455,31 @@ private final class BookComparisonRun {
                     }
                 ))
         }
+        try await perform(jobs.map { ($0.part, $0.content, $0.run) })
+        guard calls.contains(.address), !texts.isEmpty else { return }
+        // the text of a cell may be the address
+        try await perform(
+            jobs.filter { $0.content == .formulas }.map { job in
+                (
+                    job.part, job.content,
+                    {
+                        do throws(SheetFormError) {
+                            let found = try search.readCells(
+                                job.part, names: texts, limit: BookComparisonResult.listLimit)
+                            return .success(.read(found, leadsElsewhere: false, calls: []))
+                        } catch {
+                            return .failure(error)
+                        }
+                    }
+                )
+            })
+    }
+
+    private typealias Outcome = Result<CopyMentions.Reading, SheetFormError>
+
+    private func perform(
+        _ jobs: [(part: PartName, content: CopyMentions.Content, run: @Sendable () -> Outcome)]
+    ) async throws(CancellationError) {
         await withTaskGroup(of: (Int, Outcome).self) { group in
             var next = 0
             func start() {
@@ -475,7 +508,12 @@ private final class BookComparisonRun {
         _ part: PartName, _ content: CopyMentions.Content, _ outcome: Result<CopyMentions.Reading, SheetFormError>
     ) {
         switch outcome {
-        case .success(.read(let found, let leadsElsewhere)):
+        case .success(.read(let found, let leadsElsewhere, let computed)):
+            calls.formUnion(computed)
+            // it may call any of them, or none
+            if computed.contains(.indirect), kinds.hasMoreThanError {
+                unreadable.insert(BookUnreadablePart(part: part, side: .copy, reason: .unclear))
+            }
             for hash in found.hashes.sorted() {
                 if mentioned[hash] != nil { continue }
                 if mentioned.count < BookComparisonResult.listLimit {
@@ -515,6 +553,16 @@ private final class BookComparisonRun {
                             RemovedName(
                                 index: name.index, name: Self.clipped(name.name), sheet: name.sheet, group: name.group,
                                 isHidden: name.isHidden))
+                    }
+                    if kinds.reserved.contains(Int(name.index)) {
+                        if names.differences.count < BookComparisonResult.listLimit {
+                            names.differences.insert(
+                                BookNameDifference(
+                                    kind: .reserved, name: Self.clipped(name.name), sheet: name.sheet,
+                                    part: old.mainPart))
+                        } else {
+                            names.differencesGoOn = true
+                        }
                     }
                     guard !mentioned.isEmpty, let part = mentioned[RemovedNames.hash(of: name.name.value)] else {
                         return

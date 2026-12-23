@@ -541,14 +541,14 @@ private func expected(_ card: String) throws -> [String: Expected] {
 
     /// The group the plan gives (here always `ordinary`) says nothing: L2 reads the bodies.
     @Test(arguments: [
-        ("Plain", false), ("Hidden", false), ("Empty", false), ("Macro", false), ("Quoted", false), ("Broken", true),
+        ("Plain", false), ("Hidden", false), ("Empty", false), ("Quoted", false), ("Broken", true),
         ("Partly", true), ("Dead", true),
     ])
     func macrosNobodyCanReadHoldAllButDeadNames(_ name: String, goes: Bool) async throws {
         var parts = try changed(
             parts(), "xl/workbook.xml", "</definedNames>",
             #"<definedName name="Plain">S!$A$1</definedName><definedName name="Hidden" hidden="1">1</definedName>"#
-                + #"<definedName name="Empty"/><definedName name="Macro" xlm="1">#REF!</definedName>"#
+                + #"<definedName name="Empty"/>"#
                 + #"<definedName name="Quoted">"[1]Data!A1"</definedName><definedName name="Broken">#REF!</definedName>"#
                 + #"<definedName name="Partly">S!$A$1+S!#REF!</definedName></definedNames>"#)
         parts = try changed(
@@ -585,6 +585,155 @@ private func expected(_ card: String) throws -> [String: Expected] {
         #expect(dead > 1_000)
         for body in ["", "1", "S!$A$1", "[0]!Name", #""[1]Data!A1""#, "T[1]", "#N/A"] {
             #expect(!BookNameTexts.isDead(body), "\(body)")
+        }
+    }
+
+    /// Nothing mentions them, and still they may not go.
+    @Test(arguments: [
+        (#"name="Auto_Open_Report""#, "S!$A$1", true), (#"name="auto_close""#, "#REF!", true),
+        (#"name="Print_Area""#, "S!$A$1", true), (#"name="_xlnm.Extract""#, "S!$A$1", true),
+        (#"name="Key" shortcutKey="k""#, "S!$A$1", true), (#"name="Group" functionGroupId="1""#, "1", true),
+        (#"name="Flag" xlm="1""#, "S!$A$1", true), (#"name="Sheet""#, "Macro1!$A$1", true),
+        (#"name="Quoted""#, "'macro1'!$A$1", true), (#"name="Print_Areas""#, "S!$A$1", false),
+        (#"name="MyAuto_Open""#, "S!$A$1", false), (#"name="Flag0" xlm="0""#, "S!$A$1", false),
+        (#"name="Text""#, "&quot;Macro1!&quot;", false),
+    ])
+    func aNameExcelTakesByItselfMayNotGo(_ attributes: String, body: String, isRefused: Bool) async throws {
+        var parts = try changed(
+            parts(), "xl/workbook.xml", "</definedNames>",
+            "<definedName \(attributes)>\(body)</definedName></definedNames>")
+        parts = try changed(
+            parts, "xl/workbook.xml", "</sheets>", #"<sheet name="Macro1" sheetId="9" r:id="m1"/></sheets>"#)
+        parts = try changed(
+            parts, "xl/_rels/workbook.xml.rels", "</Relationships>",
+            #"<Relationship Id="m1" Type="http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet" "#
+                + #"Target="macrosheets/sheet1.xml"/></Relationships>"#)
+        parts = try changed(
+            parts, "[Content_Types].xml", "</Types>",
+            #"<Override PartName="/xl/macrosheets/sheet1.xml" ContentType="application/vnd.ms-excel.macrosheet+xml"/>"#
+                + "</Types>")
+        parts.append(
+            PackagePart(
+                "xl/macrosheets/sheet1.xml",
+                #"<xm:macrosheet xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"/>"#))
+        let name = try #require(attributes.split(separator: "\"").dropFirst().first.map(String.init))
+        try await withBook(parts) { book in
+            let plan = try book.plan(names: [name], links: [])
+            let report = try await book.write(plan)
+            #expect(report.differences == (isRefused ? [L2Difference(part: workbook, check: .definedNames)] : []))
+            let result = try await comparison(book, plan).result
+            #expect(result.outcome == (isRefused ? .different : .same))
+            #expect(result.nameDifferences.map(\.kind) == (isRefused ? [.reserved] : []))
+        }
+    }
+
+    /// `f`: the formula of a cell, or of a threshold; `text`: of another cell.
+    private func book(formula: String, inRule: Bool = false, text: String = "x", isShared: Bool = false) throws
+        -> [PackagePart]
+    {
+        let formula = formula.replacing("&", with: "&amp;").replacing("\"", with: "&quot;")
+        var parts = try changed(
+            parts(), "xl/worksheets/sheet1.xml", "</sheetData>",
+            #"<row r="9"><c r="A9"><f>\#(inRule ? "1" : formula)</f></c>"#
+                + (isShared
+                    ? ""
+                    : #"<c r="B9" t="inlineStr"><is><r><t>\#(text.prefix(1))</t></r><r><t>"#
+                        + #"\#(text.dropFirst())</t></r><rPh sb="0" eb="1"><t>zz</t></rPh></is></c>"#)
+                + "</row></sheetData>")
+        if inRule {
+            parts = try changed(
+                parts, "xl/worksheets/sheet1.xml", "<dataValidations",
+                #"<conditionalFormatting sqref="A2"><cfRule type="colorScale" priority="7"><colorScale>"#
+                    + #"<cfvo type="formula" val="\#(formula)"/><cfvo type="max"/><color rgb="FF000000"/>"#
+                    + #"<color rgb="FFFFFFFF"/></colorScale></cfRule></conditionalFormatting><dataValidations"#)
+        }
+        if isShared {
+            parts.append(
+                PackagePart("xl/sharedStrings.xml", #"<sst xmlns="\#(spreadsheet)"><si><t>\#(text)</t></si></sst>"#))
+            parts = try changed(
+                parts, "[Content_Types].xml", "</Types>",
+                override("sharedStrings.xml", "spreadsheetml.sharedStrings") + "</Types>")
+        }
+        return parts
+    }
+
+    /// `Dead` refers to another book, which is more than an error: an unknown address may be its name.
+    @Test(
+        arguments: [
+            ("INDIRECT(A1)", true), ("indirect (\"De\"&A1)", true), ("INDIRECT(\"A1\",A2)", false),
+            ("INDIRECT( \"A1\" )", false), ("INDIRECT(\"Dead\")", true), ("MYINDIRECT(A1)", false), ("INDIRECT", false),
+        ])
+    func anIndirectOfAComputedAddressHoldsTheNames(_ formula: String, isRefused: Bool) async throws {
+        for inRule in [false, true] {
+            try await withBook(try book(formula: formula, inRule: inRule)) { book in
+                let report = try await book.write(try book.plan(names: ["Dead"], links: []))
+                #expect(report.differences == (isRefused ? [L2Difference(part: sheet, check: .definedNames)] : []))
+            }
+        }
+    }
+
+    @Test func anIndirectDoesNotHoldAnError() async throws {
+        let parts = try changed(try book(formula: "INDIRECT(A1)"), "xl/workbook.xml", "[1]Data!$A$1", "'S'!#REF!")
+        try await withBook(parts) { book in
+            let report = try await book.write(try book.plan(names: ["Dead"], links: []))
+            #expect(report.passed)
+        }
+        for body in ["#REF!", " S!#REF! ", "'It''s'!#REF!"] { #expect(RemovedNameKinds.isOnlyError(body), "\(body)") }
+        for body in ["", "S!$A$1+#REF!", "#REF!+1", "[1]S!#REF!", "'[1]S'!#REF!", "'A'!B1+'C'!#REF!"] {
+            #expect(!RemovedNameKinds.isOnlyError(body), "\(body)")
+        }
+    }
+
+    /// The address is put together from the text of a cell.
+    @Test(
+        arguments: [
+            ("HYPERLINK(\"#\"&B9,\"x\")", "Dead", true), ("HYPERLINK(B9)", "#dead", true),
+            ("HYPERLINK(B9)", "#S!Dead", true),
+            ("HYPERLINK(B9)", "S!Dead", true), ("HYPERLINK(B9)", " Dead ", true), ("HYPERLINK(B9)", "Dead end", false),
+            ("HYPERLINK(\"http://a\",B9)", "Dead", false), ("B9", "Dead", false),
+        ])
+    func aComputedAddressHoldsTheNamesInCells(_ formula: String, text: String, isRefused: Bool) async throws {
+        for isShared in [false, true] {
+            try await withBook(try book(formula: formula, text: text, isShared: isShared)) { book in
+                let plan = try book.plan(names: ["Dead"], links: [])
+                let part = isShared ? PartName(rawValue: "/xl/sharedStrings.xml") : sheet
+                let report = try await book.write(plan)
+                #expect(report.differences == (isRefused ? [L2Difference(part: part, check: .definedNames)] : []))
+                let result = try await comparison(book, plan).result
+                #expect(result.outcome == (isRefused ? .different : .same))
+                #expect(result.nameDifferences.map(\.kind) == (isRefused ? [.used] : []))
+            }
+        }
+    }
+
+    /// `й` as one character and as two, both ways.
+    @Test func accentsApartAreTheSameName() async throws {
+        let forms = ["\u{439}", "\u{438}\u{306}"]
+        for (name, used) in [(forms[0], forms[1]), (forms[1], forms[0])] {
+            let parts = try changed(try book(formula: "Кра\(used)+1"), "xl/workbook.xml", "\"Dead\"", "\"КРА\(name)\"")
+            try await withBook(parts) { book in
+                let report = try await book.write(try book.plan(names: ["КРА\(name)"], links: []))
+                #expect(report.differences == [L2Difference(part: sheet, check: .definedNames)])
+            }
+        }
+    }
+
+    @Test(arguments: [
+        ("\u{1}\u{0}Dead\u{0}", false, true), ("\u{0}DEAD!", true, true), ("xDead", true, false),
+        ("Live", false, false),
+    ])
+    func aControlHoldsTheNamesInIt(_ text: String, isWide: Bool, isRefused: Bool) async throws {
+        var control = PackagePart("xl/activeX/activeX1.bin", "")
+        // from an odd offset too
+        control.data = isWide ? [7] + text.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] } : Array(text.utf8)
+        var parts = try changed(
+            parts(), "[Content_Types].xml", "</Types>",
+            #"<Default Extension="bin" ContentType="application/vnd.ms-office.activeX"/></Types>"#)
+        parts.append(control)
+        try await withBook(parts) { book in
+            let report = try await book.write(try book.plan(names: ["Dead"], links: []))
+            let part = PartName(rawValue: "/xl/activeX/activeX1.bin")
+            #expect(report.differences == (isRefused ? [L2Difference(part: part, check: .definedNames)] : []))
         }
     }
 

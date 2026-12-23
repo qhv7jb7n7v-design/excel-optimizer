@@ -1,3 +1,4 @@
+import Foundation
 import XLPackage
 
 // Parts of the copy other than sheets, for L2 (design 4.2, 7.2, items 3 and 4): the ones the plan edits are the
@@ -221,8 +222,14 @@ final class MentionReader: XMLEventHandler {
     private static let linkTarget = XMLName(nil, "linkTarget")
     private static let vocabulary = XMLVocabulary(
         L2Places.texts + L2Places.attributes + silentRoots + grid
-            + [pivotSource, nameAttribute, property, linkTarget])
+            + [pivotSource, nameAttribute, property, linkTarget, threshold, value])
+    /// The threshold of a colour scale or of a set of icons may be a formula.
+    private static let threshold = XMLName(.spreadsheetML, "cfvo")
+    private static let value = XMLName(nil, "val")
     private static let propertyID = vocabulary.id(of: property)
+    private static let thresholdID = vocabulary.id(of: threshold)
+    private static let valueID = vocabulary.id(of: value)
+    private static let nameBodyID = vocabulary.id(of: XMLName(.spreadsheetML, "definedName"))
     private static let linkTargetID = vocabulary.id(of: linkTarget)
     private static let pivotSourceID = vocabulary.id(of: pivotSource)
     private static let nameID = vocabulary.id(of: nameAttribute)
@@ -236,6 +243,8 @@ final class MentionReader: XMLEventHandler {
     private let places = MentionReader.places
     private(set) var found: RemovedNames.Found
     private(set) var leadsElsewhere = false
+    /// Not those in the body of a name: whether that name is used is not known here.
+    private(set) var calls: L2Calls = []
     var callsRemovedName: Bool { !found.isEmpty }
 
     init(names: RemovedNames, targets: LinkTargets?, limit: Int = 1) {
@@ -262,6 +271,9 @@ final class MentionReader: XMLEventHandler {
             if name == Self.pivotSourceID, let source = Self.nameID.flatMap({ element.attribute($0) }) {
                 look(at: source)
             }
+            if name == Self.thresholdID, let value = Self.valueID.flatMap({ element.attribute($0) }) {
+                look(at: value)
+            }
             if name == Self.propertyID {
                 if let target = Self.linkTargetID.flatMap({ element.attribute($0) }) { look(at: target) }
                 return directive
@@ -276,7 +288,7 @@ final class MentionReader: XMLEventHandler {
     }
 
     func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
-        look(at: value)
+        look(at: value, isNameBody: name == Self.nameBodyID)
         return directive
     }
 
@@ -284,12 +296,84 @@ final class MentionReader: XMLEventHandler {
         (found.isFull || names.isEmpty) && (leadsElsewhere || targets == nil) ? .stop : .proceed
     }
 
-    private func look(at formula: String) {
+    private func look(at formula: String, isNameBody: Bool = false) {
         var formula = formula
         formula.withUTF8 { bytes in
-            if !found.isFull, !names.isEmpty { names.find(calledIn: bytes, &found) }
+            if !found.isFull, !names.isEmpty {
+                if isNameBody {
+                    names.find(calledIn: bytes, &found)
+                } else {
+                    names.find(calledIn: bytes, &found, &calls)
+                }
+            }
             if !leadsElsewhere, let targets, !targets.keepsAll(in: bytes) { leadsElsewhere = true }
         }
+    }
+}
+
+/// Looks through the texts of cells of a sheet, or through the shared strings, for names a `HYPERLINK` with a computed
+/// address may lead to.
+final class CellMentionReader: XMLEventHandler {
+    private static let roots = ["worksheet", "sst"].map { XMLName(.spreadsheetML, $0) }
+    private static let names = ["c", "v", "t", "si", "is", "rPh"].map { XMLName(.spreadsheetML, $0) }
+    private static let type = XMLName(nil, "t")
+    private static let vocabulary = XMLVocabulary(roots + names + [type])
+    private static let rootIDs = Set(roots.compactMap(vocabulary.id(of:)))
+    private static let ids = names.map(vocabulary.id(of:))
+    private static let typeID = vocabulary.id(of: type)
+
+    private let names: RemovedNames
+    private(set) var found: RemovedNames.Found
+    private var isFormulaText = false
+    private var phonetics = 0
+    /// The runs of one string.
+    private var runs: String?
+
+    init(names: RemovedNames, limit: Int = 1) {
+        self.names = names
+        found = RemovedNames.Found(limit: limit)
+    }
+
+    func read(_ source: any ByteSource, limits: ReadLimits) throws(SheetFormError) {
+        do throws(PartReadError) {
+            let summary = try XMLReader(vocabulary: Self.vocabulary, limits: limits).parse(source, handler: self)
+            if summary.cancelled { throw .missing }
+        } catch {
+            if Task.isCancelled { throw .cancelled }
+            throw .unreadable(row: nil)
+        }
+    }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        if element.depth == 0, !(element.name.map(Self.rootIDs.contains) ?? false) { return .stop }
+        guard let name = element.name else { return .proceed }
+        if name == Self.ids[0] {
+            isFormulaText = Self.typeID.flatMap { element.attribute($0) } == "str"
+        } else if name == Self.ids[1] {
+            return isFormulaText ? .collectText : .proceed
+        } else if name == Self.ids[2] {
+            return runs != nil && phonetics == 0 ? .collectText : .proceed
+        } else if name == Self.ids[3] || name == Self.ids[4] {
+            runs = ""
+        } else if name == Self.ids[5] {
+            phonetics += 1
+        }
+        return .proceed
+    }
+
+    func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
+        if name == Self.ids[1] { names.find(inCell: value, &found) } else { runs?.append(value) }
+        return found.isFull ? .stop : .proceed
+    }
+
+    func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
+        guard let name else { return .proceed }
+        if name == Self.ids[5] { phonetics -= 1 }
+        if name == Self.ids[3] || name == Self.ids[4], let text = runs {
+            runs = nil
+            names.find(inCell: text, &found)
+        }
+        return found.isFull ? .stop : .proceed
     }
 }
 
@@ -364,10 +448,10 @@ final class HyperlinkReader: XMLEventHandler {
 /// What the copy says about removed names, part by part: formulas, macros, queries and hyperlinks. For the check of a
 /// write and for `xlopt validate`.
 struct CopyMentions: Sendable {
-    enum Content { case formulas, macros, queries, relationships, other }
+    enum Content { case formulas, macros, queries, controls, relationships, other }
 
     enum Reading {
-        case read(RemovedNames.Found, leadsElsewhere: Bool)
+        case read(RemovedNames.Found, leadsElsewhere: Bool, calls: L2Calls)
         /// A project of macros or queries nobody can read in the copy.
         case unreadable(sourceReads: Bool)
     }
@@ -409,6 +493,12 @@ struct CopyMentions: Sendable {
             return name == "/docprops/custom.xml" || type.hasSuffix("custom-properties+xml") ? .formulas : .other
         }
         if type == "application/vnd.ms-office.vbaproject" || name.hasSuffix("/vbaproject.bin") { return .macros }
+        // the saved state of a control: `activeX1.bin`
+        if name.hasSuffix(".bin"), let start = name.range(of: "activex", options: .backwards),
+            name[start.upperBound...].dropLast(4).allSatisfy({ $0.isASCII && $0.isNumber })
+        {
+            return .controls
+        }
         let isMarkup =
             type.hasSuffix("xml") && !type.hasPrefix("image/") || type.hasSuffix("vmldrawing")
             || name.hasSuffix(".xml") || name.hasSuffix(".vml")
@@ -426,15 +516,41 @@ struct CopyMentions: Sendable {
         case .formulas:
             let reader = MentionReader(names: names, targets: targets, limit: limit)
             try reader.read(open(part, in: copy), limits: limits)
-            return .read(reader.found, leadsElsewhere: reader.leadsElsewhere)
+            return .read(reader.found, leadsElsewhere: reader.leadsElsewhere, calls: reader.calls)
         case .relationships:
             let reader = HyperlinkReader(names: names, limit: limit)
             try reader.read(open(part, in: copy), limits: limits)
-            return .read(reader.found, leadsElsewhere: false)
+            return .read(reader.found, leadsElsewhere: false, calls: [])
         case .macros: return try macros(part, names, positions, limit)
         case .queries: return try queries(part, names, limit)
-        case .other: return .read(RemovedNames.Found(), leadsElsewhere: false)
+        case .controls: return .read(try controls(part, names, limit), leadsElsewhere: false, calls: [])
+        case .other: return .read(RemovedNames.Found(), leadsElsewhere: false, calls: [])
         }
+    }
+
+    /// The names the texts of cells in this part may lead a link to; none if it is no sheet and no shared strings.
+    func readCells(
+        _ part: PartName, names: RemovedNames, limit: Int
+    ) throws(SheetFormError) -> RemovedNames.Found {
+        let reader = CellMentionReader(names: names, limit: limit)
+        try reader.read(open(part, in: copy), limits: limits)
+        return reader.found
+    }
+
+    /// A control holds its settings and maybe a picture; a larger one is not read.
+    private static let maxControlBytes: Int64 = 32 << 20
+
+    private func controls(
+        _ part: PartName, _ names: RemovedNames, _ limit: Int
+    ) throws(SheetFormError) -> RemovedNames.Found {
+        var found = RemovedNames.Found(limit: limit)
+        do throws(PartReadError) {
+            names.find(inBinary: try copy.stream(part).readAll(maxBytes: Self.maxControlBytes), &found)
+        } catch {
+            if Task.isCancelled { throw .cancelled }
+            throw .unreadable(row: nil)
+        }
+        return found
     }
 
     private func macros(
@@ -449,11 +565,11 @@ struct CopyMentions: Sendable {
         }
         var found = RemovedNames.Found(limit: limit)
         for module in project.modules where !found.isFull { names.find(mentionedIn: module, &found) }
-        guard !found.isFull, project.hasForms else { return .read(found, leadsElsewhere: false) }
+        guard !found.isFull, project.hasForms else { return .read(found, leadsElsewhere: false, calls: []) }
         let texts = try BookNameTexts.read(positions, open(workbook, in: source), limits: limits)
-        guard let inForms = project.mentionedInForms(texts, fold: { $0.lowercased() }) else { throw .cancelled }
+        guard let inForms = project.mentionedInForms(texts, fold: L2Fold.ofBinary) else { throw .cancelled }
         for (text, isThere) in zip(texts, inForms) where isThere { found.add(RemovedNames.hash(of: text)) }
-        return .read(found, leadsElsewhere: false)
+        return .read(found, leadsElsewhere: false, calls: [])
     }
 
     private func queries(
@@ -471,7 +587,7 @@ struct CopyMentions: Sendable {
             if Task.isCancelled { throw .cancelled }
             return .unreadable(sourceReads: false)
         }
-        return .read(found, leadsElsewhere: false)
+        return .read(found, leadsElsewhere: false, calls: [])
     }
 
     func open(_ part: PartName, in package: any ReadOnlyPackage) throws(SheetFormError) -> any ByteSource {

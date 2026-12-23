@@ -1,3 +1,4 @@
+import Foundation
 import XLPackage
 
 // Which part `[N]` leads to, for L2 (design 4.2, section 7; ADR-0013, item 7). Nothing here is shared with the code
@@ -393,7 +394,86 @@ enum L2Formula {
     }()
 }
 
-/// The names a plan removes, by a hash of their text in lower case: 8 bytes a name. Two texts with one hash could only
+/// Functions that take an address from elsewhere, so that no formula says which name it calls.
+struct L2Calls: OptionSet, Sendable {
+    let rawValue: UInt8
+    /// `INDIRECT` of anything but one text constant: any name.
+    static let indirect = L2Calls(rawValue: 1)
+    /// `HYPERLINK` of the same: a name that is the text of a cell.
+    static let address = L2Calls(rawValue: 2)
+}
+
+extension L2Formula {
+    /// The call of the function whose name is at `word`, if its address is computed.
+    static func computedCall(_ bytes: UnsafeBufferPointer<UInt8>, _ word: Range<Int>) -> L2Calls {
+        let call: L2Calls
+        if equals(bytes, word, "indirect") {
+            call = .indirect
+        } else if equals(bytes, word, "hyperlink") {
+            call = .address
+        } else {
+            return []
+        }
+        var index = past(blanks: bytes, from: word.upperBound)
+        guard index < bytes.count, bytes[index] == UInt8(ascii: "(") else { return [] }
+        index = past(blanks: bytes, from: index + 1)
+        guard index < bytes.count, bytes[index] == UInt8(ascii: "\""), let close = closingQuote(bytes, of: index) else {
+            return call
+        }
+        index = past(blanks: bytes, from: close + 1)
+        let isWhole = index < bytes.count && (bytes[index] == UInt8(ascii: ",") || bytes[index] == UInt8(ascii: ")"))
+        return isWhole ? [] : call
+    }
+
+    private static func equals(
+        _ bytes: UnsafeBufferPointer<UInt8>, _ word: Range<Int>, _ name: StaticString
+    ) -> Bool {
+        word.count == name.utf8CodeUnitCount
+            && name.withUTF8Buffer { name in word.indices.allSatisfy { bytes[$0] | 0x20 == name[$0 - word.lowerBound] }
+            }
+    }
+
+    /// Every blank of Unicode counts, or a constant behind one would look computed.
+    private static func past(blanks bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
+        var index = start
+        while index < bytes.count {
+            if 9...13 ~= bytes[index] || 28...32 ~= bytes[index] {
+                index += 1
+            } else if bytes[index] == 0xC2, index + 1 < bytes.count, [0x85, 0xA0].contains(bytes[index + 1]) {
+                index += 2
+            } else if 0xE1...0xE3 ~= bytes[index], index + 2 < bytes.count,
+                String(decoding: bytes[index..<(index + 3)], as: UTF8.self).unicodeScalars.first?.properties
+                    .isWhitespace == true
+            {
+                index += 3
+            } else {
+                break
+            }
+        }
+        return index
+    }
+}
+
+/// How L2 folds a name: lower case, with the accents joined (NFC), as Excel takes `й` for `й` written as two marks.
+enum L2Fold {
+    static func of(_ text: String) -> String {
+        joined(text.lowercased())
+    }
+
+    /// For the text of a binary part: as it is and joined, as noise behind a name may look like an accent.
+    static func ofBinary(_ text: String) -> String {
+        let apart = text.lowercased()
+        let joined = joined(apart)
+        return apart.utf8.elementsEqual(joined.utf8) ? apart : apart + "\0" + joined
+    }
+
+    /// Nothing is joined below U+0300, whose first byte is 0xCC.
+    private static func joined(_ text: String) -> String {
+        text.utf8.contains { $0 >= 0xCC } ? text.precomposedStringWithCanonicalMapping : text
+    }
+}
+
+/// The names a plan removes, by a hash of their text in lower case and in the form NFC: 8 bytes a name. Two texts with one hash could only
 /// refuse a copy, never let one pass.
 struct RemovedNames: Sendable {
     private var hashes: Set<UInt64> = []
@@ -422,9 +502,45 @@ struct RemovedNames: Sendable {
         }
     }
 
-    /// Adds those a formula of the copy calls.
+    /// Adds those a formula of the copy calls, and to `calls` the functions with a computed address.
+    func find(calledIn formula: UnsafeBufferPointer<UInt8>, _ found: inout Found, _ calls: inout L2Calls) {
+        L2Formula.scan(
+            formula,
+            word: { word in
+                add(formula, word, to: &found)
+                if 8...9 ~= word.count { calls.formUnion(L2Formula.computedCall(formula, word)) }
+            }, number: { _, _ in })
+    }
+
     func find(calledIn formula: UnsafeBufferPointer<UInt8>, _ found: inout Found) {
-        L2Formula.scan(formula, word: { add(formula, $0, to: &found) }, number: { _, _ in })
+        var calls: L2Calls = []
+        find(calledIn: formula, &found, &calls)
+    }
+
+    /// Adds those the text of a cell may lead a `HYPERLINK` to: the whole of it, with a sheet or without, or any word
+    /// after `#`.
+    func find(inCell text: String, _ found: inout Found) {
+        if let mark = text.firstIndex(of: "#") { find(mentionedIn: String(text[text.index(after: mark)...]), &found) }
+        let whole = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = whole.lastIndex(of: "!").map { whole[whole.index(after: $0)...] } ?? whole[...]
+        guard !name.isEmpty, name.utf8.count <= 4 * 255 else { return }
+        // the title of a column has a blank or a dash where the name has "_"
+        for name in [String(name), String(name.map { $0 == " " || $0 == "-" ? "_" : $0 })] {
+            let hash = Self.hash(of: name)
+            if hashes.contains(hash) { found.add(hash) }
+        }
+    }
+
+    /// Adds those that are words of a binary part, in single bytes or in UTF-16 from either offset.
+    func find(inBinary bytes: [UInt8], _ found: inout Found) {
+        var readings = [String(String.UnicodeScalarView(bytes.map { Unicode.Scalar($0 < 32 ? 32 : $0) }))]
+        for start in 0...1 {
+            let units = stride(from: start, to: bytes.count - 1, by: 2).map {
+                max(UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8, 32)
+            }
+            readings.append(String(decoding: units, as: UTF16.self))
+        }
+        for reading in readings { find(mentionedIn: reading, &found) }
     }
 
     /// Adds those that are words of a macro or a query.
@@ -458,7 +574,7 @@ struct RemovedNames: Sendable {
         return name.withUTF8 { hash($0) }
     }
 
-    /// FNV-1a of `lowercased()`. ASCII and Russian letters are folded byte by byte.
+    /// FNV-1a of `L2Fold`. ASCII and Russian letters are folded byte by byte.
     private static func hash(_ word: UnsafeBufferPointer<UInt8>) -> UInt64 {
         var hash = seed
         var index = 0
@@ -498,7 +614,7 @@ struct RemovedNames: Sendable {
 
     private static func general(_ word: UnsafeBufferPointer<UInt8>) -> UInt64 {
         var hash = seed
-        for byte in String(decoding: word, as: UTF8.self).lowercased().utf8 { add(byte, to: &hash) }
+        for byte in L2Fold.of(String(decoding: word, as: UTF8.self)).utf8 { add(byte, to: &hash) }
         return hash
     }
 }

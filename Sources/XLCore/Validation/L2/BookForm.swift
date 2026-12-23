@@ -1,3 +1,4 @@
+import Foundation
 import XLPackage
 
 /// The names and links of a workbook as L2 compares them (design 4.2, 7.2, item 1): its own reading of
@@ -106,22 +107,6 @@ enum BookLinks {
 
 /// The names of the workbook at some positions, in lower case: for the forms of a macro project, which have no words.
 enum BookNameTexts {
-    /// Whether code that cannot be read may call one of the names at `positions` and work. Not if each of them holds
-    /// `#REF!` or refers to another book. What a name is, is read here: the plan may be wrong about it.
-    static func anyMayBeCalled(
-        _ positions: Set<Int>, _ source: any ByteSource, limits: ReadLimits
-    ) throws(SheetFormError) -> Bool {
-        let handler = KindHandler(positions)
-        do throws(PartReadError) {
-            _ = try XMLReader(vocabulary: KindHandler.vocabulary, limits: limits).parse(source, handler: handler)
-        } catch {
-            if Task.isCancelled { throw .cancelled }
-            throw .unreadable(row: nil)
-        }
-        if Task.isCancelled { throw .cancelled }
-        return handler.isFound
-    }
-
     static func isDead(_ body: String) -> Bool {
         var body = body
         return body.withUTF8 { bytes in
@@ -132,45 +117,6 @@ enum BookNameTexts {
             var isOfAnotherBook = false
             L2Formula.scan(bytes, word: { _ in }, number: { number, _ in if number > 0 { isOfAnotherBook = true } })
             return isOfAnotherBook
-        }
-    }
-
-    private final class KindHandler: XMLEventHandler {
-        private static let item = XMLName(.spreadsheetML, "definedName")
-        private static let macro = ["function", "vbProcedure", "xlm"].map { XMLName(nil, $0) }
-        static let vocabulary = XMLVocabulary([item] + macro)
-        private let itemID = vocabulary.id(of: item)
-        private let macroIDs = macro.compactMap(vocabulary.id(of:))
-        private let positions: Set<Int>
-        private var next = 0
-        private var isOpen = false
-        private(set) var isFound = false
-
-        init(_ positions: Set<Int>) {
-            self.positions = positions
-        }
-
-        func start(_ element: borrowing XMLStartElement) -> XMLDirective {
-            guard let name = element.name, name == itemID else { return .proceed }
-            defer { next += 1 }
-            guard positions.contains(next) else { return .proceed }
-            for flag in macroIDs {
-                if let value = element.attribute(flag), value != "0", value != "false" { isFound = true }
-            }
-            isOpen = true
-            return isFound ? .stop : .collectText
-        }
-
-        func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
-            isOpen = false
-            if !BookNameTexts.isDead(value) { isFound = true }
-            return isFound ? .stop : .proceed
-        }
-
-        func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
-            // no text at all
-            if isOpen, name == itemID { isFound = true }
-            return isFound ? .stop : .proceed
         }
     }
 
@@ -205,9 +151,125 @@ enum BookNameTexts {
         func start(_ element: borrowing XMLStartElement) -> XMLDirective {
             guard let name = element.name, name == itemID else { return .proceed }
             if positions.contains(next), let text = nameID.flatMap({ element.attribute($0) }) {
-                names.append(text.lowercased())
+                names.append(L2Fold.of(text))
             }
             next += 1
+            return .proceed
+        }
+    }
+}
+
+/// What the removed names are, read from the source: the plan may be wrong about it.
+struct RemovedNameKinds: Sendable, Equatable {
+    /// Positions of the names Excel or a macro takes by themselves: they may not go, whoever mentions them.
+    private(set) var reserved: Set<Int> = []
+    /// Some name refers to this book or to a value, so code that cannot be read may call it and work.
+    private(set) var hasLive = false
+    /// Some name is more than `#REF!`, so an `INDIRECT` of a computed address may call it.
+    private(set) var hasMoreThanError = false
+
+    static func read(
+        _ positions: Set<Int>, _ source: any ByteSource, macroSheets: [String], limits: ReadLimits
+    ) throws(SheetFormError) -> RemovedNameKinds {
+        let handler = Handler(positions, macroSheets.map(L2Fold.of))
+        do throws(PartReadError) {
+            let summary = try XMLReader(vocabulary: Handler.vocabulary, limits: limits).parse(source, handler: handler)
+            guard !summary.cancelled else { throw .missing }
+        } catch {
+            if Task.isCancelled { throw .cancelled }
+            throw .unreadable(row: nil)
+        }
+        return handler.kinds
+    }
+
+    static func macroSheets(_ context: AnalysisContext) -> [String] {
+        context.sheets.entries.compactMap { entry in
+            guard entry.kind == .macrosheet || entry.kind == .intlMacrosheet, case .value(let title) = entry.name else {
+                return nil
+            }
+            return title.value
+        }
+    }
+
+    /// `#REF!`, `S!#REF!` or `'S'!#REF!` and nothing else.
+    static func isOnlyError(_ body: String) -> Bool {
+        let body = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard body.hasSuffix("#REF!") else { return false }
+        var sheet = body.dropLast(5)
+        guard !sheet.isEmpty else { return true }
+        guard sheet.popLast() == "!" else { return false }
+        guard sheet.first == "'" else {
+            // anything stranger than `[1]S` is no formula of Excel: it is left to the module
+            let title = sheet.dropFirst().drop(while: \.isNumber)
+            let isOfAnotherBook =
+                sheet.first == "[" && title.first == "]"
+                && title.dropFirst().allSatisfy { $0.isLetter || $0.isNumber || "_.:".contains($0) }
+            return !isOfAnotherBook && !sheet.contains("'") && !sheet.contains("!")
+        }
+        return sheet.count > 1 && sheet.last == "'" && !sheet.dropFirst().hasPrefix("[")
+            && !sheet.dropFirst().dropLast().replacing("''", with: "").contains("'")
+    }
+
+    private static let reservedPrefixes = ["_xl", "auto_open", "auto_close", "auto_activate", "auto_deactivate"]
+    /// `_xlnm.Print_Area` and the like as other programs write them.
+    private static let reservedNames: Set<String> = ["print_area", "print_titles", "criteria", "extract", "database"]
+
+    static func isReserved(_ name: String) -> Bool {
+        let name = L2Fold.of(name)
+        return reservedNames.contains(name) || reservedPrefixes.contains(where: name.hasPrefix)
+    }
+
+    private final class Handler: XMLEventHandler {
+        private static let item = XMLName(.spreadsheetML, "definedName")
+        private static let name = XMLName(nil, "name")
+        private static let flags = ["function", "vbProcedure", "xlm"].map { XMLName(nil, $0) }
+        /// Only a macro has them, whatever they say.
+        private static let marks = ["shortcutKey", "functionGroupId"].map { XMLName(nil, $0) }
+        static let vocabulary = XMLVocabulary([item, name] + flags + marks)
+        private let itemID = vocabulary.id(of: item)
+        private let nameID = vocabulary.id(of: name)
+        private let flagIDs = flags.compactMap(vocabulary.id(of:))
+        private let markIDs = marks.compactMap(vocabulary.id(of:))
+        private let positions: Set<Int>
+        /// `title!` and `'title'!`, in lower case.
+        private let macroSheets: [String]
+        private var next = 0
+        private var isOpen = false
+        private(set) var kinds = RemovedNameKinds()
+
+        init(_ positions: Set<Int>, _ macroSheets: [String]) {
+            self.positions = positions
+            self.macroSheets = macroSheets.flatMap { ["\($0)!", "'\($0.replacing("'", with: "''"))'!"] }
+        }
+
+        func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+            guard let name = element.name, name == itemID else { return .proceed }
+            next += 1
+            guard positions.contains(next - 1) else { return .proceed }
+            var isReserved = nameID.flatMap { element.attribute($0) }.map(RemovedNameKinds.isReserved) ?? false
+            for flag in flagIDs {
+                if let value = element.attribute(flag), value == "1" || value == "true" { isReserved = true }
+            }
+            for mark in markIDs where element.hasAttribute(mark) { isReserved = true }
+            if isReserved { kinds.reserved.insert(next - 1) }
+            isOpen = true
+            return .collectText
+        }
+
+        func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
+            isOpen = false
+            if !kinds.hasLive, !BookNameTexts.isDead(value) { kinds.hasLive = true }
+            if !kinds.hasMoreThanError, !RemovedNameKinds.isOnlyError(value) { kinds.hasMoreThanError = true }
+            if !macroSheets.isEmpty {
+                let body = L2Fold.of(value.trimmingCharacters(in: .whitespacesAndNewlines))
+                if macroSheets.contains(where: body.hasPrefix) { kinds.reserved.insert(next - 1) }
+            }
+            return .proceed
+        }
+
+        func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
+            // no text at all
+            if isOpen, name == itemID { (isOpen, kinds.hasLive, kinds.hasMoreThanError) = (false, true, true) }
             return .proceed
         }
     }
