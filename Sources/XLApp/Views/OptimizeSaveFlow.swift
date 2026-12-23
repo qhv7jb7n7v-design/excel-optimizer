@@ -197,7 +197,9 @@ struct OptimizeFlow: ViewModifier {
                 if let model, let proposal = model.proposal, let required = confirmations {
                     OptimizeConfirmSheet(
                         presentation: ConfirmationPresenter(language: session.language).presentation(
-                            of: required, sheets: proposal.printerSheetCount(for: model.selection)),
+                            of: required, sheets: proposal.printerSheetCount(for: model.selection),
+                            warnings: ConfirmationPresenter(language: session.language).warnings(
+                                of: proposal, selection: model.selection)),
                         text: ReportText(language: session.language),
                         proceed: { model.confirm($0) }, cancel: { model.backToPlan() })
                 }

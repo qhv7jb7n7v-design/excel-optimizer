@@ -85,7 +85,8 @@ struct OptimizeSection: View {
         if let screen = model.planScreen(source: context.source, language: language) {
             OptimizePlanView(
                 screen: screen, text: text, isActive: model.isPlanActive, takesFocus: focusPlan,
-                toggle: { model.toggle($0) }, save: { model.requestSave() })
+                toggle: { model.toggle($0) }, save: { model.requestSave() },
+                namesList: { await model.namesList() }, isSource: { model.isSource($0) })
         } else {
             VStack(alignment: .leading, spacing: 16) {
                 ReportHeading(text(.optimizeSection))

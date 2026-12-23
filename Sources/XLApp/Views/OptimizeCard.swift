@@ -64,6 +64,12 @@ struct OptimizeCard: View {
     let text: ReportText
     let isEnabled: Bool
     let toggle: () -> Void
+    /// False while a sheet, the panel or a write is on.
+    var isActive = true
+    /// A group of names inside the card.
+    var toggleGroup: (OpportunityID) -> Void = { _ in }
+    /// "Show the list…" of a card of names or links.
+    var showList: () -> Void = {}
 
     /// "Rows with a format past the data: 25 now, 5 after"
     static func planned(_ counts: [OptimizationCount], _ text: ReportText) -> [String] {
@@ -99,6 +105,9 @@ struct OptimizeCard: View {
                         Text(line).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
                     }
                     RiskLine(risk: card.risk, words: card.riskLabel).font(.callout)
+                    ForEach(card.notes, id: \.self) { line in
+                        Text(line).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
+                    }
                     if let warning = card.warning {
                         Text(warning)  // the sentence has its own ⚠
                             .font(.callout)
@@ -111,6 +120,24 @@ struct OptimizeCard: View {
             .accessibilityLabel(OptimizeSpeech.card(card, counts: planned, text: text))
             .accessibilityValue(card.spokenState)
             .accessibilityHint(OptimizeSpeech.hint(card, text: text))
+            if !card.groups.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(card.groups) { group in
+                        Toggle(isOn: Binding(get: { group.isTicked }, set: { _ in toggleGroup(group.id) })) {
+                            Text(group.title).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .toggleStyle(.checkbox)
+                        .disabled(!card.groupsAnswer || !isActive)
+                    }
+                }
+                .padding(.leading, 20)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(text(.optimizeNamesGroups))
+            }
+            if card.hasList {
+                Button(text(.optimizeNamesShowList), action: showList)
+                    .padding(.leading, 20)
+            }
             DisclosureGroup(text(.details)) {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(card.allSheets.enumerated()), id: \.offset) { _, name in

@@ -13,6 +13,16 @@ struct OptimizePlanView: View {
     var takesFocus = false
     var toggle: (OpportunityID) -> Void = { _ in }
     var save: () -> Void = {}
+    /// The model of the list of names and links, made when the list is asked for.
+    var namesList: () async -> NamesListModel? = { nil }
+    var isSource: (URL) -> Bool = { _ in false }
+
+    @State private var list: ListSheet?
+
+    private struct ListSheet: Identifiable {
+        let id = UUID()
+        let model: NamesListModel
+    }
 
     @AccessibilityFocusState private var headingFocused: Bool
     @AccessibilityFocusState private var saveFocused: Bool
@@ -42,13 +52,25 @@ struct OptimizePlanView: View {
             guard now, !was else { return }
             Task { @MainActor in saveFocused = true }
         }
+        .sheet(item: $list) { sheet in
+            NamesListView(model: sheet.model, text: text, isSource: isSource, close: { list = nil })
+        }
+    }
+
+    private func open(_ card: OpportunityID) {
+        Task { @MainActor in
+            guard let model = await namesList() else { return }
+            if card != NameCardID.card, model.linkCount > 0 { model.show(.links) }
+            list = ListSheet(model: model)
+        }
     }
 
     @ViewBuilder private var plan: some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(screen.cards) { card in
                 OptimizeCard(
-                    card: card, text: text, isEnabled: card.isEnabled && isActive, toggle: { toggle(card.id) })
+                    card: card, text: text, isEnabled: card.isEnabled && isActive, toggle: { toggle(card.id) },
+                    isActive: isActive, toggleGroup: { toggle($0) }, showList: { open(card.id) })
             }
         }
         .accessibilityElement(children: .contain)

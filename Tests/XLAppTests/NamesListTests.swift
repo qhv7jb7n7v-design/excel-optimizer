@@ -174,4 +174,24 @@ private func screen(_ model: OptimizationModel, _ language: ReportLanguage = .en
         #expect(file.split(separator: "\n").count == 2)
         #expect(!file.contains(address))
     }
+
+    @Test func theListNeverReplacesTheSource() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (list, model) = try await self.list("NAME-001/pos_ref_error.xlsx", in: folder)
+        let source = folder.url.appending(path: "pos_ref_error.xlsx")
+        let digest = try sha(source)
+        let data = try await list.file(language: .en)
+        #expect(model.isSource(source))
+        let alias = folder.url.appending(path: "alias.txt")
+        try FileManager.default.linkItem(at: source, to: alias)
+        await #expect(throws: NamesListView.ListWriteError.self) {
+            try await NamesListView.write(data, to: alias, isSource: model.isSource(alias))
+        }
+        await #expect(throws: NamesListView.ListWriteError.self) {
+            try await NamesListView.write(data, to: folder.url.appending(path: "a.xlsx"), isSource: false)
+        }
+        try await NamesListView.write(data, to: folder.url.appending(path: "list.txt"), isSource: false)
+        #expect(try sha(source) == digest)
+    }
 }

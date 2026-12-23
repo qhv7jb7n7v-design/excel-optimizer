@@ -63,6 +63,10 @@ struct OptimizeConfirmSheet: View {
                 .accessibilityLabel(item.title)
                 .accessibilityHint(item.text)
             }
+            ForEach(presentation.warnings, id: \.self) { warning in
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
