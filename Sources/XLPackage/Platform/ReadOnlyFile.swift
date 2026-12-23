@@ -17,7 +17,8 @@ public enum FileOpenError: Error, Sendable, Equatable {
 /// so reads from many tasks are safe.
 public final class ReadOnlyFile: Sendable {
     public let size: Int64
-    let descriptor: Int32
+    let descriptor: Int32  // -1 for bytes in memory: they are no file and have no identity
+    private let memory: [UInt8]?
     private let failingRange: Range<UInt64>?
 
     public convenience init(url: URL) throws(FileOpenError) {
@@ -49,12 +50,22 @@ public final class ReadOnlyFile: Sendable {
             throw FileOpenError.notRegularFile
         }
         self.descriptor = descriptor
+        memory = nil
         self.failingRange = failingRange
         size = Int64(status.st_size)
     }
 
+    /// A container found inside a part (the ZIP of a Power Query, `vbaProject.bin`), read as a file is.
+    /// Nothing is written to the disk and no descriptor is opened.
+    package init(bytes: [UInt8]) {
+        descriptor = -1
+        memory = bytes
+        failingRange = nil
+        size = Int64(bytes.count)
+    }
+
     deinit {
-        close(descriptor)
+        if descriptor >= 0 { close(descriptor) }
     }
 
     /// Hands the whole file out in chunks, from the descriptor already open: a hash of the report must
@@ -85,6 +96,14 @@ public final class ReadOnlyFile: Sendable {
         guard let base = buffer.baseAddress else { return }
         if let failingRange, failingRange.overlaps(offset..<offset + UInt64(buffer.count)) {
             throw ZipStructureError.io(errno: EIO)
+        }
+        if let memory {
+            memory.withUnsafeBytes { bytes in
+                // the range was checked against the size, which is the count of these bytes
+                let range = Int(offset)..<Int(offset) + buffer.count
+                buffer.copyMemory(from: UnsafeRawBufferPointer(rebasing: bytes[range]))
+            }
+            return
         }
         var done = 0
         while done < buffer.count {

@@ -46,6 +46,49 @@ import Testing
     }
 }
 
+@Suite struct MemoryFileTests {
+    @Test func readsAsAFileDoes() throws {
+        let file = ReadOnlyFile(bytes: Array("hello".utf8))
+        #expect(file.size == 5)
+        #expect(file.descriptor == -1)
+        #expect(FileIdentity(file) == nil)
+        #expect(try file.bytes(at: 1, count: 3) == Array("ell".utf8))
+        #expect(try file.bytes(at: 5, count: 0).isEmpty)
+        var chunks: [[UInt8]] = []
+        try file.forEachChunk(of: 2) { chunks.append(Array($0)) }
+        #expect(chunks == [Array("he".utf8), Array("ll".utf8), Array("o".utf8)])
+    }
+
+    @Test(arguments: [(0, 6), (5, 1), (6, 0), (UInt64.max, 1), (1, Int.max), (0, -1)] as [(UInt64, Int)])
+    func readPastTheEndIsAnError(offset: UInt64, count: Int) {
+        #expect(throws: ZipStructureError.corrupted(.readOutOfBounds)) {
+            try ReadOnlyFile(bytes: Array("hello".utf8)).bytes(at: offset, count: count)
+        }
+    }
+
+    @Test func emptyBytes() throws {
+        let file = ReadOnlyFile(bytes: [])
+        #expect(file.size == 0)
+        #expect(try file.bytes(at: 0, count: 0).isEmpty)
+        #expect(throws: ZipStructureError.self) { try ZipArchiveReader.read(file, limits: ReadLimits()) }
+    }
+
+    /// The same archive from the disk and from memory: one index, one content.
+    @Test func archiveIsTheSameFromMemory() throws {
+        let url = Fixtures.url("NAME-001/neg_power_query.xlsx")
+        let limits = ReadLimits()
+        let files = [try ReadOnlyFile(url: url), ReadOnlyFile(bytes: Array(try Data(contentsOf: url)))]
+        let contents = try files.map { file in
+            let package = ZipPackage(
+                file: file, index: try ZipArchiveReader.read(file, limits: limits), limits: limits,
+                budget: DecompressionBudget(limit: limits.maxTotalUncompressedBytes))
+            return try package.index.parts.map { try package.stream($0).readAll(maxBytes: 1 << 20) }
+        }
+        #expect(!contents[0].isEmpty)
+        #expect(contents[0] == contents[1])
+    }
+}
+
 @Suite struct BinaryTests {
     @Test func littleEndian() throws {
         var reader = LittleEndianReader([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
