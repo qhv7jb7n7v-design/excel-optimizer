@@ -422,14 +422,24 @@ private func elementCount(_ bytes: [UInt8]) throws -> Int {
     }
 
     /// A hostile book: every selector was once compared with every `Override`, 10 billion times here.
+    /// Ten times the work may take ten times the time, not a hundred. The time is that of this thread, so other work
+    /// on the machine does not count.
     @Test func aHundredThousandOverridesTakeLinearTime() throws {
-        let count = 100_000
-        let bytes = Array(overrides(count).utf8)
-        let edits = (0..<count).reversed().map { dropOverride("/XL/links/LINK\($0).xml") }
-        let start = ContinuousClock.now
-        let result = try splice(bytes, edits)
-        #expect(ContinuousClock.now - start < timeLimit(20))
-        #expect(String(decoding: result, as: UTF8.self) == overrides(0))
+        func seconds() -> Double {
+            var time = timespec()
+            clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time)
+            return Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
+        }
+        func cost(_ count: Int) throws -> Double {
+            let bytes = Array(overrides(count).utf8)
+            let edits = (0..<count).reversed().map { dropOverride("/XL/links/LINK\($0).xml") }
+            let start = seconds()
+            let result = try splice(bytes, edits)
+            let end = seconds()
+            #expect(String(decoding: result, as: UTF8.self) == overrides(0))
+            return end - start
+        }
+        #expect(try cost(100_000) < 50 * cost(10_000))
     }
 
     @Test func aHundredThousandRelationshipsTakeLinearTime() throws {
