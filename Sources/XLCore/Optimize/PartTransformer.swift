@@ -19,6 +19,8 @@ struct PartJob: Sendable {
     var rewrite: PartRewrite? = nil
     /// A sheet edit (ADR-0012): `edits` is nil, `SheetCutter` finds the patches.
     var sheet: SheetEdit? = nil
+    /// An edit of another part with formulas (ADR-0013): `edits` is nil, `FormulaPartCutter` finds the patches.
+    var formulas: FormulaPartEdit? = nil
     /// Of the source part: the upper bound of the new content.
     let sourceSize: Int64
     let sourceCRC: UInt32
@@ -53,17 +55,22 @@ struct SheetCounts: Sendable, Hashable {
 enum LocatedChanges: Sendable {
     case cuts([SpliceRange])
     case patches(SplicePatchList, SheetCounts)
+    case formulas(SplicePatchList, FormulaPartTally)
 
     /// How many bytes longer the new content is than the source; negative: shorter.
     var sizeChange: Int64 {
         switch self {
         case .cuts(let ranges): -ranges.reduce(0) { $0 + $1.length }
-        case .patches(let patches, _): patches.sizeChange
+        case .patches(let patches, _), .formulas(let patches, _): patches.sizeChange
         }
     }
 
     var sheet: SheetCounts? {
         if case .patches(_, let counts) = self { counts } else { nil }
+    }
+
+    var formulas: FormulaPartTally? {
+        if case .formulas(_, let tally) = self { tally } else { nil }
     }
 
     /// The new content, and why it could not be read if the edges of a change were not where they should be.
@@ -72,7 +79,7 @@ enum LocatedChanges: Sendable {
         case .cuts(let ranges):
             let source = SplicedSource(stream, ranges: ranges)
             return (source, { source.spliceFailure })
-        case .patches(let patches, _):
+        case .patches(let patches, _), .formulas(let patches, _):
             let source = PatchedSource(stream, patches: patches)
             return (source, { source.spliceFailure })
         }
@@ -86,6 +93,8 @@ struct CompressedPart: Sendable {
     let uncompressedSize: UInt64
     /// Of a sheet edit.
     var sheet: SheetCounts?
+    /// Of an edit of another part with formulas.
+    var formulas: FormulaPartTally?
 }
 
 /// Not Sendable: the writer's task owns it; the compression tasks it starts get only Sendable values.
@@ -106,6 +115,8 @@ final class PartTransformer {
     private let bufferLimit: Int64
     /// By entry: every sheet edit whose replacement was handed out.
     private(set) var sheetCounts: [Int: SheetCounts] = [:]
+    /// By entry: every `editFormulas` whose replacement was handed out.
+    private(set) var formulaTallies: [Int: FormulaPartTally] = [:]
 
     /// The changes by directory entry; `init` refuses two changes of one part.
     static func byEntry(_ changes: [PlannedChange], _ writer: ZipWriter) -> [Int: PlannedChange] {
@@ -140,6 +151,7 @@ final class PartTransformer {
             let info = package.index.entries[entry]
             var edits: [SpliceEdit]?
             var sheet: SheetEdit?
+            var formulas: FormulaPartEdit?
             switch change.action {
             case .delete:
                 actions[entry] = .delete
@@ -154,13 +166,14 @@ final class PartTransformer {
                 guard edit.numbers == nil else { throw .unwritable(reason: "linkNumbersNotSupported") }
                 actions[entry] = .replace(onlyIfSmaller: false)
                 sheet = edit
-            case .editFormulas:
-                // design 4.2, T4
-                throw .unwritable(reason: "editFormulasNotSupported")
+            case .editFormulas(let edit):
+                actions[entry] = .replace(onlyIfSmaller: false)
+                formulas = edit
             }
             var job = PartJob(
                 entry: entry, part: part, edits: edits, sourceSize: info.uncompressedSize, sourceCRC: info.crc32)
             job.sheet = sheet
+            job.formulas = formulas
             job.staysReadable = change.action != .recompressIfSmaller && writer.isReadable(entry)
             jobs[entry] = job
         }
@@ -233,6 +246,7 @@ final class PartTransformer {
             task.cancel()
         }.get()
         sheetCounts[entry] = part.sheet
+        formulaTallies[entry] = part.formulas
         fill()
         return .compressed(part.bytes, crc32: part.crc32, uncompressedSize: part.uncompressedSize)
     }
@@ -292,7 +306,8 @@ final class PartTransformer {
             bytes = content.withUnsafeBytes { Deflater.compress($0, storedPrefix: Int(prefix.length)) }
         }
         return CompressedPart(
-            bytes: bytes, crc32: crc, uncompressedSize: UInt64(content.count), sheet: changes?.sheet)
+            bytes: bytes, crc32: crc, uncompressedSize: UInt64(content.count), sheet: changes?.sheet,
+            formulas: changes?.formulas)
     }
 
     /// The rewriter's content in memory, exactly as long as the source part (ADR-0011).
@@ -355,6 +370,7 @@ final class PartTransformer {
         if let rewrite = job.rewrite { return Self.streamedRewrite(job, rewrite, package: package, limits: xmlLimits) }
         let changes = try Self.locate(job, package: package, limits: xmlLimits)
         sheetCounts[job.entry] = changes?.sheet
+        formulaTallies[job.entry] = changes?.formulas
         if let changes, job.sourceSize + changes.sizeChange <= bufferLimit {
             // small enough after the cuts: the buffered codec, as the dry run decides it too
             return Self.wrap(try Self.compress(job, package: package, limits: xmlLimits, located: changes))
@@ -467,6 +483,15 @@ final class PartTransformer {
                 throw map(error, part: job.part)
             }
         }
+        if let formulas = job.formulas {
+            let stream = try open(job, package)
+            do throws(FormulaPartCutError) {
+                let found = try FormulaPartCutter.locate(formulas, in: stream, limits: limits)
+                return .formulas(found.patches, found.tally)
+            } catch {
+                throw map(error, part: job.part)
+            }
+        }
         guard let edits = job.edits else { return nil }
         let stream = try open(job, package)
         do throws(SpliceError) {
@@ -481,6 +506,15 @@ final class PartTransformer {
         switch error {
         case .splice(let splice): map(splice, part: part)
         case .countsDiffer, .unexpectedMarkup, .tooManyPatches, .tooManyRules, .invalidEdit:
+            .plan(.spliceFailed(part: part, .countsDiffer))
+        }
+    }
+
+    /// The same for a part with formulas (ADR-0013, item 3).
+    static func map(_ error: FormulaPartCutError, part: PartName) -> ExecutionError {
+        switch error {
+        case .splice(let splice): map(splice, part: part)
+        case .countsDiffer, .unexpectedMarkup, .numberInUnknownPlace, .tooManyPatches, .invalidEdit:
             .plan(.spliceFailed(part: part, .countsDiffer))
         }
     }
