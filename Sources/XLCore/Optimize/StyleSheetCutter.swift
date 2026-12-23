@@ -25,7 +25,7 @@ package enum StyleSheetCutError: Error, Sendable, Equatable {
     case splice(SpliceError)
     /// Another number of names, samples or numbers than the plan says.
     case countsDiffer
-    /// A list or an entry outside its place, or something else in a list.
+    /// A list or an entry outside its place, something else in a list, or content nobody knows in what would go.
     case unexpectedMarkup
     /// An `xfId` that is more than plain digits, or leads past the samples.
     case invalidNumber
@@ -71,7 +71,30 @@ private final class StyleSheetPass: XMLTagHandler {
 
     static let detailed = [samples, names, format, name]
     static let tracked = [root, formats] + detailed
-    static let vocabulary = XMLVocabulary(tracked + [number, count])
+    /// All that ECMA-376 has in a sample (18.8.45, 18.8.1, 18.8.33) without `extLst`, by the element.
+    private static let sampleParts: [(XMLName, [String])] = [
+        (
+            format,
+            [
+                "numFmtId", "fontId", "fillId", "borderId", "applyNumberFormat", "applyFont", "applyFill",
+                "applyBorder", "applyAlignment", "applyProtection", "quotePrefix", "pivotButton",
+            ]
+        ),
+        (
+            XMLName(.spreadsheetML, "alignment"),
+            [
+                "horizontal", "vertical", "textRotation", "wrapText", "indent", "relativeIndent", "justifyLastLine",
+                "shrinkToFit", "readingOrder",
+            ]
+        ),
+        (XMLName(.spreadsheetML, "protection"), ["locked", "hidden"]),
+    ]
+    static let vocabulary = XMLVocabulary(
+        tracked + [number, count] + sampleParts.map(\.0) + sampleParts.flatMap(\.1).map { XMLName(nil, $0) })
+    private static let known = Dictionary(
+        sampleParts.compactMap { element, attributes in
+            vocabulary.id(of: element).map { ($0, Set(attributes.compactMap { vocabulary.id(of: XMLName(nil, $0)) })) }
+        }, uniquingKeysWith: { first, _ in first })
 
     private enum Kind: Int { case samples, formats, names }
 
@@ -203,6 +226,7 @@ private final class StyleSheetPass: XMLTagHandler {
         }
         // a name with something in it is more than a name, and no plan takes it out
         if isCutting, openList == .names, tag.depth > listDepth + 1 { fail(.unexpectedMarkup) }
+        if isCutting, openList == .samples, !isKnown(element) { fail(.unexpectedMarkup) }
         return directive
     }
 
@@ -216,6 +240,25 @@ private final class StyleSheetPass: XMLTagHandler {
             lists[openList.rawValue].bytes.append(element.end - element.start)
         }
         return directive
+    }
+
+    var wantsTextRuns: Bool { isCutting }
+
+    func textRun(_ value: String, depth: Int) -> XMLDirective {
+        if !value.utf8.allSatisfy(RawTag.isSpace) { fail(.unexpectedMarkup) }
+        return directive
+    }
+
+    /// What we do not know goes with nothing: a sample with an extension keeps its place.
+    private func isKnown(_ element: borrowing XMLStartElement) -> Bool {
+        guard let name = element.name, element.depth <= listDepth + 2, let known = Self.known[name] else {
+            return false
+        }
+        var isKnown = true
+        element.forEachAttribute { attribute, _, _ in
+            if !(attribute.map(known.contains) ?? false) { isKnown = false }
+        }
+        return isKnown
     }
 
     private var directive: XMLDirective { failure == nil ? .proceed : .stop }

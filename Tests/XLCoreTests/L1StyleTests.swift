@@ -303,6 +303,22 @@ private let good =
         #expect(!FileManager.default.fileExists(atPath: target.path))
     }
 
+    /// Sample 1 would go with an extension: neither the write nor the check lets it.
+    @Test func anExtensionOfASampleIsNotTakenOut() async throws {
+        let sample = #"<xf fontId="1"/><xf fontId="0" fillId="1"/>"#
+        #expect(source.contains(sample))
+        let extended = sample.replacing(
+            "<xf fontId=\"1\"/>", with: "<xf fontId=\"1\"><extLst><ext uri=\"u\"/></extLst></xf>")
+        let book = try await Book(source.replacing(sample, with: extended))
+        defer { book.remove() }
+        let target = book.folder.appending(path: "copy.xlsx")
+        await #expect(throws: ExecutionError.plan(.spliceFailed(part: styles, .countsDiffer))) {
+            try await execute(try book.plan(), book.url, to: target)
+        }
+        #expect(!FileManager.default.fileExists(atPath: target.path))
+        #expect(try await book.failures(good, try book.plan()) == [failure(.modelDiffers)])
+    }
+
     @Test func stylesInUTF16AreNotEdited() async throws {
         let bytes: [UInt8] = [0xFF, 0xFE] + source.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
         let book = try await Book(bytes)

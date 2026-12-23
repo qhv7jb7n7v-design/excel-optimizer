@@ -1061,15 +1061,27 @@ private final class StyleReadingHandler: XMLEventHandler {
     private static let namesElement = XMLName(.spreadsheetML, "cellStyles")
     private static let numberAttribute = XMLName(nil, "xfId")
     private static let countAttribute = XMLName(nil, "count")
-    static let vocabulary = XMLVocabulary([
-        samplesElement, formatsElement, namesElement, numberAttribute, countAttribute,
-    ])
+    static let vocabulary = XMLVocabulary(
+        [
+            samplesElement, formatsElement, namesElement, numberAttribute, countAttribute,
+        ] + plainAttributes + plainElements)
+    /// All a sample that goes may hold: how a cell looks, in the words of the standard. An extension is not ours to
+    /// take out.
+    private static let plainElements = ["xf", "alignment", "protection"].map { XMLName(.spreadsheetML, $0) }
+    private static let plainAttributes = [
+        "numFmtId", "fontId", "fillId", "borderId", "applyNumberFormat", "applyFont", "applyFill", "applyBorder",
+        "applyAlignment", "applyProtection", "quotePrefix", "pivotButton", "horizontal", "vertical", "textRotation",
+        "wrapText", "indent", "relativeIndent", "justifyLastLine", "shrinkToFit", "readingOrder", "locked", "hidden",
+    ].map { XMLName(nil, $0) }
 
     private let samplesID = vocabulary.id(of: samplesElement)
     private let formatsID = vocabulary.id(of: formatsElement)
     private let namesID = vocabulary.id(of: namesElement)
     private let numberID = vocabulary.id(of: numberAttribute)
     private let countID = vocabulary.id(of: countAttribute)
+
+    private let plainElementIDs = Set(plainElements.compactMap { vocabulary.id(of: $0) })
+    private let plainAttributeIDs = Set(plainAttributes.compactMap { vocabulary.id(of: $0) })
 
     private let isApplied: Bool
     private let goneNames: IndexedCut?
@@ -1110,9 +1122,13 @@ private final class StyleReadingHandler: XMLEventHandler {
 
     // MARK: events
 
-    var wantsTextRuns: Bool { !isGone }
+    var wantsTextRuns: Bool { true }
 
     func textRun(_ value: String, depth: Int) -> XMLDirective {
+        if isGone {
+            if value.contains(where: { !$0.isWhitespace }) { isValid = false }
+            return .proceed
+        }
         // no mark and no length: where an entry went, two texts become one
         hash.update(data: Array(value.utf8))
         return .proceed
@@ -1132,7 +1148,10 @@ private final class StyleReadingHandler: XMLEventHandler {
                 if isGone { cutNames += 1 }
             }
         }
-        guard !isGone else { return .proceed }
+        guard !isGone else {
+            if list == samplesID { checkPlain(element) }
+            return .proceed
+        }
         mark(1, element.depth, element.name)
         let isNumbered = isEntry && (list == formatsID || list == namesID)
         let isList = element.depth == 1 && (list == samplesID || list == namesID)
@@ -1158,6 +1177,13 @@ private final class StyleReadingHandler: XMLEventHandler {
         mark(3, depth, name)
         if depth == 1 { list = nil }
         return .proceed
+    }
+
+    private func checkPlain(_ element: borrowing XMLStartElement) {
+        if !(element.name.map(plainElementIDs.contains) ?? false) { isValid = false }
+        element.forEachAttribute { name, _, _ in
+            if !(name.map(plainAttributeIDs.contains) ?? false) { isValid = false }
+        }
     }
 
     // MARK: the plan

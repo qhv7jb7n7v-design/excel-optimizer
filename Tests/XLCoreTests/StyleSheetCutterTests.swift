@@ -214,6 +214,26 @@ private let sheetEdit = StyleSheetEdit(
         #expect(refusal(Self.edit, source) == error)
     }
 
+    static let strange = [
+        "<xf><extLst/></xf>", "<xf><alignment/><extLst><ext uri=\"u\"/></extLst></xf>", "<xf new=\"1\"/>",
+        "<xf xmlns:n=\"urn:n\" n:fontId=\"1\"/>", "<xf><alignment new=\"1\"/></xf>",
+        "<xf><protection fontId=\"1\"/></xf>",
+        "<xf><new/></xf>", "<xf><protection><alignment/></protection></xf>", "<xf>text</xf>",
+        "<xf><n:alignment xmlns:n=\"urn:n\"/></xf>",
+    ]
+
+    /// It would be gone with the sample. A sample that stays may hold anything.
+    @Test(arguments: strange)
+    func aSampleWithUnknownContentDoesNotGo(sample: String) {
+        func source(_ samples: String) -> String { Self.good.replacing("<xf/><xf/><xf/>", with: samples) }
+        #expect(refusal(Self.edit, source("<xf/>\(sample)<xf/>")) == .unexpectedMarkup)
+        #expect(refusal(Self.edit, source("\(sample)<xf/>\(sample)")) == nil)
+        let plain =
+            #"<xf numFmtId="0" fontId="1" fillId="0" borderId="0" applyFont="1" quotePrefix="1"> <alignment "#
+            + #"horizontal="left" wrapText="1"/><protection locked="0"/></xf>"#
+        #expect(refusal(Self.edit, source("<xf/>\(plain)<xf/>")) == nil)
+    }
+
     @Test func anotherEncodingIsRefused() {
         let utf16: [UInt8] = [0xFF, 0xFE] + Self.good.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
         #expect(refusal(Self.edit, utf16) == .splice(.unsupportedEncoding))
