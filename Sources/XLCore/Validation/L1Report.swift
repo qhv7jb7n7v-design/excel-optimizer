@@ -18,7 +18,8 @@ public enum L1Check: String, Codable, Sendable, CaseIterable, Comparable {
     /// L1-6: an edited XML part is the source without the cuts, parses, and its selectors match nothing.
     /// A sheet changed by rule (ADR-0012) is the source with the patches of the rule; it is parsed only when it
     /// also loses a relationship or an element by selector. Another part with formulas (ADR-0013) is checked the same
-    /// way, and its lists of names and links are counted once more.
+    /// way, and its lists of names and links are counted once more. So are the styles (ADR-0014): what is left of them
+    /// and the numbers they are found by are worked out from the source and the plan, without the patches.
     case editedParts
     /// L1-7: OPC of the result (П-1): every part has a type, no broken relationships, no new orphans, and no
     /// part, changed or not, names a relationship its `.rels` has lost.

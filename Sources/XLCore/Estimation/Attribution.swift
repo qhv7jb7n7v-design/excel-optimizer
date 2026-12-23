@@ -14,6 +14,9 @@
 // - A part with formulas (`editFormulas`, ADR-0013): the editors share by the source bytes too, as `FormulaPartCutter`
 //   counted them: a group of names by its `definedName` elements, the links by their `externalReference` elements and
 //   the digits that went with the new numbers, on a sheet too. The frame of an emptied list of names is nobody's.
+// - The styles (`editStyles`, ADR-0014): the source bytes again, as `StyleSheetCutter` counted them: the names and samples
+//   the opportunity took out, and the digits its new numbers saved. Numbers that lead to another sample may be longer,
+//   and an opportunity whose numbers cost more than it cut pays for it alone, as RANGE-003 does.
 // - What no part explains (descriptors dropped from replaced entries, unaccounted bytes of the source, the
 //   directory and end records, ZIP64) is the "service" line: `overhead`.
 
@@ -110,7 +113,7 @@ extension PlannedChange {
     var isMeasuredTwice: Bool {
         guard recompressionRequested else { return false }
         return switch action {
-        case .edit, .editSheet, .editFormulas: true
+        case .edit, .editSheet, .editFormulas, .editStyles: true
         case .delete, .recompressIfSmaller: false
         }
     }
@@ -120,10 +123,12 @@ enum Attribution {
     /// The one place where the figures of a plan are made: the estimate and the write give the same ones.
     static func summarize(
         plan: ExecutionPlan, outcomes: [PartOutcome], originals: [String: Int64],
-        sheets: [String: SheetCounts], formulas: [String: FormulaPartTally], sourceSize: Int64, resultSize: Int64
+        sheets: [String: SheetCounts], formulas: [String: FormulaPartTally],
+        styles: [String: StyleSheetTally] = [:], sourceSize: Int64, resultSize: Int64
     ) -> AttributedSavings {
         let shares = attribute(
-            plan: plan, outcomes: outcomes, originals: originals, sheets: sheets, formulas: formulas)
+            plan: plan, outcomes: outcomes, originals: originals, sheets: sheets, formulas: formulas,
+            styles: styles)
         let tidied = tidied(by: plan)
         let savings = plan.selected.map { id -> OpportunitySaving in
             let bytes = shares[id] ?? 0
@@ -156,9 +161,10 @@ enum Attribution {
     ///     with our codec, `r(orig)`, by `asciiLowercased` part name.
     ///   - sheets: for sheets edited by rule: what the cutter counted, by the same key.
     ///   - formulas: the same for the other parts with formulas.
+    ///   - styles: the same for the styles.
     static func attribute(
         plan: ExecutionPlan, outcomes: [PartOutcome], originals: [String: Int64], sheets: [String: SheetCounts] = [:],
-        formulas: [String: FormulaPartTally] = [:]
+        formulas: [String: FormulaPartTally] = [:], styles: [String: StyleSheetTally] = [:]
     ) -> [OpportunityID: Int64] {
         var shares: [OpportunityID: Int64] = [:]
         for id in plan.selected { shares[id] = 0 }
@@ -184,8 +190,15 @@ enum Attribution {
                     rest -= recompression
                 }
                 let counts = sheets[change.part.asciiLowercased]
+                let styleTally = styles[change.part.asciiLowercased]
                 let growers = changers.compactMap { changer in
-                    growth(by: changer.action, counts).map { (changer.opportunity, $0) }
+                    let bytes =
+                        if case .editStyles(let whole) = change.action {
+                            cutBytes(of: changer.action, in: whole, styleTally).flatMap { $0 < 0 ? -$0 : nil }
+                        } else {
+                            growth(by: changer.action, counts)
+                        }
+                    return bytes.map { (changer.opportunity, $0) }
                 }
                 let tally = formulas[change.part.asciiLowercased]
                 let cutters = changers.filter { changer in !growers.contains { $0.0 == changer.opportunity } }
@@ -193,6 +206,8 @@ enum Attribution {
                         let weight =
                             if case .editFormulas(let whole) = change.action {
                                 weight(of: changer.action, in: whole, tally, outcome)
+                            } else if case .editStyles(let whole) = change.action {
+                                max(1, cutBytes(of: changer.action, in: whole, styleTally) ?? 1)
                             } else {
                                 weight(of: changer.action, in: change.action, counts)
                             }
@@ -239,7 +254,7 @@ enum Attribution {
             if !own.formats.isEmpty { bytes += counts.formats.cutBytes }
             // new numbers are lower, so their digits are fewer or as many
             if own.numbers != nil { bytes += max(0, -counts.tally.linkNumberGrowth) }
-        case .delete, .recompressIfSmaller, .editFormulas: break
+        case .delete, .recompressIfSmaller, .editFormulas, .editStyles: break
         }
         return max(1, bytes)
     }
@@ -261,9 +276,21 @@ enum Attribution {
                 let cuts = (tally.names + tally.links + tally.elements).reduce(tally.namesFrame + tally.linksFrame, +)
                 bytes += max(0, outcome.uncompressedBefore - outcome.uncompressedAfter - cuts)
             }
-        case .delete, .recompressIfSmaller, .editSheet: break
+        case .delete, .recompressIfSmaller, .editSheet, .editStyles: break
         }
         return max(1, bytes)
+    }
+
+    /// The source bytes the opportunity took from the styles, less what its new numbers added; nil: nobody counted.
+    private static func cutBytes(
+        of action: PartAction, in whole: StyleSheetEdit, _ tally: StyleSheetTally?
+    ) -> Int64? {
+        guard case .editStyles(let own) = action, let tally else { return nil }
+        var bytes = cut(own.names, of: whole.names, tally.names) + cut(own.samples, of: whole.samples, tally.samples)
+        let moves = own.sampleMoves?.moves ?? []
+        if moves.contains(where: { !$0.isMerge }) { bytes -= tally.shiftGrowth }
+        if moves.contains(where: \.isMerge) { bytes -= tally.mergeGrowth }
+        return bytes
     }
 
     /// The bytes of the elements of `own` among those of the joined cut. Both are sorted.

@@ -13,6 +13,8 @@ public struct PlanProposal: Sendable {
     public let opportunities: [OptimizationOpportunity]
     /// The optimizers' findings ("what is not done and why"), in the order of the optimizers.
     public let findings: [Finding]
+    /// Up to five things each opportunity takes out, for its card; never exported.
+    public let examples: [OpportunityID: [OperationExample]]
     /// Why the copy cannot be written at all (`policy.writeBlockers`); non-empty → nothing is offered to write.
     public let blockers: [WriteBlocker]
     /// Confirmations the format asks for whatever is selected (`signedPackage`, П-4).
@@ -388,6 +390,7 @@ public actor OptimizationSession {
     private static func build(preflight: PreflightResult, optimizers: [any Optimizer]) async -> Loaded {
         var opportunities: [OptimizationOpportunity] = []
         var findings: [Finding] = []
+        var examples: [OpportunityID: [OperationExample]] = [:]
         var failed: [ModuleID] = []
         if let package = preflight.package, let context = preflight.context {
             for optimizer in optimizers {
@@ -395,6 +398,7 @@ public actor OptimizationSession {
                     let output = try await optimizer.propose(package, context: context)
                     opportunities += output.opportunities
                     findings += output.findings
+                    examples.merge(output.examples) { first, _ in first }
                 } catch {
                     failed.append(optimizer.id)
                 }
@@ -421,6 +425,7 @@ public actor OptimizationSession {
         let heuristic = await dryRun?.heuristic(selection: planner?.defaultSelection ?? []) ?? noHeuristic
         let proposal = PlanProposal(
             opportunities: planner?.opportunities ?? opportunities.sorted { $0.id < $1.id }, findings: findings,
+            examples: examples,
             blockers: preflight.policy.writeBlockers, confirmations: preflight.policy.writeConfirmations,
             defaultSelection: planner?.defaultSelection ?? [], heuristic: heuristic, failedModules: failed,
             problem: problem)

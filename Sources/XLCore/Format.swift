@@ -67,6 +67,8 @@ public enum WriteConfirmation: String, Codable, Sendable, CaseIterable, Comparab
     case definedNameRemoval  // NAME-001: unused names go; other workbooks and documents are not searched
     case plainNameRemoval  // NAME-001, ordinary and hidden names: they may have been made for use outside
     case externalLinkRemoval  // LINK-001: unused links and the saved data of their workbooks go
+    case macrosMayUseStyleNames  // STYLE-003 in a book with macros: a macro may call a removed style by its name
+    case namedStyleMerge  // STYLE-002: cells on equal styles get one style, and an edit of it changes them all
 
     /// By raw value: plans and reports list confirmations in one stable order.
     public static func < (lhs: WriteConfirmation, rhs: WriteConfirmation) -> Bool {

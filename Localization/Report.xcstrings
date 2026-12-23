@@ -2165,6 +2165,38 @@
         }
       }
     },
+    "md.confirmation.macrosMayUseStyleNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "some styles will be gone; a macro that refers to one of them by name will stop with an error"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "некоторые стили исчезнут из книги; макрос, который обращается к такому стилю по имени, остановится с ошибкой"
+          }
+        }
+      }
+    },
+    "md.confirmation.namedStyleMerge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "identical styles become one; editing that style will change all its cells at once"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "одинаковые стили станут одним; правка этого стиля изменит все его ячейки сразу"
+          }
+        }
+      }
+    },
     "md.confirmation.plainNameRemoval": {
       "localizations": {
         "en": {

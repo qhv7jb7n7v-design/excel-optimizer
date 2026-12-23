@@ -43,7 +43,7 @@ extension L1Run {
                 case .edit(let edits): edits
                 case .editSheet(let sheet): sheet.elements
                 case .editFormulas(let formulas): formulas.elements
-                case .delete, .recompressIfSmaller: []
+                case .delete, .recompressIfSmaller, .editStyles: []
                 }
             for edit in edits {
                 guard case .pageSetup(let ids) = edit.selector else { continue }

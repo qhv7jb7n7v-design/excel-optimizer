@@ -366,7 +366,7 @@ private let noData = opportunityID("RANGE-001.noData")
     func theSheetWithEveryConfirmation(language: ReportLanguage) throws {
         let presentation = ConfirmationPresenter(language: language).presentation(
             of: WriteConfirmation.allCases, sheets: 12)
-        #expect(presentation.items.count == 10)
+        #expect(presentation.items.count == 12)
         let sheet = OptimizeConfirmSheet(
             presentation: presentation, text: ReportText(language: language), proceed: { _ in }, cancel: {})
         #expect(NSHostingView(rootView: sheet).fittingSize.height <= WindowMetrics.minimumHeight)

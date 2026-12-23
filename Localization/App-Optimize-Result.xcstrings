@@ -1873,6 +1873,22 @@
         }
       }
     },
+    "ui.optimize.l2.styles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cell styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "стили ячеек"
+          }
+        }
+      }
+    },
     "ui.optimize.l2.undeclaredChange": {
       "localizations": {
         "en": {

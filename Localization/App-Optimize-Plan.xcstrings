@@ -501,6 +501,70 @@
         }
       }
     },
+    "ui.optimize.confirm.macrosMayUseStyleNames.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some styles will be gone. A macro that refers to one of them by name will stop with an error. Check the macros in the copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Некоторые стили исчезнут из книги. Если макрос обращается к такому стилю по имени, он остановится с ошибкой. Проверьте работу макросов в копии."
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.macrosMayUseStyleNames.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Macros and style names"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Макросы и имена стилей"
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.namedStyleMerge.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identical styles become one. Cells will look the same, but editing that style will change all of them at once."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одинаковые стили станут одним. Ячейки будут выглядеть так же, но правка этого стиля изменит их все сразу."
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.namedStyleMerge.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merging styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объединение стилей"
+          }
+        }
+      }
+    },
     "ui.optimize.confirm.plainNameRemoval.text": {
       "localizations": {
         "en": {
@@ -2321,6 +2385,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Макросы могут обработать меньше строк: используемый диапазон листов может стать меньше."
+          }
+        }
+      }
+    },
+    "ui.optimize.warn.macrosMayUseStyleNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A macro that refers to a removed style by name will fail."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Макрос, который обращается к убранному стилю по имени, даст ошибку."
+          }
+        }
+      }
+    },
+    "ui.optimize.warn.namedStyleMerge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editing a merged style changes all its cells."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правка общего стиля изменит все его ячейки."
           }
         }
       }

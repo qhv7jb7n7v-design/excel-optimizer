@@ -106,6 +106,10 @@ public struct ConfirmationPresenter: Sendable {
             (.optimizeConfirmPlainNameRemovalTitle, .optimizeConfirmPlainNameRemovalText)
         case .externalLinkRemoval:
             (.optimizeConfirmExternalLinkRemovalTitle, .optimizeConfirmExternalLinkRemovalText)
+        case .macrosMayUseStyleNames:
+            (.optimizeConfirmMacrosMayUseStyleNamesTitle, .optimizeConfirmMacrosMayUseStyleNamesText)
+        case .namedStyleMerge:
+            (.optimizeConfirmNamedStyleMergeTitle, .optimizeConfirmNamedStyleMergeText)
         }
     }
 
@@ -123,6 +127,8 @@ public struct ConfirmationPresenter: Sendable {
         case .definedNameRemoval: localizer.string(UIKey.optimizeWarnDefinedNameRemoval.rawValue)
         case .plainNameRemoval: localizer.string(UIKey.optimizeWarnPlainNameRemoval.rawValue)
         case .externalLinkRemoval: localizer.string(UIKey.optimizeWarnExternalLinkRemoval.rawValue)
+        case .macrosMayUseStyleNames: localizer.string(UIKey.optimizeWarnMacrosMayUseStyleNames.rawValue)
+        case .namedStyleMerge: localizer.string(UIKey.optimizeWarnNamedStyleMerge.rawValue)
         }
     }
 }
