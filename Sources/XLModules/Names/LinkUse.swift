@@ -152,7 +152,10 @@ struct BookUse: Sendable {
             mentions.linkParts.contains(part)
         else { return nil }
         // the plan cuts one `Relationship` and one `Override` by the part, so there must be exactly one of each
-        let isShared = context.graph.incoming(to: part).count != 1 || overrides[part.asciiLowercased] != 1
+        // and none for its `.rels`: the plan would leave an `Override` without a part, and L1 would refuse the copy
+        let isShared =
+            context.graph.incoming(to: part).count != 1 || overrides[part.asciiLowercased] != 1
+            || overrides[part.relationshipsPart.asciiLowercased] != nil
         return BookLink(
             part: part, relationship: id,
             hasRelationships: context.index.entry(for: part.relationshipsPart)?.part != nil,

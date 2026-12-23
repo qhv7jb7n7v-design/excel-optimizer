@@ -576,13 +576,15 @@ class Book:
         return {i for i in self.unknown if 0 < i <= len(self.order)}
 
     def shared_links(self):
-        """Links whose part has another owner: a second externalReference or any other relationship (п. 2.1)."""
+        """Links whose part has another owner: a second externalReference or any other relationship (п. 2.1); and those
+        whose .rels has an Override of its own: the plan does not cut it (design 4.2, T8)."""
         count = {}
         for r in self.pkg.rels:
             if not r[5] and r[4]:
                 count[r[4].lower()] = count.get(r[4].lower(), 0) + 1
         ids = [x.lower() if x else None for x in self.links]
-        return {i for i, x in enumerate(ids, 1) if x and (ids.count(x) > 1 or count.get(x, 0) > 1)}
+        return {i for i, x in enumerate(ids, 1) if x and (ids.count(x) > 1 or count.get(x, 0) > 1
+                                                          or P.rels_name(x).lower() in self.pkg.overrides)}
 
     def free_links(self, dropped=()):
         gone, used = {id(n) for n in dropped}, set(self.link_uses()) | self.shared_links()

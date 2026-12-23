@@ -415,6 +415,14 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
         #expect(try #require(shared.use?.basis).links.map(\.isHeld) == [true, false])
     }
 
+    /// The plan would leave the `Override` of a `.rels` that is gone.
+    @Test func aRelsPartWithItsOwnOverride() async throws {
+        let rels = "<Override PartName=\"/xl/externalLinks/_rels/externalLink0.xml.rels\" ContentType=\"x/rels+xml\"/>"
+        let book = try await Book(links: 2, overrides: rels).open()
+        #expect(try #require(book.use?.basis).links.map(\.isHeld) == [true, false])
+        #expect(try #require(try book.plan().book).removedLinks == [2])
+    }
+
     @Test func aBrokenListOfLinks() async throws {
         let extra = "<externalReferences><externalReference r:id=\"no\"/></externalReferences>"
         #expect(try #require(try await Book(links: 1, inWorkbook: extra).open().use).obstacles == [.linkListBroken])
