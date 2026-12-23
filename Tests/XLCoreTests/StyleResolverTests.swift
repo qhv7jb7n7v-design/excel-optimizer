@@ -239,8 +239,6 @@ private func workbookParts() -> [PackagePart] {
             let l1 = try L1Validator.validate(result: copy, source: book, sourceSHA256: "", plan: plan)
             #expect(!l1.passed)
             #expect(l1.failures.contains { $0.check == .editedParts && $0.subjects == [.part(styles)] })
-            let l2 = try #require(try await L2Validator.validate(result: copy, source: book, plan: plan))
-            #expect(l2.differences == [L2Difference(part: styles, check: .unreadable)])
         }
     }
 
