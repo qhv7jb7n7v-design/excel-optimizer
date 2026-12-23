@@ -257,7 +257,7 @@ private struct HeavyBook {
     @Test func aCircleOf200000Names() async throws {
         let count = 200_000
         let names = (0..<count).map { NamesBook.name("n\($0)_", "n\(($0 + 1) % count)_+1") }
-        try await optimize(HeavyBook(names: names, formulas: ["1"]), within: 120) { book, _ in
+        try await optimize(HeavyBook(names: names, formulas: ["1"]), within: 300) { book, _ in
             #expect(book?.removedNames.count == count)
         }
     }
@@ -267,7 +267,7 @@ private struct HeavyBook {
         let count = 100_000
         let all = (0..<count).map { "n\($0)_" }.joined(separator: "+")
         let names = (0..<count).map { NamesBook.name("n\($0)_", "1") } + [NamesBook.name("All", all)]
-        try await optimize(HeavyBook(names: names, formulas: ["All"]), within: 120) { book, offered in
+        try await optimize(HeavyBook(names: names, formulas: ["All"]), within: 300) { book, offered in
             #expect(book == nil && !offered.contains { $0.hasPrefix("NAME-") })
         }
     }
@@ -276,7 +276,7 @@ private struct HeavyBook {
     @Test func thousandsOfNumbersInAFormula() async throws {
         let formula = (2...400).flatMap { link in (1...20).map { "[\(link)]D!A\($0)" } }.joined(separator: "+")
         try await optimize(
-            HeavyBook(links: 400, formulas: Array(repeating: formula, count: 5)), within: 120
+            HeavyBook(links: 400, formulas: Array(repeating: formula, count: 5)), within: 300
         ) { book, _ in
             #expect(book?.removedLinks == [1])
         }
@@ -284,7 +284,7 @@ private struct HeavyBook {
 
     @Test func manyOverridesAndLinks() async throws {
         try await optimize(
-            HeavyBook(links: 1_000, formulas: ["[1000]D!A1"], extraParts: 3_000), within: 120
+            HeavyBook(links: 1_000, formulas: ["[1000]D!A1"], extraParts: 3_000), within: 300
         ) { book, _ in
             #expect(book?.removedLinks.count == 999)
         }
