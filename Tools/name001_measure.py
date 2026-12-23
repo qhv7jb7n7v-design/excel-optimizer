@@ -52,7 +52,11 @@ TOK = re.compile(
     rf"|(?:(?<![^{SEP}])(?<![\[\]])\[(\d+)\])?(?:'((?:[^']|'')*)'|({WORD}(?::{WORD})?))?!({WORD})?|({WORD})")
 IN_QUOTES = re.compile(r"\[(\d+)\]")
 ANY_INDEX = re.compile(r"\[(\d{1,5})\]")
-INDIRECT = re.compile(r"(?<![\w.])INDIRECT\s*\(\s*(\"(?:[^\"]|\"\")*\"\s*[,)])?", re.I)
+# what `unclear` looks at outside of a bracket group and inside of one, where "'" keeps the next character from counting
+OUTSIDE = re.compile(r'"(?:[^"]|"")*"|\'(?:[^\']|\'\')*\'(?=!)|\[')
+INSIDE = re.compile(r"'.|[\[\]]", re.S)
+SHEET_AHEAD = re.compile(r"(?:'|[\w.\\\x80-\U0010ffff][\w.\\:\x80-\U0010ffff]*!|!)")
+INDIRECT = re.compile(r"(?<![\w.])(?:_xl[a-z]*\.)*INDIRECT\s*\(\s*(\"(?:[^\"]|\"\")*\"\s*[,)])?", re.I)
 F_TEXT = re.compile(rb"<(?:[\w.\-]+:)?(?:f|formula|formula1|formula2|Fmla\w+|calculatedColumnFormula|totalsRowFormula)\b[^>]*>"
                     rb"([^<]*)<")
 # the address of a namespace is no mention: its alternative takes the declaration and gives two empty groups
@@ -65,6 +69,7 @@ CELL_TEXT = re.compile(rb"<(?:[\w.\-]+:)?[vt]\b[^>]*>([^<]*[^<0-9.\-+E][^<]*)<")
 F_ATTR = re.compile(rb"\s(?:link|macro|textlink|linkedCell|listFillRange|fmla\w+|formula)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.I)
 OLE_LINK = re.compile(rb"<(?:[\w.\-]+:)?oleObject\b[^>]*?\slink\s*=\s*(?:\"([^\"]*)\"|'([^']*)')")
 OLE_LINK_MOVES = False                                           # not checked in Excel: its number must not change
+XLM = re.compile(r"(?<![\w.])(?:_xl[a-z]*\.)*(?:GET\.[A-Z.]+|EVALUATE)\s*\(", re.I)
 ERROR_ONLY = re.compile(r"\s*(?:(?:'(?:[^']|'')*'|[^'!]*)!)?#REF!\s*$")
 # names that belong to a feature and not to formulas
 # MS-OI29500 2.1.568 m: Office treats every name beginning with "_xl" as restricted
@@ -85,11 +90,35 @@ def unescape(b):
     return s
 
 
+def unclear(text):
+    """[N] that is neither the number of a link nor for certain a column of a named table: it must not move."""
+    out, links = set(), {m.start(2) - 1 for m in TOK.finditer(text) if m[2]}
+    i, depth, table = 0, 0, False
+    while m := (INSIDE if depth else OUTSIDE).search(text, i):
+        i, c = m.end(), m[0]
+        if c == "]":
+            depth -= 1
+        if c != "[":
+            continue
+        n = ANY_INDEX.match(text, m.start())
+        if m.start() in links and not depth:
+            i = text.index("]", i) + 1
+            continue
+        if not depth:
+            before = text[m.start() - 1:m.start()]
+            table = bool(WORDS.fullmatch(before)) and before != "?"
+        depth += 1
+        if n and (not table or SHEET_AHEAD.match(text, n.end())):
+            out.add(int(n[1]))
+    return out
+
+
 class Uses:
     """What a set of formulas mentions: words, qualified words, link numbers, words of string literals."""
 
     def __init__(self):
         self.words, self.qual, self.links, self.loose, self.lits = set(), set(), set(), set(), set()
+        self.unclear = set()
         self.indirect = [0, 0]                                   # all calls, calls with an argument other than one literal
 
     def add(self, text):
@@ -107,7 +136,10 @@ class Uses:
             elif after:
                 title = (quoted[m.end():] if m else quoted).replace("''", "'") or sheet   # "" is this book, None any sheet
                 self.qual.add((fold(title) if title else "" if n == "0" else None, fold(after)))
-        self.loose.update(int(x) for x in ANY_INDEX.findall(text))
+        numbers = [int(x) for x in ANY_INDEX.findall(text)]
+        self.loose.update(numbers)
+        if numbers:
+            self.unclear |= unclear(text)
         for m in INDIRECT.finditer(text):
             self.indirect[0] += 1
             self.indirect[1] += not m[1]
@@ -219,7 +251,7 @@ def workbook(pkg):
 
 
 def body_kind(n):
-    if any(n.attrs.get(k) in R.TRUE for k in ("function", "vbProcedure", "xlm")) or R.XLM_FN.search(n.body):
+    if any(n.attrs.get(k) in R.TRUE for k in ("function", "vbProcedure", "xlm")) or XLM.search(n.body):
         return "macro"
     if not n.body.strip():
         return "empty"
@@ -573,7 +605,8 @@ class Book:
 
     def unknown_places(self):
         """Link numbers that also stand where the reference does not edit: they must not move."""
-        return {i for i in self.unknown if 0 < i <= len(self.order)}
+        unknown = self.unknown.union(*(u.unclear for u in (*self.sheets.values(), self.other, *(n.uses for n in self.names))))
+        return {i for i in unknown if 0 < i <= len(self.order)}
 
     def shared_links(self):
         """Links whose part has another owner: a second externalReference or any other relationship (п. 2.1); and those

@@ -87,9 +87,11 @@ package struct BracketNumber: Sendable, Hashable {
     package enum Meaning: Sendable, Hashable {
         /// The number of an external link; 0 is this book.
         case link
-        /// Inside a text constant, or the name of a table column: it holds the link of that number and stays.
+        /// Inside a text constant, or the name of a column of a named table: it holds the link of that number and
+        /// stays.
         case text
-        /// The lexer cannot say: it holds the link, and the link must not move.
+        /// Neither for certain: it holds the link, and the link must not move. So is a `[N]` with no table before it,
+        /// which a file does not hold, and one with a sheet after it that the lexer takes for a column.
         case unknown
     }
 
@@ -105,6 +107,7 @@ package struct BracketNumber: Sendable, Hashable {
         let bytes = Array(formula.utf8)
         var result: [BracketNumber] = []
         var token = 0
+        var columns = Columns()
         var index = 0
         while index < bytes.count {
             index += 1
@@ -120,13 +123,51 @@ package struct BracketNumber: Sendable, Hashable {
                 index += 1
             }
             guard index > start, index < bytes.count, bytes[index] == UInt8(ascii: "]"), let number else { continue }
-            while token < tokens.count, tokens[token].range.upperBound <= start { token += 1 }
-            result.append(
-                BracketNumber(
-                    number: number, range: start..<index,
-                    meaning: token < tokens.count ? meaning(of: start..<index, in: tokens[token]) : .unknown))
+            while token < tokens.count, tokens[token].range.upperBound <= start {
+                columns.pass(tokens[token], bytes)
+                token += 1
+            }
+            var meaning = token < tokens.count ? meaning(of: start..<index, in: tokens[token]) : .unknown
+            if token < tokens.count, tokens[token].kind == .structuredColumn,
+                !columns.haveTable || mayBeSheet(bytes, after: index)
+            {
+                meaning = .unknown
+            }
+            result.append(BracketNumber(number: number, range: start..<index, meaning: meaning))
         }
         return result
+    }
+
+    /// Whether the bracket group a token stands in goes on the name of a table.
+    private struct Columns {
+        private(set) var haveTable = false
+        private var depth = 0
+        private var isAfterTable = false
+
+        mutating func pass(_ token: FormulaToken, _ bytes: [UInt8]) {
+            if token.kind == .syntax, token.range.count == 1 {
+                switch bytes[token.range.lowerBound] {
+                case UInt8(ascii: "["):
+                    if depth == 0 { haveTable = isAfterTable }
+                    depth += 1
+                case UInt8(ascii: "]"): depth -= 1
+                default: break
+                }
+            }
+            isAfterTable = token.kind == .tableName
+        }
+    }
+
+    /// After the `]` at `bracket`: `!`, a quote, or a run of name bytes with `!`, blanks of Unicode among them.
+    private static func mayBeSheet(_ bytes: [UInt8], after bracket: Int) -> Bool {
+        var index = bracket + 1
+        guard index < bytes.count else { return false }
+        if bytes[index] == UInt8(ascii: "'") { return true }
+        let start = index
+        while index < bytes.count,
+            FormulaLexer.isNameByte(bytes[index]) || (index > start && bytes[index] == UInt8(ascii: ":"))
+        { index += 1 }
+        return index < bytes.count && bytes[index] == UInt8(ascii: "!")
     }
 
     private static func meaning(of range: Range<Int>, in token: FormulaToken) -> Meaning {

@@ -636,17 +636,19 @@ private func expected(_ card: String) throws -> [String: Expected] {
         #expect(links > 1_000)
     }
 
-    /// The lexer takes a link after a no-break space for the column of a table and leaves its number. Here it is a
-    /// link: the copy is refused, not written with a reference to another workbook.
+    /// The module moves the number after a no-break space; a copy where it stayed would lead to another workbook.
     @Test func aLinkAfterANoBreakSpaceIsRefused() async throws {
         var parts = parts()
-        let index = try #require(parts.firstIndex { $0.name == "xl/charts/chart1.xml" })
+        let chart = "xl/charts/chart1.xml"
+        let index = try #require(parts.firstIndex { $0.name == chart })
         parts[index].data = Array(
             String(decoding: parts[index].data, as: UTF8.self).replacing(
                 "<c:f>[3]Data", with: "<c:f>1+\u{A0}[3]Data"
             ).utf8)
         try await withBook(parts) { book in
-            let report = try await book.write(try book.plan(names: ["Dead"], links: [1]))
+            let plan = try book.plan(names: ["Dead"], links: [1])
+            #expect(try await book.write(plan).differences == [])
+            let report = try await book.write(plan, hooks: damage(chart, "\u{A0}[2]Data", "\u{A0}[3]Data"))
             #expect(report.differences.map(\.check) == [.linkTargets])
         }
     }

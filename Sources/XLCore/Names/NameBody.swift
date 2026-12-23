@@ -169,12 +169,14 @@ package struct NameBody: Equatable, Sendable {
         return name.withUTF8 { !$0.isEmpty && wordEnd($0, from: 0) == $0.count }
     }
 
-    /// `GET.*(` or `EVALUATE(`, also inside a string: that blocks more than it must, never less.
+    /// `GET.*(` or `EVALUATE(`, with `_xlfn.` or without, any blank before the bracket, also inside a string: that
+    /// blocks more than it must, never less.
     package static func callsXLM(_ body: String) -> Bool {
         var text = body
         guard text.withUTF8({ holds($0, "get.") || holds($0, "evaluate") }) else { return false }
         return body.range(
-            of: #"(?<![\w.])(?:GET\.[A-Z.]+|EVALUATE)\s*\("#, options: [.regularExpression, .caseInsensitive]) != nil
+            of: #"(?<![\w.])(?:_xl[a-z]*\.)*(?:GET\.[A-Z.]+|EVALUATE)[\s\x0B\x1C-\x1F\x85]*\("#,
+            options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     /// Whether `INDIRECT` stands anywhere in it, in either case: a cheap test before the calls are read.

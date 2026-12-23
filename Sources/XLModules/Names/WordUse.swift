@@ -237,7 +237,8 @@ final class WordCollector {
     // MARK: INDIRECT
 
     /// As `INDIRECT` of the reference reads it, inside a text constant too. `_xleta.INDIRECT`, the function handed on
-    /// as a value, has no address to look at.
+    /// as a value, has no address to look at. A blank of Unicode is a blank here too: L2 does not see a computed
+    /// address, so a call missed here may cost a name in use.
     private func noteIndirect(_ formula: String) {
         guard !use.computesIndirect else { return }
         var formula = formula
@@ -251,7 +252,7 @@ final class WordCollector {
                     word.withUTF8Buffer({ word in (1..<length).allSatisfy { bytes[start + $0] | 0x20 == word[$0] } })
                 else { continue }
                 let isValue = Self.hasPrefix("_xleta.", before: start, in: bytes)
-                if start > 0, FormulaLexer.isNameByte(bytes[start - 1]), !isValue { continue }
+                if !isValue, Self.isInName(bytes, Self.skipPrefixes(bytes, before: start)) { continue }
                 var index = Self.skipBlanks(bytes, from: start + length)
                 guard index < bytes.count, bytes[index] == UInt8(ascii: "(") else {
                     if isValue { use.computesIndirect = true }
@@ -277,6 +278,25 @@ final class WordCollector {
         }
     }
 
+    /// Whether the byte before `index` belongs to a name.
+    private static func isInName(_ bytes: UnsafeBufferPointer<UInt8>, _ index: Int) -> Bool {
+        index > 0 && FormulaLexer.isNameByte(bytes[index - 1]) && !FormulaLexer.isAfterBlank(bytes, index)
+    }
+
+    /// Where the prefixes `_xlfn.`, `_xlws.` and the like in front of a function start.
+    private static func skipPrefixes(_ bytes: UnsafeBufferPointer<UInt8>, before start: Int) -> Int {
+        var first = start
+        while first > 0, bytes[first - 1] == UInt8(ascii: ".") {
+            var index = first - 2
+            while index > 0, first - index < 12, (bytes[index] | 0x20) &- 97 < 26 { index -= 1 }
+            guard index >= 0, bytes[index] == UInt8(ascii: "_"), index + 2 < first - 1,
+                bytes[index + 1] | 0x20 == UInt8(ascii: "x"), bytes[index + 2] | 0x20 == UInt8(ascii: "l")
+            else { break }
+            first = index
+        }
+        return first
+    }
+
     /// One text constant and then `,` or `)`.
     private static func isConstant(_ bytes: UnsafeBufferPointer<UInt8>, at start: Int) -> Bool {
         let quote = UInt8(ascii: "\"")
@@ -295,7 +315,15 @@ final class WordCollector {
 
     private static func skipBlanks(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
         var index = start
-        while index < bytes.count, bytes[index] == 0x20 || 0x09...0x0D ~= bytes[index] { index += 1 }
+        while index < bytes.count {
+            if 0x1C...0x20 ~= bytes[index] || 0x09...0x0D ~= bytes[index] {
+                index += 1
+            } else {
+                let blank = FormulaLexer.blank(bytes, at: index)
+                if blank == 0 { break }
+                index += blank
+            }
+        }
         return index
     }
 }

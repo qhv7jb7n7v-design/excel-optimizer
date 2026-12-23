@@ -764,6 +764,12 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
         ("INDIRECT(\"R\"&amp;\"ate\")", "computed"), ("INDIRECT(", "computed"), ("INDIRECT(\"R", "computed"),
         ("MY_INDIRECT(A1)", ""), ("INDIRECTLY(A1)", ""), ("INDIRECT", ""), ("\"INDIRECT(A1)\"", "computed"),
         ("MAP(A1:A2,_xleta.INDIRECT)", "computed"), ("INDIRECT(\"a\")+INDIRECT(A1)", "computed"),
+        ("1+\u{A0}INDIRECT(A1)", "computed"), ("A1\u{2009}INDIRECT(A1)", "computed"),
+        ("INDIRECT\u{A0}(A1)", "computed"), ("INDIRECT\u{3000}(\u{A0}\"Rate\"\u{A0})", "constant"),
+        ("INDIRECT(\u{202F}A1)", "computed"), ("InDirect\t\n (A1)", "computed"), ("INDIRECT&#13;&#10;(A1)", "computed"),
+        ("_xlfn.INDIRECT(A1)", "computed"), ("_xlfn._xlws.indirect(A1)", "computed"),
+        ("\u{A0}_XLFN.INDIRECT\u{A0}(A1)", "computed"), ("MY_xlfn.INDIRECT(A1)", ""), ("My.INDIRECT(A1)", ""),
+        ("ÉINDIRECT(A1)", ""), ("INDIRECT\u{A0}", ""),
     ])
     func indirect(formula: String, expected: String) throws {
         #expect(try mentioned(["X"], cell(formula)).indirect == expected)
@@ -781,7 +787,9 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
         ("[2]Da<!-- -->ta!A1", Mentioned(held: [2], fixed: [2])),
         ("\"[2]\"&amp;Tab[3]", Mentioned(held: [2, 3])), ("[0]!Rate", Mentioned()),
         ("[20000]!a+[20001]!a", Mentioned(held: [20_000], counts: [20_000: 1])),
-        ("[2 ]Data!A1", Mentioned()), ("{[2]", Mentioned(held: [2])),
+        ("[2 ]Data!A1", Mentioned()), ("{[2]", Mentioned(held: [2], fixed: [2])),
+        ("1+\u{A0}[2]Data!A1", Mentioned(held: [2], counts: [2: 1])),
+        ("Tab[2]Data!A1+Tab[[#All],[3]:[4]]+Tab[@[5]]", Mentioned(held: [2, 3, 4, 5], fixed: [2])),
     ])
     fileprivate func numbersOfACell(formula: String, expected: Mentioned) throws {
         for step in [1, .max] {

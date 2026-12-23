@@ -47,9 +47,12 @@ package struct FormulaToken: Equatable, Sendable {
 ///
 /// Where the text does not say which of two readings holds, the lexer reads it the way Excel does when it writes a
 /// file; these places are the «не проверено» of the format notes:
-/// - `[N]` followed by a name and `!`, or by `!`, is an external index; any other `[…]` is a structured reference;
+/// - `[N]` followed by a name, plain or in quotes, and `!`, or by `!`, is an external index, unless it is glued to a
+///   word or a bracket before it; any other `[…]` is a structured reference;
+/// - a blank of Unicode parts words, as in `NameBody`; it is `.other`, since how Excel reads it is not known;
 /// - a name before `[` is a table name; a name before `(` is a function; `A1(` is a function too (`LOG10(`);
-/// - an unquoted sheet name is a run of letters, digits, `_`, `.`, `\` and any non-ASCII byte before `!`;
+/// - an unquoted sheet name is a run of letters, digits, `_`, `.`, `\` and any non-ASCII character that is no blank
+///   before `!`;
 /// - `Sheet1:Sheet3!` is one 3D prefix, `Sheet1:Sheet3` without `!` is a range of two names;
 /// - `#` right after a reference, a name, `)` or `]` is the spill operator, otherwise it starts an error literal.
 ///
@@ -139,7 +142,31 @@ package enum FormulaLexer {
         return nil
     }
 
-    /// A byte of a name: a letter, a digit, `_`, `.`, `\`, or a byte of a non-ASCII character.
+    /// The length of the blank of Unicode at `i`: U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F,
+    /// U+205F, U+3000; 0: something else.
+    package static func blank<Bytes: RandomAccessCollection>(_ bytes: Bytes, at i: Int) -> Int
+    where Bytes.Element == UInt8, Bytes.Index == Int {
+        guard i >= 0, i + 1 < bytes.count, 0xC2...0xE3 ~= bytes[i] else { return 0 }
+        let second = bytes[i + 1]
+        if bytes[i] == 0xC2 { return second == 0x85 || second == 0xA0 ? 2 : 0 }
+        guard bytes[i] >= 0xE1, i + 2 < bytes.count else { return 0 }
+        let third = bytes[i + 2]
+        switch (bytes[i], second) {
+        case (0xE1, 0x9A), (0xE3, 0x80): return third == 0x80 ? 3 : 0
+        case (0xE2, 0x80): return third <= 0x8A || third == 0xA8 || third == 0xA9 || third == 0xAF ? 3 : 0
+        case (0xE2, 0x81): return third == 0x9F ? 3 : 0
+        default: return 0
+        }
+    }
+
+    /// Whether a blank of Unicode ends at `i`.
+    package static func isAfterBlank<Bytes: RandomAccessCollection>(_ bytes: Bytes, _ i: Int) -> Bool
+    where Bytes.Element == UInt8, Bytes.Index == Int {
+        blank(bytes, at: i - 2) == 2 || blank(bytes, at: i - 3) == 3
+    }
+
+    /// A byte of a name: a letter, a digit, `_`, `.`, `\`, or a byte of a non-ASCII character. A blank of Unicode
+    /// takes more than one byte to tell and passes here.
     package static func isNameByte(_ b: UInt8) -> Bool {
         letterValue(b) != nil || isDigit(b) || b == 95 || b == 46 || b == 92 || b >= 0x80
     }
@@ -168,6 +195,13 @@ private struct Scanner {
     }
 
     private func at(_ k: Int) -> UInt8? { k >= 0 && k < b.count ? b[k] : nil }
+
+    private func isName(_ k: Int) -> Bool {
+        guard let byte = at(k), FormulaLexer.isNameByte(byte) else { return false }
+        return byte < 0x80 || FormulaLexer.blank(b, at: k) == 0
+    }
+
+    private func isNameOrDollar(_ k: Int) -> Bool { isName(k) || at(k) == FormulaLexer.dollar }
 
     /// The last token that is not a blank.
     private var previous: FormulaToken? { tokens.last { $0.kind != .whitespace } }
@@ -204,7 +238,7 @@ private struct Scanner {
                 errorLiteral()
             }
         case UInt8(ascii: "["):
-            bracket(table: nil)
+            bracket()
         case UInt8(ascii: "{"), UInt8(ascii: "}"):
             emit(.syntax, i, i + 1)
             i += 1
@@ -224,11 +258,12 @@ private struct Scanner {
         default:
             if FormulaLexer.isDigit(c) || (c == 46 && at(i + 1).map(FormulaLexer.isDigit) == true) {
                 numberOrRowRange()
-            } else if FormulaLexer.isNameByte(c) || c == FormulaLexer.dollar {
+            } else if isNameOrDollar(i) {
                 word()
             } else {
-                emit(.other, i, i + 1)
-                i += 1
+                let end = i + max(1, FormulaLexer.blank(b, at: i))
+                emit(.other, i, end)
+                i = end
             }
         }
     }
@@ -293,7 +328,7 @@ private struct Scanner {
             }
         }
         // a digit run that goes on as a name (`2D`, `1abc`) is not a number: read it as a word
-        if let n = at(j), FormulaLexer.isNameByte(n) {
+        if isName(j) {
             word()
             return
         }
@@ -304,10 +339,10 @@ private struct Scanner {
     /// A range of columns `A:C`, `$A:$C` or of rows `1:3`, `$1:$3` at `s`: emits the three tokens.
     private mutating func pair(at s: Int) -> Bool {
         var j = s
-        while let n = at(j), FormulaLexer.isNameByte(n) || n == FormulaLexer.dollar { j += 1 }
+        while isNameOrDollar(j) { j += 1 }
         guard j > s, at(j) == UInt8(ascii: ":") else { return false }
         var k = j + 1
-        while let n = at(k), FormulaLexer.isNameByte(n) || n == FormulaLexer.dollar { k += 1 }
+        while isNameOrDollar(k) { k += 1 }
         guard k > j + 1 else { return false }
         let left = b[s..<j]
         let right = b[(j + 1)..<k]
@@ -416,7 +451,7 @@ private struct Scanner {
         var j = from
         while true {
             let s = j
-            while let n = at(j), FormulaLexer.isNameByte(n) { j += 1 }
+            while isName(j) { j += 1 }
             guard j > s else { return nil }
             names.append(s..<j)
             if at(j) == UInt8(ascii: "!") { return (names, j) }
@@ -446,7 +481,7 @@ private struct Scanner {
         }
         let s = i
         var j = i
-        while let n = at(j), FormulaLexer.isNameByte(n) || n == FormulaLexer.dollar { j += 1 }
+        while isNameOrDollar(j) { j += 1 }
         if pair(at: s) { return }
         i = j
         let slice = b[s..<j]
@@ -454,7 +489,7 @@ private struct Scanner {
             emit(.function, s, j)
         } else if at(j) == UInt8(ascii: "["), !slice.contains(FormulaLexer.dollar) {
             emit(.tableName, s, j)
-            bracket(table: s)
+            bracket()
         } else if FormulaLexer.isCell(slice) {
             emit(.reference, s, j)
         } else if slice.count == 4 || slice.count == 5, isBoolean(slice) {
@@ -472,29 +507,35 @@ private struct Scanner {
     // MARK: brackets
 
     /// `[` at `i`: an external index `[N]` (then a prefix or `!` follows) or a structured reference.
-    private mutating func bracket(table: Int?) {
-        if table == nil {
-            var j = i + 1
-            while let n = at(j), FormulaLexer.isDigit(n) { j += 1 }
-            if j > i + 1, at(j) == UInt8(ascii: "]") {
-                let after = j + 1
-                if at(after) == UInt8(ascii: "!") {
-                    emit(.syntax, i, i + 1)
-                    emit(.externalIndex, i + 1, j)
-                    emit(.syntax, j, j + 1)
-                    i = after
-                    return
-                }
-                if let p = unquotedPrefix(at: after) {
-                    emit(.syntax, i, i + 1)
-                    emit(.externalIndex, i + 1, j)
-                    emit(.syntax, j, j + 1)
-                    prefix(p)
-                    return
-                }
-            }
+    private mutating func bracket() {
+        var j = i + 1
+        while let n = at(j), FormulaLexer.isDigit(n) { j += 1 }
+        guard j > i + 1, at(j) == UInt8(ascii: "]"), !isGlued else { return group(start: i) }
+        let after = j + 1
+        let sheet = unquotedPrefix(at: after)
+        guard sheet != nil || at(after) == UInt8(ascii: "!") || isQuotedPrefix(at: after) else {
+            return group(start: i)
         }
-        group(start: i)
+        emit(.syntax, i, i + 1)
+        emit(.externalIndex, i + 1, j)
+        emit(.syntax, j, j + 1)
+        i = after  // a name in quotes is read by the next step
+        if let sheet { prefix(sheet) }
+    }
+
+    /// Whether the `[` at `i` goes on a word (`Table1[`, also a name with `?`) or a bracket.
+    private var isGlued: Bool {
+        guard let last = at(i - 1) else { return false }
+        if last < 0x80 {
+            return FormulaLexer.isNameByte(last) || last == UInt8(ascii: "]") || last == UInt8(ascii: "?")
+        }
+        return !FormulaLexer.isAfterBlank(b, i)
+    }
+
+    /// `'name'!` at `from`, without a book of its own.
+    private mutating func isQuotedPrefix(at from: Int) -> Bool {
+        guard at(from) == UInt8(ascii: "'"), at(from + 1) != UInt8(ascii: "[") else { return false }
+        return at(closingQuote(after: from) + 1) == UInt8(ascii: "!")
     }
 
     /// The index of the `]` that closes the `[` at `open`; `'` escapes the next byte. nil: it never closes.

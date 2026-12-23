@@ -127,6 +127,28 @@ struct FormulaLexerTests {
         #expect(dump("'C:\\dir\\[Book.xlsx]Sheet1'!A1") == ["path:C:\\dir\\[Book.xlsx]", "sheet':Sheet1", "ref:A1"])
     }
 
+    @Test(
+        "a blank of Unicode parts words",
+        arguments: ["\u{A0}", "\u{2009}", "\u{202F}", "\u{3000}", "\u{85}", "\u{1680}"])
+    func blanksOfUnicode(blank: String) {
+        #expect(dump("1+\(blank)[3]Data!A1") == ["num:1", "ext:3", "sheet:Data", "ref:A1"])
+        #expect(dump("\(blank)'[3]Data'!A1\(blank)") == ["ext:3", "sheet':Data", "ref:A1"])
+        #expect(dump("[3]!Rate\(blank)[2]A:B!C1") == ["ext:3", "name:Rate", "ext:2", "sheet:A", "sheet:B", "ref:C1"])
+        #expect(dump("A1\(blank)B:B\(blank)1.5\(blank)RAND()") == ["ref:A1", "ref:B", "ref:B", "num:1.5", "fn:RAND"])
+        #expect(dump("Tab\(blank)Итог") == ["name:Tab", "name:Итог"])
+        let kinds = FormulaLexer.tokens(of: "A1\(blank)\(blank)B1").map(\.kind)
+        #expect(kinds == [.reference, .other, .other, .reference])
+    }
+
+    @Test("a book number before a sheet in quotes, and one glued to a word")
+    func bookNumbers() {
+        #expect(dump("[2]'Лист 1'!A1") == ["ext:2", "sheet':Лист 1", "ref:A1"])
+        #expect(
+            dump("SUM([2]S!A1,-[3]S!A1)") == ["fn:SUM", "ext:2", "sheet:S", "ref:A1", "ext:3", "sheet:S", "ref:A1"])
+        #expect(dump("Tab[2]S!A1") == ["table:Tab", "col:2", "sheet:S", "ref:A1"])
+        #expect(dump("Tab[1][2]S!A1") == ["table:Tab", "col:1", "col:2", "sheet:S", "ref:A1"])
+    }
+
     @Test("structured references")
     func structured() {
         #expect(dump("Table1[Col]") == ["table:Table1", "col:Col"])
@@ -145,5 +167,38 @@ struct FormulaLexerTests {
     func arrays() {
         #expect(dump("{1,2;3,4}") == ["num:1", "num:2", "num:3", "num:4"])
         #expect(dump("{\"a\",\"b\";\"c\",#N/A,TRUE}") == ["str:a", "str:b", "str:c", "err:#N/A", "bool:TRUE"])
+    }
+}
+
+@Suite struct BracketNumberTests {
+    private func meanings(_ formula: String) -> [BracketNumber.Meaning] {
+        BracketNumber.all(in: formula).map(\.meaning)
+    }
+
+    @Test(arguments: [
+        "[3]Data!A1", "1+\u{A0}[3]Data!A1", "1+\u{2009}[3]Data!A1", "\u{202F}[3]!Name", "SUM(\u{3000}[3]A:B!C1)",
+        "Name\u{A0}[3]Data!A1", "\u{A0}'[3]My Data'!A1", "[3]'My Data'!A1", "\u{A0}[3]'My Data'!A1", "-[3]Лист!A1",
+        "{1}[3]S!A1", "\"a\"[3]S!A1",
+    ])
+    func aSheetAfterItMakesALink(formula: String) { #expect(meanings(formula) == [.link]) }
+
+    @Test(arguments: [
+        "Tab1[3]", "Tab1[[#All],[3]]", "Tab1[[#This Row],[3]:[b]]", "Tab1[@[3]]", "Таблица1[3]+1", "Tab1[3] Data!A1",
+        "\"[3]Data!A1\"", "INDIRECT(\"\u{A0}[3]Data!A1\")",
+    ])
+    func aColumnOrATextStays(formula: String) { #expect(meanings(formula) == [.text]) }
+
+    /// The link stays where it is.
+    @Test(arguments: [
+        "Tab1[3]Data!A1", "Tab1[3]'My Data'!A1", "Tab1[3]!Name", "x?[3]Data!A1", "[3]\u{A0}Data!A1",
+        "[3]Мой\u{A0}Лист!A1",
+        "Tab1[[3]Data!A1]", "[3]", "1+[3]", "[[#All],[3]]", "[3] Data!A1", "\u{200B}[3]Data!A1", "'C:\\[3]Data'!A1",
+        "Tab1[[3]",
+    ])
+    func whatIsNotClearIsUnknown(formula: String) { #expect(meanings(formula) == [.unknown]) }
+
+    @Test func eachIsReadByItsOwnTable() {
+        #expect(
+            meanings("Tab1[2]+[2]+[2]S!A1+Tab1[[2]:[3]]*[[2]]") == [.text, .unknown, .link, .text, .text, .unknown])
     }
 }

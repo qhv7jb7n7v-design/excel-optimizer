@@ -317,7 +317,10 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
         #expect(links.map(\.isHeld) == [false, true] && links.map(\.isMovable) == [true, false])
     }
 
-    @Test(arguments: [("INDIRECT(A1)", true), ("1+Indirect (A1)", true), ("INDIREC", false), ("", false)])
+    @Test(arguments: [
+        ("INDIRECT(A1)", true), ("1+Indirect (A1)", true), ("INDIREC", false), ("", false),
+        ("1+\u{A0}INDIRECT\u{A0}(A1)", true), ("_xlfn.InDirect\n(A1)", true),
+    ])
     func mayCallIndirect(body: String, may: Bool) {
         #expect(NameBody.mayCallIndirect(body) == may)
     }
@@ -362,6 +365,45 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
         #expect(unused.names?.reasons == [nil, nil, nil, nil] && unused.warnings.isEmpty)
         let used = try #require(try await Book(names: inName, sheet: "<f>Calls</f>").open().use)
         #expect(used.names?.reasons == [nil, .indirect, .indirect, .mentioned] && used.warnings == [.indirect])
+    }
+
+    private static let hiddenCalls = [
+        "1+\u{A0}INDIRECT(B1)", "INDIRECT\u{A0}(B1)", "_xlfn.InDirect&#9;&#10;(B1)", "\u{3000}INDIRECT(\u{2009}B1)",
+    ]
+
+    /// A name such a call uses is lost for good: L2 does not see computed addresses.
+    @Test(arguments: hiddenCalls) func blanksDoNotHideACall(formula: String) async throws {
+        let names = name("Bad", "#REF!") + name("Any", "1")
+        let cell = try #require(try await Book(names: names, sheet: "<f>\(formula)</f>").open().use)
+        #expect(cell.names?.reasons == [nil, .indirect] && cell.warnings == [.indirect])
+        let inName = try #require(
+            try await Book(names: names + name("Calls", formula), sheet: "<f>Calls</f>").open().use)
+        #expect(inName.names?.reasons == [nil, .indirect, .mentioned] && inName.warnings == [.indirect])
+    }
+
+    /// Charts, tables, rules, controls, VML, pivot tables: every place of the list, read by `UseScanner`.
+    @Test(arguments: hiddenCalls) func aCallInEveryPlaceOfAFormula(formula: String) async throws {
+        func reasons(_ element: String, _ namespace: XMLNamespace, isUTF16: Bool) async throws -> [NameUse.Reason?] {
+            let uri = try #require(XMLNamespace.known.first { $0.namespace == namespace }).uri
+            let root = "<r xmlns:n=\"\(uri)\">\(element)</r>"
+            let book = try await Book(
+                names: name("Bad", "#REF!") + name("Any", "1"), parts: [("other/part.xml", "chart", root)],
+                isUTF16: isUTF16
+            ).open()
+            return try #require(book.use?.names).reasons
+        }
+        for isUTF16 in [false, true] {
+            for place in FormulaPlaces.texts {
+                let namespace = try #require(place.namespace)
+                let element = "<n:\(place.localName)>\(formula)</n:\(place.localName)>"
+                #expect(try await reasons(element, namespace, isUTF16: isUTF16) == [nil, .indirect], "\(place)")
+            }
+            for place in FormulaPlaces.attributes {
+                let namespace = try #require(place.element.namespace)
+                let element = "<n:\(place.element.localName) \(place.name.localName)=\"\(formula)\"/>"
+                #expect(try await reasons(element, namespace, isUTF16: isUTF16) == [nil, .indirect], "\(place)")
+            }
+        }
     }
 }
 

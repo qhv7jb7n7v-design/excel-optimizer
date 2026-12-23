@@ -75,7 +75,10 @@ private func words(_ body: String) -> [String] {
         (" #REF! ", .refError), ("SUM(#REF!,A1)", .partRefError), ("A!B!#REF!", .partRefError),
         ("'a'b'!#REF!", .partRefError), ("\"#REF!\"", .partRefError), ("[3]Sheet!#REF!", .external),
         ("'[2]S 1'!A1", .external), ("[1]!Name", .external), ("[0]!Name", .ordinary), ("\"[1]\"", .ordinary),
-        ("Table1[1]", .ordinary), ("GET.CELL(7,A1)", .macro), ("", .empty), (" \n ", .empty), ("0.2", .ordinary),
+        ("Table1[1]", .ordinary), ("GET.CELL(7,A1)", .macro), ("1+\u{A0}get.cell(7,A1)", .macro),
+        ("EVALUATE\u{A0}(A1)", .macro), ("EVALUATE\u{85}\t\n(A1)", .macro), ("_xlfn.EVALUATE(A1)", .macro),
+        ("\u{3000}_xlfn.GET.WORKBOOK\u{2009}(1)", .macro), ("My.EVALUATE(A1)", .ordinary), ("EVALUATED(A1)", .ordinary),
+        ("", .empty), (" \n ", .empty), ("0.2", .ordinary),
     ])
     func kindOfABody(body: String, kind: NameBody.Kind) {
         #expect(NameBody(body).kind == kind)
