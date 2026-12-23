@@ -74,6 +74,13 @@
   "note": "no relationship: an orphan, not PKG-003 (PKG-002)",
   "offered": false
  },
+ "neg_override_repeated.xlsx": {
+  "notOffered": [
+   "partUnreadable:[Content_Types].xml"
+  ],
+  "note": "two Overrides of one part are against OPC: none is cut, the other operations stay possible",
+  "offered": false
+ },
  "neg_relationship_used.xlsx": {
   "notOffered": [
    "relationshipUsed:xl/workbook.xml"

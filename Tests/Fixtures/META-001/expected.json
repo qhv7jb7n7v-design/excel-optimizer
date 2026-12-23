@@ -67,6 +67,17 @@
   },
   "risk": "LOW"
  },
+ "neg_printer_settings_utf16.xlsx": {
+  "confirmations": [],
+  "delete": [],
+  "note": "a sheet in UTF-16 is valid, but only UTF-8 parts are edited: pageSetup/@r:id cannot be cut",
+  "offered": true,
+  "overrides": [],
+  "printerSettingsReportOnly": {
+   "xl/printerSettings/printerSettings1.bin": "unsupportedEncoding"
+  },
+  "risk": "LOW"
+ },
  "neg_thumbnail_is_strings.xlsx": {
   "notOffered": [
    "notThumbnail:xl/sharedStrings.xml"

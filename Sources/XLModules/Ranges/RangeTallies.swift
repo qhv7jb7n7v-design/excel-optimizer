@@ -38,6 +38,8 @@ struct RangeTallies: Sendable {
     var skipped: [Skipped] = []
     /// Neither operation may touch the workbook; A-05 has the finding. `sheets` and `skipped` are empty.
     var isBlocked = false
+    /// L2 could not check any sheet, so nothing is offered though there is something to take. `isBlocked` then.
+    var unreadableStyles: FormatBlockCheck.UnreadableStyles?
     /// Blocked because the workbook holds more of this than the limits allow.
     var limit: MemoFigure?
 
@@ -107,7 +109,11 @@ struct RangeTallies: Sendable {
 
         let limits = context.limits
         let results = try await forEachPart(candidates, width: width) { candidate in
-            try count(candidate, visible, references.areas(on: candidate.part), limits, patchLimit) {
+            // L2 refuses a rule of a pivot table that has no priority; `KeepAreas` passes over it
+            let pivotsPass = try pivotTablesPass(candidate.part, package, context)
+            return try count(
+                candidate, visible, references.areas(on: candidate.part), limits, patchLimit, pivotsPass: pivotsPass
+            ) {
                 try package.stream(candidate.part)
             }
         }
@@ -117,6 +123,12 @@ struct RangeTallies: Sendable {
             case .success(let sheet): found.sheets.append(sheet)
             case .failure(let skipped): found.skipped.append(skipped.sheet)
             }
+        }
+        let hasWork = found.sheets.contains { sheet in
+            sheet.tally.cells > 0 || sheet.tally.styledRows > 0 || sheet.tally.styledColumns > 0
+        }
+        if hasWork, let styles = try await FormatBlockCheck.unreadableStyles(of: package, context: context) {
+            return RangeTallies(visible: visible, isBlocked: true, unreadableStyles: styles)
         }
         return found
     }
@@ -130,13 +142,23 @@ struct RangeTallies: Sendable {
             || scan.columns.contains { $0.style != nil && $0.last > scan.boundary.maxColumn }
     }
 
+    private static func pivotTablesPass(
+        _ sheet: PartName, _ package: any ReadOnlyPackage, _ context: AnalysisContext
+    ) throws -> Bool {
+        do {
+            return try FormatBlockCheck.pivotTablesPass(of: sheet, in: package, context: context)
+        } catch is PartReadError {
+            return false
+        }
+    }
+
     private struct SkippedError: Error {
         let sheet: Skipped
     }
 
     private static func count(
         _ candidate: Candidate, _ visible: VisibleStyles, _ references: [KeepArea], _ limits: ReadLimits,
-        _ patchLimit: Int, open: () throws -> PartStream
+        _ patchLimit: Int, pivotsPass: Bool, open: () throws -> PartStream
     ) throws -> Result<Sheet, SkippedError> {
         func skipped(_ reason: Skipped.Reason) -> Result<Sheet, SkippedError> {
             .failure(SkippedError(sheet: Skipped(part: candidate.part, name: candidate.name, reason: reason)))
@@ -144,7 +166,7 @@ struct RangeTallies: Sendable {
         let scan = candidate.scan
         let boundary = scan.boundary
         // L2 reads the pivot tables of the sheet as well, and refuses a priority it cannot read
-        if candidate.related.pivotPrioritiesUnknown { return skipped(.unexpectedMarkup) }
+        if candidate.related.pivotPrioritiesUnknown || !pivotsPass { return skipped(.unexpectedMarkup) }
         // what lies inside the data protects nothing the rules could take
         let keep = Set(scan.protected + candidate.related.areas + references).filter {
             $0.area.lastRow > boundary.maxRow || $0.area.lastColumn > boundary.maxColumn

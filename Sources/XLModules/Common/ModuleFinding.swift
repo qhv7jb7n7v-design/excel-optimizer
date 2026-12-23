@@ -19,8 +19,12 @@ struct FindingFactory: Sendable {
     }
 
     func partUnreadable(_ part: PartName, reason: UnavailableReason) -> Finding {
+        partUnreadable(part, literal: reason.rawValue)
+    }
+
+    /// `literal` needs its words: `md.reason.<literal>`.
+    func partUnreadable(_ part: PartName, literal: String) -> Finding {
         finding(
-            "partUnreadable", .warning, arguments: [.part(part), .literal(reason.rawValue)],
-            subjects: [.part(part)])
+            "partUnreadable", .warning, arguments: [.part(part), .literal(literal)], subjects: [.part(part)])
     }
 }

@@ -396,6 +396,13 @@ def pkg003():
     e["neg_relationship_used.xlsx"] = {
         "offered": False, "notOffered": ["relationshipUsed:xl/workbook.xml"],
         "note": "the workbook names the relationship to calcChain: it would be left without its end"}
+    ent = book(calc=True, rows=20)
+    override = f'<Override PartName="/xl/calcChain.xml" ContentType="{CT_CALC}"/>'
+    ent[0] = (ent[0][0], ent[0][1].replace(override, override * 2))
+    write(f, "neg_override_repeated.xlsx", ent)
+    e["neg_override_repeated.xlsx"] = {
+        "offered": False, "notOffered": ["partUnreadable:[Content_Types].xml"],
+        "note": "two Overrides of one part are against OPC: none is cut, the other operations stay possible"}
     return f, e
 
 
@@ -524,6 +531,12 @@ def meta001():
     write(f, "neg_printer_settings_in_cell_and_page.xlsx", ent)
     rec("neg_printer_settings_in_cell_and_page.xlsx", report={p1: "referencedOutsidePageSetup"},
         note="the same, and a real pageSetup names the relationship too")
+
+    ent = [(n, d.replace('encoding="UTF-8"', 'encoding="UTF-16"').encode("utf-16") if n == sh else d)
+           for n, d in book(rows=5, **pr)]
+    write(f, "neg_printer_settings_utf16.xlsx", ent)
+    rec("neg_printer_settings_utf16.xlsx", report={p1: "unsupportedEncoding"},
+        note="a sheet in UTF-16 is valid, but only UTF-8 parts are edited: pageSetup/@r:id cannot be cut")
 
     custom = (XML + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" '
               'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'

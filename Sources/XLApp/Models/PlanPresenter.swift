@@ -396,10 +396,12 @@ public struct PlanPresenter: Sendable {
 
     private static let nothingToGainCode = "PKG-001.nothingToGain"
 
-    /// The findings of the optimizers except those that already say "not offered".
+    /// The findings of the optimizers except those that already say "not offered". Two modules may stop for the same
+    /// reason: it is said once.
     private func notDone(_ findings: [Finding]) -> [PlanNote] {
         var notes: [PlanNote] = []
-        for finding in findings where finding.code.rawValue != Self.nothingToGainCode {
+        var seen: Set<Finding> = []
+        for finding in findings where finding.code.rawValue != Self.nothingToGainCode && seen.insert(finding).inserted {
             notes.append(note(finding, id: notes.count + 1))
         }
         return notes

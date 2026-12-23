@@ -38,19 +38,19 @@ enum MetadataDeletion {
     struct Collector {
         private(set) var parts: [PartName] = []
         private var relationships: [PartName: [String]] = [:]
-        private var overrides: [(part: PartName, matches: Int)] = []
+        private var overrides: [PartName] = []
         private var pageSetups: [PartName: (ids: [String], matches: Int)] = [:]
         private(set) var footprint: Int64 = 0
 
         var isEmpty: Bool { parts.isEmpty }
 
         mutating func delete(
-            _ part: PartName, relationship: Relationship, overrides known: Set<String>, in context: AnalysisContext
+            _ part: PartName, relationship: Relationship, overrides known: [String: Int], in context: AnalysisContext
         ) {
             parts.append(part)
             footprint += context.index.entry(for: part)?.footprint ?? 0
             relationships[relationshipsPart(of: relationship.source, in: context), default: []].append(relationship.id)
-            if known.contains(part.asciiLowercased) { overrides.append((part, 1)) }
+            if known[part.asciiLowercased] != nil { overrides.append(part) }
         }
 
         mutating func cutPageSetup(of sheet: PartName, ids: [String], matches: Int) {
@@ -67,9 +67,8 @@ enum MetadataDeletion {
                 changes.append(PartChange(part: part, action: .edit(edits)))
             }
             if !overrides.isEmpty {
-                let edits = overrides.sorted { $0.part < $1.part }.map {
-                    XMLEdit(
-                        selector: .contentTypeOverride(part: $0.part), removal: .element, expectedMatches: $0.matches)
+                let edits = overrides.sorted().map {
+                    XMLEdit(selector: .contentTypeOverride(part: $0), removal: .element, expectedMatches: 1)
                 }
                 changes.append(PartChange(part: .contentTypes, action: .edit(edits)))
             }
@@ -80,34 +79,6 @@ enum MetadataDeletion {
                 changes.append(PartChange(part: sheet, action: .edit([edit])))
             }
             return ChangeSet(changes)
-        }
-    }
-}
-
-/// Which parts `[Content_Types].xml` names in an `<Override>`: the optimizer removes exactly that element and
-/// never a `<Default>`. `ContentTypes` of the graph does not tell the two apart.
-enum MetadataOverrides {
-    private static let override = XMLName(.contentTypes, "Override")
-    private static let partName = XMLName(nil, "PartName")
-    private static let names = Names([override, partName])
-
-    /// `PartName` values with ASCII letters in lower case (OPC); nil if the part cannot be read.
-    static func read(_ package: any ReadOnlyPackage, limits: ReadLimits) throws -> Set<String>? {
-        do {
-            let stream = try package.stream(PartName.contentTypes)
-            var found: Set<String> = []
-            let handler = ElementStream(vocabulary: names.vocabulary) { depth, element in
-                guard depth == 1, element.name == names[override] else { return depth == 0 ? .proceed : .skipChildren }
-                if let name = names.attribute(partName, of: element) {
-                    found.insert(PartName(rawValue: name).asciiLowercased)
-                }
-                return .skipChildren
-            }
-            _ = try readXML(stream, vocabulary: names.vocabulary, limits: limits, handler: handler)
-            return found
-        } catch let error as PartReadError {
-            if case .io = error { throw error }
-            return nil
         }
     }
 }

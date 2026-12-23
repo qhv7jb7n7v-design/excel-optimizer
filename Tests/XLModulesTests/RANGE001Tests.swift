@@ -189,6 +189,12 @@ private let tail = "<row r=\"2\"><c r=\"A2\" t=\"n\"/></row>"
             guard let blockers = expected["blockers"]?.strings, !blockers.isEmpty else { continue }
             let book = try await Book(Fixtures.url("RANGE-001/\(file)"))
             let output = try await book.propose()
+            if blockers == ["unreadableStyles"] {
+                // only the check of the copy cannot read them, so the optimizer says it and not A-05
+                #expect(output.opportunities.isEmpty && codes(output) == ["A-05.partUnreadable"], "\(file)")
+                blocked += 1
+                continue
+            }
             #expect(output.opportunities.isEmpty && output.findings.isEmpty, "\(file)")
             let analysis = try await RangeAnalyzer().analyze(book.package, context: book.context)
             for blocker in blockers {
@@ -196,7 +202,7 @@ private let tail = "<row r=\"2\"><c r=\"A2\" t=\"n\"/></row>"
             }
             blocked += 1
         }
-        #expect(blocked == 10)
+        #expect(blocked == 12)
     }
 
     @Test func workbookWithMacros() async throws {

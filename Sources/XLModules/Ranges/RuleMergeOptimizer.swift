@@ -52,9 +52,8 @@ public struct RuleMergeOptimizer: Optimizer {
         }
         var findings = sheets.compactMap(Self.finding)
         var changes = sheets.filter { $0.limit == nil && $0.isReadable && !$0.plan.edits.isEmpty }
-        if !changes.isEmpty, let styles = try FormatBlockCheck.unreadableStyles(of: package, context: context) {
-            findings.append(
-                FindingFactory(module: RangeAnalyzer().id).partUnreadable(styles, .xml(line: 0, column: 0, offset: 0)))
+        if !changes.isEmpty, let styles = try await FormatBlockCheck.unreadableStyles(of: package, context: context) {
+            findings.append(styles.finding)
             changes = []
         }
         guard !changes.isEmpty else { return OptimizerOutput(findings: findings) }

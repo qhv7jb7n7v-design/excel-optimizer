@@ -69,19 +69,72 @@ private func parts(of fixture: String) async throws -> [String: [UInt8]] {
     return found
 }
 
+private func writeAll(
+    _ fixture: String, _ change: (inout [String: [UInt8]]) throws -> Void
+) async throws -> Written {
+    var parts = try await parts(of: fixture)
+    try change(&parts)
+    let entries = parts.sorted { $0.key < $1.key }.map { PackagePart($0.key, bytes: $0.value) }
+    return try await withFile(zip(entries), extension: "xlsx") { try await writeAll($0) }
+}
+
+private let types = "[Content_Types].xml"
+private let sheet = "xl/worksheets/sheet1.xml"
+
+extension [String: [UInt8]] {
+    fileprivate mutating func replace(_ old: String, with new: String, in part: String) throws {
+        let text = String(decoding: try #require(self[part]), as: UTF8.self)
+        try #require(text.contains(old))
+        self[part] = Array(text.replacing(old, with: new).utf8)
+    }
+
+    fileprivate mutating func encodeAsUTF16(_ part: String) throws {
+        try replace("encoding=\"UTF-8\"", with: "encoding=\"UTF-16\"", in: part)
+        let text = String(decoding: try #require(self[part]), as: UTF8.self)
+        self[part] = [0xFF, 0xFE] + text.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+    }
+
+    /// The `Override` of `part` a second time.
+    fileprivate mutating func repeatOverride(of part: String) throws {
+        let text = String(decoding: try #require(self[types]), as: UTF8.self)
+        let start = try #require(text.range(of: "<Override PartName=\"/\(part)\""))
+        let end = try #require(text[start.upperBound...].range(of: "/>"))
+        let element = String(text[start.lowerBound..<end.upperBound])
+        try replace(element, with: element + element, in: types)
+    }
+}
+
 @Suite struct UneditablePartsTests {
     @Test(arguments: [
+        ("META-001/neg_printer_settings_utf16.xlsx", "META-001.printerSettingsPresent unsupportedEncoding"),
         ("META-001/neg_printer_settings_in_cell.xlsx", "META-001.printerSettingsPresent referencedOutsidePageSetup"),
         (
             "META-001/neg_printer_settings_in_cell_and_page.xlsx",
             "META-001.printerSettingsPresent referencedOutsidePageSetup"
         ),
         ("PKG-003/neg_relationship_used.xlsx", "PKG-003.relationshipUsed "),
+        ("PKG-003/neg_override_repeated.xlsx", "PKG-003.partUnreadable repeatedOverride"),
+        ("RANGE-001/neg_styles_utf16.xlsx", "A-05.partUnreadable unsupportedEncoding"),
+        ("RANGE-001/neg_styles_relationship_repeated.xlsx", "A-05.partUnreadable repeatedRelationship"),
     ])
     func theRestIsWritten(_ fixture: String, _ reason: String) async throws {
         let written = try await writeAll(Fixtures.url(fixture))
         #expect(written.offered == ["PKG-001"])
         #expect(written.reasons == [reason])
+    }
+
+    @Test(arguments: [types, "xl/_rels/workbook.xml.rels"])
+    func calcChainWithAPackagePartInUTF16(_ part: String) async throws {
+        let written = try await writeAll("PKG-003/pos_calcchain.xlsx") { try $0.encodeAsUTF16(part) }
+        #expect(!written.offered.contains("PKG-003"))
+        #expect(written.reasons == ["PKG-003.partUnreadable unsupportedEncoding"])
+    }
+
+    /// Nothing has to be cut from `[Content_Types].xml` then, whatever its encoding.
+    @Test func calcChainWithoutAnOverride() async throws {
+        let written = try await writeAll("PKG-003/pos_calcchain_no_override.xlsx") { try $0.encodeAsUTF16(types) }
+        #expect(written.offered.contains("PKG-003"))
+        #expect(written.reasons == [])
     }
 
     /// The workbook of an .xlsb names its relationships in strings: length, then UTF-16LE.
@@ -133,5 +186,89 @@ private func parts(of fixture: String) async throws -> [String: [UInt8]] {
             #expect(report.failures == [L1Failure(.opcIntegrity, .removedIdReferenced, subjects: [sheet])])
         }
         #expect(!FileManager.default.fileExists(atPath: target.path))
+    }
+
+    /// The repeated elements are of parts the operation does not touch.
+    @Test func repeatsElsewhereDoNotMatter() async throws {
+        let written = try await writeAll("PKG-003/pos_calcchain.xlsx") {
+            try $0.repeatOverride(of: "docProps/app.xml")
+            let sheetLink = "<Relationship Id=\"rId9\" Type=\"urn:example\" TargetMode=\"External\" Target=\"urn:x\"/>"
+            try $0.replace("</Relationships>", with: sheetLink + sheetLink + "</Relationships>", in: workbookLinks)
+        }
+        #expect(written.offered.contains("PKG-003"))
+        #expect(written.reasons == [])
+    }
+    private var workbookLinks: String { "xl/_rels/workbook.xml.rels" }
+
+    @Test func thumbnail() async throws {
+        let fixture = "META-001/pos_thumbnail_override.xlsx"
+        let twice = try await writeAll(fixture) { try $0.repeatOverride(of: "docProps/thumbnail.wmf") }
+        #expect(!twice.offered.contains("META-001.thumbnail"))
+        #expect(twice.reasons == ["META-001.partUnreadable repeatedOverride"])
+        let links = try await writeAll(fixture) { try $0.encodeAsUTF16("_rels/.rels") }
+        #expect(!links.offered.contains("META-001.thumbnail"))
+        #expect(links.reasons == ["META-001.partUnreadable unsupportedEncoding"])
+    }
+
+    @Test func printerSettings() async throws {
+        let fixture = "META-001/pos_printer_settings.xlsx"
+        let id = "META-001.printerSettings"
+        let twice = try await writeAll(fixture) {
+            try $0.repeatOverride(of: "xl/printerSettings/printerSettings1.bin")
+        }
+        #expect(!twice.offered.contains(id))
+        #expect(twice.reasons == ["META-001.printerSettingsPresent repeatedOverride"])
+        for part in [types, "xl/worksheets/_rels/sheet1.xml.rels"] {
+            let written = try await writeAll(fixture) { try $0.encodeAsUTF16(part) }
+            #expect(!written.offered.contains(id), "\(part)")
+            #expect(written.reasons == ["META-001.printerSettingsPresent packagePart"], "\(part)")
+        }
+        // the sheet does not name the part: nothing has to be cut from it
+        let unnamed = try await writeAll(fixture) {
+            try $0.replace(" r:id=\"rId1\"", with: "", in: sheet)
+            try $0.encodeAsUTF16(sheet)
+        }
+        #expect(unnamed.offered.contains(id))
+        #expect(!unnamed.reasons.contains { $0.hasPrefix("META-001") })
+    }
+
+    /// One bad `Override` or sheet does not keep the printer settings of the others.
+    @Test func printerSettingsOneByOne() async throws {
+        let written = try await writeAll("META-001/pos_printer_settings_layout.xlsx") {
+            try $0.repeatOverride(of: "xl/printerSettings/printerSettings2.bin")
+        }
+        #expect(written.offered.contains("META-001.printerSettings"))
+        #expect(written.reasons == ["META-001.printerSettingsPresent repeatedOverride"])
+    }
+
+    /// Two prefixes of one namespace, one value: which of the attributes to cut cannot be told.
+    @Test func ambiguousPageSetup() async throws {
+        let written = try await writeAll("META-001/pos_printer_settings.xlsx") {
+            try $0.replace(
+                "<pageSetup ", with: "<pageSetup xmlns:q=\"urn:example\" q:id=\"rId1\" ", in: sheet)
+        }
+        #expect(!written.offered.contains("META-001.printerSettings"))
+        #expect(written.reasons == ["META-001.printerSettingsPresent unreadableSheet"])
+    }
+
+    /// L2 stops at a rule of a pivot table without a priority; RANGE-003 knew that, RANGE-001 did not.
+    @Test func pivotRuleWithoutAPriority() async throws {
+        let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        func book(_ rule: String) async throws -> Written {
+            try await writeAll("RANGE-001/pos_tail_rows.xlsx") {
+                $0["xl/pivotTables/pivotTable1.xml"] = Array(
+                    ("<pivotTableDefinition xmlns=\"\(main)\"><location ref=\"A1:B2\"/><conditionalFormats>"
+                        + "<conditionalFormat\(rule)/></conditionalFormats></pivotTableDefinition>").utf8)
+                $0["xl/worksheets/_rels/sheet1.xml.rels"] = Array(
+                    ("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                        + "<Relationship Id=\"rId1\" Type=\"\(office)/pivotTable\" "
+                        + "Target=\"../pivotTables/pivotTable1.xml\"/></Relationships>").utf8)
+            }
+        }
+        #expect(try await book(" priority=\"1\"").offered.contains("RANGE-001"))
+        let bad = try await book("")
+        #expect(!bad.offered.contains("RANGE-001"))
+        #expect(bad.reasons == ["RANGE-001.unreadableSheet "])
     }
 }

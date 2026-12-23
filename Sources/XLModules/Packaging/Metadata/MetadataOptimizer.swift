@@ -22,10 +22,10 @@ public struct MetadataOptimizer: Optimizer {
         guard context.policy.writeScope != .none else { return OptimizerOutput() }
         let factory = FindingFactory(module: Self.moduleID)
         // `[Content_Types].xml` that cannot be read: an Override might stay without its part (L1 fails closed)
-        guard let overrides = try MetadataOverrides.read(package, limits: context.limits) else {
+        guard let overrides = try ContentTypeOverrides.read(package, limits: context.limits) else {
             return OptimizerOutput(findings: [factory.partUnreadable(.contentTypes, reason: .malformed)])
         }
-        let thumbnail = ThumbnailProposal.make(context: context, overrides: overrides, factory: factory)
+        let thumbnail = try ThumbnailProposal.make(package, context: context, overrides: overrides, factory: factory)
         try Task.checkCancellation()
         let printer = try PrinterSettingsProposal.make(
             package, context: context, overrides: overrides, declined: declined, factory: factory)

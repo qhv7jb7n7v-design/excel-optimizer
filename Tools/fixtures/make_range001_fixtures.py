@@ -653,6 +653,19 @@ def build():
        note="cm/vm make a cell content (B1 extends the boundary); ph and child elements keep a cell as is; "
             "a formula without a cached value is content")
 
+    # the module could read both, L2 can read neither: refused before anything is offered
+    tail = [row(6, [cell("A6", s=1)])]
+    parts = book([sheet_xml(DATA_3x5 + tail, dimension="A1:C6")])
+    parts["xl/styles.xml"] = parts["xl/styles.xml"].replace('encoding="UTF-8"', 'encoding="UTF-16"').encode("utf-16")
+    fx("neg_styles_utf16.xlsx", parts, {}, blockers=["unreadableStyles"], offered=False,
+       note="styles in UTF-16 are valid, but the check of the copy (L2) reads UTF-8 only")
+    parts = book([sheet_xml(DATA_3x5 + tail, dimension="A1:C6")])
+    twice = f'<Relationship Id="rId2" Type="{NSR_T}/styles" Target="styles.xml"/>'
+    assert parts["xl/_rels/workbook.xml.rels"].count(twice) == 1
+    parts["xl/_rels/workbook.xml.rels"] = parts["xl/_rels/workbook.xml.rels"].replace(twice, twice * 2)
+    fx("neg_styles_relationship_repeated.xlsx", parts, {}, blockers=["unreadableStyles"], offered=False,
+       note="the id of the relationship to the styles is repeated (against OPC): L2 does not guess")
+
 
 def write_all(folder):
     if folder.startswith("-"):

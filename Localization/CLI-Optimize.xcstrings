@@ -1521,6 +1521,22 @@
         }
       }
     },
+    "md.optimize.printer.packagePart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a service part that names it cannot be edited"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "служебную часть, где она указана, нельзя изменить"
+          }
+        }
+      }
+    },
     "md.optimize.printer.referencedOutsidePageSetup": {
       "localizations": {
         "en": {
@@ -1533,6 +1549,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "на неё ссылаются не только параметры страницы"
+          }
+        }
+      }
+    },
+    "md.optimize.printer.repeatedOverride": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "several entries set the type of this part"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "тип этой части указан несколько раз"
           }
         }
       }
@@ -1581,6 +1613,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "лист не читается"
+          }
+        }
+      }
+    },
+    "md.optimize.printer.unsupportedEncoding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the sheet is not in UTF-8"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лист не в кодировке UTF-8"
           }
         }
       }

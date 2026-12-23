@@ -1130,6 +1130,17 @@ def styles_of(pkg):
     return Styles(None)
 
 
+def styles_are_readable(pkg):
+    """L2 takes the styles by the one relationship to them and reads UTF-8 only; without them it checks no sheet."""
+    main = (pkg.main or "").lower()
+    found = [r for r in pkg.rels if r[1].lower() == main and r[3] in RT_STYLES]
+    if not found:
+        return True
+    if len(found) > 1 or found[0][5] or (found[0][4] or "").lower() not in pkg.parts_ci:
+        return False
+    return P.is_utf8(pkg.read(pkg.parts_ci[found[0][4].lower()], MAX_STYLES))
+
+
 def blockers(pkg, reads):
     out = []
     if pkg.is_xlsb():
@@ -1140,6 +1151,8 @@ def blockers(pkg, reads):
         out.append("brokenRelationship")
     if reads is None:
         out.append("formatDependentFormulas")
+    if not pkg.is_xlsb() and not styles_are_readable(pkg):
+        out.append("unreadableStyles")
     return out
 
 

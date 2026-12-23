@@ -48,7 +48,7 @@ private func findingKeys(_ findings: [Finding], withParts: Bool) -> [String] {
 @Suite struct PKG003Tests {
     @Test func fixturesMatchTheReference() async throws {
         let rows = try expectations("PKG-003")
-        #expect(rows.count == 20)
+        #expect(rows.count == 21)
         for (fixture, row) in rows.sorted(by: { $0.key < $1.key }) {
             let label: Comment = "\(fixture)"
             #expect(Set((row.object ?? [:]).keys).isSubset(of: rowKeys), label)

@@ -9,6 +9,12 @@ extension RelationshipKind {
 enum PrinterSettingsKeptReason: String, Sendable {
     case declined, binarySheet, sharedTarget, targetHasRelationships, referencedOutsidePageSetup, unreadableSheet
     case notPrinterSettings
+    /// The sheet that names the part is not in UTF-8, so its `pageSetup` cannot be edited.
+    case unsupportedEncoding
+    /// `[Content_Types].xml` has several `Override` elements for the part.
+    case repeatedOverride
+    /// The relationships of the sheet, or `[Content_Types].xml`, cannot be edited.
+    case packagePart
 }
 
 enum PrinterSettingsProposal {
@@ -19,7 +25,7 @@ enum PrinterSettingsProposal {
 
     /// `declined` holds the confirmations the user refused: the parts that could go stay as the finding `declined`.
     static func make(
-        _ package: any ReadOnlyPackage, context: AnalysisContext, overrides: Set<String>,
+        _ package: any ReadOnlyPackage, context: AnalysisContext, overrides: [String: Int],
         declined: Set<WriteConfirmation>, factory: FindingFactory
     ) throws -> OptimizerOutput {
         var findings: [Finding] = []
@@ -52,6 +58,10 @@ enum PrinterSettingsProposal {
 
         var collector = MetadataDeletion.Collector()
         let refused = declined.contains(.printerSettingsReset)
+        // each part is reached by one relationship: no part stands here twice
+        let unique = perSheet.values.joined().map(\.part).filter { overrides[$0.asciiLowercased] == 1 }
+        let typesAreEditable =
+            try PackageEdits.problem(cuttingOverridesOf: unique.sorted(), overrides, package, context.limits) == nil
         for sheet in perSheet.keys.sorted() {
             try Task.checkCancellation()
             let candidates = perSheet[sheet] ?? []
@@ -59,6 +69,10 @@ enum PrinterSettingsProposal {
                 for candidate in candidates { kept[candidate.part] = .unreadableSheet }
                 continue
             }
+            let relationshipsAreEditable =
+                try PackageEdits.problem(
+                    cutting: candidates.map(\.relationship.id),
+                    from: MetadataDeletion.relationshipsPart(of: sheet, in: context), package, context.limits) == nil
             var cut: [String] = []
             var matches = 0
             for candidate in candidates {
@@ -67,6 +81,14 @@ enum PrinterSettingsProposal {
                     kept[candidate.part] = .referencedOutsidePageSetup
                 } else if refused {
                     kept[candidate.part] = .declined
+                } else if let obstacle = references.obstacle, references.pageSetupMatches[id] != nil {
+                    kept[candidate.part] = obstacle
+                } else if overrides[candidate.part.asciiLowercased, default: 1] > 1 {
+                    kept[candidate.part] = .repeatedOverride
+                } else if !relationshipsAreEditable
+                    || (overrides[candidate.part.asciiLowercased] != nil && !typesAreEditable)
+                {
+                    kept[candidate.part] = .packagePart
                 } else if !collector.parts.contains(candidate.part) {
                     collector.delete(
                         candidate.part, relationship: candidate.relationship, overrides: overrides, in: context)
@@ -99,16 +121,45 @@ enum PrinterSettingsProposal {
         return !(context.graph.contentTypes.contentType(of: source) ?? "").hasSuffix("+xml")
     }
 
+    private struct References {
+        let usedElsewhere: Set<String>
+        let pageSetupMatches: [String: Int]
+        /// Why no `pageSetup` of the sheet can be edited; a sheet that names none of the parts needs no edit.
+        var obstacle: PrinterSettingsKeptReason?
+    }
+
     /// nil if the sheet cannot be read (damaged: the book is blocked anyway by `crcMismatchInSource`).
     private static func scan(
         _ sheet: PartName, ids: Set<String>, _ package: any ReadOnlyPackage, _ context: AnalysisContext
-    ) throws -> PrinterSettingsReferences? {
-        let handler = PrinterSettingsReferences(wanted: ids)
+    ) throws -> References? {
+        func references(_ found: PrinterSettingsReferences, _ obstacle: PrinterSettingsKeptReason?) -> References {
+            References(
+                usedElsewhere: found.usedElsewhere, pageSetupMatches: found.pageSetupMatches, obstacle: obstacle)
+        }
         do {
-            let stream = try package.stream(sheet)
+            let obstacle: PrinterSettingsKeptReason
+            do {
+                // one reading for both questions: who names the parts, and can the write find these bytes
+                let handler = PrinterSettingsReferences(wanted: ids)
+                _ = try XMLTagWalk.run(
+                    PrinterSettingsWalk(handler), over: package.stream(sheet),
+                    vocabulary: PrinterSettingsReferences.vocabulary,
+                    tracked: PrinterSettingsReferences.elements, detailed: PrinterSettingsReferences.detailed,
+                    limits: context.limits)
+                return references(handler, nil)
+            } catch let error as SpliceError {
+                switch error {
+                case .cancelled: throw CancellationError()
+                case .read(let reason): throw reason
+                case .unsupportedEncoding: obstacle = .unsupportedEncoding
+                case .desync, .matchCount, .overlap: obstacle = .unreadableSheet
+                }
+            }
+            let handler = PrinterSettingsReferences(wanted: ids)
             _ = try readXML(
-                stream, vocabulary: PrinterSettingsReferences.vocabulary, limits: context.limits, handler: handler)
-            return handler
+                package.stream(sheet), vocabulary: PrinterSettingsReferences.vocabulary, limits: context.limits,
+                handler: handler)
+            return references(handler, obstacle)
         } catch let error as PartReadError {
             if case .io = error { throw error }
             return nil

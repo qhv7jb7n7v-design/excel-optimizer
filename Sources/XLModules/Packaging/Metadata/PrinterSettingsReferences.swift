@@ -8,10 +8,15 @@
 final class PrinterSettingsReferences: XMLEventHandler {
     private static let pageSetup = XMLName(.spreadsheetML, "pageSetup")
     private static let sheetData = XMLName(.spreadsheetML, "sheetData")
-    static let vocabulary = XMLVocabulary([pageSetup, sheetData])
+    private static let id = XMLName(.officeRelationships, "id")
+    static let vocabulary = XMLVocabulary([pageSetup, sheetData, id])
+    /// For `XMLTagWalk`.
+    static let elements = [pageSetup]
+    static let detailed = [pageSetup]
 
     private let pageSetupID = vocabulary.id(of: pageSetup)
     private let sheetDataID = vocabulary.id(of: sheetData)
+    private let attributeID = vocabulary.id(of: id)
     private let wanted: Set<String>
 
     /// `pageSetup` elements whose `r:id` is the key, in the main or the Strict namespace, anywhere in the sheet
@@ -24,6 +29,14 @@ final class PrinterSettingsReferences: XMLEventHandler {
 
     init(wanted: Set<String>) {
         self.wanted = wanted
+    }
+
+    /// The `r:id` of a `pageSetup` that names one of the wanted relationships.
+    func cutAttribute(of element: borrowing XMLStartElement) -> XMLNameID? {
+        guard pageSetupID != nil, element.name == pageSetupID, let attributeID,
+            let value = element.attribute(attributeID), wanted.contains(value)
+        else { return nil }
+        return attributeID
     }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
@@ -39,5 +52,19 @@ final class PrinterSettingsReferences: XMLEventHandler {
             }
         }
         return .proceed
+    }
+}
+
+/// The same, and whether the write will find every `r:id` it has to cut: the walk fails if it will not.
+final class PrinterSettingsWalk: XMLTagHandler {
+    let references: PrinterSettingsReferences
+
+    init(_ references: PrinterSettingsReferences) {
+        self.references = references
+    }
+
+    func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
+        if let id = references.cutAttribute(of: element) { _ = window.attribute(id, of: element, tag) }
+        return references.start(element)
     }
 }

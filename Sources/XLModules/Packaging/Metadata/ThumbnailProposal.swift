@@ -7,9 +7,12 @@ extension RelationshipKind {
 
 enum ThumbnailProposal {
     /// Only the relationships of the package root count; thumbnails of parts are not looked at (§2.1, item 3).
-    static func make(context: AnalysisContext, overrides: Set<String>, factory: FindingFactory) -> OptimizerOutput {
+    static func make(
+        _ package: any ReadOnlyPackage, context: AnalysisContext, overrides: [String: Int], factory: FindingFactory
+    ) throws -> OptimizerOutput {
         var findings: [Finding] = []
         var collector = MetadataDeletion.Collector()
+        var ids: [String] = []
         for relationship in context.graph.relationships(from: nil) where relationship.kind == .thumbnail {
             guard let verdict = MetadataDeletion.verdict(for: relationship, in: context) else { continue }
             switch verdict {
@@ -19,6 +22,7 @@ enum ThumbnailProposal {
             case .deletable(let part, let relationship):
                 guard !collector.parts.contains(part) else { continue }
                 collector.delete(part, relationship: relationship, overrides: overrides, in: context)
+                ids.append(relationship.id)
             case .targetMissing(let part):
                 // also `WriteBlocker.brokenRelationship` (P-1 = A): the book is analysis-only
                 findings.append(
@@ -33,6 +37,16 @@ enum ThumbnailProposal {
             }
         }
         guard !collector.isEmpty else { return OptimizerOutput(findings: findings) }
+        // what the write would refuse is not offered: it would take the other operations with it
+        if let problem = try PackageEdits.problem(
+            cuttingOverridesOf: collector.parts, overrides, package, context.limits)
+        {
+            return OptimizerOutput(findings: findings + [factory.partUnreadable(.contentTypes, problem)])
+        }
+        let rels = MetadataDeletion.relationshipsPart(of: nil, in: context)
+        if let problem = try PackageEdits.problem(cutting: ids, from: rels, package, context.limits) {
+            return OptimizerOutput(findings: findings + [factory.partUnreadable(rels, problem)])
+        }
         let opportunity = OptimizationOpportunity(
             id: OpportunityID(rawValue: "META-001.thumbnail"), module: MetadataOptimizer.moduleID, risk: .low,
             // exact: the footprint of the parts from the index; the edited `.rels` and `[Content_Types].xml` shrink by tens of bytes

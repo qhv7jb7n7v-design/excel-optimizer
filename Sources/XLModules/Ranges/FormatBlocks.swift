@@ -1,5 +1,5 @@
-// RANGE-003 and the check of the copy (L2, V-03): a sheet L2 cannot read must not be offered, or the whole copy is
-// refused. L2 reads raw bytes and is stricter than pass 1; what it asks for is written here a second time, from
+// The range operations and the check of the copy (L2, V-03): a sheet L2 cannot read must not be offered, or the whole
+// copy is refused. L2 reads raw bytes and is stricter than pass 1; what it asks for is written here a second time, from
 // design 3.2, section 5, because the two must not share code. Being stricter than L2 is allowed, less strict is not.
 
 import XLCore
@@ -47,7 +47,7 @@ enum FormatBlockCheck {
     }
 
     /// Every rule a pivot table of the sheet names has a priority: `KeepAreas` passes over one that has none.
-    private static func pivotTablesPass(
+    static func pivotTablesPass(
         of sheet: PartName, in package: any ReadOnlyPackage, context: AnalysisContext
     ) throws -> Bool {
         for relationship in context.graph.relationships(from: sheet) where relationship.kind.rawValue == "pivotTable" {
@@ -61,27 +61,69 @@ enum FormatBlockCheck {
         return true
     }
 
-    /// The styles L2 cannot read leave it without an answer for every sheet of the workbook.
+    /// Styles L2 cannot read, and why.
+    struct UnreadableStyles: Sendable, Equatable {
+        enum Reason: String, Sendable {
+            /// Not UTF-8. The module reads such styles, L2 does not: it compares bytes.
+            case unsupportedEncoding
+            case malformed
+            /// Several relationships of the workbook lead to styles, be it to the same part.
+            case repeatedRelationship
+            case partMissing
+        }
+
+        let part: PartName
+        let reason: Reason
+
+        /// The finding of A-05 for a part it could not read.
+        var finding: Finding {
+            FindingFactory(module: RangeAnalyzer().id).partUnreadable(part, literal: reason.rawValue)
+        }
+    }
+
+    private static let stylesKey = MemoKey<UnreadableStyles?>("RANGE.unreadableStyles")
+
+    /// The styles L2 cannot read leave it without an answer for every sheet of the workbook: no operation on ranges
+    /// may be offered then. Worked out once per `context`.
     ///
-    /// - Returns: the part that does not pass; nil: all is well, or there is none.
+    /// - Returns: nil: all is well, or there are no styles.
     /// - Throws: `CancellationError` only.
-    static func unreadableStyles(of package: any ReadOnlyPackage, context: AnalysisContext) throws -> PartName? {
+    static func unreadableStyles(
+        of package: any ReadOnlyPackage, context: AnalysisContext
+    ) async throws -> UnreadableStyles? {
+        do {
+            return try await context.memo.value(for: stylesKey) {
+                try readStyles(of: package, context: context)
+            }
+        } catch is AnalysisMemoError {
+            // nothing is kept then, but the answer is still needed
+            return try readStyles(of: package, context: context)
+        }
+    }
+
+    private static func readStyles(
+        of package: any ReadOnlyPackage, context: AnalysisContext
+    ) throws -> UnreadableStyles? {
         guard let workbook = context.format.mainPart else { return nil }
         let found = context.graph.relationships(from: workbook).filter { $0.kind.rawValue == "styles" }
         guard let first = found.first else { return nil }
-        guard found.count == 1, case .part(let part) = first.target else { return workbook }
+        let rels = context.index.entry(for: workbook.relationshipsPart)?.part ?? workbook.relationshipsPart
+        guard found.count == 1 else { return UnreadableStyles(part: rels, reason: .repeatedRelationship) }
+        guard case .part(let part) = first.target else { return UnreadableStyles(part: rels, reason: .partMissing) }
         let handler = StylesMarkupHandler()
         do {
             let summary = try XMLTagWalk.run(
                 handler, over: package.stream(part), vocabulary: StylesMarkupHandler.vocabulary,
                 tracked: StylesMarkupHandler.elements, limits: context.limits)
-            return summary.stoppedEarly ? part : nil
+            return summary.stoppedEarly ? UnreadableStyles(part: part, reason: .malformed) : nil
         } catch SpliceError.cancelled {
             throw CancellationError()
+        } catch SpliceError.unsupportedEncoding {
+            return UnreadableStyles(part: part, reason: .unsupportedEncoding)
         } catch is SpliceError {
-            return part
+            return UnreadableStyles(part: part, reason: .malformed)
         } catch is PartReadError {
-            return part
+            return UnreadableStyles(part: part, reason: .malformed)
         }
     }
 

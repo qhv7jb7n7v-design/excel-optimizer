@@ -57,7 +57,7 @@ private let allowedKeys: Set<String> = [
 @Suite struct META001ThumbnailTests {
     @Test func thumbnailMatchesTheReference() async throws {
         let rows = try expectations("META-001")
-        #expect(rows.count == 18)
+        #expect(rows.count == 19)
         var checked = 0
         for (fixture, row) in rows.sorted(by: { $0.key < $1.key }) where fixture.contains("thumbnail") {
             let label: Comment = "\(fixture)"
@@ -203,7 +203,7 @@ private func stringMap(_ value: JSONValue?) -> [String: String] {
             }
             checked += 1
         }
-        #expect(checked == 9)
+        #expect(checked == 10)
     }
 
     @Test func everyPageSetupEditHasItsMatches() async throws {

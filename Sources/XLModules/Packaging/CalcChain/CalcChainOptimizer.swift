@@ -39,9 +39,9 @@ public struct CalcChainOptimizer: Optimizer {
         }
         guard !candidates.isEmpty else { return OptimizerOutput(findings: findings) }
 
+        let ids = candidates.map(\.relationship.id)
         switch try RelationshipUses.contains(
-            Set(candidates.map(\.relationship.id)), in: mainPart, binary: context.format.kind == .xlsb, package,
-            context.limits)
+            Set(ids), in: mainPart, binary: context.format.kind == .xlsb, package, context.limits)
         {
         case false?: break
         case true?:
@@ -66,6 +66,19 @@ public struct CalcChainOptimizer: Optimizer {
 
         let rels = mainPart.relationshipsPart
         let relationshipsPart = context.index.entry(for: rels)?.part ?? rels
+        // what the write would refuse is not offered: it would take the other operations with it
+        if let problem = try PackageEdits.problem(
+            cuttingOverridesOf: candidates.map(\.part), overrides, package, context.limits)
+        {
+            findings.append(factory.partUnreadable(.contentTypes, problem))
+            return OptimizerOutput(findings: findings)
+        }
+        if let problem = try PackageEdits.problem(
+            cutting: ids, from: relationshipsPart, package, context.limits)
+        {
+            findings.append(factory.partUnreadable(relationshipsPart, problem))
+            return OptimizerOutput(findings: findings)
+        }
         var changes: [PartChange] = []
         var removals: [String] = []
         var overrideParts: [PartName] = []
@@ -74,7 +87,7 @@ public struct CalcChainOptimizer: Optimizer {
             changes.append(PartChange(part: part, action: .delete))
             removals.append(relationship.id)
             bytes += context.index.entry(for: part)?.footprint ?? 0
-            if overrides.contains(part.asciiLowercased) { overrideParts.append(part) }
+            if overrides[part.asciiLowercased] != nil { overrideParts.append(part) }
         }
         changes.append(
             PartChange(

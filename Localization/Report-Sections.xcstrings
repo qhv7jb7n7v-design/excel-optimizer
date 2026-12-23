@@ -1953,6 +1953,38 @@
         }
       }
     },
+    "md.reason.repeatedOverride": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "several entries set the type of one part"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "тип одной части указан несколько раз"
+          }
+        }
+      }
+    },
+    "md.reason.repeatedRelationship": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the relationship to the styles is repeated"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "связь со стилями повторяется"
+          }
+        }
+      }
+    },
     "md.reason.unknownDisplaySize": {
       "localizations": {
         "en": {
@@ -1965,6 +1997,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "размер на листе неизвестен"
+          }
+        }
+      }
+    },
+    "md.reason.unsupportedEncoding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the encoding is not UTF-8"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "кодировка не UTF-8"
           }
         }
       }

@@ -8,7 +8,7 @@ META-001 убирает из пакета служебные части, кот�
 
 Главное свойство: **удаляются только части, на которые ведёт ровно одна связь ожидаемого типа из ожидаемого источника; в остальном пакет побайтно равен исходному, кроме вырезанных элементов `Relationship`/`Override` и — для printerSettings — вырезанного атрибута `r:id` в начальных тегах `pageSetup` листа**.
 
-Эталон: `Tools/fixtures/pkg_reference.py`, проверка: `Tools/fixtures/check_pkg.py` (META-001 — 21/21: 18 фикстур, из них 3 — ещё и в режиме «пользователь отказался от printerSettingsReset»).
+Эталон: `Tools/fixtures/pkg_reference.py`, проверка: `Tools/fixtures/check_pkg.py` (META-001 — 22/22: 19 фикстур, из них 3 — ещё и в режиме «пользователь отказался от printerSettingsReset»).
 
 > Номера разделов ECMA-376 — по 5-му изданию; отмеченные † не сверены с текстом стандарта. Содержимое `corpus/private/` не цитируется.
 
@@ -36,7 +36,7 @@ META-001 убирает из пакета служебные части, кот�
 
 1. Цели нет → `META-001.targetMissing` и блокер П-1 `brokenRelationship` (книга только анализируется).
 2. Книга .xlsb или источник — не XML-часть → только находка, причина `binarySheet` (п. 2.4).
-3. На часть ведёт ещё связь → `sharedTarget`; у части свои связи → `targetHasRelationships`; тип содержимого части — не `…spreadsheetml.printerSettings` → `notPrinterSettings`; лист не читается (повреждён) → `unreadableSheet` — только находка.
+3. На часть ведёт ещё связь → `sharedTarget`; у части свои связи → `targetHasRelationships`; тип содержимого части — не `…spreadsheetml.printerSettings` → `notPrinterSettings`; лист не читается (повреждён) → `unreadableSheet` — только находка. Правка идёт по байтам и только в UTF-8, поэтому до предложения проверяется, что вырезать удастся: лист с `pageSetup/@r:id` на эту часть не в UTF-8 → `unsupportedEncoding`; повтор `Override` для части → `repeatedOverride` (как в PKG-003, п. 2.3); не в UTF-8 `[Content_Types].xml` или `.rels` листа, если из них надо вырезать, → `packagePart`. Для миниатюры то же — находка `META-001.partUnreadable`, миниатюра остаётся.
 4. Источник разбирается потоково (SAX2): собираются все атрибуты в пространстве имён связей (`…/officeDocument/2006/relationships` или Strict `purl.oclc.org/ooxml/officeDocument/relationships`) с их элементами. Если `Id` связи встречается где-то, кроме `pageSetup/@r:id` элемента основного пространства имён SpreadsheetML, — только находка, причина `referencedOutsidePageSetup` (вырезать атрибут недостаточно). Просматриваются и ячейки: `pageSetup` внутри `sheetData` — не параметры страницы, правка ячеек не касается, поэтому это тоже `referencedOutsidePageSetup`.
 5. Иначе часть — кандидат на удаление. Операция MEDIUM: подтверждение `printerSettingsReset` с предупреждением (п. 10). **Пользователь не подтвердил** → ничего не удаляется, в отчёте находка `META-001.printerSettingsPresent` (info) с причиной `declined`, числом частей и их следом.
 
@@ -169,6 +169,8 @@ META-001 убирает из пакета служебные части, кот�
 | printerSettings в .xlsx/.xlsm | MEDIUM, подтверждение; отказ → только находка | подтверждение `printerSettingsReset`; `META-001.printerSettingsPresent` (info, причина `declined`) |
 | printerSettings в .xlsb | только находка | `printerSettingsPresent` (`binarySheet`) |
 | printerSettings: общая часть, свои связи, другой тип содержимого, `Id` используется вне `pageSetup/@r:id`, лист не читается | только находка | `printerSettingsPresent` (`sharedTarget`, `targetHasRelationships`, `notPrinterSettings`, `referencedOutsidePageSetup`, `unreadableSheet`) |
+| printerSettings: лист, `[Content_Types].xml` или `.rels` нельзя изменить (не UTF-8, повтор `Override`) | только находка, остальные операции работают | `printerSettingsPresent` (`unsupportedEncoding`, `repeatedOverride`, `packagePart`) |
+| миниатюра: то же для `[Content_Types].xml` и `_rels/.rels` | не предлагается | `META-001.partUnreadable` (`unsupportedEncoding`, `repeatedOverride`, `malformed`) |
 | docProps, `custom.xml`, метки конфиденциальности, `customXml` | никогда | — |
 | Подписанная книга | подтверждение | `signedPackage` |
 
@@ -190,6 +192,7 @@ public struct PageSetupEdit: Codable, Sendable {
 public enum PrinterSettingsKeptReason: String, Codable, Sendable {
     case declined, binarySheet, sharedTarget, targetHasRelationships, referencedOutsidePageSetup, unreadableSheet
     case notPrinterSettings
+    case unsupportedEncoding, repeatedOverride, packagePart
 }
 
 public struct PrinterSettingsReport: Codable, Sendable {
@@ -253,6 +256,7 @@ public struct PrinterSettingsReport: Codable, Sendable {
 | `neg_printer_settings_shared.xlsx` | две связи на одну часть → `sharedTarget` |
 | `neg_printer_settings_is_strings.xlsx` | связь printerSettings ведёт к общим строкам → `notPrinterSettings` |
 | `neg_printer_settings_referenced.xlsx` | `Id` связи ещё и в `legacyDrawingHF/@r:id` → `referencedOutsidePageSetup` |
+| `neg_printer_settings_utf16.xlsx` | лист в UTF-16 → `unsupportedEncoding`, книга пересжимается |
 | `neg_printer_settings_in_cell.xlsx`, `neg_printer_settings_in_cell_and_page.xlsx` | `pageSetup/@r:id` внутри ячейки; и там, и в параметрах страницы → `referencedOutsidePageSetup` |
 | `neg_thumbnail_shared.xlsx` | миниатюра — ещё и картинка рисунка → не предлагается |
 | `neg_thumbnail_is_strings.xlsx` | связь миниатюры ведёт к общим строкам → `notThumbnail` |

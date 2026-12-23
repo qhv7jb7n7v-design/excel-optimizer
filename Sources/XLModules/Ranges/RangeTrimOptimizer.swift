@@ -36,7 +36,9 @@ public struct RangeTrimOptimizer: Optimizer {
         else { return OptimizerOutput() }
 
         let tallies = try await RangeTallies.load(from: package, context: context)
-        let findings = Self.limit(tallies) + Self.skipped(tallies) + Self.kept(tallies)
+        let findings =
+            Self.limit(tallies) + [tallies.unreadableStyles?.finding].compactMap { $0 } + Self.skipped(tallies)
+            + Self.kept(tallies)
         let usedRange: [WriteConfirmation] = holdsMacros ? [.usedRangeChange] : []
         var offered = [Self.opportunity(OpportunityID(rawValue: id.rawValue), tallies, usedRange, context)]
         if !declined.contains(.blankSheetFormats) {

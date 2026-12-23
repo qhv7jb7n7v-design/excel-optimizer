@@ -505,6 +505,11 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
             for reason in ["stored", "partTooLargeToReplace", "limitExceeded"] {
                 #expect(localizer.hasText(for: "md.optimize.skip.\(reason)"))
             }
+            for reason in [
+                "unsupportedEncoding", "malformed", "repeatedOverride", "repeatedRelationship", "partMissing",
+            ] {
+                #expect(localizer.hasText(for: "md.reason.\(reason)"))
+            }
             for reason in PrinterReasons.all {
                 #expect(localizer.hasText(for: "md.optimize.printer.\(reason)"))
             }
@@ -550,6 +555,6 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
 private enum PrinterReasons {
     static let all = [
         "declined", "binarySheet", "sharedTarget", "targetHasRelationships", "referencedOutsidePageSetup",
-        "unreadableSheet", "notPrinterSettings",
+        "unreadableSheet", "unsupportedEncoding", "repeatedOverride", "packagePart", "notPrinterSettings",
     ]
 }

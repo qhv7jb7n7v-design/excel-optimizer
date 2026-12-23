@@ -229,6 +229,14 @@ def parse_xml(data, mark_inside=None):
     return items
 
 
+def is_utf8(data):
+    """The write and L2 work on bytes: only UTF-8 (or ASCII-compatible without another declaration) is edited."""
+    if data[:2] in (b"\xfe\xff", b"\xff\xfe", b"<\0", b"\0<", b"\0\0") or data[:4] == b"\x4c\x6f\xa7\x94":
+        return False
+    head = re.match(rb"(?:\xef\xbb\xbf)?<\?xml[^>]*?encoding\s*=\s*[\"']([^\"']*)", data)
+    return head is None or head.group(1).lower() in (b"utf-8", b"utf8")
+
+
 def rels_name(part):
     d, f = posixpath.split(part)
     return posixpath.join(d, "_rels", f + ".rels")
@@ -274,6 +282,8 @@ class Package:
         ct = parse_xml(self.read("[Content_Types].xml", MAX_META_PART))
         self.defaults = {a["Extension"].lower(): a["ContentType"] for _, l, a in ct if l == "Default"}
         self.overrides = {a["PartName"].lstrip("/").lower(): a["ContentType"] for _, l, a in ct if l == "Override"}
+        names = [a["PartName"].lstrip("/").lower() for _, l, a in ct if l == "Override"]
+        self.repeated_overrides = {n for n in names if names.count(n) > 1}
         root = [r for r in self.rels if r[1] == ""]
         self.main = next((r[4] for r in root if r[3] in RT_DOC), None)
         self.signed = any(r[3] == RT_SIG_ORIGIN for r in root)
@@ -358,6 +368,16 @@ def is_picture(pkg, part):
     return (pkg.content_type(part) or "").lower().startswith("image/")
 
 
+def uneditable(pkg, items):
+    """The first package part that cannot be edited to delete `items`; None: all can. OPC allows one Override a part:
+    which of two counts is up to the reader, so none of them is cut."""
+    named = [t for t, _ in items if t.lower() in pkg.overrides]
+    if any(t.lower() in pkg.repeated_overrides for t in named):
+        return "[Content_Types].xml"
+    touched = (["[Content_Types].xml"] if named else []) + sorted({r[0] for _, r in items})
+    return next((p for p in touched if not is_utf8(pkg.read(p, MAX_META_PART))), None)
+
+
 def deletion_candidates(pkg, rtypes, source, check, code):
     """Parts reachable by a relationship of `rtypes` from `source`; refused when shared, own rels or missing."""
     found, notes = [], []
@@ -377,6 +397,9 @@ def deletion_candidates(pkg, rtypes, source, check, code):
             notes.append((code, target))
         elif target not in [f[0] for f in found]:
             found.append((target, r))
+    bad = uneditable(pkg, found)
+    if bad:
+        return [], notes + [("partUnreadable", bad)]
     return found, notes
 
 
@@ -440,6 +463,15 @@ def printer_candidates(pkg):
         uses = [(el, at) for el, at, v in refs_cache[source] if v == r[2]]
         if any(el != "pageSetup" or at != "id" for el, at in uses):
             report[target] = "referencedOutsidePageSetup"
+            continue
+        if uses and not is_utf8(pkg.read(source)):
+            report[target] = "unsupportedEncoding"
+            continue
+        if target.lower() in pkg.repeated_overrides:
+            report[target] = "repeatedOverride"
+            continue
+        if uneditable(pkg, [(target, r)]):
+            report[target] = "packagePart"
             continue
         if target not in [f[0] for f in items]:
             items.append((target, r))

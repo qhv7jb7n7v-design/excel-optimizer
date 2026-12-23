@@ -424,8 +424,20 @@ public struct XMLStartElement: ~Copyable {
     /// All attributes in `namespace`, whatever their local names: no vocabulary of names can miss one.
     /// A value that is not UTF-8 fails the parse, as with `attribute(_:)`.
     public func attributes(in namespace: XMLNamespace) -> [(localName: String, value: String)] {
-        guard let attributes else { return [] }
+        guard hasPrefixedAttributes, let attributes else { return [] }
         return state.takeUnretainedValue().attributes(in: namespace, count: attributeCount, attributes: attributes)
+    }
+
+    /// Only an attribute with a prefix is in a namespace; most elements, cells among them, have none.
+    @inline(__always)
+    private var hasPrefixedAttributes: Bool {
+        guard let attributes else { return false }
+        var index = 0
+        while index < attributeCount {
+            if attributes[index * 5 + 2] != nil { return true }
+            index += 1
+        }
+        return false
     }
 
     public func hasAttribute(_ name: XMLNameID) -> Bool {

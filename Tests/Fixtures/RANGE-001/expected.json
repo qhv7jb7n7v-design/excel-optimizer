@@ -1311,6 +1311,22 @@
    }
   }
  },
+ "neg_styles_relationship_repeated.xlsx": {
+  "blockers": [
+   "unreadableStyles"
+  ],
+  "note": "the id of the relationship to the styles is repeated (against OPC): L2 does not guess",
+  "offered": false,
+  "sheets": {}
+ },
+ "neg_styles_utf16.xlsx": {
+  "blockers": [
+   "unreadableStyles"
+  ],
+  "note": "styles in UTF-16 are valid, but the check of the copy (L2) reads UTF-8 only",
+  "offered": false,
+  "sheets": {}
+ },
  "pos_cell_filename.xlsx": {
   "blockers": [],
   "note": "CELL(\"filename\") and the Russian CELL(\"строка\") do not read formatting: no blocker",
