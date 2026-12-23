@@ -52,7 +52,7 @@ python3 -I Tools/fixtures/make_range002_fixtures.py check Tests/Fixtures/RANGE-0
 python3 -I Tools/fixtures/make_range003_fixtures.py Tests/Fixtures/RANGE-003
 python3 -I Tools/fixtures/make_range003_fixtures.py check Tests/Fixtures/RANGE-003   # 28/28 и 4 подмены
 python3 -I Tools/fixtures/make_name001_fixtures.py Tests/Fixtures            # NAME-001 и LINK-001; только stdlib
-python3 -I Tools/fixtures/make_name001_fixtures.py check Tests/Fixtures      # 39/39 и 1 подмена
+python3 -I Tools/fixtures/make_name001_fixtures.py check Tests/Fixtures      # 40/40 и 4 подмены
 # эталоны: Tools/range001_measure.py, range002_measure.py, range003_measure.py, name001_measure.py (plan <книга>; только чтение)
 # эталон операций 0.2 на одной книге (результат — новый файл, исходник не меняется):
 # python3 -I Tools/fixtures/pkg_reference.py <книга> --ops PKG-003,META-001,PKG-001 --out <результат>

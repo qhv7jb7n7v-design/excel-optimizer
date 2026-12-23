@@ -797,7 +797,9 @@ def verify(path, result_path, p, groups=GROUPS):
     if set(dst.broken()) - set(src.broken()):
         errs.append("brokenRelationship")
     again = b.choose(b.decide(), groups)
-    said = {q for u in (*b.sheets.values(), b.other, b.loose, *(n.uses for n in b.names)) for q in u.words | {x[1] for x in u.qual}}
+    said = set()                                                     # text constants too: INDIRECT("Name") would become #REF!
+    for u in (*b.sheets.values(), b.other, b.loose, *(n.uses for n in b.names)):
+        said |= u.words | {x[1] for x in u.qual} | {fold(w) for x in u.lits for w in WORDS.findall(x)}
     if said & {fold(n["name"]) for n in p["names"]}:
         errs.append("removedNameMentioned")
     if p["names"] and again:

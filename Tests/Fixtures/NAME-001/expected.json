@@ -76,6 +76,28 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_indirect_constant.xlsx": {
+  "blockers": [],
+  "groups": [
+   "broken",
+   "external"
+  ],
+  "keptNames": [
+   "Tail"
+  ],
+  "mustCatch": [
+   "Rate",
+   "Total",
+   "Tail"
+  ],
+  "note": "names in text constants stay; a copy without them must be refused: INDIRECT would give #REF!",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "neg_macro_name.xlsm": {
   "blockers": [],
   "keptNames": [

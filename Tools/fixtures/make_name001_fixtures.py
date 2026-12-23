@@ -64,13 +64,15 @@ def book(sheets, names="", links=0, workbook_tail="", more_rels=(), **kw):
 
 
 def fx(card, name, parts, gone=(), kept=(), links=(), renumber=None, blockers=(), warnings=(), note="", contains=None,
-       groups=None):
-    """groups: the ticked groups, all four unless given. gone: "name" or "0!name"; contains: {part: [strings that must be in the result]}."""
+       groups=None, must_catch=()):
+    """must_catch: names whose removal, against the plan, the check of the result must notice.
+    groups: the ticked groups, all four unless given. gone: "name" or "0!name"; contains: {part: [strings that must be in the result]}."""
     FIX[card][name] = parts
     EXP[card][name] = {"removedNames": sorted(gone), "keptNames": sorted(kept), "removedLinks": list(links),
                        "renumber": {str(k): v for k, v in (renumber or {}).items()}, "blockers": list(blockers),
                        "warnings": sorted(warnings), "note": note, **({"contains": contains} if contains else {}),
-                       **({"groups": list(groups)} if groups else {})}
+                       **({"groups": list(groups)} if groups else {}),
+                       **({"mustCatch": list(must_catch)} if must_catch else {})}
 
 
 def build_names():
@@ -188,6 +190,11 @@ def build_names():
        note="the same names go when every group is ticked")
     fx(c, "pos_groups_text.xlsx", book([sheet("1")], dn("Left", '"see Bad"') + dn("Bad", "#REF!") + dn("Free", "#REF!")),
        ["Free"], ["Bad"], groups=first, note="a word of a text constant in a left name counts too")
+    fx(c, "neg_indirect_constant.xlsx",
+       book([sheet('INDIRECT("Rate")', '"see Total"')], dn("Rate", a1) + dn("Total", a1) + dn("Left", '"or Tail"') + dn("Tail", "#REF!")
+            + dn("Plain", "#REF!")),
+       ["Plain"], ["Tail"], groups=first, must_catch=["Rate", "Total", "Tail"],
+       note="names in text constants stay; a copy without them must be refused: INDIRECT would give #REF!")
     fx(c, "neg_not_one_word.xlsx", book([sheet("1")], dn("Two words", a1) + dn("A+B", a1) + dn("Plain", a1)),
        ["Plain"], ["Two words", "A+B"], note="other programs write such names; a search by words cannot find them")
     fx(c, "neg_unusual_case.xlsx",
@@ -292,6 +299,12 @@ def check_one(path, e, tmp):
         with open(out, "wb") as f:
             f.write(N.apply(path, p))
         errs += N.verify(path, out, p, groups)
+        for name in e.get("mustCatch", ()):                                      # a wrong plan: one name too many
+            wrong = p | {"names": p["names"] + [{"name": name, "sheet": None}]}
+            with open(out + ".wrong", "wb") as f:
+                f.write(N.apply(path, wrong))
+            if N.verify(path, out + ".wrong", wrong, groups) != ["removedNameMentioned"]:
+                errs.append(f"removal of {name} is not caught")
         with zipfile.ZipFile(out) as z:
             for part, texts in e.get("contains", {}).items():
                 errs += [f"{part}: no {t}" for t in texts if t not in z.read(part).decode()]
