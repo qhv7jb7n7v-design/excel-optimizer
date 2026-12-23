@@ -36,7 +36,12 @@ struct OptimizationRun {
     }
 }
 
-/// `xlopt optimize --confirm all` with the catalog of 0.3. `target` must not exist; it is left for the caller.
+/// XLOPT_OPTIMIZE_SELECTION=default takes what is selected before the user confirms anything, as `xlopt optimize`
+/// without `--confirm` does; otherwise everything offered is taken.
+private let takesDefaultsOnly = environment["XLOPT_OPTIMIZE_SELECTION"] == "default"
+
+/// `xlopt optimize --confirm all` with the catalog of 0.3, or without `--confirm`. `target` must not exist; it is
+/// left for the caller.
 func runOptimization(_ source: URL, target: URL) async throws -> OptimizationRun {
     let gate = await preflight(source, limits: ReadLimits(), log: MuteLog())
     var run = OptimizationRun(gate: gate)
@@ -53,7 +58,10 @@ func runOptimization(_ source: URL, target: URL) async throws -> OptimizationRun
         run.status = .blocked(gate.policy.writeBlockers)
         return run
     }
-    let selection = Set(run.opportunities.map(\.id))
+    var selection = Set(run.opportunities.map(\.id))
+    if takesDefaultsOnly {
+        selection = Set(run.opportunities.filter(\.selectedByDefault).map(\.id))
+    }
     guard !selection.isEmpty else {
         run.status = .nothingOffered
         return run
@@ -124,7 +132,8 @@ private func leftInTheCopy(_ run: OptimizationRun) async throws -> [String] {
     guard let package = run.result?.package, let context = run.result?.context else { return ["notOpened"] }
     var left: [String] = []
     for optimizer in ModuleCatalog.optimizers03 where rangeModules.contains(optimizer.id.rawValue) {
-        for opportunity in try await optimizer.propose(package, context: context).opportunities {
+        for opportunity in try await optimizer.propose(package, context: context).opportunities
+        where !takesDefaultsOnly || opportunity.selectedByDefault {
             left.append("\(opportunity.id.rawValue):\(opportunity.changeSet.changes.count)")
         }
     }

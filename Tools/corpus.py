@@ -1390,7 +1390,11 @@ def optimize_command(args):
     """Every operation of a catalog with every confirmation on every selected book, results in a temporary folder that
     is deleted at the end: 0.2 is PKG-003, META-001, PKG-001 (PackagingCorpusTests), 0.3 adds RANGE-001, -002, -003
     with L2 and a second run over the copy (RangeCorpusTests). Prints aggregates; `--summary` keeps them as JSON.
-    `--gate` takes the books of one set of gates.json and, where the set says what each must come to, checks it."""
+    `--gate` takes the books of one set of gates.json and, where the set says what each must come to, checks it.
+    `--selection default` takes only what is selected before any confirmation, as `xlopt optimize` without
+    `--confirm` does (0.3); the outcomes of a set are those of `all`."""
+    if args.selection != "all" and (args.catalog != "0.3" or args.gate):
+        sys.exit("optimize: --selection default is for --catalog 0.3 without --gate")
     args.only_gate = bool(args.gate)
     manifests = {corpus: load_manifest(args.corpus_dir, corpus) for corpus in CORPORA}
     entries = select(args, manifests)
@@ -1411,7 +1415,7 @@ def optimize_command(args):
         report = os.path.join(scratch, "report.jsonl")
         environment = dict(os.environ)
         environment.update({"XLOPT_OPTIMIZE_LIST": listing, "XLOPT_OPTIMIZE_OUT": os.path.join(scratch, "out"),
-                            "XLOPT_OPTIMIZE_REPORT": report})
+                            "XLOPT_OPTIMIZE_REPORT": report, "XLOPT_OPTIMIZE_SELECTION": args.selection})
         suite = "PackagingCorpusTests" if args.catalog == "0.2" else "RangeCorpusTests/everyBookOfTheList"
         command = [os.path.join(TOOLS, "test.sh"), "--filter", suite]
         if args.release:  # libdeflate and the XML lexer at -O; @testable needs -enable-testing
@@ -1435,6 +1439,7 @@ def optimize_command(args):
         summary["swiftExit"] = code
         summary["minutes"] = round((time.perf_counter() - started) / 60, 1)
         summary["commit"] = git_commit()
+        summary["selection"] = args.selection
         print(json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True))
         if args.summary:
             atomic_write(args.summary, json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
@@ -2631,6 +2636,8 @@ def build_parser():
     optimize.add_argument("--release", action="store_true", help="build the tests with -c release (much faster)")
     optimize.add_argument("--summary", help="also write the aggregates as JSON to this path (outside the repository)")
     optimize.add_argument("--catalog", choices=("0.2", "0.3"), default="0.2", help="the operations of a release")
+    optimize.add_argument("--selection", choices=("all", "default"), default="all",
+                          help="0.3 only: everything offered with every confirmation, or what needs none")
     optimize.add_argument("--rows", help="keep the rows (codes and numbers per book) as JSON Lines, outside the repository")
 
     accuracy = commands.add_parser("accuracy", help="the heuristic estimate against the dry run, book by book (Q-04)")
