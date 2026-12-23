@@ -2394,7 +2394,9 @@ def _finish(name, args, rows, entries, summary, started):
     summary["commit"] = git_commit()
     summary["gate"] = args.gate
     text = json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True)
-    leaked = anonymize_leaks(text, [e for e in entries if e["corpus"] in CORPORA], args.corpus_dir)
+    # `c030` is the neutral name of a book, and a cell of another one
+    own = {os.path.splitext(e["file"])[0].lower() for e in entries if e["corpus"] == "private"}
+    leaked = anonymize_leaks(text, [e for e in entries if e["corpus"] in CORPORA], args.corpus_dir) - own
     summary["leakedWords"] = len(leaked)
     text = json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True)
     if leaked:
@@ -2697,6 +2699,20 @@ def optimize_04(binary, source, work, name, timeout, confirm, extra=()):
     return run, load_json(report), target, listing
 
 
+def still_removed(report):
+    """What a second run would take out, by a dry run of the copy. A group of names stays on offer when all of it is
+    held by names that are not ticked, so for names and links the plan counts, not the offer."""
+    book = report.get("book") or {}
+    selected = {o["id"]: o for o in report.get("opportunities") or [] if o["selected"] and o["id"] != "PKG-001"}
+    found = {i for i, o in selected.items()
+             if not i.startswith(("NAME-", "LINK-")) and o.get("verdict") != "nothingToGain"}
+    if any(group["removed"] for group in book.get("names") or []):
+        found.add("NAME-001")
+    if book.get("links"):
+        found.add("LINK-001")
+    return sorted(found)
+
+
 def check04_book(entry, source, args, scratch, reference):
     """One book through the release build: the copy with everything of `--selection`, its list, `validate`, the
     reference part by part, the estimate, a second run over the copy; with `--baseline` the time and the memory of an
@@ -2782,7 +2798,7 @@ def check04_book(entry, source, args, scratch, reference):
         again = spawn([args.binary, "optimize", target, "--dry-run", "--confirm", ",".join(confirm), "--format", "json"],
                       os.path.join(work, "again.json"), args.timeout)
         second = load_json(os.path.join(work, "again.json"))
-        row["again"] = sorted(o["id"] for o in second.get("opportunities") or [] if o["selected"] and o["id"] != "PKG-001")
+        row["again"] = still_removed(second)
         if again["exit"] != 0:
             problems.append("againFailed")
         # a number in a text holds another link once the numbers move (LINK-001): the only one a second run may offer
