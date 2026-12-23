@@ -18,7 +18,7 @@ mkdir -p "$out"
 : >"$out/pairs.tsv"
 
 # a file, not a process substitution: it works with the bash 3.2 of macOS everywhere
-find Tests/Fixtures/{RANGE-001,RANGE-002,RANGE-003,META-001,PKG-001,PKG-003} Tests/Corpus/public \
+find Tests/Fixtures/{RANGE-001,RANGE-002,RANGE-003,NAME-001,LINK-001,META-001,PKG-001,PKG-003} Tests/Corpus/public \
     -type f \( -name '*.xlsx' -o -name '*.xlsm' -o -name '*.xltx' -o -name '*.xltm' \) | LC_ALL=C sort >"$out/books.txt"
 
 n=0 pairs=0 bad=0
