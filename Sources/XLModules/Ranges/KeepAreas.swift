@@ -31,6 +31,10 @@ struct KeepAreas: Sendable, Equatable {
             }
         }
 
+        static func named(by relationship: Relationship) -> Source? {
+            allCases.first { $0.relationship == relationship.kind.rawValue }
+        }
+
         var reason: KeptReason {
             switch self {
             case .table: .table
@@ -67,7 +71,7 @@ struct KeepAreas: Sendable, Equatable {
         }
         var read: Set<PartName> = []
         for relationship in context.graph.relationships(from: sheet) {
-            let named = Source.allCases.first { $0.relationship == relationship.kind.rawValue }
+            let named = Source.named(by: relationship)
             guard case .part(let part) = relationship.target else {
                 if let named { found.protectAll(named) }
                 continue
@@ -81,6 +85,13 @@ struct KeepAreas: Sendable, Equatable {
         }
         found.areas = Set(found.areas).sorted()
         return found
+    }
+
+    /// The same answer for everyone who reads the pivot tables of a sheet.
+    static func isPivotTable(
+        _ relationship: Relationship, _ part: PartName, _ package: any ReadOnlyPackage, _ limits: ReadLimits
+    ) throws -> Bool {
+        try source(of: part, package, limits) ?? Source.named(by: relationship) == .pivot
     }
 
     private static func source(

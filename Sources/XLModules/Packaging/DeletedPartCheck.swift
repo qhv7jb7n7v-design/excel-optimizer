@@ -16,7 +16,9 @@ enum DeletedPartCheck {
     static func isThumbnail(
         _ part: PartName, _ package: any ReadOnlyPackage, _ context: AnalysisContext
     ) throws -> Bool {
-        guard type(of: part, context).hasPrefix("image/"), let start = try start(of: part, package) else {
+        guard type(of: part, context).hasPrefix("image/"), let start = try start(of: part, package),
+            start.count >= 4
+        else {
             return false
         }
         return pictures.contains { start.starts(with: $0) }

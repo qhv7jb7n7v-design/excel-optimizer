@@ -50,8 +50,12 @@ enum FormatBlockCheck {
     static func pivotTablesPass(
         of sheet: PartName, in package: any ReadOnlyPackage, context: AnalysisContext
     ) throws -> Bool {
-        for relationship in context.graph.relationships(from: sheet) where relationship.kind.rawValue == "pivotTable" {
-            guard case .part(let part) = relationship.target else { return false }
+        for relationship in context.graph.relationships(from: sheet) {
+            guard case .part(let part) = relationship.target else {
+                if relationship.kind.rawValue == "pivotTable" { return false }
+                continue
+            }
+            guard try KeepAreas.isPivotTable(relationship, part, package, context.limits) else { continue }
             let handler = PivotPriorityHandler()
             _ = try readXML(
                 package.stream(part), vocabulary: PivotPriorityHandler.vocabulary, limits: context.limits,

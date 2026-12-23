@@ -252,7 +252,9 @@ extension [String: [UInt8]] {
     }
 
     /// L2 stops at a rule of a pivot table without a priority; RANGE-003 knew that, RANGE-001 did not.
-    @Test func pivotRuleWithoutAPriority() async throws {
+    /// A pivot table behind a relationship of another type is one all the same, for L2 and for the module.
+    @Test(arguments: ["pivotTable", "x"])
+    func pivotRuleWithoutAPriority(type: String) async throws {
         let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
         let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
         func book(_ rule: String) async throws -> Written {
@@ -262,7 +264,7 @@ extension [String: [UInt8]] {
                         + "<conditionalFormat\(rule)/></conditionalFormats></pivotTableDefinition>").utf8)
                 $0["xl/worksheets/_rels/sheet1.xml.rels"] = Array(
                     ("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
-                        + "<Relationship Id=\"rId1\" Type=\"\(office)/pivotTable\" "
+                        + "<Relationship Id=\"rId1\" Type=\"\(office)/\(type)\" "
                         + "Target=\"../pivotTables/pivotTable1.xml\"/></Relationships>").utf8)
             }
         }

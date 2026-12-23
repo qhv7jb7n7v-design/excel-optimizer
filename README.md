@@ -237,7 +237,7 @@ xlopt validate Книга.xlsx Книга.small.xlsx --lang ru
 
 Команда сделана для копий, записанных `xlopt` или приложением. Книга, пересохранённая в Excel, покажет много отличий:
 Excel перенумеровывает стили и строки. Книги `.xlsb` не сравниваются. Коды возврата: 0 — отличий нет; 6 — есть отличия;
-2 — файл нельзя сравнить или сравнение неполное; 64 — неверные аргументы; 70 — внутренняя ошибка; 73 — отчёт не
+2 — файл нельзя сравнить или сравнение неполное (например, связь книги со стилями повторена); 64 — неверные аргументы; 70 — внутренняя ошибка; 73 — отчёт не
 записан; 130 — прервано. Отчёт не показывает, что убрано намеренно: пустые ячейки, формат пустых строк и столбцов,
 повторы одинаковых правил. Сравнение не заменяет открытие копии в Excel. Отчёт содержит имена обоих файлов и имена листов
 с отличиями.
@@ -653,7 +653,7 @@ xlopt validate Book.xlsx Book.small.xlsx --lang en
 
 It is made for copies written by `xlopt` or the app. A workbook saved again in Excel shows many differences, because
 Excel renumbers styles and rows. `.xlsb` workbooks are not compared. Exit codes: 0 — no differences; 6 — there are
-differences; 2 — a file cannot be compared, or the comparison is incomplete; 64 — wrong arguments; 70 — internal error;
+differences; 2 — a file cannot be compared, or the comparison is incomplete (for example, the relationship to the styles is repeated); 64 — wrong arguments; 70 — internal error;
 73 — the report was not written; 130 — interrupted. The report does not show what was removed on purpose: empty cells,
 formats of empty rows and columns, repeats of identical rules. The comparison does not replace opening the copy in Excel. The report
 contains the names of both files and of the sheets that differ.
