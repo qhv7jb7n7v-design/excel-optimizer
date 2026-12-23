@@ -359,3 +359,23 @@ private func runs(
         }
     }
 }
+
+@Suite struct XMLNamedAttributeTests {
+    /// Names and namespaces come as they are written, whether the vocabulary knows them or not.
+    @Test func everyAttributeWithItsLocalNameAndURI() throws {
+        final class Handler: XMLEventHandler {
+            var found: [String] = []
+            func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+                element.forEachNamedAttribute { name, uri, value in
+                    found.append("\(uri ?? "-") \(name) \(value)")
+                }
+                return .proceed
+            }
+        }
+        let xml = "<a xmlns=\"urn:main\" xmlns:p=\"urn:other\" dataCellStyle=\"x &amp; y\" p:uid=\"{1}\"/>"
+        let handler = Handler()
+        _ = try XMLReader(vocabulary: XMLVocabulary([]), limits: ReadLimits())
+            .parse(MemoryByteSource(Array(xml.utf8)), handler: handler)
+        #expect(handler.found == ["- dataCellStyle x & y", "urn:other uid {1}"])
+    }
+}

@@ -866,3 +866,41 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
         }
     }
 }
+
+@Suite struct SheetScannerStyleTests {
+    @Test func stylesOfCellsRowsAndColumns() throws {
+        let scan = try scan(
+            before: "<cols><col min=\"1\" max=\"2\" style=\"7\"/></cols>",
+            "<row r=\"1\" s=\"5\"><c r=\"A1\" s=\"3\"/><c r=\"B1\"/></row><row r=\"2\" s=\" 6 \" customFormat=\"1\"/>")
+        #expect((0..<10).filter(scan.usedStyles.contains) == [3, 5, 6, 7])
+    }
+
+    @Test(arguments: [1, 9, 4096])
+    func mentionsOfStyles(step: Int) throws {
+        let bytes = Array(sheet("", after: "<extLst><a dataCellStyle=\"x\"/></extLst>").utf8)
+        let search = StyleSearch(guids: [])
+        let found = try SheetScanner.scan(limits: ReadLimits(), styles: search) { SlowSource(bytes, step: step) }
+        #expect(found.styleMentions == StyleMentionHits(mayNameStyle: true))
+        let plain = try SheetScanner.scan(limits: ReadLimits(), styles: search) {
+            SlowSource(Array(sheet("").utf8), step: step)
+        }
+        #expect(plain.styleMentions == StyleMentionHits())
+        #expect(try scan(bytes).styleMentions == nil)
+    }
+
+    /// A UTF-16 sheet is read a second time, and searched then; one over the limits is not searched to its end.
+    @Test func mentionsOfOtherSheets() throws {
+        let text = sheet("", after: "<extLst><a dataCellStyle=\"x\"/></extLst>")
+        let search = StyleSearch(guids: [])
+        let wide = try SheetScanner.scan(limits: ReadLimits(), styles: search) { SlowSource(utf16(text), step: .max) }
+        #expect(wide.refusal == .encoding)
+        #expect(wide.styleMentions?.mayNameStyle == true)
+        let over = try SheetScanner.scan(
+            limits: ReadLimits(), limit: MemoCost(areas: 0), styles: search
+        ) {
+            SlowSource(Array(sheet("", after: "<mergeCells><mergeCell ref=\"A1:B2\"/></mergeCells>").utf8), step: .max)
+        }
+        #expect(over.isOverLimit)
+        #expect(over.styleMentions == nil)
+    }
+}

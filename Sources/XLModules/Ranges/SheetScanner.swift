@@ -16,7 +16,8 @@ enum SheetScanner {
             for: MemoKey<SheetScan>("sheetScan", part: part), cost: { $0.cost },
             compute: {
                 let search = try await WordSearch.load(from: package, context: context)
-                return try scan(limits: limits, search: search) { try package.stream(part) }
+                let styles = try await StyleSheetScan.load(from: package, context: context).search
+                return try scan(limits: limits, search: search, styles: styles) { try package.stream(part) }
             })
     }
 
@@ -24,32 +25,48 @@ enum SheetScanner {
     /// reading goes without them, so that formulas of a UTF-16 sheet are not missed.
     ///
     /// `limit` bounds what is held while reading; a sheet over it gives a scan with `isOverLimit` and a `cost`
-    /// above `limit`. Nothing but `SheetScan.words` depends on `search`.
+    /// above `limit`. Nothing but `SheetScan.words` depends on `search`, and nothing but `styleMentions` on `styles`.
     static func scan<Source: ByteSource>(
         limits: ReadLimits, limit: MemoCost = .bookLimit, search: WordSearch = WordSearch(names: nil, hasLinks: false),
-        open: () throws -> Source
+        styles: StyleSearch? = nil, open: () throws -> Source
     ) throws -> SheetScan {
+        // the reading that succeeds is the one whose bytes count
+        var watched: StyleMentionSource?
+        func source() throws -> any ByteSource {
+            let source = try open()
+            guard let styles else { return source }
+            let wrapped = StyleMentionSource(source, styles)
+            watched = wrapped
+            return wrapped
+        }
+        func finished(_ scan: SheetScan) -> SheetScan {
+            var scan = scan
+            if !scan.isOverLimit, scan.refusal != .notWorksheet { scan.styleMentions = watched?.hits }
+            return scan
+        }
         let pass = SheetPass(limit: limit, knowsBytes: true, search: search)
-        let source = try open()
+        let first = try source()
         do throws(SpliceError) {
             _ = try XMLTagWalk.run(
-                pass, over: source, vocabulary: SheetNames.vocabulary, tracked: SheetNames.tracked, limits: limits)
-            return pass.finish(refusal: nil)
+                pass, over: first, vocabulary: SheetNames.vocabulary, tracked: SheetNames.tracked, limits: limits)
+            return finished(pass.finish(refusal: nil))
         } catch {
             switch error {
             case .read(let error): throw error
             case .cancelled: throw CancellationError()
             case .unsupportedEncoding:
-                return try scanWithoutOffsets(.encoding, limits: limits, limit: limit, search: search, open: open)
+                return finished(
+                    try scanWithoutOffsets(.encoding, limits: limits, limit: limit, search: search, open: source))
             case .desync, .overlap, .matchCount:
-                return try scanWithoutOffsets(.offsets, limits: limits, limit: limit, search: search, open: open)
+                return finished(
+                    try scanWithoutOffsets(.offsets, limits: limits, limit: limit, search: search, open: source))
             }
         }
     }
 
-    private static func scanWithoutOffsets<Source: ByteSource>(
+    private static func scanWithoutOffsets(
         _ refusal: SheetScan.Refusal, limits: ReadLimits, limit: MemoCost, search: WordSearch,
-        open: () throws -> Source
+        open: () throws -> any ByteSource
     ) throws -> SheetScan {
         let pass = SheetPass(limit: limit, knowsBytes: false, search: search)
         _ = try readXML(try open(), vocabulary: SheetNames.vocabulary, limits: limits, handler: pass)
@@ -389,7 +406,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         var belowCount = 0
     }
 
-    /// These four are allocated in `init` and freed in `deinit`: they live exactly as long as the pass.
+    /// These five are allocated in `init` and freed in `deinit`: they live exactly as long as the pass.
     private let hot: UnsafeMutablePointer<Hot>
     /// By column: rows up to the last one with content, and the rows after it; the second joins the first at the
     /// next content.
@@ -397,6 +414,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private let below: UnsafeMutableBufferPointer<ColumnCount>
     /// The columns with something in `below`, each once.
     private let belowColumns: UnsafeMutableBufferPointer<Int>
+    /// `StyleNumberSet.words`.
+    private let styles: UnsafeMutableBufferPointer<UInt64>
 
     // formulas of cells
     private var formula: OpenFormula?
@@ -428,6 +447,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         below.initialize(repeating: ColumnCount())
         belowColumns = .allocate(capacity: XMLCellAddress.maxColumn + 1)
         belowColumns.initialize(repeating: 0)
+        styles = .allocate(capacity: StyleNumberSet.wordCount)
+        styles.initialize(repeating: 0)
     }
 
     deinit {
@@ -436,6 +457,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         above.deallocate()
         below.deallocate()
         belowColumns.deallocate()
+        styles.deallocate()
     }
 
     // MARK: events
@@ -556,6 +578,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             empty.refusal = scan.refusal
             empty.cellProblem = scan.cellProblem
             empty.isOverLimit = true
+            empty.usedStyles.words = Array(styles)
             empty.cost = used
             return empty
         }
@@ -571,9 +594,15 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             scan.formatFormulas[index].usersAreUnclear = areUnclear
         }
         scan.formatFormulasOutsideCells = outsideFormulas.sorted()
+        scan.usedStyles.words = Array(styles)
         if scan.refusal != .notWorksheet { scan.words = words?.finish() }
         scan.cost = used
         return scan
+    }
+
+    private func use(style number: Int) {
+        guard number >= 0, number < StyleNumberSet.limit else { return }
+        styles[number >> 6] |= 1 << UInt64(number & 63)
     }
 
     // MARK: what is held
@@ -670,7 +699,13 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             }
         }
         // the check of a copy (L2) reads both in every row, in force or not, and refuses the sheet
-        if let text = element.text(ids.s), !Self.isStyleNumber(text) { problem(.unexpectedMarkup) }
+        if let text = element.text(ids.s) {
+            if Self.isStyleNumber(text), let number = Int(text.filter { $0 != " " }) {
+                use(style: number)
+            } else {
+                problem(.unexpectedMarkup)
+            }
+        }
         hot.pointee.rowCount += 1
     }
 
@@ -708,7 +743,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         hot.pointee.cellHasContent = false
         switch element.number(ids.s) {
         case .absent: break
-        case .value: known += 1
+        case .value(let number):
+            known += 1
+            use(style: number)
         case .invalid:
             known += 1
             problem(.unexpectedMarkup)
@@ -948,6 +985,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             first <= last, last <= XMLCellAddress.maxColumn, style != .invalid,
             scan.columns.count < XMLCellAddress.maxColumn  // more of them overlap
         else { return problem(.columns) }
+        if let number = style.value { use(style: number) }
         let width = element.text(ids.width)
         let known = 2 + (style == .absent ? 0 : 1) + (width == nil ? 0 : 1)
         hold(width ?? "")
