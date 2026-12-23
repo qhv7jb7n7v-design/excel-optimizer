@@ -727,7 +727,8 @@ final class SheetBook {
             part: .contentTypes, kind: .notSmaller, compressedBefore: size, compressedAfter: size,
             uncompressedBefore: size, uncompressedAfter: size, footprintBefore: size)
         let summary = Attribution.summarize(
-            plan: plan, outcomes: [outcome], originals: [:], sheets: [:], sourceSize: size, resultSize: size)
+            plan: plan, outcomes: [outcome], originals: [:], sheets: [:], formulas: [:], sourceSize: size,
+            resultSize: size)
         #expect(summary.savings.first?.verdict == .nothingToGain)
     }
 
@@ -804,5 +805,360 @@ final class SheetBook {
         #expect(shares(after: 0) == [ids[0]: 3 << 32, ids[1]: 1 << 32])
         // a sheet that grew
         #expect(shares(after: 8 << 32) == [ids[0]: -(3 << 32), ids[1]: -(1 << 32)])
+    }
+}
+
+// MARK: - Names and links (ADR-0013; design 4.2, section 6; T16)
+
+/// A workbook of 12 external links and many names, and the five operations of 0.4 on it.
+///
+/// Link 1 is held by the external names, link 3, which has no `.rels`, by the ordinary ones, the others by names in
+/// use. The hidden names mention nothing. The chart and the sheet mention links in use, two rules of the sheet too.
+final class LinkBook {
+    static let workbook = PartName(rawValue: "/xl/workbook.xml")
+    static let chart = PartName(rawValue: "/xl/charts/chart1.xml")
+    static let groups: [NameGroup: OpportunityID] = [
+        .broken: OpportunityID(rawValue: "NAME-001.broken"), .external: OpportunityID(rawValue: "NAME-001.external"),
+        .ordinary: OpportunityID(rawValue: "NAME-001.ordinary"), .hidden: OpportunityID(rawValue: "NAME-001.hidden"),
+    ]
+    static let links = OpportunityID(rawValue: "LINK-001")
+    static let range = OpportunityID(rawValue: "RANGE-003")
+    static let sheetPart = PartName(rawValue: "/xl/worksheets/sheet1.xml")
+    static let recompress = OpportunityID(rawValue: "PKG-001")
+    static let linkCount = 12
+
+    static func link(_ number: Int) -> PartName {
+        PartName(rawValue: "/xl/externalLinks/externalLink\(number).xml")
+    }
+
+    static let rows = 30
+    static let secondBlock = rule("F1", 2)
+    private static func rule(_ sqref: String, _ priority: Int) -> String {
+        #"<conditionalFormatting sqref="\#(sqref)"><cfRule type="expression" priority="\#(priority)">"#
+            + "<formula>[11]Data!$A$1&gt;1</formula></cfRule></conditionalFormatting>"
+    }
+    static let sheet: String = {
+        let data = (1...rows).map {
+            #"<row r="\#($0)"><c r="A\#($0)"><f>[10]Data!$B$\#($0 * 13)</f><v>\#($0)</v></c></row>"#
+        }
+        return #"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>"#
+            + data.joined() + "</sheetData>" + rule("A1:A9", 1) + secondBlock + "</worksheet>"
+    }()
+
+    /// RANGE-003: the two rules of the sheet, equal but for the cells, become one.
+    static let rangeOperation = OptimizationOpportunity(
+        id: range, risk: .low,
+        changeSet: ChangeSet([
+            PartChange(
+                part: sheetPart,
+                action: .editSheet(
+                    SheetEdit(formats: [
+                        FormatBlockEdit(block: 0, rules: 1, groups: [FormatGroup(sqref: "A1:A9 F1", rules: [0])]),
+                        FormatBlockEdit(block: 1, rules: 1, groups: []),
+                    ])))
+        ]))
+
+    /// `definedName` elements, and the group of those not in use.
+    static func names(perGroup: Int) -> [(xml: String, group: NameGroup?)] {
+        var names: [(String, NameGroup?)] = (2...linkCount).filter { $0 != 3 }.map { number in
+            (#"<definedName name="Live\#(number)">[\#(number)]Data!$A$1</definedName>"#, nil)
+        }
+        for number in 0..<perGroup {
+            // no two of a length, so that no group has the weight of another
+            names.append((#"<definedName name="B\#(number)">#REF!</definedName>"#, .broken))
+            names.append(
+                (#"<definedName name="External_\#(number)">[1]Data!$A$\#(number + 1)</definedName>"#, .external))
+            names.append(
+                (#"<definedName name="Ordinary_\#(number)">[3]Data!$B$\#(number * 7 + 1)</definedName>"#, .ordinary))
+            names.append(
+                (
+                    #"<definedName name="Hidden_name_\#(number)" hidden="1">Sheet1!$C$\#(number + 1)</definedName>"#,
+                    .hidden
+                ))
+        }
+        return names
+    }
+
+    static func basis(_ names: [(xml: String, group: NameGroup?)]) -> BookBasis {
+        let candidates = names.enumerated().compactMap { index, name -> NameCandidate? in
+            guard let group = name.group else { return nil }
+            let holds: [UInt32] = group == .external ? [1] : group == .ordinary ? [3] : []
+            return NameCandidate(
+                index: UInt32(index), group: group, names: [], holds: holds,
+                numbers: holds.map { LinkCount(number: $0, count: 1) })
+        }
+        return BookBasis(
+            workbook: workbook, names: names.count, candidates: candidates,
+            links: (1...linkCount).map {
+                BookLink(
+                    part: link($0), relationship: "rIdL\($0)", hasRelationships: $0 != 3, isHeld: $0 != 1 && $0 != 3,
+                    isMovable: true)
+            },
+            places: [
+                NumberedPart(
+                    part: workbook, isSheet: false,
+                    counts: (2...linkCount).filter { $0 != 3 }.map { LinkCount(number: UInt32($0), count: 1) }),
+                NumberedPart(part: chart, isSheet: false, counts: [LinkCount(number: 10, count: 1)]),
+                NumberedPart(
+                    part: sheetPart, isSheet: true,
+                    counts: [LinkCount(number: 10, count: rows), LinkCount(number: 11, count: 2)]),
+            ])
+    }
+
+    let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-links-\(UUID().uuidString)")
+    let url: URL
+    let names: [(xml: String, group: NameGroup?)]
+
+    init(perGroup: Int = 40, level: Int = 1) throws {
+        names = Self.names(perGroup: perGroup)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        url = folder.appending(path: "source.xlsx")
+        let script = """
+            import sys, zipfile
+            office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+            kind = "application/vnd.openxmlformats-officedocument.spreadsheetml.externalLink+xml"
+            count = int(sys.argv[4])
+            sheet = sys.argv[5]
+            more = range(4, count + 1)
+            def types(data):
+                new = "".join(f'<Override PartName="/xl/externalLinks/externalLink{n}.xml" ContentType="{kind}"/>' for n in more)
+                return data.replace(b"</Types>", new.encode() + b"</Types>")
+            def rels(data):
+                new = "".join(f'<Relationship Id="rIdL{n}" Type="{office}/externalLink" '
+                              f'Target="externalLinks/externalLink{n}.xml"/>' for n in more)
+                return data.replace(b"</Relationships>", new.encode() + b"</Relationships>")
+            def workbook(data):
+                start = data.index(b"<externalReferences>")
+                links = "".join(f'<externalReference r:id="rIdL{n}"/>' for n in range(1, count + 1))
+                return (data[:start] + f"<externalReferences>{links}</externalReferences><definedNames>".encode()
+                        + sys.stdin.buffer.read() + b"</definedNames></workbook>")
+            edits = {"[Content_Types].xml": types, "xl/_rels/workbook.xml.rels": rels, "xl/workbook.xml": workbook,
+                     "xl/worksheets/sheet1.xml": lambda data: sheet}
+            with zipfile.ZipFile(sys.argv[1]) as old, zipfile.ZipFile(sys.argv[2], "w", zipfile.ZIP_DEFLATED,
+                    compresslevel=int(sys.argv[3])) as new:
+                for name in old.namelist():
+                    if name != "xl/externalLinks/_rels/externalLink3.xml.rels":
+                        new.writestr(name, edits.get(name, lambda data: data)(old.read(name)))
+                for n in more:
+                    for name in ["xl/externalLinks/externalLink%d.xml", "xl/externalLinks/_rels/externalLink%d.xml.rels"]:
+                        new.writestr(name % n, old.read(name % 2))
+                new.writestr("xl/charts/chart1.xml",
+                    '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea>'
+                    '<c:lineChart><c:ser><c:val><c:numRef><c:f>[10]Data!$A$1:$A$9</c:f></c:numRef></c:val></c:ser>'
+                    '</c:lineChart></c:plotArea></c:chart></c:chartSpace>')
+            """
+        let made = ExecutorReferenceTests.python(
+            [
+                "python3", "-I", "-c", script, Fixtures.url("LINK-001/pos_after_names.xlsx").path, url.path,
+                String(level), String(Self.linkCount), Self.sheet,
+            ], input: Data(names.map(\.xml).joined().utf8))
+        try #require(made.status == 0)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    func open() async throws -> PreflightResult {
+        let result = await preflight(url, limits: ReadLimits(), log: SilentLog())
+        try #require(result.policy.writeBlockers == [])
+        return result
+    }
+
+    /// - Parameter nameBenefit: NAME-001 decides it; both must give sound figures.
+    func operations(_ result: PreflightResult, nameBenefit: Benefit = .size) throws -> [OptimizationOpportunity] {
+        let basis = Self.basis(names)
+        func one(_ id: OpportunityID, _ part: BookChangePart, _ benefit: Benefit) -> OptimizationOpportunity {
+            OptimizationOpportunity(
+                id: id, risk: .medium, confirmations: [.definedNameRemoval],
+                heuristic: SizeEstimate(bytes: 40, confidence: Fixed1(rounding: 0.5)),
+                changeSet: ChangeSet([], book: BookChange(basis: basis, part: part)),
+                benefit: benefit)
+        }
+        let parts = try #require(result.context?.index).entries.compactMap(\.part)
+        return Self.groups.map { one($0.value, .names($0.key), nameBenefit) } + [
+            one(Self.links, .links, .size),
+            OptimizationOpportunity(
+                id: Self.recompress, risk: .low,
+                changeSet: ChangeSet(parts.map { PartChange(part: $0, action: .recompressIfSmaller) })),
+        ]
+    }
+
+    /// The write with every part of it but L2, which knows no new numbers on a sheet until T14 of design 4.2.
+    func write(
+        _ selection: Set<OpportunityID>, _ planner: Planner, _ result: PreflightResult, requireSaving: Bool = false
+    ) async throws -> ExecutionReport {
+        var hooks = Executor.Hooks()
+        hooks.l2 = { _ in nil }
+        return try await Executor.execute(
+            ExecutionRequest(
+                plan: try planner.plan(selection: selection), granted: Set(WriteConfirmation.allCases),
+                destination: .sibling(folder.appending(path: "copy.xlsx"), overwrite: true), source: url,
+                requireSaving: requireSaving),
+            source: result, integrity: nil, progress: NoExecutionProgress(), hooks: hooks)
+    }
+}
+
+@Suite(.enabled(if: ExecutorReferenceTests.available, "python3 is not available")) struct LinkAttributionTests {
+    /// What the parts of the plan lost: the shares make up exactly this, and nothing slips into "service".
+    private func lost(_ parts: [PartOutcome]) -> Int64 {
+        parts.reduce(0) { $0 + ($1.kind == .deleted ? $1.footprintBefore : $1.compressedBefore - $1.compressedAfter) }
+    }
+
+    @Test func everySelectionIsTheWrittenFileToTheByte() async throws {
+        let book = try LinkBook()
+        let result = try await book.open()
+        let operations = try book.operations(result).sorted { $0.id < $1.id }
+        let planner = try Planner(policy: result.policy, opportunities: operations)
+        let dryRun = try DryRun(source: result, planner: planner)
+        let turned = try DryRun(
+            source: result, planner: try Planner(policy: result.policy, opportunities: operations.reversed()))
+        let selections = subsets(operations.map(\.id))
+        #expect(selections.count == 63)
+        var inOrder: [SavingsEstimate] = []
+        for selection in selections {
+            let estimate = try await dryRun.estimate(selection: selection)
+            inOrder.append(estimate)
+            let report = try await book.write(selection, planner, result)
+            #expect(estimate.resultSize == report.resultSize, "\(selection.sorted())")
+            #expect(estimate.savings == report.savings, "\(selection.sorted())")
+            #expect(estimate.overhead == report.overhead && estimate.parts == report.parts)
+            #expect(estimate.savings.reduce(0) { $0 + $1.bytes } == lost(estimate.parts), "\(selection.sorted())")
+        }
+        // neither the order of the modules nor that of the clicks
+        var backwards: [SavingsEstimate] = []
+        for selection in selections.reversed() { backwards.append(try await turned.estimate(selection: selection)) }
+        #expect(backwards.reversed() == inOrder)
+        let log = await dryRun.compressionLog
+        #expect(Set(log).count == log.count, "a part was compressed twice with one action")
+    }
+
+    /// The new numbers and RANGE-003 on one sheet, with and without PKG-001 and the names.
+    @Test func newNumbersMeetTheRulesOfTheSheet() async throws {
+        let book = try LinkBook()
+        let result = try await book.open()
+        let operations = try book.operations(result) + [LinkBook.rangeOperation]
+        let planner = try Planner(policy: result.policy, opportunities: operations)
+        let dryRun = try DryRun(source: result, planner: planner)
+        let external = try #require(LinkBook.groups[.external])
+        for selection in subsets([external, LinkBook.links, LinkBook.recompress]).map({ $0.union([LinkBook.range]) }) {
+            let estimate = try await dryRun.estimate(selection: selection)
+            let report = try await book.write(selection, planner, result)
+            #expect(estimate.resultSize == report.resultSize && estimate.overhead == report.overhead)
+            #expect(estimate.savings == report.savings, "\(selection.sorted())")
+            #expect(estimate.savings.reduce(0) { $0 + $1.bytes } == lost(estimate.parts), "\(selection.sorted())")
+        }
+        // without PKG-001 the sheet goes by bytes: one digit of every `[10]`, and what the rules took
+        let plan = try planner.plan(selection: [external, LinkBook.links, LinkBook.range])
+        let estimate = try await dryRun.estimate(selection: [external, LinkBook.links, LinkBook.range])
+        let sheet = try #require(estimate.parts.first { $0.part == LinkBook.sheetPart })
+        let shorter = Int64(LinkBook.secondBlock.utf8.count - " F1".utf8.count)
+        #expect(sheet.uncompressedBefore - sheet.uncompressedAfter == shorter + Int64(LinkBook.rows))
+        let saved = sheet.compressedBefore - sheet.compressedAfter
+        let range = try #require(estimate.savings.first { $0.id == LinkBook.range }).bytes
+        let numbers = Int64(LinkBook.rows)
+        #expect(plan.changes.contains { $0.part == LinkBook.sheetPart && $0.contributions.count == 2 })
+        let cut = Int64(LinkBook.secondBlock.utf8.count)
+        #expect(range == saved * cut / (cut + numbers), "\(range) of \(saved)")
+    }
+
+    /// The shares of the workbook go by the source bytes, found in its text and not by the cutter.
+    @Test func theWorkbookIsSharedByTheBytesOfTheNames() async throws {
+        let book = try LinkBook()
+        let result = try await book.open()
+        let planner = try Planner(policy: result.policy, opportunities: try book.operations(result))
+        let dryRun = try DryRun(source: result, planner: planner)
+        let estimate = try await dryRun.estimate(selection: Set(LinkBook.groups.values))
+        let part = try #require(estimate.parts.first)
+        #expect(estimate.parts.count == 1 && part.part == LinkBook.workbook)
+        let saved = part.compressedBefore - part.compressedAfter
+        var weights: [OpportunityID: Int64] = [:]
+        for (group, id) in LinkBook.groups {
+            weights[id] = book.names.filter { $0.group == group }.reduce(0) { $0 + Int64($1.xml.utf8.count) }
+        }
+        #expect(Set(weights.values).count == 4)
+        let sum = weights.values.reduce(0, +)
+        for (position, saving) in estimate.savings.enumerated() {
+            let share = saved * (weights[saving.id] ?? 0) / sum
+            #expect(saving.bytes == share || (position == 0 && saving.bytes - share < 4), "\(saving.id)")
+        }
+        #expect(estimate.savings.reduce(0) { $0 + $1.bytes } == saved)
+    }
+
+    /// 100 bytes less of source: 60 of names, 25 of a link and the list, 10 of new numbers, 5 of the list of names.
+    @Test func theLinksGetTheirElementsAndTheDigits() {
+        let names = OpportunityID(rawValue: "NAME")
+        let links = OpportunityID(rawValue: "LINK")
+        let numbers = LinkNumbers(moves: [LinkMove(old: 10, new: 9)], expected: 10)
+        let own = FormulaPartEdit(names: IndexedCut(total: 9, indices: [2, 7]))
+        let other = FormulaPartEdit(names: IndexedCut(total: 9, indices: [5]))
+        let link = FormulaPartEdit(links: IndexedCut(total: 1, indices: [0]), numbers: numbers)
+        let whole = FormulaPartEdit(
+            names: IndexedCut(total: 9, indices: [2, 5, 7]), links: link.links, numbers: numbers)
+        let part = LinkBook.workbook
+        let another = OpportunityID(rawValue: "OTHER")
+        let plan = ExecutionPlan(
+            selected: [links, names, another],
+            changes: [
+                PlannedChange(
+                    part: part, action: .editFormulas(whole),
+                    contributions: [
+                        Contribution(opportunity: links, action: .editFormulas(link)),
+                        Contribution(opportunity: names, action: .editFormulas(own)),
+                        Contribution(opportunity: another, action: .editFormulas(other)),
+                    ])
+            ], scope: .full, requiredConfirmations: [])
+        var tally = FormulaPartTally()
+        tally.names = [10, 30, 20]
+        tally.links = [15]
+        tally.linksFrame = 10
+        tally.namesFrame = 5
+        let outcome = PartOutcome(
+            part: part, kind: .edited, compressedBefore: 1_095, compressedAfter: 1_000, uncompressedBefore: 5_100,
+            uncompressedAfter: 5_000, footprintBefore: 0)
+        func shares(_ formulas: [String: FormulaPartTally]) -> [OpportunityID: Int64] {
+            Attribution.attribute(plan: plan, outcomes: [outcome], originals: [:], formulas: formulas)
+        }
+        #expect(shares([part.asciiLowercased: tally]) == [links: 35, names: 30, another: 30])
+        #expect(shares([:]).values.reduce(0, +) == 95)
+    }
+
+    /// The links alone: names hold both that could go, and the figure says so.
+    @Test func linksWithoutNamesWait() async throws {
+        let book = try LinkBook()
+        let result = try await book.open()
+        let planner = try Planner(policy: result.policy, opportunities: try book.operations(result))
+        let dryRun = try DryRun(source: result, planner: planner)
+        func saving(_ selection: Set<OpportunityID>) async throws -> (SavingsEstimate, OpportunitySaving) {
+            let estimate = try await dryRun.estimate(selection: selection)
+            return (estimate, try #require(estimate.savings.first { $0.id == LinkBook.links }))
+        }
+        let index = try #require(result.context?.index)
+        func footprint(_ numbers: Int...) -> Int64 {
+            let parts = Set(numbers.flatMap { [LinkBook.link($0), LinkBook.link($0).relationshipsPart] })
+            return index.entries.filter { $0.part.map(parts.contains) ?? false }.reduce(0) { $0 + $1.footprint }
+        }
+        let (alone, waiting) = try await saving([LinkBook.links])
+        #expect(waiting == OpportunitySaving(id: LinkBook.links, bytes: 0, verdict: .waits))
+        #expect(alone.waiting == WaitingLinks(count: 2, bytes: footprint(1, 3)))
+        #expect(alone.parts.isEmpty && !alone.isWorthWriting && alone.nothingToGain.isEmpty)
+        #expect(alone.offered == [LinkBook.links])
+        await #expect {
+            _ = try await book.write([LinkBook.links], planner, result, requireSaving: true)
+        } throws: { error in
+            guard case .nothingToGain(let report)? = error as? ExecutionError else { return false }
+            return report.savings.map(\.verdict) == [.waits]
+        }
+
+        // names that hold no link change nothing; the external ones free link 1
+        let hidden = try #require(LinkBook.groups[.hidden])
+        let external = try #require(LinkBook.groups[.external])
+        #expect(try await saving([LinkBook.links, hidden]).1.verdict == .waits)
+        let (partly, freed) = try await saving([LinkBook.links, external])
+        #expect(freed.verdict == .saves && freed.bytes >= footprint(1))
+        #expect(partly.waiting == WaitingLinks(count: 1, bytes: footprint(3)))
+        let (whole, _) = try await saving(Set(LinkBook.groups.values).union([LinkBook.links]))
+        #expect(whole.waiting == nil && whole.book?.removedLinks == [1, 3])
+        // nobody asked for the links
+        let names = try await dryRun.estimate(selection: [external])
+        #expect(names.waiting == nil && names.book?.linkOpportunity == nil)
     }
 }

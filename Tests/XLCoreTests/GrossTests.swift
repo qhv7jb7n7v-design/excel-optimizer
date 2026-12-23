@@ -273,3 +273,63 @@ private func newSession(
         #expect(log.count == parts.count && Set(log).count == log.count)
     }
 }
+
+/// The links and the names that hold them (design 4.2, section 6; T16).
+@Suite(.enabled(if: ExecutorReferenceTests.available, "python3 is not available")) struct LinkFiguresTests {
+    @Test(arguments: [Benefit.size, .tidy])
+    func theLinksAreMeasuredWithTheNamesSelected(benefit: Benefit) async throws {
+        let book = try LinkBook()
+        let result = try await book.open()
+        let offered = try book.operations(result, nameBenefit: benefit)
+        let planner = try Planner(policy: result.policy, opportunities: offered)
+        let session = newSession(result, book.url, offered)
+        let groups = Set(LinkBook.groups.values)
+        func saved(_ selection: Set<OpportunityID>) async throws -> Int64 {
+            selection.isEmpty
+                ? 0 : try await book.write(selection, planner, result).savings.reduce(0) { $0 + $1.bytes }
+        }
+        var alone: [OpportunityID: Int64] = [:]
+        for operation in offered where operation.id != LinkBook.links {
+            let isGuess = operation.benefit == .tidy
+            alone[operation.id] = isGuess ? 40 : max(0, try await saved([operation.id]))
+        }
+        for selection in subsets(offered.map(\.id)) {
+            let last = try #require(await all(await session.figures(for: selection)).last)
+            #expect(last.isComplete && last.failure == nil)
+            let names = selection.intersection(groups)
+            // by two writes: with the names and without the links
+            let expected = max(0, try await saved(names.union([LinkBook.links])) - saved(names))
+            let links = try #require(last.separate[LinkBook.links])
+            #expect(links.bytes == expected && links.basis == .measured, "\(selection.sorted())")
+            var separate = alone
+            separate[LinkBook.links] = expected
+            #expect(last.separate.mapValues(\.bytes) == separate)
+            #expect(last.gross.bytes == separate.values.reduce(0, +))
+            #expect(last.selected.bytes == selection.reduce(0) { $0 + (separate[$1] ?? 0) })
+            // ticked or not, the card says how many links wait
+            let holding = [NameGroup.external, .ordinary].filter { !names.contains(LinkBook.groups[$0] ?? pkg001) }
+            #expect(links.waiting?.count ?? 0 == holding.count)
+            if names.count == 1, selection == names.union([LinkBook.links]), benefit == .size {
+                // one group and its links: the sum is what the write takes off, no byte twice
+                #expect(last.selected.bytes == (try await saved(selection)))
+            }
+        }
+        let log = await session.compressionLog
+        #expect(Set(log).count == log.count, "a part was compressed twice with one action")
+    }
+
+    /// A tick that is no name leaves the figure of the links; one of a name makes it a guess again.
+    @Test func onlyNamesMakeTheFigureOfTheLinksNew() async throws {
+        let book = try LinkBook()
+        let result = try await book.open()
+        let session = newSession(result, book.url, try book.operations(result))
+        let external = try #require(LinkBook.groups[.external])
+        _ = await all(await session.figures(for: [external]))
+        func first(_ selection: Set<OpportunityID>) async throws -> SeparateSaving.Basis? {
+            try #require(await all(await session.figures(for: selection)).first).separate[LinkBook.links]?.basis
+        }
+        #expect(try await first([external, LinkBook.links, LinkBook.recompress]) == .measured)
+        #expect(try await first([]) == .pending)
+        #expect(try await first([external]) == .measured)
+    }
+}

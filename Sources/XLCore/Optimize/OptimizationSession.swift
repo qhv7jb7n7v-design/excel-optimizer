@@ -250,10 +250,10 @@ public actor OptimizationSession {
                     await show(id, run, loaded)
                 }
                 for operation in DryRun.toMeasure(loaded.proposal.opportunities, selection: selection) {
-                    if await dryRun.separate[operation] != nil { continue }
+                    if await dryRun.isMeasured(operation, in: selection) { continue }
                     await beforeEstimate()
                     guard current(id, run) != nil else { return }
-                    try await dryRun.measureSeparately(operation)
+                    try await dryRun.measureSeparately(operation, in: selection)
                     await show(id, run, loaded)
                 }
             } catch {
@@ -272,7 +272,7 @@ public actor OptimizationSession {
     /// The state as it is now, if it is news.
     private func show(_ id: Int, _ run: Int, _ loaded: Loaded, failure: ExecutionError? = nil) async {
         guard let selection = current(id, run)?.selection else { return }
-        let measured = await loaded.dryRun?.separate ?? [:]
+        let measured = await loaded.dryRun?.measured(in: selection) ?? [:]
         let heuristic = await loaded.dryRun?.heuristic(selection: selection) ?? Self.noHeuristic
         guard let now = current(id, run) else { return }
         let figures = SavingsFigures(

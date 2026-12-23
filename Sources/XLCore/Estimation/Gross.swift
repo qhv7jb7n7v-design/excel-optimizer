@@ -6,7 +6,11 @@
 //
 // "Alone" is a real dry run of one operation for `size`, through the same cache. A `tidy` operation (RANGE-002,
 // RANGE-003) is not compressed alone: it takes the figure of its module (`heuristic`: the bytes cut × the ratio of the
-// sheet). That figure is final, and does not change with what was compressed before: Gross depends on the workbook.
+// sheet). That figure is final, and does not change with what was compressed before.
+//
+// The removal of links (LINK-001) is the exception: hardly a link is free while the names that mention it stay, so
+// "alone" is what it adds to the groups of names selected now (design 4.2, section 6). Names and links never count one
+// byte twice. So Gross depends on the workbook and on the groups of names selected, and on no other tick.
 
 /// A sum for the screen.
 public struct SavingsFigure: Sendable, Hashable {
@@ -28,6 +32,14 @@ public struct SeparateSaving: Sendable, Hashable {
 
     public let bytes: Int64
     public let basis: Basis
+    /// Of the removal of links: what waits for names that are not selected.
+    public let waiting: WaitingLinks?
+
+    init(bytes: Int64, basis: Basis, waiting: WaitingLinks? = nil) {
+        self.bytes = bytes
+        self.basis = basis
+        self.waiting = waiting
+    }
 }
 
 /// One state of the three figures for one selection (`OptimizationSession.figures`).
@@ -49,20 +61,21 @@ public struct SavingsFigures: Sendable, Equatable {
     public var isComplete: Bool { !expected.isApproximate && !selected.isApproximate && !gross.isApproximate }
 
     /// - Parameters:
-    ///   - measured: the dry runs of single operations that have answered.
+    ///   - measured: the dry runs of single operations that have answered, those that hold for this selection.
     ///   - heuristic: of the selection, shown until `estimate` is there.
     init(
-        selection: Set<OpportunityID>, opportunities: [OptimizationOpportunity], measured: [OpportunityID: Int64],
+        selection: Set<OpportunityID>, opportunities: [OptimizationOpportunity],
+        measured: [OpportunityID: MeasuredSaving],
         estimate: SavingsEstimate?, heuristic: HeuristicEstimate, failure: ExecutionError?
     ) {
         var separate: [OpportunityID: SeparateSaving] = [:]
         for opportunity in opportunities {
             let guess = max(0, opportunity.heuristic?.bytes ?? 0)
             separate[opportunity.id] =
-                if let bytes = measured[opportunity.id] {
-                    SeparateSaving(bytes: bytes, basis: .measured)
+                if let known = measured[opportunity.id] {
+                    SeparateSaving(bytes: known.bytes, basis: .measured, waiting: known.waiting)
                 } else {
-                    SeparateSaving(bytes: guess, basis: opportunity.benefit == .tidy ? .heuristic : .pending)
+                    SeparateSaving(bytes: guess, basis: opportunity.isMeasured ? .pending : .heuristic)
                 }
         }
         func sum(_ savings: some Sequence<SeparateSaving>) -> SavingsFigure {
@@ -93,7 +106,15 @@ extension DryRun {
     nonisolated static func toMeasure(
         _ opportunities: [OptimizationOpportunity], selection: Set<OpportunityID>
     ) -> [OpportunityID] {
-        let measured = opportunities.filter { $0.benefit == .size }.map(\.id)
+        let measured = opportunities.filter(\.isMeasured).map(\.id)
         return measured.filter(selection.contains) + measured.filter { !selection.contains($0) }
     }
+}
+
+extension OptimizationOpportunity {
+    /// LINK-001: the one operation whose saving hangs on the names selected with it.
+    var removesLinks: Bool { changeSet.book?.part == .links }
+
+    /// Its saving alone comes from a dry run. No module can know that of the links, whatever their benefit.
+    var isMeasured: Bool { benefit == .size || removesLinks }
 }

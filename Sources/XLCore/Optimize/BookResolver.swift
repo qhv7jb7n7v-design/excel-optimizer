@@ -6,6 +6,8 @@
 public struct BookOutcome: Codable, Sendable, Hashable {
     /// The selected groups, in the order of `NameGroup`.
     public let groups: [NameGroupOutcome]
+    /// Who asked for the links; nil when they are not selected. Links that wait or are refused leave no other trace of it.
+    public let linkOpportunity: OpportunityID?
     /// `definedName` positions cut, sorted.
     public let removedNames: [UInt32]
     /// Numbers of the links cut, as in the source; sorted.
@@ -17,10 +19,12 @@ public struct BookOutcome: Codable, Sendable, Hashable {
     public let linkRefusal: LinkRefusal?
 
     public init(
-        groups: [NameGroupOutcome] = [], removedNames: [UInt32] = [], removedLinks: [UInt32] = [],
+        groups: [NameGroupOutcome] = [], linkOpportunity: OpportunityID? = nil, removedNames: [UInt32] = [],
+        removedLinks: [UInt32] = [],
         waitingLinks: [UInt32] = [], linkRefusal: LinkRefusal? = nil
     ) {
         self.groups = groups
+        self.linkOpportunity = linkOpportunity
         self.removedNames = removedNames
         self.removedLinks = removedLinks
         self.waitingLinks = waitingLinks
@@ -112,7 +116,8 @@ struct BookResolver {
         return Resolution(
             changes: changes,
             outcome: BookOutcome(
-                groups: groups, removedNames: removedNames, removedLinks: removed, waitingLinks: waiting,
+                groups: groups, linkOpportunity: id, removedNames: removedNames, removedLinks: removed,
+                waitingLinks: waiting,
                 linkRefusal: refused ? .linkNumberInUnknownPlace : nil))
     }
 

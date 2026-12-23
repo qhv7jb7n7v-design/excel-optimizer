@@ -19,6 +19,8 @@ struct PartFigure: Sendable, Hashable {
     let uncompressed: UInt64
     /// Of a sheet edit: what `Attribution` weighs its operations by.
     var sheet: SheetCounts?
+    /// The same of an edit of another part with formulas.
+    var formulas: FormulaPartTally?
 }
 
 struct FigureKey: Hashable, Sendable {
@@ -36,6 +38,18 @@ public struct HeuristicEstimate: Sendable, Hashable {
     public let confidence: Fixed1
 }
 
+/// Whose saving alone, and the names it was measured with (the links only).
+private struct SeparateKey: Hashable {
+    let id: OpportunityID
+    let with: Set<OpportunityID>
+}
+
+struct MeasuredSaving: Sendable, Hashable {
+    let bytes: Int64
+    /// Of the links.
+    let waiting: WaitingLinks?
+}
+
 public actor DryRun {
     private let package: ZipPackage
     private let reader: ZipPackage
@@ -44,8 +58,13 @@ public actor DryRun {
     private let planner: Planner
     private let bufferLimit: Int64
     private var figures: [FigureKey: PartFigure] = [:]
-    /// What each operation saves alone, once measured: it does not depend on any selection.
-    private(set) var separate: [OpportunityID: Int64] = [:]
+    /// What each operation saves alone, once measured. It does not depend on the selection, but for the links: they
+    /// are held by names, so their figure is what they add to the groups of names selected with them.
+    private var separate: [SeparateKey: MeasuredSaving] = [:]
+    /// The operation that removes links, the groups of names, and the one basis of them.
+    private let links: OpportunityID?
+    private let names: Set<OpportunityID>
+    private let basis: BookBasis?
 
     /// Compressions so far, in order, one entry per part and action: for tests and diagnostics.
     private(set) var compressionLog: [FigureKey] = []
@@ -62,6 +81,9 @@ public actor DryRun {
         }
         self.package = package
         self.planner = planner
+        links = planner.opportunities.first(where: \.removesLinks)?.id
+        names = Set(planner.opportunities.filter { $0.changeSet.book != nil && !$0.removesLinks }.map(\.id))
+        basis = planner.opportunities.lazy.compactMap(\.changeSet.book).first?.basis
         self.bufferLimit = bufferLimit
         xmlLimits = context.limits
         writer = ZipWriter(source: package.file, index: package.index, limits: context.limits)
@@ -113,12 +135,14 @@ public actor DryRun {
             plan: plan, package: reader, xmlLimits: xmlLimits, writer: writer, bufferLimit: bufferLimit)
         var stand: [Int: PartFigure] = [:]
         var sheets: [String: SheetCounts] = [:]
+        var formulas: [String: FormulaPartTally] = [:]
         for change in plan.changes where change.action != .delete {
             guard let entry = writer.entry(of: change.part), let figure = figure(change.part, change.action) else {
                 throw .unwritable(reason: "figureMissing")
             }
             stand[entry] = figure
             sheets[change.part.asciiLowercased] = figure.sheet
+            formulas[change.part.asciiLowercased] = figure.formulas
         }
         let written: ZipWriteResult
         do {
@@ -142,20 +166,55 @@ public actor DryRun {
             }
         }
         let attributed = Attribution.summarize(
-            plan: plan, outcomes: parts, originals: originalSizes, sheets: sheets,
+            plan: plan, outcomes: parts, originals: originalSizes, sheets: sheets, formulas: formulas,
             sourceSize: package.file.size, resultSize: written.size)
         return SavingsEstimate(
             selected: plan.selected, sourceSize: package.file.size, resultSize: written.size,
             savings: attributed.savings, overhead: attributed.overhead, parts: parts,
-            becameZip64: written.becameZip64)
+            becameZip64: written.becameZip64, book: plan.book, waiting: waiting(plan.book))
+    }
+
+    private func waiting(_ outcome: BookOutcome?) -> WaitingLinks? {
+        guard let outcome, !outcome.waitingLinks.isEmpty, let basis else { return nil }
+        var bytes: Int64 = 0
+        for number in outcome.waitingLinks {
+            let part = basis.links[Int(number) - 1].part
+            for part in [part, part.relationshipsPart] {
+                if let entry = writer.entry(of: part) { bytes += package.index.entries[entry].footprint }
+            }
+        }
+        return WaitingLinks(count: outcome.waitingLinks.count, bytes: bytes)
     }
 
     /// The saving of one operation with nothing else selected (design 3.2, section 6), never below zero. Without the
     /// "service" line: every write drops those bytes, and a sum over the operations would count them many times.
-    func measureSeparately(_ id: OpportunityID) async throws(ExecutionError) {
-        guard separate[id] == nil else { return }
-        let alone = try await estimate(selection: [id])
-        separate[id] = max(0, alone.savings.reduce(0) { $0 + $1.bytes })
+    ///
+    /// The links are measured with the groups of names in `selection` (design 4.2, section 6), and what the names save
+    /// without them is taken off, so that no byte is in both figures.
+    func measureSeparately(_ id: OpportunityID, in selection: Set<OpportunityID> = []) async throws(ExecutionError) {
+        let key = separateKey(id, selection)
+        guard separate[key] == nil else { return }
+        let whole = try await estimate(selection: key.with.union([id]))
+        var bytes = whole.savings.reduce(0) { $0 + $1.bytes }
+        if !key.with.isEmpty {
+            bytes -= try await estimate(selection: key.with).savings.reduce(0) { $0 + $1.bytes }
+        }
+        separate[key] = MeasuredSaving(bytes: max(0, bytes), waiting: id == links ? whole.waiting : nil)
+    }
+
+    func isMeasured(_ id: OpportunityID, in selection: Set<OpportunityID>) -> Bool {
+        separate[separateKey(id, selection)] != nil
+    }
+
+    /// The figures known so far that hold for this selection.
+    func measured(in selection: Set<OpportunityID>) -> [OpportunityID: MeasuredSaving] {
+        var known: [OpportunityID: MeasuredSaving] = [:]
+        for id in planner.opportunities.map(\.id) { known[id] = separate[separateKey(id, selection)] }
+        return known
+    }
+
+    private func separateKey(_ id: OpportunityID, _ selection: Set<OpportunityID>) -> SeparateKey {
+        SeparateKey(id: id, with: id == links ? names.intersection(selection) : [])
     }
 
     /// What the cache knows of `r(orig)` for this plan, by `asciiLowercased` part name: the write does not measure it
@@ -201,6 +260,7 @@ public actor DryRun {
                         compressed: counter.bytesWritten, crc32: summary.crc32, uncompressed: summary.uncompressedSize)
                 }
                 figure.sheet = transformer.sheetCounts[entry]
+                figure.formulas = transformer.formulaTallies[entry]
                 let key = FigureKey(part: change.part.asciiLowercased, action: change.action)
                 figures[key] = figure
                 compressionLog.append(key)

@@ -214,6 +214,7 @@ private func opportunities(_ basis: BookBasis) -> [OptimizationOpportunity] {
         #expect(held.removedLinks == [1])
         #expect(try resolve(book, [.external, .hidden], links: true).outcome.waitingLinks.isEmpty)
         #expect(try resolve(book, [.external]).outcome.waitingLinks.isEmpty)
+        #expect(try resolve(book, [.external]).outcome.linkOpportunity == nil)
     }
 
     /// `"[2]"` and `Tab1[2]` hold a link and are not counted; `[0]` and a number past the last link hold none.
@@ -248,7 +249,7 @@ private func opportunities(_ basis: BookBasis) -> [OptimizationOpportunity] {
     @Test func noFreeLinkNoChange() throws {
         let result = try resolve(basis(links: [link(1, held: true)]), links: true)
         #expect(result.changes.isEmpty)
-        #expect(result.outcome == BookOutcome())
+        #expect(result.outcome == BookOutcome(linkOpportunity: linkID))
     }
 }
 
