@@ -177,6 +177,12 @@ package struct NameBody: Equatable, Sendable {
             of: #"(?<![\w.])(?:GET\.[A-Z.]+|EVALUATE)\s*\("#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
+    /// Whether `INDIRECT` stands anywhere in it, in either case: a cheap test before the calls are read.
+    package static func mayCallIndirect(_ body: String) -> Bool {
+        var body = body
+        return body.withUTF8 { holds($0, "indirect") }
+    }
+
     /// Whether `bytes` hold `word`, a lower case ASCII text, without regard to case.
     private static func holds(_ bytes: UnsafeBufferPointer<UInt8>, _ word: StaticString) -> Bool {
         let count = word.utf8CodeUnitCount
