@@ -140,6 +140,8 @@ shasum -a 256 -c SHA256SUMS --ignore-missing
 
 ## Как пользоваться
 
+Подробная справка: что делает каждая операция, чем рискуете и что значат отказы — [docs/help/ru.md](docs/help/ru.md).
+
 **Приложение.** Перетащите файл Excel в окно или нажмите «Выбрать файл…» (⌘O). Можно также открыть книгу в Finder
 через «Открыть в программе → Excel Optimizer». Анализ можно отменить клавишей Esc. Каждое окно показывает свой файл,
 новое окно — ⌘N. Сохранить отчёт анализа: «Файл → Экспорт отчёта → Markdown…» (⇧⌘E) или «JSON…». Отчёт об оптимизации —
@@ -175,11 +177,10 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 файла, иначе код 73, в том числе с `--overwrite`: книгу с макросами под именем `.xlsx` Excel может не открыть.
 `--only` и `--skip` принимают операции (`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings` и
 операции `RANGE` из таблицы ниже) или модули (`META-001`). Коды возврата: 0 — готово, пробный прогон или оптимизировать
-нечего; 2 — файл отклонён; 4 — книгу нельзя записывать (в том числе повреждена часть исходного файла) или изменённая
-часть оказалась бы сжата сильнее предела, с которым `xlopt` читает файлы: в сообщении названа часть, а операцию, которая
-её меняет, можно исключить через `--skip`; 5 — нужно подтверждение; 6 — проверка результата не пройдена, файл не записан;
+нечего; 2 — файл отклонён; 4 — книгу нельзя записывать (в том числе повреждена часть исходного файла);
+5 — нужно подтверждение; 6 — проверка результата не пройдена, файл не записан;
 64 — неверные аргументы; 70 — внутренняя ошибка; 73 — цель отклонена или не записана; 130 — прервано. Отчёт выводится и
-при кодах 2, 4, 5, 6, кроме случая с пределом сжатия. Все опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги
+при кодах 2, 4, 5, 6. Все опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги
 и имена листов в находках.
 
 Операции с листами:
@@ -556,6 +557,8 @@ Each archive should say `OK`. Safari may unpack a downloaded archive and delete 
 example with `curl -LO <file address from the Releases page>`.
 
 ### How to use
+
+Full help — what each operation does, what you risk and what a refusal means: [docs/help/en.md](docs/help/en.md).
 
 **The app.** Drag an Excel file into the window or click “Choose File…” (⌘O). You can also use Open With → Excel
 Optimizer in Finder. Esc cancels the analysis. Each window shows its own file; ⌘N opens a new one. To save the

@@ -2,7 +2,7 @@
 
 [RU](ru.md) · **EN**
 
-This help describes version 0.3. What has changed since 0.2 is in the [release notes](../release-notes/0.3.0.md#english).
+This help describes version 0.3.1. What has changed is in the release notes of [0.3.1](../release-notes/0.3.1.md#english) and [0.3.0](../release-notes/0.3.0.md#english).
 
 - [What the app does](#what-the-app-does)
 - [Installation and first launch](#installation-and-first-launch)
@@ -226,13 +226,9 @@ copies in Excel for Mac, but not in Excel for Windows.
 | “The copy cannot be saved” | The file is built in an unusual way and cannot be changed safely. The reason is in the findings |
 | “The original file has changed” | It was saved after the analysis. Open it again |
 | “It cannot be saved here” | The name belongs to the original file or to a file that has just appeared, or the extension is not that of the original file. Choose another name or place |
-| “The copy could not be written” | The message gives the reason. If there is too little space or the disk does not allow a safe write, choose another place. If a part of the workbook would be compressed beyond the limit with which the app reads files, go back to the plan and deselect the operation that changes it |
+| “The copy could not be written” | The message gives the reason. If there is too little space or the disk does not allow a safe write, choose another place. |
 | “A part of the workbook cannot be read” | Most likely the file is damaged. Open it in Excel, save a copy and try with that copy |
 | “There is nothing to optimize here” | The selected operations do not make the file smaller. No copy is created |
-
-Sometimes the app refuses the whole workbook although nothing is wrong with it: if its styles, or a sheet that refers to
-printer settings, are stored in UTF-16, or if the internal lists of the workbook contain duplicates. In that case no copy is
-saved and the original file does not change. None of the 242 workbooks checked had this; it will be fixed in a later version.
 
 ## The xlopt command line
 
@@ -299,7 +295,7 @@ Exit codes:
 | 0 | done; for `optimize`, also a dry run or “nothing to optimize” (there is no copy then); for `validate`, no differences |
 | 2 | the file was rejected or could not be read; for `validate`, it cannot be compared or the comparison is incomplete |
 | 3 | `analyze`: one of the analysis modules ended with an error |
-| 4 | `optimize`: a copy of this workbook cannot be written; if the compression limit is the cause, the message names the part, and `--skip` leaves out the operation. `anonymize`: the copy cannot be made |
+| 4 | `optimize`: a copy of this workbook cannot be written. `anonymize`: the copy cannot be made |
 | 5 | a confirmation is needed |
 | 6 | `optimize`: the check failed, no copy was written; `validate`: the workbooks differ |
 | 64 | wrong arguments |
