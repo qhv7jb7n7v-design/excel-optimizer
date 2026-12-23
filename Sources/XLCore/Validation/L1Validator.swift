@@ -188,9 +188,15 @@ final class L1Run {
                         sourcePart, resultPart, edit: edit, sourceReader: sourceReader, resultReader: resultReader,
                         limits: limits, subject: subject)
                 }
-            case .editStyles?:
-                // nothing here compares styles yet: a copy with such an edit does not pass
-                fail(.editedParts, .modelDiffers, [subject])
+            case .editStyles(let edit)?:
+                checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
+                if let sourcePart = sourcePackage.index.entries[sourcePosition].part,
+                    let resultPart = index.entries[resultPosition].part
+                {
+                    try checkStyles(
+                        sourcePart, resultPart, edit: edit, sourceReader: sourceReader, resultReader: resultReader,
+                        limits: limits, subject: subject)
+                }
             case .edit(let edits)?:
                 checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
                 if let sourcePart = sourcePackage.index.entries[sourcePosition].part,
@@ -736,6 +742,59 @@ final class L1Run {
         if !after.references.isDisjoint(with: removed) { fail(.editedParts, .removedIdReferenced, [subject]) }
     }
 
+    // MARK: L1-6, the styles (ADR-0014)
+
+    /// The bytes as above: the source with the patches `StyleSheetCutter` makes of the plan. The cutter wrote the copy
+    /// too, so the edit is worked out once more without it: the source is read as the plan leaves it, the copy as it
+    /// is, and both must say the same, in the lists and everywhere else. Whether a style was in use is for L2.
+    private func checkStyles(
+        _ sourcePart: PartName, _ resultPart: PartName, edit: StyleSheetEdit, sourceReader: ZipPackage,
+        resultReader: ZipPackage, limits: ReadLimits, subject: ObjectRef
+    ) throws(L1ValidationError) {
+        guard let located = try? sourceReader.stream(sourcePart) else {
+            fail(.editedParts, .sourceUnreadable, [subject])
+            return
+        }
+        let patches: SplicePatchList
+        do throws(StyleSheetCutError) {
+            patches = try StyleSheetCutter.locate(edit, in: located, limits: limits).patches
+        } catch {
+            switch error {
+            case .splice(.cancelled): throw .cancelled
+            case .splice(.read): fail(.editedParts, .sourceUnreadable, [subject])
+            // the source does not give what the plan says it would
+            case .splice, .countsDiffer, .unexpectedMarkup, .invalidNumber, .sampleInUse, .tooManyPatches, .invalidEdit:
+                fail(.editedParts, .modelDiffers, [subject])
+            }
+            return
+        }
+        guard
+            try checkPatched(
+                sourcePart, resultPart, patches: patches, sourceReader: sourceReader, resultReader: resultReader,
+                subject: subject)
+        else { return }
+
+        let before = StyleReading.read(sourcePart, from: sourceReader, applying: edit, limits: limits)
+        try checkCancellation()
+        let after = StyleReading.read(resultPart, from: resultReader, applying: nil, limits: limits)
+        try checkCancellation()
+        guard case .success(let expected) = before else {
+            fail(.editedParts, .sourceUnreadable, [subject])
+            return
+        }
+        switch after {
+        case .success(let found):
+            if expected.root != found.root || expected.conformance != found.conformance {
+                fail(.editedParts, .rootChanged, [subject])
+            }
+            if !expected.isSound || !found.isSound || expected.digest != found.digest {
+                fail(.editedParts, .modelDiffers, [subject])
+            }
+        case .failure(.xml), .failure(.dtdForbidden): fail(.editedParts, .malformedXML, [subject])
+        case .failure: fail(.editedParts, .resultUnreadable, [subject])
+        }
+    }
+
     /// nil: the list is not as long as the plan says, or a position is outside it.
     private static func split<Item>(_ items: [Item], by cut: IndexedCut?) -> (kept: [Item], cut: [Item])? {
         guard let cut else { return (items, []) }
@@ -964,6 +1023,207 @@ private final class XMLModelHandler: XMLEventHandler {
 
     private static func values(_ element: borrowing XMLStartElement, _ ids: [XMLNameID]) -> [[UInt8]?] {
         ids.map { id in element.attribute(id).map { Array($0.utf8) } }
+    }
+}
+
+// MARK: - The styles, read without patches (L1-6)
+
+/// What `xl/styles.xml` says, with or without a plan applied to it.
+private struct StyleReading {
+    var root: XMLName?
+    var conformance: Conformance?
+    /// Of every element, attribute value and text that is left.
+    let digest: SHA256Digest
+    /// The lists are as long as the plan says, and every number is one and leads to a sample.
+    let isSound: Bool
+
+    /// `edit`: read the part as this plan leaves it; nil: as it is.
+    static func read(
+        _ part: PartName, from package: ZipPackage, applying edit: StyleSheetEdit?, limits: ReadLimits
+    ) -> Result<StyleReading, PartReadError> {
+        do throws(PartReadError) {
+            let handler = StyleReadingHandler(edit)
+            let summary = try XMLReader(vocabulary: StyleReadingHandler.vocabulary, limits: limits)
+                .parse(try package.stream(part), handler: handler)
+            return .success(
+                StyleReading(
+                    root: summary.rootName, conformance: summary.rootConformance, digest: handler.finish(),
+                    isSound: handler.isSound))
+        } catch {
+            return .failure(error)
+        }
+    }
+}
+
+private final class StyleReadingHandler: XMLEventHandler {
+    private static let samplesElement = XMLName(.spreadsheetML, "cellStyleXfs")
+    private static let formatsElement = XMLName(.spreadsheetML, "cellXfs")
+    private static let namesElement = XMLName(.spreadsheetML, "cellStyles")
+    private static let numberAttribute = XMLName(nil, "xfId")
+    private static let countAttribute = XMLName(nil, "count")
+    static let vocabulary = XMLVocabulary([
+        samplesElement, formatsElement, namesElement, numberAttribute, countAttribute,
+    ])
+
+    private let samplesID = vocabulary.id(of: samplesElement)
+    private let formatsID = vocabulary.id(of: formatsElement)
+    private let namesID = vocabulary.id(of: namesElement)
+    private let numberID = vocabulary.id(of: numberAttribute)
+    private let countID = vocabulary.id(of: countAttribute)
+
+    private let isApplied: Bool
+    private let goneNames: IndexedCut?
+    private let goneSamples: IndexedCut?
+    /// Only where a sample that goes hands its formats over; every other new number is worked out here.
+    private let heirs: [UInt32: UInt32]
+
+    private var hash = SHA256()
+    /// The open list, and how many entries of each list there were.
+    private var list: XMLNameID?
+    private var samples = 0
+    private var names = 0
+    private var cutSamples = 0
+    private var cutNames = 0
+    /// The entry the reading is in goes: nothing in it is said.
+    private var isGone = false
+    private var highest: UInt32 = 0
+    private var isValid = true
+
+    init(_ edit: StyleSheetEdit?) {
+        isApplied = edit != nil
+        goneNames = edit?.names
+        goneSamples = edit?.samples
+        heirs = Dictionary(
+            (edit?.sampleMoves?.moves ?? []).filter(\.isMerge).map { ($0.old, $0.new) },
+            uniquingKeysWith: { first, _ in first })
+    }
+
+    var isSound: Bool {
+        guard isValid, Int(highest) < samples - cutSamples else { return false }
+        func agrees(_ cut: IndexedCut?, _ found: Int, _ gone: Int) -> Bool {
+            cut.map { $0.total == found && $0.indices.count == gone } ?? true
+        }
+        return agrees(goneSamples, samples, cutSamples) && agrees(goneNames, names, cutNames)
+    }
+
+    func finish() -> SHA256Digest { hash.finalize() }
+
+    // MARK: events
+
+    var wantsTextRuns: Bool { !isGone }
+
+    func textRun(_ value: String, depth: Int) -> XMLDirective {
+        // no mark and no length: where an entry went, two texts become one
+        hash.update(data: Array(value.utf8))
+        return .proceed
+    }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        if element.depth == 1 { list = element.name }
+        let isEntry = element.depth == 2 && list != nil
+        if isEntry {
+            if list == samplesID {
+                isGone = Self.contains(goneSamples, samples)
+                samples += 1
+                if isGone { cutSamples += 1 }
+            } else if list == namesID {
+                isGone = Self.contains(goneNames, names)
+                names += 1
+                if isGone { cutNames += 1 }
+            }
+        }
+        guard !isGone else { return .proceed }
+        mark(1, element.depth, element.name)
+        let isNumbered = isEntry && (list == formatsID || list == namesID)
+        let isList = element.depth == 1 && (list == samplesID || list == namesID)
+        element.forEachAttribute { name, namespace, value in
+            var value = value
+            if isNumbered, let name, name == numberID {
+                value = newNumber(value)
+            } else if isList, isApplied, let name, name == countID {
+                value = newCount(value)
+            }
+            mark(2, value.utf8.count, name)
+            hash.update(data: Array(Self.label(namespace).utf8))
+            hash.update(data: Array(value.utf8))
+        }
+        return .proceed
+    }
+
+    func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
+        if isGone {
+            if depth == 2 { isGone = false }
+            return .proceed
+        }
+        mark(3, depth, name)
+        if depth == 1 { list = nil }
+        return .proceed
+    }
+
+    // MARK: the plan
+
+    /// The sample a name or a format is on when the plan is done: counted, not taken from the plan.
+    private func newNumber(_ value: String) -> String {
+        guard value.utf8.count <= 10, !value.isEmpty, value.utf8.allSatisfy({ (0x30...0x39).contains($0) }),
+            let old = UInt32(value)
+        else {
+            isValid = false
+            return value
+        }
+        var new = old
+        if let gone = goneSamples?.indices {
+            var low = 0
+            var high = gone.count
+            while low < high {
+                let middle = (low + high) / 2
+                if gone[middle] < old { low = middle + 1 } else { high = middle }
+            }
+            if low < gone.count, gone[low] == old {
+                guard let heir = heirs[old] else {
+                    isValid = false
+                    return value
+                }
+                new = heir
+            } else {
+                new = old - UInt32(low)
+            }
+        }
+        highest = max(highest, new)
+        return String(new)
+    }
+
+    /// The `count` of a list the plan cuts from is the number of what is left, whatever it was.
+    private func newCount(_ value: String) -> String {
+        guard let cut = list == samplesID ? goneSamples : goneNames else { return value }
+        return String(cut.total - cut.indices.count)
+    }
+
+    private static func contains(_ cut: IndexedCut?, _ position: Int) -> Bool {
+        guard let cut else { return false }
+        var low = 0
+        var high = cut.indices.count
+        while low < high {
+            let middle = (low + high) / 2
+            if Int(cut.indices[middle]) < position { low = middle + 1 } else { high = middle }
+        }
+        return low < cut.indices.count && Int(cut.indices[low]) == position
+    }
+
+    /// An unknown namespace has a number by its first use, which may have been in an entry that is gone.
+    private static func label(_ namespace: XMLNamespace?) -> String {
+        switch namespace {
+        case nil: ""
+        case .other?: "other"
+        case let known?: "\(known)"
+        }
+    }
+
+    /// Tells an element, an attribute and an end apart; no text of a part begins with a zero byte.
+    private func mark(_ kind: UInt8, _ number: Int, _ name: XMLNameID?) {
+        var bytes: [UInt8] = [0, kind]
+        withUnsafeBytes(of: Int64(number).littleEndian) { bytes += $0 }
+        withUnsafeBytes(of: (name?.rawValue ?? -1).littleEndian) { bytes += $0 }
+        hash.update(data: bytes)
     }
 }
 

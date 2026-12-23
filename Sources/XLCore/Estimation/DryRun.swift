@@ -21,6 +21,8 @@ struct PartFigure: Sendable, Hashable {
     var sheet: SheetCounts?
     /// The same of an edit of another part with formulas.
     var formulas: FormulaPartTally?
+    /// The same of an edit of the styles.
+    var styles: StyleSheetTally?
 }
 
 struct FigureKey: Hashable, Sendable {
@@ -136,6 +138,7 @@ public actor DryRun {
         var stand: [Int: PartFigure] = [:]
         var sheets: [String: SheetCounts] = [:]
         var formulas: [String: FormulaPartTally] = [:]
+        var styles: [String: StyleSheetTally] = [:]
         for change in plan.changes where change.action != .delete {
             guard let entry = writer.entry(of: change.part), let figure = figure(change.part, change.action) else {
                 throw .unwritable(reason: "figureMissing")
@@ -143,6 +146,7 @@ public actor DryRun {
             stand[entry] = figure
             sheets[change.part.asciiLowercased] = figure.sheet
             formulas[change.part.asciiLowercased] = figure.formulas
+            styles[change.part.asciiLowercased] = figure.styles
         }
         let written: ZipWriteResult
         do {
@@ -167,7 +171,7 @@ public actor DryRun {
         }
         let attributed = Attribution.summarize(
             plan: plan, outcomes: parts, originals: originalSizes, sheets: sheets, formulas: formulas,
-            sourceSize: package.file.size, resultSize: written.size)
+            styles: styles, sourceSize: package.file.size, resultSize: written.size)
         return SavingsEstimate(
             selected: plan.selected, sourceSize: package.file.size, resultSize: written.size,
             savings: attributed.savings, overhead: attributed.overhead, parts: parts,
@@ -261,6 +265,7 @@ public actor DryRun {
                 }
                 figure.sheet = transformer.sheetCounts[entry]
                 figure.formulas = transformer.formulaTallies[entry]
+                figure.styles = transformer.styleTallies[entry]
                 let key = FigureKey(part: change.part.asciiLowercased, action: change.action)
                 figures[key] = figure
                 compressionLog.append(key)

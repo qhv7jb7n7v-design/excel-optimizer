@@ -212,26 +212,26 @@ private func workbookParts() -> [PackagePart] {
         try await body(source, await preflight(source, limits: ReadLimits(), log: SilentLog()))
     }
 
-    @Test func theWriteAndTheEstimateRefuse() async throws {
-        let refusal = ExecutionError.unwritable(reason: "styleEditsNotSupported")
+    /// The copy is written and passes L1, but L2 does not compare styles yet: nothing is saved.
+    @Test func noCopyIsSavedWhileStylesAreNotCompared() async throws {
         try await withBook { source, book in
             let target = folder.appending(path: "copy.xlsx")
-            let planner = try planner()
-            await #expect(throws: refusal) {
-                try await Executor.execute(
-                    ExecutionRequest(
-                        plan: try planner.plan(selection: [unusedID]), granted: [],
-                        destination: .sibling(target, overwrite: false), source: source),
-                    source: book, progress: NoExecutionProgress())
+            let request = ExecutionRequest(
+                plan: try planner().plan(selection: [unusedID]), granted: [],
+                destination: .sibling(target, overwrite: false), source: source)
+            let error = await #expect(throws: ExecutionError.self) {
+                try await Executor.execute(request, source: book, progress: NoExecutionProgress())
             }
-            #expect(!FileManager.default.fileExists(atPath: target.path))
-            await #expect(throws: refusal) {
-                try await DryRun(source: book, planner: planner).estimate(selection: [unusedID])
+            guard case .semanticsChanged(let l2)? = error else {
+                Issue.record("\(String(describing: error))")
+                return
             }
+            #expect(l2.differences == [L2Difference(part: styles, check: .unreadable)])
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["source.xlsx"])
         }
     }
 
-    /// Even a copy equal to the source: nobody has compared the styles.
+    /// A copy equal to the source is not what the plan makes, and L2 has compared nothing.
     @Test func neitherCheckPassesThePlan() async throws {
         try await withBook { source, book in
             let plan = try planner().plan(selection: [unusedID])

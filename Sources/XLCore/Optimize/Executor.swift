@@ -293,10 +293,12 @@ public enum Executor {
         }
         var sheets: [String: SheetCounts] = [:]
         var formulas: [String: FormulaPartTally] = [:]
+        var styles: [String: StyleSheetTally] = [:]
         for change in plan.changes {
             guard let entry = writer.entry(of: change.part) else { continue }
             sheets[change.part.asciiLowercased] = transformer.sheetCounts[entry]
             formulas[change.part.asciiLowercased] = transformer.formulaTallies[entry]
+            styles[change.part.asciiLowercased] = transformer.styleTallies[entry]
         }
 
         // 7. L1 on the temporary file; L1-8 hashes the source again
@@ -334,7 +336,7 @@ public enum Executor {
         // content with our codec. Usually it is there by now.
         let attributed = Attribution.summarize(
             plan: plan, outcomes: parts, originals: try await originals.sizes(), sheets: sheets,
-            formulas: formulas, sourceSize: package.file.size, resultSize: written.size)
+            formulas: formulas, styles: styles, sourceSize: package.file.size, resultSize: written.size)
         for part in originals.compressed { hooks.compressed(part) }
         progress.report(.validating, done: 1, total: 1)
         let accounted = clock.now
