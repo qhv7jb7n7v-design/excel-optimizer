@@ -2088,9 +2088,86 @@
    }
   }
  },
+ "pos_pivot_mistyped.xlsx": {
+  "blockers": [],
+  "note": "a pivot table behind a relationship of an unknown type",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "E7",
+      "pivot"
+     ],
+     [
+      "F7",
+      "pivot"
+     ],
+     [
+      "F8",
+      "pivot"
+     ],
+     [
+      "E10",
+      "pivot"
+     ]
+    ],
+    "newDimension": "A1:F10",
+    "removedCells": [
+     "E6",
+     "D7",
+     "H7",
+     "G10"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
  "pos_protected_regions.xlsx": {
   "blockers": [],
   "note": "cells under a merge, hyperlink, note or table stay (techcard п. 2.5); E2 and E5 are free",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [
+     [
+      "E1",
+      "merge"
+     ],
+     [
+      "F1",
+      "merge"
+     ],
+     [
+      "E3",
+      "hyperlink"
+     ],
+     [
+      "E4",
+      "comment"
+     ],
+     [
+      "G5",
+      "table"
+     ]
+    ],
+    "newDimension": "A1:G5",
+    "removedCells": [
+     "E2",
+     "E5"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_protected_regions_mistyped.xlsx": {
+  "blockers": [],
+  "note": "the types of the relationships are wrong, the parts are what they are: the same cells stay",
   "offered": true,
   "sheets": {
    "xl/worksheets/sheet1.xml": {

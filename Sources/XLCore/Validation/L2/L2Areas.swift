@@ -256,11 +256,14 @@ enum L2Areas {
     ) throws(PartReadError) -> L2Related {
         var related = L2Related()
         for relationship in graph.relationships(from: sheet) {
-            guard let element = L2AreaHandler.elements[relationship.kind.rawValue] else { continue }
+            let named = L2AreaHandler.elements[relationship.kind.rawValue]
             guard case .part(let part) = relationship.target else {
+                if named == nil { continue }
                 if case .external = relationship.target { continue }
                 throw .missing
             }
+            // a wrong type of the relationship must not hide a table: its first element tells
+            guard let element = L2RootHandler.element(of: part, package, limits) ?? named else { continue }
             let handler = L2AreaHandler(element)
             let summary = try XMLReader(vocabulary: handler.vocabulary, limits: limits)
                 .parse(try package.stream(part), handler: handler)
@@ -269,6 +272,31 @@ enum L2Areas {
             related.pivotPriorities.formUnion(handler.priorities)
         }
         return related
+    }
+}
+
+/// The element that holds the areas of a part, by the first element of the part; nil: another part, or unreadable.
+private final class L2RootHandler: XMLEventHandler {
+    private static let kinds = [
+        (root: XMLName(.spreadsheetML, "comments"), kind: "comments"),
+        (root: XMLName(.spreadsheetML, "table"), kind: "table"),
+        (root: XMLName(.spreadsheetML, "pivotTableDefinition"), kind: "pivotTable"),
+        (root: XMLName(.threadedComments, "ThreadedComments"), kind: "ms:threadedComment"),
+    ]
+    private static let vocabulary = XMLVocabulary(kinds.map(\.root))
+    private var kind: String?
+
+    static func element(of part: PartName, _ package: any ReadOnlyPackage, _ limits: ReadLimits) -> XMLName? {
+        let handler = L2RootHandler()
+        guard let stream = try? package.stream(part),
+            (try? XMLReader(vocabulary: vocabulary, limits: limits).parse(stream, handler: handler)) != nil
+        else { return nil }
+        return handler.kind.flatMap { L2AreaHandler.elements[$0] }
+    }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        kind = Self.kinds.first { element.name != nil && element.name == Self.vocabulary.id(of: $0.root) }?.kind
+        return .stop
     }
 }
 

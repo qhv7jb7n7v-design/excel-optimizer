@@ -572,14 +572,20 @@ def filter_area(table, location, data):
     return [(max(1, table[0] - rows - 1), table[1], table[0] - 1, min(16384, table[1] + 3 * cols - 1))]
 
 
+ROOT_KINDS = {"table": "table", "pivotTableDefinition": "pivot", "comments": "comment", "ThreadedComments": "comment"}
+
+
 def side_refs(pkg, sheet):
     """Protected rectangles from parts related to the sheet: tables, pivot tables, comments, threaded comments."""
     out = []
     rels = [r for r in pkg.rels if r[1].lower() == sheet.lower() and not r[5] and r[4]]
     for _, _, _, rtype, target, _ in rels:
-        kind = ("table" if rtype in RT_TABLE else "pivot" if rtype in RT_PIVOT else
-                "comment" if rtype in RT_COMMENTS or rtype in RT_THREADED else None)
-        if kind is None or target.lower() not in pkg.parts_ci:
+        if target.lower() not in pkg.parts_ci:
+            continue
+        kind = ROOT_KINDS.get(root_of(pkg, pkg.parts_ci[target.lower()])) or (      # the part itself, then the type
+            "table" if rtype in RT_TABLE else "pivot" if rtype in RT_PIVOT else
+            "comment" if rtype in RT_COMMENTS or rtype in RT_THREADED else None)
+        if kind is None:
             continue
         data = pkg.read(pkg.parts_ci[target.lower()], MAX_SIDE_PART)
         for n in walk_tree(tree(data)):

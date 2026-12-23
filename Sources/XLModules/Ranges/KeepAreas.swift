@@ -67,18 +67,36 @@ struct KeepAreas: Sendable, Equatable {
         }
         var read: Set<PartName> = []
         for relationship in context.graph.relationships(from: sheet) {
-            guard let source = Source.allCases.first(where: { $0.relationship == relationship.kind.rawValue })
-            else { continue }
+            let named = Source.allCases.first { $0.relationship == relationship.kind.rawValue }
             guard case .part(let part) = relationship.target else {
-                found.protectAll(source)
+                if let named { found.protectAll(named) }
                 continue
             }
-            guard read.insert(part).inserted else { continue }
+            // the part says what it is; the type of the relationship may be wrong
+            guard !read.contains(part), let source = try Self.source(of: part, package, context.limits) ?? named
+            else { continue }
+            read.insert(part)
             try Task.checkCancellation()
             try found.add(source, part: part, package: package, limits: context.limits)
         }
         found.areas = Set(found.areas).sorted()
         return found
+    }
+
+    private static func source(
+        of part: PartName, _ package: any ReadOnlyPackage, _ limits: ReadLimits
+    ) throws -> Source? {
+        do {
+            switch try PartRoot.read(part, package, limits: limits) {
+            case .table: return .table
+            case .pivotTable: return .pivot
+            case .comments: return .comment
+            case .threadedComments: return .threadedComment
+            case .calcChain, .chartsheet, .dialogsheet, nil: return nil
+            }
+        } catch is PartReadError {
+            return nil
+        }
     }
 
     private mutating func protectAll(_ source: Source) {

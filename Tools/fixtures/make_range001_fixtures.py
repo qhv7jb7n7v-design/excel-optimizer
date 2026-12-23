@@ -377,6 +377,20 @@ def build():
                                  ("G5", "table")])},
        note="cells under a merge, hyperlink, note or table stay (techcard п. 2.5); E2 and E5 are free")
 
+    # the same workbook, where a relationship calls the table comments and has no known type for the notes
+    parts = dict(FIX["pos_protected_regions.xlsx"])
+    name = "xl/worksheets/_rels/sheet1.xml.rels"
+    for old, new in ((f'Type="{rt}comments"', 'Type="http://example.com/x"'), (f'Type="{rt}table"', f'Type="{rt}comments"')):
+        assert parts[name].count(old) == 1
+        parts[name] = parts[name].replace(old, new)
+    fx("pos_protected_regions_mistyped.xlsx", parts, EXP["pos_protected_regions.xlsx"]["sheets"],
+       note="the types of the relationships are wrong, the parts are what they are: the same cells stay")
+    parts = dict(FIX["pos_pivot_filters.xlsx"])
+    assert parts[name].count("/pivotTable\"") == 1
+    parts[name] = parts[name].replace("/pivotTable\"", "/x\"")
+    fx("pos_pivot_mistyped.xlsx", parts, EXP["pos_pivot_filters.xlsx"]["sheets"],
+       note="a pivot table behind a relationship of an unknown type")
+
     # 6. markup variants: x: prefix, single quotes, CRLF, spaces around '=', implicit columns, explicit </c>
     px = "x"
     nl = "\r\n"
