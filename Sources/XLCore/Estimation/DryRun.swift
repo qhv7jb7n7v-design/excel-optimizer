@@ -164,10 +164,11 @@ public actor DryRun {
         guard !missing.isEmpty else { return }
         let plan = ExecutionPlan(selected: [], changes: missing, scope: .none, requiredConfirmations: [])
         let transformer = try PartTransformer(plan: plan, package: reader, xmlLimits: xmlLimits, writer: writer)
+        let byEntry = PartTransformer.byEntry(missing, writer)
         do {
             for entry in package.index.physicalOrder {
                 guard case .replace? = transformer.actions[entry],
-                    let change = missing.first(where: { writer.entry(of: $0.part) == entry })
+                    let change = byEntry[entry]
                 else { continue }
                 if Task.isCancelled { throw ExecutionError.cancelled }
                 var figure: PartFigure

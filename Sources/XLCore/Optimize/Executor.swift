@@ -372,11 +372,12 @@ public enum Executor {
         guard !asked.isEmpty else { return [:] }
         let measuring = ExecutionPlan(selected: [], changes: asked, scope: .none, requiredConfirmations: [])
         let transformer = try PartTransformer(plan: measuring, package: reader, xmlLimits: xmlLimits, writer: writer)
+        let byEntry = PartTransformer.byEntry(asked, writer)
         var sizes: [String: Int64] = [:]
         do {
             for entry in reader.index.physicalOrder {
                 guard case .replace? = transformer.actions[entry],
-                    let change = asked.first(where: { writer.entry(of: $0.part) == entry })
+                    let change = byEntry[entry]
                 else { continue }
                 if Task.isCancelled { throw ExecutionError.cancelled }
                 hooks.compressed(change.part)

@@ -105,6 +105,15 @@ final class PartTransformer {
     /// By entry: every sheet edit whose replacement was handed out.
     private(set) var sheetCounts: [Int: SheetCounts] = [:]
 
+    /// The changes by directory entry; `init` refuses two changes of one part.
+    static func byEntry(_ changes: [PlannedChange], _ writer: ZipWriter) -> [Int: PlannedChange] {
+        var found: [Int: PlannedChange] = [:]
+        for change in changes {
+            if let entry = writer.entry(of: change.part) { found[entry] = change }
+        }
+        return found
+    }
+
     /// - Parameters:
     ///   - package: the source, opened for these reads without the limit of compression ratio (Р-4: what
     ///     `SourceIntegrity` verified is read again).
