@@ -34,7 +34,22 @@ public struct XMLVocabulary: Sendable {
 
 public enum XMLDirective: Sendable { case proceed, collectText, skipChildren, stop }
 
-public protocol XMLEventHandler: AnyObject {
+/// The text between tags, for a handler that must not miss a word wherever it stands. Off unless asked for.
+public protocol XMLTextRunHandler: AnyObject {
+    /// Whether the handler wants `textRun` now. Asked while a text is read, so the answer may change at any tag.
+    var wantsTextRuns: Bool { get }
+    /// The whole text between two neighbouring tags, before the event of the second one; never empty. References are
+    /// replaced; a CDATA section, a comment or a processing instruction does not split it. `depth` is the element it
+    /// stands in. Independent of `.collectText`, with the same limit; of the directives only `.stop` counts.
+    func textRun(_ value: String, depth: Int) -> XMLDirective
+}
+
+extension XMLTextRunHandler {
+    public var wantsTextRuns: Bool { false }
+    public func textRun(_ value: String, depth: Int) -> XMLDirective { .proceed }
+}
+
+public protocol XMLEventHandler: XMLTextRunHandler {
     func start(_ element: borrowing XMLStartElement) -> XMLDirective
     func end(_ name: XMLNameID?, depth: Int) -> XMLDirective
     /// The whole text content of an element started with `.collectText`, delivered at its end;

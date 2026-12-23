@@ -34,6 +34,8 @@ final class SAXState {
         var textDepth: Int?  // depth of the element whose text is collected
         var textName: XMLNameID?
         var textBytes: [UInt8] = []
+        var hasRun = false  // something of the text since the last tag is in `runBytes`
+        var runBytes: [UInt8] = []
     }
 
     /// Allocated here, freed in `deinit`: lives exactly as long as the state.
@@ -50,6 +52,8 @@ final class SAXState {
     private let onStart: (borrowing XMLStartElement) -> XMLDirective
     private let onEnd: (XMLNameID?, Int) -> XMLDirective
     private let onText: (String, XMLNameID?, Int) -> XMLDirective
+    private let wantsRuns: () -> Bool
+    private let onRun: (String, Int) -> XMLDirective
     private let textLimit: Int
     private let drainLimit: Int64
     private let depthLimit: Int
@@ -59,6 +63,8 @@ final class SAXState {
         onStart = { element in handler.start(element) }
         onEnd = { name, depth in handler.end(name, depth: depth) }
         onText = { value, name, depth in handler.text(value, of: name, depth: depth) }
+        wantsRuns = { handler.wantsTextRuns }
+        onRun = { value, depth in handler.textRun(value, depth: depth) }
         textLimit = limits.maxTextAccumulationBytes
         drainLimit = limits.maxBytesAfterXMLError
         depthLimit = limits.maxXMLDepth
@@ -206,6 +212,9 @@ final class SAXState {
     ) {
         guard !ignoresEvents else { return }
         let current = hot.pointee.depth
+        if hot.pointee.hasRun {
+            guard endRun(depth: current - 1) else { return }
+        }
         guard current < depthLimit else {
             fail(.limitExceeded(.depth))
             stopParser()
@@ -245,6 +254,9 @@ final class SAXState {
             guard hot.pointee.depth == skipped else { return }
             hot.pointee.skipDepth = nil
         }
+        if hot.pointee.hasRun {
+            guard endRun(depth: hot.pointee.depth) else { return }
+        }
         let code = namespaceIndex(of: uri).map { hot.pointee.namespaces[$0].code } ?? Self.noNamespace
         guard hot.pointee.failure == nil else { return }
         let name = id(local: local, code: code)
@@ -262,13 +274,35 @@ final class SAXState {
     }
 
     private func characters(_ bytes: UnsafePointer<xmlChar>, count: Int) {
-        guard !ignoresEvents, hot.pointee.textDepth != nil, hot.pointee.skipDepth == nil, count > 0 else { return }
-        guard count <= textLimit - hot.pointee.textBytes.count else {
-            fail(.limitExceeded(.text))
-            stopParser()
-            return
+        guard !ignoresEvents, hot.pointee.skipDepth == nil, count > 0 else { return }
+        let added = UnsafeBufferPointer(start: bytes, count: count)
+        if hot.pointee.textDepth != nil {
+            guard count <= textLimit - hot.pointee.textBytes.count else { return failText() }
+            hot.pointee.textBytes.append(contentsOf: added)
         }
-        hot.pointee.textBytes.append(contentsOf: UnsafeBufferPointer(start: bytes, count: count))
+        guard wantsRuns() else { return }
+        guard count <= textLimit - hot.pointee.runBytes.count else { return failText() }
+        hot.pointee.runBytes.append(contentsOf: added)
+        hot.pointee.hasRun = true
+    }
+
+    private func failText() {
+        fail(.limitExceeded(.text))
+        stopParser()
+    }
+
+    /// Hands the text since the last tag on. False: the event of the tag that ends it is not to be told.
+    private func endRun(depth: Int) -> Bool {
+        let text = String(validating: hot.pointee.runBytes, as: UTF8.self)
+        hot.pointee.hasRun = false
+        hot.pointee.runBytes.removeAll(keepingCapacity: true)
+        guard let text else {
+            fail(position())
+            stopParser()
+            return false
+        }
+        apply(onRun(text, depth))
+        return !hot.pointee.stopped
     }
 
     /// SAX2 keeps "&" of an attribute value as "&#38;" while entities are not substituted. Every "&"
@@ -338,6 +372,19 @@ final class SAXState {
             index += 1
         }
         return found
+    }
+
+    fileprivate func forEachAttribute(
+        count: Int, attributes: UnsafeMutablePointer<UnsafePointer<xmlChar>?>,
+        _ body: (XMLNameID?, XMLNamespace?, String) -> Void
+    ) {
+        for index in 0..<count {
+            let namespace = namespaceIndex(of: attributes[index * 5 + 2]).map { hot.pointee.namespaces[$0] }
+            guard hot.pointee.failure == nil, let local = attributes[index * 5], let begin = attributes[index * 5 + 3],
+                let end = attributes[index * 5 + 4], let value = decodeAttribute(begin, end)
+            else { return }
+            body(id(local: local, code: namespace?.code ?? Self.noNamespace), namespace?.namespace, value)
+        }
     }
 
     // MARK: libxml2
@@ -426,6 +473,14 @@ public struct XMLStartElement: ~Copyable {
     public func attributes(in namespace: XMLNamespace) -> [(localName: String, value: String)] {
         guard hasPrefixedAttributes, let attributes else { return [] }
         return state.takeUnretainedValue().attributes(in: namespace, count: attributeCount, attributes: attributes)
+    }
+
+    /// Every attribute in the order of the tag, of unknown names and namespaces too; namespace declarations are none.
+    /// `name` is nil if it is not in the vocabulary, `namespace` is nil for an attribute without a prefix. The value is
+    /// decoded; one that is not UTF-8 fails the parse, as with `attribute(_:)`.
+    package func forEachAttribute(_ body: (_ name: XMLNameID?, _ namespace: XMLNamespace?, _ value: String) -> Void) {
+        guard let attributes else { return }
+        state.takeUnretainedValue().forEachAttribute(count: attributeCount, attributes: attributes, body)
     }
 
     /// Only an attribute with a prefix is in a namespace; most elements, cells among them, have none.

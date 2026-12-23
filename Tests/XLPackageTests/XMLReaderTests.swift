@@ -203,3 +203,159 @@ private func sheet(_ namespace: String, _ body: String) -> String {
         #expect(XMLNamespace.resolve("urn:x") == (.other(0), nil))
     }
 }
+
+// MARK: - text between tags, all attributes
+
+/// Writes the text runs down between the tags.
+private final class RunRecorder: XMLEventHandler {
+    var events: [String] = []
+    var attributes: [String] = []
+    var isOn = true
+    /// Runs are wanted only outside this element.
+    var quiet: String?
+    var stopsAt: String?
+    var directives: [String: XMLDirective] = [:]
+    private var quietDepth: Int?
+
+    var wantsTextRuns: Bool { isOn && quietDepth == nil }
+
+    private func label(_ id: XMLNameID?) -> String {
+        id.map { Names.list[Int($0.rawValue)].localName } ?? "?"
+    }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        let name = label(element.name)
+        events.append("<\(name)")
+        if name == quiet { quietDepth = element.depth }
+        element.forEachAttribute { name, namespace, value in
+            let space =
+                switch namespace {
+                case nil: ""
+                case .other: "other:"
+                case .officeRelationships: "r:"
+                default: "known:"
+                }
+            attributes.append("\(space)\(label(name))=\(value)")
+        }
+        return directives[name] ?? .proceed
+    }
+
+    func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
+        if quietDepth == depth { quietDepth = nil }
+        events.append(">")
+        return .proceed
+    }
+
+    func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
+        events.append("'\(value)'")
+        return .proceed
+    }
+
+    func textRun(_ value: String, depth: Int) -> XMLDirective {
+        events.append("\(depth) \(value)")
+        return value == stopsAt ? .stop : .proceed
+    }
+}
+
+private func utf16(_ text: String, bigEndian: Bool = false) -> [UInt8] {
+    let units = text.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+    let bytes: [UInt8] = [0xFF, 0xFE] + units
+    return bigEndian ? stride(from: 0, to: bytes.count, by: 2).flatMap { [bytes[$0 + 1], bytes[$0]] } : bytes
+}
+
+private func runs(
+    _ bytes: [UInt8], _ recorder: RunRecorder = RunRecorder(), limits: ReadLimits = ReadLimits()
+) throws -> [String] {
+    _ = try XMLReader(vocabulary: Names.vocabulary, limits: limits).parse(MemoryByteSource(bytes), handler: recorder)
+    return recorder.events
+}
+
+@Suite struct XMLTextRunTests {
+    /// Every way a text can come in pieces, in chunks of any length and in each encoding.
+    @Test(
+        arguments: [
+            ("Имя_1+Name😀", "Имя_1+Name😀"),
+            ("Na&#109;e&amp;&#x418;мя&lt;", "Name&Имя<"),
+            ("Na<![CDATA[me<&]]>x<![CDATA[]]>y", "Name<&xy"),
+            ("Na<!-- <b> --><!---->me", "Name"),
+            ("Na<?go on?>me", "Name"),
+            ("&#78;<!--a--><![CDATA[a]]><?p?>me", "Name"),
+            ("a\r\nb\rc", "a\nb\nc"),
+        ], [1, 2, 3, 5, 4096])
+    func aRunIsTheWholeText(text: (source: String, value: String), chunk: Int) throws {
+        var limits = ReadLimits()
+        limits.xmlChunkBytes = chunk
+        let xml = sheet(Names.transitional, "<x:t>\(text.source)</x:t>")
+        let expected = ["<worksheet", "<t", "1 \(text.value)", ">", ">"]
+        #expect(try runs(Array(xml.utf8), limits: limits) == expected)
+        #expect(try runs(utf16(xml), limits: limits) == expected)
+        #expect(try runs(utf16(xml, bigEndian: true), limits: limits) == expected)
+    }
+
+    /// Only a tag ends a run; the texts around a child stay apart.
+    @Test func tagsSplitTheText() throws {
+        let xml = "<a xmlns=\"urn:x\">one<b>two</b>three<c/>four<d></d></a>"
+        #expect(
+            try runs(Array(xml.utf8)) == [
+                "<?", "0 one", "<?", "1 two", ">", "0 three", "<?", ">", "0 four", "<?", ">", ">",
+            ])
+    }
+
+    @Test func collectedTextComesAsBefore() throws {
+        let recorder = RunRecorder()
+        recorder.directives["c"] = .collectText
+        let xml = sheet(Names.transitional, "<x:c>a<x:v>b</x:v>c</x:c>")
+        #expect(
+            try runs(Array(xml.utf8), recorder) == [
+                "<worksheet", "<c", "1 a", "<v", "2 b", ">", "1 c", "'abc'", ">", ">",
+            ])
+        recorder.events = []
+        recorder.isOn = false
+        #expect(try runs(Array(xml.utf8), recorder) == ["<worksheet", "<c", "<v", ">", "'abc'", ">", ">"])
+    }
+
+    @Test func turnedOffAndSkippedParts() throws {
+        let xml = Array(sheet(Names.transitional, "x<x:sheetData>a<x:row>b</x:row>c</x:sheetData>y").utf8)
+        let quiet = RunRecorder()
+        quiet.quiet = "sheetData"
+        #expect(try runs(xml, quiet) == ["<worksheet", "0 x", "<sheetData", "<row", ">", ">", "0 y", ">"])
+        let skipping = RunRecorder()
+        skipping.directives["sheetData"] = .skipChildren
+        #expect(try runs(xml, skipping) == ["<worksheet", "0 x", "<sheetData", ">", "0 y", ">"])
+        let stopping = RunRecorder()
+        stopping.stopsAt = "a"
+        #expect(try runs(xml, stopping) == ["<worksheet", "0 x", "<sheetData", "1 a"])
+    }
+
+    /// The limit is for one run, in however many pieces it comes; past it the part is not read, as with `.collectText`.
+    @Test(arguments: ["12345678", "1234<!-- -->5678", "1234<![CDATA[5678]]>", "1234&#53;678"], [2, 4096])
+    func theLimitIsAnError(text: String, chunk: Int) throws {
+        var limits = ReadLimits()
+        limits.xmlChunkBytes = chunk
+        limits.maxTextAccumulationBytes = 8
+        let two = Array(sheet(Names.transitional, "<x:t>\(text)</x:t><x:t>\(text)</x:t>").utf8)
+        #expect(try runs(two, limits: limits).count { $0 == "1 12345678" } == 2)
+        limits.maxTextAccumulationBytes = 7
+        #expect(throws: PartReadError.limitExceeded(.text)) { try runs(two, limits: limits) }
+        let off = RunRecorder()
+        off.isOn = false
+        #expect(try runs(two, off, limits: limits).count == 6)
+    }
+
+    @Test func everyAttribute() throws {
+        let xml = """
+            <x:c xmlns:x="\(Names.transitional)" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" \
+            xmlns:u="urn:u" xmlns:w="urn:w" r="A1" new="a &amp; b&#33;" r:id="rId1" r:other="2" u:r="x&#10;y" \
+            w:thing='"' x:s="1" xml:space="preserve"/>
+            """
+        for bytes in [Array(xml.utf8), utf16(xml)] {
+            let recorder = RunRecorder()
+            _ = try runs(bytes, recorder)
+            #expect(
+                recorder.attributes == [
+                    "r=A1", "?=a & b!", "r:id=rId1", "r:?=2", "other:?=x\ny", "other:?=\"", "known:?=1",
+                    "other:?=preserve",
+                ])
+        }
+    }
+}

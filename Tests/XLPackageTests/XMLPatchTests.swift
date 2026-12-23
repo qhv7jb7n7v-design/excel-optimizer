@@ -630,6 +630,42 @@ private final class NumberReader: XMLEventHandler {
         }
     }
 
+    /// The walk hands the text between tags on, but nothing of a subtree its handler skips; the offsets agree as before.
+    @Test(arguments: [1, 7, 4096])
+    func textRunsOfAWalk(chunk: Int) throws {
+        final class Texts: XMLTagHandler {
+            var wantsTextRuns = true
+            var events: [String] = []
+            func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective
+            {
+                events.append("<")
+                return element.name == vocabulary.id(of: rowName) ? .skipChildren : .proceed
+            }
+            func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
+                events.append("\(element.content.count)>")
+                return .proceed
+            }
+            func textRun(_ value: String, depth: Int) -> XMLDirective {
+                events.append("\(depth) \(value)")
+                return value == "stop" ? .stop : .proceed
+            }
+        }
+        func run(_ rows: String, wants: Bool = true) throws -> [String] {
+            let texts = Texts()
+            texts.wantsTextRuns = wants
+            _ = try XMLTagWalk.run(
+                texts, over: PieceSource(Array(sheet(rows).utf8), sizes: [chunk]), vocabulary: vocabulary,
+                tracked: [rowName], limits: ReadLimits())
+            return Array(texts.events.drop { $0 == "<" })
+        }
+        let rows = "a&#98;<!-- -->c<row>no<c>no</c>no</row>d<c>e</c>"
+        let all = try run(rows)
+        #expect(Array(all.prefix(6)).map { $0.hasSuffix(">") ? ">" : $0 } == ["1 abc", "<", ">", "1 d", "<", "2 e"])
+        #expect(!all.contains { $0.hasSuffix("no") })
+        #expect(try run("x<c/>", wants: false).allSatisfy { !$0.contains("x") })
+        #expect(try run("<c/>stop<c/>").last == "1 stop")
+    }
+
     @Test func attributesOfATagThatIsNotDetailedFailTheWalk() {
         final class Asker: XMLTagHandler {
             func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective

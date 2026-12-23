@@ -359,7 +359,7 @@ package struct XMLAttributeSpan: Sendable, Hashable {
 
 /// Gets the SAX2 events of a part together with the byte offsets of the tags. SAX2 says what an element is, the
 /// offsets say where; both were already compared when a method is called.
-package protocol XMLTagHandler: AnyObject {
+package protocol XMLTagHandler: XMLTextRunHandler {
     /// `.skipChildren` keeps the events of the subtree from the handler; its tags are compared all the same.
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective
     func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective
@@ -646,5 +646,12 @@ private final class WalkSession<Handler: XMLTagHandler>: ByteSource, XMLEventHan
 
     func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
         handler.text(value, of: name, depth: depth)
+    }
+
+    /// The reader does not know what is skipped here: `start` answers `.proceed` for it.
+    var wantsTextRuns: Bool { skipDepth == nil && handler.wantsTextRuns }
+
+    func textRun(_ value: String, depth: Int) -> XMLDirective {
+        handler.textRun(value, depth: depth)
     }
 }
