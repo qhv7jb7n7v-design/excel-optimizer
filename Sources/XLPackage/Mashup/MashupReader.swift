@@ -18,8 +18,8 @@ package enum MashupDefect: String, Sendable, Equatable {
 /// The text of the queries of one part. It is private data of the book: printing or dumping the value does not show it.
 package struct MashupQueries: Sendable {
     package let text: String
-    /// Some query takes the list `Excel.CurrentWorkbook()` in any way but `{[Name="literal"]}`: it may use a name
-    /// that its text does not mention.
+    /// Some query may use a name that its text does not mention: it takes the list `Excel.CurrentWorkbook()` in any
+    /// way but `{[Name="literal"]}`, or reaches functions by a computed name (`#shared`, `Expression.Evaluate`).
     package let readsWholeNameList: Bool
 
     init(text: String) {
@@ -251,15 +251,13 @@ extension MashupQueries {
     /// Every mention counts, in a comment and in a string too, unless `()`, `{[Name="literal"]}` follows it. A
     /// literal with an escape (`#(0041)`) or a doubled quote is not the name as written, so it does not count as one.
     static func readsWholeNameList(_ text: [UInt8]) -> Bool {
-        let function = Array("Excel.CurrentWorkbook".utf8)
-        var index = 0
-        while index + function.count <= text.count {
-            guard text[index] == function[0], text[index..<index + function.count].elementsEqual(function) else {
-                index += 1
-                continue
-            }
-            index += function.count
-            var scanner = Scanner(text: text, index: index)
+        let list = Array("Excel.CurrentWorkbook".utf8)
+        let computed = [Array("#shared".utf8), Array("Expression.Evaluate".utf8)]
+        for index in text.indices where text[index] == UInt8(ascii: "E") || text[index] == UInt8(ascii: "#") {
+            let rest = text[index...]
+            if computed.contains(where: { rest.starts(with: $0) }) { return true }
+            guard rest.starts(with: list) else { continue }
+            var scanner = Scanner(text: text, index: index + list.count)
             guard scanner.takesOneName() else { return true }
         }
         return false

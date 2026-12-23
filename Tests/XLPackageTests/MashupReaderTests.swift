@@ -256,6 +256,9 @@ extension MashupReading {
         (##"#"Excel.CurrentWorkbook"()"##, true),
         ("List = Excel.CurrentWorkbook, All = List()", true),
         ("Excel.Workbook(File.Contents(\"a\"))", false),
+        ("Record.Field(#shared, \"Excel.\" & Rest)()", true),
+        ("Expression.Evaluate(Text)", true),
+        ("shared Q = #table({}, {})", false),
     ])
     func wholeList(text: String, expected: Bool) {
         #expect(MashupQueries(text: text).readsWholeNameList == expected)
