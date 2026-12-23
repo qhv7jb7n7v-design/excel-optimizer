@@ -512,6 +512,99 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-06",
+      "report" : {
+        "broken" : 0,
+        "external" : 0,
+        "hidden" : 1,
+        "kept" : [
+          {
+            "count" : 1,
+            "reason" : "builtin"
+          }
+        ],
+        "listed" : [
+
+        ],
+        "state" : {
+          "isCopyAllowed" : true,
+          "obstacles" : [
+
+          ],
+          "unreadable" : [
+
+          ],
+          "warnings" : [
+
+          ]
+        },
+        "total" : 1,
+        "unlisted" : 0,
+        "unused" : [
+          {
+            "count" : 0,
+            "group" : "broken"
+          },
+          {
+            "count" : 0,
+            "group" : "external"
+          },
+          {
+            "count" : 0,
+            "group" : "ordinary"
+          },
+          {
+            "count" : 0,
+            "group" : "hidden"
+          }
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-07",
+      "report" : {
+        "freeAfterNames" : {
+          "bytes" : 0,
+          "count" : 0
+        },
+        "freeNow" : {
+          "bytes" : 0,
+          "count" : 0
+        },
+        "hasNames" : true,
+        "isRefused" : false,
+        "links" : [
+
+        ],
+        "state" : {
+          "isCopyAllowed" : true,
+          "obstacles" : [
+
+          ],
+          "unreadable" : [
+
+          ],
+          "warnings" : [
+
+          ]
+        },
+        "total" : 0,
+        "unlisted" : 0
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -532,7 +625,7 @@
       "warning" : 0
     },
     "modules" : {
-      "completed" : 4,
+      "completed" : 6,
       "failed" : 0,
       "skipped" : 0
     },

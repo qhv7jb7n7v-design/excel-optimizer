@@ -7,10 +7,10 @@ private struct QuietLog: CoreLog {
 }
 
 @Suite struct ModuleCatalogTests {
-    @Test func theCatalogRunsItsFourModules() async throws {
+    @Test func theCatalogRunsItsModules() async throws {
         let runner = AnalysisRunner(analyzers: ModuleCatalog.release01, limits: ReadLimits(), log: QuietLog())
         let result = try await runner.run(Fixtures.url("A-01/pos_shared_image.xlsx"))
-        #expect(result.snapshot.modules.map(\.module.rawValue) == ["A-01", "A-02", "A-03", "A-05"])
+        #expect(result.snapshot.modules.map(\.module.rawValue) == ["A-01", "A-02", "A-03", "A-05", "A-06", "A-07"])
         #expect(result.snapshot.modules.allSatisfy { $0.status == .completed })
     }
 

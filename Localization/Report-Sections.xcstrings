@@ -961,6 +961,326 @@
         }
       }
     },
+    "md.a06.broken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With a broken reference (#REF!)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С битой ссылкой (#REF!)"
+          }
+        }
+      }
+    },
+    "md.a06.external": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pointing to other workbooks"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ссылаются на другие книги"
+          }
+        }
+      }
+    },
+    "md.a06.hidden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытые"
+          }
+        }
+      }
+    },
+    "md.a06.kept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why names stay"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почему имена остаются"
+          }
+        }
+      }
+    },
+    "md.a06.list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List of unused names"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список неиспользуемых имён"
+          }
+        }
+      }
+    },
+    "md.a06.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "And %1$lld more unused names."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "И ещё неиспользуемых имён: %1$lld."
+          }
+        }
+      }
+    },
+    "md.a06.names": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defined names"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена"
+          }
+        }
+      }
+    },
+    "md.a06.noUnused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every name is used or has to stay."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все имена используются или должны остаться."
+          }
+        }
+      }
+    },
+    "md.a06.notRead": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The defined names could not be read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена прочитать не удалось."
+          }
+        }
+      }
+    },
+    "md.a06.total": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All names"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всего имён"
+          }
+        }
+      }
+    },
+    "md.a06.unused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused names"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемые имена"
+          }
+        }
+      }
+    },
+    "md.a07.freeAfterNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once the unused names are removed: %1$lld (%2$@)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если убрать неиспользуемые имена: %1$lld (%2$@)."
+          }
+        }
+      }
+    },
+    "md.a07.freeNow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links nothing refers to: %1$lld (%2$@)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связи, на которые ничто не ссылается: %1$lld (%2$@)."
+          }
+        }
+      }
+    },
+    "md.a07.heldByNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Of them held only by unused names: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из них держатся только на неиспользуемых именах: %1$lld."
+          }
+        }
+      }
+    },
+    "md.a07.links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to other workbooks"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связи с другими книгами"
+          }
+        }
+      }
+    },
+    "md.a07.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "And %1$lld more links."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "И ещё связей: %1$lld."
+          }
+        }
+      }
+    },
+    "md.a07.refused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The links cannot be removed: a link that stays would get a new number in a place that is not edited."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связи удалить нельзя: у остающейся связи изменился бы номер там, где книгу не правят."
+          }
+        }
+      }
+    },
+    "md.book.noCopy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A copy of this workbook with these removals cannot be written (see the verdict above)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копию этой книги без них записать нельзя (причины – в заключении выше)."
+          }
+        }
+      }
+    },
+    "md.book.notRemovable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing is offered for removal:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удаление не предлагается:"
+          }
+        }
+      }
+    },
+    "md.book.warnings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the search cannot see:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чего поиск не видит:"
+          }
+        }
+      }
+    },
     "md.category.calcChain": {
       "localizations": {
         "en": {
@@ -1505,6 +1825,38 @@
         }
       }
     },
+    "md.column.group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Group"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Группа"
+          }
+        }
+      }
+    },
+    "md.column.hidden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытое"
+          }
+        }
+      }
+    },
     "md.column.item": {
       "localizations": {
         "en": {
@@ -1533,6 +1885,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Вид"
+          }
+        }
+      }
+    },
+    "md.column.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя"
+          }
+        }
+      }
+    },
+    "md.column.number": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Номер"
           }
         }
       }
@@ -1633,6 +2017,22 @@
         }
       }
     },
+    "md.column.reason": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reason"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Причина"
+          }
+        }
+      }
+    },
     "md.column.relationship": {
       "localizations": {
         "en": {
@@ -1713,6 +2113,22 @@
         }
       }
     },
+    "md.column.status": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование"
+          }
+        }
+      }
+    },
     "md.column.tables": {
       "localizations": {
         "en": {
@@ -1777,6 +2193,70 @@
         }
       }
     },
+    "md.group.broken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Broken"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Битые"
+          }
+        }
+      }
+    },
+    "md.group.external": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To other workbooks"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На другие книги"
+          }
+        }
+      }
+    },
+    "md.group.hidden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hidden"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скрытые"
+          }
+        }
+      }
+    },
+    "md.group.ordinary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordinary"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обычные"
+          }
+        }
+      }
+    },
     "md.imageFormat.unknown": {
       "localizations": {
         "en": {
@@ -1789,6 +2269,262 @@
           "stringUnit": {
             "state": "translated",
             "value": "неизвестный"
+          }
+        }
+      }
+    },
+    "md.keep.builtin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built into Excel (print area, filters and the like)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Служебные имена Excel (область печати, фильтры и т. п.)"
+          }
+        }
+      }
+    },
+    "md.keep.customView": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belong to a custom view"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Относятся к представлению"
+          }
+        }
+      }
+    },
+    "md.keep.duplicate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same name is defined twice"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одно и то же имя задано дважды"
+          }
+        }
+      }
+    },
+    "md.keep.inMacro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Named in a macro"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встречаются в макросе"
+          }
+        }
+      }
+    },
+    "md.keep.inQuery": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Named in a query or a connection"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встречаются в запросе или подключении"
+          }
+        }
+      }
+    },
+    "md.keep.indirect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "May be reached through INDIRECT"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Могут вызываться через ДВССЫЛ (INDIRECT)"
+          }
+        }
+      }
+    },
+    "md.keep.liveName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used by a name that stays"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужны остающимся именам"
+          }
+        }
+      }
+    },
+    "md.keep.macro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Macro functions"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Макрофункции"
+          }
+        }
+      }
+    },
+    "md.keep.mentioned": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used in the workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используются в книге"
+          }
+        }
+      }
+    },
+    "md.keep.notOneWord": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A search by words would not find such a name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Такое имя поиск по словам не найдёт"
+          }
+        }
+      }
+    },
+    "md.keep.powerQueryList": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A query reads all names of the workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запрос читает все имена книги"
+          }
+        }
+      }
+    },
+    "md.keep.queryTable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Range of a query table"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диапазон таблицы запроса"
+          }
+        }
+      }
+    },
+    "md.keep.slicer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used by a slicer or a timeline"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужны срезу или временной шкале"
+          }
+        }
+      }
+    },
+    "md.keep.solver": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings of Solver"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки «Поиска решения»"
+          }
+        }
+      }
+    },
+    "md.keep.unreadableScope": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sheet of the name cannot be told"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось определить лист имени"
+          }
+        }
+      }
+    },
+    "md.keep.vbaUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The macros could not be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Макросы прочитать не удалось"
           }
         }
       }
@@ -1841,6 +2577,54 @@
         }
       }
     },
+    "md.linkStatus.heldByNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only by unused names"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только неиспользуемыми именами"
+          }
+        }
+      }
+    },
+    "md.linkStatus.unused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not used"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не используется"
+          }
+        }
+      }
+    },
+    "md.linkStatus.used": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Используется"
+          }
+        }
+      }
+    },
     "md.no": {
       "localizations": {
         "en": {
@@ -1869,6 +2653,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "нет данных (%1$@)"
+          }
+        }
+      }
+    },
+    "md.obstacle.linkListBroken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list of external links is damaged."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список внешних связей повреждён."
+          }
+        }
+      }
+    },
+    "md.obstacle.sharedWorkbookHistory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook keeps a change history of shared editing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге хранится журнал изменений общего доступа."
+          }
+        }
+      }
+    },
+    "md.obstacle.tooManyLinks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are more external links than can be checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешних связей больше, чем можно проверить."
+          }
+        }
+      }
+    },
+    "md.obstacle.tooManyMentions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The unused names refer to each other too many times."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемые имена слишком много раз ссылаются друг на друга."
+          }
+        }
+      }
+    },
+    "md.obstacle.tooManyNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are more names than can be checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имён больше, чем можно проверить."
+          }
+        }
+      }
+    },
+    "md.obstacle.unreadablePart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A part of the workbook could not be read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть книги не удалось прочитать."
           }
         }
       }
@@ -2141,6 +3021,86 @@
           "stringUnit": {
             "state": "translated",
             "value": "виден"
+          }
+        }
+      }
+    },
+    "md.warning.activeXBinary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binary settings of ActiveX controls are not searched."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двоичные настройки элементов ActiveX не просматриваются."
+          }
+        }
+      }
+    },
+    "md.warning.indirect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas build references from text (INDIRECT): a name composed this way is not found."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы собирают ссылки из текста (ДВССЫЛ, INDIRECT): имя, составленное так, не находится."
+          }
+        }
+      }
+    },
+    "md.warning.powerQuery": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook has Power Query queries."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге есть запросы Power Query."
+          }
+        }
+      }
+    },
+    "md.warning.vba": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook has macros. A name composed by a macro is not found."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге есть макросы. Имя, которое макрос составляет из частей, не находится."
+          }
+        }
+      }
+    },
+    "md.warning.vbaUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of the macros could not be read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст макросов прочитать не удалось."
           }
         }
       }

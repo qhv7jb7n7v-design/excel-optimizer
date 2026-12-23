@@ -100,6 +100,8 @@ public struct ReportPresenter: Sendable {
             case "A-01": .sectionWeightMap
             case "A-02": .sectionStructure
             case "A-03": .sectionImages
+            case "A-06": .moduleNames
+            case "A-07": .moduleLinks
             default: nil
             }
         return key.map { localizer.string($0.rawValue) } ?? safe(module.rawValue)

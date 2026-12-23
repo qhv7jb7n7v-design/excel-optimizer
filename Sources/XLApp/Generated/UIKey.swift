@@ -66,6 +66,8 @@ public enum UIKey: String, CaseIterable, Sendable {
     case menuOpen = "ui.menu.open"
     case menuOptimizeGoto = "ui.menu.optimizeGoto"
     case moduleImages = "ui.module.images"
+    case moduleLinks = "ui.module.links"
+    case moduleNames = "ui.module.names"
     case moduleStructure = "ui.module.structure"
     case moduleWeightMap = "ui.module.weightMap"
     case optimizeA11yCards = "ui.optimize.a11y.cards"

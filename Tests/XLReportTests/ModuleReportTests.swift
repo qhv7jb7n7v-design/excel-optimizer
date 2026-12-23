@@ -22,6 +22,12 @@ private let moduleCodes: [String: [String]] = [
     ],
     // A-05 (0.3): the codes of the range techcards, and its own for a part that cannot be read
     "A-05": ["partUnreadable"],
+    // A-06 and A-07 (0.4): names and external links
+    "A-06": [
+        "unusedNames", "sharedWorkbookHistory", "unreadablePart", "linkListBroken", "tooManyNames", "tooManyLinks",
+        "tooManyMentions", "indirect", "vba", "vbaUnreadable", "powerQuery", "activeXBinary",
+    ],
+    "A-07": ["unusedLinks", "heldByNames", "linkNumberInUnknownPlace"],
     "RANGE-001": [
         "tail", "tailNoData", "noDataCleared", "formatDependentFormulas", "binaryWorkbook", "unreadableSheet",
         "unsupportedEncoding", "limitExceeded", "keptVisible", "keptProtected",

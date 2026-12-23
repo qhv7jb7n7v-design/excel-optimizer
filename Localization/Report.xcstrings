@@ -721,6 +721,246 @@
         }
       }
     },
+    "finding.A-06.activeXBinary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binary settings of ActiveX controls are not searched for names."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двоичные настройки элементов ActiveX не просматриваются на имена."
+          }
+        }
+      }
+    },
+    "finding.A-06.indirect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas build references from text (INDIRECT): a name composed this way is not found."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы собирают ссылки из текста (ДВССЫЛ, INDIRECT): имя, составленное так, не находится."
+          }
+        }
+      }
+    },
+    "finding.A-06.linkListBroken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names and links are not removed: the list of external links is damaged."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена и связи не удаляются: список внешних связей повреждён."
+          }
+        }
+      }
+    },
+    "finding.A-06.powerQuery": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook has Power Query queries: check them after removing names."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге есть запросы Power Query: проверьте их после удаления имён."
+          }
+        }
+      }
+    },
+    "finding.A-06.sharedWorkbookHistory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names and links are not removed: the workbook keeps a change history of shared editing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена и связи не удаляются: в книге хранится журнал изменений общего доступа."
+          }
+        }
+      }
+    },
+    "finding.A-06.tooManyLinks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names and links are not removed: there are more external links than can be checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена и связи не удаляются: внешних связей больше, чем можно проверить."
+          }
+        }
+      }
+    },
+    "finding.A-06.tooManyMentions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names and links are not removed: the unused names refer to each other too many times."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена и связи не удаляются: неиспользуемые имена слишком много раз ссылаются друг на друга."
+          }
+        }
+      }
+    },
+    "finding.A-06.tooManyNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names and links are not removed: there are more names than can be checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена и связи не удаляются: имён больше, чем можно проверить."
+          }
+        }
+      }
+    },
+    "finding.A-06.unreadablePart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names and links are not removed: %1$@ could not be read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена и связи не удаляются: не удалось прочитать %1$@."
+          }
+        }
+      }
+    },
+    "finding.A-06.unusedNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defined names that nothing uses: %1$lld of %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена, которые нигде не используются: %1$lld из %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-06.vba": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook has macros: check that they do not compose names or links from pieces."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге есть макросы: проверьте, не составляют ли они имена и связи из частей."
+          }
+        }
+      }
+    },
+    "finding.A-06.vbaUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of the macros could not be read: names used by macros are not known."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст макросов прочитать не удалось: какие имена нужны макросам, неизвестно."
+          }
+        }
+      }
+    },
+    "finding.A-07.heldByNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links held only by unused names: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи, которые держатся только на неиспользуемых именах: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-07.linkNumberInUnknownPlace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links are not removed: a link that stays would get a new number in a place that is not edited."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи не удаляются: у остающейся связи изменился бы номер там, где книгу не правят."
+          }
+        }
+      }
+    },
+    "finding.A-07.unusedLinks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links that nothing refers to: %1$lld of %2$lld (%3$@)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи, на которые ничто не ссылается: %1$lld из %2$lld (%3$@)."
+          }
+        }
+      }
+    },
     "finding.F-01.addIn": {
       "localizations": {
         "en": {
@@ -913,6 +1153,438 @@
           "stringUnit": {
             "state": "translated",
             "value": "Некоторые файлы связей не читаются, поэтому связи между частями известны не полностью."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.activeXBinary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binary settings of ActiveX controls are not searched for links."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двоичные настройки элементов ActiveX не просматриваются на связи."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.linkListBroken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links cannot be removed: the list of external links is damaged."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи не удаляются: список внешних связей повреждён."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.linkNumberInUnknownPlace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links are not removed (links in the workbook: %1$lld): a link that stays would get a new number in a place that is not edited."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи не удаляются (связей в книге: %1$lld): у остающейся связи изменился бы номер там, где книгу не правят."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.notExternalLink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links are not removed: %1$@ is not an ordinary external link."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи не удаляются: %1$@ – не обычная внешняя связь."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.nothingUnused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No external links that can be removed (links in the workbook: %1$lld)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешних связей, которые можно удалить, нет (связей в книге: %1$lld)."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.partUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links cannot be removed: %1$@ cannot be edited (%2$@)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи не удаляются: %1$@ нельзя изменить (%2$@)."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.relationshipUsed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links are not removed: %1$@ refers to a link outside the list of links."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи не удаляются: %1$@ ссылается на связь не только из списка связей."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.sharedWorkbookHistory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links cannot be removed: the workbook keeps a change history of shared editing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи не удаляются: в книге хранится журнал изменений общего доступа."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.tooManyLinks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links cannot be removed: there are more than %1$lld external links."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи не удаляются: внешних связей больше %1$lld."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.tooManyMentions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links cannot be removed: the unused names refer to each other more than %1$lld times."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи не удаляются: неиспользуемые имена ссылаются друг на друга больше %1$lld раз."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.tooManyNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links cannot be removed: there are more than %1$lld names."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи не удаляются: имён больше %1$lld."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.unreadablePart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links cannot be removed: %1$@ could not be read (parts not read: %2$lld)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи не удаляются: не удалось прочитать %1$@ (не прочитано частей: %2$lld)."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.vba": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook has macros: check that they do not use the links that are removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге есть макросы: проверьте, не обращаются ли они к удаляемым связям."
+          }
+        }
+      }
+    },
+    "finding.LINK-001.vbaUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of the macros could not be read: which links they use is not known."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст макросов прочитать не удалось: какие связи им нужны, неизвестно."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.activeXBinary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binary settings of ActiveX controls are not searched for names."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двоичные настройки элементов ActiveX не просматриваются на имена."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.indirect": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas build references from text (INDIRECT): a name composed this way is not found."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы собирают ссылки из текста (ДВССЫЛ, INDIRECT): имя, составленное так, не находится."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.linkListBroken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names cannot be removed: the list of external links is damaged."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена не удаляются: список внешних связей повреждён."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.nothingUnused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No unused names (names in the workbook: %1$lld)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемых имён нет (имён в книге: %1$lld)."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.partUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names cannot be removed: %1$@ cannot be edited (%2$@)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена не удаляются: %1$@ нельзя изменить (%2$@)."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.powerQuery": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook has Power Query queries: check them after removing names."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге есть запросы Power Query: проверьте их после удаления имён."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.sharedWorkbookHistory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names cannot be removed: the workbook keeps a change history of shared editing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена не удаляются: в книге хранится журнал изменений общего доступа."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.tooManyLinks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names cannot be removed: there are more than %1$lld external links."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена не удаляются: внешних связей больше %1$lld."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.tooManyMentions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names cannot be removed: the unused names refer to each other more than %1$lld times."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена не удаляются: неиспользуемые имена ссылаются друг на друга больше %1$lld раз."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.tooManyNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names cannot be removed: there are more than %1$lld names."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена не удаляются: имён больше %1$lld."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.unreadablePart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names cannot be removed: %1$@ could not be read (parts not read: %2$lld)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена не удаляются: не удалось прочитать %1$@ (не прочитано частей: %2$lld)."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.vba": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook has macros: a name composed by a macro from pieces is not found."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге есть макросы: имя, которое макрос составляет из частей, не находится."
+          }
+        }
+      }
+    },
+    "finding.NAME-001.vbaUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text of the macros could not be read: which names they use is not known."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст макросов прочитать не удалось: какие имена им нужны, неизвестно."
           }
         }
       }

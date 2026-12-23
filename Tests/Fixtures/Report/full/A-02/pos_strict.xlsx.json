@@ -433,6 +433,122 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
+          "code" : "A-06.unusedNames",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "integer",
+                "value" : 1
+              },
+              {
+                "kind" : "integer",
+                "value" : 1
+              }
+            ],
+            "key" : "finding.A-06.unusedNames"
+          },
+          "severity" : "info",
+          "subjects" : [
+
+          ]
+        }
+      ],
+      "module" : "A-06",
+      "report" : {
+        "broken" : 0,
+        "external" : 0,
+        "hidden" : 0,
+        "kept" : [
+
+        ],
+        "listed" : [
+          {
+            "group" : "ordinary",
+            "isHidden" : false,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "N"
+            }
+          }
+        ],
+        "state" : {
+          "isCopyAllowed" : true,
+          "obstacles" : [
+
+          ],
+          "unreadable" : [
+
+          ],
+          "warnings" : [
+
+          ]
+        },
+        "total" : 1,
+        "unlisted" : 0,
+        "unused" : [
+          {
+            "count" : 0,
+            "group" : "broken"
+          },
+          {
+            "count" : 0,
+            "group" : "external"
+          },
+          {
+            "count" : 1,
+            "group" : "ordinary"
+          },
+          {
+            "count" : 0,
+            "group" : "hidden"
+          }
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-07",
+      "report" : {
+        "freeAfterNames" : {
+          "bytes" : 0,
+          "count" : 0
+        },
+        "freeNow" : {
+          "bytes" : 0,
+          "count" : 0
+        },
+        "hasNames" : true,
+        "isRefused" : false,
+        "links" : [
+
+        ],
+        "state" : {
+          "isCopyAllowed" : true,
+          "obstacles" : [
+
+          ],
+          "unreadable" : [
+
+          ],
+          "warnings" : [
+
+          ]
+        },
+        "total" : 0,
+        "unlisted" : 0
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -449,11 +565,11 @@
   "summary" : {
     "findings" : {
       "error" : 0,
-      "info" : 1,
+      "info" : 2,
       "warning" : 0
     },
     "modules" : {
-      "completed" : 4,
+      "completed" : 6,
       "failed" : 0,
       "skipped" : 0
     },

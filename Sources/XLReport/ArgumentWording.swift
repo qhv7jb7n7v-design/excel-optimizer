@@ -37,7 +37,8 @@ extension Localizer {
             word(1, named("md.ruleLimit."))
         case "finding.PKG-001.partSkipped":
             word(1, named("md.optimize.skip."))
-        case "finding.PKG-003.partUnreadable", "finding.META-001.partUnreadable":
+        case "finding.PKG-003.partUnreadable", "finding.META-001.partUnreadable", "finding.NAME-001.partUnreadable",
+            "finding.LINK-001.partUnreadable":
             word(1, named("md.reason."))
         case "finding.META-001.printerSettingsPresent":
             word(1, named("md.optimize.printer."))
@@ -49,8 +50,11 @@ extension Localizer {
             }
         case "finding.moduleFailed":
             word(0) { code in
-                let section = ["A-01": "weightMap", "A-02": "structure", "A-03": "images"][code]
-                return section.map { string("ui.section.\($0)") }
+                let title = [
+                    "A-01": "ui.section.weightMap", "A-02": "ui.section.structure", "A-03": "ui.section.images",
+                    "A-06": "ui.module.names", "A-07": "ui.module.links",
+                ][code]
+                return title.map { string($0) }
             }
         default:
             break

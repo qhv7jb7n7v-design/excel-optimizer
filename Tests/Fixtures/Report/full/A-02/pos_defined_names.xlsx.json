@@ -398,6 +398,177 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
+          "code" : "A-06.unusedNames",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "integer",
+                "value" : 6
+              },
+              {
+                "kind" : "integer",
+                "value" : 10
+              }
+            ],
+            "key" : "finding.A-06.unusedNames"
+          },
+          "severity" : "info",
+          "subjects" : [
+
+          ]
+        }
+      ],
+      "module" : "A-06",
+      "report" : {
+        "broken" : 2,
+        "external" : 0,
+        "hidden" : 2,
+        "kept" : [
+          {
+            "count" : 2,
+            "reason" : "builtin"
+          },
+          {
+            "count" : 2,
+            "reason" : "duplicate"
+          }
+        ],
+        "listed" : [
+          {
+            "group" : "ordinary",
+            "isHidden" : false,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Local"
+            },
+            "sheet" : {
+              "sensitivity" : "userName",
+              "value" : "S2"
+            }
+          },
+          {
+            "group" : "ordinary",
+            "isHidden" : false,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Local"
+            },
+            "sheet" : {
+              "sensitivity" : "userName",
+              "value" : "S1"
+            }
+          },
+          {
+            "group" : "hidden",
+            "isHidden" : true,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Secret"
+            }
+          },
+          {
+            "group" : "broken",
+            "isHidden" : false,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Broken"
+            }
+          },
+          {
+            "group" : "broken",
+            "isHidden" : false,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Literal"
+            }
+          },
+          {
+            "group" : "ordinary",
+            "isHidden" : false,
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "OutOfRange"
+            }
+          }
+        ],
+        "state" : {
+          "isCopyAllowed" : true,
+          "obstacles" : [
+
+          ],
+          "unreadable" : [
+
+          ],
+          "warnings" : [
+
+          ]
+        },
+        "total" : 10,
+        "unlisted" : 0,
+        "unused" : [
+          {
+            "count" : 2,
+            "group" : "broken"
+          },
+          {
+            "count" : 0,
+            "group" : "external"
+          },
+          {
+            "count" : 3,
+            "group" : "ordinary"
+          },
+          {
+            "count" : 1,
+            "group" : "hidden"
+          }
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-07",
+      "report" : {
+        "freeAfterNames" : {
+          "bytes" : 0,
+          "count" : 0
+        },
+        "freeNow" : {
+          "bytes" : 0,
+          "count" : 0
+        },
+        "hasNames" : true,
+        "isRefused" : false,
+        "links" : [
+
+        ],
+        "state" : {
+          "isCopyAllowed" : true,
+          "obstacles" : [
+
+          ],
+          "unreadable" : [
+
+          ],
+          "warnings" : [
+
+          ]
+        },
+        "total" : 0,
+        "unlisted" : 0
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -414,11 +585,11 @@
   "summary" : {
     "findings" : {
       "error" : 0,
-      "info" : 1,
+      "info" : 2,
       "warning" : 3
     },
     "modules" : {
-      "completed" : 4,
+      "completed" : 6,
       "failed" : 0,
       "skipped" : 0
     },

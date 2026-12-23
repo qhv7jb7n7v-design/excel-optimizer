@@ -124,7 +124,9 @@ private let link = ExternalLinkInfo(
                 let section = try #require(ReportSections.release01.first { $0.module == module.module })
                 let lines = section.lines(
                     for: report, localizer: Localizer(language: language), redaction: testRedaction(.userJSON))
-                #expect(!lines.isEmpty, "\(url.lastPathComponent) \(module.module.rawValue)")
+                // a workbook without names has no section about them, one without links none about links
+                let hasNothing = (report as? NameReport)?.total == 0 || (report as? LinkReport)?.total == 0
+                #expect(lines.isEmpty == hasNothing, "\(url.lastPathComponent) \(module.module.rawValue)")
                 #expect(!lines.contains { $0.contains("md.") }, "\(url.lastPathComponent)")
             }
         }

@@ -53,6 +53,8 @@ struct IntakeText {
         case "A-01": localizer.t(.moduleWeightMap)
         case "A-02": localizer.t(.moduleStructure)
         case "A-03": localizer.t(.moduleImages)
+        case "A-06": localizer.t(.moduleNames)
+        case "A-07": localizer.t(.moduleLinks)
         default: module.rawValue
         }
     }

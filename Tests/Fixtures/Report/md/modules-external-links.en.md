@@ -15,7 +15,7 @@
 ## Summary
 
 - Errors: 0, warnings: 0, notes: 1
-- Modules completed: 4, failed: 0, skipped: 0
+- Modules completed: 6, failed: 0, skipped: 0
 
 ## File findings
 
@@ -115,5 +115,27 @@ No empty cells or formats set in advance past the data on the checked sheets.
 #### Conditional formatting
 
 No conditional formatting on the checked sheets.
+
+No findings.
+
+### A-06
+
+Completed
+
+
+No findings.
+
+### A-07
+
+Completed
+
+#### Links to other workbooks
+
+| Number | Part | Address | Use | Compressed |
+| --- | --- | --- | --- | ---: |
+| 1 | /xl/externalLinks/externalLink1.xml | ea4d0247146f8e00 | Used | 400 B |
+| 2 | /xl/externalLinks/externalLink2.xml | — | Used | 182 B |
+
+Links nothing refers to: 0 (0 B).
 
 No findings.

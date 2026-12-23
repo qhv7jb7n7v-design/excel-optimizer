@@ -17,6 +17,22 @@
         }
       }
     },
+    "ui.analyze.checkingPlace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking the place for the copy…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверяем место для копии…"
+          }
+        }
+      }
+    },
     "ui.analyze.finished": {
       "localizations": {
         "en": {
@@ -45,6 +61,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Модуль %1$lld из %2$lld: %3$@"
+          }
+        }
+      }
+    },
+    "ui.analyze.opening": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for the disk to answer about “%1$@”…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ждём ответа диска про «%1$@»…"
           }
         }
       }
@@ -229,6 +261,38 @@
         }
       }
     },
+    "ui.module.links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "External links"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внешние связи"
+          }
+        }
+      }
+    },
+    "ui.module.names": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Defined names"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена"
+          }
+        }
+      }
+    },
     "ui.module.structure": {
       "localizations": {
         "en": {
@@ -257,38 +321,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "карта веса"
-          }
-        }
-      }
-    },
-    "ui.analyze.opening": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for the disk to answer about “%1$@”…"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ждём ответа диска про «%1$@»…"
-          }
-        }
-      }
-    },
-    "ui.analyze.checkingPlace": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Checking the place for the copy…"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Проверяем место для копии…"
           }
         }
       }

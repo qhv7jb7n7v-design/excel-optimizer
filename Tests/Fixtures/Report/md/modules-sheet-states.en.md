@@ -15,7 +15,7 @@
 ## Summary
 
 - Errors: 0, warnings: 0, notes: 2
-- Modules completed: 4, failed: 0, skipped: 0
+- Modules completed: 6, failed: 0, skipped: 0
 
 ## File findings
 
@@ -117,5 +117,19 @@ No empty cells or formats set in advance past the data on the checked sheets.
 #### Conditional formatting
 
 No conditional formatting on the checked sheets.
+
+No findings.
+
+### A-06
+
+Completed
+
+
+No findings.
+
+### A-07
+
+Completed
+
 
 No findings.

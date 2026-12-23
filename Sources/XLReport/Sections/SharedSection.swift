@@ -5,6 +5,7 @@ import XLModules
 public enum ReportSections {
     public static let release01: [any ModuleSection] = [
         WeightMapSection(), StructureSection(), ImagesSection(), RangeSection(),
+        NameSection(), LinkSection(),
     ]
 }
 

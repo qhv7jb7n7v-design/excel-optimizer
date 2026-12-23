@@ -19,7 +19,7 @@ An optimized copy cannot be saved because:
 ## Summary
 
 - Errors: 0, warnings: 7, notes: 4
-- Modules completed: 4, failed: 0, skipped: 0
+- Modules completed: 6, failed: 0, skipped: 0
 
 ## File findings
 
@@ -161,3 +161,17 @@ No sheet was checked.
 #### Notes
 
 - `RANGE-001.binaryWorkbook` — Binary workbook (.xlsb): sheet ranges and conditional formatting are not checked.
+
+### A-06
+
+Completed
+
+
+No findings.
+
+### A-07
+
+Completed
+
+
+No findings.
