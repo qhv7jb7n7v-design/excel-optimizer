@@ -49,10 +49,14 @@ def fold(s):
     return s if s.isascii() else unicodedata.normalize("NFC", s.replace("i\u0307", "i").replace("ı", "i"))
 
 
-# groups: string literal | link number | quoted sheet | plain sheet | word after "!" | word
+ERROR = re.compile(r"#[A-Z][A-Z0-9/_]*[!?]?")
+# a bracket group that is no link number: in a column of a table "'" escapes the next character and '"' is a letter
+LINK_AHEAD = rf"(?<![^{SEP}])(?<![\[\]])\[\d+\](?:'(?:[^']|'')*'|{WORD}(?::{WORD})?)?!"
+COLUMN = r"\[(?:[^\[\]']|'.|\[(?:[^\[\]']|'.)*\])*\]"
+# groups: string literal or a bracket group | link number | quoted sheet | plain sheet | word after "!" | word
 TOK = re.compile(
-    r'("(?:[^"]|"")*")|#[A-Z][A-Z0-9/_]*[!?]?'
-    rf"|(?:(?<![^{SEP}])(?<![\[\]])\[(\d+)\])?(?:'((?:[^']|'')*)'|({WORD}(?::{WORD})?))?!({WORD})?|({WORD})")
+    rf'("(?:[^"]|"")*"|(?!{LINK_AHEAD}){COLUMN})|#[A-Z][A-Z0-9/_]*[!?]?'
+    rf"|(?:(?<![^{SEP}])(?<![\[\]])\[(\d+)\])?(?:'((?:[^']|'')*)'|({WORD}(?::{WORD})?))?!({WORD})?|({WORD})", re.S)
 IN_QUOTES = re.compile(r"\[(\d+)\]")
 ANY_INDEX = re.compile(r"\[(\d{1,5})\]")
 # what `unclear` looks at outside of a bracket group and inside of one, where "'" keeps the next character from counting
@@ -136,13 +140,15 @@ class Uses:
     def add(self, text):
         for lit, ext, quoted, sheet, after, word in set(TOK.findall(text)):
             if lit:
-                self.lits.add(fold(lit[1:-1]))
+                self.lits.add(fold(ERROR.sub(" ", lit[1:-1]) if lit[0] == "[" else lit[1:-1]))
                 continue
             if word:
                 self.words.add(fold(word))
                 continue
             m = IN_QUOTES.match(quoted)
             n = ext or (m[1] if m else "")
+            if ":" in sheet and not n:                              # two sheets, or a range from a name: Name:Sheet!B5
+                self.words.add(fold(sheet.split(":")[0]))
             if not n or n == "0":
                 title = (quoted[m.end():] if m else quoted).replace("''", "'") or sheet
                 self.titles.update(fold(x) for x in title.split(":"))

@@ -116,7 +116,7 @@ private func numbers(_ action: PartAction) -> LinkNumbers? {
                 }
             }
         }
-        #expect(compared == 56)
+        #expect(compared == 58)
     }
 
     @Test func namesLeftForOthers() async throws {
@@ -325,6 +325,23 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
         #expect(use.names?.reasons == [.mentioned, nil] && use.obstacles.isEmpty)
         let links = try #require(use.basis).links
         #expect(links.map(\.isHeld) == [false, true] && links.map(\.isMovable) == [true, false])
+    }
+
+    /// Calls are looked for at every byte: a quote in the heading of a column hides none.
+    @Test(arguments: ["Tab[5\"]", "Tab['#]", "Tab[[#Data],['[a\"'']]]"])
+    func callsBehindAHeading(heading: String) {
+        func use(_ formula: String) -> WordUse {
+            var names = NameTable.Builder()
+            names.add("Rate", localSheetId: nil, isHidden: false, isMacro: false, body: "1")
+            let words = WordCollector(WordSearch(names: names.finished(), hasLinks: false))
+            words.formula(formula, .plain)
+            return words.finish()
+        }
+        let constant = use("\(heading)&INDIRECT(\"Rate\")")
+        #expect(constant.callsIndirect && !constant.computesIndirect && constant.texts.contains(0))
+        #expect(use("\(heading)&INDIRECT(\"R\"&\(heading))").computesIndirect)
+        #expect(use("\(heading)&HYPERLINK(\"#\"&\(heading))").computesAddress)
+        #expect(use("\(heading)&HYPERLINK(\"#Rate\")").texts.contains(0))
     }
 
     @Test(arguments: [

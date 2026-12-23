@@ -272,6 +272,9 @@ enum L2Formula {
                 if gap > 0 {
                     index += gap
                 } else if let bang = bang(bytes, from: index) {
+                    // two sheets, or a range from a name to a cell: `Name:Sheet!B5`
+                    let first = wordEnd(bytes, from: index)
+                    if bytes[first] == UInt8(ascii: ":") { word(index..<first) }
                     index = bang + 1
                 } else {
                     let end = wordEnd(bytes, from: index)

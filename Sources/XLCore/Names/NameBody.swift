@@ -311,6 +311,7 @@ package struct NameBody: Equatable, Sendable {
         var i = 0
         var strings = Quotes(bytes, UInt8(ascii: "\""))
         var sheets = Quotes(bytes, UInt8(ascii: "'"))
+        var isUnclosed = false
         while i < bytes.count {
             let byte = bytes[i]
             if byte == UInt8(ascii: "\"") {
@@ -322,15 +323,71 @@ package struct NameBody: Equatable, Sendable {
                 }
                 continue
             }
-            if byte == UInt8(ascii: "#"), i + 1 < bytes.count, bytes[i + 1] &- 65 < 26 {
-                i += 2
-                while i < bytes.count, bytes[i] &- 65 < 26 || bytes[i] &- 48 < 10 || bytes[i] == 95 || bytes[i] == 47 {
-                    i += 1
-                }
-                if i < bytes.count, bytes[i] == UInt8(ascii: "!") || bytes[i] == UInt8(ascii: "?") { i += 1 }
+            if let end = errorEnd(bytes, from: i) {
+                i = end
                 continue
             }
             if let end = prefixed(bytes, at: i, word: word, link: link, sheet: sheet, quotes: &sheets) {
+                i = end
+                continue
+            }
+            if byte == UInt8(ascii: "["), !isUnclosed {
+                // Excel reads no formula with a bracket left open; one search to its end is enough
+                guard let close = columnEnd(bytes, from: i) else {
+                    isUnclosed = true
+                    continue
+                }
+                columnWords(UnsafeBufferPointer(rebasing: bytes[(i + 1)..<close]), word)
+                i = close + 1
+                continue
+            }
+            let end = wordEnd(bytes, from: i)
+            if end > i {
+                word(UnsafeBufferPointer(rebasing: bytes[i..<end]))
+                i = end
+            } else {
+                i += separator(bytes, at: i)
+            }
+        }
+    }
+
+    /// The index past `#REF!` and the like at `start`, or past the first letters of `#Data` of a table.
+    private static func errorEnd(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int? {
+        guard bytes[start] == UInt8(ascii: "#"), start + 1 < bytes.count, bytes[start + 1] &- 65 < 26 else { return nil }
+        var i = start + 2
+        while i < bytes.count, bytes[i] &- 65 < 26 || bytes[i] &- 48 < 10 || bytes[i] == 95 || bytes[i] == 47 {
+            i += 1
+        }
+        if i < bytes.count, bytes[i] == UInt8(ascii: "!") || bytes[i] == UInt8(ascii: "?") { i += 1 }
+        return i
+    }
+
+    /// The `]` that closes the `[` at `open`. In a column of a table `'` takes the meaning from the next character, and
+    /// `"` has none.
+    private static func columnEnd(_ bytes: UnsafeBufferPointer<UInt8>, from open: Int) -> Int? {
+        var depth = 0
+        var i = open
+        while i < bytes.count {
+            switch bytes[i] {
+            case UInt8(ascii: "'"): i += 1
+            case UInt8(ascii: "["): depth += 1
+            case UInt8(ascii: "]"):
+                depth -= 1
+                if depth == 0 { return i }
+            default: break
+            }
+            i += 1
+        }
+        return nil
+    }
+
+    /// The heading of a column calls no name, but its words count: that only keeps a name.
+    private static func columnWords(
+        _ bytes: UnsafeBufferPointer<UInt8>, _ word: (UnsafeBufferPointer<UInt8>) -> Void
+    ) {
+        var i = 0
+        while i < bytes.count {
+            if let end = errorEnd(bytes, from: i) {
                 i = end
                 continue
             }
@@ -344,7 +401,8 @@ package struct NameBody: Equatable, Sendable {
         }
     }
 
-    /// `[N]Sheet!word`, `'…'!word`, `Sheet:Sheet!word`, `!word` at `start`; the index past it, or nil.
+    /// `[N]Sheet!word`, `'…'!word`, `Sheet:Sheet!word`, `!word` at `start`; the index past it, or nil. `Sheet:Sheet!`
+    /// may also be a range from a name to a cell, `Name:Sheet!B5`: the first word of it counts.
     private static func prefixed(
         _ bytes: UnsafeBufferPointer<UInt8>, at start: Int, word: (UnsafeBufferPointer<UInt8>) -> Void,
         link: (UInt32) -> Void, sheet: (UnsafeBufferPointer<UInt8>) -> Void, quotes: inout Quotes
@@ -368,7 +426,12 @@ package struct NameBody: Equatable, Sendable {
             var end = wordEnd(bytes, from: i)
             if end > i, end < bytes.count, bytes[end] == UInt8(ascii: ":") {
                 let second = wordEnd(bytes, from: end + 1)
-                if second > end + 1 { end = second }
+                if second > end + 1 {
+                    if book == nil, second < bytes.count, bytes[second] == UInt8(ascii: "!") {
+                        word(UnsafeBufferPointer(rebasing: bytes[i..<end]))
+                    }
+                    end = second
+                }
             }
             title = i..<end
             i = end

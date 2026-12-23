@@ -362,6 +362,17 @@ def build_names():
             + dn("Plain", "#REF!")),
        ["Plain"], ["Tail"], groups=first, must_catch=["Rate", "Total", "Tail"],
        note="names in text constants stay; a copy without them must be refused: INDIRECT would give #REF!")
+    fx(c, "neg_name_to_sheet.xlsx",
+       book([sheet("SUM(Start:Sheet1!B5)", "SUM(Sheet1:Sheet1!B5)", "SUM(Start1:'Sheet1'!B5)", "SUM(Sheet1!B1:Start2)")],
+            dn("Start", a1) + dn("Sheet1", a1) + dn("Start1", a1) + dn("Start2", a1) + dn("Plain", a1)),
+       ["Plain"], ["Start", "Sheet1", "Start1", "Start2"], must_catch=["Start", "Start1", "Start2"],
+       note="a range from a name to a cell looks like a range of sheets; a name spelled like a sheet stays too; "
+            "Excel 16.118 writes the last two forms, the title in quotes")
+    fx(c, "neg_column_quotes.xlsx",
+       book([sheet("Tab['#]+Rate+'!S'!A1", 'Tab[5"]&amp;HYPERLINK("#Target")', "Tab[[#Data],['[1']]]*2")],
+            dn("Rate", a1) + dn("Target", a1) + dn("Data", a1) + dn("Plain", a1)),
+       ["Plain", "Data"], ["Rate", "Target"], must_catch=["Rate", "Target"],
+       note="in the heading of a column ' escapes a character and a quote is a letter: neither opens a text")
     fx(c, "neg_not_one_word.xlsx", book([sheet("1")], dn("Two words", a1) + dn("A+B", a1) + dn("Plain", a1)),
        ["Plain"], ["Two words", "A+B"], note="other programs write such names; a search by words cannot find them")
     fx(c, "neg_unusual_case.xlsx",

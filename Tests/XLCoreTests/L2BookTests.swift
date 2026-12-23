@@ -301,7 +301,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
     }
 
     @Test func thereAreFixtures() {
-        #expect(Self.fixtures.count == 44)
+        #expect(Self.fixtures.count == 46)
     }
 
     @Test(arguments: fixtures)
@@ -795,7 +795,12 @@ private func expected(_ card: String) throws -> [String: Expected] {
         ("Tab1[It'[2']!x]+Rate", ["Tab1", "Rate"], []), ("window [65]", ["window"], []), ("[2]", [], []),
         (#"INDIRECT("Rate")"#, ["INDIRECT", "Rate"], []),
         (#"INDIRECT("'S 1'!Rate")"#, ["INDIRECT", "S", "1", "Rate"], []),
-        ("Sheet1!Rate", ["Rate"], []), ("'Rate'!A1", ["A1"], []), ("S1:S2!A1:B2", ["A1", "B2"], []),
+        ("Sheet1!Rate", ["Rate"], []), ("'Rate'!A1", ["A1"], []), ("S1:S2!A1:B2", ["S1", "A1", "B2"], []),
+        ("SUM(Start1:'Лист1'!B5)", ["SUM", "Start1", "B5"], []),
+        ("SUM(Лист1!B1:Start1)", ["SUM", "B1", "Start1"], []),
+        ("SUM(Rate:Sheet1!B5)", ["SUM", "Rate", "B5"], []), ("[1]Rate:Sheet1!B5", [], [1]),
+        ("'Rate:Sheet1'!B5+'[1]Rate:S'!x", ["B5"], [1]), ("Tab['#]+Rate+'!S'!A1", ["Tab", "Rate", "A1"], []),
+        (#"Tab[5"]&Rate"#, ["Tab", "Rate"], []),
         ("#REF!+[2]S!#REF!", [], [2]), ("SUM([1]S!A1:[1]S!A9,Итог)", ["SUM", "Итог"], [1, 1]),
         ("[1]!'''\u{44F}'''", [], [1]), ("[99999999999]S!A1", [], []), ("[1]S!A1&\"open", [], [1]),
         ("'open [1]S!A1", [], []), ("", [], []),

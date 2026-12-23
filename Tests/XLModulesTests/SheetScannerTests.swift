@@ -687,10 +687,12 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
             "LINK-001/pos_unused_last.xlsx": [Mentioned(held: [1], counts: [1: 1])],
             "LINK-001/pos_x14_validation.xlsx": [Mentioned(held: [2], counts: [2: 1])],
             "NAME-001/neg_case.xlsx": [Mentioned(["used", "моёимя"])],
+            "NAME-001/neg_column_quotes.xlsx": [Mentioned(["rate", "target"])],
             "NAME-001/neg_every_place.xlsx": [Mentioned(["incell", "incf", "indv", "inlink", "inx14"])],
             "NAME-001/neg_indirect.xlsx": [Mentioned(["bytext"], indirect: "computed")],
             "NAME-001/neg_indirect_constant.xlsx": [Mentioned(["rate", "total"], indirect: "constant")],
             "NAME-001/neg_indirect_in_rule.xlsx": [Mentioned(indirect: "computed")],
+            "NAME-001/neg_name_to_sheet.xlsx": [Mentioned(["sheet1", "start", "start1", "start2"])],
             "NAME-001/neg_string_literal.xlsx": [Mentioned(["mentioned"])],
             "NAME-001/neg_unicode_form.xlsx": [Mentioned(["café", "йод"])],
             "NAME-001/neg_unusual_case.xlsx": [Mentioned(["id", "strasse"])],
@@ -714,7 +716,7 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
                 compared += 1
             }
         }
-        #expect(compared == 56)
+        #expect(compared == 58)
     }
 
     @Test func aBookWithoutNamesAndLinksIsNotSearched() async throws {

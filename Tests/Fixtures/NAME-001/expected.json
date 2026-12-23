@@ -67,6 +67,25 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_column_quotes.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "Rate",
+   "Target"
+  ],
+  "mustCatch": [
+   "Rate",
+   "Target"
+  ],
+  "note": "in the heading of a column ' escapes a character and a quote is a letter: neither opens a text",
+  "removedLinks": [],
+  "removedNames": [
+   "Data",
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "neg_custom_view.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -208,6 +227,27 @@
    "vba",
    "vbaUnreadable"
   ]
+ },
+ "neg_name_to_sheet.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "Sheet1",
+   "Start",
+   "Start1",
+   "Start2"
+  ],
+  "mustCatch": [
+   "Start",
+   "Start1",
+   "Start2"
+  ],
+  "note": "a range from a name to a cell looks like a range of sheets; a name spelled like a sheet stays too; Excel 16.118 writes the last two forms, the title in quotes",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": []
  },
  "neg_not_one_word.xlsx": {
   "blockers": [],

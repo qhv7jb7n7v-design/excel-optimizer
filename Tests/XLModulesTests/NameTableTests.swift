@@ -56,6 +56,7 @@ private func words(_ body: String) -> [String] {
 
     @Test(arguments: [
         ("Sheet1!$A$1+Total", ["sheet1"]), ("'It''s [1]'!Rate", ["it's [1]"]), ("First:Last!x", ["first", "last"]),
+        ("Tab['#]+Rate+'!S'!A1", ["!s"]),
         ("[1]Far!x+'[2]Far too'!x+[3]!x", []), ("[0]!x+[0]Here!x+'[0]Here too'!x", ["here", "here too"]),
         ("\"Text!x\"&Total", []), ("Макросы!R1", ["макросы"]),
     ])
@@ -66,7 +67,16 @@ private func words(_ body: String) -> [String] {
     @Test(arguments: [
         ("Sheet1!$A$1+Total", ["A", "1", "Total"]),
         ("'My sheet'!Rate*2", ["Rate", "2"]),
-        ("First:Last!x", ["x"]),
+        ("First:Last!x", ["First", "x"]),  // or a range from the name `First` to a cell of the sheet `Last`
+        ("SUM(Rate:Sheet1!B5)", ["SUM", "Rate", "B5"]),  // other programs; Excel 16.118 writes the next two
+        ("SUM(Start1:'Лист1'!B5)", ["SUM", "Start1", "B5"]),
+        ("SUM(Лист1!B1:Start1)", ["SUM", "B1", "Start1"]),
+        ("[1]Rate:Sheet1!B5+'Rate:Sheet1'!B5+'[1]Rate:S'!x", ["B5"]),
+        ("[0]Rate:Sheet1!B5", ["B5"]),
+        ("Tab['#]+Rate+'!S'!A1", ["Tab", "Rate", "A1"]),  // `'` escapes in a heading and opens no title
+        ("Tab[5\"]&Rate&\"!x\"", ["Tab", "5", "Rate", "x"]),  // `"` in a heading opens no text
+        ("Tab[[#This Row],['[a'']]]*Rate", ["Tab", "his", "Row", "a", "Rate"]),
+        ("[[[Rate+'S'!x", ["Rate", "x"]),
         ("INDIRECT(\"Sum_\"&A1)", ["INDIRECT", "Sum_", "A1"]),
         ("\"a \"\"b\"\" c\"", ["a", "b", "c"]),
         ("\"open", ["open"]),
@@ -143,7 +153,7 @@ private func words(_ body: String) -> [String] {
 
     /// Long runs of quotes and brackets are read once, not once per character.
     @Test(.timeLimit(.minutes(1))) func hostileBodiesAreLinear() {
-        for piece in ["'", "\"\"", "'a''", "\"a\"\"", "[1]", "[", "#", "'x'!", "a:", "\u{3000}"] {
+        for piece in ["'", "\"\"", "'a''", "\"a\"\"", "[1]", "[", "['", "[a]", "a[[b]", "#", "'x'!", "a:", "\u{3000}"] {
             let body = String(repeating: piece, count: 400_000)
             #expect(NameBody(body).kind != .empty || piece == "\u{3000}")
             _ = words(body)
