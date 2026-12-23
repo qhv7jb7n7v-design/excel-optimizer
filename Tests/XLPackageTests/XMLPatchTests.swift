@@ -270,10 +270,33 @@ private let layouts =
             .init(.attribute, 0..<5, replacement: Array("r=\"1\"".utf8)),
             .init(.value, 0..<5, replacement: Array("a\"b".utf8)), .init(.value, 0..<5, replacement: Array("a'b".utf8)),
             .init(.value, 0..<5, replacement: Array("a<b".utf8)), .init(.value, 0..<5, replacement: Array("a&b".utf8)),
-            .init(.value, 0..<5, replacement: [0x41, 0x0A]),
+            .init(.value, 0..<5, replacement: [0x41, 0x0A]), .init(.digits, 5..<6),
+            .init(.digits, 5..<5, replacement: Array("1".utf8)), .init(.digits, 5..<6, replacement: Array("1]".utf8)),
+            .init(.digits, 5..<6, replacement: Array("-1".utf8)), .init(.digits, 5..<6, replacement: Array("٣".utf8)),
         ] {
             #expect(throws: SplicePatchError.malformed, "\(wrong)") { try list([wrong]) }
         }
+    }
+
+    @Test func digitsMeetOtherPatches() throws {
+        // <f>[9]A!B1</f>
+        let digits = SplicePatch(.digits, 4..<5, replacement: Array("10".utf8))
+        for wrong: SplicePatch in [
+            digits, .init(.digits, 3..<5, replacement: Array("1".utf8)), .init(.value, 4..<9),
+            .init(.attribute, 2..<5), .init(.element, 0..<14),
+        ] {
+            if wrong.kind != .element {
+                #expect(throws: SplicePatchError.overlap, "\(wrong)") { try list([digits, wrong]) }
+            }
+            #expect(throws: SplicePatchError.overlap, "\(wrong)") { try list([wrong, digits]) }
+        }
+        // the element around it goes, and the number with it; the other way round is a mistake
+        let element = SplicePatch(.element, 0..<14)
+        #expect(try list([digits, element]).patches == [element])
+        // numbers are never joined
+        let next = SplicePatch(.digits, 7..<8, replacement: Array("1".utf8))
+        #expect(try list([next, digits]).patches == [digits, next])
+        #expect(try list([next, digits]).sizeChange == 1)
     }
 
     @Test func theLimitCountsPatchesAfterMerging() throws {
@@ -322,7 +345,8 @@ private let layouts =
 
 @Suite struct PatchedSourceTests {
     private static let text =
-        "<w é='漢'>\r\n<d ref=\"A1:XFD9\"/><r s='' h=\"😀\"><c s=\"1\"/><c>é</c></r><b/><b>漢</b>\t<z  k = 'v'/></w>"
+        "<w é='漢'>\r\n<d ref=\"A1:XFD9\"/><r s='' h=\"😀\"><c s=\"1\"/><c>é</c></r><b/><b>漢</b>\t<z  k = 'v'/>"
+        + "<f>'[100]Ж'!A1+[9]é!B2</f></w>"
 
     private static func patches() throws -> [SplicePatch] {
         [
@@ -340,13 +364,47 @@ private let layouts =
                 try range(of: "<b>漢</b>", in: text).upperBound..<(try range(of: "<b>漢</b>", in: text).upperBound),
                 replacement: Array("<i/><i/>".utf8)),
             .init(.attribute, try range(of: "  k = 'v'", in: text)),
+            .init(.digits, try range(of: "100", in: text), replacement: Array("7".utf8)),
+            .init(
+                .digits,
+                try range(of: "9]é", in: text).lowerBound..<(try range(of: "9]é", in: text).lowerBound + 1),
+                replacement: Array("10".utf8)),
         ]
     }
 
     @Test func everyKindOfPatch() throws {
         #expect(
             try patch(Self.text, Self.patches())
-                == "<w é='漢'>\r\n<d ref=\"A1\"/><r s='42'></r><n>ж</n><b>漢</b><i/><i/>\t<z/></w>")
+                == "<w é='漢'>\r\n<d ref=\"A1\"/><r s='42'></r><n>ж</n><b>漢</b><i/><i/>\t<z/>"
+                + "<f>'[7]Ж'!A1+[10]é!B2</f></w>")
+    }
+
+    /// The brackets must touch the digits, and nothing but digits may go.
+    @Test func digitsOutsideBracketsAreRefused() {
+        let text = "<f>[12]A!B3+T[x4]+[5 ]+(6)</f>"
+        let good: Range<Int64> = 4..<6
+        for (range, fits) in [
+            (good, true), (4..<5, false), (5..<6, false), (3..<6, false), (4..<7, false), (10..<11, false),
+            (15..<16, false), (14..<16, false), (19..<20, false), (19..<21, false), (24..<25, false),
+        ] as [(Range<Int64>, Bool)] {
+            for sizes in [[], [1]] {
+                let source = PatchedSource(
+                    PieceSource(Array(text.utf8), sizes: sizes),
+                    sorted: [SplicePatch(.digits, range, replacement: Array("7".utf8))])
+                let result = drain(source, chunk: 64)
+                if fits {
+                    #expect(result == .success(Array(text.replacing("12", with: "7").utf8)))
+                } else {
+                    #expect(result == .failure(.sizeMismatch), "\(range)")
+                    #expect(source.spliceFailure == .desync)
+                }
+            }
+        }
+        // the part ends where the "]" should be
+        let cut = PatchedSource(
+            PieceSource(Array("[1".utf8)), sorted: [SplicePatch(.digits, 1..<2, replacement: Array("2".utf8))])
+        #expect(drain(cut, chunk: 64) == .failure(.sizeMismatch))
+        #expect(cut.spliceFailure == .desync)
     }
 
     @Test func chunkBoundaryAtEveryByte() throws {

@@ -413,6 +413,57 @@ private func elementCount(_ bytes: [UInt8]) throws -> Int {
         #expect(spliceError(text, [dropRelationship("a")]) == .overlap)
     }
 
+    // MARK: many selectors
+
+    private func overrides(_ count: Int) -> String {
+        "<Types xmlns=\"\(contentTypesNamespace)\">"
+            + (0..<count).map { "<Override PartName=\"/xl/Links/link\($0).xml\" ContentType=\"t\"/>" }.joined()
+            + "</Types>"
+    }
+
+    /// A hostile book: every selector was once compared with every `Override`, 10 billion times here.
+    @Test func aHundredThousandOverridesTakeLinearTime() throws {
+        let count = 100_000
+        let bytes = Array(overrides(count).utf8)
+        let edits = (0..<count).reversed().map { dropOverride("/XL/links/LINK\($0).xml") }
+        let start = ContinuousClock.now
+        let result = try splice(bytes, edits)
+        #expect(ContinuousClock.now - start < timeLimit(20))
+        #expect(String(decoding: result, as: UTF8.self) == overrides(0))
+    }
+
+    @Test func aHundredThousandRelationshipsTakeLinearTime() throws {
+        let count = 100_000
+        let text = rels((0..<count).map { "<Relationship Id=\"rId\($0)\"/>" }.joined())
+        let edits = (0..<count).filter { $0 % 2 == 1 }.map { dropRelationship("rId\($0)") }
+        let start = ContinuousClock.now
+        let result = try splice(Array(text.utf8), edits)
+        #expect(ContinuousClock.now - start < timeLimit(20))
+        let kept = rels((0..<count).filter { $0 % 2 == 0 }.map { "<Relationship Id=\"rId\($0)\"/>" }.joined())
+        #expect(String(decoding: result, as: UTF8.self) == kept)
+    }
+
+    /// Two spellings that Swift calls the same string are two ids in the file.
+    @Test func idsCompareByBytes() throws {
+        let text = rels("<Relationship Id=\"\u{E9}\"/><Relationship Id=\"e\u{301}\"/>")
+        #expect(try splice(text, [dropRelationship("e\u{301}")]) == rels("<Relationship Id=\"\u{E9}\"/>"))
+        #expect(try splice(text, [dropRelationship("\u{E9}"), dropRelationship("e\u{301}")]) == rels(""))
+        // the case of an id counts, that of a part name does not
+        #expect(spliceError(rels("<Relationship Id=\"RID1\"/>"), [dropRelationship("rId1")]) != nil)
+    }
+
+    /// Equal selectors count each for itself, and the first one that is over its number is named.
+    @Test func equalSelectorsAreCountedApart() {
+        let text = rels("<Relationship Id=\"a\"/><Relationship Id=\"b\"/><Relationship Id=\"a\"/>")
+        #expect(
+            spliceError(text, [dropRelationship("a", expected: 2), dropRelationship("b"), dropRelationship("a")])
+                == .matchCount(edit: 2, expected: 1, found: 2))
+        #expect(spliceError(text, [dropRelationship("b"), dropRelationship("b")]) == .overlap)
+        #expect(throws: Never.self) {
+            try splice(sheet("<pageSetup r:id=\"rId1\"/>"), [cutPageSetup(["rId1", "rId2", "rId1"])])
+        }
+    }
+
     // MARK: a broken lexer
 
     @Test func tamperedLexerIsCaughtBySAX2() throws {

@@ -244,12 +244,23 @@ extension SplicedSource: Sendable {}
 private final class SpliceSession: ByteSource, XMLEventHandler {
     /// One edit, resolved against the vocabulary.
     private struct Plan {
-        let element: XMLNameID
         let elementLocal: [UInt8]
-        let key: XMLNameID  // the attribute the selector reads
-        let keyName: XMLName
+        let keyName: XMLName  // the attribute the selector reads
         let removed: (id: XMLNameID, name: XMLName)?  // nil: the whole element
-        let matches: (String) -> Bool
+    }
+
+    /// The edits of one element name by the value they ask for: a part may have as many elements as there are
+    /// edits, and each is looked up once. Bytes, not strings: Swift takes "é" and "e\u{301}" for one string.
+    private struct Lookup {
+        let key: XMLNameID  // the attribute the selectors read
+        let ignoresCase: Bool
+        var edits: [[UInt8]: [Int]] = [:]
+
+        /// The value of the element, and the edits that ask for it, in their order.
+        func matches(_ element: borrowing XMLStartElement) -> (value: String, edits: [Int]) {
+            guard let value = element.attribute(key) else { return ("", []) }
+            return (value, edits[Array((ignoresCase ? PackageIndex.key(value) : value).utf8)] ?? [])
+        }
     }
 
     private struct Match {
@@ -260,6 +271,7 @@ private final class SpliceSession: ByteSource, XMLEventHandler {
 
     let vocabulary: XMLVocabulary
     private let plans: [Plan]
+    private let lookups: [XMLNameID: Lookup]
     private let edits: [SpliceEdit]
     private var feed: XMLLexerFeed
     private var started = 0
@@ -278,37 +290,41 @@ private final class SpliceSession: ByteSource, XMLEventHandler {
             return XMLNameID(rawValue: Int32(names.count - 1))
         }
         var plans: [Plan] = []
-        for edit in edits {
+        var lookups: [XMLNameID: Lookup] = [:]
+        for (index, edit) in edits.enumerated() {
             let element: XMLName
             let key: XMLName
-            let matches: (String) -> Bool
+            let values: [String]
+            var ignoresCase = false
             switch edit.selector {
             case .relationship(let wanted):
                 element = XMLName(.packageRelationships, "Relationship")
                 key = XMLName(nil, "Id")
-                matches = { $0.utf8.elementsEqual(wanted.utf8) }
+                values = [wanted]
             case .contentTypeOverride(let part):
                 element = XMLName(.contentTypes, "Override")
                 key = XMLName(nil, "PartName")
-                let wanted = part.asciiLowercased
-                matches = { PackageIndex.key($0).utf8.elementsEqual(wanted.utf8) }
+                values = [part.asciiLowercased]
+                ignoresCase = true
             case .pageSetup(let ids):
                 element = XMLName(.spreadsheetML, "pageSetup")
                 key = XMLName(.officeRelationships, "id")
-                matches = { value in ids.contains { $0.utf8.elementsEqual(value.utf8) } }
+                values = ids
             }
             let removed: (id: XMLNameID, name: XMLName)? =
                 switch edit.removal {
                 case .element: nil
                 case .attribute(let name): (id: id(name), name: name)
                 }
-            plans.append(
-                Plan(
-                    element: id(element), elementLocal: Array(element.localName.utf8), key: id(key), keyName: key,
-                    removed: removed, matches: matches))
+            plans.append(Plan(elementLocal: Array(element.localName.utf8), keyName: key, removed: removed))
+            let empty = Lookup(key: id(key), ignoresCase: ignoresCase)
+            for value in Set(values.map { Array($0.utf8) }) {
+                lookups[id(element), default: empty].edits[value, default: []].append(index)
+            }
         }
         vocabulary = XMLVocabulary(names)
         self.plans = plans
+        self.lookups = lookups
         var elementNames: [[UInt8]] = []
         var attributeNames: [[UInt8]] = []
         for plan in plans {
@@ -351,15 +367,15 @@ private final class SpliceSession: ByteSource, XMLEventHandler {
         }
         started += 1
         let name = element.name
-        let planned = name.map { id in plans.indices.filter { plans[$0].element == id } } ?? []
+        let lookup = name.flatMap { lookups[$0] }
         // a vocabulary element is always one the lexer keeps; an interesting tag in another namespace is not
-        guard planned.isEmpty || (tag.interest != nil && feed.lexer.details[tag.ordinal] != nil) else {
+        guard lookup == nil || (tag.interest != nil && feed.lexer.details[tag.ordinal] != nil) else {
             return desync()
         }
         var marked = false
-        for index in planned {
+        let (value, matched) = lookup?.matches(element) ?? ("", [])
+        for index in matched {
             let plan = plans[index]
-            guard let value = element.attribute(plan.key), plan.matches(value) else { continue }
             var removedValue: String?
             if let removed = plan.removed {
                 guard let found = element.attribute(removed.id) else { continue }
@@ -527,7 +543,7 @@ enum XMLAttributeValue {
         return result
     }
 
-    private static func reference(_ body: ArraySlice<UInt8>) -> [UInt8]? {
+    static func reference(_ body: ArraySlice<UInt8>) -> [UInt8]? {
         switch String(decoding: body, as: UTF8.self) {
         case "lt": return [UInt8(ascii: "<")]
         case "gt": return [UInt8(ascii: ">")]

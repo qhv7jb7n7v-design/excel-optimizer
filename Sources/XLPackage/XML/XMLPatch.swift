@@ -12,6 +12,8 @@ package struct SplicePatch: Sendable, Hashable {
         case value
         /// Nothing: whole elements are put in right after a ">".
         case insertion
+        /// The number of an external link in a formula: digits between "[" and "]", which stay (design 4.2, 5.1).
+        case digits
     }
 
     package let kind: Kind
@@ -41,6 +43,7 @@ package struct SplicePatch: Sendable, Hashable {
                 $0 < 0x20 || $0 == UInt8(ascii: "<") || $0 == UInt8(ascii: "&") || Self.isQuote($0)
             }
         case .insertion: return range.isEmpty && Self.isMarkup(replacement)
+        case .digits: return !range.isEmpty && !replacement.isEmpty && replacement.allSatisfy(Self.isDigit)
         }
     }
 
@@ -50,6 +53,10 @@ package struct SplicePatch: Sendable, Hashable {
 
     static func isSpace(_ byte: UInt8) -> Bool {
         byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D
+    }
+
+    static func isDigit(_ byte: UInt8) -> Bool {
+        (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
     }
 
     static func isQuote(_ byte: UInt8) -> Bool {
@@ -167,8 +174,8 @@ package final class PatchedSource: ByteSource {
 
     private enum Step {
         case copying  // up to the next patch
-        case dropping(quote: UInt8?)  // inside its range; the quote around it for a value
-        case closing(quote: UInt8)  // the next source byte must be this quote
+        case dropping(until: UInt8?)  // inside its range; the byte that must follow it for a value or digits
+        case closing(UInt8)  // the next source byte must be this one
         case inserting(from: Int)  // bytes of the replacement already written
     }
 
@@ -217,15 +224,20 @@ package final class PatchedSource: ByteSource {
                 output[written...].copyBytes(from: buffer[index..<(index + count)])
                 written += count
                 advance(count)
-            case .dropping(let quote):
+            case .dropping(let closing):
                 let range = patches[next].range
                 let count = Int(min(range.upperBound - position, Int64(filled - index)))
                 if position == range.lowerBound, !Self.starts(patches[next].kind, buffer[index]) { return try fail() }
-                if let quote, buffer[index..<(index + count)].contains(quote) { return try fail() }
+                let dropped = buffer[index..<(index + count)]
+                if patches[next].kind == .digits {
+                    guard dropped.allSatisfy(SplicePatch.isDigit) else { return try fail() }
+                } else if let closing, dropped.contains(closing) {
+                    return try fail()
+                }
                 advance(count)
-                if position == range.upperBound { try leaveRange(quote: quote) }
-            case .closing(let quote):
-                guard buffer[index] == quote else { return try fail() }
+                if position == range.upperBound { try leaveRange(closing: closing) }
+            case .closing(let closing):
+                guard buffer[index] == closing else { return try fail() }
                 step = .inserting(from: 0)
             case .inserting: break  // handled above
             }
@@ -244,26 +256,32 @@ package final class PatchedSource: ByteSource {
     private func enterPatch() throws(PartReadError) {
         let patch = patches[next]
         switch patch.kind {
-        case .element, .attribute: step = .dropping(quote: nil)
+        case .element, .attribute: step = .dropping(until: nil)
         case .value:
             guard let quote = previous, SplicePatch.isQuote(quote) else {
                 _ = try fail()
                 return
             }
-            step = patch.range.isEmpty ? .closing(quote: quote) : .dropping(quote: quote)
+            step = patch.range.isEmpty ? .closing(quote) : .dropping(until: quote)
         case .insertion:
             guard previous == UInt8(ascii: ">") else {
                 _ = try fail()
                 return
             }
             step = .inserting(from: 0)
+        case .digits:
+            guard previous == UInt8(ascii: "[") else {
+                _ = try fail()
+                return
+            }
+            step = .dropping(until: UInt8(ascii: "]"))
         }
     }
 
     /// The whole range is dropped; `previous` is its last byte.
-    private func leaveRange(quote: UInt8?) throws(PartReadError) {
-        if let quote {
-            step = .closing(quote: quote)
+    private func leaveRange(closing: UInt8?) throws(PartReadError) {
+        if let closing {
+            step = .closing(closing)
             return
         }
         guard let last = previous,
@@ -285,7 +303,7 @@ package final class PatchedSource: ByteSource {
         switch kind {
         case .element: byte == UInt8(ascii: "<")
         case .attribute: SplicePatch.isSpace(byte)
-        case .value, .insertion: true
+        case .value, .insertion, .digits: true
         }
     }
 
