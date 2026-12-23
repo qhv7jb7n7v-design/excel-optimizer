@@ -5,9 +5,9 @@
 
 All notable changes by version. Full release notes (RU/EN) are in [docs/release-notes/](docs/release-notes/).
 
-## [0.3.1]
+## [0.4.0] — готовится / in preparation
 
-Исправления 0.3.0, справка RU/EN ([docs/help/](docs/help/)). / Fixes for 0.3.0, help in Russian and English.
+- Справка RU/EN ([docs/help/](docs/help/)). / Help in Russian and English.
 
 - Операция предлагается, только если её части можно и изменить, и потом проверить; части в UTF-16 и повторы в служебных
   частях больше не срывают всю оптимизацию. / An operation is offered only if its parts can be both edited and checked
@@ -100,7 +100,6 @@ a comparison of the sheets before saving.
 - Приложение для macOS 15+ (Apple silicon) и командная строка `xlopt analyze`; отчёт в Markdown (RU/EN) и JSON. /
   App for macOS 15+ (Apple silicon) and the `xlopt analyze` command line; Markdown (RU/EN) and JSON reports.
 
-[0.3.1]: docs/release-notes/0.3.1.md
 [0.3.0]: docs/release-notes/0.3.0.md
 [0.2.0]: docs/release-notes/0.2.0.md
 [0.1.0]: docs/release-notes/0.1.0.md

@@ -2,7 +2,7 @@
 
 [RU](ru.md) · **EN**
 
-This help describes version 0.3.1. What has changed is in the release notes of [0.3.1](../release-notes/0.3.1.md#english) and [0.3.0](../release-notes/0.3.0.md#english).
+This help describes version 0.4, in preparation. How it differs from 0.3.0 is in the [CHANGELOG](../../CHANGELOG.md).
 
 - [What the app does](#what-the-app-does)
 - [Installation and first launch](#installation-and-first-launch)
