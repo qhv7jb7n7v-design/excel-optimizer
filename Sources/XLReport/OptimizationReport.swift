@@ -1,4 +1,5 @@
 import Foundation
+import XLCore
 
 // The report of `xlopt optimize` (design 2.2, section 7): what was offered, what was chosen, what the dry run
 // and the write gave, and why nothing was written when nothing was. One value for Markdown and JSON.
@@ -172,6 +173,27 @@ public struct OptimizationL1: Codable, Sendable, Hashable {
     }
 }
 
+/// What becomes of the names and links with the selection (design 4.2, 6): counts only. The names are in the file of
+/// `--removed-list`, and no address is here.
+public struct OptimizationBook: Codable, Sendable, Hashable {
+    /// The selected groups.
+    public let names: [NameGroupOutcome]
+    /// Links removed.
+    public let links: Int
+    /// Why the selected links stay, all of them.
+    public let linkRefusal: LinkRefusal?
+    /// Links that would go too if every unused name went.
+    public let waiting: WaitingLinks?
+
+    public init?(_ outcome: BookOutcome?, waiting: WaitingLinks?) {
+        guard let outcome else { return nil }
+        names = outcome.groups
+        links = outcome.removedLinks.count
+        linkRefusal = outcome.linkRefusal
+        self.waiting = waiting
+    }
+}
+
 public struct OptimizationReport: Codable, Sendable {
     public static let version = 1
 
@@ -192,6 +214,8 @@ public struct OptimizationReport: Codable, Sendable {
     public let l2: OptimizationL2?
     /// Only with `--dry-run`.
     public let figures: OptimizationFigures?
+    /// nil: neither names nor links are selected.
+    public let book: OptimizationBook?
     public let codecs: String?
     /// What happened to every planned part (dry run: as it would).
     public let parts: [PartOutcome]
@@ -201,7 +225,7 @@ public struct OptimizationReport: Codable, Sendable {
         xloptVersion: String, outcome: OptimizationOutcome, format: FormatInfo, policy: OptimizationPolicyEntry,
         selected: [OpportunityID], opportunities: [OptimizationEntry], sizes: OptimizationSizes?,
         sourceSHA256: String?, l1: OptimizationL1?, codecs: String?, parts: [PartOutcome], findings: [Finding],
-        l2: OptimizationL2? = nil, figures: OptimizationFigures? = nil
+        l2: OptimizationL2? = nil, figures: OptimizationFigures? = nil, book: OptimizationBook? = nil
     ) {
         optimizationReportVersion = Self.version
         self.xloptVersion = xloptVersion
@@ -215,6 +239,7 @@ public struct OptimizationReport: Codable, Sendable {
         self.l1 = l1
         self.l2 = l2
         self.figures = figures
+        self.book = book
         self.codecs = codecs
         self.parts = parts.sorted { $0.part < $1.part }
         self.findings = Self.ordered(findings)

@@ -192,6 +192,22 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 | `RANGE-002` | убирает формат, заранее заданный для пустых строк за данными; у пустых столбцов — только если от него не зависит высота строк | `futureInputFormat`: данные, введённые туда позже, могут получить обычный формат; в книгах с макросами — ещё и `usedRangeChange` |
 | `RANGE-003` | объединяет одинаковые правила условного форматирования | `conditionalFormatMerge`: правка общего правила изменит весь его диапазон |
 
+Имена и связи (с версии 0.4). Все операции — среднего риска:
+
+| Операция | Что делает | Подтверждение (`--confirm`) |
+| --- | --- | --- |
+| `NAME-001.broken`, `NAME-001.external` | удаляет неиспользуемые имена: битые и ведущие в другие книги | `definedNameRemoval` |
+| `NAME-001.ordinary`, `NAME-001.hidden` | удаляет неиспользуемые обычные и скрытые имена | `definedNameRemoval` и `plainNameRemoval` |
+| `LINK-001` | удаляет связи с другими книгами, на которые нет ссылок, вместе с сохранёнными данными | `externalLinkRemoval` |
+
+Обращения к именам из других книг, документов и макросов проверить нельзя. `--only NAME-001` называет только первые две
+группы. `--removed-list` пишет после копии тот же список удалённого, что и `xlopt validate`; адреса связей в нём и в
+отчёте заменены хешами.
+
+```bash
+xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm definedNameRemoval,externalLinkRemoval --removed-list удалено.txt
+```
+
 **Изменение против 0.2.** `xlopt optimize` без `--only` теперь удаляет и пустые ячейки за данными (`RANGE-001`; в книгах
 с макросами — только с подтверждением). Данные, введённые туда позже, могут получить обычный формат. Чтобы ячейки
 остались, добавьте `--skip RANGE-001`:
@@ -609,6 +625,22 @@ Operations on sheets:
 | `RANGE-001.noData` | removes the same kind of empty cells on sheets without data | `blankSheetFormats`: if a sheet is a blank form, its formats (dates, numbers, leading zeros) are lost; in workbooks with macros, `usedRangeChange` as well |
 | `RANGE-002` | removes the format set in advance for empty rows past the data; for empty columns, only if the row heights do not depend on it | `futureInputFormat`: data entered there later may get the default format; in workbooks with macros, `usedRangeChange` as well |
 | `RANGE-003` | merges identical conditional formatting rules | `conditionalFormatMerge`: editing a merged rule changes its whole range |
+
+Names and links (from version 0.4). All these operations are of medium risk:
+
+| Operation | What it does | Confirmation (`--confirm`) |
+| --- | --- | --- |
+| `NAME-001.broken`, `NAME-001.external` | removes unused defined names: broken ones and those that point to other workbooks | `definedNameRemoval` |
+| `NAME-001.ordinary`, `NAME-001.hidden` | removes unused ordinary and hidden names | `definedNameRemoval` and `plainNameRemoval` |
+| `LINK-001` | removes links to other workbooks that nothing refers to, with their saved data | `externalLinkRemoval` |
+
+References to the names from other workbooks, documents and macros cannot be checked. `--only NAME-001` names the first
+two groups only. `--removed-list` writes, after the copy, the same list of what is gone as `xlopt validate`; link
+addresses in it and in the report are replaced by hashes.
+
+```bash
+xlopt optimize Book.xlsx --out Book.small.xlsx --confirm definedNameRemoval,externalLinkRemoval --removed-list removed.txt
+```
 
 **Changed since 0.2.** `xlopt optimize` without `--only` now also removes empty cells past the data (`RANGE-001`; in
 workbooks with macros, only with confirmation). Data entered there later may get the default format. To keep the cells,

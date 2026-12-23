@@ -71,6 +71,11 @@ public enum OptimizationCounts {
         "RANGE-001.formatDependentFormulas", "RANGE-001.binaryWorkbook", "RANGE-001.unsupportedEncoding",
         "RANGE-001.unreadableSheet", "RANGE-001.limitExceeded", "RANGE-001.tailNoData", "RANGE-002.unreadableSheet",
         "RANGE-003.unreadableSheet", "RANGE-003.unexpectedMarkup", "RANGE-003.limitExceeded", "A-05.partUnreadable",
+        "NAME-001.sharedWorkbookHistory", "NAME-001.linkListBroken", "NAME-001.unreadablePart",
+        "NAME-001.tooManyNames", "NAME-001.tooManyLinks", "NAME-001.tooManyMentions", "NAME-001.partUnreadable",
+        "LINK-001.sharedWorkbookHistory", "LINK-001.linkListBroken", "LINK-001.unreadablePart",
+        "LINK-001.tooManyNames", "LINK-001.tooManyLinks", "LINK-001.tooManyMentions", "LINK-001.partUnreadable",
+        "LINK-001.linkNumberInUnknownPlace", "LINK-001.notExternalLink", "LINK-001.relationshipUsed",
     ]
 
     /// What the findings say once this selection is known. A sheet without data stays as it is until

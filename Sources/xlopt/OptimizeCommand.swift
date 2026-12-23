@@ -25,7 +25,8 @@ struct OptimizeCommand {
     /// The operations `--only` and `--skip` may name besides the module ids.
     static let knownOperations: Set<String> = [
         "PKG-001", "PKG-003", "META-001.thumbnail", "META-001.printerSettings", "RANGE-001",
-        "RANGE-001.noData", "RANGE-002", "RANGE-003",
+        "RANGE-001.noData", "RANGE-002", "RANGE-003", "NAME-001.broken", "NAME-001.external", "NAME-001.ordinary",
+        "NAME-001.hidden", "LINK-001",
     ]
 
     func run() async -> Outcome {
@@ -42,6 +43,12 @@ struct OptimizeCommand {
         let reportFile = options.report.map {
             OutputFile(path: $0, input: options.file, keyFile: nil, workbook: options.out)
         }
+        let listFiles = options.removedList.map { path in
+            [options.out, options.report].map { other in
+                OutputFile(
+                    path: path, input: options.file, keyFile: nil, workbook: other, overwrite: options.overwrite)
+            }
+        }
         do throws(OutputFile.Refusal) {
             try workbook?.check()
         } catch {
@@ -53,24 +60,84 @@ struct OptimizeCommand {
             return Outcome(exitCode: ExitCode.cannotCreate, errors: [refusal(error, option: "--report")])
         }
 
+        for (index, file) in (listFiles ?? []).enumerated() {
+            do throws(OutputFile.Refusal) {
+                try file.check()
+            } catch {
+                return Outcome(exitCode: ExitCode.cannotCreate, errors: [listRefusal(error, isOut: index == 0)])
+            }
+        }
+
         let run = Run(command: self, start: start)
         let result = await run.execute()
         if Task.isCancelled && result.exitCode != ExitCode.interrupted { return interrupted }
         guard let report = result.report else { return result.outcome }
-        return deliver(report, result: result.outcome, to: reportFile)
+        // one key: an address has one hash in the report and in the list
+        let redaction = Redaction.random(profile: .userJSON)
+        var outcome = result.outcome
+        var listFailure: Outcome?
+        if let written = result.written, let listFiles {
+            listFailure = write(written, redaction, to: listFiles)
+            if Task.isCancelled { return interrupted }
+        }
+        if let listFailure {
+            // the copy is there: the report still says what went into it
+            outcome.exitCode = listFailure.exitCode
+            outcome.errors += listFailure.errors
+        }
+        return deliver(report, redaction, result: outcome, to: reportFile)
+    }
+
+    /// `--removed-list`, only after a copy was written: the same rows as `xlopt validate` gives for the two books.
+    /// nil: written.
+    private func write(_ written: Written, _ redaction: Redaction, to files: [OutputFile]) -> Outcome? {
+        let tabs = (written.source.context?.sheets.entries ?? []).compactMap { entry -> (Int, SensitiveText)? in
+            guard let index = entry.index, case .value(let name) = entry.name else { return nil }
+            return (index, name)
+        }
+        let renderer = RemovedListRenderer(
+            language: messages.localizer.language, redaction: redaction,
+            sheets: Dictionary(tabs, uniquingKeysWith: { first, _ in first }))
+        guard let file = files.first else { return nil }
+        do {
+            let data = try renderer.file(written.removed, from: written.source)
+            for file in files { try file.check() }
+            try file.write(data)
+        } catch is CancellationError {
+            return interrupted
+        } catch let refused as OutputFile.Refusal {
+            return Outcome(exitCode: ExitCode.cannotCreate, errors: [listRefusal(refused, isOut: true)])
+        } catch {
+            return Outcome(
+                exitCode: ExitCode.cannotCreate,
+                errors: [messages.error("cli.validate.error.listWriteFailed", [file.path])])
+        }
+        return nil
+    }
+
+    private func listRefusal(_ refusal: OutputFile.Refusal, isOut: Bool) -> String {
+        let path = options.removedList ?? ""
+        return switch refusal {
+        case .isInput: messages.error("cli.optimize.error.listIsInput")
+        case .isWorkbook: messages.error(isOut ? "cli.optimize.error.listIsOut" : "cli.validate.error.listIsReport")
+        case .exists: messages.error("cli.optimize.error.listExists", [path])
+        case .notFile, .isKey, .wrongExtension: messages.error("cli.validate.error.listNotFile", [path])
+        }
     }
 
     // MARK: Output
 
-    private func deliver(_ report: OptimizationReport, result: Outcome, to file: OutputFile?) -> Outcome {
+    private func deliver(
+        _ report: OptimizationReport, _ redaction: Redaction, result: Outcome, to file: OutputFile?
+    ) -> Outcome {
         let data: Data
         switch options.format {
         case .md:
             let renderer = OptimizationRenderer(language: messages.localizer.language)
-            data = Data(renderer.render(report, redaction: .random(profile: .userJSON)).utf8)
+            data = Data(renderer.render(report, redaction: redaction).utf8)
         case .json:
             do {
-                var encoded = try ReportExport.makeEncoder(.random(profile: .userJSON)).encode(report)
+                var encoded = try ReportExport.makeEncoder(redaction).encode(report)
                 encoded.append(0x0A)
                 data = encoded
             } catch {
@@ -130,7 +197,14 @@ func operation(_ id: OpportunityID, matches name: String) -> Bool {
 private struct RunResult {
     var outcome: Outcome
     var report: OptimizationReport?
+    /// Set when a copy was written.
+    var written: Written?
     var exitCode: Int32 { outcome.exitCode }
+}
+
+private struct Written {
+    let removed: RemovedList
+    let source: PreflightResult
 }
 
 private struct SilentOrVerbose: CoreLog {
@@ -186,7 +260,7 @@ extension OptimizeCommand {
                 required: [WriteConfirmation]? = nil, selected: [OpportunityID] = [],
                 entries: [OptimizationEntry] = [], sizes: OptimizationSizes? = nil, sha: String? = nil,
                 l1: L1Report? = nil, codecs: String? = nil, parts: [PartOutcome] = [], l2: L2Report? = nil,
-                figures: OptimizationFigures? = nil
+                figures: OptimizationFigures? = nil, book: OptimizationBook? = nil
             ) -> OptimizationReport {
                 OptimizationReport(
                     xloptVersion: xloptVersion, outcome: outcome, format: gate.format,
@@ -198,7 +272,7 @@ extension OptimizeCommand {
                     selected: selected, opportunities: entries, sizes: sizes, sourceSHA256: sha,
                     l1: l1.map(OptimizationL1.init), codecs: codecs, parts: parts,
                     findings: OptimizationCounts.findings(findings, selected: Set(selected), of: offered),
-                    l2: l2.map(OptimizationL2.init), figures: figures)
+                    l2: l2.map(OptimizationL2.init), figures: figures, book: book)
             }
             func done(_ outcome: Outcome, _ report: OptimizationReport?) -> RunResult {
                 RunResult(outcome: outcome, report: report)
@@ -302,7 +376,8 @@ extension OptimizeCommand {
                     command.confirmationNeeded(missing),
                     report(
                         .confirmationRequired, required: required, selected: chosen,
-                        entries: entries(selection: selection)))
+                        entries: entries(selection: selection),
+                        book: OptimizationBook(plan.book, waiting: command.waiting(plan.book, offered, context))))
             }
 
             // 6. The source itself: damaged parts are found before the dry run, not by the write (item 4)
@@ -365,7 +440,8 @@ extension OptimizeCommand {
                     report(
                         isWorthWriting ? .dryRun : .nothingToOptimize, required: required, selected: chosen,
                         entries: entries(selection: selection, savings: estimate.savings, as: .estimate),
-                        sizes: sizes, sha: integrity.sha256, parts: estimate.parts, figures: figures))
+                        sizes: sizes, sha: integrity.sha256, parts: estimate.parts, figures: figures,
+                        book: OptimizationBook(estimate.book, waiting: estimate.waiting)))
             }
 
             // 8. The write
@@ -392,7 +468,8 @@ extension OptimizeCommand {
                             .nothingToOptimize, required: required, selected: chosen,
                             entries: entries(selection: selection, savings: measured.savings, as: .estimate),
                             sizes: OptimizationSizes(before: measured.sourceSize, after: nil, overhead: nil),
-                            sha: measured.sourceSHA256, parts: measured.parts))
+                            sha: measured.sourceSHA256, parts: measured.parts,
+                            book: OptimizationBook(plan.book, waiting: command.waiting(plan.book, offered, context))))
                 }
                 return failed(
                     error, entries: entries(selection: selection),
@@ -401,7 +478,7 @@ extension OptimizeCommand {
             if options.verbose {
                 command.diagnostics(messages.error("cli.optimize.verbose.total", [milliseconds(since: start)]))
             }
-            return done(
+            var result = done(
                 Outcome(exitCode: ExitCode.success),
                 report(
                     .written, required: required, selected: executed.selected,
@@ -409,7 +486,10 @@ extension OptimizeCommand {
                     sizes: OptimizationSizes(
                         before: executed.sourceSize, after: executed.resultSize, overhead: executed.overhead),
                     sha: executed.sourceSHA256, l1: executed.l1, codecs: executed.codecs, parts: executed.parts,
-                    l2: executed.l2))
+                    l2: executed.l2,
+                    book: OptimizationBook(plan.book, waiting: command.waiting(plan.book, offered, context))))
+            result.written = Written(removed: RemovedList(plan) ?? RemovedList(names: [], links: []), source: gate)
+            return result
         }
 
         // MARK: Counts
@@ -428,10 +508,11 @@ extension OptimizeCommand {
         /// Without `--only`: every LOW operation, and every MEDIUM one with all its confirmations given. With it:
         /// the operations it names, whatever their risk (a missing confirmation is then asked for). `--skip`
         /// removes from either. A module id that is an operation too (`RANGE-001`) names that one: the others of the
-        /// module come along only when they are confirmed.
+        /// module come along only when they are confirmed. `NAME-001` names the groups ticked by default.
         func choose(from offered: [OptimizationOpportunity]) -> Set<OpportunityID> {
             let granted = Set(options.confirm)
             var chosen: Set<OpportunityID> = []
+            let ticked = Set(NameOptimizer.groupsTickedByDefault.map(NameOptimizer.opportunityID))
             for opportunity in offered {
                 let id = opportunity.id
                 if options.skip.contains(where: { operation(id, matches: $0) }) { continue }
@@ -441,7 +522,9 @@ extension OptimizeCommand {
                         && granted.isSuperset(of: opportunity.confirmations))
                 let isNamed = options.only.contains { name in
                     operation(id, matches: name)
-                        && (isReady || name == id.rawValue || !OptimizeCommand.knownOperations.contains(name))
+                        && (isReady || name == id.rawValue
+                            || (name == NameOptimizer.moduleID.rawValue
+                                ? ticked.contains(id) : !OptimizeCommand.knownOperations.contains(name)))
                 }
                 if options.only.isEmpty ? isReady : isNamed { chosen.insert(id) }
             }
@@ -451,6 +534,24 @@ extension OptimizeCommand {
 }
 
 extension OptimizeCommand {
+    /// The links that wait for names, as the dry run measures them (`SavingsEstimate.waiting`): the written copy
+    /// has no estimate, so they are counted from the source.
+    func waiting(
+        _ book: BookOutcome?, _ offered: [OptimizationOpportunity], _ context: AnalysisContext
+    ) -> WaitingLinks? {
+        guard let book, !book.waitingLinks.isEmpty,
+            let basis = offered.lazy.compactMap({ $0.changeSet.book?.basis }).first
+        else { return nil }
+        var bytes: Int64 = 0
+        for number in book.waitingLinks {
+            let part = basis.links[Int(number) - 1].part
+            for part in [part, part.relationshipsPart] {
+                bytes += context.index.entry(for: part)?.footprint ?? 0
+            }
+        }
+        return WaitingLinks(count: book.waitingLinks.count, bytes: bytes)
+    }
+
     // MARK: Failures
 
     /// How a failed run ends: the exit code, the lines for standard error, and, when there is one, the

@@ -39,6 +39,7 @@ struct OptimizeOptions: Equatable {
     var dryRun = false
     var format = ReportFormat.md
     var report: String?
+    var removedList: String?
     var verbose = false
 }
 
@@ -165,7 +166,7 @@ enum ArgumentParser {
     static func optimize(_ arguments: [String]) throws(UsageError) -> OptimizeInvocation {
         let scanned = try scan(
             arguments,
-            valued: ["--out", "--only", "--skip", "--confirm", "--format", "--report", "--lang"],
+            valued: ["--out", "--only", "--skip", "--confirm", "--format", "--report", "--removed-list", "--lang"],
             flags: ["--overwrite", "--dry-run", "--verbose", "--help", "-h"])
         let format = try reportFormat(scanned)
         var confirmations: [WriteConfirmation] = []
@@ -184,6 +185,7 @@ enum ArgumentParser {
         if dryRun {
             if out != nil { throw UsageError("cli.error.dryRunWithOut") }
             if scanned.seen.contains("--overwrite") { throw UsageError("cli.error.dryRunWithOverwrite") }
+            if scanned.values["--removed-list"] != nil { throw UsageError("cli.error.dryRunWithRemovedList") }
         } else if out == nil {
             throw UsageError("cli.error.outRequired")
         }
@@ -191,7 +193,8 @@ enum ArgumentParser {
             OptimizeOptions(
                 file: file, out: out, only: try list("--only", in: scanned), skip: try list("--skip", in: scanned),
                 confirm: confirmations, overwrite: scanned.seen.contains("--overwrite"), dryRun: dryRun,
-                format: format ?? .md, report: scanned.values["--report"], verbose: scanned.seen.contains("--verbose")))
+                format: format ?? .md, report: scanned.values["--report"],
+                removedList: scanned.values["--removed-list"], verbose: scanned.seen.contains("--verbose")))
     }
 
     static func anonymize(_ arguments: [String]) throws(UsageError) -> AnonymizeInvocation {

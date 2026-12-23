@@ -17,6 +17,7 @@ public struct OptimizationRenderer: Sendable {
         lines += policy(report)
         lines += sizes(report)
         lines += operations(report)
+        lines += book(report)
         lines += notOffered(report.findings, redaction)
         lines += checks(report)
         lines += ["## " + text("md.optimize.section.findings"), ""]
@@ -115,6 +116,36 @@ public struct OptimizationRenderer: Sendable {
         return lines + [""]
     }
 
+    /// How many names and links go, and the links that wait for names (design 4.2, 6).
+    private func book(_ report: OptimizationReport) -> [String] {
+        guard let book = report.book else { return [] }
+        let done = report.outcome == .written ? "done" : "planned"
+        func number(_ value: Int) -> TextArgument { .literal(localizer.integer(Int64(value))) }
+        var lines: [String] = []
+        let removed = book.names.filter { $0.removed > 0 }
+        if !removed.isEmpty {
+            let groups = removed.map {
+                localizer.string("removed.count.\($0.group.rawName)", [number($0.removed)])
+            }.joined(separator: ", ")
+            let total = removed.reduce(0) { $0 + $1.removed }
+            lines.append("- " + text("md.optimize.book.names.\(done)", [number(total), .literal(groups)]))
+        }
+        let held = book.names.reduce(0) { $0 + $1.held }
+        if held > 0 { lines.append("- " + text("md.optimize.book.held", [number(held)])) }
+        if book.links > 0 { lines.append("- " + text("md.optimize.book.links.\(done)", [number(book.links)])) }
+        if book.linkRefusal != nil { lines.append("- " + text("md.optimize.book.refused")) }
+        if let waiting = book.waiting {
+            lines.append(
+                "- "
+                    + text(
+                        "md.optimize.book.waiting",
+                        [number(waiting.count), .literal(localizer.byteCount(waiting.bytes))]))
+        }
+        guard !lines.isEmpty else { return [] }
+        if !removed.isEmpty { lines += ["", text("md.validate.removed.outside")] }
+        return ["## " + text("md.optimize.section.book"), ""] + lines + [""]
+    }
+
     private static func isReason(_ finding: Finding) -> Bool {
         OptimizationCounts.reasonCodes.contains(finding.code.rawValue)
     }
@@ -134,6 +165,7 @@ public struct OptimizationRenderer: Sendable {
 
     private func figure(_ entry: OptimizationEntry) -> String {
         if entry.verdict == .nothingToGain { return localizer.string("md.optimize.op.nothingToGain") }
+        if entry.verdict == .waits { return localizer.string("md.optimize.op.waits") }
         if entry.verdict == .applies {
             let bytes = entry.actual ?? entry.estimate ?? 0
             if bytes >= 0 { return localizer.string("md.optimize.op.applies") }
