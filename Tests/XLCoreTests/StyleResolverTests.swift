@@ -145,7 +145,7 @@ private struct Unexpected: Error {}
     }
 }
 
-// MARK: - Nothing writes or passes such a plan yet
+// MARK: - The plan is written, and nothing else than the plan
 
 private let main = "http://schemas.openxmlformats.org/"
 private let sheetML = "\(main)spreadsheetml/2006/main"
@@ -212,21 +212,48 @@ private func workbookParts() -> [PackagePart] {
         try await body(source, await preflight(source, limits: ReadLimits(), log: SilentLog()))
     }
 
-    /// The copy is written and passes L1, but L2 does not compare styles yet: nothing is saved.
-    @Test func noCopyIsSavedWhileStylesAreNotCompared() async throws {
+    private func write(
+        _ source: URL, _ book: PreflightResult, _ hooks: Executor.Hooks = Executor.Hooks()
+    ) async throws -> ExecutionReport {
+        let request = ExecutionRequest(
+            plan: try planner().plan(selection: [unusedID]), granted: [],
+            destination: .sibling(folder.appending(path: "copy.xlsx"), overwrite: false), source: source)
+        return try await Executor.execute(
+            request, source: book, integrity: nil, progress: NoExecutionProgress(), hooks: hooks)
+    }
+
+    @Test func anHonestCopyIsSaved() async throws {
         try await withBook { source, book in
-            let target = folder.appending(path: "copy.xlsx")
-            let request = ExecutionRequest(
-                plan: try planner().plan(selection: [unusedID]), granted: [],
-                destination: .sibling(target, overwrite: false), source: source)
-            let error = await #expect(throws: ExecutionError.self) {
-                try await Executor.execute(request, source: book, progress: NoExecutionProgress())
+            let report = try await write(source, book)
+            #expect(report.l1.passed && report.l2?.passed == true)
+            #expect(report.savings.map(\.id) == [unusedID])
+            let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            #expect(files.sorted() == ["copy.xlsx", "source.xlsx"])
+        }
+    }
+
+    /// The finished file gives way to one where the cells have another style. L1 stops it; without L1, so does L2.
+    @Test(arguments: [true, false])
+    func aDamagedCopyIsNotSaved(withL1: Bool) async throws {
+        try await withBook { source, book in
+            var parts = workbookParts()
+            let styles = try #require(parts.firstIndex { $0.name == "xl/styles.xml" })
+            let text = String(decoding: parts[styles].data, as: UTF8.self)
+            let damaged = text.replacing("<xf xfId=\"0\"/>", with: "<xf xfId=\"1\"/>")
+            #expect(damaged != text)
+            parts[styles].data = Array(damaged.utf8)
+            let bytes = Data(zip(parts))
+            var hooks = Executor.Hooks()
+            hooks.written = { url in #expect(throws: Never.self) { try bytes.write(to: url) } }
+            if !withL1 { hooks.l1 = { L1Report(failures: [], partsChecked: $0.partsChecked, duration: $0.duration) } }
+            let error = await #expect(throws: ExecutionError.self) { try await write(source, book, hooks) }
+            switch error {
+            case .validationFailed?: #expect(withL1)
+            case .semanticsChanged(let l2)?:
+                #expect(!withL1)
+                #expect(l2.differences == [L2Difference(part: PartName(rawValue: "/xl/styles.xml"), check: .styles)])
+            default: Issue.record("\(String(describing: error))")
             }
-            guard case .semanticsChanged(let l2)? = error else {
-                Issue.record("\(String(describing: error))")
-                return
-            }
-            #expect(l2.differences == [L2Difference(part: styles, check: .unreadable)])
             #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["source.xlsx"])
         }
     }
