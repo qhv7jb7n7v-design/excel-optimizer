@@ -33,7 +33,7 @@ public struct LineStyleOptimizer: Optimizer {
 
     public func propose(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> OptimizerOutput {
         try Task.checkCancellation()
-        let holdsMacros = context.format.kind == .xlsm || context.format.kind == .xltm
+        let holdsMacros = MacroPresence.isLikely(in: context)
         let confirmations: [WriteConfirmation] =
             holdsMacros ? [.futureInputFormat, .usedRangeChange] : [.futureInputFormat]
         guard context.policy.writeScope == .full, context.policy.writeBlockers.isEmpty,

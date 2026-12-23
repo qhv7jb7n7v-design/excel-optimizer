@@ -1876,6 +1876,25 @@
    }
   }
  },
+ "pos_macro_book_as_xlsx.xlsx": {
+  "blockers": [],
+  "flags": {
+   "vba": true
+  },
+  "note": "a VBA project in a workbook whose main part is declared a plain one: MEDIUM all the same",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "keptCells": [],
+    "newDimension": "A1",
+    "removedCells": [
+     "B1"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
  "pos_markup_variants.xlsx": {
   "blockers": [],
   "note": "B1 (implicit column after A1) is inside the boundary (B2 has an empty <v>, which is content); C1 and A3 go; A2 (t=s, no value) is a plain cell inside the boundary and stays",

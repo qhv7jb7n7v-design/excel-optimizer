@@ -455,6 +455,13 @@ def build():
        {S1: sx("A1", ["B1"])}, flags={"vba": True},
        note="VBA (UsedRange, SpecialCells) sees a smaller used range: MEDIUM in .xlsm (Р-3)")
 
+    parts = book([sheet_xml(rows, dimension="A1:B1")], ext="xlsm", vba=True)
+    assert CT_MAIN["xlsm"] in parts["[Content_Types].xml"]
+    parts["[Content_Types].xml"] = parts["[Content_Types].xml"].replace(CT_MAIN["xlsm"], CT_MAIN["xlsx"])
+    fx("pos_macro_book_as_xlsx.xlsx", parts,
+       {S1: sx("A1", ["B1"])}, flags={"vba": True},
+       note="a VBA project in a workbook whose main part is declared a plain one: MEDIUM all the same")
+
     # 11. row attributes keep the row
     rows = DATA_3x5 + [row(6, [cell("A6", s=1)], ' ht="30" customHeight="1"'),
                        row(7, [cell("A7", s=1)], ' hidden="1"'),

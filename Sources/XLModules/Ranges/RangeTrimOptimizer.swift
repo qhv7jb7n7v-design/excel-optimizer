@@ -30,7 +30,7 @@ public struct RangeTrimOptimizer: Optimizer {
 
     public func propose(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> OptimizerOutput {
         try Task.checkCancellation()
-        let holdsMacros = context.format.kind == .xlsm || context.format.kind == .xltm
+        let holdsMacros = MacroPresence.isLikely(in: context)
         guard context.policy.writeScope == .full, context.policy.writeBlockers.isEmpty,
             context.format.kind != .xlsb, !(holdsMacros && declined.contains(.usedRangeChange))
         else { return OptimizerOutput() }

@@ -205,8 +205,9 @@ private let tail = "<row r=\"2\"><c r=\"A2\" t=\"n\"/></row>"
         #expect(blocked == 14)
     }
 
-    @Test func workbookWithMacros() async throws {
-        let book = try await Book(Fixtures.url("RANGE-001/pos_macro_book.xlsm"))
+    @Test(arguments: ["pos_macro_book.xlsm", "pos_macro_book_as_xlsx.xlsx"])
+    func workbookWithMacros(file: String) async throws {
+        let book = try await Book(Fixtures.url("RANGE-001/\(file)"))
         let opportunity = try #require(try await book.propose().opportunities.first)
         #expect(opportunity.risk == .medium && !opportunity.selectedByDefault)
         #expect(opportunity.confirmations == [.usedRangeChange])
