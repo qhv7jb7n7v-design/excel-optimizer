@@ -5,6 +5,19 @@
 
 All notable changes by version. Full release notes (RU/EN) are in [docs/release-notes/](docs/release-notes/).
 
+## [0.3.1] — готовится / in preparation
+
+- Операция предлагается, только если её части можно и изменить, и потом проверить; части в UTF-16 и повторы в служебных
+  частях больше не срывают всю оптимизацию. / An operation is offered only if its parts can be both edited and checked
+  afterwards; parts in UTF-16 and repeated entries in the package metadata no longer stop the whole optimization.
+- Связь не удаляется, пока её называет любая другая часть книги. / A relationship is not removed while any other part of
+  the workbook names it.
+- Листы, таблицы, сводные, примечания, миниатюра, настройки принтера и макросы узнаются по содержимому, а не только по
+  тому, как их называет файл. / Sheets, tables, pivot tables, notes, the thumbnail, printer settings and macros are
+  recognized by their content, not only by what the file calls them.
+- Проверка копии отказывает, если пропала связь или объявление части, которая осталась. / The check of the copy refuses
+  it if a relationship or a declaration of a part that stays is gone.
+
 ## [0.3.0]
 
 «Диапазоны»: меньше пустого на листах и сравнение листов перед сохранением. / “Ranges”: less emptiness on the sheets, and
