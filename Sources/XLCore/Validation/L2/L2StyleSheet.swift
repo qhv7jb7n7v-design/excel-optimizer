@@ -1,0 +1,727 @@
+import Foundation
+import XLPackage
+
+// Cell styles for L2 (design 5.2, section 4.4; ADR-0014 §7): every cell format of the copy is on the sample and under
+// the names it was, and what went was a name nobody uses. Both `styles.xml` are read here by code of its own, and what
+// the plan or the module says of them is not asked. Rows, columns and cells point to `cellXfs` by an `s` that did not
+// change, so their look is proven without a sheet.
+
+/// One `xl/styles.xml`. Samples are `cellStyleXfs/xf`, formats are `cellXfs/xf`, names are `cellStyles/cellStyle`; all
+/// are numbered from 0.
+struct L2StyleSheet: Sendable {
+    struct Name: Sendable {
+        /// Of the whole element without the number of its sample.
+        let digest: L2ItemDigest
+        let sample: UInt32
+        /// By `RemovedNames.hash`: two texts with one hash can only refuse a copy.
+        let text: UInt64
+        let id: L2StyleID?
+        let isBuiltIn: Bool
+        /// Nothing in it but what is known to mean nothing to a book without the style.
+        var isPlain: Bool
+    }
+
+    /// Everything but the elements of the two lists, their `@count` and the numbers of the formats' samples.
+    fileprivate(set) var rest: [UInt8] = []
+    fileprivate(set) var samples: [L2ItemDigest] = []
+    /// The sample of each format.
+    fileprivate(set) var formats: [UInt32] = []
+    fileprivate(set) var names: [Name] = []
+    /// The `@count` of both lists, where written, are the numbers of their elements.
+    fileprivate(set) var countsAreRight = true
+
+    /// Per list. Excel itself stops at some 64 thousand.
+    static let itemLimit = 1_000_000
+
+    fileprivate init() {}
+
+    /// Refused is everything the lists could be misread by: a second list, a foreign element in one, an `xf` elsewhere,
+    /// a number of a sample that is not plain digits or leads past the list.
+    static func read(
+        _ source: any ByteSource, limits: ReadLimits, itemLimit: Int = L2StyleSheet.itemLimit
+    ) throws(SheetFormError) -> L2StyleSheet {
+        let handler = L2StyleSheetHandler(tap: L2SourceTap(source), itemLimit: itemLimit)
+        return try handler.run(limits: limits)
+    }
+
+    /// What went and what stayed, or nil: the copy is not the source without some names nobody is on.
+    func removal(in copy: L2StyleSheet) -> L2StyleRemoval? {
+        guard rest == copy.rest, copy.countsAreRight, formats.count == copy.formats.count else { return nil }
+        let (used, usedInCopy) = (usedSamples, copy.usedSamples)
+        // the names of the copy are those of the source in the same order. Two that are alike in everything compared
+        // here both went or both stayed, so it does not matter which of them is taken for the one in the copy
+        var newIndex = [Int?](repeating: nil, count: names.count)
+        var next = 0
+        for (index, name) in names.enumerated() where next < copy.names.count {
+            let other = copy.names[next]
+            guard name.digest == other.digest, (name.sample == 0) == (other.sample == 0),
+                used[Int(name.sample)] == usedInCopy[Int(other.sample)]
+            else { continue }
+            newIndex[index] = next
+            next += 1
+        }
+        guard next == copy.names.count else { return nil }
+
+        // a sample goes with the last of its names, and only so
+        var (wasNamed, isNamed) = (
+            [Bool](repeating: false, count: samples.count), [Bool](repeating: false, count: samples.count)
+        )
+        for (index, name) in names.enumerated() {
+            wasNamed[Int(name.sample)] = true
+            if newIndex[index] != nil { isNamed[Int(name.sample)] = true }
+        }
+        var newSample = [Int?](repeating: nil, count: samples.count)
+        var left = 0
+        for sample in samples.indices where isNamed[sample] || !wasNamed[sample] || used[sample] {
+            guard left < copy.samples.count, samples[sample] == copy.samples[left] else { return nil }
+            newSample[sample] = left
+            left += 1
+        }
+        guard left == copy.samples.count else { return nil }
+
+        // whoever stays is on the sample it was on
+        for (format, other) in zip(formats, copy.formats) where newSample[Int(format)] != Int(other) { return nil }
+        var removal = L2StyleRemoval(names: 0, samples: samples.count - left)
+        for (index, name) in names.enumerated() {
+            if let kept = newIndex[index] {
+                guard newSample[Int(name.sample)] == Int(copy.names[kept].sample) else { return nil }
+                continue
+            }
+            // sample 0 is that of every format without a number
+            guard !name.isBuiltIn, name.isPlain, name.sample != 0, !used[Int(name.sample)] else { return nil }
+            removal.names += 1
+            removal.texts.insert(name.text)
+            if let id = name.id { removal.ids.insert(id) }
+        }
+        return removal
+    }
+
+    private var usedSamples: [Bool] {
+        var used = [Bool](repeating: false, count: samples.count)
+        for sample in formats { used[Int(sample)] = true }
+        return used
+    }
+}
+
+/// What the copy has no more. Whether something else of the book says these names is for `L2StyleMentions`.
+struct L2StyleRemoval: Sendable {
+    var names: Int
+    let samples: Int
+    /// By `RemovedNames.hash`.
+    fileprivate(set) var texts: Set<UInt64> = []
+    fileprivate(set) var ids: Set<L2StyleID> = []
+
+    fileprivate init(names: Int, samples: Int) {
+        self.names = names
+        self.samples = samples
+    }
+}
+
+/// The GUID of `xr:uid`.
+struct L2StyleID: Hashable, Sendable {
+    fileprivate static let length = 36
+    private let high, low: UInt64
+
+    /// `{8-4-4-4-12}`, hexadecimal digits of either case.
+    init?(_ text: some Collection<UInt8>) {
+        let bytes = Array(text)
+        guard bytes.count == Self.length + 2, bytes.first == UInt8(ascii: "{"), bytes.last == UInt8(ascii: "}") else {
+            return nil
+        }
+        let id = bytes.withUnsafeBufferPointer { L2StyleID(in: $0, at: 1, stride: 1) }
+        guard let id else { return nil }
+        self = id
+    }
+
+    init?(_ text: String) { self.init(text.utf8) }
+
+    /// Without the braces. `stride` 2: the low bytes of UTF-16; those between them must be 0.
+    fileprivate init?(in bytes: UnsafeBufferPointer<UInt8>, at start: Int, stride: Int) {
+        var (high, low): (UInt64, UInt64) = (0, 0)
+        for position in 0..<Self.length {
+            let index = start + position * stride
+            if stride == 2, position > 0, bytes[index - 1] != 0 { return nil }
+            let byte = bytes[index]
+            if position == 8 || position == 13 || position == 18 || position == 23 {
+                guard byte == UInt8(ascii: "-") else { return nil }
+                continue
+            }
+            let digit: UInt8
+            switch byte {
+            case UInt8(ascii: "0")...UInt8(ascii: "9"): digit = byte - UInt8(ascii: "0")
+            case UInt8(ascii: "A")...UInt8(ascii: "F"): digit = byte - UInt8(ascii: "A") + 10
+            case UInt8(ascii: "a")...UInt8(ascii: "f"): digit = byte - UInt8(ascii: "a") + 10
+            default: return nil
+            }
+            high = high << 4 | low >> 60
+            low = low << 4 | UInt64(digit)
+        }
+        (self.high, self.low) = (high, low)
+    }
+}
+
+// MARK: - reading
+
+/// SAX2 says what an element is, the bytes of its tag say how its numbers are written.
+private final class L2StyleSheetHandler: XMLTagHandler {
+    private static func main(_ name: String) -> XMLName { XMLName(.spreadsheetML, name) }
+    private static let elements = ["styleSheet", "cellStyleXfs", "cellXfs", "cellStyles", "xf", "cellStyle"].map(main)
+    private static let name = XMLName(nil, "name")
+    private static let vocabulary = XMLVocabulary(elements + [name])
+    private static let revision: StaticString = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
+
+    private enum List: Int { case samples, formats, names }
+
+    private let root = vocabulary.id(of: main("styleSheet"))
+    private let lists = [main("cellStyleXfs"), main("cellXfs"), main("cellStyles")].map(vocabulary.id(of:))
+    private let format = vocabulary.id(of: main("xf"))
+    private let styleName = vocabulary.id(of: main("cellStyle"))
+    private let nameID = vocabulary.id(of: name)
+
+    private let tap: L2SourceTap
+    private let itemLimit: Int
+    private var sheet = L2StyleSheet()
+    private var rest = L2Digest()
+    private var item = L2Digest()
+    private var isInItem = false
+    private var list: List?
+    private var seen: Set<Int> = []
+    private var written: [Int?] = [nil, nil, nil]
+    /// Bytes before this offset are in a digest.
+    private var taken: Int64 = 0
+    private var isFinished = false
+    private var attributes: [L2Attribute] = []
+    /// The namespaces that the root, the list and the name declare, by prefix: true for that of `xr:uid`.
+    private var scopes: [[[UInt8]: Bool]] = [[:], [:], [:]]
+    /// The name that is being read; its digest is known at its end.
+    private var open = OpenName()
+
+    private struct OpenName {
+        var sample: UInt32 = 0
+        var text: UInt64 = 0
+        var id: L2StyleID?
+        var isBuiltIn = false
+        var isPlain = true
+    }
+
+    init(tap: L2SourceTap, itemLimit: Int) {
+        self.tap = tap
+        self.itemLimit = itemLimit
+    }
+
+    func run(limits: ReadLimits) throws(SheetFormError) -> L2StyleSheet {
+        do throws(SpliceError) {
+            let summary = try XMLTagWalk.run(
+                self, over: tap, vocabulary: Self.vocabulary, tracked: Self.elements, limits: limits)
+            guard !summary.stoppedEarly else { throw .desync }
+        } catch {
+            if error == .cancelled || Task.isCancelled { throw .cancelled }
+            throw .unreadable(row: nil)
+        }
+        let isWhole = seen.contains(List.samples.rawValue) && seen.contains(List.names.rawValue)
+        guard isFinished, isWhole, let tail = tap.rest(from: taken),
+            // an empty list of names was never seen in a book of Excel
+            !sheet.names.isEmpty, sheet.formats.allSatisfy({ $0 < sheet.samples.count }),
+            sheet.names.allSatisfy({ $0.sample < sheet.samples.count })
+        else { throw .unreadable(row: nil) }
+        rest.append(Array(tail))
+        sheet.rest = rest.finish() ?? []
+        let counts = [sheet.samples.count, sheet.formats.count, sheet.names.count]
+        sheet.countsAreRight = zip(written, counts).allSatisfy { written, count in written.map { $0 == count } ?? true }
+        return sheet
+    }
+
+    func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
+        if element.depth == 0 {
+            guard element.name != nil, element.name == root, tag.start <= Int64(tap.head.count) else { return .stop }
+            rest.append(Array(tap.head[..<Int(tag.start)]))
+            taken = tag.start
+        }
+        take(to: tag.start, window)
+        let known: Bool
+        switch element.depth {
+        case 0: known = window.withBytes(tag.range) { scan($0, scope: 0) } ?? false
+        case 1: known = startList(element, tag, window)
+        case 2 where list != nil: known = startItem(element, tag, window)
+        default:
+            open.isPlain = false
+            known = !isOurs(element.name)
+        }
+        guard known else { return .stop }
+        take(to: tag.end, window)
+        return .proceed
+    }
+
+    func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
+        take(to: element.end, window)
+        if element.depth == 0 { isFinished = true }
+        if element.depth == 1 { list = nil }
+        guard element.depth == 2, isInItem else { return .proceed }
+        isInItem = false
+        let digest = L2ItemDigest(item.finish() ?? [])
+        if list == .samples {
+            sheet.samples.append(digest)
+            return sheet.samples.count <= itemLimit ? .proceed : .stop
+        }
+        sheet.names.append(
+            L2StyleSheet.Name(
+                digest: digest, sample: open.sample, text: open.text, id: open.id, isBuiltIn: open.isBuiltIn,
+                isPlain: open.isPlain))
+        return sheet.names.count <= itemLimit ? .proceed : .stop
+    }
+
+    /// One of the lists, or an element of one.
+    private func isOurs(_ name: XMLNameID?) -> Bool {
+        guard let name else { return false }
+        return name == format || name == styleName || lists.contains(name)
+    }
+
+    private func startList(
+        _ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow
+    ) -> Bool {
+        guard let name = element.name, let index = lists.firstIndex(of: name), let list = List(rawValue: index) else {
+            return !isOurs(element.name)
+        }
+        guard seen.insert(index).inserted else { return false }
+        self.list = list
+        return window.withBytes(tag.range) { bytes in
+            guard scan(bytes, scope: 1) else { return false }
+            // the cut corrects the counts of two lists; the third loses nothing, and its count is as it was
+            guard list != .formats, let count = attributes.first(where: { L2Tag.equals($0.name, in: bytes, "count") })
+            else { return true }
+            // not a number: no number of elements either
+            written[index] = L2Tag.integer(count.value, in: bytes) ?? -1
+            append(bytes, without: count, startingAt: tag.start)
+            return true
+        } ?? false
+    }
+
+    private func startItem(
+        _ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow
+    ) -> Bool {
+        guard let list, let name = element.name, name == (list == .names ? styleName : format) else { return false }
+        isInItem = list != .formats
+        if list == .names {
+            open = OpenName()
+            open.text = RemovedNames.hash(of: nameID.flatMap { element.attribute($0) } ?? "")
+        }
+        return window.withBytes(tag.range) { bytes in
+            guard scan(bytes, scope: 2) else { return false }
+            let number = attributes.first { L2Tag.equals($0.name, in: bytes, "xfId") }
+            var sample: UInt32 = 0
+            if let number {
+                guard let value = Self.digits(number.value, in: bytes) else { return false }
+                sample = value
+            }
+            switch list {
+            case .samples:
+                // a sample is on no other sample
+                return number == nil
+            case .formats:
+                sheet.formats.append(sample)
+                guard sheet.formats.count <= itemLimit else { return false }
+            case .names:
+                open.sample = sample
+                readName(bytes)
+            }
+            if let number { append(bytes, without: number, startingAt: tag.start) }
+            return true
+        } ?? false
+    }
+
+    private func readName(_ bytes: UnsafeBufferPointer<UInt8>) {
+        for attribute in attributes where Self.declaredPrefix(attribute, in: bytes) == nil {
+            func isCalled(_ name: StaticString) -> Bool { L2Tag.equals(attribute.name, in: bytes, name) }
+            if isCalled("builtinId") {
+                open.isBuiltIn = true
+            } else if isCalled("name") || isCalled("xfId") || isCalled("customBuiltin") || isCalled("iLevel")
+                || isCalled("hidden")
+            {
+                continue
+            } else if attribute.hasPrefix, L2Tag.equals(attribute.local, in: bytes, "uid"),
+                isRevision(Array(bytes[attribute.name.lowerBound..<(attribute.local.lowerBound - 1)])),
+                let id = L2StyleID(bytes[attribute.value])
+            {
+                open.id = id
+            } else {
+                open.isPlain = false
+            }
+        }
+    }
+
+    /// The attributes of a tag, and the namespaces it declares.
+    private func scan(_ bytes: UnsafeBufferPointer<UInt8>, scope: Int) -> Bool {
+        guard L2Tag.scan(bytes, into: &attributes) else { return false }
+        if !scopes[scope].isEmpty { scopes[scope].removeAll(keepingCapacity: true) }
+        for attribute in attributes {
+            guard let prefix = Self.declaredPrefix(attribute, in: bytes) else { continue }
+            scopes[scope][prefix] = L2Tag.equals(attribute.value, in: bytes, Self.revision)
+        }
+        return true
+    }
+
+    /// `xmlns:xr` → `xr`, `xmlns` → nothing; nil: no declaration.
+    private static func declaredPrefix(
+        _ attribute: L2Attribute, in bytes: UnsafeBufferPointer<UInt8>
+    ) -> [UInt8]? {
+        if L2Tag.equals(attribute.name, in: bytes, "xmlns") { return [] }
+        guard attribute.hasPrefix,
+            L2Tag.equals(attribute.name.lowerBound..<(attribute.local.lowerBound - 1), in: bytes, "xmlns")
+        else { return nil }
+        return Array(bytes[attribute.local])
+    }
+
+    private func isRevision(_ prefix: [UInt8]) -> Bool {
+        for scope in scopes.reversed() {
+            if let answer = scope[prefix] { return answer }
+        }
+        return false
+    }
+
+    /// One to ten digits and nothing around them.
+    private static func digits(_ range: Range<Int>, in bytes: UnsafeBufferPointer<UInt8>) -> UInt32? {
+        guard let first = range.first, bytes[first] != 0x20, bytes[range.upperBound - 1] != 0x20 else { return nil }
+        return L2Tag.integer(range, in: bytes).flatMap(UInt32.init(exactly:))
+    }
+
+    private func append(_ bytes: UnsafeBufferPointer<UInt8>, without attribute: L2Attribute, startingAt start: Int64) {
+        append(UnsafeBufferPointer(rebasing: bytes[..<attribute.value.lowerBound]))
+        append(UnsafeBufferPointer(rebasing: bytes[attribute.value.upperBound...]))
+        taken = start + Int64(bytes.count)
+    }
+
+    private func take(to offset: Int64, _ window: XMLTagWindow) {
+        if offset > taken {
+            window.withBytes(taken..<offset) { append($0) }
+            taken = offset
+        }
+        window.hold(from: taken)
+    }
+
+    private func append(_ bytes: UnsafeBufferPointer<UInt8>) {
+        if isInItem { item.append(bytes) } else { rest.append(bytes) }
+    }
+}
+
+// MARK: - who says a name
+
+/// Looks through all of the source for the names that went and for the GUIDs of `xr:uid`. The name of a style stands in
+/// attributes such as `dataCellStyle`, whatever part they are in. Every part is unpacked, and parsed only if the bytes
+/// `CellStyle` are in it.
+struct L2StyleMentions: Sendable {
+    /// With a budget of its own: this is one more reading of the whole book.
+    let package: ZipPackage
+    let contentTypes: ContentTypes
+    let limits: ReadLimits
+
+    init(_ package: ZipPackage, contentTypes: ContentTypes, limits: ReadLimits) {
+        self.package = ZipPackage(
+            file: package.file, index: package.index, limits: limits,
+            budget: DecompressionBudget(limit: limits.maxTotalUncompressedBytes))
+        self.contentTypes = contentTypes
+        self.limits = limits
+    }
+
+    struct Answer: Sendable {
+        /// Something else in the book says one of the names or GUIDs.
+        var isUsed = false
+        /// Such a part may say anything.
+        var unreadable: [PartName] = []
+    }
+
+    private static let concurrentParts = 2
+
+    private struct PartAnswer: Sendable {
+        let part: PartName
+        var saysName = false
+        var ids: [L2StyleID: Int] = [:]
+        var isUnreadable = false
+    }
+
+    func search(for removal: L2StyleRemoval) async throws(L2Error) -> Answer {
+        guard !removal.texts.isEmpty else { return Answer() }
+        let answer: Result<Answer, L2Error> = await withTaskGroup(of: Result<PartAnswer, L2Error>.self) { group in
+            var waiting = package.index.parts[...]
+            func startNext() {
+                while let part = waiting.popFirst() {
+                    let isMarkup = isMarkup(part)
+                    // a picture says nothing of styles
+                    guard isMarkup || !removal.ids.isEmpty && !type(of: part).hasPrefix("image/") else { continue }
+                    group.addTask { look(through: part, isMarkup: isMarkup, for: removal) }
+                    return
+                }
+            }
+            for _ in 0..<Self.concurrentParts { startNext() }
+            var answer = Answer()
+            var ids: [L2StyleID: Int] = [:]
+            while let done = await group.next() {
+                switch done {
+                case .success(let found):
+                    if found.saysName { answer.isUsed = true }
+                    if found.isUnreadable { answer.unreadable.append(found.part) }
+                    ids.merge(found.ids, uniquingKeysWith: +)
+                case .failure(let error):
+                    group.cancelAll()
+                    return .failure(error)
+                }
+                startNext()
+            }
+            // one is that of the style itself
+            if ids.values.contains(where: { $0 > 1 }) { answer.isUsed = true }
+            return .success(answer)
+        }
+        return try answer.get()
+    }
+
+    private func type(of part: PartName) -> String {
+        contentTypes.contentType(of: part)?.lowercased() ?? ""
+    }
+
+    /// Design 5.2, 4.1: the XML parts that may point to a style. Properties and custom XML are data of others.
+    private func isMarkup(_ part: PartName) -> Bool {
+        let (name, type) = (part.asciiLowercased, type(of: part))
+        guard !part.isPackageMetadata, !name.hasPrefix("/docprops/"), !name.hasPrefix("/customxml/") else {
+            return false
+        }
+        return type.hasSuffix("xml") && !type.hasPrefix("image/") || type.hasSuffix("vmldrawing")
+            || name.hasSuffix(".xml") || name.hasSuffix(".vml")
+    }
+
+    private func look(
+        through part: PartName, isMarkup: Bool, for removal: L2StyleRemoval
+    ) -> Result<PartAnswer, L2Error> {
+        var answer = PartAnswer(part: part)
+        do throws(SheetFormError) {
+            var search = L2StyleSearch(ids: removal.ids)
+            try search.read(try open(part))
+            answer.ids = search.counts
+            if isMarkup {
+                if search.encoding == .unsupported { throw .unreadable(row: nil) }
+                if search.saysCellStyle {
+                    let reader = L2StyleAttributeReader(texts: removal.texts)
+                    try reader.read(try open(part), limits: limits)
+                    answer.saysName = reader.found
+                }
+            }
+        } catch {
+            if case .cancelled = error { return .failure(.cancelled) }
+            if Task.isCancelled { return .failure(.cancelled) }
+            answer.isUnreadable = true
+        }
+        return .success(answer)
+    }
+
+    private func open(_ part: PartName) throws(SheetFormError) -> PartStream {
+        do throws(PartReadError) {
+            return try package.stream(part)
+        } catch {
+            throw .unreadable(row: nil)
+        }
+    }
+}
+
+/// Looks in the bytes of a part, in UTF-8 and in UTF-16 of either order, for the letters `CellStyle` of any case and for
+/// GUIDs. Memory: one chunk.
+struct L2StyleSearch {
+    /// One byte less than a GUID takes in UTF-16 from its first digit to the low byte of its last: one that is cut by
+    /// the end of a chunk is whole in the next look. One that was whole already is not counted again, see `seen`.
+    private static let carry = 2 * L2StyleID.length - 2
+    private static let word = Array("cellstyle".utf8)
+    /// Where `y` is in the word, the rarest of its letters in the markup of a sheet.
+    private static let mark = 6
+
+    private let ids: Set<L2StyleID>
+    private let chunk: Int
+    private(set) var counts: [L2StyleID: Int] = [:]
+    private(set) var saysCellStyle = false
+    /// Of a part that is XML.
+    private(set) var encoding: XMLByteEncoding = .utf8
+
+    init(ids: Set<L2StyleID>, chunk: Int = 256 << 10) {
+        self.ids = ids
+        self.chunk = max(chunk, 1)
+    }
+
+    mutating func read(_ source: any ByteSource) throws(SheetFormError) {
+        var buffer = [UInt8](repeating: 0, count: Self.carry + chunk)
+        var head: [UInt8] = []
+        var kept = 0
+        while true {
+            if Task.isCancelled { throw .cancelled }
+            var outcome: Result<Int, PartReadError> = .success(0)
+            buffer.withUnsafeMutableBytes { bytes in
+                do throws(PartReadError) {
+                    outcome = .success(
+                        try source.read(into: UnsafeMutableRawBufferPointer(rebasing: bytes[kept..<(kept + chunk)])))
+                } catch {
+                    outcome = .failure(error)
+                }
+            }
+            guard case .success(let count) = outcome else { throw .unreadable(row: nil) }
+            guard count > 0 else { break }
+            let filled = kept + count
+            if head.count < 4 { head.append(contentsOf: buffer[kept..<filled].prefix(4 - head.count)) }
+            buffer.withUnsafeBufferPointer { look(UnsafeBufferPointer(rebasing: $0[..<filled]), seen: kept) }
+            let left = min(filled, Self.carry)
+            buffer.withUnsafeMutableBytes { bytes in
+                guard let start = bytes.baseAddress else { return }
+                memmove(start, start + (filled - left), left)
+            }
+            kept = left
+        }
+        encoding = XMLByteEncoding.sniff(head)
+    }
+
+    /// `seen`: the bytes at the start that an earlier call had too.
+    private mutating func look(_ bytes: UnsafeBufferPointer<UInt8>, seen: Int) {
+        if !saysCellStyle { saysCellStyle = Self.hasWord(bytes) }
+        guard !ids.isEmpty else { return }
+        Self.each(UInt8(ascii: "-"), in: bytes) { dash in
+            for stride in [1, 2] {
+                // the first of the four dashes
+                let start = dash - 8 * stride
+                let last = start + (L2StyleID.length - 1) * stride
+                guard start >= 0, last < bytes.count, last >= seen, bytes[dash + 5 * stride] == UInt8(ascii: "-"),
+                    let id = L2StyleID(in: bytes, at: start, stride: stride), ids.contains(id)
+                else { continue }
+                counts[id, default: 0] += 1
+            }
+            return true
+        }
+    }
+
+    static func hasWord(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        var found = false
+        for letter in [UInt8(ascii: "y"), UInt8(ascii: "Y")] where !found {
+            each(letter, in: bytes) { index in
+                found = isWord(bytes, at: index - mark, stride: 1) || isWord(bytes, at: index - 2 * mark, stride: 2)
+                return !found
+            }
+        }
+        return found
+    }
+
+    /// `stride` 2: the low bytes of UTF-16, in either order.
+    static func isWord(_ bytes: UnsafeBufferPointer<UInt8>, at start: Int, stride: Int) -> Bool {
+        guard start >= 0, start + (word.count - 1) * stride < bytes.count else { return false }
+        for (position, letter) in word.enumerated() {
+            let index = start + position * stride
+            guard bytes[index] | 0x20 == letter, stride == 1 || position == 0 || bytes[index - 1] == 0 else {
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Every place of `byte`, until `body` says to stop.
+    private static func each(_ byte: UInt8, in bytes: UnsafeBufferPointer<UInt8>, _ body: (Int) -> Bool) {
+        guard let base = bytes.baseAddress else { return }
+        var index = 0
+        while index < bytes.count, let found = memchr(base + index, Int32(byte), bytes.count - index) {
+            let place = UnsafeRawPointer(found) - UnsafeRawPointer(base)
+            guard body(place) else { return }
+            index = place + 1
+        }
+    }
+}
+
+/// Reads the attributes `…CellStyle` of a part: any prefix, any case, any element.
+private final class L2StyleAttributeReader: XMLTagHandler {
+    private static let word = 9
+    private let texts: Set<UInt64>
+    private(set) var found = false
+    private var attributes: [L2Attribute] = []
+
+    init(texts: Set<UInt64>) {
+        self.texts = texts
+    }
+
+    func read(_ source: any ByteSource, limits: ReadLimits) throws(SheetFormError) {
+        do throws(SpliceError) {
+            _ = try XMLTagWalk.run(
+                self, over: L2MarkupAsUTF8(source), vocabulary: XMLVocabulary([]), limits: limits)
+        } catch {
+            if error == .cancelled || Task.isCancelled { throw .cancelled }
+            throw .unreadable(row: nil)
+        }
+    }
+
+    func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
+        guard element.attributeCount > 0 else { return .proceed }
+        // the positions of the wanted attributes among those that are no declarations
+        var (wanted, count): ([Int], Int) = ([], 0)
+        let isRead = window.withBytes(tag.range) { bytes in
+            guard L2StyleSearch.hasWord(bytes) else { return true }
+            guard L2Tag.scan(bytes, into: &attributes) else { return false }
+            for attribute in attributes {
+                let prefix = attribute.name.lowerBound..<max(attribute.local.lowerBound - 1, attribute.name.lowerBound)
+                if L2Tag.equals(attribute.name, in: bytes, "xmlns") || L2Tag.equals(prefix, in: bytes, "xmlns") {
+                    continue
+                }
+                let start = attribute.local.upperBound - Self.word
+                if start >= attribute.local.lowerBound, L2StyleSearch.isWord(bytes, at: start, stride: 1) {
+                    wanted.append(count)
+                }
+                count += 1
+            }
+            return true
+        }
+        guard isRead == true else { return .stop }
+        guard !wanted.isEmpty else { return .proceed }
+        var position = 0
+        element.forEachAttribute { _, _, value in
+            if wanted.contains(position), texts.contains(RemovedNames.hash(of: value)) { found = true }
+            position += 1
+        }
+        // libxml2 and the scanner do not see the same attributes: nobody knows which value is whose
+        if position != count { found = true }
+        return found ? .stop : .proceed
+    }
+}
+
+/// A part in UTF-16 as UTF-8, without its XML declaration, which names the other encoding. Any other part is as it is.
+private final class L2MarkupAsUTF8: ByteSource {
+    private let view: XMLUTF8View
+    private var start: [UInt8]?
+    private var given = 0
+
+    init(_ source: any ByteSource) {
+        view = XMLUTF8View(source)
+    }
+
+    func read(into buffer: UnsafeMutableRawBufferPointer) throws(PartReadError) -> Int {
+        if start == nil { start = try readStart() }
+        guard let start, given < start.count else { return try view.read(into: buffer) }
+        let piece = start[given...].prefix(buffer.count)
+        buffer.copyBytes(from: piece)
+        given += piece.count
+        return piece.count
+    }
+
+    /// Longer than any declaration.
+    private func readStart() throws(PartReadError) -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: 4 << 10)
+        var count = 0
+        while count < bytes.count {
+            var outcome: Result<Int, PartReadError> = .success(0)
+            bytes.withUnsafeMutableBytes { buffer in
+                do throws(PartReadError) {
+                    outcome = .success(try view.read(into: UnsafeMutableRawBufferPointer(rebasing: buffer[count...])))
+                } catch {
+                    outcome = .failure(error)
+                }
+            }
+            let read = try outcome.get()
+            if read == 0 { break }
+            count += read
+        }
+        bytes.removeSubrange(count...)
+        guard case .utf16? = view.encoding, bytes.starts(with: Array("<?xml".utf8)) else { return bytes }
+        let end = bytes.indices.dropLast().first { bytes[$0] == 0x3F && bytes[$0 + 1] == 0x3E }
+        guard let end else { throw .xml(line: 0, column: 0, offset: 0) }
+        return Array(bytes[(end + 2)...])
+    }
+}
+
+@available(*, unavailable)
+extension L2MarkupAsUTF8: Sendable {}

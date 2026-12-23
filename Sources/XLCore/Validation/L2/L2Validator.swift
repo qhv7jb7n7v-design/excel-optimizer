@@ -8,6 +8,8 @@ import XLPackage
 /// source's without cuts by selector. L1 does not parse the markup of such a sheet; here both versions go through
 /// libxml2 whole, and a sheet that cannot be read is a difference. If names or links went, the workbook, the parts with
 /// new numbers and then every part of the copy are checked too: a call of a removed name stands where nothing changed.
+/// If cell styles went, both `styles.xml` are compared and all of the source is searched for the names of those styles
+/// (design 5.2, 4.4).
 enum L2Validator {
     /// Two parts at once, both versions of a sheet: four readers.
     private static let concurrentParts = 2
@@ -20,22 +22,21 @@ enum L2Validator {
         let work = Work(plan)
         guard !work.isEmpty else { return nil }
         let sheets = work.sheets.count
-        // nothing here compares styles yet, and what is not proven is a difference
-        guard work.styles.isEmpty else {
-            return L2Report(
-                sheetsChecked: 0, differences: work.styles.map { L2Difference(part: $0, check: .unreadable) })
-        }
-
-        guard let books = Books(result: result, source: source) else {
+        guard let books = Books(result: result, source: source, readsLooks: !work.sheets.isEmpty) else {
             // a cancelled read is no sign of damage
             if Task.isCancelled { throw .cancelled }
-            let parts = work.sheets.map(\.part) + (work.changesBook ? [source.format.mainPart ?? .contentTypes] : [])
+            let parts =
+                work.sheets.map(\.part) + work.styles
+                + (work.changesBook ? [source.format.mainPart ?? .contentTypes] : [])
             return L2Report(
                 sheetsChecked: sheets, differences: parts.map { L2Difference(part: $0, check: .unreadable) })
         }
         if Task.isCancelled { throw .cancelled }
 
         var found: [L2Difference] = []
+        for part in work.styles {
+            found += try await books.checkStyles(part, outcome: plan.styles)
+        }
         var book: BookCheck?
         if work.changesBook {
             do throws(SheetFormError) {
@@ -202,12 +203,13 @@ enum L2Validator {
         }
     }
 
-    /// Both packages and the styles of both.
+    /// Both packages and the looks of both.
     fileprivate struct Books: Sendable {
         let source: L2Package
         let result: L2Package
         let workbook: PartName
         let graph: PackageGraph
+        /// Read only if sheets are compared: `L2Styles` stops at markup that is no matter to anything else.
         let sourceStyles: L2Styles
         let resultStyles: L2Styles
         let limits: ReadLimits
@@ -215,7 +217,7 @@ enum L2Validator {
         let macroSheets: [String]
 
         /// nil: one of them cannot be opened, or its styles cannot be read.
-        init?(result: ReadOnlyFile, source: PreflightResult) {
+        init?(result: ReadOnlyFile, source: PreflightResult, readsLooks: Bool) {
             guard let package = source.package as? ZipPackage, let context = source.context,
                 let mainPart = source.format.mainPart
             else { return nil }
@@ -228,7 +230,7 @@ enum L2Validator {
                 let written = L2Package.written(index, from: package.index)
                 self.source = L2Package(package.file, package.index, limits: limits, written: written, isCopy: false)
                 self.result = L2Package(result, index, limits: limits, written: written, isCopy: true)
-                let part = try L2Styles.part(graph: context.graph, mainPart: mainPart)
+                let part = readsLooks ? try L2Styles.part(graph: context.graph, mainPart: mainPart) : nil
                 sourceStyles = try Self.styles(part, in: self.source, limits: limits)
                 resultStyles = try Self.styles(part, in: self.result, limits: limits)
                 mentions = CopyMentions(
@@ -244,6 +246,33 @@ enum L2Validator {
         ) throws(PartReadError) -> L2Styles {
             guard let part else { return try L2Styles.read(nil, limits: limits) }
             return try L2Styles.read(try package.stream(part), limits: limits)
+        }
+
+        /// Design 5.2, 4.4: `part` lost names nobody uses, with their samples, and nothing else.
+        func checkStyles(
+            _ part: PartName, outcome: StyleOutcome?
+        ) async throws(L2Error) -> [L2Difference] {
+            func found(_ check: L2Check) -> [L2Difference] { [L2Difference(part: part, check: check)] }
+            guard let outcome, let styles = try? L2Styles.part(graph: graph, mainPart: workbook),
+                styles.asciiLowercased == part.asciiLowercased
+            else { return found(.unreadable) }
+            let removal: L2StyleRemoval?
+            do throws(SheetFormError) {
+                let old = try L2StyleSheet.read(open(part, in: source), limits: limits)
+                removal = old.removal(in: try L2StyleSheet.read(open(part, in: result), limits: limits))
+            } catch {
+                if case .cancelled = error { throw .cancelled }
+                if Task.isCancelled { throw .cancelled }
+                return found(.unreadable)
+            }
+            guard let removal else { return found(.styles) }
+            guard removal.names == outcome.unusedNames, removal.samples == outcome.removedSamples,
+                outcome.mergedNames == 0
+            else { return found(.counts) }
+            let mentions = L2StyleMentions(source.package(of: part), contentTypes: graph.contentTypes, limits: limits)
+            let answer = try await mentions.search(for: removal)
+            return (answer.isUsed ? found(.styles) : [])
+                + answer.unreadable.map { L2Difference(part: $0, check: .unreadable) }
         }
 
         func check(_ part: PartName, edit: SheetEdit, targets: LinkTargets?) async -> Result<[L2Difference], L2Error> {

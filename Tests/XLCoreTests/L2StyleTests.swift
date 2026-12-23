@@ -1,0 +1,666 @@
+import Foundation
+import Testing
+
+@testable import XLCore
+@testable import XLPackage
+
+// L2 of cell styles (design 5.2, sections 4.4 and 15). The copies are made here, by a cutter that knows nothing of the
+// one the program writes with: what L2 proves must not depend on how a copy was made.
+
+private let schemas = "http://schemas.openxmlformats.org/"
+private let sheetML = "\(schemas)spreadsheetml/2006/main"
+private let relations = "\(schemas)officeDocument/2006/relationships"
+private let revision = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
+private let stylesPart = PartName(rawValue: "/xl/styles.xml")
+
+private func guid(_ number: Int) -> String {
+    let tail = String(number, radix: 16, uppercase: true)
+    return "0A1B2C3D-00FE-4000-8000-" + String(repeating: "0", count: 12 - tail.count) + tail
+}
+
+// MARK: - a style sheet
+
+/// `xl/styles.xml` as lists of elements. An element that went leaves the line break behind it, as a cut does.
+struct StyleSheetText: Sendable {
+    struct Name {
+        /// Everything but `xfId`.
+        var attributes: String
+        /// nil: not written.
+        var sample: Int?
+        var content = ""
+
+        init(_ attributes: String, _ sample: Int?, content: String = "") {
+            self.attributes = attributes
+            self.sample = sample
+            self.content = content
+        }
+    }
+
+    struct Format {
+        var attributes: String
+        var sample: Int?
+        var content = ""
+    }
+
+    var root = #"xmlns="\#(sheetML)" xmlns:xr="\#(revision)""#
+    var fonts = #"<fonts count="2"><font><sz val="11"/></font><font><sz val="12"/></font></fonts>"#
+    var samples: [String?]
+    var formats: [Format]
+    var names: [Name?]
+    var rest =
+        #"<dxfs count="1"><dxf><!-- a note --><font><b/></font></dxf></dxfs>"#
+        + #"<extLst><ext uri="{EB79DEF2-80B8-43e5-95BD-54CBDDF9020C}"/></extLst>"#
+    var sampleCount: String?
+    var nameCount: String?
+    /// The declaration and whatever else stands before the root.
+    var head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+
+    var text: String {
+        func number(_ sample: Int?) -> String { sample.map { " xfId=\"\($0)\"" } ?? "" }
+        let samplesLeft = samples.compactMap(\.self).count
+        let namesLeft = names.compactMap(\.self).count
+        return head + "<styleSheet \(root)>\(fonts)\n<cellStyleXfs count=\"\(sampleCount ?? "\(samplesLeft)")\">"
+            + samples.map { ($0 ?? "") + "\n" }.joined() + "</cellStyleXfs><cellXfs count=\"\(formats.count)\">"
+            + formats.map { "<xf \($0.attributes)\(number($0.sample))>\($0.content)</xf>" }.joined()
+            + "</cellXfs><cellStyles count=\"\(nameCount ?? "\(namesLeft)")\">"
+            + names.map { name in
+                guard let name else { return "\n" }
+                let tag = "<cellStyle \(name.attributes)\(number(name.sample))"
+                return (name.content.isEmpty ? tag + "/>" : "\(tag)>\(name.content)</cellStyle>") + "\n"
+            }.joined() + "</cellStyles>\(rest)</styleSheet>"
+    }
+
+    /// Takes names and samples out and renumbers the rest, true or not.
+    func removing(names goneNames: Set<Int>, samples goneSamples: Set<Int>) -> StyleSheetText {
+        var copy = self
+        func moved(_ sample: Int?) -> Int? {
+            sample.map { sample in sample - goneSamples.count { $0 < sample } }
+        }
+        for index in names.indices {
+            copy.names[index] = goneNames.contains(index) ? nil : copy.names[index]
+            copy.names[index]?.sample = moved(names[index]?.sample)
+        }
+        for index in goneSamples { copy.samples[index] = nil }
+        for index in formats.indices { copy.formats[index].sample = moved(formats[index].sample) }
+        return copy
+    }
+}
+
+private func sample(_ font: Int, fill: Int = 0) -> String {
+    "<xf numFmtId=\"0\" fontId=\"\(font)\" fillId=\"\(fill)\" borderId=\"0\"><alignment vertical=\"top\"/></xf>"
+}
+
+/// Names stand in another order than their samples. `Old` and `Used once` go, with the samples 2 and 6.
+private let source = StyleSheetText(
+    samples: [
+        sample(0), sample(1), sample(1, fill: 2), sample(0, fill: 3), sample(1, fill: 4),
+        // without a name, and just like that of `Old`
+        sample(1, fill: 2), sample(0, fill: 5), sample(1, fill: 6),
+    ],
+    formats: [
+        .init(attributes: "fontId=\"0\"", sample: 0), .init(attributes: "fontId=\"1\"", sample: 1),
+        .init(attributes: "fontId=\"1\" applyFont=\"1\"", sample: 7, content: "<protection locked=\"0\"/>"),
+        .init(attributes: "fontId=\"0\"", sample: nil),
+    ],
+    names: [
+        .init("name=\"Last\" xr:uid=\"{\(guid(1))}\"", 7), .init("name=\"Old\"", 2), .init("name=\"Held\"", 3),
+        .init("name=\"Good\" builtinId=\"26\"", 4), .init("name=\"Normal\" builtinId=\"0\"", 0),
+        .init("name=\"Foo\"", 1), .init("name=\"Used once\" xr:uid=\"{\(guid(2))}\"", 6),
+        .init("name=\"Normal 2\"", nil),
+    ])
+private let goneNames: Set<Int> = [1, 6]
+private let goneSamples: Set<Int> = [2, 6]
+private let honest = source.removing(names: goneNames, samples: goneSamples)
+private let honestOutcome = StyleOutcome(unusedNames: 2, mergedNames: 0, removedSamples: 2)
+
+// MARK: - a book
+
+struct StyleBookPart: Sendable {
+    var name: String
+    var type: String?
+    var data: [UInt8]
+
+    init(_ name: String, _ type: String?, _ text: String) {
+        self.init(name, type, bytes: Array(text.utf8))
+    }
+
+    init(_ name: String, _ type: String?, bytes: [UInt8]) {
+        self.name = name
+        self.type = type
+        data = bytes
+    }
+}
+
+private let tableType = "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"
+private let table = StyleBookPart(
+    "xl/tables/table1.xml", tableType,
+    "<table xmlns=\"\(sheetML)\" id=\"1\" name=\"T\" displayName=\"T\" ref=\"A1:A2\" headerRowCellStyle=\"HELD\">"
+        + "<tableColumns count=\"1\"><tableColumn id=\"1\" name=\"Old\"/></tableColumns></table>")
+private let plainSheet = "<worksheet xmlns=\"\(sheetML)\"><sheetData/></worksheet>"
+
+private func parts(_ styles: [UInt8], sheet: [UInt8], _ extras: [StyleBookPart]) -> [PackagePart] {
+    let type = "application/vnd.openxmlformats-officedocument.spreadsheetml."
+    func relationships(_ list: [(String, String)]) -> String {
+        "<Relationships xmlns=\"\(schemas)package/2006/relationships\">"
+            + list.enumerated().map {
+                "<Relationship Id=\"r\($0 + 1)\" Type=\"\(relations)/\($1.0)\" Target=\"\($1.1)\"/>"
+            }.joined() + "</Relationships>"
+    }
+    var parts = [
+        PackagePart(
+            "[Content_Types].xml",
+            "<Types xmlns=\"\(schemas)package/2006/content-types\"><Default Extension=\"rels\" "
+                + "ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+                + "<Default Extension=\"bin\" ContentType=\"application/octet-stream\"/>"
+                + "<Override PartName=\"/xl/workbook.xml\" ContentType=\"\(type)sheet.main+xml\"/>"
+                + "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"\(type)worksheet+xml\"/>"
+                + "<Override PartName=\"/xl/styles.xml\" ContentType=\"\(type)styles+xml\"/>"
+                + extras.compactMap { extra in
+                    extra.type.map { "<Override PartName=\"/\(extra.name)\" ContentType=\"\($0)\"/>" }
+                }.joined() + "</Types>"),
+        PackagePart("_rels/.rels", relationships([("officeDocument", "xl/workbook.xml")])),
+        PackagePart(
+            "xl/workbook.xml",
+            "<workbook xmlns=\"\(sheetML)\" xmlns:r=\"\(relations)\">"
+                + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"r1\"/></sheets></workbook>"),
+        PackagePart(
+            "xl/_rels/workbook.xml.rels",
+            relationships([("worksheet", "worksheets/sheet1.xml"), ("styles", "styles.xml")])),
+        PackagePart("xl/worksheets/sheet1.xml", ""), PackagePart("xl/styles.xml", ""),
+    ]
+    parts[4].data = sheet
+    parts[5].data = styles
+    for extra in extras {
+        var part = PackagePart(extra.name, "")
+        part.data = extra.data
+        parts.append(part)
+    }
+    return parts
+}
+
+private func utf16(_ text: String, bigEndian: Bool = false) -> [UInt8] {
+    (bigEndian ? [0xFE, 0xFF] : [0xFF, 0xFE])
+        + text.utf16.flatMap { bigEndian ? [UInt8($0 >> 8), UInt8($0 & 0xFF)] : [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+}
+
+private func plan(_ outcome: StyleOutcome?) -> ExecutionPlan {
+    let id = OpportunityID(rawValue: "STYLE-003")
+    // of the edit L2 reads nothing
+    let action = PartAction.editStyles(StyleSheetEdit())
+    return ExecutionPlan(
+        selected: [id],
+        changes: [
+            PlannedChange(
+                part: stylesPart, action: action, contributions: [Contribution(opportunity: id, action: action)])
+        ], scope: .full, requiredConfirmations: [], styles: outcome)
+}
+
+/// What L2 says of a copy with these styles and otherwise the same parts.
+private func differences(
+    from old: [UInt8], to new: [UInt8], sheet: [UInt8] = Array(plainSheet.utf8), extras: [StyleBookPart] = [table],
+    outcome: StyleOutcome? = honestOutcome
+) async throws -> [L2Difference] {
+    try await withFile(zip(parts(old, sheet: sheet, extras)), extension: "xlsx") { before in
+        try await withFile(zip(parts(new, sheet: sheet, extras)), extension: "xlsx") { after in
+            let gate = await preflight(before, limits: ReadLimits(), log: QuietLog())
+            let report = try await L2Validator.validate(
+                result: try ReadOnlyFile(url: after), source: gate, plan: plan(outcome))
+            return try #require(report).differences
+        }
+    }
+}
+
+private func differences(
+    from old: StyleSheetText = source, to new: StyleSheetText = honest, sheet: [UInt8] = Array(plainSheet.utf8),
+    extras: [StyleBookPart] = [table], outcome: StyleOutcome? = honestOutcome
+) async throws -> [L2Difference] {
+    try await differences(
+        from: Array(old.text.utf8), to: Array(new.text.utf8), sheet: sheet, extras: extras, outcome: outcome)
+}
+
+private let refused = [L2Difference(part: stylesPart, check: .styles)]
+private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
+
+// MARK: - copies that are fine
+
+@Suite struct L2StyleTests {
+    @Test func theHonestCopyPasses() async throws {
+        #expect(try await differences() == [])
+    }
+
+    struct Honest: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        var change: @Sendable (inout StyleSheetText) -> Void = { _ in }
+        var sheet = Array(plainSheet.utf8)
+        var extras: [StyleBookPart] = []
+    }
+
+    /// Design 5.2, section 15, and what else the module takes: the same change is in both books.
+    @Test(arguments: [
+        Honest(testDescription: "single quotes") { $0.names[1]?.attributes = "name = 'Old'" },
+        Honest(testDescription: "a child in a style that stays") { $0.names[2]?.content = "<extLst/>" },
+        Honest(testDescription: "an unknown attribute in a style that stays") {
+            $0.names[2]?.attributes += " xmlns:q=\"urn:q\" q:uid=\"1\""
+        },
+        Honest(testDescription: "the known attributes") {
+            $0.names[1]?.attributes += " iLevel=\"0\" hidden=\"1\" customBuiltin=\"0\""
+        },
+        Honest(testDescription: "xr:uid under another prefix, declared on the spot") {
+            $0.names[1]?.attributes += " xmlns:rev=\"\(revision)\" rev:uid=\"{\(guid(9).lowercased())}\""
+        },
+        Honest(testDescription: "one uid on two styles that stay") {
+            $0.names[2]?.attributes += " xr:uid=\"{\(guid(1))}\""
+        },
+        Honest(testDescription: "two unused names on one sample") { $0.names[3] = .init("name=\"Old too\"", 2) },
+        Honest(testDescription: "a name on sample 0 that stays") { $0.names[7] = .init("name=\"Normal 3\"", 0) },
+        Honest(testDescription: "one name on a sample in use and on another") {
+            // side by side, the one that goes first
+            $0.names[1] = .init("name=\"Twin\"", 2)
+            $0.names[2] = .init("name=\"Twin\"", 1)
+        },
+        Honest(testDescription: "one name on sample 0 and on another") {
+            $0.names[1] = .init("name=\"Twin\"", 2)
+            $0.names[2] = .init("name=\"Twin\"", 0)
+            for index in $0.formats.indices { $0.formats[index].sample = 1 }
+        },
+        Honest(testDescription: "wrong counts in the source") { _ in },
+        Honest(testDescription: "a comment before the root") { $0.head += "<!-- saved by hand -->\n" },
+        Honest(testDescription: "the words in the text of a cell", sheet: Array(text(cell: "CellStyle=\"Old\"").utf8)),
+        Honest(testDescription: "a sheet in UTF-16", sheet: utf16(text(cell: "CellStyle=\"Old\""))),
+        Honest(testDescription: "a sheet in UTF-16, high byte first", sheet: utf16(text(cell: "x"), bigEndian: true)),
+        Honest(
+            testDescription: "the words in custom XML",
+            extras: [StyleBookPart("customXml/item1.xml", "application/xml", "<a dataCellStyle=\"Old\"/>")]),
+        Honest(
+            testDescription: "the words in the properties",
+            extras: [StyleBookPart("docProps/custom.xml", "application/xml", "<a dataCellStyle=\"Old\"/>")]),
+        Honest(
+            testDescription: "a namespace called so",
+            extras: [StyleBookPart("xl/a.xml", "application/xml", "<a xmlns:myCellStyle=\"Old\" b=\"Old\"/>")]),
+        Honest(
+            testDescription: "XML nobody can read that says nothing of styles",
+            extras: [StyleBookPart("xl/a.xml", "application/xml", "<a><b></a>")]),
+        Honest(
+            testDescription: "the uid in a picture",
+            extras: [StyleBookPart("xl/media/image1.png", "image/png", "{\(guid(2))}")]),
+    ])
+    func whatTheModuleTakesPasses(book: Honest) async throws {
+        var old = source
+        book.change(&old)
+        var names = goneNames
+        if old.names[3]?.attributes == "name=\"Old too\"" { names.insert(3) }
+        var new = old.removing(names: names, samples: goneSamples)
+        if book.testDescription.hasPrefix("wrong counts") {
+            old.sampleCount = "3"
+            old.nameCount = "70000"
+            new.sampleCount = nil
+        }
+        let outcome = StyleOutcome(unusedNames: names.count, mergedNames: 0, removedSamples: 2)
+        #expect(
+            try await differences(
+                from: old, to: new, sheet: book.sheet, extras: [table] + book.extras, outcome: outcome)
+                == [])
+    }
+
+    private static func text(cell: String) -> String {
+        "<worksheet xmlns=\"\(sheetML)\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>\(cell)</t></is>"
+            + "</c></row></sheetData></worksheet>"
+    }
+
+    /// The prefix of the main namespace is any.
+    @Test func aPrefixIsNoDifference() async throws {
+        func prefixed(_ sheet: StyleSheetText) -> [UInt8] {
+            var sheet = sheet
+            sheet.root = sheet.root.replacing("xmlns=", with: "xmlns:x=")
+            let text = sheet.text.replacing(#/<(/?)([a-zA-Z])/#) { "<\($0.1)x:\($0.2)" }
+            return Array(text.utf8)
+        }
+        #expect(try await differences(from: prefixed(source), to: prefixed(honest)) == [])
+    }
+
+    /// Without `@count` there is nothing to correct.
+    @Test func aMissingCountStaysMissing() async throws {
+        func bare(_ sheet: StyleSheetText) -> [UInt8] {
+            Array(sheet.text.replacing(#/(<cellStyle(?:Xfs|s)) count="\d+"/#) { $0.1 }.utf8)
+        }
+        #expect(try await differences(from: bare(source), to: bare(honest)) == [])
+        #expect(try await differences(from: bare(source), to: Array(honest.text.utf8)) == refused)
+    }
+
+    // MARK: copies that are not
+
+    struct Tampering: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        var before: @Sendable (inout StyleSheetText) -> Void = { _ in }
+        var names = goneNames
+        var samples = goneSamples
+        var after: @Sendable (inout StyleSheetText) -> Void = { _ in }
+        var extras: [StyleBookPart] = [table]
+        var expected = refused
+    }
+
+    /// Design 5.2, section 15. The numbers of the plan are those of the copy: nothing but the rule may refuse it.
+    @Test(arguments: [
+        Tampering(testDescription: "a name a table holds", names: [1, 2, 6], samples: [2, 3, 6]),
+        Tampering(
+            testDescription: "a name another part holds",
+            extras: [table, StyleBookPart("xl/a.xml", "application/vnd.x+xml", "<a><b pivotCELLSTYLE='&#79;ld'/></a>")]),
+        Tampering(
+            testDescription: "a name held under a prefix, in VML",
+            extras: [
+                table, StyleBookPart("xl/a.vml", nil, "<a xmlns:q='urn:q' xmlns:myCellStyle='x' q:cellStyle='OLD'/>"),
+            ]),
+        Tampering(
+            testDescription: "a name held in UTF-16",
+            extras: [
+                table,
+                StyleBookPart(
+                    "xl/a.xml", "application/xml",
+                    bytes: utf16("<?xml version=\"1.0\" encoding=\"UTF-16\"?><a dataCellStyle=\"old\"/>")),
+            ]),
+        Tampering(
+            testDescription: "a name held, in Russian and in another case",
+            before: { $0.names[1]?.attributes = "name=\"Старый &amp; ёж\"" },
+            extras: [table, StyleBookPart("xl/a.xml", "application/xml", "<a dataCellStyle=\"СТАРЫЙ &amp; ЁЖ\"/>")]),
+        Tampering(testDescription: "a built-in style", names: [1, 3, 6], samples: [2, 4, 6]),
+        Tampering(testDescription: "a name on sample 0", names: [1, 6, 7]),
+        Tampering(testDescription: "a style a format is on", names: [1, 5, 6]),
+        Tampering(testDescription: "a format on the next sample", after: { $0.formats[1].sample = 2 }),
+        Tampering(
+            testDescription: "two formats change samples",
+            after: {
+                $0.formats[1].sample = 5
+                $0.formats[2].sample = 1
+            }),
+        Tampering(
+            testDescription: "two names change samples of one look",
+            before: { $0.samples[4] = $0.samples[3] },
+            after: {
+                $0.names[2]?.sample = 3
+                $0.names[3]?.sample = 2
+            }),
+        Tampering(testDescription: "a sample without a name changes", after: { $0.samples[5] = sample(0) }),
+        Tampering(
+            testDescription: "a name on sample 0 that no format is on",
+            before: { for index in $0.formats.indices { $0.formats[index].sample = 1 } }, names: [1, 6, 7]),
+        Tampering(testDescription: "a format loses its style", after: { $0.formats[1].sample = 0 }),
+        Tampering(testDescription: "a format gets a number it had not", after: { $0.formats[3].sample = 0 }),
+        Tampering(testDescription: "a name on the next sample", after: { $0.names[2]?.sample = 3 }),
+        Tampering(testDescription: "two samples change places", after: { $0.samples.swapAt(1, 3) }),
+        Tampering(testDescription: "two names change places", after: { $0.names.swapAt(2, 3) }),
+        Tampering(testDescription: "another font", after: { $0.fonts = $0.fonts.replacing("12", with: "13") }),
+        Tampering(testDescription: "another sample", after: { $0.samples[1] = sample(0) }),
+        Tampering(testDescription: "another format", after: { $0.formats[1].attributes = "fontId=\"0\"" }),
+        Tampering(testDescription: "a name of another case", after: { $0.names[5]?.attributes = "name=\"foo\"" }),
+        Tampering(testDescription: "a format less", after: { $0.formats.removeLast() }),
+        Tampering(testDescription: "a name more", names: [1, 6], after: { $0.names.append(.init("name=\"New\"", 1)) }),
+        // the sample 5 is like the sample 2, and the numbers of the plan are right
+        Tampering(testDescription: "a sample without a name", samples: [5, 6]),
+        Tampering(testDescription: "a sample without its name", names: [1], samples: goneSamples),
+        Tampering(
+            testDescription: "extLst of the style sheet", after: { $0.rest = $0.rest.replacing("EB79", with: "EB78") }),
+        Tampering(testDescription: "a note in a dxf", after: { $0.rest = $0.rest.replacing("a note", with: "a word") }),
+        Tampering(testDescription: "wrong count of names", after: { $0.nameCount = "8" }),
+        Tampering(testDescription: "wrong count of samples", after: { $0.sampleCount = "8" }),
+        Tampering(
+            testDescription: "an extension",
+            before: { $0.names[1]?.content = "<extLst><ext uri=\"{\(guid(7))}\"/></extLst>" }),
+        Tampering(
+            testDescription: "an unknown attribute", before: { $0.names[1]?.attributes += " later=\"1\"" }),
+        Tampering(
+            testDescription: "uid of a foreign namespace",
+            before: { $0.names[1]?.attributes += " xmlns:q=\"urn:q\" q:uid=\"{\(guid(3))}\"" }),
+        Tampering(
+            testDescription: "xr is not the revision there",
+            before: { $0.names[6]?.attributes += " xmlns:xr=\"urn:q\"" }),
+        Tampering(
+            testDescription: "uid that is no GUID",
+            before: { $0.names[1]?.attributes += " xr:uid=\"{0A1B2C3D}\"" }),
+        Tampering(
+            testDescription: "uid on two styles",
+            before: { $0.names[1]?.attributes += " xr:uid=\"{\(guid(1).lowercased())}\"" }),
+        Tampering(
+            testDescription: "uid in the rest of the style sheet",
+            before: { $0.rest = $0.rest.replacing("</dxfs>", with: "</dxfs><!-- \(guid(2)) -->") }),
+        Tampering(
+            testDescription: "uid in custom XML",
+            extras: [table, StyleBookPart("customXml/item1.xml", "application/xml", "<a>\(guid(2).lowercased())</a>")]),
+        Tampering(
+            testDescription: "uid in a binary part, in UTF-16",
+            extras: [table, StyleBookPart("xl/a.bin", nil, bytes: [0, 7, 1] + utf16(guid(2)))]),
+        Tampering(
+            testDescription: "uid in a binary part, in UTF-16 with the high byte first",
+            extras: [table, StyleBookPart("xl/a.bin", nil, bytes: [0] + utf16(guid(2), bigEndian: true))]),
+        Tampering(
+            testDescription: "a part with the words nobody can read",
+            extras: [table, StyleBookPart("xl/a.xml", "application/xml", "<a dataCellStyle=\"x\"><b></a>")],
+            expected: [L2Difference(part: PartName(rawValue: "/xl/a.xml"), check: .unreadable)]),
+        Tampering(
+            testDescription: "a part in an encoding nobody knows",
+            extras: [table, StyleBookPart("xl/a.xml", "application/xml", bytes: Array(utf16("<a/>").dropFirst(2)))],
+            expected: [L2Difference(part: PartName(rawValue: "/xl/a.xml"), check: .unreadable)]),
+    ])
+    func aTamperedCopyIsRefused(tampering: Tampering) async throws {
+        var old = source
+        tampering.before(&old)
+        var new = old.removing(names: tampering.names, samples: tampering.samples)
+        tampering.after(&new)
+        let outcome = StyleOutcome(
+            unusedNames: old.names.count - new.names.compactMap(\.self).count, mergedNames: 0,
+            removedSamples: old.samples.count - new.samples.compactMap(\.self).count)
+        #expect(
+            try await differences(from: old, to: new, extras: tampering.extras, outcome: outcome) == tampering.expected)
+    }
+
+    /// The same copy, and a plan that says something else.
+    @Test func theNumbersOfThePlanAreCompared() async throws {
+        let counts = [L2Difference(part: stylesPart, check: .counts)]
+        for outcome in [
+            StyleOutcome(unusedNames: 1, mergedNames: 0, removedSamples: 2),
+            StyleOutcome(unusedNames: 2, mergedNames: 0, removedSamples: 1),
+            StyleOutcome(unusedNames: 1, mergedNames: 1, removedSamples: 2),
+        ] {
+            #expect(try await differences(outcome: outcome) == counts)
+        }
+        #expect(try await differences(to: source) == counts)
+        #expect(try await differences(outcome: nil) == unreadable)
+    }
+
+    // MARK: style sheets nobody can judge
+
+    @Test(arguments: [
+        ("a number with spaces", "xfId=\"7\"", "xfId=\" 7 \""), ("a number with a sign", "xfId=\"7\"", "xfId=\"+7\""),
+        ("a number as a reference", "xfId=\"7\"", "xfId=\"&#55;\""), ("no number", "xfId=\"7\"", "xfId=\"\""),
+        ("a number past 32 bits", "xfId=\"7\"", "xfId=\"4294967296\""),
+        ("a number of eleven digits", "xfId=\"7\"", "xfId=\"00000000007\""),
+        ("a number past the list", "xfId=\"7\"", "xfId=\"8\""),
+        ("a sample with a number", "<xf numFmtId", "<xf xfId=\"0\" numFmtId"),
+        ("a second list of names", "<dxfs", "<cellStyles><cellStyle name=\"Z\" xfId=\"0\"/></cellStyles><dxfs"),
+        ("a second list of formats", "<dxfs", "<cellXfs/><dxfs"),
+        ("a stray xf", "<dxfs", "<other><xf/></other><dxfs"),
+        ("a stray cellStyle", "<dxfs", "<cellStyle name=\"Z\" xfId=\"0\"/><dxfs"),
+        ("a foreign element in a list", "<cellStyle name=\"Old", "<other/><cellStyle name=\"Old"),
+        ("an alternative in a list", "</cellXfs>", "<q:xf xmlns:q=\"urn:q\"/></cellXfs>"),
+        ("broken markup", "</cellStyles>", "</cellStyle>"), ("cut short", "</styleSheet>", ""),
+        ("no list of names", "cellStyles", "cellStylez"), ("no list of samples", "cellStyleXfs", "cellStyleXfz"),
+        ("another root", "styleSheet", "stylesheet"),
+        ("a declaration of types", "<styleSheet", "<!DOCTYPE a><styleSheet"),
+    ])
+    func whatCannotBeReadIsRefused(what: String, find: String, put: String) async throws {
+        func changed(_ sheet: StyleSheetText) -> [UInt8] { Array(sheet.text.replacing(find, with: put).utf8) }
+        #expect(try await differences(from: changed(source), to: changed(honest)) == unreadable, "\(what)")
+    }
+
+    @Test func aStyleSheetInUTF16IsRefused() async throws {
+        #expect(try await differences(from: utf16(source.text), to: utf16(honest.text)) == unreadable)
+    }
+
+    @Test func aListHasALimit() throws {
+        func read(_ count: Int, _ list: String, _ item: String) throws -> L2StyleSheet {
+            var text = "<styleSheet xmlns=\"\(sheetML)\"><cellStyleXfs><xf/></cellStyleXfs>"
+            text += "<cellXfs/><cellStyles><cellStyle/></cellStyles></styleSheet>"
+            text = text.replacing("<\(list)/>", with: "<\(list)></\(list)>")
+            text = text.replacing("</\(list)>", with: String(repeating: item, count: count) + "</\(list)>")
+            return try L2StyleSheet.read(MemoryByteSource(Array(text.utf8)), limits: ReadLimits(), itemLimit: 100)
+        }
+        #expect(try read(99, "cellStyles", "<cellStyle/>").names.count == 100)
+        #expect(try read(99, "cellStyleXfs", "<xf/>").samples.count == 100)
+        #expect(try read(100, "cellXfs", "<xf/>").formats.count == 100)
+        #expect(throws: SheetFormError.self) { try read(100, "cellStyles", "<cellStyle/>") }
+        #expect(throws: SheetFormError.self) { try read(100, "cellStyleXfs", "<xf/>") }
+        #expect(throws: SheetFormError.self) { try read(101, "cellXfs", "<xf/>") }
+    }
+
+    // MARK: the search
+
+    /// A part comes in chunks of any size: a word is found wherever the chunk ends, and a GUID is counted once.
+    @Test(arguments: [1, 2, 7, 35, 36, 71, 72, 73, 1_000])
+    func wordsOnTheSeamAreFound(chunk: Int) throws {
+        let wanted = try #require(L2StyleID("{\(guid(5))}"))
+        for lead in [0, 1, 30, 64, 65, 66, 71, 200] {
+            for text in ["dataCELLstyle=", "x"] {
+                let whole = String(repeating: "y-", count: lead) + guid(5) + text + guid(5).lowercased() + "-y"
+                for bytes in [Array(whole.utf8), utf16(whole), utf16(whole, bigEndian: true)] {
+                    var search = L2StyleSearch(ids: [wanted], chunk: chunk)
+                    try search.read(Pieces(bytes, chunk))
+                    #expect(search.counts == [wanted: 2], "\(chunk) \(lead)")
+                    #expect(search.saysCellStyle == (text != "x"), "\(chunk) \(lead)")
+                }
+            }
+        }
+    }
+
+    private final class Pieces: ByteSource {
+        private var bytes: ArraySlice<UInt8>
+        private let size: Int
+
+        init(_ bytes: [UInt8], _ size: Int) {
+            self.bytes = bytes[...]
+            self.size = size
+        }
+
+        func read(into buffer: UnsafeMutableRawBufferPointer) throws(PartReadError) -> Int {
+            let piece = bytes.prefix(min(size, buffer.count))
+            buffer.copyBytes(from: piece)
+            bytes = bytes.dropFirst(piece.count)
+            return piece.count
+        }
+    }
+
+    @Test func theSearchStopsWhenTheTaskIsCancelled() async throws {
+        try await withFile(
+            zip(parts(Array(source.text.utf8), sheet: Array(plainSheet.utf8), [table])), extension: "xlsx"
+        ) {
+            before in
+            try await withFile(
+                zip(parts(Array(honest.text.utf8), sheet: Array(plainSheet.utf8), [table])), extension: "xlsx"
+            ) {
+                after in
+                let gate = await preflight(before, limits: ReadLimits(), log: QuietLog())
+                let error = await Task { () -> L2Error? in
+                    withUnsafeCurrentTask { $0?.cancel() }
+                    do {
+                        _ = try await L2Validator.validate(
+                            result: try ReadOnlyFile(url: after), source: gate, plan: plan(honestOutcome))
+                        return nil
+                    } catch {
+                        return error as? L2Error
+                    }
+                }.value
+                #expect(error == .cancelled)
+                let inSearch = await Task { () -> Bool in
+                    withUnsafeCurrentTask { $0?.cancel() }
+                    var search = L2StyleSearch(ids: [])
+                    do throws(SheetFormError) {
+                        try search.read(MemoryByteSource([1]))
+                        return false
+                    } catch {
+                        if case .cancelled = error { return true }
+                        return false
+                    }
+                }.value
+                #expect(inSearch)
+            }
+        }
+    }
+
+    // MARK: the fixtures of the card
+
+    private struct Expectation: Decodable {
+        let offered: Bool
+        let removed: [String]
+        let samplesAfter: Int?
+    }
+
+    /// The copy is cut by the names of `expected.json`, which was written by hand.
+    @Test func theFixturesPass() async throws {
+        let expected = try JSONDecoder().decode(
+            [String: Expectation].self, from: Data(contentsOf: Fixtures.url("STYLE-003/expected.json")))
+        var checked = 0
+        for (file, expectation) in expected where expectation.offered {
+            let url = Fixtures.url("STYLE-003/\(file)")
+            let archive = try ReadOnlyFile(url: url)
+            let index = try ZipArchiveReader.read(archive, limits: ReadLimits())
+            let package = ZipPackage(
+                file: archive, index: index, limits: ReadLimits(), budget: DecompressionBudget(limit: .max))
+            var parts = try index.entries.map { entry -> PackagePart in
+                var part = PackagePart(entry.entryName, "")
+                part.data = try package.stream(try #require(entry.part)).readAll(maxBytes: 1 << 24)
+                return part
+            }
+            let position = try #require(parts.firstIndex { $0.name == "xl/styles.xml" })
+            let (text, samplesGone) = try cut(
+                String(decoding: parts[position].data, as: UTF8.self), Set(expectation.removed))
+            parts[position].data = Array(text.utf8)
+            let outcome = StyleOutcome(
+                unusedNames: expectation.removed.count, mergedNames: 0, removedSamples: samplesGone)
+            let gate = await preflight(url, limits: ReadLimits(), log: QuietLog())
+            try await withFile(zip(parts), extension: url.pathExtension) { copy in
+                let report = try await L2Validator.validate(
+                    result: try ReadOnlyFile(url: copy), source: gate, plan: plan(outcome))
+                #expect(try #require(report).differences == [], "\(file)")
+            }
+            checked += 1
+        }
+        #expect(checked >= 7)
+    }
+
+    private func cut(_ text: String, _ removed: Set<String>) throws -> (String, Int) {
+        let name = #/<cellStyle [^>]*?(?:\/>|>.*?<\/cellStyle>)/#
+        func attribute(_ key: String, _ element: Substring) -> String? {
+            element.firstRange(of: " \(key)=\"").map { String(element[$0.upperBound...].prefix { $0 != "\"" }) }
+        }
+        func sample(_ element: Substring) -> Int { attribute("xfId", element).flatMap { Int($0) } ?? 0 }
+        let all = text.matches(of: name).map(\.output)
+        let left = all.filter { !removed.contains(attribute("name", $0) ?? "") }
+        #expect(all.count - left.count == removed.count)
+        let gone = Set(all.map(sample)).subtracting(left.map(sample))
+        func section(_ tag: String) throws -> Range<String.Index> {
+            let start = try #require(text.firstRange(of: "<\(tag) "))
+            let end = try #require(text.firstRange(of: "</\(tag)>"))
+            return start.lowerBound..<end.upperBound
+        }
+        func renumbered(_ part: some StringProtocol) -> String {
+            String(part).replacing(#/xfId="(\d+)"/#) { match in
+                let old = Int(match.1) ?? 0
+                return "xfId=\"\(old - gone.count { $0 < old })\""
+            }
+        }
+        let (samples, formats, names) = (try section("cellStyleXfs"), try section("cellXfs"), try section("cellStyles"))
+        var ordinal = -1
+        let count = text[samples].matches(of: #/<xf /#).count
+        let newSamples = text[samples].replacing(#/<xf [^>]*?(?:\/>|>.*?<\/xf>)/#) { match in
+            ordinal += 1
+            return gone.contains(ordinal) ? "" : String(match.output)
+        }.replacing(#/count="\d+"/#, with: "count=\"\(count - gone.count)\"")
+        let newNames = renumbered(
+            text[names].replacing(name) { left.contains($0.output) ? String($0.output) : "" }
+                .replacing(#/count="\d+"/#, with: "count=\"\(left.count)\""))
+        #expect(samples.upperBound <= formats.lowerBound && formats.upperBound <= names.lowerBound)
+        return (
+            text[..<samples.lowerBound] + newSamples + text[samples.upperBound..<formats.lowerBound]
+                + renumbered(text[formats]) + text[formats.upperBound..<names.lowerBound] + newNames
+                + text[names.upperBound...], gone.count
+        )
+    }
+}
