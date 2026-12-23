@@ -1,4 +1,5 @@
 import Foundation
+import XLModules
 
 /// The Markdown of `OptimizationReport` (design 2.2, section 7). Every value from the file goes through
 /// `TextSafety.markdown`, every sensitive one through the redaction first (as `MarkdownRenderer` does).
@@ -110,7 +111,7 @@ public struct OptimizationRenderer: Sendable {
                     "  - "
                         + text(
                             "md.optimize.count.\(count.what.rawValue).\(done)",
-                            [.literal(localizer.integer(count.before)), .literal(localizer.integer(count.after))]))
+                            OptimizationCounts.arguments(count, localizer)))
             }
         }
         return lines + [""]
@@ -189,27 +190,37 @@ public struct OptimizationRenderer: Sendable {
         var lines = ["## " + text("md.optimize.section.l1"), ""]
         if let l1 = report.l1 { lines += l1Lines(l1) }
         if let l2 = report.l2 {
-            lines += l2Lines(l2)
+            lines += l2Lines(l2, report)
         } else if report.outcome == .written {
             lines.append(text("md.optimize.l2.notNeeded"))
         }
         return lines + [""]
     }
 
-    private func l2Lines(_ l2: OptimizationL2) -> [String] {
+    private func l2Lines(_ l2: OptimizationL2, _ report: OptimizationReport) -> [String] {
+        let styles = report.selected.contains(NamedStyleOptimizer.opportunityID)
         if l2.passed {
             var lines: [String] = []
             // names and links alone change no sheet: "0 sheets" would say that nothing was checked
             if l2.sheetsChecked > 0 || l2.partsChecked == 0 {
                 lines.append(text("md.optimize.l2.passed", [.integer(Int64(l2.sheetsChecked))]))
             }
-            if l2.partsChecked > 0 {
+            // the part of the styles is counted too, and says nothing about names and links
+            if l2.partsChecked > (styles ? 1 : 0) {
                 if !lines.isEmpty { lines.append("") }
                 lines.append(text("md.optimize.l2.book", [.integer(Int64(l2.partsChecked))]))
             }
+            if styles {
+                if !lines.isEmpty { lines.append("") }
+                lines.append(text("md.optimize.l2.styles"))
+            }
             return lines
         }
-        let failed = l2.sheetsChecked > 0 ? "md.optimize.l2.failed" : "md.optimize.l2.failedBook"
+        let changesBook = report.book.map { $0.links > 0 || $0.names.contains { $0.removed > 0 } } ?? false
+        let failed =
+            l2.sheetsChecked > 0
+            ? "md.optimize.l2.failed"
+            : styles && !changesBook ? "md.optimize.l2.failedStyles" : "md.optimize.l2.failedBook"
         var lines = [text(failed, [.integer(Int64(l2.differenceCount))])]
         for difference in l2.differences.prefix(Self.differencesShown) {
             var arguments: [TextArgument] = [

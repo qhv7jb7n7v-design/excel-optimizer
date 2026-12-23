@@ -31,6 +31,12 @@ private struct QuietLog: CoreLog {
             modules.filter { $0 != "NAME-001" && $0 != "LINK-001" } == ModuleCatalog.optimizers03.map(\.id.rawValue))
     }
 
+    @Test func theCatalogOf05AddsTheStyles() {
+        let modules = ModuleCatalog.optimizers05.map(\.id.rawValue)
+        #expect(modules.contains("STYLE-003") && modules.last == "PKG-001")
+        #expect(modules.filter { $0 != "STYLE-003" } == ModuleCatalog.optimizers04.map(\.id.rawValue))
+    }
+
     /// The support code of the three modules' tests reads every reference table.
     @Test func theReferenceTablesAreRead() throws {
         #expect(try expectations("A-01").count == 25)

@@ -107,6 +107,18 @@
   "offered": true,
   "samplesAfter": 2
  },
+ "pos_merge_revision_uid.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {
+   "Alpha 2": "Alpha"
+  },
+  "note": "xr:uid differs between the two and does not matter",
+  "offered": true,
+  "samplesAfter": 2
+ },
  "pos_merge_shared_sample.xlsx": {
   "blockers": [],
   "flags": {

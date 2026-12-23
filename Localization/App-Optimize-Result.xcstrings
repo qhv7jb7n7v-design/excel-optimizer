@@ -2305,6 +2305,22 @@
         }
       }
     },
+    "ui.optimize.result.semantics.book": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing in the copy mentions the removed names and links, and the other links lead to the same workbooks. Parts checked: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённые имена и связи нигде в копии не упомянуты, остальные связи ведут в те же книги. Проверено частей: %1$lld"
+          }
+        }
+      }
+    },
     "ui.optimize.result.semantics.failed": {
       "localizations": {
         "en": {
@@ -2365,6 +2381,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сравнение листов не требовалось: ячейки, строки, столбцы и правила не менялись, из листов убраны только ссылки на параметры принтера."
+          }
+        }
+      }
+    },
+    "ui.optimize.result.semantics.styles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Styles checked: every cell format looks the same."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили проверены: у каждого формата ячейки тот же вид."
           }
         }
       }

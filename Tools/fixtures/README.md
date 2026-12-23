@@ -58,7 +58,7 @@ python3 -I Tools/fixtures/make_name001_fixtures.py Tests/Fixtures            # N
 python3 -I Tools/fixtures/make_name001_fixtures.py check Tests/Fixtures      # 43/43 и 9 подмен
 # A-04, STYLE-003, O-06: один генератор и один эталон (style_reference.py), только stdlib; папки Tests/Fixtures/{A-04,STYLE-003,STYLE-002,O-06}
 python3 -I Tools/fixtures/make_style_fixtures.py Tests/Fixtures
-python3 -I Tools/fixtures/make_style_fixtures.py check Tests/Fixtures                 # 131/131: план, применение, L2-правила V-07 и подмены
+python3 -I Tools/fixtures/make_style_fixtures.py check Tests/Fixtures                 # 174/174: план, применение, L2-правила V-07 и подмены
 python3 -I Tools/fixtures/make_style_speed_books.py <папка>                          # пары «до/после» для замеров скорости в Excel, вне репозитория
 # эталоны: Tools/range001_measure.py, range002_measure.py, range003_measure.py, name001_measure.py (plan <книга>; только чтение)
 # эталон операций 0.2 на одной книге (результат — новый файл, исходник не меняется):

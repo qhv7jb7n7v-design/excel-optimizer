@@ -10,6 +10,7 @@
 parts: {part name: bytes}, as read from the package. Nothing here writes a file.
 """
 import re
+import xml.parsers.expat
 import zipfile
 import xml.etree.ElementTree as ET
 
@@ -17,6 +18,7 @@ NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 ET.register_namespace("", NS)
 ET.register_namespace("x14", "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main")
 ET.register_namespace("r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
+ET.register_namespace("xr", "http://schemas.microsoft.com/office/spreadsheetml/2014/revision")
 ET.register_namespace("mc", "http://schemas.openxmlformats.org/markup-compatibility/2006")
 Q = lambda t: "{%s}%s" % (NS, t)
 LOC = lambda t: t.rsplit("}", 1)[-1]
@@ -29,8 +31,16 @@ KNOWN_DXF = {("cfRule", "dxfId"), ("colorFilter", "dxfId"), ("sortCondition", "d
              ("tableColumn", "dataDxfId"), ("tableColumn", "headerRowDxfId"), ("tableColumn", "totalsRowDxfId"),
              ("format", "dxfId"), ("tableStyleElement", "dxfId"), ("slicerStyleElement", "dxfId"),
              ("timelineStyleElement", "dxfId")}
-TABLE_NAME_ATTRS = ("headerRowCellStyle", "dataCellStyle", "totalsRowCellStyle")
-STYLE_ATTRS = {"name", "xfId", "builtinId", "customBuiltin", "iLevel", "hidden"}
+# xr:uid is the revision identifier Excel writes on every custom style: it holds nothing of the look, so it protects nothing
+REVISION_UID = "{http://schemas.microsoft.com/office/spreadsheetml/2014/revision}uid"
+STYLE_ATTRS = {"name", "xfId", "builtinId", "customBuiltin", "iLevel", "hidden", REVISION_UID}
+# what an xf of cellStyleXfs may hold; its xfId is not among them
+SAMPLE_ATTRS = {"numFmtId", "fontId", "fillId", "borderId", "quotePrefix", "pivotButton", "applyNumberFormat", "applyFont",
+                "applyFill", "applyBorder", "applyAlignment", "applyProtection"}
+SAMPLE_CHILDREN = {"alignment": {"horizontal", "vertical", "textRotation", "wrapText", "indent", "relativeIndent",
+                                 "justifyLastLine", "shrinkToFit", "readingOrder"},
+                   "protection": {"locked", "hidden"}}
+GUID = re.compile(rb"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
 INDEX_ATTRS = ("numFmtId", "fontId", "fillId", "borderId", "xfId")
 OUTLINE_BUILTINS = ("1", "2")                                # RowLevel_n, ColLevel_n: not in the gallery
 
@@ -58,13 +68,38 @@ def is_xml(name):
     return name.endswith((".xml", ".rels")) and not name.startswith("[")
 
 
-def table_names(parts):
+def plain(data):
+    """Lower case and without the zeros of UTF-16: enough to look for ASCII words."""
+    return data.replace(b"\0", b"").lower()
+
+
+def held_names(parts):
+    """The value of every attribute whose name ends in CellStyle, in every part that is about the workbook.
+    Raises ExpatError when such a part cannot be read."""
     out = set()
+
+    def start(_tag, attrs):
+        out.update(v.lower() for k, v in attrs.items() if k.split(":")[-1].lower().endswith("cellstyle"))
     for n, d in parts.items():
-        if n.startswith("xl/tables/") and n.endswith(".xml"):
-            for m in re.finditer(rb'\b(headerRowCellStyle|dataCellStyle|totalsRowCellStyle)="([^"]*)"', d):
-                out.add(m.group(2).decode().lower())
+        low = n.lower()
+        if not low.endswith((".xml", ".vml")) or low == "[content_types].xml" or low.startswith(("docprops/", "customxml/")):
+            continue
+        if low.startswith("xl/tables/") or b"cellstyle" in plain(d):
+            p = xml.parsers.expat.ParserCreate()
+            p.StartElementHandler = start
+            p.Parse(d, True)
     return out
+
+
+def repeated_guids(parts):
+    """GUIDs that stand more than once in the package, pictures aside."""
+    seen, twice = set(), set()
+    for n, d in parts.items():
+        if n.lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tif", ".tiff", ".emf", ".wmf")):
+            continue
+        for g in GUID.findall(plain(d)):
+            (twice if g in seen else seen).add(g)
+    return twice
 
 
 # --------------------------------------------------------------------------- content of a style (the allowed style)
@@ -115,7 +150,7 @@ def analyze(parts):
             for rx in (rb'<c\s[^>]*?\bs="(\d+)"', rb'<row\s[^>]*?\bs="(\d+)"', rb'<col\s[^>]*?\bstyle="(\d+)"'):
                 used.update(int(x) for x in re.findall(rx, d))
     cx_keys = [resolved(L, x) + "|" + str(x.get("xfId", "0")) for x in xfs]
-    byname = table_names(parts)
+    byname = held_names(parts)
     R = {int(x.get("xfId", "0")) for x in xfs}
     named = L["cellStyles"]
     custom = [s for s in named if s.get("builtinId") is None]
@@ -154,20 +189,33 @@ def analyze(parts):
 
 
 def has_extension(s):
-    return bool(len(s) or set(s.attrib) - STYLE_ATTRS)
+    return bool(len(s) or (s.text or "").strip() or set(s.attrib) - STYLE_ATTRS)
+
+
+def has_unknown(xf):
+    """A sample with content nobody knows: a cut of its last name would take it along."""
+    return bool(set(xf.attrib) - SAMPLE_ATTRS or (xf.text or "").strip() or any(
+        LOC(c.tag) not in SAMPLE_CHILDREN or c.tag != Q(LOC(c.tag)) or len(c) or (c.text or "").strip()
+        or (c.tail or "").strip() or set(c.attrib) - SAMPLE_CHILDREN[LOC(c.tag)] for c in xf))
 
 
 # --------------------------------------------------------------------------- STYLE-003
 
 def plan_named(parts, macros=False):
+    def refused(code):
+        return {"offered": False, "blockers": [code], "removed": [], "kept": [], "flags": {"macrosMayUseStyleNames": False}}
     st = sheet_styles(parts)
     if st is None or not st[1]["cellStyleXfs"]:
-        return {"offered": False, "blockers": ["noStyleSheet"], "removed": [], "kept": [], "flags": {"macrosMayUseStyleNames": False}}
+        return refused("noStyleSheet")
     root, L = st
     if any(int(x.get("xfId", "0")) >= len(L["cellStyleXfs"]) for x in L["cellXfs"] + L["cellStyles"]):
-        return {"offered": False, "blockers": ["invalidReference"], "removed": [], "kept": [], "flags": {"macrosMayUseStyleNames": False}}
+        return refused("invalidReference")
     R = {int(x.get("xfId", "0")) for x in L["cellXfs"]}
-    N = table_names(parts)
+    try:
+        N = held_names(parts)
+    except xml.parsers.expat.ExpatError:
+        return refused("unreadableTable")
+    twice = repeated_guids(parts)
     removed, kept = [], []
     for s in L["cellStyles"]:
         x, name = int(s.get("xfId", "0")), s.get("name")
@@ -179,10 +227,14 @@ def plan_named(parts, macros=False):
             kept.append([name, "referencedByCellXf"])
         elif name.lower() in N:
             kept.append([name, "referencedByTable"])
-        elif has_extension(s):
+        elif has_extension(s) or has_unknown(L["cellStyleXfs"][x]):
+            kept.append([name, "extension"])
+        elif s.get(REVISION_UID, "").strip("{}").lower().encode() in twice:
             kept.append([name, "extension"])
         else:
             removed.append(name)
+    if removed and not kept:                                 # what Excel makes of an empty cellStyles is not known
+        return refused("unexpectedMarkup")
     return {"offered": bool(removed), "blockers": [], "removed": removed, "kept": kept,
             "flags": {"macrosMayUseStyleNames": bool(macros and removed)}}
 
@@ -231,7 +283,7 @@ def plan_merge(parts, macros=False):
     n = len(L["cellStyleXfs"])
     if any(int(x.get("xfId", "0")) >= n for x in L["cellXfs"] + L["cellStyles"]):
         return {**none, "blockers": ["invalidReference"]}
-    held = table_names(parts)
+    held = held_names(parts)
     groups = {}
     for order, s in enumerate(L["cellStyles"]):
         if has_extension(s) or s.get("builtinId") in OUTLINE_BUILTINS:
@@ -282,7 +334,9 @@ def verify_named(old, new, merge=False):
             problems.append(f"cellXf {i}: moved to another style")
     names_a = {s.get("name"): s for s in La["cellStyles"]}
     names_b = {s.get("name"): s for s in Lb["cellStyles"]}
-    R, N = {int(x.get("xfId", "0")) for x in La["cellXfs"]}, table_names(old)
+    R, N = {int(x.get("xfId", "0")) for x in La["cellXfs"]}, held_names(old)
+    if not names_b:
+        problems.append("no named style is left")
     for n in set(names_a) - set(names_b):
         s = names_a[n]
         if s.get("builtinId") is not None or int(s.get("xfId", "0")) == 0:
@@ -298,6 +352,11 @@ def verify_named(old, new, merge=False):
             problems.append(f"{n}: a table uses it by name")
         if has_extension(s):
             problems.append(f"{n}: has an extension")
+        if not merge and has_unknown(La["cellStyleXfs"][int(s.get("xfId", "0"))]):
+            problems.append(f"{n}: its sample has unknown content")
+        uid = s.get(REVISION_UID, "").strip("{}").lower().encode()
+        if uid and sum(plain(d).count(uid) for d in old.values()) > 1:
+            problems.append(f"{n}: its revision uid stands elsewhere too")
     for n in set(names_b) - set(names_a):
         problems.append(f"{n}: a new style")
     for n in set(names_a) & set(names_b):

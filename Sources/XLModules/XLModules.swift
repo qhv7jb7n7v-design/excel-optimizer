@@ -37,3 +37,12 @@ extension ModuleCatalog {
         LineStyleOptimizer(), RuleMergeOptimizer(), PackageRecompression(),
     ]
 }
+
+extension ModuleCatalog {
+    /// The optimizers of 0.5 «Диагностика» (design 5.2): those of 0.4 and the unused named styles. As before, the
+    /// order is that of the offers only.
+    public static let optimizers05: [any Optimizer] = [
+        CalcChainOptimizer(), MetadataOptimizer(), NameOptimizer(), LinkOptimizer(), NamedStyleOptimizer(),
+        RangeTrimOptimizer(), LineStyleOptimizer(), RuleMergeOptimizer(), PackageRecompression(),
+    ]
+}

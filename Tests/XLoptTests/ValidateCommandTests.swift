@@ -28,6 +28,7 @@ private struct Seen {
     let expected: [String]
     let unreadable: [String]
     let sheetsCompared: Int
+    let stylesRemoved: Int
 }
 
 private func validate(_ source: String, _ copy: String) async throws -> Seen {
@@ -46,7 +47,8 @@ private func validate(_ source: String, _ copy: String) async throws -> Seen {
         parts: list("partDifferences") { "\($0["kind"] ?? "") \(part($0))" },
         expected: list("expectedAbsences") { "\($0["kind"] ?? "")" },
         unreadable: list("unreadable") { "\($0["side"] ?? "?") \($0["reason"] ?? "") \(part($0))" },
-        sheetsCompared: result["sheetsCompared"] as? Int ?? -1)
+        sheetsCompared: result["sheetsCompared"] as? Int ?? -1,
+        stylesRemoved: result["removedStyleCount"] as? Int ?? -1)
 }
 
 private final class Folder {
@@ -82,13 +84,13 @@ private final class Folder {
 
 private let confirmations =
     "signedPackage,iterativeCalculation,printerSettingsReset,usedRangeChange,futureInputFormat,blankSheetFormats,"
-    + "conditionalFormatMerge"
+    + "conditionalFormatMerge,macrosMayUseStyleNames"
 
 @Suite struct ValidateCommandTests {
     // MARK: copies of optimize
 
     /// Every operation and every confirmation, on every fixture that can be written.
-    @Test(arguments: ["RANGE-001", "RANGE-002", "RANGE-003", "PKG-001", "PKG-003", "META-001"])
+    @Test(arguments: ["RANGE-001", "RANGE-002", "RANGE-003", "PKG-001", "PKG-003", "META-001", "STYLE-003"])
     func aCopyOfOptimizeHasNoDifferences(set: String) async throws {
         let folder = try Folder()
         var written = 0
@@ -329,6 +331,144 @@ private let confirmations =
             return await run(["validate", fixture(Self.columns), fixture(Self.rules)])
         }.value
         #expect(outcome.exitCode == 130 && outcome.output.isEmpty)
+    }
+}
+
+// MARK: - cell styles
+
+/// Python: takes styles out of `xl/styles.xml` with their samples, as STYLE-003 does, whether they may go or not.
+private let dropStyles = """
+    import re
+    def drop(*names):
+        text = p["xl/styles.xml"].decode()
+        def edit(tag, change):
+            global body
+            head, body, tail = re.search(f"^(.*<{tag}[^>]*>)(.*?)(</{tag}>.*)$", text, re.S).groups()
+            return head + change(body) + tail
+        numbers = {n: int(x) for n, x in re.findall('<cellStyle name="([^"]*)" xfId="([0-9]+)"', text)}
+        gone = sorted(numbers[n] for n in names)
+        moved = lambda m: 'xfId="%d"' % (int(m[1]) - sum(g < int(m[1]) for g in gone))
+        def samples(body):
+            items = re.findall("<xf [^>]*/>", body)
+            return "".join(x for i, x in enumerate(items) if i not in gone)
+        text = edit("cellStyleXfs", samples)
+        text = edit("cellStyles", lambda b: re.sub('<cellStyle name="(%s)" [^>]*/>' % "|".join(names), "", b))
+        for tag in ("cellXfs", "cellStyles"):
+            text = edit(tag, lambda b: re.sub('xfId="([0-9]+)"', moved, b))
+        for tag, item in (("cellStyleXfs", "<xf "), ("cellStyles", "<cellStyle ")):
+            text = edit(tag, lambda b: b)
+            text = re.sub(f'<{tag} count="[0-9]+"', f'<{tag} count="{body.count(item)}"', text)
+        p["xl/styles.xml"] = text.encode()
+
+    """
+
+@Suite struct ValidateStylesTests {
+    private static let basic = "STYLE-003/pos_basic.xlsx"
+    private static let table = "STYLE-003/pos_table_by_name.xlsx"
+
+    /// `optimize` lets L2 compare the number of its plan with the copy; that of the techcard is the third.
+    @Test func theNumberIsThatOfTheTechcard() async throws {
+        let folder = try Folder()
+        let data = try Data(contentsOf: URL(filePath: fixture("STYLE-003/expected.json")))
+        let expected = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var written = 0
+        for name in try FileManager.default.contentsOfDirectory(atPath: fixture("STYLE-003")).sorted()
+        where name.contains(".xl") && !name.hasSuffix(".xlsb") {
+            let (source, copy) = (fixture("STYLE-003/\(name)"), folder.path(name))
+            let outcome = await run([
+                "optimize", source, "--out", copy, "--only", "STYLE-003", "--confirm", confirmations,
+            ])
+            guard outcome.exitCode == 0, FileManager.default.fileExists(atPath: copy) else { continue }
+            let removed = try #require((expected[name] as? [String: Any])?["removed"] as? [Any], "\(name)")
+            let seen = try await validate(source, copy)
+            #expect(!removed.isEmpty && seen.stylesRemoved == removed.count, "\(name): \(seen)")
+            written += 1
+        }
+        #expect(written >= 10, "\(written)")
+    }
+
+    /// Neither the module nor the write made these copies.
+    @Test(arguments: [
+        (basic, "drop('Bar', 'Baz')", 2), (basic, "drop('Bar')", 1), (table, "drop('Bar')", 1),
+        // another operation changed the sheet: it is compared by the look of its cells
+        (basic, "drop('Baz'); swap(sheet, '</sheetData>', '<row r=\"9\"/></sheetData>')", 1),
+        (basic, "p['docProps/x.xml'] = b'<a dataCellStyle=\"Bar\"/>'; drop('Bar')", 1),
+    ])
+    func unusedStylesAreNoDifference(name: String, change: String, count: Int) async throws {
+        let folder = try Folder()
+        let isAdded = change.hasPrefix("p[")
+        let source = try folder.tampered(fixture(name), isAdded ? Self.added(change) : "pass", as: "source.xlsx")
+        let copy = try folder.tampered(source, dropStyles + (isAdded ? Self.dropped(change) : change))
+        let seen = try await validate(source, copy)
+        #expect(seen.code == 0 && seen.outcome == "same", "\(seen)")
+        #expect(seen.sheets + seen.parts + seen.unreadable == [] && seen.stylesRemoved == count, "\(seen)")
+    }
+
+    private static func added(_ change: String) -> String { String(change.prefix { $0 != ";" }) }
+    private static func dropped(_ change: String) -> String {
+        change.split(separator: ";").dropFirst().joined(separator: ";").trimmingCharacters(in: .whitespaces)
+    }
+
+    @Test(arguments: [
+        ("a format is on it", basic, "drop('Foo')"), ("a table holds it", table, "drop('Foo')"),
+        ("a part nobody knows holds it", "STYLE-003/pos_named_elsewhere.xlsx", "drop('Foo')"),
+        ("built-in", "STYLE-003/pos_builtin_kept.xlsx", "drop('Hyperlink')"),
+        ("its uid is in custom XML", "STYLE-003/neg_revision_uid_elsewhere.xlsx", "drop('Foo')"),
+        ("one of two may go", table, "drop('Foo', 'Bar')"),
+        ("a font changed too", basic, "drop('Bar'); swap('xl/styles.xml', '<font>', '<font><b/>')"),
+        (
+            "a format is on the next sample", basic,
+            "drop('Bar'); swap('xl/styles.xml', 'xfId=\"1\"/></cellXfs>', 'xfId=\"2\"/></cellXfs>')"
+        ),
+        (
+            "a name more", basic,
+            "swap('xl/styles.xml', '</cellStyles>', '<cellStyle name=\"New\" xfId=\"1\"/></cellStyles>')"
+        ),
+    ])
+    func aStyleInUseIsADifference(why: String, name: String, change: String) async throws {
+        let folder = try Folder()
+        let seen = try await validate(fixture(name), try folder.tampered(fixture(name), dropStyles + change))
+        #expect(seen.code == 6 && seen.outcome == "different", "\(why): \(seen)")
+        #expect(seen.parts == ["changed /xl/styles.xml"] && seen.stylesRemoved == 0, "\(why): \(seen)")
+    }
+
+    /// The sheet is the same byte for byte, and its formats are proven: there is nothing to read in it.
+    @Test func aSheetNobodyReadsStaysTheSame() async throws {
+        let folder = try Folder()
+        let source = try folder.tampered(
+            fixture(Self.basic),
+            "t = p[sheet].decode(); p[sheet] = t.replace('UTF-8', 'UTF-16', 1).encode('utf-16')", as: "source.xlsx")
+        let seen = try await validate(source, try folder.tampered(source, dropStyles + "drop('Bar')"))
+        #expect(seen.code == 0 && seen.unreadable == [] && seen.stylesRemoved == 1, "\(seen)")
+    }
+
+    /// It may name the style that went.
+    @Test func aPartNobodyCanReadLeavesTheAnswerOpen() async throws {
+        let folder = try Folder()
+        let source = try folder.tampered(
+            fixture(Self.basic), "p['xl/more.xml'] = b'<a dataCellStyle=\"x\"><b></a>'", as: "source.xlsx")
+        let seen = try await validate(source, try folder.tampered(source, dropStyles + "drop('Bar')"))
+        #expect(seen.code == 2 && seen.outcome == "incomplete", "\(seen)")
+        #expect(seen.unreadable == ["source unclear /xl/more.xml"] && seen.parts == [], "\(seen)")
+    }
+
+    @Test func theWordsGiveTheNumberAndNoName() async throws {
+        let folder = try Folder()
+        let copy = try folder.tampered(fixture(Self.basic), dropStyles + "drop('Bar', 'Baz')")
+        for (locale, words) in [
+            ("en_US.UTF-8", "Unused cell styles removed: 2"), ("ru_RU.UTF-8", "Удалено неиспользуемых стилей ячеек: 2"),
+        ] {
+            let text = String(
+                decoding: await run(["validate", fixture(Self.basic), copy], locale: locale).output, as: UTF8.self)
+            #expect(text.contains(words) && !text.contains("Bar") && !text.contains("md."), "\(text)")
+            let same = String(
+                decoding: await run(["validate", fixture(Self.basic), folder.copy(copy, as: "2.xlsx")], locale: locale)
+                    .output, as: UTF8.self)
+            #expect(same.contains(words))
+        }
+        let none = try folder.tampered(fixture(Self.basic), "pass", as: "none.xlsx")
+        let text = String(decoding: await run(["validate", fixture(Self.basic), none]).output, as: UTF8.self)
+        #expect(!text.contains("styles removed"), "\(text)")
     }
 }
 

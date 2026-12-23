@@ -16,7 +16,7 @@ struct OptimizeCommand {
     let messages: Messages
     let diagnostics: @Sendable (String) -> Void
     /// Tests hand in stubs.
-    var optimizers: [any Optimizer] = ModuleCatalog.optimizers04
+    var optimizers: [any Optimizer] = ModuleCatalog.optimizers05
     /// A-05, for "was N" and the reasons of the report; tests make it fail.
     var analyzeRanges: @Sendable (any ReadOnlyPackage, AnalysisContext) async throws -> AnalyzerOutput<RangeReport> = {
         try await RangeAnalyzer().analyze($0, context: $1)
@@ -26,7 +26,7 @@ struct OptimizeCommand {
     static let knownOperations: Set<String> = [
         "PKG-001", "PKG-003", "META-001.thumbnail", "META-001.printerSettings", "RANGE-001",
         "RANGE-001.noData", "RANGE-002", "RANGE-003", "NAME-001.broken", "NAME-001.external", "NAME-001.ordinary",
-        "NAME-001.hidden", "LINK-001",
+        "NAME-001.hidden", "LINK-001", "STYLE-003",
     ]
 
     func run() async -> Outcome {

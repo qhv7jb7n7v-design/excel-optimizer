@@ -1717,6 +1717,22 @@
         }
       }
     },
+    "ui.optimize.op.style003.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cells will look the same; these styles will leave the style gallery of Excel."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид ячеек не изменится, эти стили исчезнут из галереи стилей Excel."
+          }
+        }
+      }
+    },
     "ui.optimize.panel.message": {
       "localizations": {
         "en": {
@@ -2033,6 +2049,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "оценка недоступна"
+          }
+        }
+      }
+    },
+    "ui.optimize.styles.examples": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Например: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.styles.faster": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel will save the workbook faster."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранение книги в Excel станет быстрее."
           }
         }
       }

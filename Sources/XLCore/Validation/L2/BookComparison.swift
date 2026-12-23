@@ -4,7 +4,8 @@ import XLPackage
 // Two workbooks compared without a plan (`xlopt validate`; design 3.2, section 5.6). Sheets go through the normal form
 // of L2 and the rules of conditional formatting, relationships and content types through their models, every other part
 // by its content. Names and links the copy lacks are no difference when nothing in it mentions them and every number of
-// a link leads where it led (design 4.2, 7.3). The result names parts, checks, rows and defined names, never a value.
+// a link leads where it led (design 4.2, 7.3); cell styles the copy lacks are none when nothing was on them and nothing in
+// the source mentions them (design 5.2, 4.5). The result names parts, checks, rows and defined names, never a value.
 
 public enum BookSide: String, Codable, Sendable, CaseIterable {
     case source, copy
@@ -138,11 +139,13 @@ public struct BookComparisonResult: Codable, Sendable, Hashable {
     public let removedLinkCount: Int
     /// Parts of the copy that were searched for them; 0 if none went.
     public let partsSearched: Int
+    /// Cell styles the copy lacks and nothing used. Not a difference. 0 if one of those that went is in use.
+    public let removedStyleCount: Int
 
     init(
         partsCompared: Int, sheetsCompared: Int, sheetDifferences: Set<L2Difference>,
         partDifferences: Set<BookPartDifference>, expectedAbsences: Set<BookExpectedAbsence>,
-        unreadable: Set<BookUnreadablePart>, names: BookComparisonNames
+        unreadable: Set<BookUnreadablePart>, names: BookComparisonNames, removedStyles: Int
     ) {
         func shown<Item: Comparable>(_ items: Set<Item>) -> [Item] { Array(items.sorted().prefix(Self.listLimit)) }
         self.partsCompared = partsCompared
@@ -164,6 +167,7 @@ public struct BookComparisonResult: Codable, Sendable, Hashable {
         removedLinks = names.links
         removedLinkCount = names.linkCount
         partsSearched = names.partsSearched
+        removedStyleCount = removedStyles
         outcome =
             !sheetDifferences.isEmpty || !partDifferences.isEmpty || !names.differences.isEmpty
             ? .different : unreadable.isEmpty ? .same : .incomplete
@@ -279,6 +283,9 @@ private final class BookComparisonRun {
     private(set) var removed = RemovedList(names: [], links: [])
     /// By OPC key: where the numbers of links have been compared.
     private var numbersCompared: Set<String> = []
+    /// By OPC key: the style sheet, if it is that of the source without some names and their samples.
+    private var matchedStyles: String?
+    private var removedStyles = 0
 
     init(old: Book, new: Book) {
         self.old = old
@@ -288,7 +295,8 @@ private final class BookComparisonRun {
     var result: BookComparisonResult {
         BookComparisonResult(
             partsCompared: parts, sheetsCompared: sheets, sheetDifferences: sheetDifferences,
-            partDifferences: partDifferences, expectedAbsences: expected, unreadable: unreadable, names: names)
+            partDifferences: partDifferences, expectedAbsences: expected, unreadable: unreadable, names: names,
+            removedStyles: removedStyles)
     }
 
     private func checkCancellation() throws(CancellationError) {
@@ -316,7 +324,7 @@ private final class BookComparisonRun {
         }
         compareRelationships()
 
-        let styles = try stylesOfBoth()
+        let styles = try await stylesOfBoth()
         for pair in common {
             try checkCancellation()
             parts += 1
@@ -328,6 +336,7 @@ private final class BookComparisonRun {
                 old.worksheets.contains(pair.old.asciiLowercased) && new.worksheets.contains(pair.new.asciiLowercased)
             if isSheet { sheets += 1 }
             if isWorkbookMatched, pair.old.asciiLowercased == old.mainPart.asciiLowercased { continue }
+            if pair.old.asciiLowercased == matchedStyles { continue }
             try await compare(pair.old, pair.new, isSheet: isSheet, styles: styles)
         }
         try await searchCopy()
@@ -686,11 +695,45 @@ private final class BookComparisonRun {
     private struct Styles {
         let old: L2Styles?
         let new: L2Styles?
-        /// The same bytes: then a sheet with the same bytes looks the same, whatever they mean.
+        /// The same bytes, or every format is proven to be what it was: then a sheet with the same bytes looks the
+        /// same, whatever they mean.
         let areSame: Bool
     }
 
-    private func stylesOfBoth() throws(CancellationError) -> Styles {
+    /// Design 5.2, 4.5. False: the copy is not the source without some styles, and the bytes decide. One that is in use
+    /// is a difference, but the formats of cells are proven to be the same all the same.
+    private func matchStyles(_ part: PartName, _ twin: PartName) async throws(CancellationError) -> Bool {
+        let removal: L2StyleRemoval
+        do throws(SheetFormError) {
+            let before = try L2StyleSheet.read(try stream(part, old), limits: old.limits)
+            guard let found = before.removal(in: try L2StyleSheet.read(try stream(twin, new), limits: old.limits))
+            else { return false }
+            removal = found
+        } catch {
+            try checkCancellation()
+            return false
+        }
+        let answer: L2StyleMentions.Answer
+        do throws(L2Error) {
+            answer = try await L2StyleMentions(
+                old.package, contentTypes: old.graph.contentTypes, limits: old.limits
+            ).search(for: removal)
+        } catch {
+            throw CancellationError()
+        }
+        if answer.isUsed {
+            differs(part, .changed)
+        } else {
+            removedStyles = removal.names
+        }
+        for part in answer.unreadable {
+            unreadable.insert(BookUnreadablePart(part: part, side: .source, reason: .unclear))
+        }
+        matchedStyles = part.asciiLowercased
+        return true
+    }
+
+    private func stylesOfBoth() async throws(CancellationError) -> Styles {
         func part(_ book: Book) -> Result<PartName?, PartReadError> {
             do throws(PartReadError) {
                 return .success(try L2Styles.part(graph: book.graph, mainPart: book.mainPart))
@@ -712,7 +755,14 @@ private final class BookComparisonRun {
         case (.success(nil), .success(nil)): areSame = true
         case (.success(let first?), .success(let second?)):
             let expected = try digest(first, in: old, .source)
-            areSame = try digest(second, in: new, .copy) == expected && expected != nil
+            let found = try digest(second, in: new, .copy)
+            if expected != nil, found != nil, expected != found, first.asciiLowercased == second.asciiLowercased,
+                try await matchStyles(first, second)
+            {
+                areSame = true
+            } else {
+                areSame = expected != nil && found == expected
+            }
         default: areSame = false
         }
         let styles = Styles(old: read(before, old), new: read(after, new), areSame: areSame)

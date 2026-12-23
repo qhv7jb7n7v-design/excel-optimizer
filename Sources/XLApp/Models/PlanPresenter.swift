@@ -147,6 +147,9 @@ public struct PlanPresenter: Sendable {
             warnings += bookWarnings(input.proposal.findings, of: [opportunity.module])
             notes = linkNotes(opportunity, input: input, selected: selected, status: status)
         }
+        if opportunity.changeSet.styles != nil {
+            notes = styleNotes(input.proposal.examples[opportunity.id] ?? [], removed)
+        }
         let state = localizer.string(
             (selected ? UIKey.optimizeCardSelected : UIKey.optimizeCardNotSelected).rawValue)
         let warning = warnings.isEmpty ? nil : warnings.joined(separator: " ")
@@ -167,6 +170,31 @@ public struct PlanPresenter: Sendable {
         card.notes = notes
         card.hasList = opportunity.changeSet.book != nil
         return card
+    }
+
+    /// A few of the styles that go, by name, and what a great many of them cost in Excel.
+    private func styleNotes(_ examples: [OperationExample], _ removed: [OptimizationCounts.Removed]) -> [String] {
+        var notes: [String] = []
+        if !examples.isEmpty {
+            let names = examples.map { example in
+                let name = safe(example.name)
+                return quoted(name.count > Self.nameLength ? name.prefix(Self.nameLength) + "…" : name)
+            }
+            notes.append(
+                localizer.string(
+                    UIKey.optimizeStylesExamples.rawValue, [.literal(names.joined(separator: ", "))]))
+        }
+        if removed.contains(where: { $0.what == .styles && $0.number >= Int64(NamedStyleOptimizer.manyStyles) }) {
+            notes.append(localizer.string(UIKey.optimizeStylesFaster.rawValue))
+        }
+        return notes
+    }
+
+    /// Excel allows 255 characters in the name of a style: five of them would fill the card.
+    private static let nameLength = 40
+
+    private func quoted(_ name: String) -> String {
+        localizer.language == .ru ? "«\(name)»" : "“\(name)”"
     }
 
     // MARK: Names and links
@@ -310,13 +338,12 @@ public struct PlanPresenter: Sendable {
     /// "Sheets: “Form”, “List”, “Order” and 2 more"
     func sheetLine(_ names: [String]) -> String? {
         guard !names.isEmpty else { return nil }
-        let quoted = names.prefix(Self.namedSheets)
-            .map { localizer.language == .ru ? "«\($0)»" : "“\($0)”" }.joined(separator: ", ")
+        let shown = names.prefix(Self.namedSheets).map(quoted).joined(separator: ", ")
         let more = names.count - Self.namedSheets
         return more > 0
             ? localizer.string(
-                UIKey.optimizeCardSheetsMore.rawValue, [.literal(quoted), .literal(localizer.integer(Int64(more)))])
-            : localizer.string(UIKey.optimizeCardSheets.rawValue, [.literal(quoted)])
+                UIKey.optimizeCardSheetsMore.rawValue, [.literal(shown), .literal(localizer.integer(Int64(more)))])
+            : localizer.string(UIKey.optimizeCardSheets.rawValue, [.literal(shown)])
     }
 
     /// Selected: its share of the estimate of this selection. Otherwise what it saves alone, "if selected" for an
@@ -355,6 +382,8 @@ public struct PlanPresenter: Sendable {
                 return localizer.string(
                     UIKey.optimizeFigureRules.rawValue,
                     [.literal(localizer.integer(count.before)), .literal(localizer.integer(count.after))])
+            // the figure of its card is the saving
+            case .styles: return localizer.integer(item.number)
             }
         }.joined(separator: ", ")
         return PlanFigure(
@@ -423,6 +452,7 @@ public struct PlanPresenter: Sendable {
             case "RANGE-002": .optimizeOpRange002Summary
             case "RANGE-003": .optimizeOpRange003Summary
             case "LINK-001": .optimizeOpLink001Summary
+            case "STYLE-003": .optimizeOpStyle003Summary
             default: nil
             }
         return key.map { localizer.string($0.rawValue) }

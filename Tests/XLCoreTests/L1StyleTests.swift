@@ -6,11 +6,11 @@ import Testing
 @testable import XLPackage
 
 // Copies with styles taken out (design 5.2, 4.3; ADR-0014): the write, the dry run and the shares agree, L1 passes them
-// and passes no copy that differs from the plan. What a style looked like and who used it is for L2, which is left out
-// here.
+// and passes no copy that differs from the plan. L2 passes what is written too; what it refuses is in `L2StyleTests`.
 
 private let main = "http://schemas.openxmlformats.org/"
 private let sheetML = "\(main)spreadsheetml/2006/main"
+private let revision = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
 private let styles = StyleFixture.part
 private let unusedID = OpportunityID(rawValue: "STYLE-003")
 private let equalID = OpportunityID(rawValue: "STYLE-002")
@@ -18,11 +18,11 @@ private let packing = OpportunityID(rawValue: "PKG-001")
 
 /// Samples 1 and 3 go with their names; the formats are on 0, 2 and 4.
 private let source =
-    #"<?xml version="1.0"?><styleSheet xmlns="\#(sheetML)" xmlns:r2="urn:rev"><fonts count="2"><font><sz val="11"/>"#
+    #"<?xml version="1.0"?><styleSheet xmlns="\#(sheetML)" xmlns:r2="\#(revision)"><fonts count="2"><font><sz val="11"/>"#
     + #"</font><font/></fonts><cellStyleXfs count="5"><xf fontId="0"/><xf fontId="1"/><xf fontId="0" fillId="1"/>"#
     + #"<xf fontId="1" fillId="1"/><xf fontId="1" fillId="0"/></cellStyleXfs><cellXfs count="4"><xf fontId="0"/>"#
     + #"<xf fontId="1" xfId="2"/><xf fontId="1" xfId='4'/><xf xfId="0"/></cellXfs><cellStyles count="5">"#
-    + #"<cellStyle name="A" r2:uid="{1}" xfId="1"/><cellStyle name="B" xfId="2"/><cellStyle name="C" xfId="3"/>"#
+    + #"<cellStyle name="A" r2:uid="{00000000-0009-0000-0000-000000000001}" xfId="1"/><cellStyle name="B" xfId="2"/><cellStyle name="C" xfId="3"/>"#
     + #"<cellStyle name="D" xfId="4" xmlns:n="urn:new" n:v="1"/><cellStyle name="Normal" xfId="0" builtinId="0"/>"#
     + "</cellStyles>\n<dxfs count=\"1\"><dxf><font><b/></font></dxf></dxfs></styleSheet>"
 
@@ -55,19 +55,14 @@ private func bookBytes(_ stylesText: [UInt8]) -> [UInt8] {
     return zip(parts)
 }
 
-private func withoutL2() -> Executor.Hooks {
-    var hooks = Executor.Hooks()
-    hooks.l2 = { _ in nil }
-    return hooks
-}
-
 private func execute(_ plan: ExecutionPlan, _ source: URL, to target: URL) async throws -> ExecutionReport {
     let request = ExecutionRequest(
         plan: plan, granted: Set(WriteConfirmation.allCases), destination: .sibling(target, overwrite: false),
         source: source)
     let book = await preflight(source, limits: ReadLimits(), log: QuietLog())
-    return try await Executor.execute(
-        request, source: book, integrity: nil, progress: NoExecutionProgress(), hooks: withoutL2())
+    let report = try await Executor.execute(request, source: book, integrity: nil, progress: NoExecutionProgress())
+    #expect(report.l2?.passed == true)
+    return report
 }
 
 private func content(_ part: PartName, of url: URL) async throws -> [UInt8] {
@@ -164,7 +159,7 @@ private let good =
     .replacing(#"<xf fontId="1" xfId="2"/>"#, with: #"<xf fontId="1" xfId="1"/>"#)
     .replacing("xfId='4'", with: "xfId='2'")
     .replacing(#"<cellStyles count="5">"#, with: #"<cellStyles count="3">"#)
-    .replacing(#"<cellStyle name="A" r2:uid="{1}" xfId="1"/>"#, with: "")
+    .replacing(#"<cellStyle name="A" r2:uid="{00000000-0009-0000-0000-000000000001}" xfId="1"/>"#, with: "")
     .replacing(#"<cellStyle name="C" xfId="3"/>"#, with: "")
     .replacing(#"name="B" xfId="2""#, with: #"name="B" xfId="1""#)
     .replacing(#"name="D" xfId="4""#, with: #"name="D" xfId="2""#)
@@ -209,7 +204,7 @@ private let good =
     @Test func aStreamedCopyIsTheSame() async throws {
         let book = try await Book()
         defer { book.remove() }
-        var hooks = withoutL2()
+        var hooks = Executor.Hooks()
         hooks.bufferLimit = 100
         let target = book.folder.appending(path: "copy.xlsx")
         let report = try await Executor.execute(
@@ -218,6 +213,7 @@ private let good =
             source: book.opened, integrity: nil, progress: NoExecutionProgress(), hooks: hooks)
         #expect(report.l1.failures == [])
         #expect(String(decoding: try await content(styles, of: target), as: UTF8.self) == good)
+        #expect(report.l2?.passed == true)
         #expect(report.savings.map(\.id) == [unusedID])
     }
 

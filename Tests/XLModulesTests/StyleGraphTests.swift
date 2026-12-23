@@ -80,7 +80,7 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
 @Suite struct StyleGraphFixtureTests {
     @Test func namedStyleFixtures() async throws {
         let cases = try expected("STYLE-003")
-        #expect(cases.count == 13)
+        #expect(cases.count == 20)
         for (file, want) in cases {
             let found = try await graph(at: Fixtures.url("STYLE-003/\(file)"))
             let comment = Comment(rawValue: file)

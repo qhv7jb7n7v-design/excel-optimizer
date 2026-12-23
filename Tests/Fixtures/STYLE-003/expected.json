@@ -1,4 +1,16 @@
 {
+ "neg_all_names_unused.xlsx": {
+  "blockers": [
+   "unexpectedMarkup"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [],
+  "note": "no name would be left: an empty cellStyles is not checked in Excel",
+  "offered": false,
+  "removed": []
+ },
  "neg_extension.xlsx": {
   "blockers": [],
   "flags": {
@@ -79,6 +91,76 @@
   "offered": false,
   "removed": []
  },
+ "neg_revision_uid_elsewhere.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "extension"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "another part mentions the xr:uid of Foo",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
+ },
+ "neg_revision_uid_twice.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "extension"
+   ],
+   [
+    "Foo 2",
+    "extension"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "two styles with one xr:uid both stay",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 3
+ },
+ "neg_sample_extension.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "extension"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "the sample of Foo holds an extension that would go with it",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
+ },
  "neg_shared_sample_used.xlsx": {
   "blockers": [],
   "flags": {
@@ -101,6 +183,28 @@
   "note": "a cell format uses the sample: both names stay",
   "offered": false,
   "removed": []
+ },
+ "neg_unknown_attribute.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "extension"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "any other unknown attribute still keeps the style",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
  },
  "pos_basic.xlsx": {
   "blockers": [],
@@ -166,6 +270,28 @@
   ],
   "samplesAfter": 1
  },
+ "pos_named_elsewhere.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByTable"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "a *CellStyle attribute holds a name in any XML part, not in tables only",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
+ },
  "pos_renumber.xlsx": {
   "blockers": [],
   "flags": {
@@ -191,6 +317,28 @@
    "Foo"
   ],
   "samplesAfter": 3
+ },
+ "pos_revision_uid.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByCellXf"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "Excel writes xr:uid on every custom style: it does not keep an unused one",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
  },
  "pos_shared_sample.xlsx": {
   "blockers": [],

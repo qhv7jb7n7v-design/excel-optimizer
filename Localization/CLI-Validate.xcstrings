@@ -609,6 +609,22 @@
         }
       }
     },
+    "md.validate.removed.styles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused cell styles removed: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалено неиспользуемых стилей ячеек: %1$@"
+          }
+        }
+      }
+    },
     "md.validate.scope": {
       "localizations": {
         "en": {
