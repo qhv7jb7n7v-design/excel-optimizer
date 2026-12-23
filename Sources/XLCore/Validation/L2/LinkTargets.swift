@@ -253,11 +253,12 @@ enum L2Formula {
                 { end += 1 }
                 if end < bytes.count, bytes[end] == UInt8(ascii: "!") || bytes[end] == UInt8(ascii: "?") {
                     index = end + 1
-                } else if end == bytes.count || isSeparator(bytes[end]) {
+                } else if end == bytes.count || separator(bytes, at: end) > 0 {
                     index = end
                 }
             case UInt8(ascii: "["):
-                let isColumn = index > 0 && (!isSeparator(bytes[index - 1]) || bytes[index - 1] == UInt8(ascii: "]"))
+                let isColumn =
+                    index > 0 && (bytes[index - 1] == UInt8(ascii: "]") || !endsSeparator(bytes, before: index))
                 if !isColumn, let link = link(bytes, at: index),
                     let bang = bang(bytes, from: link.digits.upperBound + 1)
                 {
@@ -266,9 +267,11 @@ enum L2Formula {
                     guard let close = closingBracket(bytes, of: index) else { return }
                     index = close + 1
                 }
-            case let byte where isSeparator(byte): index += 1
             default:
-                if let bang = bang(bytes, from: index) {
+                let gap = separator(bytes, at: index)
+                if gap > 0 {
+                    index += gap
+                } else if let bang = bang(bytes, from: index) {
                     index = bang + 1
                 } else {
                     let end = wordEnd(bytes, from: index)
@@ -283,12 +286,13 @@ enum L2Formula {
     static func words(_ bytes: UnsafeBufferPointer<UInt8>, in range: Range<Int>, _ word: (Range<Int>) -> Void) {
         var index = range.lowerBound
         while index < range.upperBound {
-            if isSeparator(bytes[index]) {
-                index += 1
+            let gap = separator(bytes, at: index)
+            if gap > 0 {
+                index += gap
                 continue
             }
             let start = index
-            while index < range.upperBound, !isSeparator(bytes[index]) { index += 1 }
+            while index < range.upperBound, separator(bytes, at: index) == 0 { index += 1 }
             word(start..<index)
         }
     }
@@ -358,13 +362,24 @@ enum L2Formula {
 
     private static func wordEnd(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
         var end = start
-        while end < bytes.count, !isSeparator(bytes[end]) { end += 1 }
+        while end < bytes.count, separator(bytes, at: end) == 0 { end += 1 }
         return end
     }
 
-    /// ASCII only: a blank of Unicode next to a name hides it here and not from the module.
-    private static func isSeparator(_ byte: UInt8) -> Bool {
-        byte < 0x80 && separators[Int(byte)]
+    /// The length of the separator at `index`; 0: a byte of a word. Of the blanks of Unicode only those people type
+    /// or paste: no-break ones, U+2000 to U+200A and U+3000. Another one hides a name here and not from the module.
+    private static func separator(_ bytes: UnsafeBufferPointer<UInt8>, at index: Int) -> Int {
+        let byte = bytes[index]
+        if byte < 0x80 { return separators[Int(byte)] ? 1 : 0 }
+        guard byte == 0xC2 || byte == 0xE2 || byte == 0xE3, index + 1 < bytes.count else { return 0 }
+        if byte == 0xC2 { return bytes[index + 1] == 0xA0 ? 2 : 0 }
+        guard index + 2 < bytes.count, bytes[index + 1] == 0x80 else { return 0 }
+        let last = bytes[index + 2]
+        return byte == 0xE2 ? (0x80...0x8A ~= last || last == 0xAF ? 3 : 0) : (last == 0x80 ? 3 : 0)
+    }
+
+    private static func endsSeparator(_ bytes: UnsafeBufferPointer<UInt8>, before index: Int) -> Bool {
+        (1...3).contains { index >= $0 && separator(bytes, at: index - $0) == $0 }
     }
 
     private static let separators: [Bool] = {

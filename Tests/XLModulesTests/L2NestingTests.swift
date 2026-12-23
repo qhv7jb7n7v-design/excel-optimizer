@@ -71,7 +71,7 @@ private let office = schemas + "officeDocument/2006/relationships"
         let pieces =
             words + words.map { $0.uppercased() } + words.map { $0.lowercased() } + [
                 "[1]", "S!", "'S 1'!", "'", "\"", "(", ")", "[", "]", ":", "+", " ", ",", "#REF!", "@", "\n", "\t", ".",
-                "%", "\u{A0}", "{", "\\", "?", "T[", "INDIRECT(", "1",
+                "%", "\u{A0}", "\u{2009}", "\u{3000}", "{", "\\", "?", "T[", "INDIRECT(", "1",
             ]
         var generator = SystemRandomNumberGenerator()
         var found = 0

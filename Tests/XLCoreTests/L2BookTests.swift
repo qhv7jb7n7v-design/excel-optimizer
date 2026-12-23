@@ -592,7 +592,8 @@ private func expected(_ card: String) throws -> [String: Expected] {
         ("#REF!+[2]S!#REF!", [], [2]), ("SUM([1]S!A1:[1]S!A9,Итог)", ["SUM", "Итог"], [1, 1]),
         ("[1]!'''\u{44F}'''", [], [1]), ("[99999999999]S!A1", [], []), ("[1]S!A1&\"open", [], [1]),
         ("'open [1]S!A1", [], []), ("", [], []),
-        ("#N/A+Rate", ["Rate"], []), ("#Rate", ["Rate"], []), ("#DIV/0!+[1]S!A1", [], [1]),
+        ("#N/A+Rate", ["Rate"], []), ("#Rate", ["Rate"], []),
+        ("\u{A0}[1]S!Rate+\u{3000}Rate\u{A0}", ["Rate"], [1]), ("#DIV/0!+[1]S!A1", [], [1]),
     ]
 
     @Test(arguments: formulas)
@@ -624,7 +625,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
             plain.withUTF8 { bytes in
                 NameBody.plainWords(of: bytes) { known.insert(NameKey.of(String(decoding: $0, as: UTF8.self))) }
             }
-            for word in found.words where !word.utf8.contains(0xA0) {
+            for word in found.words {
                 #expect(known.contains(NameKey.of(word)), "\(word) in \(formula)")
             }
             let brackets = BracketNumber.all(in: formula)
@@ -633,6 +634,21 @@ private func expected(_ card: String) throws -> [String: Expected] {
             links += found.numbers.count
         }
         #expect(links > 1_000)
+    }
+
+    /// The lexer takes a link after a no-break space for the column of a table and leaves its number. Here it is a
+    /// link: the copy is refused, not written with a reference to another workbook.
+    @Test func aLinkAfterANoBreakSpaceIsRefused() async throws {
+        var parts = parts()
+        let index = try #require(parts.firstIndex { $0.name == "xl/charts/chart1.xml" })
+        parts[index].data = Array(
+            String(decoding: parts[index].data, as: UTF8.self).replacing(
+                "<c:f>[3]Data", with: "<c:f>1+\u{A0}[3]Data"
+            ).utf8)
+        try await withBook(parts) { book in
+            let report = try await book.write(try book.plan(names: ["Dead"], links: [1]))
+            #expect(report.differences.map(\.check) == [.linkTargets])
+        }
     }
 
     /// In a formula Excel can read both see the same numbers.
