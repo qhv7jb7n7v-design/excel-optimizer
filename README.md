@@ -4,12 +4,26 @@
 
 Приложение для macOS, которое анализирует файлы Excel и безопасно их уменьшает, не меняя того, что они делают. Исходный файл только читается и никогда не изменяется, данные не покидают Mac.
 
-## Что умеет версия 0.2 «Упаковка»
+## Что умеет версия 0.3 «Диапазоны»
 
-Создаёт уменьшенную копию книги: пересжимает части файла, удаляет цепочку вычислений, миниатюру и — с вашего
-согласия — настройки принтера. Экономия видна до записи, копия проверяется перед сохранением.
+Создаёт уменьшенную копию книги:
 
-До этого приложение покажет:
+- **упаковка:** пересжимает части файла, удаляет цепочку вычислений, миниатюру и — с вашего согласия — настройки
+  принтера;
+- **пустые ячейки за данными**, в которых ничего не видно, удаляет; в книгах с макросами — только с подтверждением;
+- **формат, заранее заданный для пустых строк за данными,** убирает — только с подтверждением. У пустых столбцов —
+  лишь если от него не зависит высота строк, поэтому формат столбцов часто остаётся;
+- **одинаковые правила условного форматирования** объединяет — только с подтверждением.
+
+Экономия видна до записи: план показывает итог выбора и суммы экономии по отдельности — для выбранных и для всех
+предложенных операций. Копия проверяется перед сохранением. Если операция меняла ячейки, строки, столбцы или правила,
+листы копии сравниваются с исходным файлом: значения, формулы, видимое оформление. При отличиях копия не сохраняется.
+
+Листы без данных по умолчанию не меняются. Их очистка — отдельная операция с подтверждением: если лист — бланк или
+шаблон, его заготовленные форматы пропадут. В книгах с макросами удаление ячеек и снятие формата требуют ещё одного
+подтверждения: макросы могут обработать меньше строк.
+
+До записи приложение покажет:
 
 - **проверку формата:** можно ли работать с файлом, и если нет — почему (повреждён, зашифрован, старый .xls и т. п.);
 - **карту веса:** из чего состоит файл и что в нём занимает больше всего места;
@@ -18,37 +32,16 @@
 - **картинки:** формат, размер, разрешение, точные дубликаты и внешние картинки;
 - **находки** — ошибки, предупреждения и замечания простым языком.
 
-Отчёт можно сохранить в Markdown (на языке интерфейса) или JSON. То же самое делает командная строка `xlopt`.
+Отчёт анализа и отчёт об оптимизации можно сохранить в Markdown (на языке интерфейса) или JSON. То же самое делает
+командная строка `xlopt`; ещё она сравнивает две книги (`xlopt validate`).
 
-| Формат | Что доступно в 0.2 |
+| Формат | Что доступно в 0.3 |
 | --- | --- |
 | .xlsx, .xlsm, .xltx, .xltm | полный анализ, в том числе Strict Open XML; оптимизация |
-| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки |
+| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки. Диапазоны и правила не проверяются и не меняются, `xlopt validate` такие книги не сравнивает |
 | .xlam | только анализ |
 | .xls (Excel 97–2003) | отказ с советом сохранить как .xlsx |
 | зашифрованные и защищённые паролем | отказ с советом снять пароль в Excel |
-
-## Что появится в версии 0.3 «Диапазоны» (ещё не выпущена)
-
-Есть в исходном коде, но не в файлах на странице Releases:
-
-- **пустые ячейки за данными**, в которых ничего не видно, удаляются; в книгах с макросами — только с подтверждением;
-- **формат, заранее заданный для пустых строк за данными,** убирается — только с подтверждением. У пустых столбцов —
-  лишь если от него не зависит высота строк, поэтому формат столбцов часто остаётся;
-- **одинаковые правила условного форматирования** объединяются — только с подтверждением;
-- **сравнение листов:** если операция меняла ячейки, строки, столбцы или правила, копия до сохранения сравнивается с
-  исходным файлом — значения, формулы, видимое оформление. При отличиях она не сохраняется;
-- **три числа в плане:** итог выбора и суммы экономии по отдельности — для выбранных и для всех предложенных операций;
-- **отчёт об оптимизации** можно сохранить из приложения в Markdown или JSON;
-- **`xlopt validate`** сравнивает две книги.
-
-Листы без данных по умолчанию не меняются. Их очистка — отдельная операция с подтверждением: если лист — бланк или
-шаблон, его заготовленные форматы пропадут.
-
-В книгах с макросами удаление ячеек и снятие формата требуют ещё одного подтверждения: макросы могут обработать меньше
-строк.
-
-В `.xlsb` диапазоны и правила не проверяются и не меняются, `xlopt validate` такие книги не сравнивает.
 
 ## Системные требования
 
@@ -116,8 +109,7 @@ xlopt anonymize книга.xlsx --out обезличенная.xlsx
 ```
 
 - `--out` обязателен: имя копии по умолчанию унесло бы имя исходника. Существующий файл заменяется только с
-  `--overwrite`. С версии 0.3 расширение должно быть как у исходного файла, иначе код 73, в том числе
-  с `--overwrite`.
+  `--overwrite`. Расширение должно быть как у исходного файла, иначе код 73, в том числе с `--overwrite`.
 - `--key-file <путь>` — ключ 32 байта: та же книга и тот же ключ дают ту же копию байт в байт. Без него ключ новый на
   каждый запуск и нигде не сохраняется. У кого есть ключ, тот может проверять догадки по словарю — храните его как
   пароль.
@@ -150,7 +142,8 @@ shasum -a 256 -c SHA256SUMS --ignore-missing
 
 **Приложение.** Перетащите файл Excel в окно или нажмите «Выбрать файл…» (⌘O). Можно также открыть книгу в Finder
 через «Открыть в программе → Excel Optimizer». Анализ можно отменить клавишей Esc. Каждое окно показывает свой файл,
-новое окно — ⌘N. Сохранить отчёт: «Файл → Экспорт отчёта → Markdown…» (⇧⌘E) или «JSON…».
+новое окно — ⌘N. Сохранить отчёт анализа: «Файл → Экспорт отчёта → Markdown…» (⇧⌘E) или «JSON…». Отчёт об оптимизации —
+там же, в подменю «Отчёт оптимизации», или с экрана результата.
 
 **Командная строка.**
 
@@ -168,7 +161,8 @@ xlopt analyze Книга.xlsx --format json --out Книга.report.json
 #### `xlopt optimize`
 
 Записывает оптимизированную копию; исходный файл не изменяется. По умолчанию применяются все операции низкого риска,
-операции среднего риска — только с `--confirm <имена>` (`signedPackage`, `iterativeCalculation`, `printerSettingsReset`):
+операции среднего риска — только с `--confirm <имена>` (`signedPackage`, `iterativeCalculation`, `printerSettingsReset`
+и подтверждения из таблицы ниже):
 
 ```bash
 xlopt optimize Книга.xlsx --dry-run                      # план и точный размер копии, ничего не записывается
@@ -177,19 +171,18 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 ```
 
 `--out` обязателен (кроме `--dry-run`); существующий `--out` не заменяется без `--overwrite`; `--out` — никогда не
-исходный файл, в том числе жёсткая или символическая ссылка на него. С версии 0.3 расширение `--out` должно быть как у
-исходного файла, иначе код 73, в том числе с `--overwrite`: книгу с макросами под именем `.xlsx` Excel может не открыть.
-`--only` и `--skip` принимают операции
-(`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings`) или модули (`META-001`). Коды возврата:
-0 — готово, пробный прогон или оптимизировать нечего; 2 — файл отклонён; 4 — книгу нельзя записывать (в том числе
-повреждена часть исходного файла), а с версии 0.3 — ещё и если изменённая часть оказалась бы сжата сильнее предела, с
-которым `xlopt` читает файлы: в сообщении названа часть, а операцию, которая её меняет, можно исключить через `--skip`;
-5 — нужно подтверждение; 6 — проверка результата не пройдена, файл не записан;
+исходный файл, в том числе жёсткая или символическая ссылка на него. Расширение `--out` должно быть как у исходного
+файла, иначе код 73, в том числе с `--overwrite`: книгу с макросами под именем `.xlsx` Excel может не открыть.
+`--only` и `--skip` принимают операции (`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings` и
+операции `RANGE` из таблицы ниже) или модули (`META-001`). Коды возврата: 0 — готово, пробный прогон или оптимизировать
+нечего; 2 — файл отклонён; 4 — книгу нельзя записывать (в том числе повреждена часть исходного файла) или изменённая
+часть оказалась бы сжата сильнее предела, с которым `xlopt` читает файлы: в сообщении названа часть, а операцию, которая
+её меняет, можно исключить через `--skip`; 5 — нужно подтверждение; 6 — проверка результата не пройдена, файл не записан;
 64 — неверные аргументы; 70 — внутренняя ошибка; 73 — цель отклонена или не записана; 130 — прервано. Отчёт выводится и
-при кодах 2, 4, 5, 6, кроме случая с пределом сжатия. Все опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги, а с версии 0.3 — ещё и имена
-листов в находках.
+при кодах 2, 4, 5, 6, кроме случая с пределом сжатия. Все опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги
+и имена листов в находках.
 
-С версии 0.3 (ещё не выпущена) добавляются операции:
+Операции с листами:
 
 | Операция | Что делает | Подтверждение (`--confirm`) |
 | --- | --- | --- |
@@ -198,9 +191,9 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 | `RANGE-002` | убирает формат, заранее заданный для пустых строк за данными; у пустых столбцов — только если от него не зависит высота строк | `futureInputFormat`: данные, введённые туда позже, могут получить обычный формат; в книгах с макросами — ещё и `usedRangeChange` |
 | `RANGE-003` | объединяет одинаковые правила условного форматирования | `conditionalFormatMerge`: правка общего правила изменит весь его диапазон |
 
-**Новое поведение по умолчанию.** С версии 0.3 `xlopt optimize` без `--only` удаляет и пустые ячейки за данными
-(`RANGE-001`; в книгах с макросами — только с подтверждением). Данные, введённые туда позже, могут получить обычный
-формат. Чтобы ячейки остались, добавьте `--skip RANGE-001`:
+**Изменение против 0.2.** `xlopt optimize` без `--only` теперь удаляет и пустые ячейки за данными (`RANGE-001`; в книгах
+с макросами — только с подтверждением). Данные, введённые туда позже, могут получить обычный формат. Чтобы ячейки
+остались, добавьте `--skip RANGE-001`:
 
 ```bash
 xlopt optimize Книга.xlsx --out Книга.small.xlsx --skip RANGE-001
@@ -233,7 +226,7 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm blankSheetF
 экономии; план и отчёт скажут, на сколько она больше. `--dry-run` считает размер копии точно, а экономию `RANGE-002` и
 `RANGE-003` по отдельности — примерно.
 
-#### `xlopt validate` (с версии 0.3, ещё не выпущена)
+#### `xlopt validate`
 
 Сравнивает исходный файл и копию: значения, формулы, видимое оформление, ширину столбцов, высоту строк, условное
 форматирование и остальные части. Обе книги только читаются:
@@ -256,8 +249,7 @@ Excel перенумеровывает стили и строки. Книги `.
 - **Сохранённый отчёт (Markdown или JSON) содержит имя файла, имена листов, таблиц и сводных таблиц, кодовые имена
   VBA и SHA-256 книги.** Путь к файлу и значения ячеек в отчёт не попадают. Адреса внешних связей и внешних картинок
   заменены хешами, ключ для них новый при каждом сохранении.
-- **Отчёт об оптимизации содержит SHA-256 книги, а с версии 0.3 — ещё и имена листов.** Имени файла, пути и значений
-  ячеек в нём нет.
+- **Отчёт об оптимизации содержит SHA-256 книги и имена листов.** Имени файла, пути и значений ячеек в нём нет.
 - Прежде чем отправлять любой отчёт другим, просмотрите его: имена файлов и листов сами могут раскрыть лишнее.
 
 ## Сообщить о проблеме
@@ -430,13 +422,27 @@ XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml To
 
 A macOS app that analyzes Excel files and safely makes them smaller without changing what they do. The source file is only read and never modified, and no data leaves your Mac.
 
-### What version 0.2 "Packaging" does
+### What version 0.3 "Ranges" does
 
-It makes a smaller copy of a workbook: recompresses the parts of the file, removes the calculation chain, the thumbnail
-and, with your consent, the printer settings. The saving is shown before writing, and the copy is checked before it is
-saved.
+It makes a smaller copy of a workbook:
 
-Before that the app shows:
+- **packaging:** it recompresses the parts of the file and removes the calculation chain, the thumbnail and, with your
+  consent, the printer settings;
+- **empty cells past the data** that show nothing are removed; in workbooks with macros, only with confirmation;
+- **the format set in advance for empty rows past the data** is removed, only with confirmation. For empty columns, only
+  if the row heights do not depend on it, so column formats often stay;
+- **identical conditional formatting rules** are merged, only with confirmation.
+
+The saving is shown before writing: the plan gives the total of the selection and two sums of the savings of each
+operation alone, for the selected operations and for all the offered ones. The copy is checked before it is saved. If an
+operation changed cells, rows, columns or rules, the sheets of the copy are compared with the original file: values,
+formulas, visible formatting. If they differ, the copy is not saved.
+
+Sheets without data are not changed by default. Cleaning them is a separate operation with a confirmation: if a sheet is
+a blank form or a template, its formats set in advance are lost. In workbooks with macros, removing cells and formats
+needs one more confirmation: macros may go through fewer rows.
+
+Before anything is written, the app shows:
 
 - **format check:** whether the file can be worked with, and if not, why (damaged, encrypted, old .xls and so on);
 - **weight map:** what the file consists of and what takes the most space;
@@ -445,37 +451,16 @@ Before that the app shows:
 - **images:** format, size, resolution, exact duplicates and external images;
 - **findings** — errors, warnings and notes in plain words.
 
-The report can be saved as Markdown (in the interface language) or JSON. The `xlopt` command line does the same.
+The analysis report and the optimization report can be saved as Markdown (in the interface language) or JSON. The `xlopt`
+command line does the same; it also compares two workbooks (`xlopt validate`).
 
-| Format | In 0.2 |
+| Format | In 0.3 |
 | --- | --- |
 | .xlsx, .xlsm, .xltx, .xltm | full analysis, Strict Open XML included; optimization |
-| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization |
+| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization. Ranges and rules are neither checked nor changed, and `xlopt validate` does not compare such workbooks |
 | .xlam | analysis only |
 | .xls (Excel 97–2003) | rejected, with advice to save as .xlsx |
 | encrypted and password-protected | rejected, with advice to remove the password in Excel |
-
-### What version 0.3 "Ranges" will add (not released yet)
-
-It is in the source code, but not in the files on the Releases page:
-
-- **empty cells past the data** that show nothing are removed; in workbooks with macros, only with confirmation;
-- **the format set in advance for empty rows past the data** is removed, only with confirmation. For empty columns, only
-  if the row heights do not depend on it, so column formats often stay;
-- **identical conditional formatting rules** are merged, only with confirmation;
-- **comparison of the sheets:** if an operation changed cells, rows, columns or rules, the copy is compared with the
-  original file before it is saved: values, formulas, visible formatting. If they differ, it is not saved;
-- **three figures in the plan:** the total of the selection and two sums of the savings of each operation alone, for the
-  selected operations and for all the offered ones;
-- **the optimization report** can be saved from the app as Markdown or JSON;
-- **`xlopt validate`** compares two workbooks.
-
-Sheets without data are not changed by default. Cleaning them is a separate operation with a confirmation: if a sheet is
-a blank form or a template, its formats set in advance are lost.
-
-In workbooks with macros, removing cells and formats needs one more confirmation: macros may go through fewer rows.
-
-In `.xlsb` the ranges and rules are neither checked nor changed, and `xlopt validate` does not compare such workbooks.
 
 ### Requirements
 
@@ -540,8 +525,7 @@ xlopt anonymize book.xlsx --out anonymized.xlsx
 ```
 
 - `--out` is required: a default name would carry the name of the source. An existing file is replaced only with
-  `--overwrite`. From version 0.3 on, the extension must be that of the original file, otherwise the code is 73,
-  with `--overwrite` too.
+  `--overwrite`. The extension must be that of the original file, otherwise the code is 73, with `--overwrite` too.
 - `--key-file <path>` is a 32-byte key: the same book and key give the same copy byte for byte. Without it the key is
   new on every run and is kept nowhere. Whoever has the key can check guesses against a dictionary: keep it like a
   password.
@@ -575,7 +559,8 @@ example with `curl -LO <file address from the Releases page>`.
 
 **The app.** Drag an Excel file into the window or click “Choose File…” (⌘O). You can also use Open With → Excel
 Optimizer in Finder. Esc cancels the analysis. Each window shows its own file; ⌘N opens a new one. To save the
-report: File → Export Report → Markdown… (⇧⌘E) or JSON….
+analysis report: File → Export Report → Markdown… (⇧⌘E) or JSON…. The optimization report is there too, in the
+Optimization Report submenu, and on the result screen.
 
 **The command line.**
 
@@ -593,7 +578,8 @@ report is still printed), 64 — wrong arguments. `anonymize` is described above
 ##### `xlopt optimize`
 
 Writes an optimized copy; the source file is never changed. By default every low-risk operation is applied;
-medium-risk ones only with `--confirm <names>` (`signedPackage`, `iterativeCalculation`, `printerSettingsReset`):
+medium-risk ones only with `--confirm <names>` (`signedPackage`, `iterativeCalculation`, `printerSettingsReset`
+and the confirmations of the table below):
 
 ```bash
 xlopt optimize Book.xlsx --dry-run                      # the plan and the exact size of the copy; nothing is written
@@ -602,18 +588,18 @@ xlopt optimize Book.xlsx --out Book.small.xlsx --confirm printerSettingsReset --
 ```
 
 `--out` is required (except with `--dry-run`); an existing `--out` is not replaced without `--overwrite`; `--out` is
-never the source, not even a hard or symbolic link to it. From version 0.3 on, `--out` must have the extension of the
-original file, otherwise the code is 73, with `--overwrite` too: Excel may not open a workbook with macros named `.xlsx`.
-`--only` and `--skip` take operations (`PKG-001`, `PKG-003`,
-`META-001.thumbnail`, `META-001.printerSettings`) or modules (`META-001`). Exit codes: 0 — done, dry run, or nothing to
-optimize; 2 — the file is rejected; 4 — the book may not be written (also when a part of the source is damaged) and, from
-version 0.3 on, a changed part would be compressed beyond the limit with which `xlopt` reads files: the message names the
-part, and `--skip` leaves out the operation that changes it; 5 — a confirmation is needed; 6 — validation of the result failed, nothing is written; 64 — wrong arguments; 70 — internal
-error; 73 — the target is refused or not written; 130 — interrupted. The report is printed with codes 2, 4, 5 and 6 too,
-except in the case of the compression limit. All options: `xlopt optimize --help`. The report contains the SHA-256 of the workbook and, from version 0.3 on, the names
-of sheets in its findings.
+never the source, not even a hard or symbolic link to it. `--out` must have the extension of the original file, otherwise
+the code is 73, with `--overwrite` too: Excel may not open a workbook with macros named `.xlsx`.
+`--only` and `--skip` take operations (`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings` and the
+`RANGE` operations of the table below) or modules (`META-001`). Exit codes: 0 — done, dry run, or nothing to optimize;
+2 — the file is rejected; 4 — the book may not be written (also when a part of the source is damaged), or a changed part
+would be compressed beyond the limit with which `xlopt` reads files: the message names the part, and `--skip` leaves out
+the operation that changes it; 5 — a confirmation is needed; 6 — validation of the result failed, nothing is written;
+64 — wrong arguments; 70 — internal error; 73 — the target is refused or not written; 130 — interrupted. The report is
+printed with codes 2, 4, 5 and 6 too, except in the case of the compression limit. All options: `xlopt optimize --help`.
+The report contains the SHA-256 of the workbook and the names of sheets in its findings.
 
-Version 0.3 (not released yet) adds these operations:
+Operations on sheets:
 
 | Operation | What it does | Confirmation (`--confirm`) |
 | --- | --- | --- |
@@ -622,9 +608,9 @@ Version 0.3 (not released yet) adds these operations:
 | `RANGE-002` | removes the format set in advance for empty rows past the data; for empty columns, only if the row heights do not depend on it | `futureInputFormat`: data entered there later may get the default format; in workbooks with macros, `usedRangeChange` as well |
 | `RANGE-003` | merges identical conditional formatting rules | `conditionalFormatMerge`: editing a merged rule changes its whole range |
 
-**New default behavior.** From version 0.3 on, `xlopt optimize` without `--only` also removes empty cells past the data
-(`RANGE-001`; in workbooks with macros, only with confirmation). Data entered there later may get the default format. To
-keep the cells, add `--skip RANGE-001`:
+**Changed since 0.2.** `xlopt optimize` without `--only` now also removes empty cells past the data (`RANGE-001`; in
+workbooks with macros, only with confirmation). Data entered there later may get the default format. To keep the cells,
+add `--skip RANGE-001`:
 
 ```bash
 xlopt optimize Book.xlsx --out Book.small.xlsx --skip RANGE-001
@@ -656,7 +642,7 @@ copies on the same range are removed. Check macros that refer to rules by number
 saved even without a saving; the plan and the report say by how much it is larger. `--dry-run` gives the exact size of the
 copy, but the savings of `RANGE-002` and `RANGE-003` taken alone are approximate.
 
-##### `xlopt validate` (from version 0.3, not released yet)
+##### `xlopt validate`
 
 Compares the original file with a copy: values, formulas, visible formatting, column widths, row heights, conditional
 formatting and the other parts. Both workbooks are only read:
@@ -679,8 +665,8 @@ contains the names of both files and of the sheets that differ.
 - **A saved report (Markdown or JSON) contains the file name, the names of sheets, tables and PivotTables, VBA code
   names and the SHA-256 of the workbook.** The file path and cell values are not included. Addresses of external
   links and external images are replaced with hashes under a new key on each save.
-- **An optimization report contains the SHA-256 of the workbook and, from version 0.3 on, the names of sheets.** It holds
-  no file name, no path and no cell values.
+- **An optimization report contains the SHA-256 of the workbook and the names of sheets.** It holds no file name, no path
+  and no cell values.
 - Look any report over before you share it: the names of files and sheets may themselves reveal too much.
 
 ### Reporting a problem

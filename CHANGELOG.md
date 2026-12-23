@@ -5,7 +5,7 @@
 
 All notable changes by version. Full release notes (RU/EN) are in [docs/release-notes/](docs/release-notes/).
 
-## [0.3.0] — не выпущено / unreleased
+## [0.3.0]
 
 «Диапазоны»: меньше пустого на листах и сравнение листов перед сохранением. / “Ranges”: less emptiness on the sheets, and
 a comparison of the sheets before saving.
@@ -64,5 +64,6 @@ a comparison of the sheets before saving.
 - Приложение для macOS 15+ (Apple silicon) и командная строка `xlopt analyze`; отчёт в Markdown (RU/EN) и JSON. /
   App for macOS 15+ (Apple silicon) and the `xlopt analyze` command line; Markdown (RU/EN) and JSON reports.
 
+[0.3.0]: docs/release-notes/0.3.0.md
 [0.2.0]: docs/release-notes/0.2.0.md
 [0.1.0]: docs/release-notes/0.1.0.md
