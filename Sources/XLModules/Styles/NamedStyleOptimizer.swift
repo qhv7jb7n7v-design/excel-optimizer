@@ -13,7 +13,7 @@ public struct NamedStyleOptimizer: Optimizer {
     public var id: ModuleID { Self.moduleID }
 
     /// From here on Excel saves the workbook noticeably slower for the styles alone (STYLE-003, "Быстродействие").
-    static let manyStyles = 1_000
+    public static let manyStyles = 1_000
 
     /// Confirmations the user has refused.
     private let declined: Set<WriteConfirmation>

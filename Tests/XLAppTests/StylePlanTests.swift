@@ -1,0 +1,193 @@
+import AppKit
+import Foundation
+import SwiftUI
+import Testing
+import XLCore
+import XLModules
+import XLPackage
+import XLReport
+
+@testable import XLApp
+
+// The card of STYLE-003 and its result (design 5.2, 4.6). With XLOPT_PLAN_SNAPSHOTS=<folder> the pictures are written.
+
+private let styles = NamedStyleOptimizer.opportunityID
+private let source = PlanSource(name: "book.xlsx", size: 40_000)
+
+/// As many unused styles as asked, whatever the book holds: for the card only.
+private struct ManyStyles: Optimizer {
+    let id = NamedStyleOptimizer.moduleID
+    let unused: Int
+    let names: [String]
+
+    func propose(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> OptimizerOutput {
+        let normal = StyleName(sample: 0, isUnused: false)
+        let basis = StyleBasis(
+            part: PartName(rawValue: "/xl/styles.xml"), samples: unused + 1, formats: 1,
+            formatsBySample: [1] + Array(repeating: 0, count: unused),
+            names: [normal] + (1...unused).map { StyleName(sample: UInt32($0), isUnused: true) })
+        let opportunity = OptimizationOpportunity(
+            id: styles, module: id, risk: .low,
+            heuristic: SizeEstimate(bytes: 900, confidence: Fixed1(rounding: 0.5)),
+            changeSet: ChangeSet([], styles: StyleChange(basis: basis, part: .unusedNames)))
+        return OptimizerOutput(
+            opportunities: [opportunity], examples: [styles: names.map { OperationExample(name: $0) }])
+    }
+}
+
+@MainActor private func settled(_ file: URL) async throws -> OptimizationModel {
+    let (_, found) = await openedSession(file)
+    let model = try #require(found)
+    await model.settle()
+    return model
+}
+
+/// The card before the write, the result after it, and the copy.
+@MainActor private func written(
+    _ path: String, only: Set<OpportunityID>? = nil, _ language: ReportLanguage, in folder: Workfolder
+) async throws -> (plan: PlanScreen, result: ResultScreen, copy: URL) {
+    let model = try await settled(try folder.copy(path))
+    if let only {
+        for id in model.selection.symmetricDifference(only).sorted() {
+            // the names are ticked by their one card
+            model.toggle(id.rawValue.hasPrefix("NAME-") ? NameCardID.card : id)
+            await model.settle()
+        }
+    }
+    let plan = try #require(model.planScreen(source: source, language: language))
+    let copy = folder.url.appending(path: "copy.\(URL(filePath: path).pathExtension)")
+    model.requestSave()
+    if case .confirming(let asked) = model.phase { model.confirm(Set(asked)) }
+    model.save(to: copy)
+    await model.writeTask?.value
+    guard case .result(let report) = model.phase else { throw PlannedBookError.noPackage("\(model.phase)") }
+    let result = OptimizeSection.resultScreen(
+        report, outcome: .saved, context: OptimizeContext(model: model, source: source), language: language)
+    return (plan, result, copy)
+}
+
+@MainActor private func snapshot(_ view: some View, _ name: String, width: Double = 900) throws {
+    for (theme, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+        let host = NSHostingView(rootView: view.frame(width: width).background(Color(.windowBackgroundColor)))
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: appearance)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let picture = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: picture)
+        #expect(picture.pixelsWide % Int(width) == 0, "\(name): wider than the page")
+        if let folder = ProcessInfo.processInfo.environment["XLOPT_PLAN_SNAPSHOTS"] {
+            try #require(picture.representation(using: .png, properties: [:]))
+                .write(to: URL(filePath: folder).appending(path: "\(name)-\(Int(width))-\(theme).png"))
+        }
+    }
+}
+
+@MainActor private func resultView(_ screen: ResultScreen, _ language: ReportLanguage) -> some View {
+    let text = ReportText(language: language)
+    return OptimizeResultView(
+        screen: screen, showInFinder: {}, toPlan: {}, toPlanLabel: text(.optimizeResultToPlan),
+        finderLabel: text(.optimizeResultFinder)
+    )
+    .environment(
+        \.optimizationExport,
+        OptimizationExport(localizer: Localizer(language: language), action: ReportExportAction { _ in }))
+}
+
+@MainActor @Suite(.serialized) struct StylePlanTests {
+    @Test(arguments: ReportLanguage.allCases)
+    func theCard(language: ReportLanguage) async throws {
+        let ru = language == .ru
+        let model = try await settled(AnalysisFixtures.url("STYLE-003/pos_basic.xlsx"))
+        let plan = try #require(model.planScreen(source: source, language: language))
+        let card = try #require(plan.cards.first { $0.id == styles })
+        #expect(card.isSelected && card.risk == .low && card.warning == nil && card.summary != nil)
+        #expect(card.title == (ru ? "Удаление неиспользуемых стилей ячеек" : "Removal of unused cell styles"))
+        #expect(card.figure.bytes != nil)
+        let text = ReportText(language: language)
+        #expect(
+            OptimizeCard.planned(card.counts, text)
+                == [ru ? "Неиспользуемых стилей ячеек: 2 из 4" : "Unused cell styles: 2 of 4"])
+        #expect(card.notes == [ru ? "Например: «Bar», «Baz»" : "For example: “Bar”, “Baz”"])
+        #expect(card.spoken.contains(card.notes[0]))
+        #expect(planRawKeys(in: plan) == [])
+        try snapshot(OptimizePlanView(screen: plan, text: text).padding(24), "card-\(language.rawValue)")
+    }
+
+    @Test(arguments: ReportLanguage.allCases)
+    func aBookWithMacros(language: ReportLanguage) async throws {
+        let model = try await settled(AnalysisFixtures.url("STYLE-003/pos_macro_book.xlsm"))
+        let plan = try #require(model.planScreen(source: source, language: language))
+        let card = try #require(plan.cards.first { $0.id == styles })
+        #expect(!card.isSelected && card.risk == .medium && card.warning != nil && !card.notes.isEmpty)
+        try snapshot(
+            OptimizePlanView(screen: plan, text: ReportText(language: language)).padding(24),
+            "card-macros-\(language.rawValue)")
+    }
+
+    /// From 1 000 styles on the card promises a faster save; a long or broken name keeps to its line.
+    @Test(arguments: ReportLanguage.allCases)
+    func aGreatManyStyles(language: ReportLanguage) async throws {
+        let faster =
+            language == .ru ? "Сохранение книги в Excel станет быстрее." : "Excel will save the workbook faster."
+        let names = ["Обычный 2", "Comma [0] 3", "a\nb", String(repeating: "Ж", count: 255), "20% - Accent1 7", "6th"]
+        for (count, says) in [(999, false), (1_000, true), (12_345, true)] {
+            let book = try await PlannedBook(
+                "STYLE-003/pos_basic.xlsx", optimizers: [ManyStyles(unused: count, names: names)])
+            let counts = OptimizationCounts.counts(of: book.proposal.opportunities, sheets: [])
+            #expect(counts[styles] == [OptimizationCount(what: .styles, before: Int64(count + 1), after: 1)])
+            let plan = PlanPresenter(language: language).screen(await book.input(counts: counts))
+            let card = try #require(plan.cards.first { $0.id == styles })
+            #expect(card.notes.contains(faster) == says, "\(count)")
+            let example = try #require(card.notes.first)
+            #expect(!example.contains("\n") && !example.contains("6th"))
+            #expect(example.contains(String(repeating: "Ж", count: 40) + "…"))
+            #expect(!example.contains(String(repeating: "Ж", count: 41)))
+            if count > 1_000 {
+                try snapshot(
+                    OptimizePlanView(screen: plan, text: ReportText(language: language)).padding(24),
+                    "card-many-\(language.rawValue)")
+            }
+        }
+    }
+
+    /// The screen says how many styles went, `validate` finds as many, and nothing is said about names or "0 sheets".
+    @Test(arguments: ReportLanguage.allCases)
+    func theResult(language: ReportLanguage) async throws {
+        let ru = language == .ru
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let done = try await written("STYLE-003/pos_basic.xlsx", only: [styles], language, in: folder)
+        let row = try #require(done.result.rows.first { $0.id == styles.rawValue })
+        #expect(row.detail == (ru ? "Удалено неиспользуемых стилей ячеек: 2" : "Unused cell styles removed: 2"))
+        #expect(
+            done.result.semantics
+                == (ru
+                    ? "Стили проверены: у каждого формата ячейки тот же вид."
+                    : "Styles checked: every cell format looks the same."))
+        #expect(done.result.semanticsPassed == true)
+        #expect(planRawKeys(in: done.result) == [])
+        #expect(!"\(done.result)".contains("Baz"))
+        try snapshot(resultView(done.result, language), "result-\(language.rawValue)")
+
+        let service = RunnerService()
+        let old = try #require(
+            try await service.run(AnalysisFixtures.url("STYLE-003/pos_basic.xlsx")) { _ in }.preflight)
+        let new = try #require(try await service.run(done.copy) { _ in }.preflight)
+        let answer = try #require(try await BookComparison.answer(source: old, copy: new))
+        #expect(answer.result.removedStyleCount == 2)
+    }
+
+    /// Names alone change no sheet either.
+    @Test func namesAloneAreNotSheets() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let broken = opportunityID("NAME-001.broken")
+        let done = try await written("NAME-001/pos_ref_error.xlsx", only: [broken], .en, in: folder)
+        #expect(done.result.semantics.hasPrefix("Nothing in the copy mentions the removed names"))
+        #expect(!done.result.semantics.contains("Sheets checked") && !done.result.semantics.contains("Styles"))
+    }
+}

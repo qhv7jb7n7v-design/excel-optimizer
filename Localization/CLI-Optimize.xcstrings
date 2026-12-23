@@ -1073,6 +1073,38 @@
         }
       }
     },
+    "md.optimize.count.styles.done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused cell styles removed: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалено неиспользуемых стилей ячеек: %1$@"
+          }
+        }
+      }
+    },
+    "md.optimize.count.styles.planned": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused cell styles: %1$@ of %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемых стилей ячеек: %1$@ из %2$@"
+          }
+        }
+      }
+    },
     "md.optimize.findings.none": {
       "localizations": {
         "en": {
@@ -1217,6 +1249,22 @@
         }
       }
     },
+    "md.optimize.l2.failedStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cell styles of the copy are not what was planned. Differences: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили ячеек в копии не такие, как в плане. Отличий: %1$lld."
+          }
+        }
+      }
+    },
     "md.optimize.l2.notNeeded": {
       "localizations": {
         "en": {
@@ -1245,6 +1293,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Листы показывают то же, что и в исходном файле. Проверено листов: %1$lld."
+          }
+        }
+      }
+    },
+    "md.optimize.l2.styles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Styles checked: every cell format looks the same."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили проверены: у каждого формата ячейки тот же вид."
           }
         }
       }

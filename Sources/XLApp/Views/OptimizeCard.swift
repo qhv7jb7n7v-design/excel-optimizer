@@ -76,9 +76,7 @@ struct OptimizeCard: View {
         counts.map { count in
             text.localizer.string(
                 "md.optimize.count.\(count.what.rawValue).planned",
-                [
-                    .literal(text.localizer.integer(count.before)), .literal(text.localizer.integer(count.after)),
-                ])
+                OptimizationCounts.arguments(count, text.localizer))
         }
     }
 

@@ -88,7 +88,7 @@ public struct ResultPresenter: Sendable {
             let done = counts.map { count in
                 localizer.string(
                     "md.optimize.count.\(count.what.rawValue).done",
-                    [.literal(localizer.integer(count.before)), .literal(localizer.integer(count.after))])
+                    OptimizationCounts.arguments(count, localizer))
             }
             return ResultRow(
                 id: saving.id.rawValue, name: opportunityName(saving.id), bytes: saving.bytes,
@@ -116,8 +116,21 @@ public struct ResultPresenter: Sendable {
             return localizer.string(key.rawValue)
         }
         guard l2.passed else { return localizer.string(UIKey.optimizeResultSemanticsFailed.rawValue) }
-        return localizer.string(
-            UIKey.optimizeResultSemanticsPassed.rawValue, [.integer(Int64(l2.sheetsChecked))])
+        // "0 sheets" would say that nothing was checked
+        let styles = report.selected.contains(NamedStyleOptimizer.opportunityID)
+        var lines: [String] = []
+        if l2.sheetsChecked > 0 || l2.partsChecked == 0 {
+            lines.append(
+                localizer.string(
+                    UIKey.optimizeResultSemanticsPassed.rawValue, [.integer(Int64(l2.sheetsChecked))]))
+        }
+        // the part of the styles is counted too, and says nothing about names and links
+        if l2.partsChecked > (styles ? 1 : 0) {
+            lines.append(
+                localizer.string(UIKey.optimizeResultSemanticsBook.rawValue, [.integer(Int64(l2.partsChecked))]))
+        }
+        if styles { lines.append(localizer.string(UIKey.optimizeResultSemanticsStyles.rawValue)) }
+        return lines.joined(separator: "\n")
     }
 
     /// The other edited parts are relationships and content types.

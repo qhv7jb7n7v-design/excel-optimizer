@@ -51,6 +51,26 @@ private let macroBook = "pos_macro_book.xlsm"
         #expect(try selected(again) == [])
     }
 
+    /// `optimize` and `validate` say one number in the same words, and L2 speaks of the styles only.
+    @Test(arguments: ["en_US.UTF-8", "ru_RU.UTF-8"])
+    func theNumberIsThatOfValidate(_ locale: String) async throws {
+        let folder = try Folder()
+        let copy = folder.path("c.xlsx")
+        let source = fixture("pos_basic.xlsx")
+        let ru = locale.hasPrefix("ru")
+        let removed = ru ? "Удалено неиспользуемых стилей ячеек: 2" : "Unused cell styles removed: 2"
+        let dry = output(await run(["optimize", source, "--dry-run"], locale: locale))
+        #expect(dry.contains(ru ? "Неиспользуемых стилей ячеек: 2 из 4" : "Unused cell styles: 2 of 4"), "\(dry)")
+        #expect(!dry.contains(removed))
+        let report = output(await run(["optimize", source, "--out", copy, "--only", "STYLE-003"], locale: locale))
+        #expect(report.contains(removed), "\(report)")
+        #expect(output(await run(["validate", source, copy], locale: locale)).contains(removed))
+        #expect(report.contains(ru ? "Стили проверены: у каждого формата" : "Styles checked: every cell format"))
+        for wrong in ["имена и связи", "names and links", "листов: 0", "Sheets checked"] {
+            #expect(!report.contains(wrong), "\(wrong)\n\(report)")
+        }
+    }
+
     @Test func skipped() async throws {
         let outcome = await run([
             "optimize", fixture("pos_basic.xlsx"), "--dry-run", "--format", "json", "--skip", "STYLE-003",

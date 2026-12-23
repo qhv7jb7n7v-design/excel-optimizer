@@ -10,10 +10,19 @@ public enum OptimizationCounts {
         public let number: Int64
         /// The sheets whose rules change; empty for rows and columns.
         public let sheets: Set<PartName>
+        /// How many of the kind there are, where the plan itself knows; otherwise the analysis counts them.
+        var total: Int64?
     }
 
-    /// The rows, columns and rules RANGE-002 and RANGE-003 take away; empty for every other operation.
+    /// The rows, columns and rules RANGE-002 and RANGE-003 take away, and the styles STYLE-003 does; empty for every
+    /// other operation.
     public static func removed(by opportunity: OptimizationOpportunity) -> [Removed] {
+        if let styles = opportunity.changeSet.styles, styles.part == .unusedNames {
+            let names = styles.basis.names
+            let unused = Int64(names.count { $0.isUnused })
+            return unused > 0
+                ? [Removed(what: .styles, number: unused, sheets: [], total: Int64(names.count))] : []
+        }
         guard
             opportunity.module == LineStyleOptimizer.moduleID || opportunity.module == RuleMergeOptimizer().id
         else { return [] }
@@ -45,7 +54,7 @@ public enum OptimizationCounts {
         var found: [OpportunityID: [OptimizationCount]] = [:]
         for opportunity in offered {
             let counts = removed(by: opportunity).compactMap { removed -> OptimizationCount? in
-                let total = total(removed, sheets)
+                let total = removed.total ?? total(removed, sheets)
                 guard total >= removed.number else { return nil }
                 return OptimizationCount(what: removed.what, before: total, after: total - removed.number)
             }
@@ -61,7 +70,15 @@ public enum OptimizationCounts {
         case .columns: sheets.reduce(0) { $0 + Int64($1.tail?.formattedColumns ?? 0) }
         case .rules:
             sheets.filter { removed.sheets.contains($0.part) }.reduce(0) { $0 + Int64($1.rules?.total ?? 0) }
+        case .styles: removed.total ?? 0
         }
+    }
+
+    /// What the texts `md.optimize.count.*` take: "was N, will be M"; of the styles how many go, out of how many.
+    public static func arguments(_ count: OptimizationCount, _ localizer: Localizer) -> [TextArgument] {
+        let numbers =
+            count.what == .styles ? [count.before - count.after, count.before] : [count.before, count.after]
+        return numbers.map { .literal(localizer.integer($0)) }
     }
 
     // MARK: what is not offered, and why
