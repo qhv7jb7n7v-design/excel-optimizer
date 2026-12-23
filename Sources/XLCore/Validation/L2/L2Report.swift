@@ -1,5 +1,5 @@
 // L2: a written sheet still shows and computes what the source did, and only the declared changed (V-03; design 3.2,
-// section 5; ADR-0012 §6). The report names parts, checks and rows, never a value or a text of the workbook.
+// section 5; ADR-0012 §6); the workbook lost the declared names and links and nothing that is used (V-06; design 4.2). The report names parts, checks and rows, never a value or a text of the workbook.
 
 public enum L2Check: String, Codable, Sendable, CaseIterable, Comparable {
     /// A cell with content, or an empty cell that is more than a style: address, attributes, children.
@@ -65,24 +65,29 @@ public struct L2Report: Codable, Sendable, Hashable {
     public static let listLimit = 100
 
     public let sheetsChecked: Int
+    /// Parts looked through because names or links went, those sheets too; 0 if none did.
+    public let partsChecked: Int
     /// Sorted, without repeats.
     public let differences: [L2Difference]
     public let differenceCount: Int
     public var passed: Bool { differenceCount == 0 }
 
-    public init(sheetsChecked: Int, differences: [L2Difference]) {
+    public init(sheetsChecked: Int, partsChecked: Int = 0, differences: [L2Difference]) {
         let sorted = Set(differences).sorted()
         self.sheetsChecked = sheetsChecked
+        self.partsChecked = partsChecked
         self.differences = Array(sorted.prefix(Self.listLimit))
         differenceCount = sorted.count
     }
 
-    private enum CodingKeys: String, CodingKey { case sheetsChecked, differences, differenceCount }
+    private enum CodingKeys: String, CodingKey { case sheetsChecked, partsChecked, differences, differenceCount }
 
     /// A report that lists differences and counts fewer is not decoded: it could pass for a passed one.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         sheetsChecked = try container.decode(Int.self, forKey: .sheetsChecked)
+        // reports before 0.4 have none
+        partsChecked = try container.decodeIfPresent(Int.self, forKey: .partsChecked) ?? 0
         differences = try container.decode([L2Difference].self, forKey: .differences)
         differenceCount = try container.decode(Int.self, forKey: .differenceCount)
         guard differences.count == min(differenceCount, Self.listLimit) else {

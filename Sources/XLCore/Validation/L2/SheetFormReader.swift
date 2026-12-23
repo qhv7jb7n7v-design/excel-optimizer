@@ -52,6 +52,8 @@ enum SheetFormReader {
         /// The merges of more than one row. They stand behind the rows, so the reader is told; `DeclaredChanges` compares them
         /// with `SheetForm.merges`.
         var merged: [CellArea] = []
+        /// Of the copy: its formulas are read with the numbers their links had in the source.
+        var targets: LinkTargets?
     }
 
     static func read(
@@ -59,11 +61,12 @@ enum SheetFormReader {
     ) throws(SheetFormError) -> SheetForm {
         let tap = L2SourceTap(source)
         let handler = try SheetFormHandler(styles: styles, options: options, tap: tap)
+        let readsFormulas = handler.targets != nil
         let summary: XMLParseSummary
         do throws(SpliceError) {
             summary = try XMLTagWalk.run(
-                handler, over: tap, vocabulary: SheetNames.vocabulary, tracked: SheetNames.elements,
-                limits: limits)
+                handler, over: tap, vocabulary: readsFormulas ? SheetNames.formulaVocabulary : SheetNames.vocabulary,
+                tracked: readsFormulas ? SheetNames.formulaElements : SheetNames.elements, limits: limits)
         } catch {
             if error == .cancelled { throw .cancelled }
             throw .unreadable(row: handler.currentRow)
@@ -127,8 +130,13 @@ private struct SheetNames {
             "worksheet", "sheetData", "row", "c", "v", "f", "is", "cols", "col", "dimension", "sheetFormatPr",
             "conditionalFormatting", "cfRule", "mergeCell", "hyperlink", "dataValidation", "pageSetup", "extLst",
         ].map(main) + [extendedValidationName]
-    static let vocabulary = XMLVocabulary(
-        elements + ["r", "s", "t", "cm", "vm", "ref", "sqref"].map { XMLName(nil, $0) } + [relationshipName])
+    private static let known =
+        elements + ["r", "s", "t", "cm", "vm", "ref", "sqref"].map { XMLName(nil, $0) } + [relationshipName]
+    static let vocabulary = XMLVocabulary(known)
+    /// With the places of formulas: only a sheet whose numbers may have changed pays for them.
+    static let formulaElements = elements + L2Places.texts.filter { !elements.contains($0) }
+    static let formulaVocabulary = XMLVocabulary(
+        known + (L2Places.texts + L2Places.attributes).filter { !known.contains($0) })
 
     let worksheet, sheetData, row, cell, value, formula, inlineText: XMLNameID
     let columns, column, dimension, sheetFormat, formatBlock, formatRule: XMLNameID
@@ -199,6 +207,18 @@ private final class SheetFormHandler: XMLTagHandler {
     /// Start of an element whose bytes are needed at its end.
     private var captureStart: Int64?
     private var tagAttributes: [L2Attribute] = []
+
+    /// nil: every number leads where it led, and the bytes are taken as they are.
+    let targets: LinkTargets?
+    private let places: L2Places.Lookup?
+    /// Formulas read with the numbers of the source, in order: of the row, the block or the element being read.
+    private var patches: [Patch] = []
+    /// The depth of an open element whose text is a formula, outside the rows.
+    private var formulaDepth: Int?
+    private struct Patch {
+        let range: Range<Int64>
+        let bytes: [UInt8]
+    }
 
     private enum Section { case plain, sheetData, columns, dimension, formatting }
     private var section = Section.plain
@@ -299,6 +319,8 @@ private final class SheetFormHandler: XMLTagHandler {
         heights = L2RowHeights(styles)
         self.options = options
         self.tap = tap
+        targets = options.targets.flatMap { $0.isIdentity ? nil : $0 }
+        places = targets == nil ? nil : L2Places.Lookup(SheetNames.formulaVocabulary)
         edit = options.edit ?? DeclaredEdit()
         keepCells = L2AreaCursor(edit.keep)
         merges = L2AreaCursor(options.merged)
@@ -350,7 +372,8 @@ private final class SheetFormHandler: XMLTagHandler {
             return startColumn(tag, window) ? .skipChildren : .stop
         case .formatting:
             if element.depth == 2, element.name == names.formatRule { blockRules += 1 }
-            return .skipChildren
+            guard places != nil else { return .skipChildren }
+            return startFormula(element, tag, window) ? .skipChildren : .proceed
         case .dimension: return .stop
         case .plain: break
         }
@@ -380,6 +403,8 @@ private final class SheetFormHandler: XMLTagHandler {
                 } else {
                     window.withBytes(element.range) { appendContent(column: 0, $0) }
                 }
+            case 4:
+                if let name, name == names.formula { translate(element.content, window) }
             default: break
             }
             return .proceed
@@ -388,6 +413,7 @@ private final class SheetFormHandler: XMLTagHandler {
             section = .plain
             guard endColumns(element, window) else { return .stop }
         case .formatting:
+            endFormula(element, window)
             guard element.depth == 1 else { return .proceed }
             section = .plain
             guard endFormatBlock(element, window) else { return .stop }
@@ -409,13 +435,66 @@ private final class SheetFormHandler: XMLTagHandler {
 
     private func takeOutside(to offset: Int64, _ window: XMLTagWindow) {
         guard offset > outsideEnd else { return }
-        if options.readsDeclared { window.withBytes(outsideEnd..<offset) { outside.append($0) } }
+        if options.readsDeclared { withFormulas(outsideEnd..<offset, window) { outside.append($0) } }
         outsideEnd = offset
+    }
+
+    // MARK: numbers of links
+
+    /// An attribute that is a formula; true: so is the text of the element, and `endFormula` reads it.
+    private func startFormula(
+        _ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow
+    ) -> Bool {
+        guard let targets, let places, formulaDepth == nil else { return false }
+        if places.hasFormula(element),
+            let changed = window.withBytes(tag.range, { L2Places.translated(tag: $0, targets, &tagAttributes) }) ?? nil
+        {
+            patches.append(Patch(range: tag.range, bytes: changed))
+        }
+        guard places.isText(element.name) else { return false }
+        formulaDepth = element.depth
+        return true
+    }
+
+    private func endFormula(_ element: XMLElementSpan, _ window: XMLTagWindow) {
+        guard formulaDepth == element.depth else { return }
+        formulaDepth = nil
+        translate(element.content, window)
+    }
+
+    private func translate(_ content: Range<Int64>, _ window: XMLTagWindow) {
+        guard let targets, !content.isEmpty, let changed = window.withBytes(content, targets.translated) ?? nil else {
+            return
+        }
+        patches.append(Patch(range: content, bytes: changed))
+    }
+
+    /// The bytes of `range` with the formulas of `patches` in it. A patch lies in the range or outside.
+    private func withFormulas(
+        _ range: Range<Int64>, _ window: XMLTagWindow, _ body: (UnsafeBufferPointer<UInt8>) -> Void
+    ) {
+        // almost always the last ones, if any
+        var first = patches.endIndex
+        while first > 0, patches[first - 1].range.lowerBound >= range.lowerBound { first -= 1 }
+        let inside = patches[first...].prefix { $0.range.upperBound <= range.upperBound }
+        guard !inside.isEmpty else {
+            window.withBytes(range, body)
+            return
+        }
+        var bytes: [UInt8] = []
+        var from = range.lowerBound
+        for patch in inside {
+            window.withBytes(from..<patch.range.lowerBound) { bytes.append(contentsOf: $0) }
+            bytes += patch.bytes
+            from = patch.range.upperBound
+        }
+        window.withBytes(from..<range.upperBound) { bytes.append(contentsOf: $0) }
+        bytes.withUnsafeBufferPointer(body)
     }
 
     private func takeOther(to offset: Int64, _ window: XMLTagWindow) {
         guard let from = otherEnd, offset > from else { return }
-        window.withBytes(from..<offset) { other.append($0) }
+        withFormulas(from..<offset, window) { other.append($0) }
         otherEnd = offset
     }
 
@@ -578,6 +657,7 @@ private final class SheetFormHandler: XMLTagHandler {
         _ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow
     ) -> Bool {
         if element.depth == 1 { otherEnd = tag.start }
+        _ = startFormula(element, tag, window)
         if let name = element.name {
             switch name {
             case names.pageSetup: return startPageSetup(element, tag, window)
@@ -676,6 +756,7 @@ private final class SheetFormHandler: XMLTagHandler {
     }
 
     private func endPlain(_ element: XMLElementSpan, _ window: XMLTagWindow) -> Bool {
+        endFormula(element, window)
         if let ranges = rangesStart, element.depth == ranges.depth {
             rangesStart = nil
             validationHasRanges = true
@@ -691,10 +772,13 @@ private final class SheetFormHandler: XMLTagHandler {
             otherEnd = nil
             if captureStart != nil {
                 captureStart = nil
-                guard let bytes = window.bytes(element.range) else { return false }
-                return appendFormatting(bytes)
+                var bytes: [UInt8] = []
+                withFormulas(element.range, window) { bytes.append(contentsOf: $0) }
+                guard appendFormatting(bytes) else { return false }
             }
         }
+        // both digests are past them
+        if captureStart == nil { patches.removeAll(keepingCapacity: true) }
         if element.depth == 0 {
             isFinished = hasSheetData
             return hasSheetData
@@ -710,13 +794,16 @@ private final class SheetFormHandler: XMLTagHandler {
 
     private func endFormatBlock(_ element: XMLElementSpan, _ window: XMLTagWindow) -> Bool {
         var digest = L2Digest()
-        window.withBytes(element.range) { digest.append($0) }
+        withFormulas(element.range, window) { digest.append($0) }
         form.formatBlocks.append(
             SheetForm.FormatBlock(digest: digest.finish() ?? [], sqref: blockRanges, rules: blockRules))
         if options.collectsFormatting {
-            guard let bytes = window.bytes(element.range), appendFormatting(bytes) else { return false }
+            var bytes: [UInt8] = []
+            withFormulas(element.range, window) { bytes.append(contentsOf: $0) }
+            guard appendFormatting(bytes) else { return false }
         }
         if options.excludesFormatting { outsideEnd = element.end } else { takeOutside(to: element.end, window) }
+        patches.removeAll(keepingCapacity: true)
         return true
     }
 
@@ -1024,7 +1111,7 @@ private final class SheetFormHandler: XMLTagHandler {
                 maxRow: rowNumber, maxColumn: max(form.boundary.maxColumn, cellColumn))
         }
         if cellKind != .plain {
-            window.withBytes(element.range) { appendContent(column: cellColumn, $0) }
+            withFormulas(element.range, window) { appendContent(column: cellColumn, $0) }
         } else if edit.removesCells, goes() {
             form.tally.cells += 1
             cutsInRow += 1
@@ -1153,8 +1240,14 @@ private final class SheetFormHandler: XMLTagHandler {
             if isRemoved { form.tally.rowsOfBoth += 1 }
         }
         if !isRemoved, writesGroup, options.readsDeclared {
-            Self.take(element.range, without: rowCuts, window, into: &declared)
+            // only a sheet of the plan has cuts, and only the copy has other numbers
+            if rowCuts.isEmpty {
+                withFormulas(element.range, window) { declared.append($0) }
+            } else {
+                Self.take(element.range, without: rowCuts, window, into: &declared)
+            }
         }
+        patches.removeAll(keepingCapacity: true)
         outsideEnd = element.end
         window.hold(from: element.end)
         return true

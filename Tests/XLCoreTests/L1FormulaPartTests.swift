@@ -244,9 +244,9 @@ private func failure(_ check: L1Check, _ reason: L1Reason, _ part: PartName) -> 
     static let fixtures: [(String, names: IndexedCut?, links: IndexedCut?)] = [
         ("LINK-001/pos_all.xlsx", nil, IndexedCut(total: 3, indices: [0, 1, 2])),
         ("LINK-001/pos_unused_last.xlsx", nil, IndexedCut(total: 2, indices: [1])),
-        ("NAME-001/pos_unused.xlsx", IndexedCut(total: 3, indices: [0]), nil),
+        ("NAME-001/pos_unused.xlsx", IndexedCut(total: 3, indices: [1]), nil),
         ("NAME-001/pos_groups_all.xlsx", IndexedCut(total: 2, indices: [0, 1]), nil),
-        ("NAME-001/neg_vba_names.xlsm", IndexedCut(total: 9, indices: [3]), nil),
+        ("NAME-001/neg_vba_names.xlsm", IndexedCut(total: 9, indices: [7]), nil),
     ]
 
     @Test(arguments: fixtures)

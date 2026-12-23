@@ -1,0 +1,454 @@
+import XLPackage
+
+// Which part `[N]` leads to, for L2 (design 4.2, section 7; ADR-0013, item 7). Nothing here is shared with the code
+// that writes: the tables come from the two workbooks, the list of places and the search for numbers are its own.
+// Otherwise a mistake of the edit would be repeated by its check.
+
+/// The links of the source and of the copy, matched by part and not by address: two links may have one address and
+/// different saved data.
+struct LinkTargets: Sendable, Equatable {
+    enum Origin: Equatable {
+        /// The number leads where it led in the source, or it is the number of no link in either book.
+        case same
+        /// The number the same part had in the source.
+        case number(UInt32)
+        /// The source had a link of this number, the copy has none.
+        case lost
+    }
+
+    /// By the number in the copy, from 1: the number in the source.
+    private let origins: [UInt32]
+    private let sourceCount: Int
+
+    /// - Parameter removed: numbers of the source, from 1.
+    ///
+    /// nil: the copy does not have exactly the other links, in their order, with the same parts.
+    init?(source: [PartName?], copy: [PartName?], removed: Set<UInt32>) {
+        let kept = source.indices.map { UInt32($0 + 1) }.filter { !removed.contains($0) }
+        guard source.count - kept.count == removed.count, kept.count == copy.count,
+            zip(kept, copy).allSatisfy({ source[Int($0) - 1]?.asciiLowercased == $1?.asciiLowercased })
+        else { return nil }
+        origins = kept
+        sourceCount = source.count
+    }
+
+    /// No number changed.
+    var isIdentity: Bool { origins.count == sourceCount }
+
+    func origin(of number: UInt32) -> Origin {
+        guard number > 0, Int(number) <= sourceCount else { return .same }
+        guard Int(number) <= origins.count else { return .lost }
+        let source = origins[Int(number) - 1]
+        return source == number ? .same : .number(source)
+    }
+
+    /// Whether every number in the formula leads where it led. For a part nobody edited.
+    func keepsAll(in formula: UnsafeBufferPointer<UInt8>) -> Bool {
+        guard !isIdentity, formula.contains(UInt8(ascii: "[")) else { return true }
+        var keeps = true
+        L2Formula.scan(
+            formula, word: { _ in }, number: { number, _ in if origin(of: number) != .same { keeps = false } })
+        return keeps
+    }
+
+    /// The bytes of a formula of the copy as they stand in the part, with the numbers of the source: a right copy
+    /// gives the very bytes of the source. nil: nothing changes. A number that leads nowhere becomes `[-]`, which no
+    /// source has.
+    func translated(_ raw: UnsafeBufferPointer<UInt8>) -> [UInt8]? {
+        // `[` itself may be written as a reference
+        guard !isIdentity, raw.contains(where: { $0 == UInt8(ascii: "[") || $0 == UInt8(ascii: "&") }) else {
+            return nil
+        }
+        var result: [UInt8]?
+        var taken = 0
+        func replace(_ number: UInt32, _ digits: Range<Int>) {
+            let text: [UInt8]
+            switch origin(of: number) {
+            case .same: return
+            case .number(let source): text = Array(String(source).utf8)
+            case .lost: text = [UInt8(ascii: "-")]
+            }
+            result = (result ?? []) + raw[taken..<digits.lowerBound] + text
+            taken = digits.upperBound
+        }
+        if raw.contains(where: { $0 == UInt8(ascii: "&") || $0 == UInt8(ascii: "<") }) {
+            let text = L2Text(raw)
+            text.bytes.withUnsafeBufferPointer { bytes in
+                L2Formula.scan(
+                    bytes, word: { _ in },
+                    number: { number, digits in
+                        replace(number, text.starts[digits.lowerBound]..<text.starts[digits.upperBound])
+                    })
+            }
+        } else {
+            L2Formula.scan(raw, word: { _ in }, number: replace)
+        }
+        result?.append(contentsOf: raw[taken...])
+        return result
+    }
+}
+
+/// The text of a piece of markup without elements, and where each of its bytes comes from.
+private struct L2Text {
+    private(set) var bytes: [UInt8] = []
+    /// One more than `bytes`: the end.
+    private(set) var starts: [Int] = []
+
+    init(_ raw: UnsafeBufferPointer<UInt8>) {
+        var index = 0
+        while index < raw.count {
+            switch raw[index] {
+            case UInt8(ascii: "&"):
+                let end = raw[index...].firstIndex(of: UInt8(ascii: ";")) ?? raw.count
+                for byte in Self.reference(raw[(index + 1)..<max(end, index + 1)]) {
+                    bytes.append(byte)
+                    starts.append(index)
+                }
+                index = min(end + 1, raw.count)
+            case UInt8(ascii: "<"):
+                let rest = raw[index...]
+                if rest.starts(with: "<![CDATA[".utf8) {
+                    index += 9
+                    while index < raw.count, !raw[index...].starts(with: "]]>".utf8) {
+                        bytes.append(raw[index])
+                        starts.append(index)
+                        index += 1
+                    }
+                    index = min(index + 3, raw.count)
+                } else {
+                    // a comment or an instruction says nothing; an element cannot stand in a formula
+                    let close: [UInt8] = rest.starts(with: "<!--".utf8) ? Array("-->".utf8) : [UInt8(ascii: ">")]
+                    while index < raw.count, !raw[index...].starts(with: close) { index += 1 }
+                    index = min(index + close.count, raw.count)
+                }
+            default:
+                bytes.append(raw[index])
+                starts.append(index)
+                index += 1
+            }
+        }
+        starts.append(raw.count)
+    }
+
+    private static func reference(_ name: Slice<UnsafeBufferPointer<UInt8>>) -> [UInt8] {
+        switch String(decoding: name.prefix(12), as: UTF8.self) {
+        case "amp": return [UInt8(ascii: "&")]
+        case "lt": return [UInt8(ascii: "<")]
+        case "gt": return [UInt8(ascii: ">")]
+        case "quot": return [UInt8(ascii: "\"")]
+        case "apos": return [UInt8(ascii: "'")]
+        case let text where text.hasPrefix("#x"):
+            return scalar(UInt32(text.dropFirst(2), radix: 16))
+        case let text where text.hasPrefix("#"): return scalar(UInt32(text.dropFirst()))
+        default: return []
+        }
+    }
+
+    private static func scalar(_ value: UInt32?) -> [UInt8] {
+        value.flatMap(Unicode.Scalar.init).map { Array(String(Character($0)).utf8) } ?? []
+    }
+}
+
+/// Where formulas stand. Elements by name in every namespace that has formulas, attributes on any element: wider than
+/// the places the edit knows, so that a place it forgot is still looked at. `x14:formula1` and the like only wrap an
+/// `xm:f`. `hyperlink/@location` is no formula, but reads as one and may be a name.
+enum L2Places {
+    static let texts: [XMLName] = {
+        let namespaces: [XMLNamespace] = [
+            .spreadsheetML, .chart, .chart2012, .chartEx, .excel2006, .vmlExcel, .spreadsheetDrawing,
+        ]
+        let names = [
+            "f", "formula", "formula1", "formula2", "definedName", "calculatedColumnFormula", "totalsRowFormula",
+            "FmlaMacro", "FmlaLink", "FmlaRange", "FmlaGroup", "FmlaPict", "FmlaTxbx",
+        ]
+        return namespaces.flatMap { namespace in names.map { XMLName(namespace, $0) } }
+    }()
+
+    static let attributes: [XMLName] = [
+        "macro", "textlink", "link", "linkedCell", "listFillRange", "formula", "fmlaLink", "fmlaRange", "fmlaGroup",
+        "fmlaTxbx", "fmlaMacro", "fmlaPict", "location",
+    ].map { XMLName(nil, $0) }
+
+    /// The places in the ids of one vocabulary, which must hold both lists.
+    struct Lookup: Sendable {
+        private let texts: Set<XMLNameID>
+        let attributes: [XMLNameID]
+
+        init(_ vocabulary: XMLVocabulary) {
+            texts = Set(L2Places.texts.compactMap(vocabulary.id(of:)))
+            attributes = L2Places.attributes.compactMap(vocabulary.id(of:))
+        }
+
+        func isText(_ name: XMLNameID?) -> Bool { name.map(texts.contains) ?? false }
+
+        func hasFormula(_ element: borrowing XMLStartElement) -> Bool {
+            guard element.attributeCount > 0 else { return false }
+            for name in attributes where element.hasAttribute(name) { return true }
+            return false
+        }
+    }
+
+    /// The start tag of the copy with the numbers of the source; nil: nothing changes. `attributes` is scratch.
+    static func translated(
+        tag bytes: UnsafeBufferPointer<UInt8>, _ targets: LinkTargets, _ attributes: inout [L2Attribute]
+    ) -> [UInt8]? {
+        guard bytes.contains(where: { $0 == UInt8(ascii: "[") || $0 == UInt8(ascii: "&") }),
+            L2Tag.scan(bytes, into: &attributes)
+        else { return nil }
+        var result: [UInt8]?
+        var taken = 0
+        for attribute in attributes where !attribute.hasPrefix {
+            let name = bytes[attribute.name]
+            guard Self.attributes.contains(where: { name.elementsEqual($0.localName.utf8) }),
+                let value = targets.translated(UnsafeBufferPointer(rebasing: bytes[attribute.value]))
+            else { continue }
+            result = (result ?? []) + bytes[taken..<attribute.value.lowerBound] + value
+            taken = attribute.value.upperBound
+        }
+        result?.append(contentsOf: bytes[taken...])
+        return result
+    }
+}
+
+/// The words and the link numbers of a formula. A number is `[digits]` in front of `!` or of a sheet and `!`, inside
+/// quotes too, but not in a text constant and not as the column of a table. A word is what may call a name of this
+/// book: no title of a sheet, no name of another book, no column; of a text constant every word (`INDIRECT("Name")`).
+enum L2Formula {
+    /// Ranges are of `bytes`; that of a number holds its digits. One pass; a quote or a bracket that nothing closes
+    /// ends it: Excel reads no such formula.
+    static func scan(
+        _ bytes: UnsafeBufferPointer<UInt8>, word: (Range<Int>) -> Void, number: (UInt32, Range<Int>) -> Void
+    ) {
+        /// After the `!` at `bang`: a name of another book is no word.
+        func past(_ bang: Int, _ link: (value: UInt32?, digits: Range<Int>)?) -> Int {
+            guard let link else { return bang + 1 }
+            if let value = link.value { number(value, link.digits) }
+            // `[0]` is this book
+            let isOwn = link.digits.count == 1 && bytes[link.digits.lowerBound] == UInt8(ascii: "0")
+            return isOwn ? bang + 1 : wordEnd(bytes, from: bang + 1)
+        }
+        var index = 0
+        while index < bytes.count {
+            switch bytes[index] {
+            case UInt8(ascii: "\""):
+                guard let close = closingQuote(bytes, of: index) else { return }
+                words(bytes, in: (index + 1)..<close, word)
+                index = close + 1
+            case UInt8(ascii: "'"):
+                guard let close = closingQuote(bytes, of: index) else { return }
+                if close + 1 < bytes.count, bytes[close + 1] == UInt8(ascii: "!") {
+                    index = past(close + 1, link(bytes, at: index + 1))
+                } else {
+                    index = close + 1
+                }
+            case UInt8(ascii: "#"):
+                // an error value; its `!` is no sheet's
+                index += 1
+                guard index < bytes.count, bytes[index] &- 65 < 26 else { continue }
+                while index < bytes.count,
+                    bytes[index] &- 65 < 26 || bytes[index] &- 48 < 10 || bytes[index] == UInt8(ascii: "_")
+                        || bytes[index] == UInt8(ascii: "/")
+                { index += 1 }
+                if index < bytes.count, bytes[index] == UInt8(ascii: "!") || bytes[index] == UInt8(ascii: "?") {
+                    index += 1
+                }
+            case UInt8(ascii: "["):
+                let isColumn = index > 0 && (!isSeparator(bytes[index - 1]) || bytes[index - 1] == UInt8(ascii: "]"))
+                if !isColumn, let link = link(bytes, at: index),
+                    let bang = bang(bytes, from: link.digits.upperBound + 1)
+                {
+                    index = past(bang, link)
+                } else {
+                    guard let close = closingBracket(bytes, of: index) else { return }
+                    index = close + 1
+                }
+            case let byte where isSeparator(byte): index += 1
+            default:
+                if let bang = bang(bytes, from: index) {
+                    index = bang + 1
+                } else {
+                    let end = wordEnd(bytes, from: index)
+                    word(index..<end)
+                    index = end
+                }
+            }
+        }
+    }
+
+    /// Every run between separators: a text constant, the source of a macro or a query.
+    static func words(_ bytes: UnsafeBufferPointer<UInt8>, in range: Range<Int>, _ word: (Range<Int>) -> Void) {
+        var index = range.lowerBound
+        while index < range.upperBound {
+            if isSeparator(bytes[index]) {
+                index += 1
+                continue
+            }
+            let start = index
+            while index < range.upperBound, !isSeparator(bytes[index]) { index += 1 }
+            word(start..<index)
+        }
+    }
+
+    /// `[digits]` at `start`. The value is nil past `UInt32`: no link has such a number.
+    private static func link(
+        _ bytes: UnsafeBufferPointer<UInt8>, at start: Int
+    ) -> (value: UInt32?, digits: Range<Int>)? {
+        guard start < bytes.count, bytes[start] == UInt8(ascii: "[") else { return nil }
+        var end = start + 1
+        var value: UInt64 = 0
+        while end < bytes.count, bytes[end] &- 48 < 10 {
+            value = min(value * 10 + UInt64(bytes[end] - 48), 1 << 32)
+            end += 1
+        }
+        guard end > start + 1, end < bytes.count, bytes[end] == UInt8(ascii: "]") else { return nil }
+        return (UInt32(exactly: value), (start + 1)..<end)
+    }
+
+    /// The `!` after nothing, `Sheet`, `Sheet:Sheet` or a title in quotes at `start`.
+    private static func bang(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int? {
+        var end = start
+        if start < bytes.count, bytes[start] == UInt8(ascii: "'") {
+            guard let close = closingQuote(bytes, of: start) else { return nil }
+            end = close + 1
+        } else {
+            end = wordEnd(bytes, from: start)
+            if end > start, end < bytes.count, bytes[end] == UInt8(ascii: ":") {
+                let second = wordEnd(bytes, from: end + 1)
+                if second > end + 1 { end = second }
+            }
+        }
+        return end < bytes.count && bytes[end] == UInt8(ascii: "!") ? end : nil
+    }
+
+    /// The quote that closes the one at `open`; two in a row are one of the text.
+    private static func closingQuote(_ bytes: UnsafeBufferPointer<UInt8>, of open: Int) -> Int? {
+        let quote = bytes[open]
+        var index = open + 1
+        while index < bytes.count {
+            if bytes[index] == quote {
+                guard index + 1 < bytes.count, bytes[index + 1] == quote else { return index }
+                index += 1
+            }
+            index += 1
+        }
+        return nil
+    }
+
+    /// In a reference to a table `'` keeps the next character from being one of the grammar.
+    private static func closingBracket(_ bytes: UnsafeBufferPointer<UInt8>, of open: Int) -> Int? {
+        var depth = 0
+        var index = open
+        while index < bytes.count {
+            switch bytes[index] {
+            case UInt8(ascii: "'"): index += 1
+            case UInt8(ascii: "["): depth += 1
+            case UInt8(ascii: "]"):
+                depth -= 1
+                if depth == 0 { return index }
+            default: break
+            }
+            index += 1
+        }
+        return nil
+    }
+
+    private static func wordEnd(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
+        var end = start
+        while end < bytes.count, !isSeparator(bytes[end]) { end += 1 }
+        return end
+    }
+
+    /// ASCII only: a blank of Unicode next to a name hides it here and not from the module.
+    private static func isSeparator(_ byte: UInt8) -> Bool {
+        byte < 0x80 && separators[Int(byte)]
+    }
+
+    private static let separators: [Bool] = {
+        var table = [Bool](repeating: false, count: 128)
+        for byte in 0...32 { table[byte] = byte >= 28 || 9...13 ~= byte }
+        for byte in "()[]{}!'\":;,+-*/^&=<>%@#$|~`".utf8 { table[Int(byte)] = true }
+        return table
+    }()
+}
+
+/// The names a plan removes, by a hash of their text in lower case: 8 bytes a name. Two texts with one hash could only
+/// refuse a copy, never let one pass.
+struct RemovedNames: Sendable {
+    private var hashes: Set<UInt64> = []
+
+    init(_ hashes: some Sequence<UInt64>) {
+        self.hashes = Set(hashes)
+    }
+
+    var isEmpty: Bool { hashes.isEmpty }
+
+    /// Whether a formula of the copy calls one of them.
+    func areCalled(in formula: UnsafeBufferPointer<UInt8>) -> Bool {
+        var found = false
+        L2Formula.scan(formula, word: { if !found, holds(formula, $0) { found = true } }, number: { _, _ in })
+        return found
+    }
+
+    /// Whether one of them is a word of a macro or a query.
+    func areMentioned(in text: String) -> Bool {
+        var text = text
+        return text.withUTF8 { bytes in
+            var found = false
+            L2Formula.words(bytes, in: bytes.indices) { if !found, holds(bytes, $0) { found = true } }
+            return found
+        }
+    }
+
+    private func holds(_ bytes: UnsafeBufferPointer<UInt8>, _ word: Range<Int>) -> Bool {
+        hashes.contains(Self.hash(UnsafeBufferPointer(rebasing: bytes[word])))
+    }
+
+    static func hash(of name: String) -> UInt64 {
+        var name = name
+        return name.withUTF8 { hash($0) }
+    }
+
+    /// FNV-1a of `lowercased()`. ASCII and Russian letters are folded byte by byte.
+    private static func hash(_ word: UnsafeBufferPointer<UInt8>) -> UInt64 {
+        var hash = seed
+        var index = 0
+        while index < word.count {
+            let byte = word[index]
+            if byte < 0x80 {
+                add(byte &- 65 < 26 ? byte | 0x20 : byte, to: &hash)
+                index += 1
+            } else if byte == 0xD0 || byte == 0xD1, index + 1 < word.count {
+                // U+0400…U+047F; capitals are U+0400…U+042F and, from U+0460 on, others that are left to `lowercased`
+                let second = word[index + 1]
+                switch (byte, second) {
+                case (0xD0, 0x80..<0x90): add(0xD1, second + 0x10, to: &hash)
+                case (0xD0, 0x90..<0xA0): add(0xD0, second + 0x20, to: &hash)
+                case (0xD0, 0xA0..<0xB0): add(0xD1, second - 0x20, to: &hash)
+                case (0xD0, _), (0xD1, ..<0xA0): add(byte, second, to: &hash)
+                default: return general(word)
+                }
+                index += 2
+            } else {
+                return general(word)
+            }
+        }
+        return hash
+    }
+
+    private static let seed: UInt64 = 0xCBF2_9CE4_8422_2325
+
+    private static func add(_ byte: UInt8, to hash: inout UInt64) {
+        hash = (hash ^ UInt64(byte)) &* 0x100_0000_01B3
+    }
+
+    private static func add(_ first: UInt8, _ second: UInt8, to hash: inout UInt64) {
+        add(first, to: &hash)
+        add(second, to: &hash)
+    }
+
+    private static func general(_ word: UnsafeBufferPointer<UInt8>) -> UInt64 {
+        var hash = seed
+        for byte in String(decoding: word, as: UTF8.self).lowercased().utf8 { add(byte, to: &hash) }
+        return hash
+    }
+}

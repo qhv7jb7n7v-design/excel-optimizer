@@ -1,39 +1,70 @@
 import XLPackage
 
-/// L2 of a written result, after L1 and before the commit (V-03; design 3.2, section 5.5; ADR-0012 §6). It reads the
-/// open file that L1 read and that the commit renames, so what it proves is what the user gets.
+/// L2 of a written result, after L1 and before the commit (V-03, V-06; design 3.2, section 5.5, and 4.2, section 7;
+/// ADR-0012 §6, ADR-0013 §7). It reads the open file that L1 read and that the commit renames, so what it proves is
+/// what the user gets.
 ///
-/// Only the sheets changed by rule (`editSheet`) are checked: every other part L1 has shown to be the source's bytes,
-/// or the source's without cuts by selector. L1 does not parse the markup of such a sheet; here both versions go
-/// through libxml2 whole, and a sheet that cannot be read is a difference.
+/// Checked are the sheets changed by rule (`editSheet`): every other part L1 has shown to be the source's bytes, or the
+/// source's without cuts by selector. L1 does not parse the markup of such a sheet; here both versions go through
+/// libxml2 whole, and a sheet that cannot be read is a difference. If names or links went, the workbook, the parts with
+/// new numbers and then every part of the copy are checked too: a call of a removed name stands where nothing changed.
 enum L2Validator {
-    /// Two sheets at once, both versions of each: four readers.
-    private static let concurrentSheets = 2
+    /// Two parts at once, both versions of a sheet: four readers.
+    private static let concurrentParts = 2
 
-    /// nil: the plan changes no sheet by rule. Whatever cannot be read or decided is an `unreadable` difference;
-    /// the only error is a cancelled task.
+    /// nil: the plan changes no sheet by rule and no names or links. Whatever cannot be read or decided is an
+    /// `unreadable` difference; the only error is a cancelled task.
     static func validate(
         result: ReadOnlyFile, source: PreflightResult, plan: ExecutionPlan
     ) async throws(L2Error) -> L2Report? {
-        var sheets: [(part: PartName, edit: SheetEdit)] = []
-        for change in plan.changes {
-            if case .editSheet(let edit) = change.action { sheets.append((change.part, edit)) }
-        }
-        guard !sheets.isEmpty else { return nil }
+        let work = Work(plan)
+        guard !work.isEmpty else { return nil }
+        let sheets = work.sheets.count
 
         guard let books = Books(result: result, source: source) else {
             // a cancelled read is no sign of damage
             if Task.isCancelled { throw .cancelled }
+            let parts = work.sheets.map(\.part) + (work.changesBook ? [source.format.mainPart ?? .contentTypes] : [])
             return L2Report(
-                sheetsChecked: sheets.count,
-                differences: sheets.map { L2Difference(part: $0.part, check: .unreadable) })
+                sheetsChecked: sheets, differences: parts.map { L2Difference(part: $0, check: .unreadable) })
         }
         if Task.isCancelled { throw .cancelled }
+
+        var found: [L2Difference] = []
+        var book: BookCheck?
+        if work.changesBook {
+            do throws(SheetFormError) {
+                book = try BookCheck(work, books)
+            } catch {
+                if case .cancelled = error { throw .cancelled }
+                return L2Report(
+                    sheetsChecked: sheets, differences: [L2Difference(part: books.workbook, check: .unreadable)])
+            }
+        }
+        if let book {
+            found += book.differences
+            // without the right tables no number can be judged, and the copy is refused anyway
+            guard book.targets != nil else { return L2Report(sheetsChecked: sheets, differences: found) }
+        }
+
+        let targets = book?.targets
+        var jobs: [@Sendable () async -> Result<[L2Difference], L2Error>] = work.sheets.map { sheet in
+            { await books.check(sheet.part, edit: sheet.edit, targets: targets) }
+        }
+        if let book { jobs += book.jobs }
+        found += try await run(jobs)
+        if Task.isCancelled { throw .cancelled }
+        return L2Report(sheetsChecked: sheets, partsChecked: book?.parts.count ?? 0, differences: found)
+    }
+
+    private static func run(
+        _ jobs: [@Sendable () async -> Result<[L2Difference], L2Error>]
+    ) async throws(L2Error) -> [L2Difference] {
         let outcome = await withTaskGroup(of: Result<[L2Difference], L2Error>.self) { group in
-            var waiting = sheets[...]
-            for _ in 0..<concurrentSheets {
+            var waiting = jobs[...]
+            for _ in 0..<concurrentParts {
                 guard let next = waiting.popFirst() else { break }
-                group.addTask { await books.check(next.part, edit: next.edit) }
+                group.addTask(operation: next)
             }
             var found: [L2Difference] = []
             while let done = await group.next() {
@@ -43,20 +74,101 @@ enum L2Validator {
                     group.cancelAll()
                     return Result<[L2Difference], L2Error>.failure(error)
                 }
-                if let next = waiting.popFirst() {
-                    group.addTask { await books.check(next.part, edit: next.edit) }
-                }
+                if let next = waiting.popFirst() { group.addTask(operation: next) }
             }
             return .success(found)
         }
-        if Task.isCancelled { throw .cancelled }
-        return L2Report(sheetsChecked: sheets.count, differences: try outcome.get())
+        return try outcome.get()
+    }
+
+    /// What of the plan is checked here.
+    fileprivate struct Work {
+        var sheets: [(part: PartName, edit: SheetEdit)] = []
+        var parts: [(part: PartName, edit: FormulaPartEdit)] = []
+        /// Positions that go, from 0.
+        var names: Set<Int> = []
+        var links: Set<Int> = []
+        private var changesNumbers = false
+
+        init(_ plan: ExecutionPlan) {
+            for change in plan.changes {
+                switch change.action {
+                case .editSheet(let edit):
+                    sheets.append((change.part, edit))
+                    if edit.numbers != nil { changesNumbers = true }
+                case .editFormulas(let edit): parts.append((change.part, edit))
+                default: break
+                }
+            }
+            if let book = plan.book {
+                names = Set(book.removedNames.map { Int($0) })
+                links = Set(book.removedLinks.map { Int($0) - 1 })
+            } else {
+                for part in parts {
+                    names.formUnion(part.edit.names?.indices.map { Int($0) } ?? [])
+                    links.formUnion(part.edit.links?.indices.map { Int($0) } ?? [])
+                }
+            }
+        }
+
+        var changesBook: Bool { !parts.isEmpty || !names.isEmpty || !links.isEmpty || changesNumbers }
+        var isEmpty: Bool { sheets.isEmpty && !changesBook }
+    }
+
+    /// The checks of design 4.2, 7.2, items 1 and 3 to 5.
+    private struct BookCheck {
+        /// Of the workbook itself.
+        var differences: [L2Difference] = []
+        /// nil: the copy has other links than declared.
+        let targets: LinkTargets?
+        /// Every part of the copy that may hold a formula or a text that calls a name.
+        private(set) var parts: [PartName] = []
+        private(set) var jobs: [@Sendable () async -> Result<[L2Difference], L2Error>] = []
+
+        init(_ work: Work, _ books: Books) throws(SheetFormError) {
+            let (workbook, limits) = (books.workbook, books.limits)
+            targets = LinkTargets(
+                source: try BookLinks.read(workbook, in: books.source, limits: limits),
+                copy: try BookLinks.read(workbook, in: books.result, limits: limits),
+                removed: Set(work.links.map { UInt32($0 + 1) }))
+            guard let targets else {
+                differences = [L2Difference(part: workbook, check: .externalLinks)]
+                return
+            }
+            let old = try BookForm.read(books.open(workbook, in: books.source), targets: nil, limits: limits)
+            let new = try BookForm.read(books.open(workbook, in: books.result), targets: targets, limits: limits)
+            differences = old.differences(in: new, names: work.names, links: work.links).map {
+                L2Difference(part: workbook, check: $0)
+            }
+            let removed = RemovedNames(work.names.filter(old.names.indices.contains).map { old.names[$0].text })
+
+            for (part, edit) in work.parts where part.asciiLowercased != workbook.asciiLowercased {
+                jobs.append { books.compare(part, edit, targets) }
+            }
+            guard !removed.isEmpty || !targets.isIdentity else { return }
+            // a number is compared above in a part of the plan, and is as it was in any other
+            let compared = Set((work.parts.map(\.part) + work.sheets.map(\.part) + [workbook]).map(\.asciiLowercased))
+            for part in books.result.index.parts {
+                switch books.content(of: part) {
+                case .formulas:
+                    let own = compared.contains(part.asciiLowercased) || targets.isIdentity ? nil : targets
+                    jobs.append { books.look(through: part, removed, own) }
+                case .macros where !removed.isEmpty: jobs.append { books.macros(part, removed, work.names) }
+                case .queries where !removed.isEmpty: jobs.append { books.queries(part, removed) }
+                default: continue
+                }
+                parts.append(part)
+            }
+        }
     }
 
     /// Both packages and the styles of both.
-    private struct Books: Sendable {
+    fileprivate struct Books: Sendable {
+        enum Content { case formulas, macros, queries, other }
+
         let source: ZipPackage
         let result: ZipPackage
+        let workbook: PartName
         let graph: PackageGraph
         let sourceStyles: L2Styles
         let resultStyles: L2Styles
@@ -74,6 +186,7 @@ enum L2Validator {
             limits.ratioCheckAfterBytes = .max
             self.limits = limits
             graph = context.graph
+            workbook = mainPart
             self.source = ZipPackage(
                 file: package.file, index: package.index, limits: limits, budget: DecompressionBudget(limit: .max))
             do {
@@ -95,7 +208,7 @@ enum L2Validator {
             return try L2Styles.read(try package.stream(part), limits: limits)
         }
 
-        func check(_ part: PartName, edit: SheetEdit) async -> Result<[L2Difference], L2Error> {
+        func check(_ part: PartName, edit: SheetEdit, targets: LinkTargets?) async -> Result<[L2Difference], L2Error> {
             let related: L2Related
             do throws(PartReadError) {
                 related = try L2Areas.related(to: part, graph: graph, package: source, limits: limits)
@@ -107,9 +220,102 @@ enum L2Validator {
                     try await DeclaredChanges.check(
                         part, source: L2SheetSource(part, in: source), copy: L2SheetSource(part, in: result),
                         sourceStyles: sourceStyles, copyStyles: resultStyles, related: related, edit: edit,
-                        limits: limits))
+                        targets: targets, limits: limits))
             } catch {
                 return .failure(error)
+            }
+        }
+
+        /// What a part of the copy may hold that calls a name. By the content type or by the name of the part: either
+        /// is enough to look.
+        func content(of part: PartName) -> Content {
+            let name = part.asciiLowercased
+            if part.isPackageMetadata { return .other }
+            if MashupReader.isCandidate(part) { return .queries }
+            // no formula of the workbook stands there
+            if name.hasPrefix("/customxml/") || name.hasPrefix("/docprops/") { return .other }
+            let type = graph.contentTypes.contentType(of: part)?.lowercased() ?? ""
+            if type == "application/vnd.ms-office.vbaproject" || name.hasSuffix("/vbaproject.bin") { return .macros }
+            let isMarkup =
+                type.hasSuffix("xml") || type.hasSuffix("vmldrawing") || name.hasSuffix(".xml")
+                || name.hasSuffix(".vml")
+            return isMarkup ? .formulas : .other
+        }
+
+        private func finding(
+            _ part: PartName, _ body: () throws(SheetFormError) -> [L2Check]
+        ) -> Result<[L2Difference], L2Error> {
+            do throws(SheetFormError) {
+                return .success(try body().map { L2Difference(part: part, check: $0) })
+            } catch {
+                if case .cancelled = error { return .failure(.cancelled) }
+                return Task.isCancelled
+                    ? .failure(.cancelled) : .success([L2Difference(part: part, check: .unreadable)])
+            }
+        }
+
+        /// A part the plan gave new numbers: the source's bytes but for them.
+        func compare(
+            _ part: PartName, _ edit: FormulaPartEdit, _ targets: LinkTargets
+        ) -> Result<[L2Difference], L2Error> {
+            finding(part) { () throws(SheetFormError) in
+                // names and links stand in the workbook only
+                guard edit.names == nil, edit.links == nil else { return [.unreadable] }
+                let before = try LinkedPart.digest(
+                    source: L2SheetSource(part, in: source), without: edit.elements, limits: limits)
+                let after = try LinkedPart.digest(open(part, in: result), targets: targets, limits: limits)
+                return before == after ? [] : [.linkTargets]
+            }
+        }
+
+        func look(
+            through part: PartName, _ names: RemovedNames, _ targets: LinkTargets?
+        ) -> Result<[L2Difference], L2Error> {
+            finding(part) { () throws(SheetFormError) in
+                let reader = MentionReader(names: names, targets: targets)
+                try reader.read(open(part, in: result), limits: limits)
+                return (reader.callsRemovedName ? [.definedNames] : []) + (reader.leadsElsewhere ? [.linkTargets] : [])
+            }
+        }
+
+        /// A project nobody can read is no refusal: the user was told so before. One the source gives and the copy
+        /// does not is.
+        func macros(_ part: PartName, _ names: RemovedNames, _ positions: Set<Int>) -> Result<[L2Difference], L2Error> {
+            finding(part) { () throws(SheetFormError) in
+                guard case .project(let project) = VBAReader.read(part, in: result, limits: limits) else {
+                    if case .project = VBAReader.read(part, in: source, limits: limits) { return [.unreadable] }
+                    if Task.isCancelled { throw .cancelled }
+                    return []
+                }
+                if project.modules.contains(where: names.areMentioned) { return [.definedNames] }
+                guard project.hasForms else { return [] }
+                let texts = try BookNameTexts.read(positions, open(workbook, in: source), limits: limits)
+                guard let found = project.mentionedInForms(texts, fold: { $0.lowercased() }) else { throw .cancelled }
+                return found.contains(true) ? [.definedNames] : []
+            }
+        }
+
+        func queries(_ part: PartName, _ names: RemovedNames) -> Result<[L2Difference], L2Error> {
+            finding(part) { () throws(SheetFormError) in
+                func read(_ package: ZipPackage) -> MashupReading {
+                    MashupReader.read(part, in: package, limits: limits, budget: DecompressionBudget(limit: .max))
+                }
+                switch read(result) {
+                case .absent: return []
+                case .queries(let queries): return names.areMentioned(in: queries.text) ? [.definedNames] : []
+                case .unreadable:
+                    if case .queries = read(source) { return [.unreadable] }
+                    if Task.isCancelled { throw .cancelled }
+                    return []
+                }
+            }
+        }
+
+        func open(_ part: PartName, in package: ZipPackage) throws(SheetFormError) -> any ByteSource {
+            do throws(PartReadError) {
+                return try package.stream(part)
+            } catch {
+                throw .unreadable(row: nil)
             }
         }
     }

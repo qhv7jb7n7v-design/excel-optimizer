@@ -1,0 +1,664 @@
+import Foundation
+import Testing
+
+@testable import XLCore
+@testable import XLPackage
+
+// L2 of names and links (design 4.2, sections 7 and 14; ADR-0013 §7). Plans are the Planner's, from a basis counted
+// here: until the modules make one, what may go is taken from `expected.json` of the fixtures.
+
+private let main = "http://schemas.openxmlformats.org/"
+private let spreadsheet = "\(main)spreadsheetml/2006/main"
+private let officeRels = "\(main)officeDocument/2006/relationships"
+private let workbook = PartName(rawValue: "/xl/workbook.xml")
+private let sheet = PartName(rawValue: "/xl/worksheets/sheet1.xml")
+
+// MARK: a plan
+
+/// The numbers that are edited, in one part or in one name.
+private final class NumberCounter: XMLEventHandler {
+    static let vocabulary = XMLVocabulary(FormulaPlaces.names + [XMLName(nil, "name"), XMLName(nil, "localSheetId")])
+    let places = FormulaPlaces.Lookup(vocabulary)
+    let item = vocabulary.id(of: XMLName(.spreadsheetML, "definedName"))
+    let name = vocabulary.id(of: XMLName(nil, "name"))
+    let scope = vocabulary.id(of: XMLName(nil, "localSheetId"))
+    var counts: [UInt32: Int] = [:]
+    var names: [(name: String, counts: [UInt32: Int])] = []
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        guard let id = element.name else { return .proceed }
+        for place in places.attributes(of: id) where place.access == .edited {
+            if let value = element.attribute(place.name) { Self.add(value, to: &counts) }
+        }
+        if id == item, let name, let scope, let text = element.attribute(name) {
+            names.append(((element.attribute(scope).map { "\($0)!" } ?? "") + text, [:]))
+        }
+        return places.isText(id) ? .collectText : .proceed
+    }
+
+    func text(_ value: String, of id: XMLNameID?, depth: Int) -> XMLDirective {
+        if id == item { Self.add(value, to: &names[names.count - 1].counts) } else { Self.add(value, to: &counts) }
+        return .proceed
+    }
+
+    private static func add(_ formula: String, to counts: inout [UInt32: Int]) {
+        for number in BracketNumber.all(in: formula) where number.meaning == .link && number.number > 0 {
+            counts[number.number, default: 0] += 1
+        }
+    }
+}
+
+private struct Subject {
+    let url: URL
+    let gate: PreflightResult
+    let package: ZipPackage
+
+    init(_ url: URL) async throws {
+        self.url = url
+        gate = await preflight(url, limits: ReadLimits(), log: QuietLog())
+        package = try #require(gate.package as? ZipPackage)
+    }
+
+    /// - Parameter forgotten: parts whose numbers the module does not tell.
+    func plan(names: Set<String>, links: Set<Int>, forgotten: Set<PartName> = []) throws -> ExecutionPlan {
+        func list(_ counts: [UInt32: Int]) -> [LinkCount] {
+            counts.sorted { $0.key < $1.key }.map { LinkCount(number: $0.key, count: $0.value) }
+        }
+        let graph = try #require(gate.context?.graph)
+        var places: [NumberedPart] = []
+        var candidates: [NameCandidate] = []
+        var total = 0
+        for part in package.index.parts where !part.isPackageMetadata && !forgotten.contains(part) {
+            let name = part.asciiLowercased
+            guard name.hasSuffix(".xml") || name.hasSuffix(".vml"), !name.hasPrefix("/customxml/"),
+                !name.contains("externallink")
+            else { continue }
+            let counter = NumberCounter()
+            _ = try XMLReader(vocabulary: NumberCounter.vocabulary, limits: ReadLimits())
+                .parse(try package.stream(part), handler: counter)
+            var counts = counter.counts
+            if part == workbook {
+                total = counter.names.count
+                for (index, name) in counter.names.enumerated() {
+                    if names.contains(name.name) {
+                        candidates.append(
+                            NameCandidate(
+                                index: UInt32(index), group: .ordinary, names: [], holds: [],
+                                numbers: list(name.counts)))
+                    } else {
+                        counts.merge(name.counts, uniquingKeysWith: +)
+                    }
+                }
+                #expect(candidates.count == names.count)
+            }
+            if !counts.isEmpty {
+                places.append(
+                    NumberedPart(part: part, isSheet: name.hasPrefix("/xl/worksheets/"), counts: list(counts)))
+            }
+        }
+        let bookLinks: [BookLink] = try BookLinks.read(workbook, in: package, limits: ReadLimits()).enumerated().map {
+            index, part in
+            let part = try #require(part)
+            let id = try #require(
+                graph.relationships(from: workbook).first {
+                    if case .part(let target) = $0.target { target == part } else { false }
+                }?.id)
+            return BookLink(
+                part: part, relationship: id,
+                hasRelationships: package.index.entry(for: part.relationshipsPart) != nil,
+                isHeld: !links.contains(index + 1), isMovable: true)
+        }
+        let basis = BookBasis(
+            workbook: workbook, names: total, candidates: candidates, links: bookLinks, places: places)
+        var opportunities: [OptimizationOpportunity] = []
+        func offer(_ id: String, _ part: BookChangePart) {
+            opportunities.append(
+                OptimizationOpportunity(
+                    id: OpportunityID(rawValue: id), risk: .medium, confirmations: [.definedNameRemoval],
+                    changeSet: ChangeSet([], book: BookChange(basis: basis, part: part))))
+        }
+        if !names.isEmpty { offer("NAME-001", .names(.ordinary)) }
+        if !links.isEmpty { offer("LINK-001", .links) }
+        let plan = try Planner(policy: gate.policy, opportunities: opportunities)
+            .plan(selection: Set(opportunities.map(\.id)))
+        #expect(plan.book?.removedNames.count == names.count)
+        #expect(plan.book?.removedLinks == links.sorted().map { UInt32($0) })
+        return plan
+    }
+
+    /// The report, or what L2 refused. A refused copy is not left behind, and the source is not touched.
+    func write(_ plan: ExecutionPlan, hooks: Executor.Hooks = Executor.Hooks()) async throws -> L2Report {
+        let before = try Data(contentsOf: url)
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let target = folder.appending(path: "copy.\(url.pathExtension)")
+        defer { #expect((try? Data(contentsOf: url)) == before) }
+        do {
+            let report = try await Executor.execute(
+                ExecutionRequest(
+                    plan: plan, granted: Set(WriteConfirmation.allCases),
+                    destination: .sibling(target, overwrite: false), source: url),
+                source: gate, integrity: nil, progress: NoExecutionProgress(), hooks: hooks)
+            return try #require(report.l2)
+        } catch ExecutionError.semanticsChanged(let report) {
+            #expect(!report.passed)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == [])
+            return report
+        }
+    }
+}
+
+private func temporaryFolder() throws -> URL {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-l2book-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder
+}
+
+/// Changes parts of the written copy and tells L1 that all is well: only L2 stands in the way.
+private func damage(_ body: @escaping (inout [PackagePart]) throws -> Void) -> Executor.Hooks {
+    let content = L1Report(failures: [], partsChecked: 0, duration: Fixed1(rounding: 0))
+    return Executor.Hooks(
+        written: { url in
+            do {
+                let file = try ReadOnlyFile(url: url)
+                let index = try ZipArchiveReader.read(file, limits: ReadLimits())
+                let package = ZipPackage(
+                    file: file, index: index, limits: ReadLimits(), budget: DecompressionBudget(limit: .max))
+                var parts = try index.entries.map { entry -> PackagePart in
+                    var part = PackagePart(entry.entryName, "")
+                    part.data = try package.stream(try #require(entry.part)).readAll(maxBytes: 1 << 24)
+                    return part
+                }
+                try body(&parts)
+                try Data(zip(parts)).write(to: url)
+            } catch {
+                Issue.record("\(error)")
+            }
+        }, l1: { _ in content })
+}
+
+private func damage(_ name: String, _ find: String, _ put: String) -> Executor.Hooks {
+    damage { parts in
+        let index = try #require(parts.firstIndex { $0.name == name })
+        let text = String(decoding: parts[index].data, as: UTF8.self)
+        #expect(text.contains(find), "no \(find) in \(name)")
+        parts[index].data = Array(text.replacing(find, with: put).utf8)
+    }
+}
+
+// MARK: a book with a number in every place
+
+private let sheetText =
+    #"<worksheet xmlns="\#(spreadsheet)" xmlns:r="\#(officeRels)"><sheetData>"#
+    + #"<row r="1"><c r="A1"><f>[2]Data!A1+'[3]It''s &amp; so'!B2</f><v>1</v></c><c r="B1" t="str"><f>"[2]"&amp;Live</f>"#
+    + #"<v>[2]Data!A1</v></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>[3]Data!A1</t></is></c></row></sheetData>"#
+    + #"<conditionalFormatting sqref="A1"><cfRule type="expression" dxfId="0" priority="1"><formula>[2]Data!A1&gt;1</formula>"#
+    + #"</cfRule></conditionalFormatting><dataValidations count="1"><dataValidation type="list" sqref="B1">"#
+    + #"<formula1>[3]Data!$A$1:$A$3</formula1></dataValidation></dataValidations><drawing r:id="d1"/>"#
+    + #"<legacyDrawing r:id="d2"/><extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" "#
+    + #"xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:conditionalFormattings>"#
+    + #"<x14:conditionalFormatting xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">"#
+    + #"<x14:cfRule type="expression" priority="2" id="{11111111-1111-1111-1111-111111111111}"><xm:f>[2]Data!A1</xm:f>"#
+    + #"</x14:cfRule><xm:sqref>A1</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst>"#
+    + "</worksheet>"
+
+private func override(_ part: String, _ type: String) -> String {
+    #"<Override PartName="/xl/\#(part)" ContentType="application/vnd.openxmlformats-officedocument.\#(type)+xml"/>"#
+}
+
+private func rels(_ items: [(id: String, type: String, target: String)]) -> String {
+    #"<Relationships xmlns="\#(main)package/2006/relationships">"#
+        + items.map {
+            #"<Relationship Id="\#($0.id)" Type="\#(officeRels)/\#($0.type)" Target="\#($0.target)""#
+                + ($0.type == "externalLinkPath" ? #" TargetMode="External"/>"# : "/>")
+        }.joined() + "</Relationships>"
+}
+
+/// Links 1 to 4; the first is free, the second and the third have one address and other saved data. Names: `Dead`
+/// and `Live`, of which the sheet uses the second.
+private func parts() -> [PackagePart] {
+    var parts = smallWorkbook(
+        workbook: #"<?xml version="1.0"?><workbook xmlns="\#(spreadsheet)" xmlns:r="\#(officeRels)"><sheets>"#
+            + #"<sheet name="S" sheetId="1" r:id="r1"/></sheets><externalReferences>"#
+            + (1...4).map { #"<externalReference r:id="L\#($0)"/>"# }.joined()
+            + #"</externalReferences><definedNames><definedName name="Dead">[1]Data!$A$1</definedName>"#
+            + #"<definedName name="Live">[3]Data!$A$1+[4]Data!$A$1</definedName></definedNames>"#
+            + "</workbook>", sheet: sheetText)
+    parts[0].data = Array(
+        String(decoding: parts[0].data, as: UTF8.self).replacing(
+            "</Types>",
+            with: override("worksheets/sheet1.xml", "spreadsheetml.worksheet")
+                + override("charts/chart1.xml", "drawingml.chart") + override("drawings/drawing1.xml", "drawing")
+                + (1...4).map { override("externalLinks/externalLink\($0).xml", "spreadsheetml.externalLink") }.joined()
+                + #"<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>"#
+                + "</Types>"
+        ).utf8)
+    parts[3] = PackagePart(
+        "xl/_rels/workbook.xml.rels",
+        rels(
+            [("r1", "worksheet", "worksheets/sheet1.xml")]
+                + (1...4).map { ("L\($0)", "externalLink", "externalLinks/externalLink\($0).xml") }))
+    parts += [
+        PackagePart(
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            rels([("d1", "drawing", "../drawings/drawing1.xml"), ("d2", "vmlDrawing", "../drawings/vmlDrawing1.vml")])),
+        PackagePart("xl/drawings/_rels/drawing1.xml.rels", rels([("c1", "chart", "../charts/chart1.xml")])),
+        PackagePart(
+            "xl/drawings/drawing1.xml",
+            #"<xdr:wsDr xmlns:xdr="\#(main)drawingml/2006/spreadsheetDrawing"><xdr:sp macro="[2]!Run" "#
+                + #"textlink="'[3]Data'!$A$1"/></xdr:wsDr>"#),
+        PackagePart(
+            "xl/drawings/vmlDrawing1.vml",
+            #"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:x="urn:schemas-microsoft-com:office:excel">"#
+                + #"<v:shape fillcolor="window [3]"><x:ClientData ObjectType="Drop"><x:FmlaRange>[4]Data!$A$1:$A$2"#
+                + "</x:FmlaRange></x:ClientData></v:shape></xml>"),
+        PackagePart(
+            "xl/charts/chart1.xml",
+            #"<c:chartSpace xmlns:c="\#(main)drawingml/2006/chart"><c:ser><c:f>[2]Data!$A$1</c:f><c:f>[3]Data!$A$1</c:f>"#
+                + "</c:ser></c:chartSpace>"),
+    ]
+    for number in 1...4 {
+        parts.append(
+            PackagePart(
+                "xl/externalLinks/externalLink\(number).xml",
+                #"<externalLink xmlns="\#(spreadsheet)" xmlns:r="\#(officeRels)"><externalBook r:id="x1"/></externalLink>"#
+            ))
+        parts.append(
+            PackagePart(
+                "xl/externalLinks/_rels/externalLink\(number).xml.rels",
+                rels([("x1", "externalLinkPath", number == 2 ? "Book3.xlsx" : "Book\(number).xlsx")])))
+    }
+    return parts
+}
+
+private func withBook<Result>(
+    _ parts: [PackagePart] = parts(), _ body: (Subject) async throws -> Result
+) async throws -> Result {
+    let folder = try temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let url = folder.appending(path: "source.xlsx")
+    try Data(zip(parts)).write(to: url)
+    return try await body(try await Subject(url))
+}
+
+private struct Expected: Decodable {
+    let removedNames: [String]
+    let removedLinks: [Int]
+    let mustCatch: [String]?
+}
+
+private func expected(_ card: String) throws -> [String: Expected] {
+    try JSONDecoder().decode(
+        [String: Expected].self, from: try Data(contentsOf: Fixtures.url("\(card)/expected.json")))
+}
+
+@Suite struct L2BookTests {
+    // MARK: right copies
+
+    static let fixtures: [String] = ["LINK-001", "NAME-001"].flatMap { card in
+        ((try? expected(card)) ?? [:]).filter { !$0.value.removedNames.isEmpty || !$0.value.removedLinks.isEmpty }
+            .map { "\(card)/\($0.key)" }.sorted()
+    }
+
+    @Test func thereAreFixtures() {
+        #expect(Self.fixtures.count == 34)
+    }
+
+    @Test(arguments: fixtures)
+    func aRightCopyOfAFixturePasses(_ name: String) async throws {
+        let entry = try #require(
+            try expected(String(name.prefix(8)))[String(name.dropFirst(9))])
+        let subject = try await Subject(Fixtures.url(name))
+        let report = try await subject.write(
+            try subject.plan(names: Set(entry.removedNames), links: Set(entry.removedLinks)))
+        #expect(report.differences == [])
+        #expect(report.partsChecked >= 2)
+    }
+
+    @Test func everyPlaceOfANumberPasses() async throws {
+        try await withBook { book in
+            let plan = try book.plan(names: ["Dead"], links: [1])
+            // workbook, chart, drawing, VML; the report counts the sheet and three links too
+            #expect(plan.changes.filter { if case .editFormulas = $0.action { true } else { false } }.count == 4)
+            let report = try await book.write(plan)
+            #expect(report == L2Report(sheetsChecked: 1, partsChecked: 8, differences: []))
+            #expect(try await book.write(plan, hooks: damage { _ in }).passed)
+            // names alone, and a report of before 0.4
+            #expect(try await book.write(try book.plan(names: ["Dead"], links: [])).sheetsChecked == 0)
+            let old = Data(#"{"sheetsChecked":2,"differences":[],"differenceCount":0}"#.utf8)
+            #expect(
+                try JSONDecoder().decode(L2Report.self, from: old) == L2Report(sheetsChecked: 2, differences: []))
+            #expect(try JSONDecoder().decode(L2Report.self, from: JSONEncoder().encode(report)) == report)
+        }
+    }
+
+    // MARK: names that are still used
+
+    static let used: [(fixture: String, name: String, part: String)] = [
+        ("neg_indirect_constant.xlsx", "Rate", ""), ("neg_indirect_constant.xlsx", "Total", ""),
+        ("neg_indirect_constant.xlsx", "Tail", ""), ("neg_power_query.xlsx", "InQuery", "/customXml/item1.xml"),
+        ("neg_vba_names.xlsm", "Rate", "/xl/vbaProject.bin"), ("neg_vba_names.xlsm", "Ставка", "/xl/vbaProject.bin"),
+        ("neg_vba_names.xlsm", "InForm", "/xl/vbaProject.bin"), ("neg_vba_names.xlsm", "Форма", "/xl/vbaProject.bin"),
+        ("neg_every_place.xlsx", "InCell", sheet.rawValue), ("neg_every_place.xlsx", "InCF", sheet.rawValue),
+        ("neg_every_place.xlsx", "InDV", sheet.rawValue), ("neg_every_place.xlsx", "InX14", sheet.rawValue),
+        ("neg_every_place.xlsx", "InLink", sheet.rawValue),
+        ("neg_every_place.xlsx", "InMacro", "/xl/drawings/drawing1.xml"),
+        ("neg_every_place.xlsx", "InText", "/xl/drawings/drawing1.xml"),
+        ("neg_every_place.xlsx", "InChart", "/xl/charts/chart1.xml"),
+        ("neg_every_place.xlsx", "InVml", "/xl/drawings/vmlDrawing1.vml"),
+        ("neg_every_place.xlsx", "InPivot", "/xl/pivotCache/pivotCacheDefinition1.xml"),
+        ("pos_utf16_sheet.xlsx", "InWide", ""), ("neg_case.xlsx", "моёимя", ""), ("neg_case.xlsx", "USED", ""),
+        ("pos_chain.xlsx", "Middle", ""), ("pos_unused.xlsx", "Used", sheet.rawValue),
+        ("neg_vba_names.xlsm", "InComment", "/xl/vbaProject.bin"),
+    ]
+
+    /// The module missed a use; the plan and the copy agree, and L1 has nothing against it.
+    @Test(arguments: used)
+    func aRemovedNameInUseIsRefused(_ fixture: String, name: String, part: String) async throws {
+        let subject = try await Subject(Fixtures.url("NAME-001/\(fixture)"))
+        let report = try await subject.write(try subject.plan(names: [name], links: []))
+        #expect(!report.passed)
+        #expect(report.differences.allSatisfy { $0.check == .definedNames })
+        if !part.isEmpty { #expect(report.differences.map(\.part.rawValue) == [part]) }
+    }
+
+    // MARK: numbers
+
+    @Test func aPartTheModuleForgotIsRefused() async throws {
+        try await withBook { book in
+            for name in [
+                "charts/chart1.xml", "drawings/drawing1.xml", "drawings/vmlDrawing1.vml", "worksheets/sheet1.xml",
+            ] {
+                let part = PartName(rawValue: "/xl/\(name)")
+                let report = try await book.write(try book.plan(names: ["Dead"], links: [1], forgotten: [part]))
+                #expect(report.differences == [L2Difference(part: part, check: .linkTargets)], "\(name)")
+            }
+        }
+    }
+
+    struct Damage: Sendable, CustomTestStringConvertible {
+        let part: String
+        let find: String
+        let put: String
+        let check: L2Check
+        var testDescription: String { "\(part): \(put)" }
+    }
+
+    /// In the right copy 2, 3, 4 have become 1, 2, 3; the new 1 and 2 have the same address.
+    static let damages: [Damage] = {
+        func at(_ part: String, _ check: L2Check, _ changes: [(String, String)]) -> [Damage] {
+            changes.map { Damage(part: "xl/\(part)", find: $0.0, put: $0.1, check: check) }
+        }
+        return at(
+            "worksheets/sheet1.xml", .content,
+            [
+                ("<f>[1]Data!A1", "<f>[2]Data!A1"), ("<f>[1]Data!A1", "<f>[3]Data!A1"),
+                ("<f>[1]Data!A1", "<f>[4]Data!A1"), ("'[2]It", "'[1]It"), (#""[2]""#, #""[1]""#),
+                ("<v>[2]Data!A1", "<v>[1]Data!A1"), ("<t>[3]Data!A1", "<t>[2]Data!A1"),
+            ])
+            + at("worksheets/sheet1.xml", .formatRules, [("[1]Data!A1&gt;1", "[2]Data!A1&gt;1")])
+            + at(
+                "worksheets/sheet1.xml", .otherElements,
+                [("<formula1>[2]", "<formula1>[1]"), ("<xm:f>[1]", "<xm:f>[2]")])
+            + at(
+                "charts/chart1.xml", .linkTargets,
+                [
+                    ("[1]Data!$A$1</c:f><c:f>[2]", "[2]Data!$A$1</c:f><c:f>[1]"), ("[1]Data", "[4]Data"),
+                    ("$A$1", "$A$2"),
+                ])
+            + at(
+                "drawings/drawing1.xml", .linkTargets,
+                [(#"macro="[1]"#, #"macro="[2]"#), ("'[2]Data'", "'[3]Data'")])
+            + at(
+                "drawings/vmlDrawing1.vml", .linkTargets,
+                [("window [3]", "window [2]"), (">[3]Data", ">[4]Data")])
+            + at(
+                "workbook.xml", .definedNames,
+                [
+                    ("[2]Data!$A$1+", "[1]Data!$A$1+"), ("[2]Data!$A$1+[3]", "[3]Data!$A$1+[2]"), ("$A$1<", "$A$2<"),
+                    (#"name="Live""#, #"name="Dead""#),
+                    ("</definedNames>", "<definedName name=\"New\">1</definedName></definedNames>"),
+                    ("<definedNames>", "<definedNames><!-- -->"),
+                ])
+            + at(
+                "workbook.xml", .externalLinks,
+                [
+                    (#"<externalReference r:id="L4"/>"#, ""),
+                    (#""L2"/><externalReference r:id="L3""#, #""L3"/><externalReference r:id="L2""#),
+                ])
+            + at("workbook.xml", .otherElements, [(#"sheetId="1""#, #"sheetId="2""#)])
+            + at("_rels/workbook.xml.rels", .externalLinks, [("externalLink3.xml", "externalLink4.xml")])
+            + at("workbook.xml", .unreadable, [("</workbook>", "")])
+            + at("charts/chart1.xml", .unreadable, [("</c:chartSpace>", "")])
+    }()
+
+    @Test(arguments: damages)
+    func aDamagedCopyIsRefused(_ change: Damage) async throws {
+        try await withBook { book in
+            let report = try await book.write(
+                try book.plan(names: ["Dead"], links: [1]), hooks: damage(change.part, change.find, change.put))
+            #expect(report.differences.contains { $0.check == change.check }, "\(report.differences)")
+        }
+    }
+
+    @Test func aRowIsNamed() async throws {
+        try await withBook { book in
+            let report = try await book.write(
+                try book.plan(names: ["Dead"], links: [1]),
+                hooks: damage("xl/worksheets/sheet1.xml", "<f>[1]Data!A1", "<f>[2]Data!A1"))
+            #expect(report.differences.contains(L2Difference(part: sheet, check: .content, row: 1)))
+        }
+    }
+
+    /// The whole sheet or chart as it was: nobody changed the numbers.
+    @Test func numbersLeftAsTheyWereAreRefused() async throws {
+        let source = parts()
+        try await withBook(source) { book in
+            let plan = try book.plan(names: ["Dead"], links: [1])
+            for part in source where part.name.hasPrefix("xl/charts/c") || part.name.hasPrefix("xl/worksheets/s") {
+                let report = try await book.write(
+                    plan,
+                    hooks: damage { parts in
+                        let index = try #require(parts.firstIndex { $0.name == part.name })
+                        parts[index].data = part.data
+                    })
+                #expect(!report.passed, "\(part.name)")
+            }
+        }
+    }
+
+    /// The plan says other names and links than the parts lost.
+    @Test func thePlanMustSayWhatGoes() async throws {
+        try await withBook { book in
+            let plan = try book.plan(names: ["Dead"], links: [1])
+            func report(_ outcome: BookOutcome) async throws -> [L2Check] {
+                try await book.write(
+                    ExecutionPlan(
+                        selected: plan.selected, changes: plan.changes, scope: plan.scope,
+                        requiredConfirmations: plan.requiredConfirmations, book: outcome)
+                ).differences.map(\.check)
+            }
+            #expect(try await report(BookOutcome(removedNames: [1], removedLinks: [1])).contains(.definedNames))
+            #expect(try await report(BookOutcome(removedLinks: [1])).contains(.definedNames))
+            #expect(try await report(BookOutcome(removedNames: [0, 7], removedLinks: [1])).contains(.definedNames))
+            #expect(try await report(BookOutcome(removedNames: [0], removedLinks: [2])) == [.externalLinks])
+            #expect(try await report(BookOutcome(removedNames: [0])) == [.externalLinks])
+            #expect(try await report(BookOutcome(removedNames: [0], removedLinks: [1, 9])) == [.externalLinks])
+        }
+    }
+
+    /// A project the source gives and the copy does not proves nothing.
+    @Test func aProjectOnlyTheSourceGivesIsUnreadable() async throws {
+        for (fixture, name, part) in [
+            ("neg_vba_names.xlsm", "Plain", "xl/vbaProject.bin"),
+            ("neg_power_query.xlsx", "Plain", "customXml/item1.xml"),
+        ] {
+            let subject = try await Subject(Fixtures.url("NAME-001/\(fixture)"))
+            let report = try await subject.write(
+                try subject.plan(names: [name], links: []),
+                hooks: damage { parts in
+                    let index = try #require(parts.firstIndex { $0.name == part })
+                    parts[index].data.removeLast(parts[index].data.count / 2)
+                })
+            #expect(report.differences == [L2Difference(part: PartName(rawValue: "/\(part)"), check: .unreadable)])
+        }
+    }
+
+    @Test func aCancelledTaskIsNoDifference() async throws {
+        try await withBook { book in
+            let plan = try book.plan(names: ["Dead"], links: [1])
+            let url = book.url
+            let gate = book.gate
+            let isCancelled = await Task { () -> Bool in
+                withUnsafeCurrentTask { $0?.cancel() }
+                do {
+                    _ = try await L2Validator.validate(result: try ReadOnlyFile(url: url), source: gate, plan: plan)
+                    return false
+                } catch {
+                    return error as? L2Error == .cancelled
+                }
+            }.value
+            #expect(isCancelled)
+        }
+    }
+}
+
+// MARK: - the search
+
+@Suite struct L2FormulaTests {
+    private func scan(_ formula: String) -> (words: [String], numbers: [UInt32]) {
+        var words: [String] = []
+        var numbers: [UInt32] = []
+        Array(formula.utf8).withUnsafeBufferPointer { bytes in
+            L2Formula.scan(
+                bytes, word: { words.append(String(decoding: bytes[$0], as: UTF8.self)) },
+                number: { number, range in
+                    #expect(UInt32(String(decoding: bytes[range], as: UTF8.self)) == number)
+                    numbers.append(number)
+                })
+        }
+        return (words, numbers)
+    }
+
+    static let formulas: [(String, words: [String], numbers: [UInt32])] = [
+        ("[2]Data!A1+Rate", ["Rate"], [2]), ("'[2]My ''Data'''!A1", [], [2]), ("[3]!Name1", [], [3]),
+        ("[0]!Rate", ["Rate"], [0]), ("[2]A:B!C1", [], [2]), ("[2]'My Data'!A1", [], [2]),
+        (#""[2]Data!A1"&[1]S!A1"#, ["2", "Data", "A1"], [1]), ("Tab1[2]", ["Tab1"], []),
+        ("Tab1[[#All],[2]]", ["Tab1"], []),
+        ("Tab1[It'[2']!x]+Rate", ["Tab1", "Rate"], []), ("window [65]", ["window"], []), ("[2]", [], []),
+        (#"INDIRECT("Rate")"#, ["INDIRECT", "Rate"], []),
+        (#"INDIRECT("'S 1'!Rate")"#, ["INDIRECT", "S", "1", "Rate"], []),
+        ("Sheet1!Rate", ["Rate"], []), ("'Rate'!A1", ["A1"], []), ("S1:S2!A1:B2", ["A1", "B2"], []),
+        ("#REF!+[2]S!#REF!", [], [2]), ("SUM([1]S!A1:[1]S!A9,Итог)", ["SUM", "Итог"], [1, 1]),
+        ("[1]!'''\u{44F}'''", [], [1]), ("[99999999999]S!A1", [], []), ("[1]S!A1&\"open", [], [1]),
+        ("'open [1]S!A1", [], []), ("", [], []),
+    ]
+
+    @Test(arguments: formulas)
+    func findsWordsAndNumbers(_ formula: String, words: [String], numbers: [UInt32]) {
+        let found = scan(formula)
+        #expect(found.words == words)
+        #expect(found.numbers == numbers)
+    }
+
+    /// What L2 finds the module finds too, or a right copy would be refused; and every number that is edited is one
+    /// L2 knows. The pieces are put together at random.
+    @Test func findsNoMoreThanTheModule() {
+        let pieces = [
+            "[1]", "[2]", "[0]", "Data", "!", "'", "''", "\"", "Rate", "Итог", ":", "+", "(", ")", "[", "]", "#REF!",
+            "#", ",", " ", "$A$1", "Tab", "@", "'My Data'!", "[3]S!", "é", "\u{A0}", "1.5",
+        ]
+        var generator = SystemRandomNumberGenerator()
+        var links = 0
+        for _ in 0..<60_000 {
+            let formula = (0..<Int.random(in: 1...8, using: &generator)).map { _ in
+                pieces.randomElement(using: &generator) ?? ""
+            }.joined()
+            let balanced =
+                formula.count(where: { $0 == "'" }) % 2 == 0 && formula.count(where: { $0 == "\"" }) % 2 == 0
+            let found = scan(formula)
+            var known: Set<[UInt8]> = []
+            NameBody.words(of: formula) { known.insert(NameKey.of(String(decoding: $0, as: UTF8.self))) }
+            var plain = formula
+            plain.withUTF8 { bytes in
+                NameBody.plainWords(of: bytes) { known.insert(NameKey.of(String(decoding: $0, as: UTF8.self))) }
+            }
+            for word in found.words where !word.utf8.contains(0xA0) {
+                #expect(known.contains(NameKey.of(word)), "\(word) in \(formula)")
+            }
+            let brackets = BracketNumber.all(in: formula)
+            #expect(Set(found.numbers).isSubset(of: brackets.map(\.number)), "\(formula)")
+            guard balanced else { continue }
+            links += found.numbers.count
+        }
+        #expect(links > 1_000)
+    }
+
+    /// In a formula Excel can read both see the same numbers.
+    @Test func numbersAreThoseTheModuleEdits() {
+        let operands = [
+            "[1]S!A1", "'[2]My ''Data'''!$A$1:$B$2", "[3]!Name", "[0]!Own", "[2]A:B!C1", "'[12]A B:C D'!A1", "Tab1[2]",
+            "Tab1[[#All],[2]:[3]]", "[4]!Tab1[2]", "\"[1]S!A1\"", "\"'\"", "\"\"\"[1]!\"", "'It''s [1]'!A1", "#REF!",
+            "[1]S!#REF!", "SUM([1]S!A1,[2]Итог!A1)", "{1,2}", "Итог", "-1.5E+3", "[1]S!A1#", "@[3]S!A:A", "S:T!A1",
+            "[5]S.1!A1", "[6]S_1!Имя",
+        ]
+        let operators = ["+", "-", "*", "/", "^", "&", "=", "<>", "<=", ",", " ", ":", ";", "\n"]
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<20_000 {
+            var formula = operands.randomElement(using: &generator) ?? ""
+            for _ in 0..<Int.random(in: 0...4, using: &generator) {
+                formula += operators.randomElement(using: &generator) ?? ""
+                formula += operands.randomElement(using: &generator) ?? ""
+            }
+            let edited = BracketNumber.all(in: formula).filter { $0.meaning == .link }.map(\.number)
+            #expect(scan(formula).numbers == edited, "\(formula)")
+        }
+    }
+
+    @Test func knowsEveryPlaceThatIsEdited() {
+        #expect(Set(FormulaPlaces.texts).isSubset(of: L2Places.texts))
+        #expect(Set(FormulaPlaces.attributes.map(\.name)).isSubset(of: L2Places.attributes))
+    }
+
+    @Test func namesCompareAsLowercased() {
+        func contains(_ name: String, _ text: String) -> Bool {
+            RemovedNames([RemovedNames.hash(of: name)]).areMentioned(in: text)
+        }
+        for scalar in (0x20..<0x530).compactMap(Unicode.Scalar.init) {
+            let name = "a\(scalar)"
+            #expect(
+                RemovedNames.hash(of: name) == RemovedNames.hash(of: name.lowercased()), "\(scalar.value)")
+            #expect(RemovedNames.hash(of: name) != RemovedNames.hash(of: "a\u{4E00}"))
+        }
+        #expect(contains("МоёИмя", "x = МОЁИМЯ + 1"))
+        #expect(contains("Rate", "Range(\"RATE\")"))
+        #expect(!contains("Rate", "Rates RateX"))
+        #expect(!contains("Straße", "STRASSE"))
+    }
+
+    // MARK: translation
+
+    @Test func aRightCopyReadsAsTheSource() throws {
+        func part(_ number: Int) -> PartName { PartName(rawValue: "/xl/externalLinks/externalLink\(number).xml") }
+        let all = [part(1), part(2), part(2), part(4)]
+        let targets = try #require(LinkTargets(source: all, copy: Array(all[1...]), removed: [1]))
+        func translated(_ raw: String) -> String {
+            let bytes = Array(raw.utf8)
+            return String(decoding: bytes.withUnsafeBufferPointer(targets.translated) ?? bytes, as: UTF8.self)
+        }
+        #expect(translated("[1]S!A1+[3]S!A1") == "[2]S!A1+[4]S!A1")
+        // 4 was a link and is none; 9 never was
+        #expect(translated("[4]S!A1+[9]S!A1+[0]!X") == "[-]S!A1+[9]S!A1+[0]!X")
+        #expect(
+            translated("&apos;[1]It&apos;&apos;s&apos;!A1&amp;&quot;[1]S!&quot;")
+                == "&apos;[2]It&apos;&apos;s&apos;!A1&amp;&quot;[1]S!&quot;")
+        #expect(translated("&#91;1]S!A1") == "&#91;2]S!A1")
+        #expect(translated("<![CDATA[[1]S!A1]]>&amp;1") == "<![CDATA[[2]S!A1]]>&amp;1")
+        #expect(translated("<!-- [1]S! -->[1]S!A1") == "<!-- [1]S! -->[2]S!A1")
+        #expect(targets.origin(of: 1) == .number(2))
+        #expect(LinkTargets(source: all, copy: all, removed: [])?.isIdentity == true)
+        #expect(LinkTargets(source: all, copy: Array(all[1...]), removed: [4]) == nil)
+        #expect(LinkTargets(source: all, copy: Array(all[1...]), removed: [1, 9]) == nil)
+        #expect(LinkTargets(source: all, copy: all, removed: [1]) == nil)
+    }
+}

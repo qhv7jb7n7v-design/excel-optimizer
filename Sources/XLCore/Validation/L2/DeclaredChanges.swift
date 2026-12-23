@@ -31,11 +31,12 @@ enum DeclaredChanges {
     /// - Parameters:
     ///   - related: `L2Areas.related` of the source.
     ///   - edit: nil compares the forms alone (`xlopt validate`).
+    ///   - targets: the links of both books; nil: the numbers of the copy mean what they meant.
     ///
     /// Conditional formatting is compared by its rules if the edit changes it or there is no edit, else by its bytes.
     static func check(
         _ part: PartName, source: L2SheetSource, copy: L2SheetSource, sourceStyles: L2Styles, copyStyles: L2Styles,
-        related: L2Related, edit: SheetEdit?, limits: ReadLimits
+        related: L2Related, edit: SheetEdit?, targets: LinkTargets? = nil, limits: ReadLimits
     ) async throws(L2Error) -> [L2Difference] {
         let collectsFormatting = edit.map { !$0.formats.isEmpty } ?? true
         var sourceOptions = SheetFormReader.Options()
@@ -53,6 +54,7 @@ enum DeclaredChanges {
         sourceOptions.merged = edit?.basis?.merged ?? []
         var copyOptions = sourceOptions
         copyOptions.edit = nil
+        copyOptions.targets = targets
 
         var first = await read(source, sourceStyles, sourceOptions, copy, copyStyles, copyOptions, limits: limits)
         var old: SheetForm
