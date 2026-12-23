@@ -323,6 +323,8 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
     private var collection: String?
     private var seen: Set<String> = []
     private var untrusted: Set<String> = []
+    /// Collections the file has twice: which one Excel takes is not known, and the numbers of fonts with it.
+    private var repeated: Set<String> = []
     private var items: [String: [StyleElement]] = [:]
     private var elements = 0
 
@@ -346,7 +348,10 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
             // a collection inside `mc:AlternateContent` is not where the indices are counted
             if element.namespace == .markupCompatibility { untrusted.formUnion(Self.collections.keys) }
             collection = local.flatMap { Self.collections[$0] == nil ? nil : $0 }
-            if let collection, !seen.insert(collection).inserted { untrusted.insert(collection) }
+            if let collection, !seen.insert(collection).inserted {
+                untrusted.insert(collection)
+                repeated.insert(collection)
+            }
         default:
             guard let collection else { break }
             if depth == 2, local != Self.collections[collection] {
@@ -417,7 +422,9 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
 
     /// The font of each format as a row sees it (RANGE-001, 2.3a).
     private func styleFonts(of formats: [StyleElement]) -> [StyleFont] {
-        if untrusted.contains("fonts") { return formats.map { _ in .unknown } }
+        if untrusted.contains("fonts") || !repeated.isDisjoint(with: ["cellStyles", "cellStyleXfs"]) {
+            return formats.map { _ in .unknown }
+        }
         let fonts = (items["fonts"] ?? []).map(LineFont.init)
         let base = normalFont(fonts)
         // 0 is the face that raises nothing

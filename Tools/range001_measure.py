@@ -332,6 +332,9 @@ class Styles:
                 return ((), 0.0)
             return fonts[int(i)] if i.isdigit() and int(i) < len(fonts) else NO_FONT
 
+        # a list the file has twice: which one Excel takes is not known, so no font is
+        if any(sum(k.tag == t for k in ss.kids) > 1 for t in ("fonts", "cellStyleXfs", "cellStyles")):
+            font_at = lambda xf: NO_FONT
         # Excel measures an empty row by the font of the Normal style; without one by font 0
         normal = {x.attrs.get("xfId", "0") for x in listed("cellStyles", "cellStyle") if x.attrs.get("builtinId") == "0"}
         records = listed("cellStyleXfs", "xf")

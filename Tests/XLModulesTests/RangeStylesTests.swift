@@ -225,6 +225,11 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         ] {
             #expect(try fonts(three, styles).allSatisfy { $0 != .quiet && $0 != .unknown }, "\(styles)")
         }
+        // a list written twice: nobody knows which one counts, and the check of the copy tells no font from another
+        let lists = normal(second)
+        for list in [lists + "<cellStyles/>", lists + "<cellStyleXfs/>", lists + lists, lists + "<fonts/>"] {
+            #expect(try fonts(three, list).allSatisfy { $0 == .unknown }, "\(list)")
+        }
         #expect(try fonts([], listed: false) == [.quiet, .unknown])
     }
 

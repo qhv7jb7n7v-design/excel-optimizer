@@ -23,6 +23,9 @@ All notable changes by version. Full release notes (RU/EN) are in [docs/release-
   читает файлы: начало листа остаётся несжатым, ровно столько, сколько нужно. / A very uniform sheet no longer loses its
   saving, nor stops the write, because of the compression limit with which `xlopt` reads files: just enough of its
   beginning stays uncompressed.
+- Книга, где в `styles.xml` список стилей записан дважды, больше не остаётся без копии: строки, высоту которых нельзя
+  определить, просто не меняются. / A workbook whose `styles.xml` has a list of styles twice no longer goes without a
+  copy: the rows whose height cannot be told are left alone.
 - Копия листа с большой правкой записывается быстрее: размер, нужный только для отчёта, считается одновременно с записью.
   / A copy with a large changed sheet is written faster: a size that only the report needs is measured beside the write.
 
