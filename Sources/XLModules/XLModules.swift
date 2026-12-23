@@ -27,3 +27,13 @@ extension ModuleCatalog {
         PackageRecompression(),
     ]
 }
+
+extension ModuleCatalog {
+    /// The optimizers of 0.4 «Имена и связи» (design 4.2, T21): those of 0.3, the unused names and the unused links.
+    /// Names before links, because links wait for them; both before the rules of the sheets, because links are parts
+    /// to delete. As before, the order is that of the offers only.
+    public static let optimizers04: [any Optimizer] = [
+        CalcChainOptimizer(), MetadataOptimizer(), NameOptimizer(), LinkOptimizer(), RangeTrimOptimizer(),
+        LineStyleOptimizer(), RuleMergeOptimizer(), PackageRecompression(),
+    ]
+}
