@@ -75,6 +75,79 @@ def fx(card, name, parts, gone=(), kept=(), links=(), renumber=None, blockers=()
                        **({"mustCatch": list(must_catch)} if must_catch else {})}
 
 
+def ovba_compress(d):
+    """MS-OVBA 2.4.1.3.6, one chunk: enough for a short module, with copy tokens."""
+    assert len(d) <= 3000
+    out, i = bytearray(), 0
+    while i < len(d):
+        flags, group = 0, bytearray()
+        for k in range(8):
+            if i >= len(d):
+                break
+            bits = max(4, (i - 1).bit_length()) if i else 4
+            n, at = 0, -1
+            while i + n < len(d) and n < (0xFFFF >> bits) + 3 and d.rfind(d[i:i + n + 1], 0, i) >= 0:
+                n, at = n + 1, d.rfind(d[i:i + n + 1], 0, i)
+            if n >= 3:
+                flags |= 1 << k
+                group += struct.pack("<H", (i - at - 1) << (16 - bits) | n - 3)
+                i += n
+            else:
+                group.append(d[i])
+                i += 1
+        out += bytes([flags]) + group
+    return b"\x01" + struct.pack("<H", 0xB000 | len(out) - 1) + bytes(out)
+
+
+def compound(tree):
+    """A small compound file (MS-CFB, version 3). tree: {storage or "": {stream: bytes}}; every stream under 4096 bytes."""
+    none, end = 0xFFFFFFFF, 0xFFFFFFFE
+    items, mini, chains = [["Root Entry", 5, none, none, 0, 0]], bytearray(), []
+
+    def children(owner, names):
+        """Siblings as a chain to the right, in the order of MS-CFB 2.6.4."""
+        first = len(items)
+        for n, kind, data in sorted(names, key=lambda x: (len(x[0]), x[0].upper())):
+            items.append([n, kind, len(items) + 1, none, len(mini) // 64 if kind == 2 else 0, len(data or b"")])
+            if kind == 2:
+                k = -(-len(data) // 64)
+                chains.extend([*range(len(chains) + 1, len(chains) + k), end])
+                mini.extend(data + bytes(64 * k - len(data)))
+        items[-1][2], items[owner][3] = none, first
+    children(0, [(n, 2, d) for n, d in tree.get("", {}).items()] + [(n, 1, None) for n in tree if n])
+    for i in [i for i, x in enumerate(items) if x[1] == 1]:
+        children(i, [(n, 2, d) for n, d in tree[items[i][0]].items()])
+    folder = b""
+    n_dir, n_mini = -(-len(items) // 4), -(-len(mini) // 512)
+    items[0][4:] = [2 + n_dir, len(mini)]
+    for n, kind, right, child, start, size in items:
+        name = (n + "\0").encode("utf-16-le")
+        folder += name.ljust(64, b"\0") + struct.pack("<HBBIII", len(name), kind, 1, none, right, child) + bytes(36) + struct.pack("<IQ", start, size)
+    folder += (bytes(66) + b"\0\0" + struct.pack("<III", none, none, none) + bytes(48)) * (-len(items) % 4)
+
+    def table(x):
+        return struct.pack(f"<{len(x)}I", *x) + b"\xff" * (512 - 4 * len(x))
+    fat = [0xFFFFFFFD, end, *range(3, 2 + n_dir), end, *range(3 + n_dir, 2 + n_dir + n_mini), end]
+    head = (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + bytes(16) + struct.pack("<5H", 0x3E, 3, 0xFFFE, 9, 6) + bytes(6)
+            + struct.pack("<9I", 0, 1, 2, 0, 4096, 1, 1, end, 0) + struct.pack("<109I", 0, *[none] * 108))
+    return head + table(fat) + table(chains) + folder + bytes(mini).ljust(512 * n_mini, b"\0")
+
+
+def vba_project(modules, forms=None, page=1251):
+    """vbaProject.bin with sources only: a reader of texts needs no more, Excel would not open it."""
+    def rec(kind, data):
+        return struct.pack("<HI", kind, len(data)) + data
+    d = rec(3, struct.pack("<H", page)) + struct.pack("<HIIH", 9, 4, 1, 1) + rec(15, struct.pack("<H", len(modules)))
+    vba = {}
+    for name, text in modules.items():
+        cache = b"\x01cache of " + name.encode()                 # skipped by its size: MODULEOFFSET
+        vba[name] = cache + ovba_compress(text.encode(f"cp{page}"))
+        d += (rec(0x19, name.encode()) + rec(0x1A, name.encode()) + rec(0x32, name.encode("utf-16-le"))
+              + rec(0x31, struct.pack("<I", len(cache))) + rec(0x21, b"") + rec(0x2B, b""))
+    vba["dir"] = ovba_compress(d + rec(16, b""))
+    return compound({"": {"PROJECT": b"ID=\"{0}\"\r\n"}, "VBA": vba, **{n: {"f": x, "o": b"\0"} for n, x in (forms or {}).items()}})
+
+
 def build_names():
     c, a1 = "NAME-001", "Sheet1!$A$1"
     fx(c, "pos_unused.xlsx", book([sheet("Used+1")], dn("Used", a1) + dn("Unused", "Sheet1!$B$1") + dn("Const", "0.2")),
@@ -159,6 +232,22 @@ def build_names():
     fx(c, "neg_macro_name.xlsm", book([sheet("1")], dn("Fn", "GET.CELL(7,Sheet1!$A$1)") + dn("Plain", a1), ext="xlsm", vba=True),
        ["Plain"], ["Fn"], warnings=["vba", "vbaUnreadable"], note="the project is a stub: macros could not be searched")
 
+    module = ('Attribute VB_Name = "Module1"\r\nSub Run()\r\n  Range("Rate").Value = [Total] + Range("Ставка").Value\r\n'
+              "  ' old: InComment\r\n  Range(\"Half\" & \"Name\").Clear\r\n  Range(\"Rates\").Clear\r\nEnd Sub\r\n")
+    code = book([sheet("1")], "".join(dn(n, a1) for n in ("Rate", "Total", "Ставка", "InComment", "HalfName", "InForm", "Форма", "Plain"))
+                + dn("rates", "#REF!"), ext="xlsm", vba=True)
+    code["xl/vbaProject.bin"] = vba_project({"Module1": module, "UserForm1": 'Attribute VB_Name = "UserForm1"\r\n',
+                                             "UserForm2": 'Attribute VB_Name = "UserForm2"\r\n'},
+                                            {"UserForm1": b"\0\4\x0c\0\6\0\0\x80InForm\0\0",
+                                             "UserForm2": b"\0\4\x0c\0\x0a\0\0\0" + "Форма".encode("utf-16-le") + b"\0\0"})
+    fx(c, "neg_vba_names.xlsm", code, ["HalfName", "Plain"], ["Rate", "Total", "Ставка", "InComment", "InForm", "Форма", "rates"],
+       warnings=["vba"], must_catch=["Rate", "Ставка", "InForm", "Форма"],
+       note="names in the text of modules and forms stay, broken ones too; a name put together from pieces is not found: the warning stays")
+    no_source = book([sheet("1")], dn("Plain", a1), ext="xlsm", vba=True)
+    no_source["xl/vbaProject.bin"] = vba_project({"Module1": module}).replace(b"\x01cache of Module1\x01", b"\x01cache of Module1\x02")
+    fx(c, "neg_vba_no_source.xlsm", no_source, ["Plain"], [], warnings=["vba", "vbaUnreadable"],
+       note="the source of a module is not there: a warning, as for a damaged project")
+
     def mashup(source):
         z = io.BytesIO()
         with zipfile.ZipFile(z, "w") as f:
@@ -169,7 +258,7 @@ def build_names():
             + base64.b64encode(blob).decode() + "</DataMashup>").encode("utf-16"))}
     fx(c, "neg_power_query.xlsx", book([sheet("1")], dn("InQuery", a1) + dn("Plain", a1),
                                        extra_parts=mashup('section Section1; shared Q = Excel.CurrentWorkbook(){[Name="InQuery"]}[Content];')),
-       ["Plain"], ["InQuery"], warnings=["powerQuery"])
+       ["Plain"], ["InQuery"], warnings=["powerQuery"], must_catch=["InQuery"])
     fx(c, "neg_power_query_list.xlsx", book([sheet("1")], dn("Plain", a1) + dn("Bad", "#REF!"),
                                             extra_parts=mashup("section Section1; shared Q = Excel.CurrentWorkbook();")),
        ["Bad"], ["Plain"], warnings=["powerQuery"], note="the query reads the list of all names: ordinary names stay")

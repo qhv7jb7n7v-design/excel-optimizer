@@ -267,7 +267,7 @@ def ovba_decompress(d):
 
 
 def cfb_streams(d):
-    """Streams of a compound file (MS-CFB): name -> bytes."""
+    """Streams of a compound file (MS-CFB): (name, bytes) in the order of the directory; names of forms repeat."""
     size, mini = 1 << struct.unpack_from("<H", d, 30)[0], 1 << struct.unpack_from("<H", d, 32)[0]
     first_dir, cutoff, first_mini = struct.unpack_from("<I", d, 48)[0], *struct.unpack_from("<II", d, 56)
 
@@ -296,26 +296,56 @@ def cfb_streams(d):
         ln = struct.unpack_from("<H", e, 64)[0]
         items.append((e[:max(0, ln - 2)].decode("utf-16-le", "replace"), e[66], *struct.unpack_from("<IQ", e, 116)))
     root = chain(items[0][2], fat, sector)
-    return {n: (chain(s, minifat, lambda k: root[k * mini:(k + 1) * mini]) if z < cutoff else chain(s, fat, sector))[:z]
-            for n, t, s, z in items if t == 2}
+    return [(n, (chain(s, minifat, lambda k: root[k * mini:(k + 1) * mini]) if z < cutoff else chain(s, fat, sector))[:z])
+            for n, t, s, z in items if t == 2]
 
 
-def vba_words(pkg):
-    """Words of all VBA modules, or None when the project cannot be read."""
+def vba_modules(d):
+    """`dir` stream (MS-OVBA 2.3.4.2): the code page and (stream, offset of the source) of every module."""
+    i, page, modules, stream = 0, None, [], None
+    while i + 6 <= len(d):
+        kind, size = struct.unpack_from("<HI", d, i)
+        size = 6 if kind == 9 else size                          # PROJECTVERSION: its size field is reserved
+        x, i = d[i + 6:i + 6 + size], i + 6 + size
+        if kind == 3:
+            page = struct.unpack("<H", x)[0]
+        elif kind == 0x32:
+            stream = x.decode("utf-16-le")
+        elif kind == 0x31:
+            modules.append((stream, struct.unpack("<I", x)[0]))
+    return {65001: "utf-8", 10007: "mac-cyrillic", 10000: "mac-roman"}.get(page, f"cp{page}"), modules
+
+
+class Macros:
+    """What a VBA project mentions: words of the modules, texts of the form designers (RowSource, ControlSource)."""
+
+    def __init__(self, words=(), forms=()):
+        self.words, self.forms = set(words), list(forms)
+
+    def among(self, keys):
+        """Folded names that are mentioned. A designer is binary: a name anywhere in it counts, also inside a word."""
+        return (self.words & keys) | {k for k in keys for t in self.forms if k in t}
+
+
+def macros(pkg):
+    """The macros of the book, or None when the project cannot be read in full."""
     part = next((r[4] for r in pkg.rels if r[3] in R.RT_VBA and r[4]), None)
     if not part or part.lower() not in pkg.parts_ci:
-        return set()
+        return Macros()
     try:
-        words = set()
-        for name, s in cfb_streams(pkg.read(pkg.parts_ci[part.lower()], MAX_PART)).items():
-            if name.startswith("__SRP") or name in ("dir", "PROJECT", "PROJECTwm", "_VBA_PROJECT"):
-                continue
-            k = s.find(b"\x00Attribut")                          # "Attribute VB_Name": first literal run of the source
-            if k >= 3:
-                text = ovba_decompress(s[k - 3 + 0:]) if s[k - 3] == 1 else b""
-                words.update(fold(w) for w in WORDS.findall(text.decode("cp1251", "replace")))
-        return words or None
-    except (ValueError, IndexError, struct.error):
+        streams = cfb_streams(pkg.read(pkg.parts_ci[part.lower()], MAX_PART))
+        by_name, out = {n.lower(): s for n, s in streams}, Macros()
+        page, modules = vba_modules(ovba_decompress(by_name["dir"]))
+        for stream, offset in modules:
+            source = by_name[stream.lower()][offset:]
+            if source[:1] != b"\x01":
+                return None                                      # no source text: nothing to search
+            out.words.update(fold(w) for w in WORDS.findall(ovba_decompress(source).decode(page, "replace")))
+        for n, s in streams:
+            if n == "f":                                         # MS-OFORMS, form stream; both readings of a string
+                out.forms += [fold(s.decode("latin-1")), *(fold(s[k:].decode("utf-16-le", "replace")) for k in (0, 1))]
+        return out if modules else None
+    except (ValueError, IndexError, KeyError, LookupError, struct.error):
         return None
 
 
@@ -384,7 +414,7 @@ class Book:
         for rels in {r[0] for r in pkg.rels} - paths:              # hyperlinks "#Name" kept as relationships
             for m in re.finditer(rb"Target\s*=\s*[\"'][^\"'#]*#([^\"']+)", pkg.read(rels, P.MAX_META_PART)):
                 self.loose.add(unescape(m[1]))
-        self.vba = vba_words(pkg)
+        self.vba = macros(pkg)
         try:
             self.mashups, self.m_words, self.m_whole = mashup(pkg)
         except Exception:  # noqa: BLE001 - unreadable query: every ordinary name may be used
@@ -495,7 +525,7 @@ class Book:
             keep(anywhere[w], "anyAttribute")
         for w in self.m_words & anywhere.keys():
             keep(anywhere[w], "powerQuery")
-        for w in (self.vba or set()) & anywhere.keys():
+        for w in (self.vba or Macros()).among(anywhere.keys()):
             keep(anywhere[w], "vba")
         while stack:
             n = stack.pop()
@@ -800,7 +830,8 @@ def verify(path, result_path, p, groups=GROUPS):
     said = set()                                                     # text constants too: INDIRECT("Name") would become #REF!
     for u in (*b.sheets.values(), b.other, b.loose, *(n.uses for n in b.names)):
         said |= u.words | {x[1] for x in u.qual} | {fold(w) for x in u.lits for w in WORDS.findall(x)}
-    if said & {fold(n["name"]) for n in p["names"]}:
+    lost = {fold(n["name"]) for n in p["names"]}
+    if (said | b.m_words) & lost or (b.vba or Macros()).among(lost):    # macros and queries as well
         errs.append("removedNameMentioned")
     if p["names"] and again:
         errs.append("notStable")                                     # a second run must find nothing

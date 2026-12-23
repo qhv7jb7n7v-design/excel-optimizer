@@ -133,6 +133,9 @@
   "keptNames": [
    "InQuery"
   ],
+  "mustCatch": [
+   "InQuery"
+  ],
   "note": "",
   "removedLinks": [],
   "removedNames": [
@@ -224,6 +227,48 @@
   ],
   "renumber": {},
   "warnings": []
+ },
+ "neg_vba_names.xlsm": {
+  "blockers": [],
+  "keptNames": [
+   "InComment",
+   "InForm",
+   "Rate",
+   "Total",
+   "rates",
+   "Ставка",
+   "Форма"
+  ],
+  "mustCatch": [
+   "Rate",
+   "Ставка",
+   "InForm",
+   "Форма"
+  ],
+  "note": "names in the text of modules and forms stay, broken ones too; a name put together from pieces is not found: the warning stays",
+  "removedLinks": [],
+  "removedNames": [
+   "HalfName",
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": [
+   "vba"
+  ]
+ },
+ "neg_vba_no_source.xlsm": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "the source of a module is not there: a warning, as for a damaged project",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": [
+   "vba",
+   "vbaUnreadable"
+  ]
  },
  "pos_chain.xlsx": {
   "blockers": [],
