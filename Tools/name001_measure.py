@@ -328,7 +328,7 @@ def ovba_decompress(d):
 
 
 def cfb_streams(d):
-    """Streams of a compound file (MS-CFB): (name, bytes) in the order of the directory; names of forms repeat."""
+    """Streams of a compound file (MS-CFB): (names of the storages above and its own, bytes)."""
     size, mini = 1 << struct.unpack_from("<H", d, 30)[0], 1 << struct.unpack_from("<H", d, 32)[0]
     first_dir, cutoff, first_mini = struct.unpack_from("<I", d, 48)[0], *struct.unpack_from("<II", d, 56)
 
@@ -355,10 +355,26 @@ def cfb_streams(d):
     for i in range(0, len(folder), 128):
         e = folder[i:i + 128]
         ln = struct.unpack_from("<H", e, 64)[0]
-        items.append((e[:max(0, ln - 2)].decode("utf-16-le", "replace"), e[66], *struct.unpack_from("<IQ", e, 116)))
-    root = chain(items[0][2], fat, sector)
-    return [(n, (chain(s, minifat, lambda k: root[k * mini:(k + 1) * mini]) if z < cutoff else chain(s, fat, sector))[:z])
-            for n, t, s, z in items if t == 2]
+        items.append((e[:max(0, ln - 2)].decode("utf-16-le", "replace"), e[66], struct.unpack_from("<3I", e, 68),
+                      *struct.unpack_from("<IQ", e, 116)))
+    root = chain(items[0][3], fat, sector)
+    out, seen, todo = [], {0}, [(items[0][2][2], ())]              # siblings left and right, the first child
+    while todo:
+        i, above = todo.pop()
+        if i == 0xFFFFFFFF:
+            continue
+        if i in seen:
+            raise ValueError("directory")
+        seen.add(i)
+        n, t, (left, right, child), start, z = items[i]
+        z &= 0xFFFFFFFF if size == 512 else 0xFFFFFFFFFFFFFFFF     # the high half may be garbage in version 3
+        todo += [(left, above), (right, above)]
+        if t == 1:
+            todo.append((child, (*above, n)))
+        elif t == 2:
+            data = chain(start, minifat, lambda k: root[k * mini:(k + 1) * mini]) if z < cutoff else chain(start, fat, sector)
+            out.append(((*above, n), data[:z]))
+    return out
 
 
 def vba_modules(d):
@@ -378,14 +394,40 @@ def vba_modules(d):
 
 
 class Macros:
-    """What a VBA project mentions: words of the modules, texts of the form designers (RowSource, ControlSource)."""
+    """What a VBA project mentions: words of the modules; texts of the binary streams: form designers (RowSource,
+    ControlSource) and compiled code."""
 
     def __init__(self, words=(), forms=()):
         self.words, self.forms = set(words), list(forms)
 
     def among(self, keys):
-        """Folded names that are mentioned. A designer is binary: a name anywhere in it counts, also inside a word."""
-        return (self.words & keys) | {k for k in keys for t in self.forms if k in t}
+        """Folded names that are mentioned. A binary stream has no words: a name anywhere in it counts, also inside
+        one. Three letters at both ends are looked up first: names go by ten thousands, streams by megabytes."""
+        found = self.words & keys
+        for t in self.forms:
+            triples = {t[i:i + 3] for i in range(len(t) - 2)}
+            found |= {k for k in keys - found
+                      if (len(k) < 3 or k[:3] in triples and k[-3:] in triples) and k in t}
+        return found
+
+
+def binary_texts(data, page):
+    """A binary stream as text: single bytes, in Latin-1 and in the code page of the project, and UTF-16."""
+    return {fold(x) for x in (data.decode("latin-1"), data.decode(page, "replace"),
+                              *(data[k:].decode("utf-16-le", "replace") for k in (0, 1)))}
+
+
+def runs_without_source(code, text):
+    """Whether a module does more than its source shows: the source has nothing but `Attribute` lines, the bytes before
+    it are compiled code (п. 2.6). Excel writes such bytes for an empty module too. The format is not published: in the
+    books seen the table of lines is 0xCAFE, 1, the number of lines; an empty line of the source has one there too."""
+    lines = [x.strip() for x in text.splitlines()]
+    if any(x and not x.startswith("Attribute ") for x in lines):
+        return False
+    at = code.rfind(b"\xfe\xca\x01\x00")
+    if at < 0 or at + 6 > len(code):
+        return len(code) >= 64                                     # no table: too much to be nothing
+    return struct.unpack_from("<H", code, at + 4)[0] > lines.count("")
 
 
 def macros(pkg):
@@ -395,16 +437,25 @@ def macros(pkg):
         return Macros()
     try:
         streams = cfb_streams(pkg.read(pkg.parts_ci[part.lower()], MAX_PART))
-        by_name, out = {n.lower(): s for n, s in streams}, Macros()
-        page, modules = vba_modules(ovba_decompress(by_name["dir"]))
+        homes = {n[:-1] for n, _ in streams if len(n) > 1 and n[-2].lower() == "vba" and n[-1].lower() == "dir"}
+        if len(homes) != 1:
+            return None                                          # which of two projects runs is not known
+        home = homes.pop()
+        code = {n[-1].lower(): s for n, s in streams if n[:-1] == home}
+        page, modules = vba_modules(ovba_decompress(code.pop("dir")))
+        out, binary = Macros(), [s for n, s in streams if n[-1] == "f"]       # MS-OFORMS, form stream
         for stream, offset in modules:
-            source = by_name[stream.lower()][offset:]
-            if source[:1] != b"\x01":
+            whole = code.pop(stream.lower())
+            if whole[offset:offset + 1] != b"\x01":
                 return None                                      # no source text: nothing to search
-            out.words.update(fold(w) for w in WORDS.findall(ovba_decompress(source).decode(page, "replace")))
-        for n, s in streams:
-            if n == "f":                                         # MS-OFORMS, form stream; both readings of a string
-                out.forms += [fold(s.decode("latin-1")), *(fold(s[k:].decode("utf-16-le", "replace")) for k in (0, 1))]
+            text = ovba_decompress(whole[offset:]).decode(page, "strict" if page == "utf-8" else "replace")
+            if runs_without_source(whole[:offset], text):
+                return None
+            out.words.update(fold(w) for w in WORDS.findall(text))
+            binary.append(whole[:offset])
+        binary += code.values()                                  # _VBA_PROJECT, __SRP_*, modules `dir` does not name
+        for s in binary:
+            out.forms += binary_texts(s, page)
         return out if modules else None
     except (ValueError, IndexError, KeyError, LookupError, struct.error):
         return None
@@ -465,11 +516,52 @@ def cell_strings(pkg, sheets):
     return out
 
 
+M_ESCAPE = re.compile(r"#\(([^()]*)\)")
+M_NAMED = re.compile(r'\s*\(\s*\)\s*\{\s*\[\s*Name\s*=\s*"((?:[^"]|"")*)"\s*\]\s*\}')
+M_WHOLE = {"Excel.CurrentWorkbook", "Expression.Evaluate"}
+
+
+def m_unescape(s):
+    """Text of M with `#(…)` put in: cr, lf, tab, # or the code of a character, several with commas; None: another."""
+    def one(m):
+        out = ""
+        for x in m[1].split(","):
+            x = x.strip()
+            if x not in ("cr", "lf", "tab", "#") and not re.fullmatch(r"[0-9A-Fa-f]{4}(?:[0-9A-Fa-f]{4})?", x):
+                raise ValueError("escape")
+            out += {"cr": "\r", "lf": "\n", "tab": "\t", "#": "#"}.get(x) or chr(int(x, 16))
+        return out
+    try:
+        if "#(" in M_ESCAPE.sub("", s):
+            return None
+        return M_ESCAPE.sub(one, s)
+    except (ValueError, OverflowError):
+        return None
+
+
+def takes_any_name(m):
+    """Whether a query may use a name its text does not show: it takes the list Excel.CurrentWorkbook() and not one
+    named entry of it, or calls functions by a computed name. A mention in a comment or in a string counts as well."""
+    if re.search(r"Expression\.Evaluate|#shared\b|#sections\b", m):
+        return True
+    for x in re.finditer(r"Excel\.CurrentWorkbook", m):
+        named = M_NAMED.match(m, x.end())
+        if not named or "#(" in named[1] or '""' in named[1]:
+            return True
+    for x in re.finditer(r'#"((?:[^"]|"")*)"', m):                 # an identifier may be written with escapes
+        if "#(" in x[1]:
+            name = m_unescape(x[1].replace('""', '"'))
+            if name is None or name in M_WHOLE:
+                return True
+    return False
+
+
 def mashup(pkg):
-    """Power Query (MS-QDEFF): (parts found, words of the M source, reads the whole CurrentWorkbook list)."""
+    """Power Query (MS-QDEFF): (parts found, words of the M source, may use any name). Excel keeps the queries in
+    customXml/item*.xml, another program in any part there: the root of the part tells."""
     found, words, whole = 0, set(), False
     for part in sorted(pkg.parts):
-        if not re.match(r"customxml/item\d*\.xml$", part, re.I):
+        if not re.match(r"customxml/(?!(?:.*/)?itemprops[^/]*$).*\.xml$", part, re.I):
             continue
         raw = pkg.read(part, MAX_PART)
         text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "replace")
@@ -483,7 +575,7 @@ def mashup(pkg):
                 if n.lower().endswith(".m"):
                     s = z.read(n).decode("utf-8", "replace")
                     words.update(fold(w) for w in WORDS.findall(s))
-                    whole |= bool(re.search(r"Excel\.CurrentWorkbook\s*\(\s*\)(?!\s*\{\s*\[\s*Name\s*=)", s))
+                    whole |= takes_any_name(s)
     return found, words, whole
 
 
@@ -537,7 +629,8 @@ class Book:
                 own.add("\n".join(unescape(x) for b in pieces(pkg, part) for x in F_TEXT.findall(b)))
                 self.unknown |= own.links
         paths = {P.rels_name(p) for p in self.links if p}          # a "#" in the path of another book is no name
-        for rels in {r[0] for r in pkg.rels} - paths:              # hyperlinks "#Name" kept as relationships
+        every = {p for p in pkg.by_name if p.lower().endswith(".rels")}      # pkg.rels leaves out a target "#Name"
+        for rels in every - paths:                                 # hyperlinks "#Name" kept as relationships
             for m in re.finditer(rb"Target\s*=\s*[\"'][^\"'#]*#([^\"']+)", pkg.read(rels, P.MAX_META_PART)):
                 self.loose.add(unescape(m[1]))
         self.vba, self.controls = macros(pkg), controls(pkg)
