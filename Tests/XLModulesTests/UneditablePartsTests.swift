@@ -337,6 +337,43 @@ extension [String: [UInt8]] {
         }
     }
 
+    /// Nothing is wrong with such a book: every sheet has the same printer settings.
+    @Test func onePartForManySheets() async throws {
+        let sheets = 2...2_000
+        var parts = try await parts(of: "META-001/pos_printer_settings.xlsx")
+        let rels = "xl/worksheets/_rels/sheet1.xml.rels"
+        let (sheetBody, relsBody) = (try #require(parts[sheet]), try #require(parts[rels]))
+        for number in sheets {
+            parts["xl/worksheets/sheet\(number).xml"] = sheetBody
+            parts["xl/worksheets/_rels/sheet\(number).xml.rels"] = relsBody
+        }
+        let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        func add(_ part: String, before end: String, _ element: (Int) -> String) throws {
+            try parts.replace(end, with: sheets.map(element).joined() + end, in: part)
+        }
+        try add("xl/workbook.xml", before: "</sheets>") {
+            "<sheet xmlns:q=\"\(office)\" name=\"Many\($0)\" sheetId=\"\($0 + 100)\" q:id=\"many\($0)\"/>"
+        }
+        try add("xl/_rels/workbook.xml.rels", before: "</Relationships>") {
+            "<Relationship Id=\"many\($0)\" Type=\"\(office)/worksheet\" Target=\"worksheets/sheet\($0).xml\"/>"
+        }
+        try add(types, before: "</Types>") {
+            "<Override PartName=\"/xl/worksheets/sheet\($0).xml\" ContentType="
+                + "\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
+        }
+        let data = zip(parts.sorted { $0.key < $1.key }.map { PackagePart($0.key, bytes: $0.value) })
+        try await propose(data) { package, context in
+            #expect(context.graph.relationships.count { $0.kind.rawValue == "printerSettings" } == sheets.upperBound)
+            let clock = ContinuousClock()
+            let started = clock.now
+            let output = try await MetadataOptimizer().propose(package, context: context)
+            #expect(clock.now - started < .seconds(1))
+            #expect(!output.opportunities.contains { $0.id.rawValue == "META-001.printerSettings" })
+            // one part, one finding, however many sheets lead to it
+            #expect(output.findings.count { $0.code.rawValue == "META-001.printerSettingsPresent" } == 1)
+        }
+    }
+
     /// The walk itself, past the check at the start of the module.
     @Test func canBeCancelled() async throws {
         try await propose(try await book(Self.rows[0], rename: true)) { package, context in
