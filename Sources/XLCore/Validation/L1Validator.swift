@@ -455,10 +455,10 @@ final class L1Run {
             fail(.editedParts, .resultUnreadable, [subject])
         }
 
-        // (c) no selector matches any more
+        // (c) no selector matches any more; those of a sheet are looked for in its model below
         try checkNoSelectorMatches(
-            spliceEdits, in: resultPart, resultReader: resultReader, limits: limits,
-            subject: subject)
+            edits.filter { !$0.selector.isPageSetup }.map(\.spliceEdit), in: resultPart, resultReader: resultReader,
+            limits: limits, subject: subject)
 
         // (a), (d): it parses; its model is the source's minus what was removed; same root
         let expectedModel: XMLModel
@@ -507,6 +507,9 @@ final class L1Run {
             }
         } else {
             namedRelationships[resultPart.asciiLowercased] = actualModel.references
+            if !actualModel.pageSetupIds.isDisjoint(with: pageSetupIds) {
+                fail(.editedParts, .selectorStillMatches, [subject])
+            }
             // a sheet: no reference may name a relationship the plan removed (META-001, 11.5)
             let removed = pageSetupIds.union(removedRelationshipIds(of: sourcePart))
             if !actualModel.references.isDisjoint(with: removed) {
@@ -519,6 +522,7 @@ final class L1Run {
         _ edits: [SpliceEdit], in resultPart: PartName, resultReader: ZipPackage, limits: ReadLimits,
         subject: ObjectRef
     ) throws(L1ValidationError) {
+        guard !edits.isEmpty else { return }
         guard let actual = try? resultReader.stream(resultPart) else {
             fail(.editedParts, .resultUnreadable, [subject])
             return
@@ -595,16 +599,21 @@ final class L1Run {
 
         let relationships = removedRelationshipIds(of: sourcePart)
         guard !edit.elements.isEmpty || !relationships.isEmpty else { return }
+        // the selectors of a sheet and the references to what is gone, in one reading
         try checkNoSelectorMatches(
-            edit.elements.map(\.spliceEdit), in: resultPart, resultReader: resultReader, limits: limits,
-            subject: subject)
-        var removed = relationships
+            edit.elements.filter { !$0.selector.isPageSetup }.map(\.spliceEdit), in: resultPart,
+            resultReader: resultReader, limits: limits, subject: subject)
+        var pageSetupIds = Set<[UInt8]>()
         for element in edit.elements {
-            if case .pageSetup(let ids) = element.selector { removed.formUnion(ids.map { Array($0.utf8) }) }
+            if case .pageSetup(let ids) = element.selector { pageSetupIds.formUnion(ids.map { Array($0.utf8) }) }
         }
+        let removed = relationships.union(pageSetupIds)
         switch XMLModel.read(resultPart, from: resultReader, limits: limits) {
         case .success(let model):
             namedRelationships[resultPart.asciiLowercased] = model.references
+            if !model.pageSetupIds.isDisjoint(with: pageSetupIds) {
+                fail(.editedParts, .selectorStillMatches, [subject])
+            }
             if !model.references.isDisjoint(with: removed) {
                 fail(.editedParts, .removedIdReferenced, [subject])
             }
@@ -717,6 +726,8 @@ private struct XMLModel {
     var overrides: [[[UInt8]?]] = []
     /// Values of all attributes in the relationships namespace (`r:id`, `r:embed`, `r:href`, …) anywhere in the part.
     var references: Set<[UInt8]> = []
+    /// `r:id` of every `pageSetup` of SpreadsheetML: what `SpliceSelector.pageSetup` matches.
+    var pageSetupIds: Set<[UInt8]> = []
 
     static func read(_ part: PartName, from package: ZipPackage, limits: ReadLimits) -> Result<XMLModel, PartReadError>
     {
@@ -738,16 +749,21 @@ private final class XMLModelHandler: XMLEventHandler {
     private static let relationshipElement = XMLName(.packageRelationships, "Relationship")
     private static let defaultElement = XMLName(.contentTypes, "Default")
     private static let overrideElement = XMLName(.contentTypes, "Override")
+    private static let pageSetupElement = XMLName(.spreadsheetML, "pageSetup")
+    private static let referenceAttribute = XMLName(.officeRelationships, "id")
     private static let relationshipAttributes = ["Id", "Type", "Target", "TargetMode"].map { XMLName(nil, $0) }
     private static let defaultAttributes = ["Extension", "ContentType"].map { XMLName(nil, $0) }
     private static let overrideAttributes = ["PartName", "ContentType"].map { XMLName(nil, $0) }
     static let vocabulary = XMLVocabulary(
-        [relationshipElement, defaultElement, overrideElement] + relationshipAttributes + defaultAttributes
+        [relationshipElement, defaultElement, overrideElement, pageSetupElement, referenceAttribute]
+            + relationshipAttributes + defaultAttributes
             + overrideAttributes)
 
     private let relationshipID = vocabulary.id(of: relationshipElement)
     private let defaultID = vocabulary.id(of: defaultElement)
     private let overrideID = vocabulary.id(of: overrideElement)
+    private let pageSetupID = vocabulary.id(of: pageSetupElement)
+    private let referenceAttributeID = vocabulary.id(of: referenceAttribute)
     private let relationshipAttributeIDs = relationshipAttributes.compactMap { vocabulary.id(of: $0) }
     private let defaultAttributeIDs = defaultAttributes.compactMap { vocabulary.id(of: $0) }
     private let overrideAttributeIDs = overrideAttributes.compactMap { vocabulary.id(of: $0) }
@@ -757,7 +773,11 @@ private final class XMLModelHandler: XMLEventHandler {
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
         // every attribute of the relationships namespace, under any local name (not a list of known names)
         for (_, value) in element.attributes(in: .officeRelationships) { model.references.insert(Array(value.utf8)) }
-        guard element.depth == 1, let name = element.name else { return .proceed }
+        guard let name = element.name else { return .proceed }
+        if name == pageSetupID, let id = referenceAttributeID.flatMap({ element.attribute($0) }) {
+            model.pageSetupIds.insert(Array(id.utf8))
+        }
+        guard element.depth == 1 else { return .proceed }
         if name == relationshipID {
             model.relationships.append(Self.values(element, relationshipAttributeIDs))
         } else if name == defaultID {
@@ -783,6 +803,10 @@ extension XMLEdit {
 }
 
 extension ElementSelector {
+    var isPageSetup: Bool {
+        if case .pageSetup = self { true } else { false }
+    }
+
     var spliceSelector: SpliceSelector {
         switch self {
         case .relationship(let id): .relationship(id: id)
