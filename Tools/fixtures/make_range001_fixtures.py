@@ -653,6 +653,18 @@ def build():
        note="cm/vm make a cell content (B1 extends the boundary); ph and child elements keep a cell as is; "
             "a formula without a cached value is content")
 
+    # a sheet that reads formats, behind a relationship that says it is no worksheet: the workbook is left alone
+    for name, kind in (("chart", NSR_T + "/chartsheet"), ("untyped", "http://example.com/x")):
+        reading = reader(['CELL("format",Sheet2!$A$6)'], dimension="A1:C6")
+        parts = book([reading, sheet_xml(DATA_3x5 + [row(6, [cell("A6", s=1), cell("B6", s=1)])], dimension="A1:C6")])
+        first = f'Id="rId1" Type="{NSR_T}/worksheet"'
+        assert parts["xl/_rels/workbook.xml.rels"].count(first) == 1
+        parts["xl/_rels/workbook.xml.rels"] = parts["xl/_rels/workbook.xml.rels"].replace(
+            first, f'Id="rId1" Type="{kind}"')
+        fx(f"neg_cell_sheet_as_{name}.xlsx", parts, {S2: sx("A1:C5", ["A6", "B6"], rows_removed=[6])},
+           blockers=["formatDependentFormulas"], offered=False,
+           note="CELL on a sheet the relationship does not call a worksheet (the plan still lists what would go)")
+
     # the module could read both, L2 can read neither: refused before anything is offered
     tail = [row(6, [cell("A6", s=1)])]
     parts = book([sheet_xml(DATA_3x5 + tail, dimension="A1:C6")])

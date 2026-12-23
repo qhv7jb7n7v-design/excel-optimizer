@@ -1210,6 +1210,48 @@
    }
   }
  },
+ "neg_cell_sheet_as_chart.xlsx": {
+  "blockers": [
+   "formatDependentFormulas"
+  ],
+  "note": "CELL on a sheet the relationship does not call a worksheet (the plan still lists what would go)",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet2.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6",
+     "B6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "neg_cell_sheet_as_untyped.xlsx": {
+  "blockers": [
+   "formatDependentFormulas"
+  ],
+  "note": "CELL on a sheet the relationship does not call a worksheet (the plan still lists what would go)",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet2.xml": {
+    "keptCells": [],
+    "newDimension": "A1:C5",
+    "removedCells": [
+     "A6",
+     "B6"
+    ],
+    "removedRows": [
+     6
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
  "neg_cell_unreadable.xlsx": {
   "blockers": [
    "formatDependentFormulas"

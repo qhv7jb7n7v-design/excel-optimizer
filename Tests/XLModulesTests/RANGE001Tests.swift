@@ -202,7 +202,7 @@ private let tail = "<row r=\"2\"><c r=\"A2\" t=\"n\"/></row>"
             }
             blocked += 1
         }
-        #expect(blocked == 12)
+        #expect(blocked == 14)
     }
 
     @Test func workbookWithMacros() async throws {

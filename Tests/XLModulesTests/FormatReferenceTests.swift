@@ -307,12 +307,13 @@ private func address(_ text: String) throws -> CellArea { try #require(KeepAreas
                 }
             }
         }
-        #expect(blocked == 9)
+        #expect(blocked == 11)
         #expect(keptCells == 11)
     }
 
     @Test(arguments: [
         ("neg_macro_sheet", FormatReferences.Reason.xlm), ("neg_get_cell_name", .xlm),
+        ("neg_cell_sheet_as_chart", .unreadablePart), ("neg_cell_sheet_as_untyped", .unreadablePart),
         ("neg_cell_in_cf", .outsideCells),
         ("neg_cell_unreadable", .unreadableFormula), ("neg_cell_shared_outside", .unresolvedReference),
         ("neg_cell_relative_name", .unresolvedReference), ("neg_cell_no_reference", .unresolvedReference),

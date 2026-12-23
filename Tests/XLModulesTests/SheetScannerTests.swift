@@ -546,6 +546,8 @@ private func scans(_ fixture: String) async throws -> [String: SheetScan]? {
     @Test func blockedByFormulas() async throws {
         for (file, expected) in try expectations("RANGE-001") where file.hasPrefix("neg_cell_") {
             #expect(expected["blockers"]?.strings == ["formatDependentFormulas"])
+            // here the sheet with the formula is the one nobody scans
+            if file.hasPrefix("neg_cell_sheet_as_") { continue }
             // the relative name holds its `CELL` or its reference in workbook.xml, the call is in a cell all the same
             let scans = try #require(try await scans("RANGE-001/\(file)"))
             #expect(

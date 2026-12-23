@@ -85,15 +85,32 @@ enum FormatReferenceResolver {
         if names.usesXLM { return .blocked(.init(reason: .xlm, sheet: nil)) }
 
         var parts: [PartName] = []
+        var unknown: [PartName] = []
         for entry in context.sheets.entries {
-            // a sheet without a part has no formulas; charts and dialogs have no cells
-            guard let part = entry.part, !parts.contains(part) else { continue }
+            guard let part = entry.part else {
+                // a sheet without a part has no formulas; a part behind a relationship of another type may have
+                unknown += targets(of: entry.relationshipId, context)
+                continue
+            }
+            guard !parts.contains(part) else { continue }
             switch entry.kind {
             case .worksheet: parts.append(part)
-            case .chartsheet, .dialogsheet: continue
+            case .chartsheet, .dialogsheet:
+                // these have no cells, if they are what the relationship says
+                let expected: PartRoot = entry.kind == .chartsheet ? .chartsheet : .dialogsheet
+                do {
+                    guard try PartRoot.read(part, package, limits: context.limits) == expected else {
+                        return .blocked(.init(reason: .unreadablePart, sheet: part))
+                    }
+                } catch is PartReadError {
+                    return .blocked(.init(reason: .unreadablePart, sheet: part))
+                }
             case .macrosheet, .intlMacrosheet: return .blocked(.init(reason: .xlm, sheet: part))
             case nil: return .blocked(.init(reason: .unreadablePart, sheet: part))
             }
+        }
+        if let part = unknown.first(where: { !parts.contains($0) }) {
+            return .blocked(.init(reason: .unreadablePart, sheet: part))
         }
         let sheets = try await forEachPart(parts, width: context.limits.maxConcurrentPartReads) { part -> Sheet? in
             do {
@@ -110,6 +127,15 @@ enum FormatReferenceResolver {
             return .blocked(.init(reason: .unreadablePart, sheet: part))
         }
         return try resolve(names: names, sheets: sheets.compactMap { $0 })
+    }
+
+    /// The parts the main part names by `id`, whatever the type of the relationship.
+    private static func targets(of id: String?, _ context: AnalysisContext) -> [PartName] {
+        guard let id, let mainPart = context.format.mainPart else { return [] }
+        return context.graph.relationships(from: mainPart).compactMap {
+            guard $0.id == id, case .part(let part) = $0.target else { return nil }
+            return part
+        }
     }
 
     /// The first block in the order names, sheets; within a sheet: the sheet itself, tables, formats and validation,

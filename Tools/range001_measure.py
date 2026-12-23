@@ -1100,6 +1100,28 @@ def workbook_flags(pkg):
     return flags
 
 
+def root_of(pkg, part):
+    """Local name of the first element of an XML part; None for anything else."""
+    m = re.match(rb"\s*(?:<\?.*?\?>|<!--.*?-->|\s)*<(?:[\w.-]+:)?([\w.-]+)", pkg.read(part)[:4096], re.S)
+    return m and m.group(1).decode()
+
+
+def has_hidden_sheet(pkg):
+    """A sheet of <sheets> whose part is not what the type of its relationship says: its formulas are not known."""
+    wb = pkg.parts_ci.get((pkg.main or "").lower())
+    if not wb or pkg.is_xlsb():
+        return False
+    ids = [n.attrs.get("id") for n in walk_tree(tree(pkg.read(wb, MAX_SIDE_PART))) if n.tag == "sheet"]   # r:id
+    for r in pkg.rels:
+        part = pkg.parts_ci.get((r[4] or "").lower())
+        kind = r[3].rsplit("/", 1)[-1]
+        if r[1].lower() != pkg.main.lower() or r[2] not in ids or r[5] or not part or r[3] in RT_SHEET | RT_MACROSHEET:
+            continue
+        if kind not in ("chartsheet", "dialogsheet") or root_of(pkg, part) != kind:
+            return True
+    return False
+
+
 def table_formulas_read_format(pkg):
     """CELL() in calculated column or totals formulas of any table: not resolved, blocks the workbook."""
     parts = {pkg.parts_ci.get((r[4] or "").lower()) for r in pkg.rels if r[3] in RT_TABLE and not r[5]}
@@ -1109,7 +1131,7 @@ def table_formulas_read_format(pkg):
 def protected_by_formulas(pkg, flags, scans):
     """Rectangles to keep per sheet, or None when the workbook is blocked (formatDependentFormulas)."""
     try:
-        if flags["macroSheet"] or table_formulas_read_format(pkg):
+        if flags["macroSheet"] or has_hidden_sheet(pkg) or table_formulas_read_format(pkg):
             return None
         return format_references(pkg, book_index(pkg), scans)
     except Unresolved:
