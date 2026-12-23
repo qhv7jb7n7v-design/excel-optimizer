@@ -28,10 +28,10 @@ ITALIC = "<dxf><font><i/></font></dxf>"
 BOLD_EXT = '<dxf><font><b/></font><extLst><ext uri="{00000000-0000-0000-0000-000000000002}"/></extLst></dxf>'
 
 
-def N(name, font=None, builtin=None, ext=False, xf=None, attrs="", hidden=False):
+def N(name, font=None, builtin=None, ext=False, xf=None, attrs="", hidden=False, uid=False, unknown=False):
     """A named style. font: which font its sample has (equal fonts = equal content); xf: share the sample of another;
     attrs: more attributes of the sample."""
-    return {"name": name, "font": font, "builtin": builtin, "ext": ext, "xf": xf, "attrs": attrs, "hidden": hidden}
+    return {"name": name, "font": font, "builtin": builtin, "ext": ext, "xf": xf, "attrs": attrs, "hidden": hidden, "uid": uid, "unknown": unknown}
 
 
 def styles(named=(), cellxfs=(0, ), dxfs=(), table_styles="", ext="", lists=True, same_fonts=None, numfmts=()):
@@ -50,6 +50,10 @@ def styles(named=(), cellxfs=(0, ), dxfs=(), table_styles="", ext="", lists=True
         b = f' builtinId="{s["builtin"]}"' if s["builtin"] is not None else ""
         if s["hidden"]:
             b += ' hidden="1"'
+        if s["uid"]:
+            b += ' xr:uid="{00000000-0009-0000-0000-%012d}"' % k
+        if s["unknown"]:
+            b += ' foo="1"'
         child = '><extLst><ext uri="{00000000-0000-0000-0000-000000000003}"/></extLst></cellStyle>' if s["ext"] else "/>"
         cs.append(f'<cellStyle name="{s["name"]}" xfId="{xf}"{b}{child}')
     fonts = "".join(f'<font><sz val="{11 + (same_fonts or {}).get(i, i)}"/><name val="Calibri"/></font>' for i in range(nfonts))
@@ -65,7 +69,9 @@ def styles(named=(), cellxfs=(0, ), dxfs=(), table_styles="", ext="", lists=True
     if dxfs:
         body += f'<dxfs count="{len(dxfs)}">{"".join(dxfs)}</dxfs>'
     body += table_styles + ext
-    return F.XML + f'<styleSheet xmlns="{NS}">{body}</styleSheet>'
+    rev = (' xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="xr" '
+           'xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision"') if any(s["uid"] for s in named) else ""
+    return F.XML + f'<styleSheet xmlns="{NS}"{rev}>{body}</styleSheet>'
 
 
 def sheet(cells_s=(0, ), after=""):
@@ -147,6 +153,11 @@ def build_style003():
        flags={"macrosMayUseStyleNames": True}, samples_after=1, note="macros: the operation asks to be confirmed")
     s3("neg_extension.xlsx", book(styles([N("Foo", ext=True), N("Bar")])), removed=["Bar"],
        kept=[NORMAL, ["Foo", "extension"]], samples_after=2, note="an element with an extension is left alone")
+    s3("pos_revision_uid.xlsx", book(styles([N("Foo", uid=True), N("Bar", uid=True)], cellxfs=(0, 1)), sheet((0, 1))),
+       removed=["Bar"], kept=[NORMAL, ["Foo", "referencedByCellXf"]], samples_after=2,
+       note="Excel writes xr:uid on every custom style: it does not keep an unused one")
+    s3("neg_unknown_attribute.xlsx", book(styles([N("Foo", unknown=True), N("Bar", uid=True)])), removed=["Bar"],
+       kept=[NORMAL, ["Foo", "extension"]], samples_after=2, note="any other unknown attribute still keeps the style")
     s3("neg_normal.xlsx", book(styles([N("Normal 2", xf=0)])), kept=[NORMAL, ["Normal 2", "normal"]],
        note="a custom name that points to the sample 0 stays")
     s3("neg_nothing.xlsx", book(styles([])), kept=[NORMAL], note="only Normal: nothing to do")
@@ -190,6 +201,9 @@ def build_style002():
     s2("pos_merge_numfmt_by_code.xlsx",
        book(styles([N("P", font=1, attrs=' applyNumberFormat="1"'), N("P 2", font=1, attrs=' applyNumberFormat="1"')],
                    cellxfs=USED), TWO), {"P 2": "P"}, samples_after=2, note="equal apply flags")
+    s2("pos_merge_revision_uid.xlsx",
+       book(styles([N("Alpha", font=1, uid=True), N("Alpha 2", font=1, uid=True)], cellxfs=USED), TWO),
+       {"Alpha 2": "Alpha"}, samples_after=2, note="xr:uid differs between the two and does not matter")
     s2("neg_merge_apply_flags.xlsx",
        book(styles([N("Alpha", font=1), N("Alpha 2", font=1, attrs=' applyFont="0"')], cellxfs=USED), TWO),
        note="a flag of the sample differs: not the same look")

@@ -102,6 +102,28 @@
   "offered": false,
   "removed": []
  },
+ "neg_unknown_attribute.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "extension"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "any other unknown attribute still keeps the style",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
+ },
  "pos_basic.xlsx": {
   "blockers": [],
   "flags": {
@@ -191,6 +213,28 @@
    "Foo"
   ],
   "samplesAfter": 3
+ },
+ "pos_revision_uid.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByCellXf"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "Excel writes xr:uid on every custom style: it does not keep an unused one",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
  },
  "pos_shared_sample.xlsx": {
   "blockers": [],

@@ -17,6 +17,7 @@ NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 ET.register_namespace("", NS)
 ET.register_namespace("x14", "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main")
 ET.register_namespace("r", "http://schemas.openxmlformats.org/officeDocument/2006/relationships")
+ET.register_namespace("xr", "http://schemas.microsoft.com/office/spreadsheetml/2014/revision")
 ET.register_namespace("mc", "http://schemas.openxmlformats.org/markup-compatibility/2006")
 Q = lambda t: "{%s}%s" % (NS, t)
 LOC = lambda t: t.rsplit("}", 1)[-1]
@@ -30,7 +31,9 @@ KNOWN_DXF = {("cfRule", "dxfId"), ("colorFilter", "dxfId"), ("sortCondition", "d
              ("format", "dxfId"), ("tableStyleElement", "dxfId"), ("slicerStyleElement", "dxfId"),
              ("timelineStyleElement", "dxfId")}
 TABLE_NAME_ATTRS = ("headerRowCellStyle", "dataCellStyle", "totalsRowCellStyle")
-STYLE_ATTRS = {"name", "xfId", "builtinId", "customBuiltin", "iLevel", "hidden"}
+# xr:uid is the revision identifier Excel writes on every custom style: it holds nothing of the look, so it protects nothing
+REVISION_UID = "{http://schemas.microsoft.com/office/spreadsheetml/2014/revision}uid"
+STYLE_ATTRS = {"name", "xfId", "builtinId", "customBuiltin", "iLevel", "hidden", REVISION_UID}
 INDEX_ATTRS = ("numFmtId", "fontId", "fillId", "borderId", "xfId")
 OUTLINE_BUILTINS = ("1", "2")                                # RowLevel_n, ColLevel_n: not in the gallery
 
