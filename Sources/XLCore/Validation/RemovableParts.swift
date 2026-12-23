@@ -32,6 +32,26 @@ enum RemovablePart {
         return nil
     }
 
+    private static let externalLinkType =
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.externallink+xml"
+
+    /// LINK-001 (design 4.2, К-1): the type, the only relationship to it, which is the workbook's own, and the root
+    /// all say external link. Not a `kind`: `BookComparison` still calls a lost link a difference, since nobody has
+    /// told it that no formula used the link. BIFF12 links are not removed.
+    static func isExternalLink(
+        _ part: PartName, in graph: PackageGraph, package: ZipPackage, limits: ReadLimits
+    ) -> Bool {
+        let workbooks = graph.relationships(from: nil).filter { $0.kind.rawValue == "officeDocument" }.map {
+            if case .part(let workbook) = $0.target { workbook.asciiLowercased } else { "" }
+        }
+        let incoming = graph.incoming(to: part)
+        guard graph.contentTypes.contentType(of: part)?.lowercased() == externalLinkType,
+            incoming.count == 1, let only = incoming.first, only.kind.rawValue == "externalLink",
+            let owner = only.source, workbooks == [owner.asciiLowercased]
+        else { return false }
+        return root(of: part, package, limits) == RootHandler.externalLink
+    }
+
     // MARK: the first bytes
 
     /// nil: not readable, which is the same as "not what it says".
@@ -82,23 +102,34 @@ enum RemovablePart {
                 var reader = XLSBRecordReader(try package.stream(part), maxRecordBytes: 64 << 10)
                 return try reader.next()?.type == beginCalcChain
             }
+            return root(of: part, package, limits) == RootHandler.calcChain
+        } catch {
+            return false
+        }
+    }
+
+    /// nil: not readable, or no root this file knows.
+    private static func root(of part: PartName, _ package: ZipPackage, _ limits: ReadLimits) -> XMLName? {
+        do throws(PartReadError) {
             let handler = RootHandler()
             _ = try XMLReader(vocabulary: RootHandler.vocabulary, limits: limits)
                 .parse(try package.stream(part), handler: handler)
-            return handler.isCalcChain
+            return handler.root
         } catch {
-            return false
+            return nil
         }
     }
 }
 
 private final class RootHandler: XMLEventHandler {
-    private static let calcChain = XMLName(.spreadsheetML, "calcChain")
-    static let vocabulary = XMLVocabulary([calcChain])
-    private(set) var isCalcChain = false
+    static let calcChain = XMLName(.spreadsheetML, "calcChain")
+    static let externalLink = XMLName(.spreadsheetML, "externalLink")
+    private static let known = [calcChain, externalLink]
+    static let vocabulary = XMLVocabulary(known)
+    private(set) var root: XMLName?
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
-        isCalcChain = element.name != nil && element.name == Self.vocabulary.id(of: Self.calcChain)
+        root = Self.known.first { element.name != nil && element.name == Self.vocabulary.id(of: $0) }
         return .stop
     }
 }
@@ -108,9 +139,18 @@ extension L1Run {
     func checkDeletions(
         source: PackageIndex, result: PackageIndex, graph: PackageGraph, reader: ZipPackage, limits: ReadLimits
     ) {
+        func isGone(_ part: PartName) -> Bool { result.entry(for: part)?.part == nil }
+        func isLink(_ part: PartName) -> Bool {
+            RemovablePart.isExternalLink(part, in: graph, package: reader, limits: limits)
+        }
         let lost = source.parts.filter { part in
-            result.entry(for: part)?.part == nil
-                && RemovablePart.kind(of: part, in: graph, package: reader, limits: limits) == nil
+            guard isGone(part) else { return false }
+            // the `.rels` of a link goes with the link, and no other goes at all
+            if let owner = part.relationshipsSource {
+                guard case .part(let link) = owner else { return true }
+                return !(isGone(link) && isLink(link))
+            }
+            return RemovablePart.kind(of: part, in: graph, package: reader, limits: limits) == nil && !isLink(part)
         }
         // a part the plan does not delete is `missingEntry` already
         let deleted = lost.filter { isDeleted($0) }

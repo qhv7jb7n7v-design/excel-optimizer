@@ -8,7 +8,8 @@ public enum L1Check: String, Codable, Sendable, CaseIterable, Comparable {
     /// L1-2: every part inflates to the CRC-32 and size of the directory (ADR-0001).
     case partCRC
     /// L1-3: directory and physical order = the source's minus deleted parts; only a calculation chain, printer
-    /// settings or the thumbnail of the package may be deleted, whatever the plan says.
+    /// settings, the thumbnail of the package or an external link with its `.rels` may be deleted, whatever the plan
+    /// says.
     case entrySet
     /// L1-4: an untouched entry is the source's byte for byte; its directory record differs only by the offset.
     case untouchedBytes
@@ -16,7 +17,8 @@ public enum L1Check: String, Codable, Sendable, CaseIterable, Comparable {
     case recompressedParts
     /// L1-6: an edited XML part is the source without the cuts, parses, and its selectors match nothing.
     /// A sheet changed by rule (ADR-0012) is the source with the patches of the rule; it is parsed only when it
-    /// also loses a relationship or an element by selector.
+    /// also loses a relationship or an element by selector. Another part with formulas (ADR-0013) is checked the same
+    /// way, and its lists of names and links are counted once more.
     case editedParts
     /// L1-7: OPC of the result (П-1): every part has a type, no broken relationships, no new orphans, and no
     /// part, changed or not, names a relationship its `.rels` has lost.
@@ -60,7 +62,7 @@ public enum L1Reason: String, Codable, Sendable, Comparable {
     case removedIdReferenced, rootChanged
     // L1-7
     case graphUnavailable, partWithoutContentType, brokenRelationship, newOrphan, overrideWithoutPart
-    /// A relationship, an `Override` or a `r:id` is gone, and the part it is about is not.
+    /// A relationship, an `Override`, a `r:id` or an `externalReference` is gone, and the part it is about is not.
     case declarationLost
     // L1-8
     case digestDiffers

@@ -63,6 +63,8 @@ final class L1Run {
     private(set) var partsChecked = 0
     /// What the edited parts of the result name in the relationships namespace, by the OPC key of the part.
     private(set) var namedRelationships: [String: Set<[UInt8]>] = [:]
+    /// The `r:id` of every `externalReference` the result lacks, by the part that lost it.
+    private(set) var cutLinks: [PartName: Set<[UInt8]>] = [:]
 
     init(
         result: ReadOnlyFile, source: PreflightResult, sourceSHA256: String, plan: ExecutionPlan,
@@ -169,8 +171,6 @@ final class L1Run {
                     checkRecompressed(sourceEntry, resultEntry, subject: subject)
                 }
             case .editSheet(let edit)?:
-                // the cutter does not renumber `[N]` yet, so L1 would prove the old numbers right
-                if edit.numbers != nil { fail(.editedParts, .modelDiffers, [subject]) }
                 checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
                 if let sourcePart = sourcePackage.index.entries[sourcePosition].part,
                     let resultPart = index.entries[resultPosition].part
@@ -179,9 +179,15 @@ final class L1Run {
                         sourcePart, resultPart, edit: edit, sourceReader: sourceReader, resultReader: resultReader,
                         limits: limits, subject: subject)
                 }
-            case .editFormulas?:
-                // L1 cannot check such an edit yet (design 4.2, T13): refuse
-                fail(.editedParts, .modelDiffers, [subject])
+            case .editFormulas(let edit)?:
+                checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
+                if let sourcePart = sourcePackage.index.entries[sourcePosition].part,
+                    let resultPart = index.entries[resultPosition].part
+                {
+                    try checkFormulaPart(
+                        sourcePart, resultPart, edit: edit, sourceReader: sourceReader, resultReader: resultReader,
+                        limits: limits, subject: subject)
+                }
             case .edit(let edits)?:
                 checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
                 if let sourcePart = sourcePackage.index.entries[sourcePosition].part,
@@ -592,23 +598,11 @@ final class L1Run {
             }
             return
         }
-        guard let source = try? sourceReader.stream(sourcePart) else {
-            fail(.editedParts, .sourceUnreadable, [subject])
-            return
-        }
-        guard let actual = try? resultReader.stream(resultPart) else {
-            fail(.editedParts, .resultUnreadable, [subject])
-            return
-        }
-        let expected = PatchedSource(source, patches: patches)
-        switch Self.compare(expected, actual) {
-        case .same: break
-        case .different: fail(.editedParts, .bytesDiffer, [subject])
-        case .expectedFailed:
-            fail(.editedParts, expected.spliceFailure == nil ? .sourceUnreadable : .lexerDesync, [subject])
-        case .actualFailed: fail(.editedParts, .resultUnreadable, [subject])
-        case .cancelled: throw .cancelled
-        }
+        guard
+            try checkPatched(
+                sourcePart, resultPart, patches: patches, sourceReader: sourceReader, resultReader: resultReader,
+                subject: subject)
+        else { return }
 
         let relationships = removedRelationshipIds(of: sourcePart)
         guard !edit.elements.isEmpty || !relationships.isEmpty else { return }
@@ -635,6 +629,120 @@ final class L1Run {
         case .failure: fail(.editedParts, .resultUnreadable, [subject])
         }
         try checkCancellation()
+    }
+
+    /// The result is the source with `patches`, compared chunk by chunk. False: one of the two is not there to read.
+    private func checkPatched(
+        _ sourcePart: PartName, _ resultPart: PartName, patches: SplicePatchList, sourceReader: ZipPackage,
+        resultReader: ZipPackage, subject: ObjectRef
+    ) throws(L1ValidationError) -> Bool {
+        guard let source = try? sourceReader.stream(sourcePart) else {
+            fail(.editedParts, .sourceUnreadable, [subject])
+            return false
+        }
+        guard let actual = try? resultReader.stream(resultPart) else {
+            fail(.editedParts, .resultUnreadable, [subject])
+            return false
+        }
+        let expected = PatchedSource(source, patches: patches)
+        switch Self.compare(expected, actual) {
+        case .same: break
+        case .different: fail(.editedParts, .bytesDiffer, [subject])
+        case .expectedFailed:
+            fail(.editedParts, expected.spliceFailure == nil ? .sourceUnreadable : .lexerDesync, [subject])
+        case .actualFailed: fail(.editedParts, .resultUnreadable, [subject])
+        case .cancelled: throw .cancelled
+        }
+        return true
+    }
+
+    // MARK: L1-6, another part with formulas (ADR-0013)
+
+    /// The bytes as for a sheet: the source with the patches `FormulaPartCutter` makes of the plan. The cutter wrote
+    /// the copy too, so what it cuts by position is counted once more by a reading that knows no patches: the names
+    /// and links of the result are those of the source without the positions of the plan, in order. Whether a new
+    /// number leads to the same workbook, and whether a name was in use, is for L2.
+    private func checkFormulaPart(
+        _ sourcePart: PartName, _ resultPart: PartName, edit: FormulaPartEdit, sourceReader: ZipPackage,
+        resultReader: ZipPackage, limits: ReadLimits, subject: ObjectRef
+    ) throws(L1ValidationError) {
+        guard let located = try? sourceReader.stream(sourcePart) else {
+            fail(.editedParts, .sourceUnreadable, [subject])
+            return
+        }
+        let patches: SplicePatchList
+        do throws(FormulaPartCutError) {
+            patches = try FormulaPartCutter.locate(edit, in: located, limits: limits).patches
+        } catch {
+            switch error {
+            case .splice(.cancelled): throw .cancelled
+            case .splice(.read): fail(.editedParts, .sourceUnreadable, [subject])
+            // the source does not give what the plan says it would
+            case .splice, .countsDiffer, .unexpectedMarkup, .numberInUnknownPlace, .tooManyPatches, .invalidEdit:
+                fail(.editedParts, .modelDiffers, [subject])
+            }
+            return
+        }
+        guard
+            try checkPatched(
+                sourcePart, resultPart, patches: patches, sourceReader: sourceReader, resultReader: resultReader,
+                subject: subject)
+        else { return }
+
+        // digits alone: nothing is gone that the bytes would not show
+        guard !edit.elements.isEmpty || edit.names != nil || edit.links != nil else { return }
+        try checkNoSelectorMatches(
+            edit.elements.filter { $0.modelPageSetupIds.isEmpty }.map(\.spliceEdit), in: resultPart,
+            resultReader: resultReader, limits: limits, subject: subject)
+        guard case .success(let before) = XMLModel.read(sourcePart, from: sourceReader, limits: limits) else {
+            fail(.editedParts, .sourceUnreadable, [subject])
+            return
+        }
+        try checkCancellation()
+        let after: XMLModel
+        switch XMLModel.read(resultPart, from: resultReader, limits: limits) {
+        case .success(let model): after = model
+        case .failure(.xml), .failure(.dtdForbidden):
+            fail(.editedParts, .malformedXML, [subject])
+            return
+        case .failure:
+            fail(.editedParts, .resultUnreadable, [subject])
+            return
+        }
+        try checkCancellation()
+        if before.root != after.root || before.conformance != after.conformance {
+            fail(.editedParts, .rootChanged, [subject])
+        }
+        let names = Self.split(before.names, by: edit.names)
+        let links = Self.split(before.links, by: edit.links)
+        if names?.kept != after.names || links?.kept != after.links {
+            fail(.editedParts, .modelDiffers, [subject])
+        }
+        if let cut = links?.cut, !cut.isEmpty { cutLinks[sourcePart] = Set(cut) }
+
+        namedRelationships[resultPart.asciiLowercased] = after.references
+        var removed = removedRelationshipIds(of: sourcePart)
+        var pageSetupIds = Set<[UInt8]>()
+        for element in edit.elements {
+            if case .pageSetup(let ids) = element.selector { removed.formUnion(ids.map { Array($0.utf8) }) }
+            pageSetupIds.formUnion(element.modelPageSetupIds)
+        }
+        if !after.pageSetupIds.isDisjoint(with: pageSetupIds) {
+            fail(.editedParts, .selectorStillMatches, [subject])
+        }
+        if !after.references.isDisjoint(with: removed) { fail(.editedParts, .removedIdReferenced, [subject]) }
+    }
+
+    /// nil: the list is not as long as the plan says, or a position is outside it.
+    private static func split<Item>(_ items: [Item], by cut: IndexedCut?) -> (kept: [Item], cut: [Item])? {
+        guard let cut else { return (items, []) }
+        let positions = Set(cut.indices.map(Int.init))
+        guard items.count == cut.total, positions.allSatisfy({ $0 < items.count }) else { return nil }
+        var parts: (kept: [Item], cut: [Item]) = ([], [])
+        for (position, item) in items.enumerated() {
+            if positions.contains(position) { parts.cut.append(item) } else { parts.kept.append(item) }
+        }
+        return parts
     }
 
     private enum Agreement { case same, different, expectedFailed, actualFailed, cancelled }
@@ -742,6 +850,11 @@ private struct XMLModel {
     var references: Set<[UInt8]> = []
     /// `r:id` of every `pageSetup` of SpreadsheetML: what `SpliceSelector.pageSetup` matches.
     var pageSetupIds: Set<[UInt8]> = []
+    /// `definedName` elements in order: a hash of the attributes and the body, with the digits after a "[" left out,
+    /// since they may change.
+    var names: [Int] = []
+    /// `r:id` of the `externalReference` elements in order; empty if there is none.
+    var links: [[UInt8]] = []
 
     static func read(_ part: PartName, from package: ZipPackage, limits: ReadLimits) -> Result<XMLModel, PartReadError>
     {
@@ -764,12 +877,17 @@ private final class XMLModelHandler: XMLEventHandler {
     private static let defaultElement = XMLName(.contentTypes, "Default")
     private static let overrideElement = XMLName(.contentTypes, "Override")
     private static let pageSetupElement = XMLName(.spreadsheetML, "pageSetup")
+    private static let definedNameElement = XMLName(.spreadsheetML, "definedName")
+    private static let externalReferenceElement = XMLName(.spreadsheetML, "externalReference")
     private static let referenceAttribute = XMLName(.officeRelationships, "id")
     private static let relationshipAttributes = ["Id", "Type", "Target", "TargetMode"].map { XMLName(nil, $0) }
     private static let defaultAttributes = ["Extension", "ContentType"].map { XMLName(nil, $0) }
     private static let overrideAttributes = ["PartName", "ContentType"].map { XMLName(nil, $0) }
     static let vocabulary = XMLVocabulary(
-        [relationshipElement, defaultElement, overrideElement, pageSetupElement, referenceAttribute]
+        [
+            relationshipElement, defaultElement, overrideElement, pageSetupElement, definedNameElement,
+            externalReferenceElement, referenceAttribute,
+        ]
             + relationshipAttributes + defaultAttributes
             + overrideAttributes)
 
@@ -777,12 +895,16 @@ private final class XMLModelHandler: XMLEventHandler {
     private let defaultID = vocabulary.id(of: defaultElement)
     private let overrideID = vocabulary.id(of: overrideElement)
     private let pageSetupID = vocabulary.id(of: pageSetupElement)
+    private let definedNameID = vocabulary.id(of: definedNameElement)
+    private let externalReferenceID = vocabulary.id(of: externalReferenceElement)
     private let referenceAttributeID = vocabulary.id(of: referenceAttribute)
     private let relationshipAttributeIDs = relationshipAttributes.compactMap { vocabulary.id(of: $0) }
     private let defaultAttributeIDs = defaultAttributes.compactMap { vocabulary.id(of: $0) }
     private let overrideAttributeIDs = overrideAttributes.compactMap { vocabulary.id(of: $0) }
 
     private(set) var model = XMLModel()
+    /// Of the open `definedName`.
+    private var nameHash: Hasher?
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
         // every attribute of the relationships namespace, under any local name (not a list of known names)
@@ -791,6 +913,19 @@ private final class XMLModelHandler: XMLEventHandler {
         if name == pageSetupID, let id = referenceAttributeID.flatMap({ element.attribute($0) }) {
             model.pageSetupIds.insert(Array(id.utf8))
         }
+        if name == externalReferenceID {
+            let id = referenceAttributeID.flatMap { element.attribute($0) }
+            model.links.append(id.map { Array($0.utf8) } ?? [])
+        }
+        if name == definedNameID, nameHash == nil {
+            var hash = Hasher()
+            element.forEachAttribute { _, namespace, value in
+                hash.combine(namespace)
+                hash.combine(Array(value.utf8))
+            }
+            nameHash = hash
+            return .collectText
+        }
         guard element.depth == 1 else { return .proceed }
         if name == relationshipID {
             model.relationships.append(Self.values(element, relationshipAttributeIDs))
@@ -798,6 +933,28 @@ private final class XMLModelHandler: XMLEventHandler {
             model.defaults.append(Self.values(element, defaultAttributeIDs))
         } else if name == overrideID {
             model.overrides.append(Self.values(element, overrideAttributeIDs))
+        }
+        return .proceed
+    }
+
+    func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
+        guard name == definedNameID else { return .proceed }
+        var isNumber = false
+        var body: [UInt8] = []
+        body.reserveCapacity(value.utf8.count)
+        for byte in value.utf8 {
+            if isNumber, (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte) { continue }
+            isNumber = byte == UInt8(ascii: "[")
+            body.append(byte)
+        }
+        nameHash?.combine(body)
+        return .proceed
+    }
+
+    func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
+        if name == definedNameID, let hash = nameHash {
+            model.names.append(hash.finalize())
+            nameHash = nil
         }
         return .proceed
     }

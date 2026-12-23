@@ -89,3 +89,186 @@ struct ForgedDeletion: Sendable, CustomTestStringConvertible {
         #expect(try Data(contentsOf: source) == before)
     }
 }
+
+// The same for external links (design 4.2, K-1 and K-2): only a part that the type, the one relationship from the
+// workbook and the root all call a link may go, and its `.rels` only with it.
+
+private let schemas = "http://schemas.openxmlformats.org/"
+private let link = PartName(rawValue: "/xl/externalLinks/externalLink1.xml")
+
+private struct LinkBook {
+    static let linkType = "spreadsheetml.externalLink+xml"
+    static let linkRoot = "externalLink"
+
+    /// What the workbook calls an external link.
+    var target = link
+    var type = Self.linkType
+    var root = Self.linkRoot
+    /// Another relationship to `target`, of the sheet.
+    var secondUse: String?
+    /// The relationship belongs to the sheet instead of the workbook.
+    var isOfSheet = false
+
+    private func rels(_ items: [(id: String, type: String, target: String)]) -> String {
+        "<Relationships xmlns=\"\(schemas)package/2006/relationships\">"
+            + items.map {
+                "<Relationship Id=\"\($0.id)\" Type=\"\(schemas)officeDocument/2006/relationships/\($0.type)\" "
+                    + "Target=\"\($0.target)\"\($0.type == "externalLinkPath" ? " TargetMode=\"External\"" : "")/>"
+            }.joined() + "</Relationships>"
+    }
+
+    func bytes() -> [UInt8] {
+        let main = "\(schemas)spreadsheetml/2006/main"
+        let references = isOfSheet ? "" : "<externalReferences><externalReference r:id=\"L1\"/></externalReferences>"
+        var parts = smallWorkbook(
+            workbook: "<workbook xmlns=\"\(main)\" xmlns:r=\"\(schemas)officeDocument/2006/relationships\"><sheets>"
+                + "<sheet name=\"S\" sheetId=\"1\" r:id=\"r1\"/></sheets>\(references)</workbook>",
+            sheet: "<worksheet xmlns=\"\(main)\"><sheetData/></worksheet>")
+        let prefix = "application/vnd.openxmlformats-officedocument."
+        parts[0].data = Array(
+            String(decoding: parts[0].data, as: UTF8.self).replacing(
+                "</Types>",
+                with: [
+                    ("/xl/worksheets/sheet1.xml", "spreadsheetml.worksheet+xml"),
+                    ("/xl/sharedStrings.xml", "spreadsheetml.sharedStrings+xml"), (target.rawValue, type),
+                ].map { "<Override PartName=\"\($0.0)\" ContentType=\"\(prefix)\($0.1)\"/>" }.joined() + "</Types>"
+            ).utf8)
+        let own = [(id: "L1", type: "externalLink", target: target.rawValue)]
+        parts[3] = PackagePart(
+            "xl/_rels/workbook.xml.rels",
+            rels(
+                [
+                    ("r1", "worksheet", "worksheets/sheet1.xml"), ("s1", "sharedStrings", "sharedStrings.xml"),
+                ] + (isOfSheet ? [] : own)))
+        let ofSheet = secondUse.map { [(id: "L2", type: $0, target: target.rawValue)] } ?? []
+        parts += [
+            PackagePart("xl/worksheets/_rels/sheet1.xml.rels", rels(ofSheet + (isOfSheet ? own : []))),
+            PackagePart("xl/sharedStrings.xml", "<sst xmlns=\"\(main)\"/>"),
+            PackagePart(String(target.rawValue.dropFirst()), "<\(root) xmlns=\"\(main)\"/>"),
+            PackagePart(
+                String(target.relationshipsPart.rawValue.dropFirst()),
+                rels([("x1", "externalLinkPath", "Book1.xlsx")])),
+        ]
+        return zip(parts)
+    }
+
+    /// What LINK-001 would ask for.
+    func changes() -> [PartChange] {
+        func cut(_ selector: ElementSelector) -> PartAction {
+            .edit([XMLEdit(selector: selector, removal: .element, expectedMatches: 1)])
+        }
+        let owner = PartName(rawValue: isOfSheet ? "/xl/worksheets/sheet1.xml" : "/xl/workbook.xml")
+        var changes = [
+            PartChange(part: target, action: .delete),
+            PartChange(part: target.relationshipsPart, action: .delete),
+            PartChange(part: owner.relationshipsPart, action: cut(.relationship(id: "L1"))),
+            PartChange(part: .contentTypes, action: cut(.contentTypeOverride(part: target))),
+        ]
+        if !isOfSheet {
+            let edit = FormulaPartEdit(links: IndexedCut(total: 1, indices: [0]))
+            changes.append(PartChange(part: owner, action: .editFormulas(edit)))
+        }
+        return changes
+    }
+
+    /// The failures of L1, empty if the copy was written.
+    func failures(_ changes: [PartChange]) async throws -> [L1Failure] {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appending(path: "source.xlsx")
+        let target = folder.appending(path: "copy.xlsx")
+        try Data(bytes()).write(to: source)
+        let before = try Data(contentsOf: source)
+        let gate = await preflight(source, limits: ReadLimits(), log: SilentLog())
+        #expect(gate.policy.writeBlockers.isEmpty)
+        // as if the Planner had made it: it lets no module do most of this
+        let plan = ExecutionPlan(
+            selected: [], changes: changes.map { PlannedChange(part: $0.part, action: $0.action, contributions: []) },
+            scope: .full, requiredConfirmations: [])
+        var failures: [L1Failure] = []
+        do {
+            _ = try await Executor.execute(
+                ExecutionRequest(
+                    plan: plan, granted: Set(WriteConfirmation.allCases),
+                    destination: .sibling(target, overwrite: false), source: source),
+                source: gate, progress: NoExecutionProgress())
+        } catch ExecutionError.validationFailed(let report) {
+            failures = report.failures
+            #expect(!failures.isEmpty)
+        }
+        #expect(FileManager.default.fileExists(atPath: target.path) == failures.isEmpty)
+        #expect(try Data(contentsOf: source) == before)
+        return failures
+    }
+}
+
+@Suite struct RemovedLinkTests {
+    private func notRemovable(_ parts: PartName...) -> L1Failure {
+        L1Failure(.entrySet, .partNotRemovable, subjects: parts.map { .part($0) })
+    }
+
+    @Test func aLinkGoesWithItsRelationships() async throws {
+        let book = LinkBook()
+        #expect(try await book.failures(book.changes()) == [])
+    }
+
+    @Test func aPartThatIsNoLinkStays() async throws {
+        let sheetType = "spreadsheetml.worksheet+xml"
+        let stylesType = "spreadsheetml.styles+xml"
+        let second = PartName(rawValue: "/xl/worksheets/sheet2.xml")
+        let styles = PartName(rawValue: "/xl/styles.xml")
+        let books = [
+            // the relationship lies; then the content type too; then only one of them
+            LinkBook(target: second, type: sheetType, root: "worksheet"),
+            LinkBook(target: second, root: "worksheet"),
+            LinkBook(target: styles, type: stylesType, root: "styleSheet"),
+            LinkBook(target: styles, root: "styleSheet"),
+            LinkBook(type: sheetType),
+        ]
+        for book in books {
+            let found = try await book.failures(book.changes())
+            #expect(
+                found.contains(notRemovable(book.target, book.target.relationshipsPart)), "\(book.type) \(book.root)")
+        }
+    }
+
+    @Test func aLinkWithAnotherUseStays() async throws {
+        for kind in ["externalLink", "oleObject"] {
+            let book = LinkBook(secondUse: kind)
+            #expect(
+                try await book.failures(book.changes()).contains(notRemovable(link, link.relationshipsPart)), "\(kind)")
+            // and when the plan cuts the second relationship as well
+            let second = XMLEdit(selector: .relationship(id: "L2"), removal: .element, expectedMatches: 1)
+            let rels = PartName(rawValue: "/xl/worksheets/_rels/sheet1.xml.rels")
+            let all = book.changes() + [PartChange(part: rels, action: .edit([second]))]
+            #expect(try await book.failures(all) == [notRemovable(link, link.relationshipsPart)], "\(kind)")
+        }
+        let ofSheet = LinkBook(isOfSheet: true)
+        #expect(try await ofSheet.failures(ofSheet.changes()) == [notRemovable(link, link.relationshipsPart)])
+    }
+
+    @Test func relationshipsGoOnlyWithTheLink() async throws {
+        let book = LinkBook()
+        let found = try await book.failures([PartChange(part: link.relationshipsPart, action: .delete)])
+        #expect(found.contains(notRemovable(link.relationshipsPart)))
+        #expect(
+            found.contains(L1Failure(.opcIntegrity, .declarationLost, subjects: [.part(link.relationshipsPart)])))
+        let sheetRels = PartName(rawValue: "/xl/worksheets/_rels/sheet1.xml.rels")
+        #expect(
+            try await book.failures([PartChange(part: sheetRels, action: .delete)]) == [notRemovable(sheetRels)])
+        // the link goes and leaves them behind
+        let left = try await book.failures(book.changes().filter { $0.part != link.relationshipsPart })
+        #expect(left == [L1Failure(.opcIntegrity, .newOrphan, subjects: [.part(link.relationshipsPart)])])
+    }
+
+    @Test func theOverrideOfAnotherPartStays() async throws {
+        let book = LinkBook()
+        let strings = PartName(rawValue: "/xl/sharedStrings.xml")
+        let other = XMLEdit(selector: .contentTypeOverride(part: strings), removal: .element, expectedMatches: 1)
+        let wrong = PartChange(part: .contentTypes, action: .edit([other]))
+        let found = try await book.failures(book.changes().map { $0.part == .contentTypes ? wrong : $0 })
+        #expect(found.contains(L1Failure(.opcIntegrity, .declarationLost, subjects: [.part(.contentTypes)])))
+        #expect(found.contains(L1Failure(.opcIntegrity, .overrideWithoutPart, subjects: [.part(link)])))
+    }
+}

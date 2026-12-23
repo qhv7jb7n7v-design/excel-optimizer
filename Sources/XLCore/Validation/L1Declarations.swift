@@ -1,8 +1,8 @@
 import XLPackage
 
-// L1-7, what may be cut besides the parts: a relationship or an `Override` only together with the part it is about,
-// and a `r:id` of `pageSetup` only together with its relationship. The two packages say what is gone; that it was
-// in the plan is no excuse.
+// L1-7, what may be cut besides the parts: a relationship only together with the part it leads to or the part it
+// belongs to, an `Override` only together with its part, and a `r:id` of `pageSetup` or an `externalReference` only
+// together with its relationship. The two packages say what is gone; that it was in the plan is no excuse.
 
 extension L1Run {
     func checkLostDeclarations(
@@ -14,6 +14,8 @@ extension L1Run {
         let kept = Set(result.relationships.map(RelationshipKey.init))
         let relationships = source.relationships.filter { relationship in
             guard !kept.contains(RelationshipKey(relationship)) else { return false }
+            // what a part that is gone referred to went with it: the address of the workbook of a link
+            if let owner = relationship.source, isGone(owner) { return false }
             guard case .part(let target) = relationship.target else { return true }
             return !isGone(target)
         }
@@ -51,6 +53,9 @@ extension L1Run {
                     subjects.insert(.part(change.part))
                 }
             }
+        }
+        for (part, ids) in cutLinks where !ids.isSubset(of: lost[part.asciiLowercased] ?? []) {
+            subjects.insert(.part(part))
         }
         for subject in subjects.sorted() { fail(.opcIntegrity, .declarationLost, [subject]) }
     }
