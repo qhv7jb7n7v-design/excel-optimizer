@@ -373,6 +373,70 @@
         }
       }
     },
+    "ui.optimize.confirm.definedNameRemoval.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If other workbooks, Word documents or queries refer to these names, they will show an error."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если на эти имена ссылаются другие книги, документы Word или запросы, там появится ошибка."
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.definedNameRemoval.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove unused names"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить неиспользуемые имена"
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.externalLinkRemoval.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Links to workbooks nothing refers to will be removed, with the saved copies of their data."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Будут удалены связи с книгами, на которые нет ссылок, и сохранённые копии их данных."
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.externalLinkRemoval.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove unused external links"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить неиспользуемые внешние связи"
+          }
+        }
+      }
+    },
     "ui.optimize.confirm.futureInputFormat.text": {
       "localizations": {
         "en": {
@@ -433,6 +497,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Итеративный расчёт"
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.plainNameRemoval.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They may have been made for navigation, for another workbook or by an add-in that keeps its settings there."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Их могли завести для навигации, для другой книги или надстройка хранит в них настройки."
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.plainNameRemoval.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove ordinary and hidden names"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалить обычные и скрытые имена"
           }
         }
       }
@@ -1557,6 +1653,38 @@
         }
       }
     },
+    "ui.optimize.warn.definedNameRemoval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other workbooks and documents that use these names will show an error."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В других книгах и документах, где используются эти имена, появится ошибка."
+          }
+        }
+      }
+    },
+    "ui.optimize.warn.externalLinkRemoval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The saved data of the linked workbooks goes with the links."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместе со связями пропадут сохранённые данные связанных книг."
+          }
+        }
+      }
+    },
     "ui.optimize.warn.futureInputFormat": {
       "localizations": {
         "en": {
@@ -1585,6 +1713,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Итеративный расчёт включён или не определён: порядок пересчёта может повлиять на результат."
+          }
+        }
+      }
+    },
+    "ui.optimize.warn.plainNameRemoval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names made for use outside the workbook will be lost."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пропадут имена, заведённые для использования вне книги."
           }
         }
       }

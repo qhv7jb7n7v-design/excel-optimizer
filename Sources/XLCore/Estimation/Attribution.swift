@@ -21,11 +21,20 @@ public enum SavingVerdict: String, Codable, Sendable {
     case nothingToGain
     /// `tidy` (ADR-0012 §4): it takes no byte off, but it changes the workbook as promised, so it is written.
     case applies
+    /// The links are held by names: they would go with the names (design 4.2, section 6). No copy for it alone.
+    case waits
+
+    var isWorthWriting: Bool {
+        switch self {
+        case .saves, .applies: true
+        case .nothingToGain, .waits: false
+        }
+    }
 }
 
 extension Sequence<OpportunitySaving> {
     /// The one condition for a copy (design 3.2, 4.3): something saves, or something tidies.
-    public var isWorthWriting: Bool { contains { $0.verdict != .nothingToGain } }
+    public var isWorthWriting: Bool { contains { $0.verdict.isWorthWriting } }
 }
 
 extension SavingsEstimate {
@@ -81,7 +90,7 @@ extension PlannedChange {
     var isMeasuredTwice: Bool {
         guard recompressionRequested else { return false }
         return switch action {
-        case .edit, .editSheet: true
+        case .edit, .editSheet, .editFormulas: true
         case .delete, .recompressIfSmaller: false
         }
     }
@@ -194,7 +203,7 @@ enum Attribution {
                 bytes += sheet.cells == nil ? counts.tally.lineBytesAlone : counts.tally.lineBytesTogether
             }
             if !own.formats.isEmpty { bytes += counts.formats.cutBytes }
-        case .delete, .recompressIfSmaller: break
+        case .delete, .recompressIfSmaller, .editFormulas: break
         }
         return max(1, bytes)
     }

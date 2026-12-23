@@ -1429,6 +1429,38 @@
         }
       }
     },
+    "md.confirmation.definedNameRemoval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unused names will be removed; other workbooks, documents and queries that use them cannot be checked"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "неиспользуемые имена будут удалены; другие книги, документы и запросы, которые на них ссылаются, проверить нельзя"
+          }
+        }
+      }
+    },
+    "md.confirmation.externalLinkRemoval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "links to workbooks nothing refers to will be removed, with the saved copies of their data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "будут удалены связи с книгами, на которые нет ссылок, и сохранённые копии их данных"
+          }
+        }
+      }
+    },
     "md.confirmation.futureInputFormat": {
       "localizations": {
         "en": {
@@ -1457,6 +1489,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "включён или неизвестен итеративный расчёт: порядок пересчёта может иметь значение"
+          }
+        }
+      }
+    },
+    "md.confirmation.plainNameRemoval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ordinary and hidden names will be removed too; they may have been made for use outside the workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "будут удалены и обычные, и скрытые имена; их могли завести для использования вне книги"
           }
         }
       }

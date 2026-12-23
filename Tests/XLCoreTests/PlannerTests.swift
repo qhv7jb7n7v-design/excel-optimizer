@@ -545,3 +545,122 @@ private func planned(_ plan: ExecutionPlan, _ part: PartName) -> PlannedChange? 
         #expect(pkg001.selectedByDefault)
     }
 }
+
+/// Changes of the book (ADR-0013): NAME-001 and LINK-001 give one basis and a part of it each.
+private let workbook = PartName(rawValue: "/xl/workbook.xml")
+
+private func bookBasis(names: Int = 3) -> BookBasis {
+    BookBasis(
+        workbook: workbook, names: names,
+        candidates: [NameCandidate(index: 0, group: .broken, names: [1], holds: [], numbers: [])],
+        links: [
+            BookLink(
+                part: PartName(rawValue: "/xl/externalLinks/externalLink1.xml"), relationship: "rId3", isHeld: false,
+                isMovable: true)
+        ],
+        places: [])
+}
+
+private func bookOpportunity(_ id: String, _ part: BookChangePart, basis: BookBasis = bookBasis())
+    -> OptimizationOpportunity
+{
+    OptimizationOpportunity(
+        id: OpportunityID(rawValue: id), risk: .medium, confirmations: [.definedNameRemoval],
+        changeSet: ChangeSet([], book: BookChange(basis: basis, part: part)))
+}
+
+private let brokenNames = bookOpportunity("NAME-001.broken", .names(.broken))
+private let externalNames = bookOpportunity("NAME-001.external", .names(.external))
+private let linkRemoval = bookOpportunity("LINK-001", .links)
+
+@Suite struct PlannerBookTests {
+    @Test func aBookChangeIsAChangeOfFullScope() throws {
+        #expect(!brokenNames.changeSet.isEmpty)
+        #expect(brokenNames.changeSet.scope == .full)
+        _ = try Planner(policy: policy(), opportunities: [brokenNames])
+        let planner = try Planner(policy: policy(scope: .packageOnly), opportunities: [brokenNames])
+        #expect(throws: PlanError.scopeNotAllowed(brokenNames.id, needed: .full, allowed: .packageOnly)) {
+            try planner.plan(selection: [brokenNames.id])
+        }
+    }
+
+    @Test func equalBasesAreMerged() throws {
+        let book = try #require(try Planner.book(of: [linkRemoval, brokenNames, externalNames, pkg001]))
+        #expect(book.basis == bookBasis())
+        #expect(book.names == [.broken: brokenNames.id, .external: externalNames.id])
+        #expect(book.links == linkRemoval.id)
+        #expect(book.owners == [linkRemoval.id, brokenNames.id, externalNames.id])
+        #expect(try Planner.book(of: [pkg001]) == nil)
+    }
+
+    /// Nothing turns the selection into parts yet: the plan is refused, not made without the change.
+    @Test func aBookChangeIsRefusedForNow() throws {
+        let planner = try Planner(policy: policy(), opportunities: [brokenNames, externalNames, linkRemoval, pkg001])
+        #expect(throws: PlanError.invalidOpportunity(linkRemoval.id, .notYetSupported)) {
+            try planner.plan(selection: ids("NAME-001.broken", "NAME-001.external", "LINK-001", "PKG-001"))
+        }
+        // unselected, it is in nobody's way
+        #expect(try planner.plan(selection: [pkg001.id]).selected == [pkg001.id])
+    }
+
+    @Test func differentBasesConflict() throws {
+        let other = bookOpportunity("NAME-001.external", .names(.external), basis: bookBasis(names: 4))
+        for order in [[brokenNames, other], [other, brokenNames]] {
+            #expect(
+                throws: PlanError.conflict(
+                    PlanConflict(
+                        part: workbook, opportunities: [brokenNames.id, other.id], reason: .bookBasisDiffers))
+            ) {
+                try Planner(policy: policy(), opportunities: order).plan(selection: [brokenNames.id, other.id])
+            }
+        }
+    }
+
+    @Test func onePartOfTheBookAskedTwiceConflicts() {
+        for part in [BookChangePart.names(.hidden), .links] {
+            let pair = [bookOpportunity("A", part), bookOpportunity("B", part)]
+            #expect(
+                throws: PlanError.conflict(
+                    PlanConflict(part: workbook, opportunities: pair.map(\.id), reason: .sameSelector))
+            ) {
+                try Planner.book(of: pair)
+            }
+        }
+    }
+
+    @Test func formulaEditsAndNumbersAreTheirsAlone() {
+        let numbers = LinkNumbers(moves: [LinkMove(old: 2, new: 1)], expected: 1)
+        for action in [
+            PartAction.editFormulas(FormulaPartEdit(numbers: numbers)),
+            .editSheet(SheetEdit(numbers: numbers)),
+        ] {
+            let bad = opportunity("X", [PartChange(part: sheet1, action: action)])
+            #expect(throws: PlanError.invalidOpportunity(bad.id, .plannerOnly)) {
+                try Planner(policy: policy(), opportunities: [bad])
+            }
+        }
+    }
+
+    /// The Planner's own numbers join a range edit of the sheet and are not dropped on the way.
+    @Test func numbersStayInAMergedSheetEdit() throws {
+        let numbers = LinkNumbers(moves: [LinkMove(old: 2, new: 1)], expected: 1)
+        let resolved = Contribution(opportunity: linkRemoval.id, action: .editSheet(SheetEdit(numbers: numbers)))
+        let trim = Contribution(
+            opportunity: range001.id, action: .editSheet(SheetEdit(basis: basis, cells: cellTrim)))
+        let merged = try Planner.merge(part: sheet1, [resolved, trim])
+        #expect(merged.action == .editSheet(SheetEdit(basis: basis, cells: cellTrim, numbers: numbers)))
+        #expect(throws: PlanError.self) {
+            try Planner.merge(
+                part: sheet1, [resolved, Contribution(opportunity: range001.id, action: resolved.action)])
+        }
+    }
+
+    @Test func waitingIsNoReasonForACopy() {
+        func saving(_ verdict: SavingVerdict) -> OpportunitySaving {
+            OpportunitySaving(id: linkRemoval.id, bytes: 0, verdict: verdict)
+        }
+        #expect(![saving(.waits), saving(.nothingToGain)].isWorthWriting)
+        #expect([saving(.waits), saving(.applies)].isWorthWriting)
+        #expect([saving(.waits), saving(.saves)].isWorthWriting)
+    }
+}

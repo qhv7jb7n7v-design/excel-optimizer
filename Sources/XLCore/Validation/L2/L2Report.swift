@@ -22,6 +22,12 @@ public enum L2Check: String, Codable, Sendable, CaseIterable, Comparable {
     case counts
     /// Conditional formatting: the blocks, or the rules that apply to a cell.
     case formatRules
+    /// Names of the workbook: one is gone, added or changed other than declared, or a removed one is still used.
+    case definedNames
+    /// External links: other than the declared ones are gone.
+    case externalLinks
+    /// An `[N]` of a formula leads to another workbook than it did.
+    case linkTargets
     /// Something could not be read or decided: nothing is proven, so it is a difference.
     case unreadable
 

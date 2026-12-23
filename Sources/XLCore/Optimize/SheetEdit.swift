@@ -192,15 +192,18 @@ public struct SheetEdit: Codable, Sendable, Hashable {
     public let lines: LineStyleTrim?
     /// RANGE-003, sorted by `block`.
     public let formats: [FormatBlockEdit]
+    /// The new numbers of the external links (ADR-0013): filled by the Planner only.
+    public let numbers: LinkNumbers?
 
     public init(
         elements: [XMLEdit] = [], basis: SheetBasis? = nil, cells: CellTrim? = nil, lines: LineStyleTrim? = nil,
-        formats: [FormatBlockEdit] = []
+        formats: [FormatBlockEdit] = [], numbers: LinkNumbers? = nil
     ) {
         self.elements = elements
         self.basis = basis
         self.cells = cells
         self.lines = lines
         self.formats = formats.sorted { $0.block < $1.block }
+        self.numbers = numbers
     }
 }

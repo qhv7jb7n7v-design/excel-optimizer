@@ -40,6 +40,7 @@ extension L1Run {
                 switch change.action {
                 case .edit(let edits): edits
                 case .editSheet(let sheet): sheet.elements
+                case .editFormulas(let formulas): formulas.elements
                 case .delete, .recompressIfSmaller: []
                 }
             for edit in edits {

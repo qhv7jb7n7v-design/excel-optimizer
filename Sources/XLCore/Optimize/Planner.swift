@@ -40,6 +40,8 @@ public enum InvalidOpportunityReason: String, Codable, Sendable, Hashable {
     /// fills them) or with one format block twice.
     case malformedSheetEdit
     case mediumWithoutConfirmation  // MEDIUM only with the user's confirmation (НФТ-5)
+    case plannerOnly  // `editFormulas` and the numbers of a sheet edit come from the Planner, not from a module
+    case notYetSupported  // a change of the book: nothing turns it into parts yet (task T2 of design 4.2)
 }
 
 public enum SpliceFailure: String, Codable, Sendable, Hashable {
@@ -68,6 +70,7 @@ public enum ConflictReason: String, Codable, Sendable, Hashable {
     case deleteAndEdit, deletedTwice, sameSelector, overlappingSelectors
     case basisDiffers  // two sheet edits of one part rely on different bases: a code error
     case sameSheetField  // two opportunities set the same field of a sheet edit
+    case bookBasisDiffers  // two changes of the book rely on different bases: a code error
 }
 
 /// What one selected opportunity asked for on one part, kept for attribution (design 2.2 §6.2).
@@ -173,6 +176,11 @@ public struct Planner: Sendable {
             changes.append(try Self.merge(part: part, group.map(\.contribution)))
         }
 
+        // a book change that no one turns into parts must not pass for done
+        if let book = try Self.book(of: selected), let first = book.owners.first {
+            throw .invalidOpportunity(first, .notYetSupported)
+        }
+
         var confirmations = Set(policy.writeConfirmations)
         for opportunity in selected { confirmations.formUnion(opportunity.confirmations) }
         return ExecutionPlan(
@@ -192,6 +200,36 @@ public struct Planner: Sendable {
 
     // MARK: - Merge
 
+    /// The changes of the book of the selected, on one basis; nil when there are none. `selected` comes sorted by
+    /// id, so the pair a conflict names does not depend on the order of the modules.
+    static func book(of selected: [OptimizationOpportunity]) throws(PlanError) -> BookSelection? {
+        var first: (basis: BookBasis, by: OpportunityID)?
+        var names: [NameGroup: OpportunityID] = [:]
+        var links: OpportunityID?
+        for opportunity in selected {
+            guard let book = opportunity.changeSet.book else { continue }
+            let id = opportunity.id
+            func conflict(_ other: OpportunityID, _ reason: ConflictReason) -> PlanError {
+                .conflict(PlanConflict(part: book.basis.workbook, opportunities: [other, id], reason: reason))
+            }
+            if let first {
+                if first.basis != book.basis { throw conflict(first.by, .bookBasisDiffers) }
+            } else {
+                first = (book.basis, id)
+            }
+            // two operations that ask for one cut
+            switch book.part {
+            case .names(let group):
+                if let other = names[group] { throw conflict(other, .sameSelector) }
+                names[group] = id
+            case .links:
+                if let links { throw conflict(links, .sameSelector) }
+                links = id
+            }
+        }
+        return first.map { BookSelection(basis: $0.basis, names: names, links: links) }
+    }
+
     static func merge(part: PartName, _ contributions: [Contribution]) throws(PlanError) -> PlannedChange {
         let sorted = contributions.sorted { $0.opportunity < $1.opportunity }
         let deleters = sorted.filter { $0.action == .delete }.map(\.opportunity)
@@ -204,6 +242,9 @@ public struct Planner: Sendable {
             case .editSheet(let sheet):
                 sheets.append((sheet, contribution.opportunity))
                 edits += sheet.elements.map { ($0, contribution.opportunity) }
+            case .editFormulas:
+                // no module gives one; how the Planner's own meets other actions is not decided here
+                throw .invalidOpportunity(contribution.opportunity, .plannerOnly)
             }
         }
         // checked even when the part is deleted: a disagreement is a code error either way
@@ -227,7 +268,7 @@ public struct Planner: Sendable {
                 action = .editSheet(
                     SheetEdit(
                         elements: joined, basis: sheet.basis, cells: sheet.cells, lines: sheet.lines,
-                        formats: sheet.formats))
+                        formats: sheet.formats, numbers: sheet.numbers))
             } else {
                 action = .edit(joined)
             }
@@ -250,6 +291,7 @@ public struct Planner: Sendable {
         var cells: (value: CellTrim, by: OpportunityID)?
         var lines: (value: LineStyleTrim, by: OpportunityID)?
         var formats: (value: [FormatBlockEdit], by: OpportunityID)?
+        var numbers: (value: LinkNumbers, by: OpportunityID)?
         for (sheet, id) in sheets {
             if let value = sheet.basis {
                 if let basis, basis.value != value { throw conflict(basis.by, id, .basisDiffers) }
@@ -267,9 +309,14 @@ public struct Planner: Sendable {
                 if let formats { throw conflict(formats.by, id, .sameSheetField) }
                 formats = (sheet.formats, id)
             }
+            if let value = sheet.numbers {
+                if let numbers { throw conflict(numbers.by, id, .sameSheetField) }
+                numbers = (value, id)
+            }
         }
         return SheetEdit(
-            basis: basis?.value, cells: cells?.value, lines: lines?.value, formats: formats?.value ?? [])
+            basis: basis?.value, cells: cells?.value, lines: lines?.value, formats: formats?.value ?? [],
+            numbers: numbers?.value)
     }
 
     /// Two edits may not match one element: the cut ranges would intersect or repeat.
@@ -314,7 +361,10 @@ public struct Planner: Sendable {
                     if edit.expectedMatches < 1 { throw invalid(.nonPositiveMatches) }
                     try validate(edit.selector, edit.removal, in: change.part, invalid)
                 }
+            case .editFormulas:
+                throw invalid(.plannerOnly)
             case .editSheet(let sheet):
+                if sheet.numbers != nil { throw invalid(.plannerOnly) }
                 if change.part.isPackageMetadata { throw invalid(.selectorOutsidePart) }
                 if !sheet.elements.isEmpty { throw invalid(.malformedSheetEdit) }
                 if sheet.cells == nil, sheet.lines == nil, sheet.formats.isEmpty { throw invalid(.emptyEdit) }

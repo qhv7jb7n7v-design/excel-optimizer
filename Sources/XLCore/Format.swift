@@ -64,6 +64,9 @@ public enum WriteConfirmation: String, Codable, Sendable, CaseIterable, Comparab
     case futureInputFormat  // RANGE-002: new input below or to the right of the data loses the line style
     case blankSheetFormats  // RANGE-001.noData: a sheet without data loses the formats set in advance
     case conditionalFormatMerge  // RANGE-003: conditional formatting rules are merged
+    case definedNameRemoval  // NAME-001: unused names go; other workbooks and documents are not searched
+    case plainNameRemoval  // NAME-001, ordinary and hidden names: they may have been made for use outside
+    case externalLinkRemoval  // LINK-001: unused links and the saved data of their workbooks go
 
     /// By raw value: plans and reports list confirmations in one stable order.
     public static func < (lhs: WriteConfirmation, rhs: WriteConfirmation) -> Bool {

@@ -169,6 +169,8 @@ final class L1Run {
                     checkRecompressed(sourceEntry, resultEntry, subject: subject)
                 }
             case .editSheet(let edit)?:
+                // the cutter does not renumber `[N]` yet, so L1 would prove the old numbers right
+                if edit.numbers != nil { fail(.editedParts, .modelDiffers, [subject]) }
                 checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
                 if let sourcePart = sourcePackage.index.entries[sourcePosition].part,
                     let resultPart = index.entries[resultPosition].part
@@ -177,6 +179,9 @@ final class L1Run {
                         sourcePart, resultPart, edit: edit, sourceReader: sourceReader, resultReader: resultReader,
                         limits: limits, subject: subject)
                 }
+            case .editFormulas?:
+                // L1 cannot check such an edit yet (design 4.2, T13): refuse
+                fail(.editedParts, .modelDiffers, [subject])
             case .edit(let edits)?:
                 checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
                 if let sourcePart = sourcePackage.index.entries[sourcePosition].part,

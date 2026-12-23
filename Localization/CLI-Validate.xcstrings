@@ -193,6 +193,22 @@
         }
       }
     },
+    "md.validate.expected.externalLink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an unused external link"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "неиспользуемая внешняя связь"
+          }
+        }
+      }
+    },
     "md.validate.expected.printerSettings": {
       "localizations": {
         "en": {

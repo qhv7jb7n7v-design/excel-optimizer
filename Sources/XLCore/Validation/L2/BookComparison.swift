@@ -34,7 +34,7 @@ public struct BookPartDifference: Codable, Sendable, Hashable, Comparable {
 /// Not a difference, and never passed over in silence.
 public struct BookExpectedAbsence: Codable, Sendable, Hashable, Comparable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
-        case calcChain, thumbnail, printerSettings
+        case calcChain, thumbnail, printerSettings, externalLink
     }
 
     public let part: PartName

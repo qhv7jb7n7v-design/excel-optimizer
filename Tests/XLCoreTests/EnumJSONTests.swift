@@ -134,7 +134,8 @@ private func expectUnknownKind<Value: Decodable>(_ type: Value.Type, sourceLocat
         #expect(
             WriteConfirmation.allCases.map(\.rawValue) == [
                 "signedPackage", "iterativeCalculation", "printerSettingsReset", "usedRangeChange",
-                "futureInputFormat", "blankSheetFormats", "conditionalFormatMerge",
+                "futureInputFormat", "blankSheetFormats", "conditionalFormatMerge", "definedNameRemoval",
+                "plainNameRemoval", "externalLinkRemoval",
             ])
         try expectRoundTrip(
             PlanConflict(
@@ -175,7 +176,57 @@ private func expectUnknownKind<Value: Decodable>(_ type: Value.Type, sourceLocat
         #expect(try JSONDecoder().decode(OptimizationOpportunity.self, from: Data(json.utf8)) == tidy)
     }
 
+    @Test func bookChange() throws {
+        try expectRoundTrip(BookChangePart.names(.broken), #"{"group":0,"kind":"names"}"#)
+        try expectRoundTrip(BookChangePart.links, #"{"kind":"links"}"#)
+        #expect(NameGroup.allCases.map(\.rawValue) == [0, 1, 2, 3])
+
+        let basis = BookBasis(
+            workbook: PartName(rawValue: "/xl/workbook.xml"), names: 2,
+            candidates: [
+                NameCandidate(
+                    index: 1, group: .hidden, names: [0], holds: [2], numbers: [LinkCount(number: 2, count: 3)])
+            ],
+            links: [BookLink(part: part, relationship: "rId1", isHeld: true, isMovable: false)],
+            places: [NumberedPart(part: drawing, isSheet: false, counts: [LinkCount(number: 1, count: 1)])])
+        let change = BookChange(basis: basis, part: .links)
+        #expect(try JSONDecoder().decode(BookChange.self, from: Data(encoded(change).utf8)) == change)
+        let set = ChangeSet([], book: change)
+        #expect(try JSONDecoder().decode(ChangeSet.self, from: Data(encoded(set).utf8)) == set)
+        // without a book the form of 0.3 stays
+        try expectRoundTrip(ChangeSet([]), #"{"changes":[],"scope":"packageOnly"}"#)
+    }
+
+    @Test func formulaEditAndLinkNumbers() throws {
+        let numbers = LinkNumbers(moves: [LinkMove(old: 3, new: 2), LinkMove(old: 2, new: 1)], expected: 4)
+        try expectRoundTrip(
+            numbers, #"{"expected":4,"moves":[{"new":1,"old":2},{"new":2,"old":3}]}"#)
+        try expectRoundTrip(
+            PartAction.editFormulas(FormulaPartEdit(names: IndexedCut(total: 5, indices: [4, 0]))),
+            #"{"formulas":{"elements":[],"names":{"indices":[0,4],"total":5}},"kind":"editFormulas"}"#)
+        let full = PartAction.editFormulas(
+            FormulaPartEdit(
+                elements: [XMLEdit(selector: .relationship(id: "rId3"), removal: .element, expectedMatches: 1)],
+                names: IndexedCut(total: 1, indices: [0]), links: IndexedCut(total: 2, indices: [1]),
+                numbers: numbers))
+        #expect(try JSONDecoder().decode(PartAction.self, from: Data(encoded(full).utf8)) == full)
+        #expect(ChangeSet([PartChange(part: drawing, action: full)]).scope == .full)
+        try expectRoundTrip(
+            PartAction.editSheet(SheetEdit(numbers: LinkNumbers(moves: [], expected: 0))),
+            #"{"kind":"editSheet","sheet":{"elements":[],"formats":[],"numbers":{"expected":0,"moves":[]}}}"#)
+    }
+
+    @Test func newValuesOfNamesAndLinks() throws {
+        #expect(ConflictReason.bookBasisDiffers.rawValue == "bookBasisDiffers")
+        try expectRoundTrip(SavingVerdict.waits, #""waits""#)
+        try expectRoundTrip(L2Check.definedNames, #""definedNames""#)
+        try expectRoundTrip(L2Check.externalLinks, #""externalLinks""#)
+        try expectRoundTrip(L2Check.linkTargets, #""linkTargets""#)
+        try expectRoundTrip(BookExpectedAbsence.Kind.externalLink, #""externalLink""#)
+    }
+
     @Test func anUnknownKindIsRejected() {
+        expectUnknownKind(BookChangePart.self)
         expectUnknownKind(TextArgument.self)
         expectUnknownKind(SheetKey.self)
         expectUnknownKind(ObjectRef.self)

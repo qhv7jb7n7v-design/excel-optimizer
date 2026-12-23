@@ -1761,6 +1761,22 @@
         }
       }
     },
+    "ui.optimize.l2.definedNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "defined names differ"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "имена книги отличаются"
+          }
+        }
+      }
+    },
     "ui.optimize.l2.dimension": {
       "localizations": {
         "en": {
@@ -1777,6 +1793,22 @@
         }
       }
     },
+    "ui.optimize.l2.externalLinks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "external links differ"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "внешние связи отличаются"
+          }
+        }
+      }
+    },
     "ui.optimize.l2.formatRules": {
       "localizations": {
         "en": {
@@ -1789,6 +1821,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "условное форматирование"
+          }
+        }
+      }
+    },
+    "ui.optimize.l2.linkTargets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a formula leads to another workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "формула ведёт в другую книгу"
           }
         }
       }

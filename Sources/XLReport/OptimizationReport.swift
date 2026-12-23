@@ -53,6 +53,8 @@ public struct OptimizationEntry: Codable, Sendable, Hashable {
         case nothingToGain
         /// It takes no bytes off, but tidies the workbook (RANGE-002, RANGE-003): worth writing all the same.
         case applies
+        /// The links would go if the names that hold them did; no copy is written for it alone.
+        case waits
     }
 
     public let id: OpportunityID

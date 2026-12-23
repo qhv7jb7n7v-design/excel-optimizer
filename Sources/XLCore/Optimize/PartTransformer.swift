@@ -150,8 +150,13 @@ final class PartTransformer {
                 actions[entry] = .replace(onlyIfSmaller: false)
                 edits = list.map(\.spliceEdit)
             case .editSheet(let edit):
+                // nothing renumbers `[N]` yet (design 4.2, T5): leaving the numbers would be a silent skip
+                guard edit.numbers == nil else { throw .unwritable(reason: "linkNumbersNotSupported") }
                 actions[entry] = .replace(onlyIfSmaller: false)
                 sheet = edit
+            case .editFormulas:
+                // design 4.2, T4
+                throw .unwritable(reason: "editFormulasNotSupported")
             }
             var job = PartJob(
                 entry: entry, part: part, edits: edits, sourceSize: info.uncompressedSize, sourceCRC: info.crc32)

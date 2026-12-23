@@ -51,3 +51,10 @@
 - Ошибку в `VBAReader` и `MashupReader`: у модуля и L2 они общие.
 - Имя, которое макрос собирает из кусков, и ссылки из других книг и документов. Поэтому NAME-001 – MEDIUM с предупреждением.
 - Место, о котором не знают ни карта, ни код.
+
+## Уточнения при реализации (T1)
+
+- `IndexedCut { total, indices }` – общее число элементов в исходнике и отсортированные номера вырезаемых.
+- `InvalidOpportunityReason`: `plannerOnly` (`editFormulas` или `SheetEdit.numbers` пришли от модуля) и временный `notYetSupported` (изменение книги некому разложить по частям; снимает T2).
+- Две операции с одной и той же частью книги (одна группа имён или связи дважды) – `ConflictReason.sameSelector`.
+- До T2, T4, T5 и T13 новые действия отклоняются: `Planner` (`notYetSupported`), `PartTransformer` (`editFormulasNotSupported`, `linkNumbersNotSupported`), L1 (`editedParts` / `modelDiffers`).

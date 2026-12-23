@@ -196,6 +196,7 @@ extension ReportExporter {
         case .saves: .saves
         case .nothingToGain: .nothingToGain
         case .applies: .applies
+        case .waits: .waits
         }
     }
 

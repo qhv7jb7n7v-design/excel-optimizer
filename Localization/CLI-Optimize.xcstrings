@@ -1217,6 +1217,22 @@
         }
       }
     },
+    "md.optimize.op.waits": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "waits until the names that hold the links are removed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ждёт удаления имён, которые держат связи"
+          }
+        }
+      }
+    },
     "md.optimize.operations.none": {
       "localizations": {
         "en": {

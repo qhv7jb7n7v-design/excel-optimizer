@@ -84,6 +84,12 @@ public struct ConfirmationPresenter: Sendable {
             (.optimizeConfirmBlankSheetFormatsTitle, .optimizeConfirmBlankSheetFormatsText)
         case .conditionalFormatMerge:
             (.optimizeConfirmConditionalFormatMergeTitle, .optimizeConfirmConditionalFormatMergeText)
+        case .definedNameRemoval:
+            (.optimizeConfirmDefinedNameRemovalTitle, .optimizeConfirmDefinedNameRemovalText)
+        case .plainNameRemoval:
+            (.optimizeConfirmPlainNameRemovalTitle, .optimizeConfirmPlainNameRemovalText)
+        case .externalLinkRemoval:
+            (.optimizeConfirmExternalLinkRemovalTitle, .optimizeConfirmExternalLinkRemovalText)
         }
     }
 
@@ -98,6 +104,9 @@ public struct ConfirmationPresenter: Sendable {
         case .futureInputFormat: localizer.string(UIKey.optimizeWarnFutureInputFormat.rawValue)
         case .blankSheetFormats: localizer.string(UIKey.optimizeWarnBlankSheetFormats.rawValue)
         case .conditionalFormatMerge: localizer.string(UIKey.optimizeWarnConditionalFormatMerge.rawValue)
+        case .definedNameRemoval: localizer.string(UIKey.optimizeWarnDefinedNameRemoval.rawValue)
+        case .plainNameRemoval: localizer.string(UIKey.optimizeWarnPlainNameRemoval.rawValue)
+        case .externalLinkRemoval: localizer.string(UIKey.optimizeWarnExternalLinkRemoval.rawValue)
         }
     }
 }

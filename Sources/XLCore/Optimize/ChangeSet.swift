@@ -6,13 +6,16 @@ public struct ChangeSet: Codable, Sendable, Hashable {
     public let changes: [PartChange]
     /// Derived, never declared by a module: `.full` once a part outside the OPC metadata is edited.
     public let scope: WriteScope
+    /// A change the Planner turns into parts once the selection is known (ADR-0013).
+    public let book: BookChange?
 
-    public init(_ changes: [PartChange]) {
+    public init(_ changes: [PartChange], book: BookChange? = nil) {
         self.changes = changes.sorted { $0.part < $1.part }
-        scope = Self.scope(of: changes)
+        self.book = book
+        scope = book == nil ? Self.scope(of: changes) : .full
     }
 
-    public var isEmpty: Bool { changes.isEmpty }
+    public var isEmpty: Bool { changes.isEmpty && book == nil }
 
     /// `.rels` and `[Content_Types].xml` are package metadata; deleting or recompressing a part does not
     /// touch content. Anything else edited (a sheet's `pageSetup`) is a content change.
@@ -20,7 +23,7 @@ public struct ChangeSet: Codable, Sendable, Hashable {
         for change in changes {
             switch change.action {
             case .delete, .recompressIfSmaller: continue
-            case .editSheet: return .full
+            case .editSheet, .editFormulas: return .full
             case .edit(let edits):
                 if !change.part.isPackageMetadata { return .full }
                 if edits.contains(where: { if case .pageSetup = $0.selector { true } else { false } }) { return .full }
@@ -29,11 +32,13 @@ public struct ChangeSet: Codable, Sendable, Hashable {
         return .packageOnly
     }
 
-    private enum CodingKeys: String, CodingKey { case changes, scope }
+    private enum CodingKeys: String, CodingKey { case changes, scope, book }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(try container.decode([PartChange].self, forKey: .changes))
+        self.init(
+            try container.decode([PartChange].self, forKey: .changes),
+            book: try container.decodeIfPresent(BookChange.self, forKey: .book))
         let declared = try container.decode(WriteScope.self, forKey: .scope)
         guard declared == scope else {
             throw DecodingError.dataCorruptedError(
@@ -60,6 +65,8 @@ public enum PartAction: Sendable, Hashable {
     case edit([XMLEdit])
     /// A worksheet changed by rule (ADR-0012); always re-deflated, like `edit`.
     case editSheet(SheetEdit)
+    /// Names, links and `[N]` of a part with formulas that is not a sheet (ADR-0013). Made by the Planner only.
+    case editFormulas(FormulaPartEdit)
 }
 
 /// One cut: every element the selector matches, or one attribute of each.
@@ -102,8 +109,8 @@ extension PartName {
 // MARK: - JSON: `{"kind": <case>, <named fields>}` (ADR-0008 §7, ADR-0010 §8)
 
 extension PartAction: Codable {
-    private enum Kind: String, Codable { case delete, recompressIfSmaller, edit, editSheet }
-    private enum CodingKeys: String, CodingKey { case kind, edits, sheet }
+    private enum Kind: String, Codable { case delete, recompressIfSmaller, edit, editSheet, editFormulas }
+    private enum CodingKeys: String, CodingKey { case kind, edits, sheet, formulas }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -112,6 +119,7 @@ extension PartAction: Codable {
         case .recompressIfSmaller: self = .recompressIfSmaller
         case .edit: self = .edit(try container.decode([XMLEdit].self, forKey: .edits))
         case .editSheet: self = .editSheet(try container.decode(SheetEdit.self, forKey: .sheet))
+        case .editFormulas: self = .editFormulas(try container.decode(FormulaPartEdit.self, forKey: .formulas))
         }
     }
 
@@ -126,6 +134,9 @@ extension PartAction: Codable {
         case .editSheet(let sheet):
             try container.encode(Kind.editSheet, forKey: .kind)
             try container.encode(sheet, forKey: .sheet)
+        case .editFormulas(let formulas):
+            try container.encode(Kind.editFormulas, forKey: .kind)
+            try container.encode(formulas, forKey: .formulas)
         }
     }
 }

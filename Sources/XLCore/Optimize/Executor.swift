@@ -274,7 +274,7 @@ public enum Executor {
             let kind: PartOutcome.Kind =
                 switch (change.action, after?.outcome) {
                 case (.delete, _): .deleted
-                case (.edit, _), (.editSheet, _): .edited
+                case (.edit, _), (.editSheet, _), (.editFormulas, _): .edited
                 case (.recompressIfSmaller, .replaced?): .recompressed
                 case (.recompressIfSmaller, _): .notSmaller
                 }
