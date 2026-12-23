@@ -353,7 +353,9 @@ package struct NameBody: Equatable, Sendable {
 
     /// The index past `#REF!` and the like at `start`, or past the first letters of `#Data` of a table.
     private static func errorEnd(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int? {
-        guard bytes[start] == UInt8(ascii: "#"), start + 1 < bytes.count, bytes[start + 1] &- 65 < 26 else { return nil }
+        guard bytes[start] == UInt8(ascii: "#"), start + 1 < bytes.count, bytes[start + 1] &- 65 < 26 else {
+            return nil
+        }
         var i = start + 2
         while i < bytes.count, bytes[i] &- 65 < 26 || bytes[i] &- 48 < 10 || bytes[i] == 95 || bytes[i] == 47 {
             i += 1
