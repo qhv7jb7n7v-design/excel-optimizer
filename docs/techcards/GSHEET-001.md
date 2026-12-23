@@ -184,7 +184,7 @@ public enum GoogleKind: String, Codable, Sendable {
 ## Проверено экспериментом (23.12.2026)
 
 - Числа эталона совпали с разделом 7 отчёта о кандидатах: `xlopt-gsheets-cases.xlsx` – 74 обёртки (22 + 52), `gapminder-life-expectancy.xlsx` – 1 624 (4 + 1 620), `gapminder-population.xlsx` – 71 708, `gapminder-gdp.xlsx` – 6.
-- Семь намеренных ошибок в эталоне проверка фикстур ловит все (список – A-08).
+- Восемь намеренных ошибок в эталоне проверка фикстур ловит все (список – A-08).
 
 ## Проверить в Excel
 
