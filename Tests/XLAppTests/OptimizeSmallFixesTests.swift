@@ -280,9 +280,11 @@ private final class Flag: @unchecked Sendable {
         var flow = OptimizeSaveFlow(
             model: model, target: try #require(session.copyTarget), panel: panel, language: .en)
         flow.patience = .milliseconds(20)
+        // a hung volume: nothing comes until the test is over, however slow the machine
+        let answer = DispatchSemaphore(value: 0)
+        defer { answer.signal() }
         flow.facts = { _, _ in
-            // a hung volume: nothing comes until the task is cancelled
-            await OffMain.run { Thread.sleep(forTimeInterval: 1.5) }
+            await OffMain.run { answer.wait() }
             return nil
         }
 
