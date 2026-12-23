@@ -425,6 +425,30 @@ private func write(
         #expect(copies[0] == copies[1])
     }
 
+    /// The write keeps several large parts in memory; one more beside it raised the peak by up to 190 MB.
+    @Test func theExtraCompressionWaitsForTheEndOfTheWrite() async throws {
+        let fixture = "META-001/pos_printer_settings.xlsx"
+        let source = await open(fixture)
+        let planner = try Planner(
+            policy: source.policy, opportunities: [try recompression(source), printerSettings()])
+        let plan = try planner.plan(selection: Set(planner.opportunities.map(\.id)))
+        #expect(!plan.changes.filter(\.isMeasuredTwice).isEmpty)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-order-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let events = Mutex<[String]>([])
+        var hooks = Executor.Hooks()
+        hooks.written = { _ in events.withLock { $0.append("written") } }
+        hooks.measuring = { events.withLock { $0.append("measuring") } }
+        _ = try await Executor.execute(
+            ExecutionRequest(
+                plan: plan, granted: Set(WriteConfirmation.allCases),
+                destination: .sibling(folder.appending(path: "out.xlsx"), overwrite: false),
+                source: Fixtures.url(fixture)),
+            source: source, integrity: nil, progress: NoExecutionProgress(), hooks: hooks)
+        #expect(events.withLock { $0 } == ["written", "measuring"])
+    }
+
     @Test func theExtraCompressionIsOnlyWithPKG001() async throws {
         let fixture = "META-001/pos_printer_settings.xlsx"
         let (counts, again) = try await compressions(fixture, [printerSettings()])

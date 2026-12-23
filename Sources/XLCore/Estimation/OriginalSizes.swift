@@ -1,7 +1,7 @@
 /// `r(orig)` of the parts that were edited and that PKG-001 also asked for: what our codec makes of the unchanged
 /// content, by `asciiLowercased` part name (design 2.2, 6.2). `Attribution` divides the saving of such a part with it;
 /// the copy does not depend on it. So it is taken from the dry run if that has measured it, and otherwise compressed
-/// beside the write and the checks, one part at a time: at most one more part in memory.
+/// beside the checks, one part at a time: at most one more part in memory, and none of the write is there any more.
 struct OriginalSizes: Sendable {
     /// The parts compressed here, in the order of the plan.
     let compressed: [PartName]

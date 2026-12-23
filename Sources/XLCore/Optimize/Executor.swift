@@ -131,6 +131,8 @@ public enum Executor {
         var beforeCommit: () -> Void = {}
         /// A part's content was compressed for the result or for `r(orig)` (tests: each part once).
         var compressed: (PartName) -> Void = { _ in }
+        /// `r(orig)` begins to be compressed (tests: only when the write is over).
+        var measuring: () -> Void = {}
         /// Parts above it are streamed; tests lower it to stream small ones.
         var bufferLimit = Deflater.bufferLimit
     }
@@ -226,11 +228,6 @@ public enum Executor {
         let total = package.index.raw.entries.enumerated()
             .filter { transformer.actions[$0.offset] != .delete }
             .reduce(Int64(0)) { $0 + Int64($1.element.endOffset - $1.element.localOffset) }
-        // `r(orig)`, only for the report: beside the write and the checks, which wait for nothing of it
-        let originals = OriginalSizes(
-            plan: plan, known: knownOriginals, package: package, readLimits: unbounded, xmlLimits: context.limits,
-            writer: writer, bufferLimit: hooks.bufferLimit)
-        defer { originals.cancel() }
         var throttle = Throttle(clock: clock)
         progress.report(.writing, done: 0, total: total)
         let written: ZipWriteResult
@@ -261,6 +258,14 @@ public enum Executor {
         hooks.written(temporary.url)
         let wrote = clock.now
         try checkCancellation()
+
+        // `r(orig)`, only for the report: beside the checks, which wait for nothing of it. Not beside the write: that
+        // keeps several large parts in memory already, and one more adds up to 190 MB to the peak.
+        hooks.measuring()
+        let originals = OriginalSizes(
+            plan: plan, known: knownOriginals, package: package, readLimits: unbounded, xmlLimits: context.limits,
+            writer: writer, bufferLimit: hooks.bufferLimit)
+        defer { originals.cancel() }
 
         // 6b. What happened to every planned part
         let sourceEntries = package.index.entries
