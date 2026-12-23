@@ -34,14 +34,18 @@
     private let sheetStart = "<worksheet xmlns=\"\(main)spreadsheetml/2006/main\">"
     private let columns = (0..<20).map { String(UnicodeScalar(UInt8(65 + $0))) }
 
-    /// One row of data, then rows of twenty empty cells until the sheet is `bytes` long.
+    /// One row of data, then rows of empty cells until the sheet is `bytes` long: twenty cells to a row, a hundred in
+    /// the longest sheets, which would otherwise pass the 1 048 576 rows a sheet may have.
     private func tail(bytes: Int) -> [UInt8] {
         var sheet = Array((sheetStart + "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row>").utf8)
-        sheet.reserveCapacity(bytes + 1024)
+        sheet.reserveCapacity(bytes + 8192)
+        let letters = (0..<26).map { String(UnicodeScalar(UInt8(65 + $0))) }
+        let wide = columns + letters.flatMap { first in letters.map { first + $0 } }.prefix(80)
+        let names = bytes > 300_000_000 ? wide : columns
         var row = 2
         while sheet.count < bytes {
             sheet += "<row r=\"\(row)\">".utf8
-            for column in columns { sheet += "<c r=\"\(column)\(row)\"/>".utf8 }
+            for column in names { sheet += "<c r=\"\(column)\(row)\"/>".utf8 }
             sheet += "</row>".utf8
             row += 1
         }
