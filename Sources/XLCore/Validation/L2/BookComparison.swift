@@ -272,6 +272,8 @@ private final class BookComparisonRun {
     private var kinds = RemovedNameKinds()
     /// Functions of the copy with a computed address.
     private var calls: L2Calls = []
+    /// Of the copy: its queries read the list of all names.
+    private var listReader: PartName?
     /// The names that are mentioned, by hash, and where: no more than `listLimit`.
     private var mentioned: [UInt64: PartName] = [:]
     private(set) var removed = RemovedList(names: [], links: [])
@@ -370,9 +372,14 @@ private final class BookComparisonRun {
             removed = RemovedList(names: positions.map { UInt32($0) }, links: removed.links)
             removedTexts = RemovedNames(positions.map { source.names[$0].text })
             guard !positions.isEmpty else { return }
+            let macroSheets = ReservedNames.macroSheets(old.context)
             kinds = try RemovedNameKinds.read(
-                Set(positions), try stream(workbook, old), macroSheets: RemovedNameKinds.macroSheets(old.context),
+                Set(positions), try stream(workbook, old), macroSheets: macroSheets, limits: old.limits)
+            let left = try NameCallers.read(
+                { () throws(SheetFormError) in try stream(new.mainPart, new) }, macroSheets: macroSheets,
                 limits: old.limits)
+            removedTexts = RemovedNames(positions.map { source.names[$0].text }, callers: left.callers)
+            note(left.own, in: new.mainPart)
         } catch {
             // it is not known what differs, only that the bytes do
             try checkCancellation()
@@ -426,7 +433,7 @@ private final class BookComparisonRun {
         let moved = targets.flatMap { $0.isIdentity ? nil : $0 }
         guard !removedTexts.isEmpty || moved != nil else { return }
         let search = CopyMentions(
-            source: old.searched, copy: new.searched, workbook: old.mainPart, contentTypes: new.graph.contentTypes,
+            source: old.searched, copy: new.searched, workbook: old.mainPart, graph: new.graph,
             limits: old.limits)
         let texts = removedTexts
         let positions = Set(removed.names.map { Int($0) })
@@ -466,7 +473,7 @@ private final class BookComparisonRun {
                         do throws(SheetFormError) {
                             let found = try search.readCells(
                                 job.part, names: texts, limit: BookComparisonResult.listLimit)
-                            return .success(.read(found, leadsElsewhere: false, calls: []))
+                            return .success(.read(found, leadsElsewhere: false))
                         } catch {
                             return .failure(error)
                         }
@@ -508,12 +515,8 @@ private final class BookComparisonRun {
         _ part: PartName, _ content: CopyMentions.Content, _ outcome: Result<CopyMentions.Reading, SheetFormError>
     ) {
         switch outcome {
-        case .success(.read(let found, let leadsElsewhere, let computed)):
-            calls.formUnion(computed)
-            // it may call any of them, or none
-            if computed.contains(.indirect), kinds.hasMoreThanError {
-                unreadable.insert(BookUnreadablePart(part: part, side: .copy, reason: .unclear))
-            }
+        case .success(.read(let found, let leadsElsewhere)):
+            note(found.calls, in: part)
             for hash in found.hashes.sorted() {
                 if mentioned[hash] != nil { continue }
                 if mentioned.count < BookComparisonResult.listLimit {
@@ -529,13 +532,24 @@ private final class BookComparisonRun {
             } else {
                 differs(part, .linkTargets)
             }
-        case .success(.unreadable):
+        case .success(.unreadable(let sourceReads)):
+            // what is dead or leads to another book works for no code, readable or not
+            guard sourceReads || kinds.hasLive else { return }
             unreadable.insert(
-                BookUnreadablePart(part: part, side: .copy, reason: content == .queries ? .queries : .macros))
+                BookUnreadablePart(part: part, side: .copy, reason: content == .macros ? .macros : .queries))
         case .failure:
             guard !unreadable.contains(where: { $0.part.asciiLowercased == part.asciiLowercased }) else { return }
             unreadable.insert(BookUnreadablePart(part: part, side: .copy, reason: .unclear))
         }
+    }
+
+    private func note(_ found: L2Calls, in part: PartName) {
+        calls.formUnion(found)
+        // it may call any of them, or none
+        if found.contains(.indirect), kinds.hasMoreThanError {
+            unreadable.insert(BookUnreadablePart(part: part, side: .copy, reason: .unclear))
+        }
+        if found.contains(.list), kinds.hasLive, listReader == nil { listReader = part }
     }
 
     /// Reads the texts of what went. Only here are names more than hashes.
@@ -543,6 +557,7 @@ private final class BookComparisonRun {
         guard !removed.names.isEmpty || !removed.links.isEmpty else { return }
         names.linkCount = removed.links.count
         var unnamed = Set(mentioned.values)
+        if let listReader { unnamed.insert(listReader) }
         do throws(PartReadError) {
             try removed.read(from: source) { row in
                 switch row {
@@ -564,9 +579,9 @@ private final class BookComparisonRun {
                             names.differencesGoOn = true
                         }
                     }
-                    guard !mentioned.isEmpty, let part = mentioned[RemovedNames.hash(of: name.name.value)] else {
-                        return
-                    }
+                    var part = mentioned.isEmpty ? nil : mentioned[RemovedNames.hash(of: name.name.value)]
+                    if name.group == .ordinary || name.group == .hidden { part = part ?? listReader }
+                    guard let part else { return }
                     unnamed.remove(part)
                     // several sheets may each have one of this text
                     if names.differences.count < BookComparisonResult.listLimit {
@@ -773,7 +788,7 @@ private final class BookComparisonRun {
     private func contentWithOldNumbers(_ part: PartName) throws(CancellationError) -> [UInt8]? {
         guard let targets, !targets.isIdentity, part.relationshipsSource == nil,
             CopyMentions(
-                source: old.package, copy: new.package, workbook: old.mainPart, contentTypes: new.graph.contentTypes,
+                source: old.package, copy: new.package, workbook: old.mainPart, graph: new.graph,
                 limits: old.limits
             ).content(of: part) == .formulas
         else { return nil }

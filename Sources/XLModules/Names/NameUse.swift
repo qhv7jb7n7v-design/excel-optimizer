@@ -18,7 +18,7 @@ struct NameBodies: Sendable {
     private var textEnds: [UInt32] = []
     private var numbers: [Number] = []
     private var numberEnds: [UInt32] = []
-    /// Names with an `INDIRECT`, and with a `HYPERLINK`, of a computed address.
+    /// Names with an `INDIRECT` or its like, and with a `HYPERLINK`, of a computed address.
     private var indirect: Set<Int> = []
     private var addresses: Set<Int> = []
     /// Names that lead to one of `macroSheets`.
@@ -58,11 +58,9 @@ struct NameBodies: Sendable {
                 texts.replaceSubrange(start..., with: distinct)
             }
             if NameBody.mayCallAddress(body) {
-                let collector = WordCollector(WordSearch(names: names, hasLinks: false))
-                collector.formula(body, .closed)
-                let use = collector.finish()
-                if use.computesIndirect { indirect.insert(count) }
-                if use.computesAddress { addresses.insert(count) }
+                let calls = WordCollector.calls(in: body, isFormula: true)
+                if calls.contains(.computesIndirect) { indirect.insert(count) }
+                if calls.contains(.computesAddress) { addresses.insert(count) }
             }
             if !macroSheets.isEmpty, !macroSheets.isDisjoint(with: NameBody.sheets(of: body)) { macros.insert(count) }
         }
@@ -107,7 +105,7 @@ struct NameUse: Sendable {
         case inMacro
         /// The body of a name in use.
         case liveName
-        /// `INDIRECT` with a computed address may call any name; only `#REF!` gives the same with a name and without.
+        /// `INDIRECT`, `EVALUATE` or its like with a computed address may call any name; only `#REF!` gives the same with a name and without.
         case indirect
     }
 

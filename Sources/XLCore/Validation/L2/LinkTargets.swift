@@ -397,40 +397,119 @@ enum L2Formula {
 /// Functions that take an address from elsewhere, so that no formula says which name it calls.
 struct L2Calls: OptionSet, Sendable {
     let rawValue: UInt8
-    /// `INDIRECT` of anything but one text constant: any name.
+    /// `INDIRECT` or `EVALUATE` of anything but one text constant: any name.
     static let indirect = L2Calls(rawValue: 1)
     /// `HYPERLINK` of the same: a name that is the text of a cell.
     static let address = L2Calls(rawValue: 2)
+    /// A query reads the list of all names.
+    static let list = L2Calls(rawValue: 4)
 }
 
 extension L2Formula {
-    /// The call of the function whose name is at `word`, if its address is computed.
-    static func computedCall(_ bytes: UnsafeBufferPointer<UInt8>, _ word: Range<Int>) -> L2Calls {
-        let call: L2Calls
-        if equals(bytes, word, "indirect") {
-            call = .indirect
-        } else if equals(bytes, word, "hyperlink") {
-            call = .address
-        } else {
-            return []
+    private static let addressFunctions: [(name: StaticString, calls: L2Calls)] = [
+        ("indirect", .indirect), ("evaluate", .indirect), ("textref", .indirect), ("hyperlink", .address),
+    ]
+    /// Of Excel 4.0: they take a formula, a name or a macro as a text, or give the list of names. By length.
+    private static let macroFunctions: [Int: [StaticString]] = {
+        let names: [StaticString] = [
+            "run", "goto", "names", "select", "on.key", "formula", "on.time", "on.data", "get.def", "on.entry",
+            "set.name", "get.name", "on.sheet", "on.recalc", "on.window", "list.names", "apply.names", "define.name",
+            "delete.name", "consolidate", "formula.fill", "formula.goto", "formula.array", "on.doubleclick",
+            "assign.to.tool", "formula.convert", "formula.replace", "assign.to.object",
+        ]
+        return Dictionary(grouping: names, by: \.utf8CodeUnitCount)
+    }()
+
+    /// The call of the function whose name is at `word`, if its address is computed. `readsMacros`: also of the
+    /// functions of macros, which stand in formulas only.
+    static func computedCall(
+        _ bytes: UnsafeBufferPointer<UInt8>, _ word: Range<Int>, readsMacros: Bool
+    ) -> L2Calls {
+        var open = word.upperBound
+        // most words are no functions
+        if open < bytes.count, bytes[open] != UInt8(ascii: "(") { open = past(blanks: bytes, from: open) }
+        let isCall = open < bytes.count && bytes[open] == UInt8(ascii: "(")
+        guard isCall || bytes[word.lowerBound] == UInt8(ascii: "_") else { return [] }
+        let (function, isValue) = withoutPrefixes(bytes, word)
+        if let known = addressFunctions.first(where: { equals(bytes, function, $0.name) }) {
+            // `_xleta.INDIRECT` is handed on as a value, with no address to look at
+            guard isCall else { return isValue ? known.calls : [] }
+            return constantEnd(bytes, after: open) == nil ? known.calls : []
         }
-        var index = past(blanks: bytes, from: word.upperBound)
-        guard index < bytes.count, bytes[index] == UInt8(ascii: "(") else { return [] }
-        index = past(blanks: bytes, from: index + 1)
+        guard readsMacros, open == word.upperBound, isCall,
+            macroFunctions[function.count]?.contains(where: { equals(bytes, function, $0) }) == true
+        else { return [] }
+        return constantEnd(bytes, after: open).map { bytes[$0] == UInt8(ascii: ")") } == true ? [] : .indirect
+    }
+
+    /// Of a whole body.
+    static func computedCalls(_ body: String) -> L2Calls {
+        var calls: L2Calls = []
+        var body = body
+        body.withUTF8 { bytes in
+            scan(
+                bytes, word: { calls.formUnion(computedCall(bytes, $0, readsMacros: true)) }, number: { _, _ in })
+        }
+        return calls
+    }
+
+    /// `GET.CELL(`, `EVALUATE(`: a name with one is a macro.
+    static func callsMacroFunction(_ body: String) -> Bool {
+        guard body.utf8.contains(UInt8(ascii: "(")) else { return false }
+        var isFound = false
+        var body = body
+        body.withUTF8 { bytes in
+            scan(
+                bytes,
+                word: { word in
+                    guard word.upperBound < bytes.count, bytes[word.upperBound] == UInt8(ascii: "(") else { return }
+                    let function = withoutPrefixes(bytes, word).function
+                    let get = function.lowerBound..<min(function.lowerBound + 4, function.upperBound)
+                    let isGet =
+                        function.count > 4 && equals(bytes, get, "get.")
+                        && bytes[get.upperBound..<function.upperBound].allSatisfy {
+                            $0 | 0x20 &- 97 < 26 || $0 == UInt8(ascii: ".")
+                        }
+                    if isGet || equals(bytes, function, "evaluate") { isFound = true }
+                }, number: { _, _ in })
+        }
+        return isFound
+    }
+
+    /// The name of a function without `_xlfn.`, `_xlws.` and the like; `isValue`: the last of them was `_xleta.`.
+    private static func withoutPrefixes(
+        _ bytes: UnsafeBufferPointer<UInt8>, _ word: Range<Int>
+    ) -> (function: Range<Int>, isValue: Bool) {
+        var start = word.lowerBound
+        var isValue = false
+        while start + 3 < word.upperBound, bytes[start] == UInt8(ascii: "_"), bytes[start + 1] | 0x20 == 0x78,
+            bytes[start + 2] | 0x20 == 0x6C
+        {
+            var end = start + 3
+            while end < word.upperBound, end - start < 11, bytes[end] | 0x20 &- 97 < 26 { end += 1 }
+            guard end < word.upperBound, bytes[end] == UInt8(ascii: ".") else { break }
+            isValue = end - start == 6 && equals(bytes, (start + 3)..<end, "eta")
+            start = end + 1
+        }
+        return (start..<word.upperBound, isValue)
+    }
+
+    /// Where the `,` or `)` after the one text constant behind the bracket is; nil: there is something else.
+    private static func constantEnd(_ bytes: UnsafeBufferPointer<UInt8>, after open: Int) -> Int? {
+        var index = past(blanks: bytes, from: open + 1)
         guard index < bytes.count, bytes[index] == UInt8(ascii: "\""), let close = closingQuote(bytes, of: index) else {
-            return call
+            return nil
         }
         index = past(blanks: bytes, from: close + 1)
         let isWhole = index < bytes.count && (bytes[index] == UInt8(ascii: ",") || bytes[index] == UInt8(ascii: ")"))
-        return isWhole ? [] : call
+        return isWhole ? index : nil
     }
 
     private static func equals(
         _ bytes: UnsafeBufferPointer<UInt8>, _ word: Range<Int>, _ name: StaticString
     ) -> Bool {
         word.count == name.utf8CodeUnitCount
-            && name.withUTF8Buffer { name in word.indices.allSatisfy { bytes[$0] | 0x20 == name[$0 - word.lowerBound] }
-            }
+            && name.withUTF8Buffer { name in word.allSatisfy { bytes[$0] | 0x20 == name[$0 - word.lowerBound] } }
     }
 
     /// Every blank of Unicode counts, or a constant behind one would look computed.
@@ -473,13 +552,24 @@ enum L2Fold {
     }
 }
 
-/// The names a plan removes, by a hash of their text in lower case and in the form NFC: 8 bytes a name. Two texts with one hash could only
-/// refuse a copy, never let one pass.
+/// The names a plan removes, by a hash of their text in lower case and in the form NFC: 8 bytes a name. Two texts with
+/// one hash could only refuse a copy, never let one pass.
 struct RemovedNames: Sendable {
     private var hashes: Set<UInt64> = []
 
-    init(_ hashes: some Sequence<UInt64>) {
+    /// Names of the copy that lead to a computed address: who mentions one makes the call.
+    private var callers: [UInt64: L2Calls] = [:]
+
+    init(_ hashes: some Sequence<UInt64>, callers: [UInt64: L2Calls] = [:]) {
         self.hashes = Set(hashes)
+        self.callers = callers
+    }
+
+    /// For the body of a name: whether that name is in use is not known there.
+    var withoutCallers: RemovedNames {
+        var names = self
+        names.callers = [:]
+        return names
     }
 
     var isEmpty: Bool { hashes.isEmpty }
@@ -489,6 +579,8 @@ struct RemovedNames: Sendable {
     struct Found: Sendable, Equatable {
         let limit: Int
         private(set) var hashes: Set<UInt64> = []
+        /// Functions with a computed address on the way.
+        var calls: L2Calls = []
 
         init(limit: Int = 1) {
             self.limit = limit
@@ -502,19 +594,20 @@ struct RemovedNames: Sendable {
         }
     }
 
-    /// Adds those a formula of the copy calls, and to `calls` the functions with a computed address.
-    func find(calledIn formula: UnsafeBufferPointer<UInt8>, _ found: inout Found, _ calls: inout L2Calls) {
+    /// Adds those a formula of the copy calls, and the functions with a computed address. `readsMacros`: see
+    /// `L2Formula.computedCall`.
+    func find(calledIn formula: UnsafeBufferPointer<UInt8>, _ found: inout Found, readsMacros: Bool = false) {
         L2Formula.scan(
             formula,
             word: { word in
                 add(formula, word, to: &found)
-                if 8...9 ~= word.count { calls.formUnion(L2Formula.computedCall(formula, word)) }
+                found.calls.formUnion(L2Formula.computedCall(formula, word, readsMacros: readsMacros))
             }, number: { _, _ in })
     }
 
-    func find(calledIn formula: UnsafeBufferPointer<UInt8>, _ found: inout Found) {
-        var calls: L2Calls = []
-        find(calledIn: formula, &found, &calls)
+    /// Adds the one whose text this is.
+    func find(named text: String, _ found: inout Found) {
+        add(Self.hash(of: text), to: &found)
     }
 
     /// Adds those the text of a cell may lead a `HYPERLINK` to: the whole of it, with a sheet or without, or any word
@@ -526,8 +619,7 @@ struct RemovedNames: Sendable {
         guard !name.isEmpty, name.utf8.count <= 4 * 255 else { return }
         // the title of a column has a blank or a dash where the name has "_"
         for name in [String(name), String(name.map { $0 == " " || $0 == "-" ? "_" : $0 })] {
-            let hash = Self.hash(of: name)
-            if hashes.contains(hash) { found.add(hash) }
+            find(named: name, &found)
         }
     }
 
@@ -551,8 +643,12 @@ struct RemovedNames: Sendable {
 
     private func add(_ bytes: UnsafeBufferPointer<UInt8>, _ word: Range<Int>, to found: inout Found) {
         guard !found.isFull else { return }
-        let hash = Self.hash(UnsafeBufferPointer(rebasing: bytes[word]))
+        add(Self.hash(UnsafeBufferPointer(rebasing: bytes[word])), to: &found)
+    }
+
+    private func add(_ hash: UInt64, to found: inout Found) {
         if hashes.contains(hash) { found.add(hash) }
+        if !callers.isEmpty, let calls = callers[hash] { found.calls.formUnion(calls) }
     }
 
     /// Whether a formula of the copy calls one of them.
@@ -575,7 +671,7 @@ struct RemovedNames: Sendable {
     }
 
     /// FNV-1a of `L2Fold`. ASCII and Russian letters are folded byte by byte.
-    private static func hash(_ word: UnsafeBufferPointer<UInt8>) -> UInt64 {
+    static func hash(_ word: UnsafeBufferPointer<UInt8>) -> UInt64 {
         var hash = seed
         var index = 0
         while index < word.count {

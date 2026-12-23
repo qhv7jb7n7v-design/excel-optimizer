@@ -217,12 +217,14 @@ final class MentionReader: XMLEventHandler {
     /// The source of a pivot table: a name or a table.
     private static let pivotSource = XMLName(.spreadsheetML, "worksheetSource")
     private static let nameAttribute = XMLName(nil, "name")
+    /// Excel names the range a query fills after the query.
+    private static let queryTable = XMLName(.spreadsheetML, "queryTable")
     /// A property of the document linked to the content of a name (ECMA-376 Part 1, 22.3.2.2).
     private static let property = XMLName(.customProperties, "property")
     private static let linkTarget = XMLName(nil, "linkTarget")
     private static let vocabulary = XMLVocabulary(
         L2Places.texts + L2Places.attributes + silentRoots + grid
-            + [pivotSource, nameAttribute, property, linkTarget, threshold, value])
+            + [pivotSource, nameAttribute, queryTable, property, linkTarget, threshold, value])
     /// The threshold of a colour scale or of a set of icons may be a formula.
     private static let threshold = XMLName(.spreadsheetML, "cfvo")
     private static let value = XMLName(nil, "val")
@@ -230,9 +232,13 @@ final class MentionReader: XMLEventHandler {
     private static let thresholdID = vocabulary.id(of: threshold)
     private static let valueID = vocabulary.id(of: value)
     private static let nameBodyID = vocabulary.id(of: XMLName(.spreadsheetML, "definedName"))
+    /// Where the functions of macros may stand: cells and names.
+    private static let macroIDs = Set(
+        [XMLName(.spreadsheetML, "f"), XMLName(.excel2006, "f")].compactMap(vocabulary.id(of:)))
     private static let linkTargetID = vocabulary.id(of: linkTarget)
     private static let pivotSourceID = vocabulary.id(of: pivotSource)
     private static let nameID = vocabulary.id(of: nameAttribute)
+    private static let queryTableID = vocabulary.id(of: queryTable)
     private static let places = L2Places.Lookup(vocabulary)
     private static let silentIDs = Set(silentRoots.compactMap(vocabulary.id(of:)))
     private static let gridIDs = Set(grid.compactMap(vocabulary.id(of:)))
@@ -243,8 +249,6 @@ final class MentionReader: XMLEventHandler {
     private let places = MentionReader.places
     private(set) var found: RemovedNames.Found
     private(set) var leadsElsewhere = false
-    /// Not those in the body of a name: whether that name is used is not known here.
-    private(set) var calls: L2Calls = []
     var callsRemovedName: Bool { !found.isEmpty }
 
     init(names: RemovedNames, targets: LinkTargets?, limit: Int = 1) {
@@ -271,6 +275,9 @@ final class MentionReader: XMLEventHandler {
             if name == Self.pivotSourceID, let source = Self.nameID.flatMap({ element.attribute($0) }) {
                 look(at: source)
             }
+            if name == Self.queryTableID, let title = Self.nameID.flatMap({ element.attribute($0) }) {
+                names.find(named: Self.rangeName(title), &found)
+            }
             if name == Self.thresholdID, let value = Self.valueID.flatMap({ element.attribute($0) }) {
                 look(at: value)
             }
@@ -288,22 +295,36 @@ final class MentionReader: XMLEventHandler {
     }
 
     func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
-        look(at: value, isNameBody: name == Self.nameBodyID)
+        look(at: value, isNameBody: name == Self.nameBodyID, readsMacros: name.map(Self.macroIDs.contains) ?? false)
         return directive
+    }
+
+    /// Whatever is no letter and no digit is `_` in the name.
+    private static func rangeName(_ title: String) -> String {
+        String(
+            String.UnicodeScalarView(
+                title.unicodeScalars.map { scalar in
+                    let isMark = [.nonspacingMark, .spacingMark, .enclosingMark].contains(
+                        scalar.properties.generalCategory)
+                    return CharacterSet.alphanumerics.contains(scalar) && !isMark ? scalar : "_"
+                }))
     }
 
     private var directive: XMLDirective {
         (found.isFull || names.isEmpty) && (leadsElsewhere || targets == nil) ? .stop : .proceed
     }
 
-    private func look(at formula: String, isNameBody: Bool = false) {
+    private func look(at formula: String, isNameBody: Bool = false, readsMacros: Bool = false) {
         var formula = formula
         formula.withUTF8 { bytes in
             if !found.isFull, !names.isEmpty {
                 if isNameBody {
-                    names.find(calledIn: bytes, &found)
+                    // whether that name is in use is not known here: `NameCallers`
+                    let calls = found.calls
+                    names.withoutCallers.find(calledIn: bytes, &found)
+                    found.calls = calls
                 } else {
-                    names.find(calledIn: bytes, &found, &calls)
+                    names.find(calledIn: bytes, &found, readsMacros: readsMacros)
                 }
             }
             if !leadsElsewhere, let targets, !targets.keepsAll(in: bytes) { leadsElsewhere = true }
@@ -451,7 +472,7 @@ struct CopyMentions: Sendable {
     enum Content { case formulas, macros, queries, controls, relationships, other }
 
     enum Reading {
-        case read(RemovedNames.Found, leadsElsewhere: Bool, calls: L2Calls)
+        case read(RemovedNames.Found, leadsElsewhere: Bool)
         /// A project of macros or queries nobody can read in the copy.
         case unreadable(sourceReads: Bool)
     }
@@ -461,17 +482,26 @@ struct CopyMentions: Sendable {
     let workbook: PartName
     let contentTypes: ContentTypes
     let limits: ReadLimits
+    /// By OPC key: parts with a relationship of custom XML, wherever they lie. Queries may be there.
+    private let customXML: Set<String>
     /// Of the packages inside the queries of both books.
     private let queryBudget: DecompressionBudget
 
     init(
-        source: any ReadOnlyPackage, copy: any ReadOnlyPackage, workbook: PartName, contentTypes: ContentTypes,
+        source: any ReadOnlyPackage, copy: any ReadOnlyPackage, workbook: PartName, graph: PackageGraph,
         limits: ReadLimits
     ) {
         self.source = source
         self.copy = copy
         self.workbook = workbook
-        self.contentTypes = contentTypes
+        contentTypes = graph.contentTypes
+        customXML = Set(
+            graph.relationships.compactMap { relationship in
+                guard relationship.kind.rawValue == "customXml", case .part(let part) = relationship.target else {
+                    return nil
+                }
+                return part.asciiLowercased
+            })
         self.limits = limits
         queryBudget = DecompressionBudget(limit: limits.maxTotalUncompressedBytes)
     }
@@ -479,9 +509,14 @@ struct CopyMentions: Sendable {
     /// What a part of the copy may hold that calls a name. By the content type or by the name of the part: either
     /// is enough to look.
     func content(of part: PartName) -> Content {
-        let name = part.asciiLowercased
         if part.relationshipsSource != nil { return .relationships }
         if part.isPackageMetadata { return .other }
+        let content = ownContent(of: part)
+        return content == .other && customXML.contains(part.asciiLowercased) ? .queries : content
+    }
+
+    private func ownContent(of part: PartName) -> Content {
+        let name = part.asciiLowercased
         let type = contentTypes.contentType(of: part)?.lowercased() ?? ""
         // no formula of the workbook stands there, but queries may, whatever the part is called
         if name.hasPrefix("/customxml/") {
@@ -516,15 +551,22 @@ struct CopyMentions: Sendable {
         case .formulas:
             let reader = MentionReader(names: names, targets: targets, limit: limit)
             try reader.read(open(part, in: copy), limits: limits)
-            return .read(reader.found, leadsElsewhere: reader.leadsElsewhere, calls: reader.calls)
+            guard customXML.contains(part.asciiLowercased), !names.isEmpty else {
+                return .read(reader.found, leadsElsewhere: reader.leadsElsewhere)
+            }
+            let inQueries = try queries(part, names, reader.found)
+            guard case .read(let found, _) = inQueries else {
+                return reader.found.isEmpty ? inQueries : .read(reader.found, leadsElsewhere: reader.leadsElsewhere)
+            }
+            return .read(found, leadsElsewhere: reader.leadsElsewhere)
         case .relationships:
             let reader = HyperlinkReader(names: names, limit: limit)
             try reader.read(open(part, in: copy), limits: limits)
-            return .read(reader.found, leadsElsewhere: false, calls: [])
+            return .read(reader.found, leadsElsewhere: false)
         case .macros: return try macros(part, names, positions, limit)
-        case .queries: return try queries(part, names, limit)
-        case .controls: return .read(try controls(part, names, limit), leadsElsewhere: false, calls: [])
-        case .other: return .read(RemovedNames.Found(), leadsElsewhere: false, calls: [])
+        case .queries: return try queries(part, names, RemovedNames.Found(limit: limit))
+        case .controls: return .read(try controls(part, names, limit), leadsElsewhere: false)
+        case .other: return .read(RemovedNames.Found(), leadsElsewhere: false)
         }
     }
 
@@ -565,29 +607,31 @@ struct CopyMentions: Sendable {
         }
         var found = RemovedNames.Found(limit: limit)
         for module in project.modules where !found.isFull { names.find(mentionedIn: module, &found) }
-        guard !found.isFull, project.hasForms else { return .read(found, leadsElsewhere: false, calls: []) }
+        guard !found.isFull, project.hasForms else { return .read(found, leadsElsewhere: false) }
         let texts = try BookNameTexts.read(positions, open(workbook, in: source), limits: limits)
         guard let inForms = project.mentionedInForms(texts, fold: L2Fold.ofBinary) else { throw .cancelled }
         for (text, isThere) in zip(texts, inForms) where isThere { found.add(RemovedNames.hash(of: text)) }
-        return .read(found, leadsElsewhere: false, calls: [])
+        return .read(found, leadsElsewhere: false)
     }
 
     private func queries(
-        _ part: PartName, _ names: RemovedNames, _ limit: Int
+        _ part: PartName, _ names: RemovedNames, _ known: RemovedNames.Found
     ) throws(SheetFormError) -> Reading {
         func read(_ package: any ReadOnlyPackage) -> MashupReading {
             MashupReader.read(part, in: package, limits: limits, budget: queryBudget)
         }
-        var found = RemovedNames.Found(limit: limit)
+        var found = known
         switch read(copy) {
         case .absent: break
-        case .queries(let queries): names.find(mentionedIn: queries.text, &found)
+        case .queries(let queries):
+            names.find(mentionedIn: queries.text, &found)
+            if queries.readsWholeNameList { found.calls.insert(.list) }
         case .unreadable:
             if case .queries = read(source) { return .unreadable(sourceReads: true) }
             if Task.isCancelled { throw .cancelled }
             return .unreadable(sourceReads: false)
         }
-        return .read(found, leadsElsewhere: false, calls: [])
+        return .read(found, leadsElsewhere: false)
     }
 
     func open(_ part: PartName, in package: any ReadOnlyPackage) throws(SheetFormError) -> any ByteSource {

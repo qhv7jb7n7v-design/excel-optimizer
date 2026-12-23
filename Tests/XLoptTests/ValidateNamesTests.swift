@@ -109,11 +109,9 @@ private func decode(_ outcome: Outcome) throws -> ComparisonReport {
 
         let json = await run(["validate", source, copy, "--format", "json", "--removed-list", folder.path("list.txt")])
         let result = try decode(json).result
-        // macros without a source: it is not known whether they mention a name
-        let isUnknown = entry.warnings.contains("vbaUnreadable")
-        #expect(json.exitCode == (isUnknown ? 2 : 0), "\(result)")
-        #expect(result.outcome == (isUnknown ? .incomplete : .same))
-        #expect(result.unreadable.map(\.reason) == (isUnknown ? [.macros] : []))
+        // also with macros without a source: what the plan takes from such a book works for no macro
+        #expect(json.exitCode == 0, "\(result)")
+        #expect(result.outcome == .same && result.unreadable == [])
         #expect(result.partDifferences == [] && result.sheetDifferences == [] && result.nameDifferences == [])
         #expect(result.expectedAbsences == [] && result.partsSearched > 0)
         #expect(

@@ -257,7 +257,7 @@ struct NamesBook {
     @Test(.enabled(if: NamesReference.isAvailable, "python3 is not available"))
     func everyFixtureIsWrittenAsTheReferenceDoes() async throws {
         let copies = try await writeEverySelection(of: "NAME-001")
-        #expect(copies == 53, "\(copies)")
+        #expect(copies == 57, "\(copies)")
         print("T11: \(copies) copies")
     }
 

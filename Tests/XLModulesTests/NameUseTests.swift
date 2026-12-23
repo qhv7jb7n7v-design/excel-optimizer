@@ -116,7 +116,7 @@ private func numbers(_ action: PartAction) -> LinkNumbers? {
                 }
             }
         }
-        #expect(compared == 58)
+        #expect(compared == 62)
     }
 
     @Test func namesLeftForOthers() async throws {
@@ -345,7 +345,8 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
     }
 
     @Test(arguments: [
-        ("INDIRECT(A1)", true), ("1+Indirect (A1)", true), ("INDIREC", false), ("", false), ("HyperLink(A1)", true),
+        ("INDIRECT(A1)", true), ("1+Indirect (A1)", true), ("INDIRECT", false), ("", false), ("HyperLink(A1)", true),
+        ("Run(A1)", true), ("MAP(A1,_xleta.INDIRECT)", true), ("_xleta.INDIRECT", true), ("S!$A$1", false),
         ("1+\u{A0}INDIRECT\u{A0}(A1)", true), ("_xlfn.InDirect\n(A1)", true),
     ])
     func mayCallAddress(body: String, may: Bool) {
@@ -467,16 +468,30 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
 
     private static let hiddenCalls = [
         "1+\u{A0}INDIRECT(B1)", "INDIRECT\u{A0}(B1)", "_xlfn.InDirect&#9;&#10;(B1)", "\u{3000}INDIRECT(\u{2009}B1)",
+        "Evaluate(B1)", "TEXTREF(B1,TRUE)",
     ]
 
-    /// A name such a call uses is lost for good: L2 does not see computed addresses.
+    /// A name such a call uses is lost for good.
     @Test(arguments: hiddenCalls) func blanksDoNotHideACall(formula: String) async throws {
         let names = name("Bad", "#REF!") + name("Any", "1")
         let cell = try #require(try await Book(names: names, sheet: "<f>\(formula)</f>").open().use)
         #expect(cell.names?.reasons == [nil, .indirect] && cell.warnings == [.indirect])
         let inName = try #require(
             try await Book(names: names + name("Calls", formula), sheet: "<f>Calls</f>").open().use)
-        #expect(inName.names?.reasons == [nil, .indirect, .mentioned] && inName.warnings == [.indirect])
+        // a name with `EVALUATE` is a macro
+        let own: NameUse.Reason = NameBody.callsXLM(formula) ? .macro : .mentioned
+        #expect(inName.names?.reasons == [nil, .indirect, own] && inName.warnings == [.indirect])
+    }
+
+    /// Functions of macros count in formulas, not in loose texts.
+    @Test func functionsOfMacros() async throws {
+        let names = name("Bad", "#REF!") + name("Any", "1")
+        for (formula, isComputed) in [("RUN(B1)", true), ("NAMES()", true), ("RUN(&quot;x&quot;)", false)] {
+            let cell = try #require(try await Book(names: names, sheet: "<f>\(formula)</f>").open().use)
+            #expect(cell.names?.reasons == [nil, isComputed ? .indirect : nil], "\(formula)")
+        }
+        let loose = try #require(try await Book(names: names, sheet: "<x a=\"Run (B1), RUN(B1)\"/>").open().use)
+        #expect(loose.names?.reasons == [nil, nil])
     }
 
     /// Charts, tables, rules, controls, VML, pivot tables: every place of the list, read by `UseScanner`.

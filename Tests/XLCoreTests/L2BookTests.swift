@@ -301,7 +301,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
     }
 
     @Test func thereAreFixtures() {
-        #expect(Self.fixtures.count == 46)
+        #expect(Self.fixtures.count == 50)
     }
 
     @Test(arguments: fixtures)
@@ -350,6 +350,9 @@ private func expected(_ card: String) throws -> [String: Expected] {
         ("pos_utf16_sheet.xlsx", "InWide", ""), ("neg_case.xlsx", "моёимя", ""), ("neg_case.xlsx", "USED", ""),
         ("pos_chain.xlsx", "Middle", ""), ("pos_unused.xlsx", "Used", sheet.rawValue),
         ("neg_vba_names.xlsm", "InComment", "/xl/vbaProject.bin"),
+        ("neg_power_query_elsewhere.xlsx", "InQuery", "/xl/queries/item1.xml"),
+        ("neg_query_table.xlsx", "0!My_data", "/xl/queryTables/queryTable1.xml"),
+        ("neg_power_query_list.xlsx", "Plain", "/customXml/item1.xml"),
     ]
 
     /// The module missed a use; the plan and the copy agree, and L1 has nothing against it.
@@ -360,6 +363,65 @@ private func expected(_ card: String) throws -> [String: Expected] {
         #expect(!report.passed)
         #expect(report.differences.allSatisfy { $0.check == .definedNames })
         if !part.isEmpty { #expect(report.differences.map(\.part.rawValue) == [part]) }
+    }
+
+    /// A text of a cell becomes a name: which one no search can tell. The part is the one with the call, or that
+    /// mentions a name with one; a macro among the names is in use by itself.
+    @Test(arguments: [
+        ("neg_evaluate.xlsm", ["/xl/workbook.xml", "/xl/worksheets/sheet1.xml"]),
+        ("neg_macro_sheet_run.xlsm", ["/xl/macrosheets/sheet1.xml"]),
+        ("neg_indirect_in_name.xlsx", ["/xl/worksheets/sheet1.xml"]),
+    ])
+    func aComputedCallHoldsEveryNameButErrors(_ fixture: String, parts: [String]) async throws {
+        let subject = try await Subject(Fixtures.url("NAME-001/\(fixture)"))
+        for name in ["Rate", "Far", "Plain"] {
+            let plan = try subject.plan(names: [name], links: [])
+            let report = try await subject.write(plan)
+            #expect(report.differences.map(\.part.rawValue) == parts, "\(name)")
+            #expect(report.differences.allSatisfy { $0.check == .definedNames })
+            let result = try await comparison(subject, plan).result
+            #expect(result.outcome == .incomplete && result.unreadable.map(\.part.rawValue) == parts, "\(name)")
+        }
+        let plan = try subject.plan(names: ["Bad"], links: [])
+        #expect(try await subject.write(plan).passed)
+        #expect(try await comparison(subject, plan).result.outcome == .same)
+    }
+
+    /// The names are taken by a feature, or no search would find them, whatever the plan says of them.
+    @Test(arguments: [
+        ("neg_reserved.xlsx", "0!solver_adj"), ("neg_reserved.xlsx", "Slicer_Region"),
+        ("neg_custom_view.xlsx", "0!Z_11111111_2222_3333_4444_555555555555_.wvu.PrintArea"),
+        ("neg_not_one_word.xlsx", "Two words"), ("neg_not_one_word.xlsx", "A+B"), ("neg_evaluate.xlsm", "Calc"),
+        ("neg_macro_name.xlsm", "Fn"),
+    ])
+    func aNameOfAFeatureMayNotGo(_ fixture: String, name: String) async throws {
+        let subject = try await Subject(Fixtures.url("NAME-001/\(fixture)"))
+        let plan = try subject.plan(names: [name], links: [])
+        let report = try await subject.write(plan)
+        #expect(report.differences.contains(L2Difference(part: workbook, check: .definedNames)))
+        let result = try await comparison(subject, plan).result
+        #expect(result.outcome == .different)
+        #expect(result.nameDifferences.contains { $0.kind == .reserved && name.hasSuffix($0.name.value) }, "\(result)")
+    }
+
+    /// Of names: whether the one with the call is in use decides.
+    @Test func aCallInANameNobodyMentionsHoldsNothing() async throws {
+        let calls = "<definedName name=\"Calls\">INDIRECT(S!$A$1)</definedName></definedNames>"
+        for (formula, isRefused) in [("1", false), ("Calls", true), ("\"calls\"", true), ("Call", false)] {
+            let parts = try changed(try book(formula: formula), "xl/workbook.xml", "</definedNames>", calls)
+            try await withBook(parts) { book in
+                let report = try await book.write(try book.plan(names: ["Dead"], links: []))
+                #expect(report.differences == (isRefused ? [L2Difference(part: sheet, check: .definedNames)] : []))
+            }
+        }
+        // Excel takes it by itself
+        let parts = try changed(
+            try book(formula: "1"), "xl/workbook.xml", "</definedNames>",
+            calls.replacing("Calls", with: "_xlnm.Criteria"))
+        try await withBook(parts) { book in
+            let report = try await book.write(try book.plan(names: ["Dead"], links: []))
+            #expect(report.differences == [L2Difference(part: workbook, check: .definedNames)])
+        }
     }
 
     // MARK: numbers
@@ -662,11 +724,30 @@ private func expected(_ card: String) throws -> [String: Expected] {
         arguments: [
             ("INDIRECT(A1)", true), ("indirect (\"De\"&A1)", true), ("INDIRECT(\"A1\",A2)", false),
             ("INDIRECT( \"A1\" )", false), ("INDIRECT(\"Dead\")", true), ("MYINDIRECT(A1)", false), ("INDIRECT", false),
+            ("MAP(A1:A2,_xleta.INDIRECT)", true), ("EVALUATE(A1)", true), ("_xlfn.EVALUATE(A1)", true),
+            ("EVALUATE(\"1+1\")", false), ("TEXTREF(A1)", true), ("TEXTREF(\"A1\",TRUE)", false),
         ])
     func anIndirectOfAComputedAddressHoldsTheNames(_ formula: String, isRefused: Bool) async throws {
         for inRule in [false, true] {
             try await withBook(try book(formula: formula, inRule: inRule)) { book in
                 let report = try await book.write(try book.plan(names: ["Dead"], links: []))
+                #expect(report.differences == (isRefused ? [L2Difference(part: sheet, check: .definedNames)] : []))
+            }
+        }
+    }
+
+    /// Functions of macros stand in formulas only: in a loose text `Run (` is a word.
+    @Test(arguments: [
+        ("RUN(A1)", true), ("RUN(\"Mac\")", false), ("RUN(\"Mac\",A1)", true), ("RUN (A1)", false),
+        ("MYRUN(A1)", false),
+        ("DEFINE.NAME(\"New\",A1)", true), ("GET.NAME(A1)", true), ("NAMES()", true), ("GET.CELL(7,A1)", false),
+        ("GOTO(A1)", true), ("RUN", false),
+    ])
+    func aFunctionOfMacrosHoldsTheNames(_ formula: String, isRefused: Bool) async throws {
+        for inRule in [false, true] {
+            try await withBook(try book(formula: formula, inRule: inRule)) { book in
+                let report = try await book.write(try book.plan(names: ["Dead"], links: []))
+                let isRefused = isRefused && !inRule
                 #expect(report.differences == (isRefused ? [L2Difference(part: sheet, check: .definedNames)] : []))
             }
         }
@@ -879,7 +960,8 @@ private func expected(_ card: String) throws -> [String: Expected] {
         #expect(result.outcome == .different && !result.nameDifferencesGoOn)
         #expect(result.partDifferences == [] && result.sheetDifferences == [])
         let found = try #require(result.nameDifferences.first)
-        #expect(result.nameDifferences.count == 1 && found.kind == .used && found.name.value == name, "\(result)")
+        #expect(
+            result.nameDifferences.count == 1 && found.kind == .used && name.hasSuffix(found.name.value), "\(result)")
         if !part.isEmpty { #expect(found.part.rawValue == part) }
     }
 

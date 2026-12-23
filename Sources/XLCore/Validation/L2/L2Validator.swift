@@ -55,7 +55,7 @@ enum L2Validator {
         let outcome = try await run(jobs)
         found += outcome.differences
         // the texts of cells are read only if an address is made of them, and not for a copy refused anyway
-        if let book, outcome.calls.contains(.address), found.isEmpty {
+        if let book, outcome.calls.union(book.calls).contains(.address), found.isEmpty {
             found += try await run(book.cellJobs).differences
         }
         if Task.isCancelled { throw .cancelled }
@@ -131,6 +131,8 @@ enum L2Validator {
         /// Every part of the copy that may hold a formula or a text that calls a name.
         private(set) var parts: [PartName] = []
         private(set) var jobs: [@Sendable () async -> Result<L2Outcome, L2Error>] = []
+        /// Of the names of the copy that are in use by themselves.
+        private(set) var calls: L2Calls = []
         /// The texts of cells, to be read if some `HYPERLINK` has a computed address.
         private(set) var cellJobs: [@Sendable () async -> Result<L2Outcome, L2Error>] = []
 
@@ -149,13 +151,22 @@ enum L2Validator {
             differences = old.differences(in: new, names: work.names, links: work.links).map {
                 L2Difference(part: workbook, check: $0)
             }
-            let removed = RemovedNames(work.names.filter(old.names.indices.contains).map { old.names[$0].text })
-            let kinds =
-                removed.isEmpty
-                ? RemovedNameKinds()
-                : try RemovedNameKinds.read(
-                    work.names, books.open(workbook, in: books.source), macroSheets: books.macroSheets, limits: limits)
-            if !kinds.reserved.isEmpty { differences.append(L2Difference(part: workbook, check: .definedNames)) }
+            let texts = work.names.filter(old.names.indices.contains).map { old.names[$0].text }
+            var (removed, kinds) = (RemovedNames(texts), RemovedNameKinds())
+            if !removed.isEmpty {
+                let sheets = books.macroSheets
+                kinds = try RemovedNameKinds.read(
+                    work.names, books.open(workbook, in: books.source), macroSheets: sheets, limits: limits)
+                let left = try NameCallers.read(
+                    { () throws(SheetFormError) in try books.open(workbook, in: books.result) }, macroSheets: sheets,
+                    limits: limits)
+                removed = RemovedNames(texts, callers: left.callers)
+                calls = left.own
+                if !kinds.reserved.isEmpty || kinds.areReached(by: calls) {
+                    differences.append(L2Difference(part: workbook, check: .definedNames))
+                }
+            }
+            let (names, known) = (removed, kinds)
 
             for (part, edit) in work.parts where part.asciiLowercased != workbook.asciiLowercased {
                 jobs.append { books.compare(part, edit, targets).map { L2Outcome(differences: $0) } }
@@ -167,15 +178,15 @@ enum L2Validator {
                 switch books.mentions.content(of: part) {
                 case .relationships:
                     // no part of the count: what it says belongs to its owner
-                    if !removed.isEmpty { jobs.append { books.look(through: part, removed, kinds) } }
+                    if !removed.isEmpty { jobs.append { books.look(through: part, names, known) } }
                     continue
                 case .formulas:
                     let own = compared.contains(part.asciiLowercased) || targets.isIdentity ? nil : targets
-                    jobs.append { books.look(through: part, removed, kinds, own) }
-                    if !removed.isEmpty { cellJobs.append { books.lookInCells(of: part, removed) } }
+                    jobs.append { books.look(through: part, names, known, own) }
+                    if !removed.isEmpty { cellJobs.append { books.lookInCells(of: part, names, known) } }
                 case .macros where !removed.isEmpty, .queries where !removed.isEmpty,
                     .controls where !removed.isEmpty:
-                    jobs.append { books.look(through: part, removed, kinds, positions: work.names) }
+                    jobs.append { books.look(through: part, names, known, positions: work.names) }
                 default: continue
                 }
                 parts.append(part)
@@ -201,7 +212,7 @@ enum L2Validator {
                 let mainPart = source.format.mainPart
             else { return nil }
             limits = context.limits
-            macroSheets = RemovedNameKinds.macroSheets(context)
+            macroSheets = ReservedNames.macroSheets(context)
             graph = context.graph
             workbook = mainPart
             do {
@@ -214,7 +225,7 @@ enum L2Validator {
                 resultStyles = try Self.styles(part, in: self.result, limits: limits)
                 mentions = CopyMentions(
                     source: self.source, copy: self.result, workbook: mainPart,
-                    contentTypes: context.graph.contentTypes, limits: limits)
+                    graph: context.graph, limits: limits)
             } catch {
                 return nil
             }
@@ -278,10 +289,10 @@ enum L2Validator {
             var calls: L2Calls = []
             return finding(part) { () throws(SheetFormError) in
                 switch try mentions.read(part, names: names, targets: targets, positions: positions, limit: 1) {
-                case .read(let found, let leadsElsewhere, let computed):
-                    calls = computed
+                case .read(let found, let leadsElsewhere):
+                    calls = found.calls
                     // an address nobody knows may be that of any name
-                    let isCalled = !found.isEmpty || computed.contains(.indirect) && kinds.hasMoreThanError
+                    let isCalled = !found.isEmpty || kinds.areReached(by: found.calls)
                     return (isCalled ? [.definedNames] : []) + (leadsElsewhere ? [.linkTargets] : [])
                 // code nobody can read may call any name but a dead one; one the source gives and the copy does not
                 // is a damaged copy
@@ -290,9 +301,12 @@ enum L2Validator {
             }.map { L2Outcome(differences: $0, calls: calls) }
         }
 
-        func lookInCells(of part: PartName, _ names: RemovedNames) -> Result<L2Outcome, L2Error> {
+        func lookInCells(
+            of part: PartName, _ names: RemovedNames, _ kinds: RemovedNameKinds
+        ) -> Result<L2Outcome, L2Error> {
             finding(part) { () throws(SheetFormError) in
-                try mentions.readCells(part, names: names, limit: 1).isEmpty ? [] : [.definedNames]
+                let found = try mentions.readCells(part, names: names, limit: 1)
+                return found.isEmpty && !kinds.areReached(by: found.calls) ? [] : [.definedNames]
             }.map { L2Outcome(differences: $0) }
         }
 

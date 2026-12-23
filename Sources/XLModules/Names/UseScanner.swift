@@ -50,7 +50,7 @@ struct BookMentions: Sendable {
     /// The parts that are what an external link leads to, by their own root.
     var linkParts: Set<PartName> = []
 
-    fileprivate init(texts: Int) {
+    init(texts: Int) {
         parts = Texts(count: texts)
         cells = parts
         queries = parts
@@ -253,7 +253,15 @@ enum UseScanner {
         _ context: AnalysisContext
     ) throws {
         let collector = WordCollector(WordSearch(names: names, hasLinks: false))
-        for part in context.index.parts where MashupReader.isCandidate(part) {
+        // another program may keep them outside `customXml`: the relationship tells
+        let linked = Set(
+            context.graph.relationships.compactMap { relationship -> PartName? in
+                guard relationship.kind.rawValue == "customXml", case .part(let part) = relationship.target else {
+                    return nil
+                }
+                return part
+            })
+        for part in context.index.parts where MashupReader.isCandidate(part) || linked.contains(part) {
             try Task.checkCancellation()
             switch MashupReader.read(part, in: package, limits: context.limits, budget: context.budget) {
             case .absent: break

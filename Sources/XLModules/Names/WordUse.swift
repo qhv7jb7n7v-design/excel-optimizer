@@ -12,7 +12,8 @@ struct WordUse: Sendable, Equatable {
     var links = LinkUse()
     /// `INDIRECT(` in a formula.
     var callsIndirect = false
-    /// Its address is not one text constant: it may call any name (NAME-001, 2.3).
+    /// Its address is not one text constant, or that of `EVALUATE` and its like is not: it may call any name
+    /// (NAME-001, 2.3).
     var computesIndirect = false
     /// The same of `HYPERLINK(`: its target may be named by the text of a cell.
     var computesAddress = false
@@ -145,7 +146,7 @@ final class WordCollector {
     func formula(_ text: String, _ spelling: Spelling) {
         if names != nil {
             NameBody.words(of: text, note)
-            noteCalls(text)
+            noteCalls(text, isFormula: true)
         }
         guard hasLinks else { return }
         let numbers = BracketNumber.all(in: text).filter { 1...LinkUse.limit ~= $0.number }
@@ -181,7 +182,7 @@ final class WordCollector {
     /// A text or an attribute that is no formula we know: every word counts, and a number in it cannot move. It may be
     /// a formula all the same, as `cfvo/@val` is.
     func other(_ text: String) {
-        if names != nil { noteCalls(text) }
+        if names != nil { noteCalls(text, isFormula: false) }
         var text = text
         text.withUTF8 { bytes in
             if names != nil { NameBody.plainWords(of: bytes, note) }
@@ -238,30 +239,59 @@ final class WordCollector {
         }
     }
 
-    // MARK: INDIRECT and HYPERLINK
+    // MARK: computed addresses
 
-    /// One look at every byte: most formulas have neither function, and a book has millions of them.
-    ///
-    /// As `INDIRECT` of the reference reads it, inside a text constant too. A blank of Unicode is a blank here too: L2
-    /// does not see a computed address, so a call missed here may cost a name in use.
-    private func noteCalls(_ formula: String) {
+    /// What of `WordUse` the calls of a formula set.
+    struct Calls: OptionSet, Sendable {
+        let rawValue: UInt8
+        static let hasIndirect = Calls(rawValue: 1)
+        static let computesIndirect = Calls(rawValue: 2)
+        static let computesAddress = Calls(rawValue: 4)
+    }
+
+    private func noteCalls(_ formula: String, isFormula: Bool) {
         if use.computesIndirect, use.computesAddress { return }
+        let calls = Self.calls(in: formula, isFormula: isFormula)
+        if calls.contains(.hasIndirect) { use.callsIndirect = true }
+        if calls.contains(.computesIndirect) { use.computesIndirect = true }
+        if calls.contains(.computesAddress) { use.computesAddress = true }
+    }
+
+    /// One look at every byte: most formulas have none of the functions, and a book has millions of them.
+    ///
+    /// As `INDIRECT` of the reference reads it, inside a text constant too. A blank of Unicode is a blank here too: a
+    /// call missed here may cost a name in use. `isFormula`: the functions of macros count too; in a loose text
+    /// `Run (` is a word of a sentence.
+    static func calls(in formula: String, isFormula: Bool) -> Calls {
+        var calls: Calls = []
         var formula = formula
         formula.withUTF8 { bytes in
-            var index = 0
-            while index < bytes.count {
-                let letter = bytes[index] | 0x20
-                index += 1
-                if letter == UInt8(ascii: "i") {
-                    guard let call = Self.call(of: "indirect", at: index - 1, in: bytes) else { continue }
-                    if call != .ofFunction { use.callsIndirect = true }
-                    if call != .constant { use.computesIndirect = true }
-                } else if letter == UInt8(ascii: "h") {
-                    guard let call = Self.call(of: "hyperlink", at: index - 1, in: bytes) else { continue }
-                    if call != .constant { use.computesAddress = true }
+            for index in bytes.indices {
+                switch bytes[index] | 0x20 {
+                case UInt8(ascii: "i"):
+                    guard let call = call(of: "indirect", at: index, in: bytes) else { continue }
+                    if call != .ofFunction { calls.insert(.hasIndirect) }
+                    if call != .constant { calls.insert(.computesIndirect) }
+                case UInt8(ascii: "h"):
+                    if let call = call(of: "hyperlink", at: index, in: bytes), call != .constant {
+                        calls.insert(.computesAddress)
+                    }
+                // a formula, or a reference, made of a text
+                case UInt8(ascii: "e"):
+                    if let call = call(of: "evaluate", at: index, in: bytes), call != .constant {
+                        calls.insert(.computesIndirect)
+                    }
+                case UInt8(ascii: "t"):
+                    if let call = call(of: "textref", at: index, in: bytes), call != .constant {
+                        calls.insert(.computesIndirect)
+                    }
+                case UInt8(ascii: "(") where isFormula && index > 0:
+                    if isMacroCall(bytes, open: index) { calls.insert(.computesIndirect) }
+                default: break
                 }
             }
         }
+        return calls
     }
 
     private enum Call {
@@ -282,7 +312,31 @@ final class WordCollector {
         if !isValue, isInName(bytes, skipPrefixes(bytes, before: start)) { return nil }
         let open = skipBlanks(bytes, from: start + length)
         guard open < bytes.count, bytes[open] == UInt8(ascii: "(") else { return isValue ? .ofFunction : nil }
-        return isConstant(bytes, at: skipBlanks(bytes, from: open + 1)) ? .constant : .computed
+        return constantEnd(bytes, at: skipBlanks(bytes, from: open + 1)) != nil ? .constant : .computed
+    }
+
+    /// Functions and commands of Excel 4.0 that take a formula, a name or a macro as a text, or give the list of names
+    /// (NAME-001, 2.3). By their last letter, for the look back from the bracket.
+    private static let macroCalls: [UInt8: [StaticString]] = {
+        let names: [StaticString] = [
+            "formula", "formula.array", "formula.fill", "formula.goto", "formula.convert", "formula.replace",
+            "define.name", "set.name", "delete.name", "get.name", "get.def", "names", "list.names", "apply.names",
+            "run", "goto", "select", "consolidate", "on.key", "on.time", "on.data", "on.recalc", "on.entry",
+            "on.doubleclick", "on.sheet", "on.window", "assign.to.object", "assign.to.tool",
+        ]
+        return Dictionary(grouping: names) { name in name.withUTF8Buffer { $0[$0.count - 1] } }
+    }()
+
+    /// Whether such a function stands right before the bracket and has more than one text constant to work with. Which
+    /// of its arguments is the text is not looked at: a reference holds the names here as well.
+    private static func isMacroCall(_ bytes: UnsafeBufferPointer<UInt8>, open: Int) -> Bool {
+        guard let names = macroCalls[bytes[open - 1] | 0x20] else { return false }
+        for name in names where hasPrefix(name, before: open, in: bytes) {
+            guard !isInName(bytes, skipPrefixes(bytes, before: open - name.utf8CodeUnitCount)) else { continue }
+            guard let end = constantEnd(bytes, at: skipBlanks(bytes, from: open + 1)) else { return true }
+            return bytes[end] != UInt8(ascii: ")")
+        }
+        return false
     }
 
     private static func hasPrefix(
@@ -317,10 +371,10 @@ final class WordCollector {
         return first
     }
 
-    /// One text constant and then `,` or `)`.
-    private static func isConstant(_ bytes: UnsafeBufferPointer<UInt8>, at start: Int) -> Bool {
+    /// Where the `,` or `)` after one text constant is; nil: there is something else.
+    private static func constantEnd(_ bytes: UnsafeBufferPointer<UInt8>, at start: Int) -> Int? {
         let quote = UInt8(ascii: "\"")
-        guard start < bytes.count, bytes[start] == quote else { return false }
+        guard start < bytes.count, bytes[start] == quote else { return nil }
         var index = start + 1
         while index < bytes.count {
             if bytes[index] == quote {
@@ -330,7 +384,10 @@ final class WordCollector {
             index += 1
         }
         index = skipBlanks(bytes, from: index + 1)
-        return index < bytes.count && (bytes[index] == UInt8(ascii: ",") || bytes[index] == UInt8(ascii: ")"))
+        guard index < bytes.count, bytes[index] == UInt8(ascii: ",") || bytes[index] == UInt8(ascii: ")") else {
+            return nil
+        }
+        return index
     }
 
     private static func skipBlanks(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {

@@ -189,10 +189,10 @@ package struct NameBody: Equatable, Sendable {
             options: [.regularExpression, .caseInsensitive]) != nil
     }
 
-    /// Whether `INDIRECT` or `HYPERLINK` stands anywhere in it, in either case: a cheap test before the calls are read.
+    /// Whether it may call a function that takes an address as a text: a cheap test before the calls are read.
     package static func mayCallAddress(_ body: String) -> Bool {
         var body = body
-        return body.withUTF8 { holds($0, "indirect") || holds($0, "hyperlink") }
+        return body.withUTF8 { $0.contains(UInt8(ascii: "(")) || holds($0, "_xleta.") }
     }
 
     /// The keys of the sheets of this book that stand in front of `!`, in formulas; both ends of `First:Last!`.

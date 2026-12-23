@@ -99,6 +99,24 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_evaluate.xlsm": {
+  "blockers": [],
+  "keptNames": [
+   "Calc",
+   "Far",
+   "Plain",
+   "Rate"
+  ],
+  "note": "EVALUATE of a text of a cell may call any name, one of another book too: as INDIRECT",
+  "removedLinks": [],
+  "removedNames": [
+   "Bad"
+  ],
+  "renumber": {},
+  "warnings": [
+   "indirect"
+  ]
+ },
  "neg_every_place.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -198,6 +216,25 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_indirect_in_name.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "Calc",
+   "Far",
+   "Inner",
+   "Plain",
+   "Rate"
+  ],
+  "note": "the computed address is in a name that a name in use calls",
+  "removedLinks": [],
+  "removedNames": [
+   "Bad"
+  ],
+  "renumber": {},
+  "warnings": [
+   "indirect"
+  ]
+ },
  "neg_indirect_in_rule.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -226,6 +263,23 @@
   "warnings": [
    "vba",
    "vbaUnreadable"
+  ]
+ },
+ "neg_macro_sheet_run.xlsm": {
+  "blockers": [],
+  "keptNames": [
+   "Far",
+   "Plain",
+   "Rate"
+  ],
+  "note": "a command of Excel 4.0 gets the name as a text",
+  "removedLinks": [],
+  "removedNames": [
+   "Bad"
+  ],
+  "renumber": {},
+  "warnings": [
+   "indirect"
   ]
  },
  "neg_name_to_sheet.xlsx": {
@@ -272,6 +326,24 @@
    "InQuery"
   ],
   "note": "",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": [
+   "powerQuery"
+  ]
+ },
+ "neg_power_query_elsewhere.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InQuery"
+  ],
+  "mustCatch": [
+   "InQuery"
+  ],
+  "note": "queries outside customXml: the relationship tells",
   "removedLinks": [],
   "removedNames": [
    "Plain"

@@ -347,6 +347,31 @@ def build_names():
        ["Plain"], ["InControl", "Форма"], warnings=["activeXBinary"], must_catch=["InControl"],
        note="a control is searched as the designer of a form; the warning stays")
 
+    # ---- the review of 0.4: a formula made of a text; a query by its relationship
+    ends = dn("Far", "[1]Data!$A$1") + dn("Bad", "#REF!") + dn("Plain", a1)
+    fx(c, "neg_evaluate.xlsm",
+       book([sheet("Calc", texts=["Rate*2"])], dn("Calc", "EVALUATE(Sheet1!$A$2)") + dn("Rate", a1) + ends, links=1, ext="xlsm"),
+       ["Bad"], ["Calc", "Far", "Plain", "Rate"], warnings=["indirect"],
+       note="EVALUATE of a text of a cell may call any name, one of another book too: as INDIRECT")
+    macro_sheet = (B.XML + f'<xm:macrosheet xmlns:xm="{B.NS_XM}" xmlns="{B.NS_T}"><sheetData>'
+                   + B.row(1, [B.cell("A1", f="RUN(Sheet1!A1)", v=1)]) + "</sheetData></xm:macrosheet>")
+    macros = book([sheet("1", texts=["Rate"])], dn("Rate", a1) + ends, links=1, ext="xlsm",
+                  more_rels=[("rIdM", "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet", "macrosheets/sheet1.xml")],
+                  extra_parts={"xl/macrosheets/sheet1.xml": ("application/vnd.ms-excel.macrosheet+xml", macro_sheet)})
+    macros["xl/workbook.xml"] = macros["xl/workbook.xml"].replace("</sheets>", '<sheet name="Macro1" sheetId="9" r:id="rIdM"/></sheets>')
+    fx(c, "neg_macro_sheet_run.xlsm", macros, ["Bad"], ["Far", "Plain", "Rate"], warnings=["indirect"],
+       note="a command of Excel 4.0 gets the name as a text")
+    fx(c, "neg_indirect_in_name.xlsx",
+       book([sheet("Calc", texts=["Rate"])], dn("Calc", "Inner+1") + dn("Inner", "INDIRECT(Sheet1!$A$2)") + dn("Rate", a1) + ends, links=1),
+       ["Bad"], ["Calc", "Far", "Inner", "Plain", "Rate"], warnings=["indirect"],
+       note="the computed address is in a name that a name in use calls")
+    query = mashup('section Section1; shared Q = Excel.CurrentWorkbook(){[Name="InQuery"]}[Content];')
+    fx(c, "neg_power_query_elsewhere.xlsx",
+       book([sheet("1")], dn("InQuery", a1) + dn("Plain", a1), extra_parts={"xl/queries/item1.xml": query["customXml/item1.xml"]},
+            more_rels=[("rIdQ", RT + "customXml", "queries/item1.xml")]),
+       ["Plain"], ["InQuery"], warnings=["powerQuery"], must_catch=["InQuery"],
+       note="queries outside customXml: the relationship tells")
+
     # ---- the choice of groups (п. 2.1, 10): keptNames are the ticked names that a left name needs
     first = ("broken", "external")
     fx(c, "pos_groups_left_holds.xlsx",

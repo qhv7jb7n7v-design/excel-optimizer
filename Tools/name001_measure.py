@@ -3,8 +3,8 @@
 
 A defined name is *live* when it is reachable from a place that can use names: cell formulas, conditional formats,
 validations, charts, pivots, tables, shapes, controls, hyperlinks (roots), then through the bodies of live names.
-Everything doubtful counts as use: text in a formula, a macro or Power Query source, a cell text in a book with
-INDIRECT, a reserved prefix. Link N is the N-th <externalReference> of the workbook; "[N]" anywhere keeps it.
+Everything doubtful counts as use: text in a formula, a macro or Power Query source, any name in a book with a
+computed INDIRECT, EVALUATE or the like, a reserved prefix. Link N is the N-th <externalReference> of the workbook; "[N]" anywhere keeps it.
 
   python3 -I Tools/name001_measure.py measure <manifest.json> <out.jsonl>    # one process, resumable
   python3 -I Tools/name001_measure.py selfcheck <manifest.json> <out.jsonl> <max MB> [groups]   # plan, apply, verify
@@ -33,6 +33,7 @@ import range001_measure as R  # noqa: E402
 RT_LINK = {P.RT_T + "externalLink", P.RT_S + "externalLink"}
 RT_STRINGS = {P.RT_T + "sharedStrings", P.RT_S + "sharedStrings"}
 RT_MACROSHEET = {"http://schemas.microsoft.com/office/2006/relationships/" + x for x in ("xlMacrosheet", "xlIntlMacrosheet")}
+RT_CUSTOM_XML = {P.RT_T + "customXml", P.RT_S + "customXml"}
 RT_REVISIONS = {P.RT_T + "revisionHeaders", P.RT_S + "revisionHeaders"}
 RT_MISSING = "http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlPathMissing"
 MAX_PART = 512 * 1024 * 1024
@@ -65,6 +66,15 @@ INSIDE = re.compile(r"'.|[\[\]]", re.S)
 SHEET_AHEAD = re.compile(r"(?:'|[\w.\\\x80-\U0010ffff][\w.\\:\x80-\U0010ffff]*!|!)")
 INDIRECT = re.compile(r"(?<![\w.])(?:_xl[a-z]*\.)*INDIRECT\s*\(\s*(\"(?:[^\"]|\"\")*\"\s*[,)])?", re.I)
 HYPERLINK = re.compile(INDIRECT.pattern.replace("INDIRECT", "HYPERLINK"), re.I)
+# EVALUATE and TEXTREF make a formula or a reference of a text, as INDIRECT does; _xleta.X hands the function on
+OF_TEXT = [re.compile(INDIRECT.pattern.replace("INDIRECT", x), re.I) for x in ("EVALUATE", "TEXTREF")]
+AS_VALUE = re.compile(r"(?<![\w.])(?:_xl[a-z]*\.)*_xleta\.(?:INDIRECT|EVALUATE|TEXTREF)(?![\w.])(?!\s*\()", re.I)
+# Excel 4.0: these take a formula, a name or a macro as a text, or give the list of names. Only in formulas: in a
+# loose text "Run (" is a word of a sentence. One constant and nothing else is no computed address.
+MACRO_CALL = re.compile(
+    r"(?<![\w.])(?:_xl[a-z]*\.)*(?:FORMULA(?:\.(?:ARRAY|FILL|GOTO|CONVERT|REPLACE))?|(?:DEFINE|SET|DELETE|GET)\.NAME|GET\.DEF|"
+    r"NAMES|LIST\.NAMES|APPLY\.NAMES|RUN|GOTO|SELECT|CONSOLIDATE|ASSIGN\.TO\.(?:OBJECT|TOOL)|"
+    r"ON\.(?:KEY|TIME|DATA|RECALC|ENTRY|DOUBLECLICK|SHEET|WINDOW))\((?!\s*\"(?:[^\"]|\"\")*\"\s*\))", re.I)
 F_TEXT = re.compile(rb"<(?:[\w.\-]+:)?(?:f|formula|formula1|formula2|Fmla\w+|calculatedColumnFormula|totalsRowFormula)\b[^>]*>"
                     rb"(?!\s*<[^/])([^<]*)<")                      # x14:formula1 only holds an xm:f, which is the formula
 # the address of a namespace is no mention: its alternative takes the declaration and gives two empty groups
@@ -135,9 +145,9 @@ class Uses:
         self.unclear = set()
         self.titles = set()                                      # sheets of this book in front of "!"
         self.address = False                                     # HYPERLINK with an address other than one literal
-        self.indirect = [0, 0]                                   # all calls, calls with an argument other than one literal
+        self.indirect = [0, 0]                                   # all calls, calls with an argument other than one literal, EVALUATE too
 
-    def add(self, text):
+    def add(self, text, formula=True):
         for lit, ext, quoted, sheet, after, word in set(TOK.findall(text)):
             if lit:
                 self.lits.add(fold(ERROR.sub(" ", lit[1:-1]) if lit[0] == "[" else lit[1:-1]))
@@ -164,6 +174,8 @@ class Uses:
         for m in INDIRECT.finditer(text):
             self.indirect[0] += 1
             self.indirect[1] += not m[1]
+        self.indirect[1] += sum(not m[1] for call in OF_TEXT for m in call.finditer(text))
+        self.indirect[1] += len(AS_VALUE.findall(text)) + (len(MACRO_CALL.findall(text)) if formula else 0)
         self.address |= any(not m[1] for m in HYPERLINK.finditer(text))
 
 
@@ -558,10 +570,12 @@ def takes_any_name(m):
 
 def mashup(pkg):
     """Power Query (MS-QDEFF): (parts found, words of the M source, may use any name). Excel keeps the queries in
-    customXml/item*.xml, another program in any part there: the root of the part tells."""
+    customXml/item*.xml, another program in any part there or in a part with a relationship of custom XML: the root
+    of the part tells."""
     found, words, whole = 0, set(), False
+    linked = {(r[4] or "").lower() for r in pkg.rels if r[3] in RT_CUSTOM_XML and not r[5]}
     for part in sorted(pkg.parts):
-        if not re.match(r"customxml/(?!(?:.*/)?itemprops[^/]*$).*\.xml$", part, re.I):
+        if part.lower() not in linked and not re.match(r"customxml/(?!(?:.*/)?itemprops[^/]*$).*\.xml$", part, re.I):
             continue
         raw = pkg.read(part, MAX_PART)
         text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "replace")
@@ -607,7 +621,7 @@ class Book:
                 continue
             if low == CUSTOM_PROPERTIES:                         # a property linked to a name; the rest is no mention
                 for x, y in LINK_TARGET.findall(pkg.read(part, MAX_PART)):
-                    self.loose.add(unescape(x or y))
+                    self.loose.add(unescape(x or y), formula=False)
                     self.unknown |= {int(n) for n in ANY_INDEX.findall(unescape(x or y))}
                 continue
             if not low.endswith((".xml", ".vml")) or SKIP.search(low):
@@ -632,7 +646,7 @@ class Book:
         every = {p for p in pkg.by_name if p.lower().endswith(".rels")}      # pkg.rels leaves out a target "#Name"
         for rels in every - paths:                                 # hyperlinks "#Name" kept as relationships
             for m in re.finditer(rb"Target\s*=\s*[\"'][^\"'#]*#([^\"']+)", pkg.read(rels, P.MAX_META_PART)):
-                self.loose.add(unescape(m[1]))
+                self.loose.add(unescape(m[1]), formula=False)
         self.vba, self.controls = macros(pkg), controls(pkg)
         try:
             self.mashups, self.m_words, self.m_whole = mashup(pkg)
@@ -652,7 +666,7 @@ class Book:
             strict = {unescape(x) for x in F_TEXT.findall(b)} | {unescape(x or y) for x, y in F_ATTR.findall(b)}
             self.other.add("\n".join(strict))
             own.add("\n".join(strict))
-            self.loose.add("\n".join(t))
+            self.loose.add("\n".join(t), formula=False)
             for m in re.finditer(rb"<(?:[\w.\-]+:)?queryTable\b[^>]*?\sname\s*=\s*\"([^\"]*)\"", b):
                 self.queries.add(fold(re.sub(r"\W", "_", unescape(m[1]))))
         if own.links:                                              # a heading holds nothing, but a part is edited whole
