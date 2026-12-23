@@ -449,6 +449,22 @@
         }
       }
     },
+    "finding.META-001.notThumbnail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file calls the part %1$@ its thumbnail, but it is not a picture: it is not removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл называет часть %1$@ миниатюрой, но это не картинка: часть не удаляется."
+          }
+        }
+      }
+    },
     "finding.META-001.partUnreadable": {
       "localizations": {
         "en": {
@@ -605,6 +621,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Цепочка вычислений не хранится в файле (связь ведёт за его пределы): удалять нечего."
+          }
+        }
+      }
+    },
+    "finding.PKG-003.notCalcChain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook calls the part %1$@ its calculation chain, but it is not one: it is not removed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книга называет часть %1$@ цепочкой вычислений, но это не она: часть не удаляется."
           }
         }
       }
@@ -1453,6 +1485,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "подтверждение не получено"
+          }
+        }
+      }
+    },
+    "md.optimize.printer.notPrinterSettings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "it is not printer settings, though the sheet calls it that"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "это не настройки принтера, хотя лист так её называет"
           }
         }
       }

@@ -175,6 +175,17 @@ private let confirmations =
                 + "p['xl/worksheets/_rels/sheet1.xml.rels'] = re.sub(rb'<Relationship [^>]*printerSettings[^>]*>', b'', "
                 + "p['xl/worksheets/_rels/sheet1.xml.rels'])",
             found: "otherElements"),
+        // the relationship calls it a calculation chain or a thumbnail; the part is data
+        .init(
+            name: "styles lost as a calculation chain", fixture: "PKG-003/neg_calcchain_is_styles.xlsx",
+            change: "import re; del p['xl/styles.xml']; "
+                + "p['xl/_rels/workbook.xml.rels'] = re.sub(rb'<Relationship [^>]*calcChain[^>]*>', b'', p['xl/_rels/workbook.xml.rels'])",
+            found: "missing /xl/styles.xml"),
+        .init(
+            name: "strings lost as a thumbnail", fixture: "META-001/neg_thumbnail_is_strings.xlsx",
+            change: "import re; del p['xl/sharedStrings.xml']; "
+                + "p['_rels/.rels'] = re.sub(rb'<Relationship [^>]*thumbnail[^>]*>', b'', p['_rels/.rels'])",
+            found: "missing /xl/sharedStrings.xml"),
     ]
 
     @Test(arguments: tamperings)

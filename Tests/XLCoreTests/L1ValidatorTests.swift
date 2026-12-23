@@ -716,7 +716,12 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
             try handle.write(contentsOf: Data([UInt8(ascii: "2")]))
             try handle.close()
         }
-        #expect(report.failures == [L1Failure(.sourceUnchanged, .digestDiffers)])
+        // the chain no longer unpacks either: L1 cannot be sure that it was one
+        #expect(
+            report.failures == [
+                L1Failure(.entrySet, .partNotRemovable, subjects: [subject("/xl/calcChain.xml")]),
+                L1Failure(.sourceUnchanged, .digestDiffers),
+            ])
     }
 
     // MARK: Cancellation and the report

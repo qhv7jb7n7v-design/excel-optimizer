@@ -37,6 +37,10 @@ a comparison of the sheets before saving.
   copy is not compressed beyond the limit with which `xlopt` itself reads it: otherwise, with very uniform sheets, it could
   refuse to read its own copy, although the data in it is intact. If the limit cannot be met, `xlopt optimize` writes
   nothing, exits with code 4 and names the part; `--skip` leaves out the operation that changes it.
+- **Исправление:** цепочка вычислений удаляется, только если это действительно она; раньше в повреждённой книге могла
+  удалиться другая часть. Так же проверяются миниатюра и настройки принтера. / **Fix:** the calculation chain is removed
+  only if it really is one; before, another part of a damaged workbook could be removed. The thumbnail and the printer
+  settings are checked in the same way.
 - Анализ диапазонов листов и правил условного форматирования (A-05). / Analysis of sheet ranges and conditional
   formatting rules (A-05).
 - План показывает три числа; отчёт об оптимизации сохраняется из приложения. В отчёте об оптимизации теперь могут быть

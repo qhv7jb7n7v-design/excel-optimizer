@@ -8,7 +8,7 @@ META-001 убирает из пакета служебные части, кот�
 
 Главное свойство: **удаляются только части, на которые ведёт ровно одна связь ожидаемого типа из ожидаемого источника; в остальном пакет побайтно равен исходному, кроме вырезанных элементов `Relationship`/`Override` и — для printerSettings — вырезанного атрибута `r:id` в начальных тегах `pageSetup` листа**.
 
-Эталон: `Tools/fixtures/pkg_reference.py`, проверка: `Tools/fixtures/check_pkg.py` (META-001 — 17/17: 14 фикстур, из них 3 — ещё и в режиме «пользователь отказался от printerSettingsReset»).
+Эталон: `Tools/fixtures/pkg_reference.py`, проверка: `Tools/fixtures/check_pkg.py` (META-001 — 19/19: 16 фикстур, из них 3 — ещё и в режиме «пользователь отказался от printerSettingsReset»).
 
 > Номера разделов ECMA-376 — по 5-му изданию; отмеченные † не сверены с текстом стандарта. Содержимое `corpus/private/` не цитируется.
 
@@ -25,7 +25,7 @@ META-001 убирает из пакета служебные части, кот�
 ### 2.1. Миниатюра
 
 1. Связи пакета `/_rels/.rels` типа `http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail`, внутренние. В Strict тип связи тот же: связи уровня пакета OPC не различаются (F-01, «Требование к Format layer»). Путь и расширение признаком не служат.
-2. Отклоняется (находка, операция для части не предлагается): цели нет (`META-001.targetMissing`; это ещё и связь на отсутствующую часть — по П-1 = А запись всей книги заблокирована, PKG-001 «Блокеры записи»); на часть ведёт ещё связь — например, тот же файл использован как картинка в рисунке (`META-001.sharedTarget`); у части свои связи (`targetHasRelationships`).
+2. Отклоняется (находка, операция для части не предлагается): цели нет (`META-001.targetMissing`; это ещё и связь на отсутствующую часть — по П-1 = А запись всей книги заблокирована, PKG-001 «Блокеры записи»); на часть ведёт ещё связь — например, тот же файл использован как картинка в рисунке (`META-001.sharedTarget`); у части свои связи (`targetHasRelationships`); тип содержимого части — не `image/*` (`META-001.notThumbnail`): в повреждённой книге связь может вести к данным.
 3. Миниатюры частей (связь `thumbnail` из других частей, Part 2) не рассматриваются: в книгах не встречались, **не проверено**.
 
 ### 2.2. printerSettings (П-2 = Б, 18.12.2026)
@@ -36,7 +36,7 @@ META-001 убирает из пакета служебные части, кот�
 
 1. Цели нет → `META-001.targetMissing` и блокер П-1 `brokenRelationship` (книга только анализируется).
 2. Книга .xlsb или источник — не XML-часть → только находка, причина `binarySheet` (п. 2.4).
-3. На часть ведёт ещё связь → `sharedTarget`; у части свои связи → `targetHasRelationships`; лист не читается (повреждён) → `unreadableSheet` — только находка.
+3. На часть ведёт ещё связь → `sharedTarget`; у части свои связи → `targetHasRelationships`; тип содержимого части — не `…spreadsheetml.printerSettings` → `notPrinterSettings`; лист не читается (повреждён) → `unreadableSheet` — только находка.
 4. Источник разбирается потоково (SAX2): собираются все атрибуты в пространстве имён связей (`…/officeDocument/2006/relationships` или Strict `purl.oclc.org/ooxml/officeDocument/relationships`) с их элементами. Если `Id` связи встречается где-то, кроме `pageSetup/@r:id` элемента основного пространства имён SpreadsheetML, — только находка, причина `referencedOutsidePageSetup` (вырезать атрибут недостаточно).
 5. Иначе часть — кандидат на удаление. Операция MEDIUM: подтверждение `printerSettingsReset` с предупреждением (п. 10). **Пользователь не подтвердил** → ничего не удаляется, в отчёте находка `META-001.printerSettingsPresent` (info) с причиной `declined`, числом частей и их следом.
 
@@ -164,10 +164,11 @@ META-001 убирает из пакета служебные части, кот�
 | Случай | Что делаем | Код |
 | --- | --- | --- |
 | Миниатюра используется ещё где-то / имеет свои связи | не предлагается | `META-001.sharedTarget`, `targetHasRelationships` |
+| Связь миниатюры ведёт не к картинке | не предлагается | `META-001.notThumbnail` (warning) |
 | Связь миниатюры или printerSettings на отсутствующую часть | не предлагается; запись книги заблокирована (П-1 = А) | `META-001.targetMissing` + `WriteBlocker.brokenRelationship` |
 | printerSettings в .xlsx/.xlsm | MEDIUM, подтверждение; отказ → только находка | подтверждение `printerSettingsReset`; `META-001.printerSettingsPresent` (info, причина `declined`) |
 | printerSettings в .xlsb | только находка | `printerSettingsPresent` (`binarySheet`) |
-| printerSettings: общая часть, свои связи, `Id` используется вне `pageSetup/@r:id`, лист не читается | только находка | `printerSettingsPresent` (`sharedTarget`, `targetHasRelationships`, `referencedOutsidePageSetup`, `unreadableSheet`) |
+| printerSettings: общая часть, свои связи, другой тип содержимого, `Id` используется вне `pageSetup/@r:id`, лист не читается | только находка | `printerSettingsPresent` (`sharedTarget`, `targetHasRelationships`, `notPrinterSettings`, `referencedOutsidePageSetup`, `unreadableSheet`) |
 | docProps, `custom.xml`, метки конфиденциальности, `customXml` | никогда | — |
 | Подписанная книга | подтверждение | `signedPackage` |
 
@@ -188,6 +189,7 @@ public struct PageSetupEdit: Codable, Sendable {
 
 public enum PrinterSettingsKeptReason: String, Codable, Sendable {
     case declined, binarySheet, sharedTarget, targetHasRelationships, referencedOutsidePageSetup, unreadableSheet
+    case notPrinterSettings
 }
 
 public struct PrinterSettingsReport: Codable, Sendable {
@@ -196,7 +198,7 @@ public struct PrinterSettingsReport: Codable, Sendable {
 }
 ```
 
-Подтверждение: `printerSettingsReset` (новое значение рядом с `iterativeCalculation` PKG-003 — форма перечисления подтверждений в ADR начала 0.2). Находки: `META-001.printerSettingsPresent` (info), `META-001.targetMissing` (info), `META-001.sharedTarget`, `META-001.targetHasRelationships` (warning). Тексты RU/EN — `finding.META-001.<имя>`, карточка и предупреждение — `op.META-001.*` (tech-writer).
+Подтверждение: `printerSettingsReset` (новое значение рядом с `iterativeCalculation` PKG-003 — форма перечисления подтверждений в ADR начала 0.2). Находки: `META-001.printerSettingsPresent` (info), `META-001.targetMissing` (info), `META-001.sharedTarget`, `META-001.targetHasRelationships`, `META-001.notThumbnail` (warning). Тексты RU/EN — `finding.META-001.<имя>`, карточка и предупреждение — `op.META-001.*` (tech-writer).
 
 ## Оценка реализации (задача 2.4)
 
@@ -249,8 +251,10 @@ public struct PrinterSettingsReport: Codable, Sendable {
 | `pos_printer_settings_signed.xlsx` | подтверждения `signedPackage` + `printerSettingsReset` |
 | `neg_printer_settings.xlsb` | .xlsb → только находка `binarySheet` |
 | `neg_printer_settings_shared.xlsx` | две связи на одну часть → `sharedTarget` |
+| `neg_printer_settings_is_strings.xlsx` | связь printerSettings ведёт к общим строкам → `notPrinterSettings` |
 | `neg_printer_settings_referenced.xlsx` | `Id` связи ещё и в `legacyDrawingHF/@r:id` → `referencedOutsidePageSetup` |
 | `neg_thumbnail_shared.xlsx` | миниатюра — ещё и картинка рисунка → не предлагается |
+| `neg_thumbnail_is_strings.xlsx` | связь миниатюры ведёт к общим строкам → `notThumbnail` |
 | `neg_thumbnail_missing.xlsx` | связь на отсутствующую миниатюру → не предлагается, блокер `brokenRelationship` (П-1 = А) |
 | `neg_docprops.xlsx` | `core`, `app`, `custom` (с меткой MSIP) не трогаются |
 

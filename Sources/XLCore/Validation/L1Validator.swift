@@ -80,6 +80,8 @@ final class L1Run {
         failures.append(L1Failure(check, reason, subjects: subjects))
     }
 
+    func isDeleted(_ part: PartName) -> Bool { actions[part.asciiLowercased] == .delete }
+
     private func checkCancellation() throws(L1ValidationError) {
         if Task.isCancelled { throw .cancelled }
     }
@@ -123,6 +125,8 @@ final class L1Run {
 
         // L1-3, then every entry by its kind
         let pairs = checkEntrySet(source: sourcePackage.index, result: index)
+        checkDeletions(
+            source: sourcePackage.index, result: index, graph: context.graph, reader: sourceReader, limits: limits)
         var comparisons: [Comparison] = []
         for (sourcePosition, resultPosition) in pairs {
             try checkCancellation()

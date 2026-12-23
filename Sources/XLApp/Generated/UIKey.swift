@@ -198,6 +198,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case optimizeL1ReasonNotUTF8 = "ui.optimize.l1.reason.notUTF8"
     case optimizeL1ReasonOverReadLimit = "ui.optimize.l1.reason.overReadLimit"
     case optimizeL1ReasonOverrideWithoutPart = "ui.optimize.l1.reason.overrideWithoutPart"
+    case optimizeL1ReasonPartNotRemovable = "ui.optimize.l1.reason.partNotRemovable"
     case optimizeL1ReasonPartWithoutContentType = "ui.optimize.l1.reason.partWithoutContentType"
     case optimizeL1ReasonPhysicalOrderChanged = "ui.optimize.l1.reason.physicalOrderChanged"
     case optimizeL1ReasonRemovedIdReferenced = "ui.optimize.l1.reason.removedIdReferenced"

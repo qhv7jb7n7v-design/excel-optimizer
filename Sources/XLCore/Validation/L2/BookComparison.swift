@@ -233,18 +233,12 @@ private final class BookComparisonRun {
 
     // MARK: parts that go on purpose
 
-    private static let expectedKinds: [String: BookExpectedAbsence.Kind] = [
-        "calcChain": .calcChain, "pkg:metadata/thumbnail": .thumbnail, "printerSettings": .printerSettings,
-    ]
-
-    /// A part the copy lacks, to which only relationships of one of these kinds led, all of them gone too.
+    /// A part the copy lacks and may lack (`RemovablePart`), with every relationship to it gone too.
     private func findExpected(_ parts: [PartName]) {
         for part in parts where part.relationshipsSource == nil && !new.has(part) {
-            let incoming = old.graph.incoming(to: part)
-            guard let first = incoming.first, let kind = Self.expectedKinds[first.kind.rawValue],
-                incoming.allSatisfy({ relationship in
-                    Self.expectedKinds[relationship.kind.rawValue] == kind
-                        && !new.graph.relationships(from: relationship.source).contains { $0.id == relationship.id }
+            guard let kind = RemovablePart.kind(of: part, in: old.graph, package: old.package, limits: old.limits),
+                old.graph.incoming(to: part).allSatisfy({ relationship in
+                    !new.graph.relationships(from: relationship.source).contains { $0.id == relationship.id }
                 })
             else { continue }
             expectedParts.insert(part.asciiLowercased)

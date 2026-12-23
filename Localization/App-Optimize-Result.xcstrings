@@ -1393,6 +1393,22 @@
         }
       }
     },
+    "ui.optimize.l1.reason.partNotRemovable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a part that must stay was removed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "удалена часть, которую удалять нельзя"
+          }
+        }
+      }
+    },
     "ui.optimize.l1.reason.partWithoutContentType": {
       "localizations": {
         "en": {

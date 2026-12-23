@@ -334,7 +334,22 @@ def iterative_calc(pkg):
     return False
 
 
-def deletion_candidates(pkg, rtypes, source):
+def is_calc_chain(pkg, part):
+    """The content type and the root element (first record in .xlsb), not the relationship alone."""
+    ctype, data = (pkg.content_type(part) or "").lower(), pkg.read(part)
+    if ctype == "application/vnd.ms-excel.calcchain":
+        return data[:2] == b"\x90\x04"                    # BrtBeginCalcChain$ = 528
+    if ctype != "application/vnd.openxmlformats-officedocument.spreadsheetml.calcchain+xml":
+        return False
+    ns, local, _ = next(iter(parse_xml(data)), (None, None, None))
+    return ns in NS_MAIN and local == "calcChain"
+
+
+def is_picture(pkg, part):
+    return (pkg.content_type(part) or "").lower().startswith("image/")
+
+
+def deletion_candidates(pkg, rtypes, source, check, code):
     """Parts reachable by a relationship of `rtypes` from `source`; refused when shared, own rels or missing."""
     found, notes = [], []
     for r in pkg.rels:
@@ -349,6 +364,8 @@ def deletion_candidates(pkg, rtypes, source):
             notes.append(("sharedTarget", target))
         elif rels_name(target) in pkg.parts:
             notes.append(("targetHasRelationships", target))
+        elif not check(pkg, target):
+            notes.append((code, target))
         elif target not in [f[0] for f in found]:
             found.append((target, r))
     return found, notes
@@ -389,6 +406,10 @@ def printer_candidates(pkg):
             continue
         if rels_name(target) in pkg.parts:
             report[target] = "targetHasRelationships"
+            continue
+        if (pkg.content_type(target) or "").lower() != \
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.printersettings":
+            report[target] = "notPrinterSettings"
             continue
         if source not in refs_cache:
             try:
@@ -441,7 +462,7 @@ def plan(path, ops=ALL_OPS, declined=()):
     if "PKG-003" in ops:
         op = {"risk": "LOW", "confirmations": list(confirmations), "delete": [], "bytes": 0, "findings": []}
         if pkg.main:
-            items, notes = deletion_candidates(pkg, RT_CALC, pkg.main)
+            items, notes = deletion_candidates(pkg, RT_CALC, pkg.main, is_calc_chain, "notCalcChain")
             op["findings"] += [f"{c}:{t}" for c, t in notes]
             if items:
                 it = iterative_calc(pkg)
@@ -457,7 +478,7 @@ def plan(path, ops=ALL_OPS, declined=()):
 
     if "META-001" in ops:
         op = {"risk": "LOW", "confirmations": list(confirmations), "delete": [], "bytes": 0, "findings": []}
-        items, notes = deletion_candidates(pkg, {RT_THUMBNAIL}, "")
+        items, notes = deletion_candidates(pkg, {RT_THUMBNAIL}, "", is_picture, "notThumbnail")
         op["findings"] += [f"{c}:{t}" for c, t in notes]
         take(op, items)
         # П-2 = B: printerSettings - MEDIUM, own confirmation; declined or not deletable -> finding only

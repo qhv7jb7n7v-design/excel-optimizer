@@ -29,6 +29,9 @@ public struct CalcChainOptimizer: Optimizer {
         var candidates: [(part: PartName, relationship: Relationship)] = []
         for relationship in context.graph.relationships(from: mainPart) where relationship.kind == .calcChain {
             switch verdict(relationship, context) {
+            case .offered(let part, _) where try !DeletedPartCheck.isCalcChain(part, package, context):
+                findings.append(
+                    factory.finding("notCalcChain", .warning, arguments: [.part(part)], subjects: [.part(part)]))
             case .offered(let part, let relationship):
                 if !candidates.contains(where: { $0.part == part }) { candidates.append((part, relationship)) }
             case .rejected(let finding): findings.append(finding)

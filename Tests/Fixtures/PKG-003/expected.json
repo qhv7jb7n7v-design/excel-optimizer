@@ -1,4 +1,32 @@
 {
+ "neg_calcchain_content.xlsb": {
+  "notOffered": [
+   "notCalcChain:xl/calcChain.bin"
+  ],
+  "note": "the first record is not BrtBeginCalcChain$ (528)",
+  "offered": false
+ },
+ "neg_calcchain_content.xlsx": {
+  "notOffered": [
+   "notCalcChain:xl/styles.xml"
+  ],
+  "note": "the type of a chain, the content of styles: the root element decides",
+  "offered": false
+ },
+ "neg_calcchain_is_styles.xlsx": {
+  "notOffered": [
+   "notCalcChain:xl/styles.xml"
+  ],
+  "note": "the relationship leads to the styles: the content type decides",
+  "offered": false
+ },
+ "neg_calcchain_untyped.xlsx": {
+  "notOffered": [
+   "notCalcChain:xl/calcChain.xml"
+  ],
+  "note": "typed application/xml by Default: not certain",
+  "offered": false
+ },
  "neg_dangling_calcchain.xlsx": {
   "notOffered": [
    "targetMissing:xl/calcChain.xml"

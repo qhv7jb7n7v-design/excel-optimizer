@@ -57,7 +57,7 @@ private let allowedKeys: Set<String> = [
 @Suite struct META001ThumbnailTests {
     @Test func thumbnailMatchesTheReference() async throws {
         let rows = try expectations("META-001")
-        #expect(rows.count == 14)
+        #expect(rows.count == 16)
         var checked = 0
         for (fixture, row) in rows.sorted(by: { $0.key < $1.key }) where fixture.contains("thumbnail") {
             let label: Comment = "\(fixture)"
@@ -96,7 +96,7 @@ private let allowedKeys: Set<String> = [
             }
             checked += 1
         }
-        #expect(checked == 7)
+        #expect(checked == 8)
     }
 
     /// One `Relationship` of the package root is cut per deleted part, and nothing else is edited.
@@ -203,7 +203,7 @@ private func stringMap(_ value: JSONValue?) -> [String: String] {
             }
             checked += 1
         }
-        #expect(checked == 6)
+        #expect(checked == 7)
     }
 
     @Test func everyPageSetupEditHasItsMatches() async throws {

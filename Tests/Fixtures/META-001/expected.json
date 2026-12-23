@@ -14,6 +14,16 @@
   },
   "risk": "LOW"
  },
+ "neg_printer_settings_is_strings.xlsx": {
+  "confirmations": [],
+  "delete": [],
+  "offered": true,
+  "overrides": [],
+  "printerSettingsReportOnly": {
+   "xl/sharedStrings.xml": "notPrinterSettings"
+  },
+  "risk": "LOW"
+ },
  "neg_printer_settings_referenced.xlsx": {
   "confirmations": [],
   "delete": [],
@@ -34,6 +44,12 @@
    "xl/printerSettings/printerSettings1.bin": "sharedTarget"
   },
   "risk": "LOW"
+ },
+ "neg_thumbnail_is_strings.xlsx": {
+  "notOffered": [
+   "notThumbnail:xl/sharedStrings.xml"
+  ],
+  "offered": false
  },
  "neg_thumbnail_missing.xlsx": {
   "notOffered": [

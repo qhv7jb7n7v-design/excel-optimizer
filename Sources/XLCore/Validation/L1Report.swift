@@ -7,7 +7,8 @@ public enum L1Check: String, Codable, Sendable, CaseIterable, Comparable {
     case packageReadable
     /// L1-2: every part inflates to the CRC-32 and size of the directory (ADR-0001).
     case partCRC
-    /// L1-3: directory and physical order = the source's minus deleted parts.
+    /// L1-3: directory and physical order = the source's minus deleted parts; only a calculation chain, printer
+    /// settings or the thumbnail of the package may be deleted, whatever the plan says.
     case entrySet
     /// L1-4: an untouched entry is the source's byte for byte; its directory record differs only by the offset.
     case untouchedBytes
@@ -48,7 +49,7 @@ public enum L1Reason: String, Codable, Sendable, Comparable {
     /// Above the ratio limit of analysis, which the source part is not: nobody could read the copy with it.
     case overReadLimit
     // L1-3
-    case missingEntry, unexpectedEntry, centralOrderChanged, physicalOrderChanged
+    case missingEntry, unexpectedEntry, centralOrderChanged, physicalOrderChanged, partNotRemovable
     // L1-4, L1-6 (b)
     case bytesDiffer, centralRecordDiffers
     // L1-5, L1-6 (headers of a replaced entry)

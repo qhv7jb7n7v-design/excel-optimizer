@@ -486,11 +486,17 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
 
     @Test func theFindingsOfThe02ModulesHaveWordsInRussianAndEnglish() {
         var keys = ["PKG-001.partSkipped", "PKG-001.nothingToGain"]
-        keys += ["notAPart", "targetMissing", "sharedTarget", "targetHasRelationships", "relationshipIdRepeated"]
-            .map { "PKG-003.\($0)" }
+        keys += [
+            "notAPart", "targetMissing", "sharedTarget", "targetHasRelationships", "relationshipIdRepeated",
+            "notCalcChain",
+        ]
+        .map { "PKG-003.\($0)" }
         keys += ["iterativeCalculation", "calcSettingsUnknown", "partUnreadable"].map { "PKG-003.\($0)" }
-        keys += ["targetMissing", "sharedTarget", "targetHasRelationships", "printerSettingsPresent", "partUnreadable"]
-            .map { "META-001.\($0)" }
+        keys += [
+            "targetMissing", "sharedTarget", "targetHasRelationships", "printerSettingsPresent", "partUnreadable",
+            "notThumbnail",
+        ]
+        .map { "META-001.\($0)" }
         for language in ReportLanguage.allCases {
             let localizer = Localizer(language: language)
             for key in keys {
@@ -544,6 +550,6 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
 private enum PrinterReasons {
     static let all = [
         "declined", "binarySheet", "sharedTarget", "targetHasRelationships", "referencedOutsidePageSetup",
-        "unreadableSheet",
+        "unreadableSheet", "notPrinterSettings",
     ]
 }

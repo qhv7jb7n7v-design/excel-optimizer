@@ -70,7 +70,8 @@ private func sourceBytes() -> [UInt8] {
     parts[0].data = Array(
         types.replacing(
             "</Types>",
-            with: #"<Default Extension="bin" ContentType="application/vnd.ms-excel.printerSettings"/></Types>"#
+            with: #"<Default Extension="bin" ContentType="application/vnd.openxmlformats-officedocument."#
+                + #"spreadsheetml.printerSettings"/></Types>"#
         ).utf8)
     parts.append(
         PackagePart(

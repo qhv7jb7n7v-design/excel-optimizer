@@ -117,7 +117,7 @@ def book(kind="xlsx", strict=False, rows=1, calc=False, calc_pr="", iterate=Fals
         cpart = "xl/calcChain." + ("bin" if xlsb else "xml")
         ov[cpart] = "application/vnd.ms-excel.calcChain" if xlsb else CT_CALC
         wbrels.append(("rId2", rt + "calcChain", cpart[3:]))
-        entries.append((cpart, biff12([(107, b""), (108, b"")]) if xlsb else
+        entries.append((cpart, biff12([(528, b""), (529, b"")]) if xlsb else
                         XML + f'<calcChain xmlns="{NS_S if strict else NS_T}"><c r="A1" i="1"/></calcChain>'))
     wbrels += extra_wb or []
     ov.update(extra_ct or {})
@@ -334,7 +334,7 @@ def pkg003():
     pos("pos_calcchain_fullcalc.xlsx",
         book(calc=True, rows=20, calc_pr='<calcPr calcId="191029" fullCalcOnLoad="1"/>'), ["xl/calcChain.xml"])
     # calcChain without its own Override: typed by Default "xml" (allowed by OPC, Part 2 §10.1.2.2)
-    ent = book(calc=True, rows=20)
+    ent = book(calc=True, rows=20, defaults={"xml": CT_CALC})
     ent[0] = ("[Content_Types].xml", ent[0][1].replace(
         f'<Override PartName="/xl/calcChain.xml" ContentType="{CT_CALC}"/>', ""))
     pos("pos_calcchain_no_override.xlsx", ent, ["xl/calcChain.xml"], override=False)
@@ -368,6 +368,25 @@ def pkg003():
     ent = book(calc=True, rows=20, extra_sheet_rels=[("rId7", RT_T + "customXml", "../calcChain.xml")])
     write(f, "neg_shared_target.xlsx", ent)
     e["neg_shared_target.xlsx"] = {"offered": False, "notOffered": ["sharedTarget:xl/calcChain.xml"]}
+
+    # the relationship says "calculation chain", the part is something else
+    def wrong(name, entries, part, note):
+        write(f, name, entries)
+        e[name] = {"offered": False, "notOffered": [f"notCalcChain:{part}"], "note": note}
+
+    styles = [("xl/styles.xml", XML + f'<styleSheet xmlns="{NS_T}"/>')]
+    to_styles = dict(rows=20, extra_wb=[("rId2", RT_T + "calcChain", "styles.xml")], extra=styles)
+    wrong("neg_calcchain_is_styles.xlsx", book(**to_styles, extra_ct={"xl/styles.xml": CT + "styles+xml"}),
+          "xl/styles.xml", "the relationship leads to the styles: the content type decides")
+    wrong("neg_calcchain_content.xlsx", book(**to_styles, extra_ct={"xl/styles.xml": CT_CALC}),
+          "xl/styles.xml", "the type of a chain, the content of styles: the root element decides")
+    ent = book("xlsb", calc=True, rows=20)
+    ent = [(n, biff12([(278, b""), (279, b"")]) if n == "xl/calcChain.bin" else d) for n, d in ent]
+    wrong("neg_calcchain_content.xlsb", ent, "xl/calcChain.bin", "the first record is not BrtBeginCalcChain$ (528)")
+    ent = book(calc=True, rows=20)
+    ent[0] = ("[Content_Types].xml", ent[0][1].replace(
+        f'<Override PartName="/xl/calcChain.xml" ContentType="{CT_CALC}"/>', ""))
+    wrong("neg_calcchain_untyped.xlsx", ent, "xl/calcChain.xml", "typed application/xml by Default: not certain")
     return f, e
 
 
@@ -467,6 +486,17 @@ def meta001():
 
     sh_pr = dict(pr, extra_sheet_rels=pr["extra_sheet_rels"] + [
         ("rId2", RT_T + "printerSettings", "../printerSettings/printerSettings1.bin")])
+    # the relationships say "thumbnail" and "printer settings", the part is the shared strings
+    strings = dict(extra_ct={"xl/sharedStrings.xml": CT + "sharedStrings+xml"},
+                   extra=[("xl/sharedStrings.xml", XML + f'<sst xmlns="{NS_T}"/>')])
+    write(f, "neg_thumbnail_is_strings.xlsx", book(
+        rows=5, extra_root=[("rId4", PKG + "metadata/thumbnail", "xl/sharedStrings.xml")], **strings))
+    rec("neg_thumbnail_is_strings.xlsx", offered=False, not_offered=["notThumbnail:xl/sharedStrings.xml"])
+    write(f, "neg_printer_settings_is_strings.xlsx", book(
+        rows=5, extra_sheet_rels=[("rId1", RT_T + "printerSettings", "../sharedStrings.xml")],
+        sheet_tail=pr["sheet_tail"], **strings))
+    rec("neg_printer_settings_is_strings.xlsx", report={"xl/sharedStrings.xml": "notPrinterSettings"})
+
     write(f, "neg_printer_settings_shared.xlsx", book(rows=5, **sh_pr))
     rec("neg_printer_settings_shared.xlsx", report={p1: "sharedTarget"})
     ref_pr = dict(pr, sheet_tail=pr["sheet_tail"] + '<legacyDrawingHF r:id="rId1"/>')
