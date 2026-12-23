@@ -522,6 +522,28 @@ private func compare(
         #expect(try differences([one, two, two], keeps: [0, 1, 2]) == [])
     }
 
+    /// What RANGE-003 does in one pass past a repeat is right, but not on a sheet with a tie anywhere.
+    @Test func aMergePastARepeatIsCaughtBesideATie() throws {
+        let styles = try styles()
+        let repeated = rule("A4&gt;5", 2)
+        let edits = [
+            FormatBlockEdit(block: 0, rules: 1, groups: [FormatGroup(sqref: "A1:A6", rules: [0])]),
+            FormatBlockEdit(block: 1, rules: 2, groups: []),
+        ]
+        func differences(_ other: String, planned: Bool) throws -> [L2Difference] {
+            try FormatRules.differences(
+                source: document([block("A1:A3", rule("A1&gt;5", 1)), block("A4:A6", repeated + repeated), other]),
+                copy: document([block("A1:A6", rule("A1&gt;5", 1)), other]), sourceStyles: styles, copyStyles: styles,
+                pivotPriorities: [], edits: planned ? edits : nil, part: part, limits: ReadLimits())
+        }
+        let apart = block("C1:C3", rule("$A$1&gt;5", 7) + rule("$A$1&lt;2", 8))
+        let tied = block("C1:C3", rule("$A$1&gt;5", 7) + rule("$A$1&lt;2", 7))
+        for planned in [true, false] {
+            #expect(try differences(apart, planned: planned) == [])
+            #expect(try differences(tied, planned: planned) == [L2Difference(part: part, check: .formatRules)])
+        }
+    }
+
     /// The format of a rule is its content: the number may stay and the format change.
     @Test func theContentOfAFormatCounts() throws {
         let rules = [block("A1", rule("A1&gt;5", 1, "dxfId=\"2\""))]

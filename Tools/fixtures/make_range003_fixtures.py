@@ -95,6 +95,22 @@ def build():
     fx("neg_same_priority.xlsx",
        book(cf("A1:A3", rule(1, "A1&gt;5")) + cf("A4:A6", rule(2, "A4&gt;5"), rule(2, "A4&gt;9", dxf=2))),
        "two rules share priority 2 (forbidden, MS-XLSB 2.4.23): their order is unknown", kept=[(2, "ruleBetween")])
+    fx("pos_repeat_between.xlsx",
+       book(cf("A1:A3", rule(1, "A1&gt;5")) + cf("A4:A6", rule(2, "A4&gt;5"), rule(2, "A4&gt;5", dxf=1))),
+       "the only rule between is the same one: another base cell, another dxf number with the same content",
+       [(2, 1, "extended"), (2, 1, "covered")], sqref={"1": "A1:A6"})
+    fx("neg_stop_between.xlsx",
+       book(cf("A1:A3", rule(1, "A1&gt;5"))
+            + cf("A4:A6", rule(2, "A4&gt;5", more=' stopIfTrue="1"'), rule(3, "A4&gt;5"))),
+       "a rule that differs in stopIfTrue is another rule", kept=[(3, "ruleBetween")])
+    fx("neg_other_base_between.xlsx",
+       book(cf("A1:A3", rule(1, "A1&gt;5")) + cf("A5:A6", rule(2, "A4&gt;5")) + cf("A4:A6", rule(3, "A4&gt;5"))),
+       "the same text from another base cell is another rule", kept=[(3, "ruleBetween")])
+    fx("neg_extension_between.xlsx",
+       book(cf("A1:A3", rule(1, "A1&gt;5"))
+            + cf("A4:A6", rule(2, "A4&gt;5", body='<extLst><ext uri="{00000000-0000-0000-0000-0000000000FF}"/></extLst>'),
+                 rule(3, "A4&gt;5"))),
+       "a rule with extLst is never compared, so it is another rule", kept=[(3, "ruleBetween")])
     twin = rule(6, kind="duplicateValues")
     ext = '<extLst><ext uri="{00000000-0000-0000-0000-0000000000FF}"/></extLst>'
     fx("neg_tied_block.xlsx",

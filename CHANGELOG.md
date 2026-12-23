@@ -26,6 +26,9 @@ All notable changes by version. Full release notes (RU/EN) are in [docs/release-
 - Книга, где в `styles.xml` список стилей записан дважды, больше не остаётся без копии: строки, высоту которых нельзя
   определить, просто не меняются. / A workbook whose `styles.xml` has a list of styles twice no longer goes without a
   copy: the rows whose height cannot be told are left alone.
+- RANGE-003 объединяет одинаковые правила условного форматирования за один проход: раньше в редких случаях часть
+  находилась только при повторном запуске на копии. / RANGE-003 merges identical conditional formatting rules in one
+  pass: in rare cases some used to be found only when the copy was optimized again.
 - Копия листа с большой правкой записывается быстрее: размер, нужный только для отчёта, считается одновременно с записью.
   / A copy with a large changed sheet is written faster: a size that only the report needs is measured beside the write.
 

@@ -122,8 +122,14 @@ private struct SmallSheet {
         let areas: [CellArea]
         let kind: Int
         let priority: Int
+        /// 0 and 1 have the same content.
+        var format = 0
+        var stops = false
+        /// `extLst`: never compared.
+        var isForeign = false
     }
 
+    static let formats = DifferentialFormats(contents: ["red", "red", "bold"])
     static let relativeKind = 3
 
     var items: [Item]
@@ -147,6 +153,32 @@ private struct SmallSheet {
         return sheet
     }
 
+    /// Fewer kinds, and rules that differ in the format, in `stopIfTrue`, in an extension; some stand there twice.
+    static func withRepeats(_ numbers: inout Numbers) -> SmallSheet {
+        var sheet = random(&numbers)
+        sheet.items = sheet.items.map { item in
+            Item(
+                areas: item.areas, kind: item.kind % 2 == 0 ? 0 : relativeKind, priority: item.priority,
+                format: [0, 0, 1, 1, 2].randomElement(using: &numbers) ?? 0,
+                stops: Int.random(in: 0...5, using: &numbers) == 0,
+                isForeign: Int.random(in: 0...9, using: &numbers) == 0)
+        }
+        for _ in 0..<3 { sheet.items.append(sheet.items[Int.random(in: 0..<12, using: &numbers)]) }
+        return sheet
+    }
+
+    /// The sheet as the plan leaves it.
+    func after(_ areas: [Int: [CellArea]]) -> SmallSheet {
+        var sheet = self
+        sheet.items = areas.sorted { $0.key < $1.key }.map { number, areas in
+            let item = items[number]
+            return Item(
+                areas: areas, kind: item.kind, priority: item.priority, format: item.format, stops: item.stops,
+                isForeign: item.isForeign)
+        }
+        return sheet
+    }
+
     var formats: SheetFormats {
         var formats = SheetFormats()
         formats.blocks = items.map { item in
@@ -157,8 +189,10 @@ private struct SmallSheet {
             let formula = item.kind == Self.relativeKind ? "\(base ?? "")>0" : "$Z$\(item.kind + 1)>0"
             block.rules = [
                 ConditionalRule(
-                    type: "expression", priority: item.priority, attributes: [], formulas: [formula],
-                    hasExtension: false)
+                    type: "expression", priority: item.priority,
+                    attributes: [.init(name: "dxfId", value: "\(item.format)")]
+                        + (item.stops ? [.init(name: "stopIfTrue", value: "1")] : []),
+                    formulas: [formula], hasExtension: item.isForeign)
             ]
             return block
         }
@@ -171,7 +205,7 @@ private struct SmallSheet {
         var rules: [(priority: Int, number: Int, seen: [Int])] = []
         for (number, item) in items.enumerated() {
             guard let now = areas[number], covers(now, cell) else { continue }
-            var seen = [item.kind]
+            var seen = [item.kind, item.format / 2, item.stops ? 1 : 0, item.isForeign ? number + 1 : 0]
             if item.kind == Self.relativeKind {
                 func corner(_ list: [CellArea]) -> (Int, Int) {
                     (list.map(\.firstRow).min() ?? 0, list.map(\.firstColumn).min() ?? 0)
@@ -201,7 +235,7 @@ private struct SmallSheet {
 private func plan(
     _ formats: SheetFormats, pivots: Set<Int>? = [], workLimit: Int = RuleMerger.workLimit
 ) throws -> RuleMergePlan {
-    let maker = ConditionalRuleKeyMaker(formats: DifferentialFormats(contents: []))
+    let maker = ConditionalRuleKeyMaker(formats: SmallSheet.formats)
     let outcomes = formats.blocks.map { block in
         block.rules.map { maker.outcome(of: $0, in: block, pivotPriorities: pivots) }
     }
@@ -255,6 +289,31 @@ private func ranges(_ formats: SheetFormats, _ plan: RuleMergePlan) throws -> [I
         // the sheets are not too tame
         #expect(min(merged[.covered] ?? 0, merged[.extended] ?? 0) > 20)
         #expect(min(kept[.ruleBetween] ?? 0, kept[.baseCellMoves] ?? 0) > 20)
+    }
+
+    /// One pass joins what a second one would: a repeat of the same rule is not in the way (RANGE-003, 2.4). What is
+    /// left is a rule that goes itself, later, and had the priority of another.
+    @Test func aSecondPassFindsNothing() throws {
+        var numbers = Numbers(state: 77)
+        var (first, second) = (0, 0)
+        for _ in 0..<300 {
+            let sheet = SmallSheet.withRepeats(&numbers)
+            let formats = sheet.formats
+            let plan = try plan(formats)
+            let before = Dictionary(
+                uniqueKeysWithValues: sheet.items.enumerated().map { ($0.offset, $0.element.areas) })
+            let after = try ranges(formats, plan)
+            for row in 1...12 {
+                for column in 1...4 {
+                    let cell = Cell(row: row, column: column)
+                    #expect(sheet.view(cell, before) == sheet.view(cell, after))
+                }
+            }
+            first += plan.merged.count
+            second += try XLModulesTests.plan(sheet.after(after).formats).merged.count
+        }
+        #expect(first > 1_000)
+        #expect(second * 1_000 <= first, "\(first) and \(second) more")
     }
 
     /// Where a rule stands in the sheet does not matter, only its priority.
@@ -349,6 +408,24 @@ private func ranges(_ formats: SheetFormats, _ plan: RuleMergePlan) throws -> [I
             merged += plan.merged.count
         }
         #expect(tied > 100 && merged > 300)
+    }
+
+    /// The merge past a repeat, too, leaves a sheet alone if different rules of one element share a priority there.
+    @Test func aTieStopsTheMergePastARepeat() throws {
+        var formats = try sheet([("A1:A3", 1), ("A4:A6", 2), ("C1:C3", 7)])
+        formats.blocks[1].rules.append(formats.blocks[1].rules[0])
+        func rules(_ priorities: Int...) -> [ConditionalRule] {
+            zip(["$Z$8", "$Z$9"], priorities).map {
+                ConditionalRule(type: "expression", priority: $1, attributes: [], formulas: [$0], hasExtension: false)
+            }
+        }
+        formats.blocks[2].rules = rules(7, 8)
+        let merged = try plan(formats)
+        #expect(merged.merged.map(\.how) == [.extended, .covered] && merged.kept.isEmpty)
+        formats.blocks[2].rules = rules(7, 7)
+        let tied = try plan(formats)
+        #expect(tied.merged.isEmpty && tied.edits.isEmpty && tied.grown.isEmpty)
+        #expect(tied.kept.map(\.reason) == [.ruleBetween, .ruleBetween])
     }
 
     /// Rules of one element keep their order when it is split.
@@ -498,7 +575,7 @@ private func opened(_ url: URL) async -> (package: any ReadOnlyPackage, context:
             #expect(
                 try changed == texts.mapValues { try CellSet.canonical(areas(#require($0.string)), &work) }, "\(file)")
         }
-        #expect(compared == 34)
+        #expect(compared == 38)
     }
 
     /// A sheet L2 could not check, or one that takes too long, is not offered, and the user is told why.
@@ -815,7 +892,7 @@ extension PartName {
             written += 1
             sheets += copy.sheets
         }
-        #expect(written >= 15 && sheets >= written)
+        #expect(written >= 16 && sheets >= written)
     }
 }
 

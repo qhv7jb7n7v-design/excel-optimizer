@@ -69,6 +69,8 @@ struct RuleMerger {
         let number: Int
         let priority: Int
         var isAlive = true
+        /// Equal numbers: the same rule. nil: not of the class `.cell`, or never compared.
+        var kind: Int?
     }
 
     private enum Owner {
@@ -162,6 +164,13 @@ struct RuleMerger {
         var survivors: [ConditionalRuleKey: [Int]] = [:]
         var copies: [Copy: Int] = [:]
         var seen: Set<ConditionalRuleKey> = []
+        var kinds: [ConditionalRuleKey: Int] = [:]
+        for (rule, outcome) in outcomes.enumerated() {
+            if case .key(let key) = outcome, key.ruleClass == .cell {
+                rules[rule].kind = kinds[key, default: kinds.count]
+                kinds[key] = rules[rule].kind
+            }
+        }
         let order = rules.indices.sorted { (rules[$0].priority, $0) < (rules[$1].priority, $1) }
         for (step, rule) in order.enumerated() {
             if step % 256 == 0 { try Task.checkCancellation() }
@@ -240,14 +249,16 @@ struct RuleMerger {
         return (try set.missing(from: areas, &work), set.firstRow, set.firstColumn)
     }
 
-    /// Whether another rule in force on some cell of `areas` has a priority from the one of `survivor` to the one of
-    /// `rule`, both included: the order of equal priorities is not known.
+    /// Whether a rule other than `rule` in force on some cell of `areas` has a priority from the one of `survivor` to
+    /// the one of `rule`, both included: the order of equal priorities is not known. A repeat of `rule` is no other
+    /// rule: with nothing else between, the first of the equal ones moves past nothing.
     private mutating func isBetween(
         _ survivor: Int, _ rule: Int, on areas: [CellArea]
     ) throws(WorkBudget.Exceeded) -> Bool {
         let range = rules[survivor].priority...rules[rule].priority
         func stands(_ other: Int) -> Bool {
-            other != survivor && other != rule && rules[other].isAlive && range.contains(rules[other].priority)
+            other != survivor && other != rule && rules[other].isAlive && rules[other].kind != rules[rule].kind
+                && range.contains(rules[other].priority)
         }
         var work = self.work
         defer { self.work = work }

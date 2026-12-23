@@ -445,6 +445,8 @@ def try_merge(s, r, where):
     for (prio, other), _ in where.hits(fresh):
         if other is s or other is r or (other is not None and not other.alive):
             continue
+        if other is not None and not other.why and other.key() == r.key():
+            continue                                           # a repeat of r: the list without repeats is the same
         if prio is None or s.priority <= prio <= r.priority:
             return "ruleBetween"
     rects = list(s.rects)

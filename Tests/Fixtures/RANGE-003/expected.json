@@ -103,6 +103,38 @@
    "sqref": {}
   }
  },
+ "neg_extension_between.xlsx": {
+  "blockers": [],
+  "note": "a rule with extLst is never compared, so it is another rule",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     3,
+     "ruleBetween"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_other_base_between.xlsx": {
+  "blockers": [],
+  "note": "the same text from another base cell is another rule",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     3,
+     "ruleBetween"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
  "neg_pivot.xlsx": {
   "blockers": [],
   "note": "rules of a pivot table are linked to it by priority (MS-OI29500, 18.10.1.18)",
@@ -150,6 +182,22 @@
    "kept": [
     [
      2,
+     "ruleBetween"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
+ "neg_stop_between.xlsx": {
+  "blockers": [],
+  "note": "a rule that differs in stopIfTrue is another rule",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     3,
      "ruleBetween"
     ]
    ],
@@ -516,6 +564,30 @@
    ],
    "sqref": {
     "1": "A1:A6 B4:B6"
+   }
+  }
+ },
+ "pos_repeat_between.xlsx": {
+  "blockers": [],
+  "note": "the only rule between is the same one: another base cell, another dxf number with the same content",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     2,
+     1,
+     "extended"
+    ],
+    [
+     2,
+     1,
+     "covered"
+    ]
+   ],
+   "sqref": {
+    "1": "A1:A6"
    }
   }
  },
