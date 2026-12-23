@@ -20,14 +20,37 @@ package enum Deflater {
         size <= bufferLimit ? .libdeflate9 : .zlib6
     }
 
-    /// Tried in this order when an edited part comes out above the ratio limit of the reader (ADR-0002, item 8).
-    package static let weakerLevels: [Int32] = [8, 7, 6, 5, 4, 3, 2, 1]
-    package static let weakerStreamLevels: [Int32] = [5, 4, 3, 2, 1]
+    /// The most a stored block of deflate holds (RFC 1951, 3.2.4), and what it adds to its content.
+    private static let storedBlock = 65_535
+    private static let storedHeader = 5
 
-    /// libdeflate, raw deflate. The output buffer is not zeroed first.
-    package static func compress(_ input: UnsafeRawBufferPointer, level: Int32 = 9) -> [UInt8] {
+    /// The start of a stored block that is not the last: at a byte boundary, as both ends of such blocks are.
+    private static func header(ofStored count: Int) -> [UInt8] {
+        let length = UInt16(count)
+        return [0, UInt8(length & 0xFF), UInt8(length >> 8), UInt8(~length & 0xFF), UInt8(~length >> 8)]
+    }
+
+    /// The first `storedPrefix` bytes as stored blocks, the rest by libdeflate: an ordinary deflate stream that is
+    /// larger by about the prefix (ADR-0002, item 8).
+    package static func compress(_ input: UnsafeRawBufferPointer, storedPrefix: Int) -> [UInt8] {
+        let prefix = min(max(storedPrefix, 0), input.count)
+        let rest = compress(UnsafeRawBufferPointer(rebasing: input[prefix...]))
+        var result: [UInt8] = []
+        result.reserveCapacity(prefix + (prefix / storedBlock + 1) * storedHeader + rest.count)
+        var start = 0
+        while start < prefix {
+            let count = min(storedBlock, prefix - start)
+            result += header(ofStored: count)
+            result += input[start..<start + count]
+            start += count
+        }
+        return result + rest
+    }
+
+    /// libdeflate level 9, raw deflate. The output buffer is not zeroed first.
+    package static func compress(_ input: UnsafeRawBufferPointer) -> [UInt8] {
         // Out of memory at the allocator is not recoverable here (as everywhere in the process).
-        guard let compressor = libdeflate_alloc_compressor(level) else {
+        guard let compressor = libdeflate_alloc_compressor(9) else {
             preconditionFailure("libdeflate_alloc_compressor failed")
         }
         defer { libdeflate_free_compressor(compressor) }
@@ -38,15 +61,15 @@ package enum Deflater {
         }
     }
 
-    /// zlib, memLevel 8, windowBits -15, streamed. Returns the compressed size written to `sink`.
-    /// `cancel` is asked between chunks.
+    /// zlib level 6, memLevel 8, windowBits -15, streamed. Returns the compressed size written to `sink`.
+    /// The first `storedPrefix` bytes go out as stored blocks, as in `compress`. `cancel` is asked between chunks.
     package static func stream(
-        from source: some ByteSource, to sink: some ByteSink, level: Int32 = 6, cancel: () -> Bool
+        from source: some ByteSource, to sink: some ByteSink, storedPrefix: Int64 = 0, cancel: () -> Bool
     ) throws -> Int64 {
         let state = UnsafeMutablePointer<z_stream>.allocate(capacity: 1)
         state.initialize(to: z_stream())
         let status = deflateInit2_(
-            state, level, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
+            state, 6, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
         guard status == Z_OK else {
             state.deallocate()
             throw DeflaterError.zlib(status)
@@ -79,6 +102,22 @@ package enum Deflater {
         }
 
         let start = sink.bytesWritten
+        var stored = max(storedPrefix, 0)
+        while stored > 0 {
+            if cancel() { throw DeflaterError.cancelled }
+            let wanted = Int(min(Int64(storedBlock), stored))
+            var filled = 0
+            while filled < wanted {
+                let count = try source.read(into: UnsafeMutableRawBufferPointer(rebasing: input[filled..<wanted]))
+                if count == 0 { break }
+                filled += count
+            }
+            if filled > 0 {
+                try sink.write(header(ofStored: filled))
+                try sink.write(UnsafeRawBufferPointer(rebasing: input[0..<filled]))
+            }
+            stored = filled < wanted ? 0 : stored - Int64(filled)
+        }
         while true {
             if cancel() { throw DeflaterError.cancelled }
             let count = try source.read(into: input)

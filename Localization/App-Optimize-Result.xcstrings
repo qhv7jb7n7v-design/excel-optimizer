@@ -465,22 +465,6 @@
         }
       }
     },
-    "ui.optimize.failure.partOverReadLimit": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "After the change one part of the workbook would be compressed more than the safe reading limit allows, and Excel Optimizer could not open its own copy. Turn off the operation that changes this part."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "После изменения одна часть книги оказалась бы сжата сильнее безопасного предела чтения, и Excel Optimizer не смог бы открыть собственную копию. Отключите операцию, которая меняет эту часть."
-          }
-        }
-      }
-    },
     "ui.optimize.failure.replacementDirectoryUnavailable": {
       "localizations": {
         "en": {

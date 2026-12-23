@@ -393,7 +393,7 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
         let request = ExecutionRequest(
             plan: plan, granted: Set(WriteConfirmation.allCases), destination: .sibling(target, overwrite: false),
             source: sourceURL)
-        // edited, and all alike: every level of libdeflate is beyond the limit, a fast level of zlib is not
+        // edited, and all alike: its beginning is stored, so that the sheet stays within the limit
         let report = try await Executor.execute(request, source: preflighted, progress: NoExecutionProgress())
         #expect(report.l1.passed)
         let written = try ZipArchiveReader.read(try ReadOnlyFile(url: target), limits: ReadLimits())

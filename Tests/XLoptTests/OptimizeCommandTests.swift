@@ -315,7 +315,6 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
             (.sourceNotWritable, 4),
             (.partNotInSource(.contentTypes), 70),
             (.sourcePartUnreadable(.contentTypes), 70),
-            (.partOverReadLimit(.contentTypes), 4),
             (.replacementDirectoryUnavailable, 70),
             (.unwritable(reason: "x"), 70),
         ] as [(ExecutionError, Int32)])

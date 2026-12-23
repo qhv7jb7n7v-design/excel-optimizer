@@ -98,8 +98,6 @@ public struct ExecutionFailurePresenter: Sendable {
             make("title.internal", "internal", action: .backToPlan, details: [partLine(part)])
         case .sourcePartUnreadable(let part):
             make("title.unreadable", "sourcePartUnreadable", action: .backToPlan, details: [partLine(part)])
-        case .partOverReadLimit(let part):
-            make("title.write", "partOverReadLimit", action: .backToPlan, details: [partLine(part)])
         case .replacementDirectoryUnavailable:
             make("title.write", "replacementDirectoryUnavailable", action: .chooseTargetAgain)
         case .unwritable(let reason):

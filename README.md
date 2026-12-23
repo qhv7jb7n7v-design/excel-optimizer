@@ -592,11 +592,10 @@ never the source, not even a hard or symbolic link to it. `--out` must have the 
 the code is 73, with `--overwrite` too: Excel may not open a workbook with macros named `.xlsx`.
 `--only` and `--skip` take operations (`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings` and the
 `RANGE` operations of the table below) or modules (`META-001`). Exit codes: 0 — done, dry run, or nothing to optimize;
-2 — the file is rejected; 4 — the book may not be written (also when a part of the source is damaged), or a changed part
-would be compressed beyond the limit with which `xlopt` reads files: the message names the part, and `--skip` leaves out
-the operation that changes it; 5 — a confirmation is needed; 6 — validation of the result failed, nothing is written;
+2 — the file is rejected; 4 — the book may not be written (also when a part of the source is damaged);
+5 — a confirmation is needed; 6 — validation of the result failed, nothing is written;
 64 — wrong arguments; 70 — internal error; 73 — the target is refused or not written; 130 — interrupted. The report is
-printed with codes 2, 4, 5 and 6 too, except in the case of the compression limit. All options: `xlopt optimize --help`.
+printed with codes 2, 4, 5 and 6 too. All options: `xlopt optimize --help`.
 The report contains the SHA-256 of the workbook and the names of sheets in its findings.
 
 Operations on sheets:

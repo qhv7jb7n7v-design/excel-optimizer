@@ -19,6 +19,12 @@ All notable changes by version. Full release notes (RU/EN) are in [docs/release-
   it if a relationship or a declaration of a part that stays is gone.
 - Книга, где одна связь повторена тысячи раз, больше не останавливает анализ и оптимизацию. / A workbook that repeats
   one relationship thousands of times no longer stalls the analysis and the optimization.
+- Очень однообразный лист больше не теряет экономию и не останавливает запись из-за предела сжатия, с которым `xlopt`
+  читает файлы: начало листа остаётся несжатым, ровно столько, сколько нужно. / A very uniform sheet no longer loses its
+  saving, nor stops the write, because of the compression limit with which `xlopt` reads files: just enough of its
+  beginning stays uncompressed.
+- Копия листа с большой правкой записывается быстрее: размер, нужный только для отчёта, считается одновременно с записью.
+  / A copy with a large changed sheet is written faster: a size that only the report needs is measured beside the write.
 
 ## [0.3.0]
 

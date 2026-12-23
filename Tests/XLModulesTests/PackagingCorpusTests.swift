@@ -152,7 +152,6 @@ private func token(_ error: ExecutionError) -> [String: Any] {
             },
         ]
     case .sourcePartUnreadable(let part): ["kind": "sourcePartUnreadable", "part": bareName(part)]
-    case .partOverReadLimit(let part): ["kind": "partOverReadLimit", "part": bareName(part)]
     case .partNotInSource(let part): ["kind": "partNotInSource", "part": bareName(part)]
     case .unwritable(let reason): ["kind": "unwritable", "reasons": [reason]]
     default: ["kind": "\(error)".prefix { $0 != "(" }.description]

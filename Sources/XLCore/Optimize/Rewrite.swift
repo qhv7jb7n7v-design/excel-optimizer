@@ -204,7 +204,8 @@ extension Executor {
         let reader = ZipPackage(
             file: package.file, index: package.index, limits: unbounded,
             budget: DecompressionBudget(limit: SourceIntegrity.budgetBytes))
-        let transformer = try PartTransformer(rewrite: plan, package: reader, xmlLimits: context.limits, writer: writer)
+        let transformer = try PartTransformer(
+            rewrite: plan, package: reader, xmlLimits: context.limits, writer: writer, bufferLimit: hooks.bufferLimit)
         let total = package.index.raw.entries.reduce(Int64(0)) { $0 + Int64($1.endOffset - $1.localOffset) }
         var throttle = Throttle(clock: clock)
         progress.report(.writing, done: 0, total: total)

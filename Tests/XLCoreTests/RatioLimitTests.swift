@@ -18,7 +18,7 @@ private let settingsPart = PartName(rawValue: "/xl/printerSettings/printerSettin
 private let pkg001 = OpportunityID(rawValue: "PKG-001")
 private let editor = OpportunityID(rawValue: "TEST-EDIT")
 
-/// About 1.8 MiB; the numbers make weaker levels do visibly worse than level 9.
+/// About 1.8 MiB.
 private let sheetText: String = {
     let main = "http://schemas.openxmlformats.org/"
     let rows = (1...30_000).map {
@@ -30,14 +30,31 @@ private let sheetText: String = {
 }()
 private let editedText = sheetText.replacing(attribute, with: "")
 
-private func fast(_ text: String, level: Int32) throws -> [UInt8] {
+private func compressed(_ text: String, storedPrefix: Int = 0) -> [UInt8] {
+    Array(text.utf8).withUnsafeBytes { Deflater.compress($0, storedPrefix: storedPrefix) }
+}
+
+private func streamed(_ text: String, storedPrefix: Int64 = 0) throws -> [UInt8] {
     let sink = MemorySink()
-    _ = try Deflater.stream(from: MemoryByteSource(Array(text.utf8)), to: sink, level: level) { false }
+    let source = MemoryByteSource(Array(text.utf8))
+    _ = try Deflater.stream(from: source, to: sink, storedPrefix: storedPrefix) { false }
     return sink.bytes
 }
 
-private func compressed(_ text: String, level: Int32) -> [UInt8] {
-    Array(text.utf8).withUnsafeBytes { Deflater.compress($0, level: level) }
+/// Any reader's inflate, here zlib through the reader of the package.
+private func inflated(_ data: [UInt8], size: Int) async throws -> [UInt8] {
+    var part = PackagePart("a.bin", "")
+    (part.data, part.method, part.declaredSize) = (data, 8, size)
+    part.crc = PartChecksum.crc32(Array(editedText.utf8))
+    var limits = ReadLimits()
+    limits.maxCompressionRatio = .max
+    return try await withFile(zip([part]), extension: "zip") { [limits] url in
+        let file = try ReadOnlyFile(url: url)
+        let package = ZipPackage(
+            file: file, index: try ZipArchiveReader.read(file, limits: limits), limits: limits,
+            budget: DecompressionBudget(limit: 1 << 30))
+        return try package.stream(PartName(zipEntryName: "a.bin")).readAll(maxBytes: 1 << 30)
+    }
 }
 
 /// The smallest whole limit that accepts these sizes.
@@ -54,14 +71,14 @@ private struct Outcome {
     var targetExists = false
 }
 
-/// The dry run and the write of one workbook whose sheet is compressed at `sourceLevel` (0: stored blocks).
+/// The dry run and the write of one workbook. `sourcePrefix`: how much of its sheet is stored, all by default.
 private func run(
-    sourceLevel: Int32 = 0, ratio: Int64, recompress: Bool, edit: Bool,
+    sourcePrefix: Int = .max, ratio: Int64, recompress: Bool, edit: Bool,
     hooks: Executor.Hooks = Executor.Hooks()
 ) async throws -> Outcome {
     var parts = smallWorkbook()
     var sheet = PackagePart("xl/worksheets/sheet1.xml", "")
-    sheet.data = compressed(sheetText, level: sourceLevel)
+    sheet.data = compressed(sheetText, storedPrefix: sourcePrefix)
     sheet.method = 8
     sheet.declaredSize = sheetText.utf8.count
     sheet.crc = PartChecksum.crc32(Array(sheetText.utf8))
@@ -103,7 +120,7 @@ private func run(
         }
         let selection = Set(offers.map(\.id))
         let planner = try Planner(policy: source.policy, opportunities: offers)
-        let dryRun = try DryRun(source: source, planner: planner)
+        let dryRun = try DryRun(source: source, planner: planner, bufferLimit: hooks.bufferLimit)
         let estimate: Result<SavingsEstimate, ExecutionError>
         do throws(ExecutionError) {
             estimate = .success(try await dryRun.estimate(selection: selection))
@@ -175,7 +192,7 @@ private func agreed(_ outcome: Outcome) throws -> ExecutionReport {
     // MARK: Not edited
 
     @Test func recompressionUpToTheLimitIsTaken() async throws {
-        let best = compressed(sheetText, level: 9)
+        let best = compressed(sheetText)
         let outcome = try await run(ratio: bound(sheetText, best.count), recompress: true, edit: false)
         let report = try agreed(outcome)
         #expect(report.parts.map(\.kind) == [.recompressed])
@@ -184,12 +201,12 @@ private func agreed(_ outcome: Outcome) throws -> ExecutionReport {
     }
 
     @Test func recompressionBeyondTheLimitKeepsTheSourceBytes() async throws {
-        let best = compressed(sheetText, level: 9)
+        let best = compressed(sheetText)
         let outcome = try await run(ratio: bound(sheetText, best.count) - 1, recompress: true, edit: false)
         let report = try agreed(outcome)
         #expect(report.parts.map(\.kind) == [.notSmaller])
         #expect(report.savings.map(\.bytes) == [0])
-        #expect(outcome.data == compressed(sheetText, level: 0))
+        #expect(outcome.data == compressed(sheetText, storedPrefix: .max))
         #expect(outcome.isReadable)
     }
 
@@ -197,38 +214,79 @@ private func agreed(_ outcome: Outcome) throws -> ExecutionReport {
 
     @Test(arguments: [false, true])
     func anEditUpToTheLimitUsesTheUsualLevel(recompress: Bool) async throws {
-        let best = compressed(editedText, level: 9)
+        let best = compressed(editedText)
         let outcome = try await run(ratio: bound(editedText, best.count), recompress: recompress, edit: true)
         _ = try agreed(outcome)
         #expect(outcome.data == best)
         #expect(outcome.isReadable)
     }
 
-    @Test(arguments: [false, true])
-    func anEditBeyondTheLimitTakesTheNextLevelThatFits(recompress: Bool) async throws {
-        let ratio = bound(editedText, compressed(editedText, level: 9).count) - 1
-        let expected = try #require(
-            ((1...8).reversed().map { compressed(editedText, level: $0) }
-                + (1...5).reversed().map { try fast(editedText, level: $0) })
-                .first { Int64(editedText.utf8.count) <= ratio * Int64($0.count) })
-        let outcome = try await run(ratio: ratio, recompress: recompress, edit: true)
+    /// Buffered, and streamed as a part above 256 MiB is: the threshold is lowered, the way is the same.
+    @Test(arguments: [false, true], [false, true])
+    func anEditBeyondTheLimitStaysJustWithinIt(recompress: Bool, streams: Bool) async throws {
+        let usual = streams ? try streamed(editedText) : compressed(editedText)
+        let ratio = bound(editedText, usual.count) - 2
+        var hooks = Executor.Hooks()
+        if streams { hooks.bufferLimit = 1 << 20 }
+        let outcome = try await run(ratio: ratio, recompress: recompress, edit: true, hooks: hooks)
         let report = try agreed(outcome)
         #expect(report.parts.first { $0.part == sheetPart }?.kind == .edited)
-        #expect(outcome.data == expected)
         #expect(outcome.isReadable)
+        #expect(outcome.data != usual)
+        var limits = ReadLimits()
+        limits.maxCompressionRatio = ratio
+        let least = Int(limits.leastCompressedSize(uncompressed: Int64(editedText.utf8.count)))
+        #expect(outcome.data.count >= least && outcome.data.count < least + least / 20)
+        #expect(try await inflated(outcome.data, size: editedText.utf8.count) == Array(editedText.utf8))
         // PKG-001 alone would have kept the source bytes: it saves nothing here, the edit gets it all
         if recompress { #expect(report.savings.first { $0.id == pkg001 }?.bytes == 0) }
     }
 
-    @Test func anEditThatFitsAtNoLevelIsRefused() async throws {
-        let sizes =
-            try (1...9).map { compressed(editedText, level: $0).count }
-            + (1...5).map { try fast(editedText, level: $0).count }
-        let ratio = bound(editedText, try #require(sizes.max())) - 1
-        let outcome = try await run(ratio: ratio, recompress: true, edit: true)
-        #expect(throws: ExecutionError.partOverReadLimit(sheetPart)) { try outcome.estimate.get() }
-        #expect(throws: ExecutionError.partOverReadLimit(sheetPart)) { try outcome.written.get() }
-        #expect(!outcome.targetExists)
+    /// The copy again: nothing to gain, the part keeps its bytes.
+    @Test func theCopyIsNotRecompressedAgain() async throws {
+        let ratio = bound(sheetText, compressed(sheetText).count) - 2
+        var limits = ReadLimits()
+        limits.maxCompressionRatio = ratio
+        let least = limits.leastCompressedSize(uncompressed: Int64(sheetText.utf8.count))
+        var prefix = StoredPrefix(size: Int64(sheetText.utf8.count))
+        var data = compressed(sheetText)
+        while prefix.grow(from: Int64(data.count), to: least) {
+            data = compressed(sheetText, storedPrefix: Int(prefix.length))
+        }
+        let outcome = try await run(sourcePrefix: Int(prefix.length), ratio: ratio, recompress: true, edit: false)
+        #expect(try agreed(outcome).parts.map(\.kind) == [.notSmaller])
+        #expect(outcome.data == data)
+        #expect(outcome.isReadable)
+    }
+
+    // MARK: The stored beginning
+
+    @Test(arguments: [0, 1, 65_535, 65_536, 200_000, Int.max])
+    func aStoredBeginningKeepsTheContent(prefix: Int) async throws {
+        let content = Array(editedText.utf8)
+        for data in [
+            compressed(editedText, storedPrefix: prefix),
+            try streamed(editedText, storedPrefix: Int64(prefix)),
+        ] {
+            #expect(try await inflated(data, size: content.count) == content)
+            #expect(data.count > min(prefix, content.count))
+        }
+    }
+
+    @Test func theStoredBeginningGrowsUntilThePartIsAllStored() {
+        // half of what is stored was compressed data before
+        var prefix = StoredPrefix(size: 10_000)
+        var lengths: [Int64] = []
+        while prefix.grow(from: 100 + prefix.length / 2, to: 740) { lengths.append(prefix.length) }
+        #expect(lengths == [714, 1_364])  // 640 and 1/64 of it and 64; then 1 280
+        // stored bytes that bring nothing
+        prefix = StoredPrefix(size: 10_000)
+        lengths = []
+        while prefix.grow(from: 100, to: 740) { lengths.append(prefix.length) }
+        #expect(lengths == [714, 1_514, 3_139, 6_440, 10_000])
+        var enough = StoredPrefix(size: 10_000)
+        let grown = enough.grow(from: 100, to: 100)
+        #expect(!grown && enough.length == 0)
     }
 
     // MARK: Beyond the limit in the source already
@@ -236,11 +294,11 @@ private func agreed(_ outcome: Outcome) throws -> ExecutionReport {
     @Test(arguments: [false, true])
     func aPartBeyondTheLimitInTheSourceIsTreatedAsBefore(edit: Bool) async throws {
         let text = edit ? editedText : sheetText
-        let ratio = bound(sheetText, compressed(sheetText, level: 1).count) - 1
-        let outcome = try await run(sourceLevel: 1, ratio: ratio, recompress: !edit, edit: edit)
+        let ratio = bound(sheetText, compressed(sheetText, storedPrefix: 500).count) - 1
+        let outcome = try await run(sourcePrefix: 500, ratio: ratio, recompress: !edit, edit: edit)
         // an edit reads the sheet through the parser, which has no ratio limit of its own
         _ = try agreed(outcome)
-        #expect(outcome.data == compressed(text, level: 9))
+        #expect(outcome.data == compressed(text))
         #expect(!outcome.isReadable)
     }
 

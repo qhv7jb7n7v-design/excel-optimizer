@@ -128,7 +128,6 @@ public enum UIKey: String, CaseIterable, Sendable {
     case optimizeFailureInternal = "ui.optimize.failure.internal"
     case optimizeFailureIo = "ui.optimize.failure.io"
     case optimizeFailureNothing = "ui.optimize.failure.nothing"
-    case optimizeFailurePartOverReadLimit = "ui.optimize.failure.partOverReadLimit"
     case optimizeFailureReplacementDirectoryUnavailable = "ui.optimize.failure.replacementDirectoryUnavailable"
     case optimizeFailureRewrite = "ui.optimize.failure.rewrite"
     case optimizeFailureSemantics = "ui.optimize.failure.semantics"

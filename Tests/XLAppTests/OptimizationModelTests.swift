@@ -313,7 +313,6 @@ func sha(_ file: URL) throws -> String {
         .diskFull(needed: 10, available: 5), .io(errno: 5), .sourceChanged, .sourceNotWritable,
         .replacementDirectoryUnavailable, .unwritable(reason: "x"),
         .sourcePartUnreadable(PartName(rawValue: "xl/workbook.xml")),
-        .partOverReadLimit(PartName(rawValue: "xl/workbook.xml")),
     ])
     func everyFailureOfTheWriteEndsInTheFailedScreenWithoutACopy(_ error: ExecutionError) async throws {
         let folder = try Workfolder()

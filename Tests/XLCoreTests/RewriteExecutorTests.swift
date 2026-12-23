@@ -117,10 +117,13 @@ private struct TestRewriter: PartRewriter {
     var auditFailures: [RewriteAuditFailure] = []
     /// Counts audits, to see it runs after L1.
     let audits = Counter()
+    /// Counts passes over a part.
+    let passes = Counter()
 
     func rewrite(_ part: PartName, kind: RewriteKind, from source: some ByteSource, to sink: some ByteSink)
         throws(RewriteError)
     {
+        passes.add()
         var bytes = try drain(source)
         switch behaviour {
         case .identity: break
@@ -226,6 +229,35 @@ private func content(of part: PartName, in url: URL) async throws -> [UInt8] {
         }
         #expect(try sha256(url) == before)
         #expect(workspace.names == ["out.xlsx", "source.xlsx"])
+    }
+
+    /// Rows all alike go beyond 200:1 with both codecs: the part is compressed again with its beginning stored. In
+    /// the buffer the rewriter runs once; a streamed part (above 256 MiB, here above 1 MiB) is rewritten again.
+    @Test(arguments: [false, true])
+    func aRewrittenPartStaysWithinTheRatioLimit(streams: Bool) async throws {
+        let workspace = try Workspace()
+        let url = workspace.url("source.xlsx")
+        let text =
+            "<worksheet xmlns=\"\(main)\"><sheetData>" + String(repeating: "<row><c><v>1</v></c></row>", count: 60_000)
+            + "</sheetData></worksheet>"
+        var parts = smallWorkbook(sheet: text)
+        parts[parts.count - 1].crc = PartChecksum.crc32(Array(text.utf8))
+        try Data(zip(parts)).write(to: url)
+        let rewriter = TestRewriter(behaviour: .identity)
+        let target = workspace.url("out.xlsx")
+        let request = RewriteRequest(
+            plan: RewritePlan(parts: [sheet: .xml], rewriter: rewriter), granted: [],
+            destination: .sibling(target, overwrite: false), source: url)
+        var hooks = Executor.Hooks()
+        if streams { hooks.bufferLimit = 1 << 20 }
+        let report = try await Executor.rewrite(
+            request, source: await open(url), progress: NoExecutionProgress(), hooks: hooks)
+        #expect(report.l1.passed)
+        #expect(rewriter.passes.count == (streams ? 2 : 1))
+        // read with the usual limits
+        #expect(try await content(of: sheet, in: target) == Array(text.utf8))
+        let size = try Data(contentsOf: target).count
+        #expect(size > text.utf8.count / 200 && size < text.utf8.count / 200 * 11 / 10 + 4_000)
     }
 
     @Test func aRewriterThatWritesOneByteMoreOrLessIsStoppedBeforeL1() async throws {

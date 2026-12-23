@@ -11,9 +11,10 @@ struct OriginalSizes: Sendable {
     /// - Parameters:
     ///   - known: figures of the dry run for `recompressIfSmaller`, by `asciiLowercased` part name.
     ///   - readLimits: as the write reads the source.
+    ///   - bufferLimit: as in the write, so that both use the same codec.
     init(
         plan: ExecutionPlan, known figures: [String: PartFigure], package: ZipPackage, readLimits: ReadLimits,
-        xmlLimits: ReadLimits, writer: ZipWriter
+        xmlLimits: ReadLimits, writer: ZipWriter, bufferLimit: Int64
     ) {
         var known: [String: Int64] = [:]
         var missing: [PlannedChange] = []
@@ -37,7 +38,9 @@ struct OriginalSizes: Sendable {
                 let reader = ZipPackage(
                     file: package.file, index: package.index, limits: readLimits,
                     budget: DecompressionBudget(limit: SourceIntegrity.budgetBytes))
-                return .success(try await Self.measure(measuring, reader: reader, xmlLimits: xmlLimits, writer: writer))
+                return .success(
+                    try await Self.measure(
+                        measuring, reader: reader, xmlLimits: xmlLimits, writer: writer, bufferLimit: bufferLimit))
             } catch {
                 return .failure(error)
             }
@@ -58,10 +61,12 @@ struct OriginalSizes: Sendable {
     func cancel() { task?.cancel() }
 
     private static func measure(
-        _ plan: ExecutionPlan, reader: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter
+        _ plan: ExecutionPlan, reader: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter,
+        bufferLimit: Int64
     ) async throws(ExecutionError) -> [String: Int64] {
         let transformer = try PartTransformer(
-            plan: plan, package: reader, xmlLimits: xmlLimits, writer: writer, window: 1)
+            plan: plan, package: reader, xmlLimits: xmlLimits, writer: writer, window: 1,
+            bufferLimit: bufferLimit)
         defer { transformer.cancelAll() }
         let byEntry = PartTransformer.byEntry(plan.changes, writer)
         var sizes: [String: Int64] = [:]

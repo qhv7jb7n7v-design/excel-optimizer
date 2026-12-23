@@ -423,7 +423,6 @@ private func keyFile(in folder: URL, byte: UInt8 = 7) throws -> URL {
             (.sourceNotWritable, 4),
             (.partNotInSource(.contentTypes), 70),
             (.sourcePartUnreadable(.contentTypes), 70),
-            (.partOverReadLimit(.contentTypes), 70),
             (.replacementDirectoryUnavailable, 73),
             (.unwritable(reason: "x"), 70),
             (.rewriteLengthChanged(.contentTypes), 70),

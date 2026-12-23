@@ -273,22 +273,6 @@
         }
       }
     },
-    "cli.optimize.error.partOverReadLimit": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "after the change %1$@ would be compressed more than the safe reading limit allows, nothing was written; leave out the operation that changes this part (--skip)"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "после изменения %1$@ оказалась бы сжата сильнее безопасного предела чтения, файл не записан; исключите операцию, которая меняет эту часть (--skip)"
-          }
-        }
-      }
-    },
     "cli.optimize.error.rejected": {
       "localizations": {
         "en": {

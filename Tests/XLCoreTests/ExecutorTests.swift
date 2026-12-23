@@ -766,7 +766,7 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
                 sheet.write(tail)
         """
 
-    /// Rows all alike: zlib at level 1 stays within the 200:1 of the reader, level 6 does not (ADR-0002, item 8).
+    /// Rows all alike: the streamed zlib goes beyond the 200:1 of the reader (ADR-0002, item 8).
     @Test(.enabled(if: enabled && ExecutorReferenceTests.available, "XLOPT_EXECUTOR_LARGE=1 and python3"))
     func aStreamedPartStaysWithinTheRatioLimit() async throws {
         let space = try Workspace()

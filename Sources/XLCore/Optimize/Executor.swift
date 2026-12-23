@@ -87,9 +87,6 @@ public enum ExecutionError: Error, Sendable, Equatable {
     case partNotInSource(PartName)
     /// A part to edit or recompress cannot be read within the limits (XML error, DTD, limit).
     case sourcePartUnreadable(PartName)
-    /// The new content of an edited part compresses beyond the ratio limit at every level: our own reader would
-    /// refuse the copy, so it is not made. Found by the dry run and by the write, before L1.
-    case partOverReadLimit(PartName)
     /// The App's temporary folder on the target's volume is not available (another volume, network drive):
     /// "choose a folder on this Mac" (design 2.2, 4.3).
     case replacementDirectoryUnavailable
@@ -134,6 +131,8 @@ public enum Executor {
         var beforeCommit: () -> Void = {}
         /// A part's content was compressed for the result or for `r(orig)` (tests: each part once).
         var compressed: (PartName) -> Void = { _ in }
+        /// Parts above it are streamed; tests lower it to stream small ones.
+        var bufferLimit = Deflater.bufferLimit
     }
 
     static func execute(
@@ -222,14 +221,15 @@ public enum Executor {
         let reader = ZipPackage(
             file: package.file, index: package.index, limits: unbounded,
             budget: DecompressionBudget(limit: SourceIntegrity.budgetBytes))
-        let transformer = try PartTransformer(plan: plan, package: reader, xmlLimits: context.limits, writer: writer)
+        let transformer = try PartTransformer(
+            plan: plan, package: reader, xmlLimits: context.limits, writer: writer, bufferLimit: hooks.bufferLimit)
         let total = package.index.raw.entries.enumerated()
             .filter { transformer.actions[$0.offset] != .delete }
             .reduce(Int64(0)) { $0 + Int64($1.element.endOffset - $1.element.localOffset) }
         // `r(orig)`, only for the report: beside the write and the checks, which wait for nothing of it
         let originals = OriginalSizes(
             plan: plan, known: knownOriginals, package: package, readLimits: unbounded, xmlLimits: context.limits,
-            writer: writer)
+            writer: writer, bufferLimit: hooks.bufferLimit)
         defer { originals.cancel() }
         var throttle = Throttle(clock: clock)
         progress.report(.writing, done: 0, total: total)

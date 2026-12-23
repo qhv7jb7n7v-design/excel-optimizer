@@ -42,6 +42,7 @@ public actor DryRun {
     private let writer: ZipWriter
     private let xmlLimits: ReadLimits
     private let planner: Planner
+    private let bufferLimit: Int64
     private var figures: [FigureKey: PartFigure] = [:]
     /// What each operation saves alone, once measured: it does not depend on any selection.
     private(set) var separate: [OpportunityID: Int64] = [:]
@@ -51,11 +52,17 @@ public actor DryRun {
 
     /// - Throws: `sourceNotWritable` when the source was rejected or opened without a package.
     public init(source: PreflightResult, planner: Planner) throws(ExecutionError) {
+        try self.init(source: source, planner: planner, bufferLimit: Deflater.bufferLimit)
+    }
+
+    /// - Parameter bufferLimit: parts above it are streamed; tests lower it to stream small ones.
+    init(source: PreflightResult, planner: Planner, bufferLimit: Int64) throws(ExecutionError) {
         guard let package = source.package as? ZipPackage, let context = source.context else {
             throw .sourceNotWritable
         }
         self.package = package
         self.planner = planner
+        self.bufferLimit = bufferLimit
         xmlLimits = context.limits
         writer = ZipWriter(source: package.file, index: package.index, limits: context.limits)
         // reads what SourceIntegrity verified, without the limit of compression ratio (as Execution does, Р-4)
@@ -102,7 +109,8 @@ public actor DryRun {
         try await learn(originals)
 
         // 3. The writer into a counter
-        let transformer = try PartTransformer(plan: plan, package: reader, xmlLimits: xmlLimits, writer: writer)
+        let transformer = try PartTransformer(
+            plan: plan, package: reader, xmlLimits: xmlLimits, writer: writer, bufferLimit: bufferLimit)
         var stand: [Int: PartFigure] = [:]
         var sheets: [String: SheetCounts] = [:]
         for change in plan.changes where change.action != .delete {
@@ -173,7 +181,8 @@ public actor DryRun {
         let missing = changes.filter { figure($0.part, $0.action) == nil }
         guard !missing.isEmpty else { return }
         let plan = ExecutionPlan(selected: [], changes: missing, scope: .none, requiredConfirmations: [])
-        let transformer = try PartTransformer(plan: plan, package: reader, xmlLimits: xmlLimits, writer: writer)
+        let transformer = try PartTransformer(
+            plan: plan, package: reader, xmlLimits: xmlLimits, writer: writer, bufferLimit: bufferLimit)
         let byEntry = PartTransformer.byEntry(missing, writer)
         do {
             for entry in package.index.physicalOrder {
