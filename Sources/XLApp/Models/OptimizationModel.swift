@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import XLCore
+import XLModules
 import XLReport
 
 /// Why the section has no plan (design 2.7 §3.2, "Unavailable").
@@ -74,6 +75,9 @@ public final class OptimizationModel {
     public private(set) var phase: Phase = .loading
     public private(set) var proposal: PlanProposal?
     public private(set) var selection: Set<OpportunityID> = []
+    /// The groups of names ticked inside the card of the names. They go into the selection while the card is ticked;
+    /// MEDIUM operations are never selected by themselves (НФТ-5).
+    public private(set) var nameTicks: Set<NameGroup> = []
     public private(set) var estimateStatus: EstimateStatus = .rough
     public private(set) var integrity: IntegrityStatus = .checking
     public private(set) var notice: OptimizeNotice?
@@ -184,8 +188,11 @@ public final class OptimizationModel {
     }
 
     public func isSelectable(_ id: OpportunityID) -> Bool {
-        guard case .plan = phase, proposal?.opportunities.contains(where: { $0.id == id }) == true else {
-            return false
+        guard case .plan = phase else { return false }
+        if id == NameCardID.card {
+            guard !offeredNameGroups.isEmpty else { return false }
+        } else {
+            guard proposal?.opportunities.contains(where: { $0.id == id }) == true else { return false }
         }
         if case .damaged = integrity { return false }
         return !notOffered.contains(id)
@@ -203,13 +210,62 @@ public final class OptimizationModel {
     public func toggle(_ id: OpportunityID) {
         guard isSelectable(id) else { return }
         notice = nil
-        if selection.contains(id) {
-            selection.remove(id)
+        let before = selection
+        if id == NameCardID.card {
+            let ticked = offeredNameGroups.filter(nameTicks.contains).map(NameOptimizer.opportunityID)
+            if selection.isDisjoint(with: nameIDs) {
+                selection.formUnion(ticked)
+            } else {
+                selection.subtract(nameIDs)
+            }
+        } else if let group = offeredNameGroups.first(where: { NameOptimizer.opportunityID(of: $0) == id }) {
+            // the card as it was: a tick inside a card that is not ticked selects nothing
+            let isOn = !selection.isDisjoint(with: nameIDs)
+            nameTicks.formSymmetricDifference([group])
+            if isOn {
+                selection.formSymmetricDifference([id])
+            }
         } else {
-            selection.insert(id)
+            selection.formSymmetricDifference([id])
         }
+        guard selection != before else { return }
+        forgetLinksIfNamesChanged(from: before)
         startFigures(debounced: true)
     }
+
+    // MARK: Names and links
+
+    var offeredNameGroups: [NameGroup] {
+        NameGroup.allCases.filter { group in
+            proposal?.opportunities.contains { $0.id == NameOptimizer.opportunityID(of: group) } == true
+        }
+    }
+
+    private var nameIDs: Set<OpportunityID> { Set(offeredNameGroups.map(NameOptimizer.opportunityID)) }
+
+    /// What the links add depends on the names that go with them: the old figure is for other names.
+    private func forgetLinksIfNamesChanged(from before: Set<OpportunityID>) {
+        guard before.intersection(nameIDs) != selection.intersection(nameIDs) else { return }
+        for opportunity in proposal?.opportunities ?? [] where opportunity.changeSet.book?.part == .links {
+            guard let old = separate[opportunity.id] else { continue }
+            separate[opportunity.id] = PlanSeparate(bytes: old.bytes, isMeasured: false, isApproximate: true)
+        }
+    }
+
+    /// The list of the names and links of the plan; nil when there is none to show.
+    func namesList() async -> NamesListModel? {
+        guard let proposal, let preflight = await service.listSource() else { return nil }
+        return NamesListModel(preflight: preflight, opportunities: proposal.opportunities)
+    }
+
+    /// What the current selection removes, as the dry run says; nil until it answers.
+    var removal: BookOutcome? {
+        guard estimateStatus == .exact else { return nil }
+        return estimate?.book
+    }
+
+    /// Whether `target` leads to the opened file: by name, a link or a hard link (НФТ-1).
+    func isSource(_ target: URL) -> Bool { source.isSameFile(as: target) }
 
     // MARK: Save
 
@@ -314,6 +370,7 @@ public final class OptimizationModel {
             return
         }
         selection = offered.defaultSelection
+        nameTicks = Set(NameOptimizer.groupsTickedByDefault).intersection(offeredNameGroups)
         heuristic = offered.heuristic
         phase = .plan
 

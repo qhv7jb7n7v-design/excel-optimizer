@@ -1,5 +1,6 @@
 import XLCore
 import XLModules
+import XLPackage
 import XLReport
 
 /// Turns the state of the optimization model into what the plan shows (design 2.7 §3.3). Names and parts are as
@@ -17,7 +18,8 @@ public struct PlanPresenter: Sendable {
     /// The operations whose dry run alone takes no byte off: no checkbox, out of the selection. A tidy operation is
     /// never measured alone, so it is never among them.
     public static func notOffered(_ separate: [OpportunityID: PlanSeparate]) -> Set<OpportunityID> {
-        Set(separate.filter { $0.value.isMeasured && $0.value.bytes == 0 }.keys)
+        // links that wait for names are not useless: they go with the names
+        Set(separate.filter { $0.value.isMeasured && $0.value.bytes == 0 && $0.value.waiting == nil }.keys)
     }
 
     public func screen(_ input: PlanInput) -> PlanScreen {
@@ -48,10 +50,27 @@ public struct PlanPresenter: Sendable {
                     details: []))
         }
 
-        let cards = proposal.opportunities
-            .filter { !hidden.contains($0.id) }
+        let offered = proposal.opportunities.filter { !hidden.contains($0.id) }
+        let names = offered.filter(Self.isNames)
+        var cards = offered.filter { !Self.isNames($0) }
             .map { card($0, input: input, selection: selection, status: status, locked: isDamaged || isChecking) }
-            .sorted(by: Self.ordered(separate: input.separate))
+        if !names.isEmpty {
+            cards.append(
+                namesCard(names, input: input, selection: selection, status: status, locked: isDamaged || isChecking))
+        }
+        var separate = input.separate
+        separate[NameCardID.card] = PlanSeparate(
+            bytes: names.reduce(0) { $0 + (input.separate[$1.id]?.bytes ?? 0) }, isMeasured: false,
+            isApproximate: false)
+        cards.sort(by: Self.ordered(separate: separate))
+        // names and links stand side by side: the figure of the links changes with the names ticked, and the
+        // cards are not to jump under the pointer for it
+        let linked = Set(offered.filter { $0.changeSet.book?.part == .links }.map(\.id))
+        if !names.isEmpty, let from = cards.firstIndex(where: { linked.contains($0.id) }) {
+            let card = cards.remove(at: from)
+            let after = cards.firstIndex { $0.id == NameCardID.card }.map { $0 + 1 } ?? cards.endIndex
+            cards.insert(card, at: after)
+        }
         let total = writable ? totalLine(input, selection: selection, status: status) : nil
         let (canSave, hint) = saveState(
             input, selection: selection, status: status, damaged: isDamaged, checking: isChecking)
@@ -65,7 +84,8 @@ public struct PlanPresenter: Sendable {
             signedNote: signed && writable ? localizer.string(UIKey.optimizeSignedNote.rawValue) : nil,
             cards: writable ? cards : [],
             notOffered: writable ? notOffered(input, hidden: hidden) : [],
-            notDone: notDone(proposal.findings + reasons(input, selection: selection)),
+            notDone: notDone(
+                (proposal.findings + reasons(input, selection: selection)).filter { !Self.isBookWarning($0) }),
             total: total,
             risk: risk,
             riskText: risk.map {
@@ -115,7 +135,12 @@ public struct PlanPresenter: Sendable {
         let figure = counted ? countFigure(removed, counts, ifSelected: !selected) : sized
         let detail = counted ? sizeChange(sized) : cells(opportunity)
         let sheets = input.proposal.printerSheetCount(for: [opportunity.id])
-        let warnings = opportunity.confirmations.compactMap { confirmations.warning($0, sheets: sheets) }
+        var warnings = opportunity.confirmations.compactMap { confirmations.warning($0, sheets: sheets) }
+        var notes: [String] = []
+        if opportunity.changeSet.book?.part == .links {
+            warnings += bookWarnings(input.proposal.findings, of: [opportunity.module])
+            notes = linkNotes(opportunity, input: input, selected: selected, status: status)
+        }
         let state = localizer.string(
             (selected ? UIKey.optimizeCardSelected : UIKey.optimizeCardNotSelected).rawValue)
         let warning = warnings.isEmpty ? nil : warnings.joined(separator: " ")
@@ -126,12 +151,145 @@ public struct PlanPresenter: Sendable {
         let sheetLine = sheetLine(names)
         if let sheetLine { spoken += ". " + sheetLine }
         if let warning { spoken += ". " + warning }
-        return PlanCard(
+        for note in notes { spoken += ". " + note }
+        var card = PlanCard(
             id: opportunity.id, title: title, summary: summary(opportunity.id), risk: opportunity.risk,
             riskLabel: risk, isSelected: selected, isEnabled: !locked, figure: figure, detail: detail,
             counts: counts, warning: warning, sheets: sheetLine,
             allSheets: names.count > Self.namedSheets ? names : [],
             code: safe(opportunity.id.rawValue), spoken: spoken, spokenState: state)
+        card.notes = notes
+        card.hasList = opportunity.changeSet.book != nil
+        return card
+    }
+
+    // MARK: Names and links
+
+    private static func isNames(_ opportunity: OptimizationOpportunity) -> Bool {
+        if case .names = opportunity.changeSet.book?.part { true } else { false }
+    }
+
+    /// The one card of the four groups of names: its checkbox takes the ticked groups, its figure counts names.
+    private func namesCard(
+        _ opportunities: [OptimizationOpportunity], input: PlanInput, selection: Set<OpportunityID>,
+        status: PlanEstimateStatus, locked: Bool
+    ) -> PlanCard {
+        let selected = opportunities.contains { selection.contains($0.id) }
+        var found: [NameGroup: Int] = [:]
+        for candidate in opportunities.first?.changeSet.book?.basis.candidates ?? [] {
+            found[candidate.group, default: 0] += 1
+        }
+        let groups = opportunities.compactMap { opportunity -> (NameGroup, OptimizationOpportunity)? in
+            guard case .names(let group) = opportunity.changeSet.book?.part else { return nil }
+            return (group, opportunity)
+        }
+        .sorted { $0.0.rawValue < $1.0.rawValue }
+        let ticked = groups.filter { input.nameTicks.contains($0.0) }
+        let outcome = status == .exact && selected ? input.chosen?.book : nil
+        let count =
+            outcome.map { $0.removedNames.count } ?? ticked.reduce(0) { $0 + (found[$1.0] ?? 0) }
+        let number = localizer.integer(Int64(count))
+        let words = localizer.string(UIKey.optimizeNamesFigure.rawValue, [.literal(number)])
+        let figure = PlanFigure(text: words, bytes: nil, isApproximate: false, isIfSelected: !selected, spoken: words)
+
+        var bytes: Int64 = 0
+        var approximate = false
+        if selected, status == .exact, let chosen = input.chosen {
+            let ids = Set(groups.map(\.1.id))
+            bytes = chosen.savings.filter { ids.contains($0.id) }.reduce(0) { $0 + $1.bytes }
+        } else {
+            for (_, opportunity) in ticked {
+                bytes += input.separate[opportunity.id]?.bytes ?? max(0, opportunity.heuristic?.bytes ?? 0)
+            }
+            approximate = true
+        }
+        let size = sizeChange(makeFigure(bytes, approximate: approximate, ifSelected: !selected))
+
+        var notes: [String] = []
+        let held = outcome?.groups.reduce(0) { $0 + $1.held } ?? 0
+        if held > 0 {
+            notes.append(
+                localizer.string(UIKey.optimizeNamesHeld.rawValue, [.literal(localizer.integer(Int64(held)))]))
+        }
+        let confirmed = Set((ticked.isEmpty ? groups : ticked).flatMap(\.1.confirmations))
+        let warnings =
+            confirmed.sorted().compactMap { confirmations.warning($0, sheets: 0) }
+            + bookWarnings(input.proposal.findings, of: [NameOptimizer.moduleID])
+        let warning = warnings.isEmpty ? nil : warnings.joined(separator: " ")
+        let title = localizer.string(UIKey.optimizeNamesTitle.rawValue)
+        let risk = opportunities.map(\.risk).max() ?? .medium
+        let riskLabel = localizer.string("ui.optimize.risk.\(risk.rawValue)")
+        let state = localizer.string(
+            (selected ? UIKey.optimizeCardSelected : UIKey.optimizeCardNotSelected).rawValue)
+        var spoken = localizer.string(
+            UIKey.optimizeCardSpoken.rawValue, [.literal(title), .literal(riskLabel), .literal(words)])
+        for line in [size, warning].compactMap(\.self) + notes { spoken += ". " + line }
+        var card = PlanCard(
+            id: NameCardID.card, title: title, summary: localizer.string(UIKey.optimizeOpName001Summary.rawValue),
+            risk: risk, riskLabel: riskLabel, isSelected: selected,
+            isEnabled: !locked && !(ticked.isEmpty && !selected),
+            figure: figure, detail: size, counts: [], warning: warning,
+            code: safe(NameCardID.card.rawValue), spoken: spoken, spokenState: state)
+        card.groups = groups.map { group, opportunity in
+            PlanNameGroup(
+                id: opportunity.id,
+                title: localizer.string(
+                    "ui.optimize.names.group.\(Self.key(group))",
+                    [.literal(localizer.integer(Int64(found[group] ?? 0)))]),
+                isTicked: input.nameTicks.contains(group))
+        }
+        card.groupsAnswer = !locked
+        card.notes = notes
+        card.hasList = true
+        return card
+    }
+
+    private static func key(_ group: NameGroup) -> String {
+        switch group {
+        case .broken: "broken"
+        case .external: "external"
+        case .ordinary: "ordinary"
+        case .hidden: "hidden"
+        }
+    }
+
+    /// How many links go, and those that wait: with LINK-001 selected the dry run of the selection says, otherwise
+    /// the one of the links alone.
+    private func linkNotes(
+        _ opportunity: OptimizationOpportunity, input: PlanInput, selected: Bool, status: PlanEstimateStatus
+    ) -> [String] {
+        var notes: [String] = []
+        let exact = status == .exact && selected ? input.chosen : nil
+        if let removed = exact?.book?.removedLinks.count, removed > 0 {
+            notes.append(
+                localizer.string(
+                    UIKey.optimizeLinksRemoved.rawValue, [.literal(localizer.integer(Int64(removed)))]))
+        }
+        let waiting = exact == nil ? input.separate[opportunity.id]?.waiting : exact?.waiting
+        if let waiting, waiting.count > 0 {
+            notes.append(
+                localizer.string(
+                    UIKey.optimizeLinksWaiting.rawValue,
+                    [.literal(localizer.integer(Int64(waiting.count))), .literal(localizer.byteCount(waiting.bytes))]))
+        }
+        return notes
+    }
+
+    /// The names of the warnings of the search: macros, `INDIRECT`, Power Query. They stand on the cards and in the
+    /// sheet of confirmations, not among what will not be done.
+    static func isBookWarning(_ finding: Finding) -> Bool {
+        let code = finding.code.rawValue
+        guard code.hasPrefix("NAME-001.") || code.hasPrefix("LINK-001.") else { return false }
+        return BookWarning.allCases.contains { code.hasSuffix(".\($0.rawValue)") }
+    }
+
+    static func isOf(_ finding: Finding, _ modules: some Sequence<ModuleID>) -> Bool {
+        modules.contains { finding.code.rawValue.hasPrefix($0.rawValue + ".") }
+    }
+
+    private func bookWarnings(_ findings: [Finding], of modules: [ModuleID]) -> [String] {
+        findings.filter { Self.isBookWarning($0) && Self.isOf($0, modules) }
+            .map { safe(localizer.text($0.message, redaction: redaction)) }
     }
 
     /// Longer lists are folded: the first names on the card, all of them in the details.
@@ -258,6 +416,7 @@ public struct PlanPresenter: Sendable {
             case "RANGE-001.noData": .optimizeOpRange001NoDataSummary
             case "RANGE-002": .optimizeOpRange002Summary
             case "RANGE-003": .optimizeOpRange003Summary
+            case "LINK-001": .optimizeOpLink001Summary
             default: nil
             }
         return key.map { localizer.string($0.rawValue) }

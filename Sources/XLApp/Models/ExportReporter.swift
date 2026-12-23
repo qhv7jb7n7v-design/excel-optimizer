@@ -162,6 +162,7 @@ extension ReportExporter {
         _ executed: ExecutionReport, outcome: OptimizationOutcome, preflight: PreflightResult,
         proposal: PlanProposal, reasons: [Finding], counts: [OpportunityID: [OptimizationCount]]
     ) -> OptimizationReport {
+        let book = bookSummary(of: Set(executed.selected), proposal: proposal, preflight: preflight)
         let written = outcome == .written
         let selection = Set(executed.selected)
         let savings = Dictionary(executed.savings.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -188,7 +189,29 @@ extension ReportExporter {
             codecs: written ? executed.codecs : nil, parts: executed.parts,
             findings: OptimizationCounts.findings(
                 preflight.findings + proposal.findings + reasons, selected: selection, of: proposal.opportunities),
-            l2: written ? executed.l2.map(OptimizationL2.init) : nil)
+            l2: written ? executed.l2.map(OptimizationL2.init) : nil, book: book)
+    }
+
+    /// What became of the names and links, as `xlopt optimize` counts it: the same plan, and the waiting links by
+    /// their parts in the source.
+    private static func bookSummary(
+        of selection: Set<OpportunityID>, proposal: PlanProposal, preflight: PreflightResult
+    ) -> OptimizationBook? {
+        guard let planner = try? Planner(policy: preflight.policy, opportunities: proposal.opportunities),
+            let outcome = try? planner.plan(selection: selection).book
+        else { return nil }
+        var waiting: WaitingLinks?
+        if !outcome.waitingLinks.isEmpty, let context = preflight.context,
+            let basis = proposal.opportunities.lazy.compactMap({ $0.changeSet.book?.basis }).first
+        {
+            let bytes = outcome.waitingLinks.reduce(Int64(0)) { sum, number in
+                let part = basis.links[Int(number) - 1].part
+                return sum + (context.index.entry(for: part)?.footprint ?? 0)
+                    + (context.index.entry(for: part.relationshipsPart)?.footprint ?? 0)
+            }
+            waiting = WaitingLinks(count: outcome.waitingLinks.count, bytes: bytes)
+        }
+        return OptimizationBook(outcome, waiting: waiting)
     }
 
     private static func verdict(_ verdict: SavingVerdict) -> OptimizationEntry.Verdict {

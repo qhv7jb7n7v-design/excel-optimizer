@@ -37,11 +37,14 @@ public struct PlanSeparate: Sendable, Equatable {
     public let isMeasured: Bool
     /// The dry run is still to come: "≈".
     public let isApproximate: Bool
+    /// Of the removal of links: what would go too if the names that hold it did.
+    public let waiting: WaitingLinks?
 
-    public init(bytes: Int64, isMeasured: Bool, isApproximate: Bool) {
+    public init(bytes: Int64, isMeasured: Bool, isApproximate: Bool, waiting: WaitingLinks? = nil) {
         self.bytes = bytes
         self.isMeasured = isMeasured
         self.isApproximate = isApproximate
+        self.waiting = waiting
     }
 }
 
@@ -75,7 +78,9 @@ public struct PlanFigures: Sendable {
         self.init(
             selection: figures.selection, estimate: figures.estimate,
             separate: figures.separate.mapValues {
-                PlanSeparate(bytes: $0.bytes, isMeasured: $0.basis == .measured, isApproximate: $0.basis == .pending)
+                PlanSeparate(
+                    bytes: $0.bytes, isMeasured: $0.basis == .measured, isApproximate: $0.basis == .pending,
+                    waiting: $0.waiting)
             },
             selected: amount(figures.selected), gross: amount(figures.gross), failed: figures.failure != nil)
     }
@@ -100,17 +105,27 @@ public protocol OptimizationService: Sendable {
     ) async throws(ExecutionError) -> ExecutionReport
     /// Cancels a running estimate; the service stays usable.
     func cancel() async
+    /// The opened workbook, for the list of the names and links that would go; nil in a stub.
+    func listSource() async -> PreflightResult?
+}
+
+extension OptimizationService {
+    public func listSource() async -> PreflightResult? { nil }
 }
 
 /// `OptimizationSession` with the optimizers of the release: the only way the App writes a workbook.
 public struct SessionService: OptimizationService {
     private let session: OptimizationSession
+    private let preflight: PreflightResult
 
     public init(
         preflight: PreflightResult, sourceURL: URL, optimizers: [any Optimizer] = ModuleCatalog.optimizers04
     ) {
         session = OptimizationSession(preflight: preflight, optimizers: optimizers, sourceURL: sourceURL)
+        self.preflight = preflight
     }
+
+    public func listSource() async -> PreflightResult? { preflight }
 
     public func proposals() async -> PlanProposal {
         await session.proposals()

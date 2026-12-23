@@ -57,13 +57,15 @@ public struct PlanInput: Sendable {
     /// The rough figure of `selection`.
     public let heuristic: HeuristicEstimate
     public let integrity: PlanIntegrity
+    /// The groups ticked inside the card of the names.
+    public let nameTicks: Set<NameGroup>
 
     public init(
         proposal: PlanProposal, source: PlanSource, selection: Set<OpportunityID>, status: PlanEstimateStatus,
         chosen: SavingsEstimate?, separate: [OpportunityID: PlanSeparate] = [:], selected: PlanAmount? = nil,
         gross: PlanAmount? = nil, heuristic: HeuristicEstimate, integrity: PlanIntegrity,
         counts: [OpportunityID: [OptimizationCount]] = [:], reasons: [Finding] = [],
-        sheetNames: [PartName: String] = [:]
+        sheetNames: [PartName: String] = [:], nameTicks: Set<NameGroup> = []
     ) {
         self.proposal = proposal
         self.source = source
@@ -78,6 +80,7 @@ public struct PlanInput: Sendable {
         self.reasons = reasons
         self.heuristic = heuristic
         self.integrity = integrity
+        self.nameTicks = nameTicks
     }
 }
 
@@ -161,6 +164,27 @@ public struct PlanCard: Sendable, Equatable, Identifiable {
     public let spoken: String
     /// "selected" / "not selected".
     public let spokenState: String
+    /// The groups inside the card of the names; empty for every other card.
+    public var groups: [PlanNameGroup] = []
+    /// The groups answer: not while the source is being checked or is damaged. They answer with nothing ticked,
+    /// when the checkbox of the card does not.
+    public var groupsAnswer = false
+    /// What stays and why: names held by names that stay, links that wait for names.
+    public var notes: [String] = []
+    /// The card has a list of names or links to look through.
+    public var hasList = false
+}
+
+/// The card of the names is not an operation: its four groups are.
+public enum NameCardID {
+    public static let card = OpportunityID(rawValue: "NAME-001")
+}
+
+public struct PlanNameGroup: Sendable, Equatable, Identifiable {
+    public let id: OpportunityID
+    /// "Broken (#REF!): 12"
+    public let title: String
+    public let isTicked: Bool
 }
 
 /// A line of "not offered" or "not done": the words, and the technical details on disclosure.

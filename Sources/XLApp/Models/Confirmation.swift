@@ -34,6 +34,8 @@ public struct ConfirmationItem: Sendable, Equatable, Identifiable {
 public struct ConfirmationPresentation: Sendable, Equatable {
     /// In the order of `WriteConfirmation` (by name).
     public let items: [ConfirmationItem]
+    /// What the search of names and links could not see; nothing to tick.
+    public var warnings: [String] = []
 
     /// Nothing to ask: the sheet is skipped.
     public var isEmpty: Bool { items.isEmpty }
@@ -52,13 +54,27 @@ public struct ConfirmationPresenter: Sendable {
 
     public func presentation(proposal: PlanProposal, selection: Set<OpportunityID>) -> ConfirmationPresentation {
         presentation(
-            of: proposal.requiredConfirmations(for: selection), sheets: proposal.printerSheetCount(for: selection))
+            of: proposal.requiredConfirmations(for: selection), sheets: proposal.printerSheetCount(for: selection),
+            warnings: warnings(of: proposal, selection: selection))
     }
 
     /// For a list the model already holds (`.confirming([...])`).
-    public func presentation(of required: [WriteConfirmation], sheets: Int) -> ConfirmationPresentation {
+    public func presentation(
+        of required: [WriteConfirmation], sheets: Int, warnings: [String] = []
+    ) -> ConfirmationPresentation {
         ConfirmationPresentation(
-            items: Set(required).sorted().map { item($0, sheets: sheets) })
+            items: Set(required).sorted().map { item($0, sheets: sheets) }, warnings: warnings)
+    }
+
+    /// The warnings of the modules whose operations are selected, each once.
+    public func warnings(of proposal: PlanProposal, selection: Set<OpportunityID>) -> [String] {
+        let modules = Set(proposal.opportunities.filter { selection.contains($0.id) }.map(\.module))
+        let redaction = Redaction(profile: .interface, key: nil)
+        var seen: Set<String> = []
+        return proposal.findings
+            .filter { PlanPresenter.isBookWarning($0) && PlanPresenter.isOf($0, modules) }
+            .map { TextSafety.line(localizer.text($0.message, redaction: redaction)) }
+            .filter { seen.insert($0).inserted }
     }
 
     func item(_ confirmation: WriteConfirmation, sheets: Int) -> ConfirmationItem {

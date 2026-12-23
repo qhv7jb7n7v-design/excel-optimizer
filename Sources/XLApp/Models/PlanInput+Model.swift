@@ -10,7 +10,7 @@ extension PlanInput {
         PlanInput(
             proposal: proposal, source: source, selection: selection, status: status, chosen: chosen,
             separate: separate, selected: selected, gross: gross, heuristic: heuristic, integrity: integrity,
-            counts: counts, reasons: reasons, sheetNames: sheetNames)
+            counts: counts, reasons: reasons, sheetNames: sheetNames, nameTicks: nameTicks)
     }
 }
 
@@ -36,7 +36,7 @@ extension OptimizationModel {
         return PlanInput(
             proposal: proposal, source: source, selection: selection, status: status, chosen: estimate,
             separate: separate, selected: selected, gross: gross, heuristic: heuristic ?? proposal.heuristic,
-            integrity: checked, counts: counts, reasons: reasons, sheetNames: sheetNames)
+            integrity: checked, counts: counts, reasons: reasons, sheetNames: sheetNames, nameTicks: nameTicks)
     }
 
     /// What the section shows; nil while loading.
