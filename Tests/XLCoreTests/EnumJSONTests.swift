@@ -187,7 +187,7 @@ private func expectUnknownKind<Value: Decodable>(_ type: Value.Type, sourceLocat
                 NameCandidate(
                     index: 1, group: .hidden, names: [0], holds: [2], numbers: [LinkCount(number: 2, count: 3)])
             ],
-            links: [BookLink(part: part, relationship: "rId1", isHeld: true, isMovable: false)],
+            links: [BookLink(part: part, relationship: "rId1", hasRelationships: true, isHeld: true, isMovable: false)],
             places: [NumberedPart(part: drawing, isSheet: false, counts: [LinkCount(number: 1, count: 1)])])
         let change = BookChange(basis: basis, part: .links)
         #expect(try JSONDecoder().decode(BookChange.self, from: Data(encoded(change).utf8)) == change)

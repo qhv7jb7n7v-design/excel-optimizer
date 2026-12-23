@@ -33,7 +33,8 @@ public struct BookBasis: Codable, Sendable, Hashable {
     public let candidates: [NameCandidate]
     /// `externalReference` elements in their order; the number of a link is its position + 1.
     public let links: [BookLink]
-    /// Where `[N]` stands outside defined names.
+    /// Where `[N]` stands outside `candidates`. The workbook itself may be here: the names in use and whatever else in
+    /// it is no candidate.
     public let places: [NumberedPart]
 
     public init(
@@ -70,14 +71,18 @@ public struct NameCandidate: Codable, Sendable, Hashable {
 public struct BookLink: Codable, Sendable, Hashable {
     public let part: PartName
     public let relationship: String
+    /// Whether the package holds the `.rels` of `part`, whatever the part itself says: a DDE link may have none, and
+    /// a plan must not delete a part that is not there.
+    public let hasRelationships: Bool
     /// By a formula, a live name, a text, an unknown place or another relationship.
     public let isHeld: Bool
     /// False: its number stands, among other places, where we do not edit (`oleObject/@link` too).
     public let isMovable: Bool
 
-    public init(part: PartName, relationship: String, isHeld: Bool, isMovable: Bool) {
+    public init(part: PartName, relationship: String, hasRelationships: Bool, isHeld: Bool, isMovable: Bool) {
         self.part = part
         self.relationship = relationship
+        self.hasRelationships = hasRelationships
         self.isHeld = isHeld
         self.isMovable = isMovable
     }
@@ -121,7 +126,8 @@ public struct LinkMove: Codable, Sendable, Hashable {
 public struct LinkNumbers: Codable, Sendable, Hashable {
     /// Only what changes, sorted by the old number.
     public let moves: [LinkMove]
-    /// How many numbers of `moves` the source of the part holds; any other count aborts the write.
+    /// How many numbers of `moves` the source of the part holds, the names and rules this plan cuts included; any
+    /// other count aborts the write.
     public let expected: Int
 
     public init(moves: [LinkMove], expected: Int) {

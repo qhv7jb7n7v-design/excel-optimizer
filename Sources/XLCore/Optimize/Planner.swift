@@ -5,6 +5,9 @@
 // selector and selectors that can match the same element are conflicts: an optimizer error, not the user's.
 // Sheets (ADR-0012 §3): `editSheet` + `editSheet` unite their fields, `edit` goes into `elements`, `delete`
 // absorbs `editSheet`; two different bases or one field from two opportunities are conflicts.
+// The book (ADR-0013): `BookResolver` turns the names and links selected into contributions like any other.
+// `editFormulas` + `editFormulas` join their cuts, `edit` goes into `elements`, `recompressIfSmaller` is absorbed.
+// `delete` absorbs new numbers, as it absorbs a sheet edit, but not a cut of names or links.
 // The order of edits inside a sheet is the order of its bytes, so the result does not depend on order; the plan
 // is canonical (contributions by opportunity id, edits by selector, blocks by number) whatever order the
 // opportunities came in.
@@ -41,7 +44,7 @@ public enum InvalidOpportunityReason: String, Codable, Sendable, Hashable {
     case malformedSheetEdit
     case mediumWithoutConfirmation  // MEDIUM only with the user's confirmation (НФТ-5)
     case plannerOnly  // `editFormulas` and the numbers of a sheet edit come from the Planner, not from a module
-    case notYetSupported  // a change of the book: nothing turns it into parts yet (task T2 of design 4.2)
+    case malformedBookBasis  // indices out of order or range, a count below 1, a part that cannot be edited
 }
 
 public enum SpliceFailure: String, Codable, Sendable, Hashable {
@@ -71,6 +74,7 @@ public enum ConflictReason: String, Codable, Sendable, Hashable {
     case basisDiffers  // two sheet edits of one part rely on different bases: a code error
     case sameSheetField  // two opportunities set the same field of a sheet edit
     case bookBasisDiffers  // two changes of the book rely on different bases: a code error
+    case sheetAndFormulas  // one part edited as a sheet and as another part with formulas: a code error
 }
 
 /// What one selected opportunity asked for on one part, kept for attribution (design 2.2 §6.2).
@@ -115,6 +119,19 @@ public struct ExecutionPlan: Codable, Sendable, Hashable {
     public let scope: WriteScope
     /// Sorted: own confirmations of the selected ∪ `policy.writeConfirmations` (`signedPackage` always, П-4).
     public let requiredConfirmations: [WriteConfirmation]
+    /// What became of the names and links; nil when neither is selected.
+    public let book: BookOutcome?
+
+    init(
+        selected: [OpportunityID], changes: [PlannedChange], scope: WriteScope,
+        requiredConfirmations: [WriteConfirmation], book: BookOutcome? = nil
+    ) {
+        self.selected = selected
+        self.changes = changes
+        self.scope = scope
+        self.requiredConfirmations = requiredConfirmations
+        self.book = book
+    }
 
     public var isEmpty: Bool { changes.isEmpty }
 
@@ -170,15 +187,24 @@ public struct Planner: Sendable {
                 groups[change.part.asciiLowercased, default: []].append((change.part, contribution))
             }
         }
+        var outcome: BookOutcome?
+        if let book = try Self.book(of: selected) {
+            guard let resolver = BookResolver(book) else {
+                throw .invalidOpportunity(book.owners.first ?? OpportunityID(rawValue: ""), .malformedBookBasis)
+            }
+            let resolution = resolver.resolve()
+            outcome = resolution.outcome
+            for change in resolution.changes {
+                let contribution = Contribution(
+                    opportunity: change.opportunity, action: change.action,
+                    benefit: byID[change.opportunity]?.benefit ?? .size)
+                groups[change.part.asciiLowercased, default: []].append((change.part, contribution))
+            }
+        }
         var changes: [PlannedChange] = []
         for key in groups.keys.sorted() {
             guard let group = groups[key], let part = group.map(\.part).min() else { continue }
             changes.append(try Self.merge(part: part, group.map(\.contribution)))
-        }
-
-        // a book change that no one turns into parts must not pass for done
-        if let book = try Self.book(of: selected), let first = book.owners.first {
-            throw .invalidOpportunity(first, .notYetSupported)
         }
 
         var confirmations = Set(policy.writeConfirmations)
@@ -187,7 +213,7 @@ public struct Planner: Sendable {
             selected: selected.map(\.id),
             changes: changes.sorted { $0.part < $1.part },
             scope: selected.map(\.changeSet.scope).max { $0.rank < $1.rank } ?? .none,
-            requiredConfirmations: confirmations.sorted())
+            requiredConfirmations: confirmations.sorted(), book: outcome)
     }
 
     /// The gate before any byte is written (Execution step 1 repeats it).
@@ -235,6 +261,7 @@ public struct Planner: Sendable {
         let deleters = sorted.filter { $0.action == .delete }.map(\.opportunity)
         var edits: [(edit: XMLEdit, by: OpportunityID)] = []
         var sheets: [(sheet: SheetEdit, by: OpportunityID)] = []
+        var formulas: [(edit: FormulaPartEdit, by: OpportunityID)] = []
         for contribution in sorted {
             switch contribution.action {
             case .delete, .recompressIfSmaller: break
@@ -242,17 +269,29 @@ public struct Planner: Sendable {
             case .editSheet(let sheet):
                 sheets.append((sheet, contribution.opportunity))
                 edits += sheet.elements.map { ($0, contribution.opportunity) }
-            case .editFormulas:
-                // no module gives one; how the Planner's own meets other actions is not decided here
-                throw .invalidOpportunity(contribution.opportunity, .plannerOnly)
+            case .editFormulas(let edit):
+                formulas.append((edit, contribution.opportunity))
+                edits += edit.elements.map { ($0, contribution.opportunity) }
             }
         }
         // checked even when the part is deleted: a disagreement is a code error either way
         let sheet = try unite(part: part, sheets)
-        // `delete` absorbs a sheet edit (ADR-0012 §3), but not a cut by selector, as before
-        let isCutBySelector = sorted.contains { if case .edit = $0.action { true } else { false } }
-        if !deleters.isEmpty, isCutBySelector {
-            throw .conflict(PlanConflict(part: part, opportunities: deleters + edits.map(\.by), reason: .deleteAndEdit))
+        let formula = try unite(part: part, formulas)
+        if sheet != nil, formula != nil {
+            throw .conflict(
+                PlanConflict(
+                    part: part, opportunities: sheets.map(\.by) + formulas.map(\.by), reason: .sheetAndFormulas))
+        }
+        // `delete` absorbs a sheet edit (ADR-0012 §3) and new numbers, but not a cut by selector or by position
+        let cutters = sorted.filter {
+            switch $0.action {
+            case .edit: true
+            case .editFormulas(let edit): !edit.elements.isEmpty || edit.names != nil || edit.links != nil
+            case .delete, .recompressIfSmaller, .editSheet: false
+            }
+        }.map(\.opportunity)
+        if !deleters.isEmpty, !cutters.isEmpty {
+            throw .conflict(PlanConflict(part: part, opportunities: deleters + cutters, reason: .deleteAndEdit))
         }
         if deleters.count > 1 {
             throw .conflict(PlanConflict(part: part, opportunities: deleters, reason: .deletedTwice))
@@ -261,7 +300,7 @@ public struct Planner: Sendable {
         let action: PartAction
         if !deleters.isEmpty {
             action = .delete
-        } else if !edits.isEmpty || sheet != nil {
+        } else if !edits.isEmpty || sheet != nil || formula != nil {
             try checkDisjoint(part: part, edits)
             let joined = edits.map(\.edit).sorted { $0.sortKey.lexicographicallyPrecedes($1.sortKey) }
             if let sheet {
@@ -269,6 +308,10 @@ public struct Planner: Sendable {
                     SheetEdit(
                         elements: joined, basis: sheet.basis, cells: sheet.cells, lines: sheet.lines,
                         formats: sheet.formats, numbers: sheet.numbers))
+            } else if let formula {
+                action = .editFormulas(
+                    FormulaPartEdit(
+                        elements: joined, names: formula.names, links: formula.links, numbers: formula.numbers))
             } else {
                 action = .edit(joined)
             }
@@ -316,6 +359,41 @@ public struct Planner: Sendable {
         }
         return SheetEdit(
             basis: basis?.value, cells: cells?.value, lines: lines?.value, formats: formats?.value ?? [],
+            numbers: numbers?.value)
+    }
+
+    /// The cuts and numbers of every formula edit of a part, without `elements`; nil when there is none. The names
+    /// come from up to four groups, no name twice; the links and the numbers from one opportunity.
+    private static func unite(part: PartName, _ formulas: [(edit: FormulaPartEdit, by: OpportunityID)])
+        throws(PlanError) -> FormulaPartEdit?
+    {
+        guard !formulas.isEmpty else { return nil }
+        func conflict(_ first: OpportunityID, _ second: OpportunityID, _ reason: ConflictReason) -> PlanError {
+            .conflict(PlanConflict(part: part, opportunities: [first, second], reason: reason))
+        }
+        var total: (value: Int, by: OpportunityID)?
+        var names: [UInt32: OpportunityID] = [:]
+        var links: (value: IndexedCut, by: OpportunityID)?
+        var numbers: (value: LinkNumbers, by: OpportunityID)?
+        for (edit, id) in formulas {
+            if let cut = edit.names {
+                if let total, total.value != cut.total { throw conflict(total.by, id, .bookBasisDiffers) }
+                total = (cut.total, id)
+                for index in cut.indices {
+                    if let other = names.updateValue(id, forKey: index) { throw conflict(other, id, .sameSelector) }
+                }
+            }
+            if let value = edit.links {
+                if let links { throw conflict(links.by, id, .sameSelector) }
+                links = (value, id)
+            }
+            if let value = edit.numbers {
+                if let numbers { throw conflict(numbers.by, id, .sameSelector) }
+                numbers = (value, id)
+            }
+        }
+        return FormulaPartEdit(
+            names: total.map { IndexedCut(total: $0.value, indices: Array(names.keys)) }, links: links?.value,
             numbers: numbers?.value)
     }
 

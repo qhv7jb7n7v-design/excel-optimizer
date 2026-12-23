@@ -58,3 +58,12 @@
 - `InvalidOpportunityReason`: `plannerOnly` (`editFormulas` или `SheetEdit.numbers` пришли от модуля) и временный `notYetSupported` (изменение книги некому разложить по частям; снимает T2).
 - Две операции с одной и той же частью книги (одна группа имён или связи дважды) – `ConflictReason.sameSelector`.
 - До T2, T4, T5 и T13 новые действия отклоняются: `Planner` (`notYetSupported`), `PartTransformer` (`editFormulasNotSupported`, `linkNumbersNotSupported`), L1 (`editedParts` / `modelDiffers`).
+
+## Уточнения при реализации (T2)
+
+- `BookBasis.places` может содержать и `workbook.xml`: номера всего, что не кандидат, включая тела живых имён.
+- `BookLink.hasRelationships` – есть ли в пакете `.rels` связи: у DDE её может не быть, а план не удаляет отсутствующую часть.
+- `LinkNumbers.expected` считается по исходнику, вместе с телами вырезаемых имён; `moves` в каждой части – вся таблица.
+- `ExecutionPlan.book: BookOutcome?` – номера удалённых имён и связей, число удержанных по группам, связи, которые ждут имён, причина отказа (`LinkRefusal`). Текстов нет.
+- `InvalidOpportunityReason`: `malformedBookBasis` вместо временного `notYetSupported`. `ConflictReason.sheetAndFormulas` – одну часть правят и как лист, и как часть с формулами.
+- Слияние: `editFormulas` складываются, `edit` уходит в `elements`, `recompressIfSmaller` поглощается; `delete` поглощает только замену номеров, а с вырезанием имён или связей – конфликт.

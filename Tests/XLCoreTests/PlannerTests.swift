@@ -555,7 +555,8 @@ private func bookBasis(names: Int = 3) -> BookBasis {
         candidates: [NameCandidate(index: 0, group: .broken, names: [1], holds: [], numbers: [])],
         links: [
             BookLink(
-                part: PartName(rawValue: "/xl/externalLinks/externalLink1.xml"), relationship: "rId3", isHeld: false,
+                part: PartName(rawValue: "/xl/externalLinks/externalLink1.xml"), relationship: "rId3",
+                hasRelationships: true, isHeld: false,
                 isMovable: true)
         ],
         places: [])
@@ -593,14 +594,22 @@ private let linkRemoval = bookOpportunity("LINK-001", .links)
         #expect(try Planner.book(of: [pkg001]) == nil)
     }
 
-    /// Nothing turns the selection into parts yet: the plan is refused, not made without the change.
-    @Test func aBookChangeIsRefusedForNow() throws {
+    @Test func aBookChangeBecomesChangesOfParts() throws {
         let planner = try Planner(policy: policy(), opportunities: [brokenNames, externalNames, linkRemoval, pkg001])
-        #expect(throws: PlanError.invalidOpportunity(linkRemoval.id, .notYetSupported)) {
-            try planner.plan(selection: ids("NAME-001.broken", "NAME-001.external", "LINK-001", "PKG-001"))
-        }
+        let plan = try planner.plan(
+            selection: ids("NAME-001.broken", "NAME-001.external", "LINK-001", "PKG-001"))
+        let book = try #require(plan.changes.first { $0.part == workbook })
+        #expect(
+            book.action
+                == .editFormulas(
+                    FormulaPartEdit(
+                        names: IndexedCut(total: 3, indices: [0]), links: IndexedCut(total: 1, indices: [0]))))
+        #expect(book.contributions.map(\.opportunity) == [linkRemoval.id, brokenNames.id])
+        #expect(plan.book?.removedLinks == [1])
         // unselected, it is in nobody's way
-        #expect(try planner.plan(selection: [pkg001.id]).selected == [pkg001.id])
+        let alone = try planner.plan(selection: [pkg001.id])
+        #expect(alone.selected == [pkg001.id])
+        #expect(alone.book == nil)
     }
 
     @Test func differentBasesConflict() throws {
