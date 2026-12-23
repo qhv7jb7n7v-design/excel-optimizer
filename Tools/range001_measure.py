@@ -64,7 +64,7 @@ CELL_FN = re.compile(rb"(?<![A-Za-z0-9_.])(?:_xlfn\.)?CELL\s*\(\s*(\"|&quot;)?([
 # "protect" reads locked, which is part of the visible key (п. 2.3) and therefore never changes
 CELL_SAFE = {"address", "col", "row", "contents", "filename", "type", "width", "protect",
              "адрес", "столбец", "строка", "содержимое", "имяфайла", "тип", "ширина", "защита"}
-XLM_FN = re.compile(r"(?<![\w.])(?:GET\.[A-Z.]+|EVALUATE)\s*\(", re.I)
+XLM_FN = re.compile(r"(?<![\w.])(?:_xl[a-z]*\.)*(?:GET\.[A-Z.]+|EVALUATE)\s*\(", re.I)  # _xlfn.EVALUATE too
 F_TAG = re.compile(rb"<" + NAME + rb"f\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>")
 INFO_FN = {"indirect": re.compile(rb"(?<![A-Za-z0-9_.])INDIRECT\s*\(", re.I),
            "offset": re.compile(rb"(?<![A-Za-z0-9_.])OFFSET\s*\(", re.I),
