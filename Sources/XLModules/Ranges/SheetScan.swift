@@ -103,6 +103,11 @@ struct StyleNumberSet: Sendable, Equatable {
     func contains(_ number: Int) -> Bool {
         number >= 0 && number >> 6 < words.count && words[number >> 6] & (1 << UInt64(number & 63)) != 0
     }
+
+    mutating func formUnion(_ other: StyleNumberSet) {
+        if words.count < other.words.count { words += repeatElement(0, count: other.words.count - words.count) }
+        for (index, word) in other.words.enumerated() { words[index] |= word }
+    }
 }
 
 /// Past the data: rows below the last row with content, and cells to the right of the last column with content.
