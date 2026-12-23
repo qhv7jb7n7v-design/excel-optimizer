@@ -95,6 +95,23 @@ def build():
     fx("neg_same_priority.xlsx",
        book(cf("A1:A3", rule(1, "A1&gt;5")) + cf("A4:A6", rule(2, "A4&gt;5"), rule(2, "A4&gt;9", dxf=2))),
        "two rules share priority 2 (forbidden, MS-XLSB 2.4.23): their order is unknown", kept=[(2, "ruleBetween")])
+    twin = rule(6, kind="duplicateValues")
+    ext = '<extLst><ext uri="{00000000-0000-0000-0000-0000000000FF}"/></extLst>'
+    fx("neg_tied_block.xlsx",
+       book(cf("A1:A3", rule(1, "$Z$1"), *[rule(1, "$Z$2", dxf=2)] * 3)
+            + cf("B1:B3", rule(2, "$Z$3"), rule(2, "$Z$4", dxf=2)) + cf("B4:B6", rule(3, "$Z$3"))
+            + cf("C1:C3", rule(4, "$Z$5")) + cf("C1:C3", rule(5, "$Z$5"), rule(5, "$Z$6", dxf=2))
+            + cf("D1:D3", twin, rule(6, "$Z$7", dxf=2), twin)
+            + cf("E1:E3", rule(7, "$Z$8"), rule(7, "$Z$8", body=ext)) + cf("E1:E3", rule(8, "$Z$8"))),
+       "different rules of one element share a priority: Excel's order of them depends on how many rules there are, so "
+       "nothing goes from such an element, into it or into the place of its rules",
+       kept=[(1, "ruleBetween"), (1, "ruleBetween"), (3, "ruleBetween"), (5, "ruleBetween"), (6, "ruleBetween"),
+             (8, "ruleBetween")])
+    fx("pos_tied_elements.xlsx",
+       book(cf("A1:A3", rule(1, "$Z$1")) + cf("A1:A3", rule(1, "$Z$2", dxf=2)) + cf("A1:A3", rule(1, "$Z$1"))
+            + cf("B1:B3", rule(2, "$Z$3"), rule(2, "$Z$3"))),
+       "equal priorities in different elements: the order of the file counts; in one element only repeats share one",
+       [(1, 1, "covered"), (2, 2, "covered")])
     fx("neg_x14_between.xlsx",
        book(cf("A1:A3", rule(1, "A1&gt;5")) + cf("A4:A6", rule(3, "A4&gt;5"))
             + x14("A4:A6", '<x14:cfRule type="expression" priority="2" id="{00000000-0000-0000-0000-000000000001}">'

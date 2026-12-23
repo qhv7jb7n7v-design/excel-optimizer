@@ -36,6 +36,10 @@ enum FormatRules {
             if Task.isCancelled { throw .cancelled }
             return unreadable
         }
+        // no cell can tell: the order of these rules is not the one of the file
+        if found.isEmpty, tiedBlocks(rules) != tiedBlocks(others) {
+            found.append(L2Difference(part: part, check: .formatRules))
+        }
         rules += others
         var groups: [Int: FormatZones.Group] = [:]
         for (owner, rule) in rules.enumerated() {
@@ -61,6 +65,32 @@ enum FormatRules {
     /// Addresses put into formulas over all zones: a formula may hold thousands, and each zone sees them anew. The
     /// analysis does not foresee this one; no sheet of the corpus comes near.
     private static let substitutionLimit = 200_000_000
+
+    // MARK: blocks nobody may change
+
+    private struct TiedBlock: Equatable {
+        let areas: [CellArea]
+        /// In the order of the file.
+        let rules: [[Int]]
+    }
+
+    /// The blocks where two rules that are not the same have one priority: Excel's order of them depends on how many
+    /// rules the block has (RANGE-003 §2.4, checked in Excel), so only the very same block shows the same.
+    private static func tiedBlocks(_ rules: [Resolved]) -> [TiedBlock] {
+        var blocks: [Int: [Resolved]] = [:]
+        for rule in rules { blocks[rule.block, default: []].append(rule) }
+        return blocks.sorted { $0.key < $1.key }.compactMap { _, rules in
+            // `resolve` sorts by priority: equal ones are neighbours
+            let isTied = zip(rules, rules.dropFirst()).contains {
+                $0.priority == $1.priority && $0.priority != nil
+                    && ($0.isAlone || $1.isAlone || $0.identity != $1.identity)
+            }
+            guard isTied else { return nil }
+            return TiedBlock(
+                areas: rules[0].areas.sorted(),
+                rules: rules.sorted { $0.place < $1.place }.map { [$0.identity, $0.priority ?? -1] })
+        }
+    }
 
     // MARK: one zone
 
@@ -144,6 +174,10 @@ extension FormatRules {
         /// Of the block; the number of the block tells which rules share them.
         let areas: [CellArea]
         let block: Int
+        /// In its block.
+        let place: Int
+        /// Never compared: unlike any other, whatever it says.
+        let isAlone: Bool
         /// nil: an x14 rule that names no priority and belongs to no other rule.
         let priority: Int?
         /// Equal numbers: equal rules for the same base cell.
@@ -204,9 +238,9 @@ extension FormatRules {
                 var common = Common(
                     number: self.blocks, row: block.areas.lazy.map(\.firstRow).min() ?? 1,
                     column: block.areas.lazy.map(\.firstColumn).min() ?? 1)
-                for rule in block.rules {
+                for (place, rule) in block.rules.enumerated() {
                     if block.isExtended, rule.priority == nil, let id = rule.pairID, paired.contains(id) { continue }
-                    guard let rule = resolve(rule, of: block, &common) else { return nil }
+                    guard let rule = resolve(rule, at: place, of: block, &common) else { return nil }
                     resolved.append(rule)
                 }
             }
@@ -215,7 +249,9 @@ extension FormatRules {
             }.map(\.element)
         }
 
-        private mutating func resolve(_ rule: Rule, of block: Block, _ common: inout Common) -> Resolved? {
+        private mutating func resolve(
+            _ rule: Rule, at place: Int, of block: Block, _ common: inout Common
+        ) -> Resolved? {
             var text = rule.text
             var addresses: [Address] = []
             var kind = rule.kind
@@ -249,8 +285,9 @@ extension FormatRules {
             let identity = identities[key] ?? identities.count
             identities[key] = identity
             return Resolved(
-                areas: block.areas, block: common.number, priority: rule.priority, identity: identity, text: number,
-                addresses: addresses)
+                areas: block.areas, block: common.number, place: place, isAlone: kind == .fixed,
+                priority: rule.priority,
+                identity: identity, text: number, addresses: addresses)
         }
 
         /// A digest: the rules of a block may be many, and so may its ranges.

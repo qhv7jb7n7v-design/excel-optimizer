@@ -315,6 +315,44 @@ private func ranges(_ formats: SheetFormats, _ plan: RuleMergePlan) throws -> [I
         #expect(try plan(formats).merged.count == 2)
     }
 
+    /// Excel's order of different rules with one priority in one block depends on how many rules the block has.
+    @Test func blocksWithDifferentRulesOfOnePriorityStay() throws {
+        var numbers = Numbers(state: 11)
+        var (tied, merged) = (0, 0)
+        for _ in 0..<500 {
+            var formats = SheetFormats()
+            for number in 0..<8 {
+                var block = ConditionalBlock(
+                    areas: [numbers.area(rows: 12, columns: 4)], isPivot: false, hasExtension: false)
+                block.rules = (0..<Int.random(in: 1...4, using: &numbers)).map { place in
+                    ConditionalRule(
+                        type: "expression",
+                        priority: number * 4 + (Int.random(in: 0...2, using: &numbers) == 0 ? 1 : place + 1),
+                        attributes: [], formulas: ["$Z$\(Int.random(in: 1...3, using: &numbers))"],
+                        hasExtension: Int.random(in: 0...9, using: &numbers) == 0)
+                }
+                formats.blocks.append(block)
+            }
+            let plan = try plan(formats)
+            let owner = formats.blocks.enumerated().flatMap { index, block in block.rules.map { _ in index } }
+            let frozen = formats.blocks.indices.filter { index in
+                let rules = formats.blocks[index].rules
+                return rules.indices.contains { a in
+                    rules.indices.contains { b in
+                        a < b && rules[a].priority == rules[b].priority
+                            && (rules[a].formulas != rules[b].formulas || rules[a].hasExtension
+                                || rules[b].hasExtension)
+                    }
+                }
+            }
+            #expect(Set(plan.edits.map(\.block)).isDisjoint(with: frozen))
+            #expect(!plan.merged.contains { frozen.contains(owner[$0.rule]) || frozen.contains(owner[$0.survivor]) })
+            tied += frozen.count
+            merged += plan.merged.count
+        }
+        #expect(tied > 300 && merged > 300)
+    }
+
     /// Rules of one element keep their order when it is split.
     @Test func splitKeepsTheOrder() throws {
         var formats = try sheet([("A1", 1), ("A2", 5)])
@@ -462,7 +500,7 @@ private func opened(_ url: URL) async -> (package: any ReadOnlyPackage, context:
             #expect(
                 try changed == texts.mapValues { try CellSet.canonical(areas(#require($0.string)), &work) }, "\(file)")
         }
-        #expect(compared == 30)
+        #expect(compared == 32)
     }
 
     /// A sheet L2 could not check, or one that takes too long, is not offered, and the user is told why.
@@ -779,7 +817,7 @@ extension PartName {
             written += 1
             sheets += copy.sheets
         }
-        #expect(written >= 14 && sheets >= written)
+        #expect(written >= 15 && sheets >= written)
     }
 }
 

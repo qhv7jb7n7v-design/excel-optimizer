@@ -157,6 +157,42 @@
    "sqref": {}
   }
  },
+ "neg_tied_block.xlsx": {
+  "blockers": [],
+  "note": "different rules of one element share a priority: Excel's order of them depends on how many rules there are, so nothing goes from such an element, into it or into the place of its rules",
+  "offered": false,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [
+    [
+     1,
+     "ruleBetween"
+    ],
+    [
+     1,
+     "ruleBetween"
+    ],
+    [
+     3,
+     "ruleBetween"
+    ],
+    [
+     5,
+     "ruleBetween"
+    ],
+    [
+     6,
+     "ruleBetween"
+    ],
+    [
+     8,
+     "ruleBetween"
+    ]
+   ],
+   "removed": [],
+   "sqref": {}
+  }
+ },
  "neg_too_many_ranges.xlsx": {
   "blockers": [],
   "note": "the joined rule would have 8193 ranges",
@@ -498,6 +534,28 @@
    "sqref": {
     "1": "A1:A6"
    }
+  }
+ },
+ "pos_tied_elements.xlsx": {
+  "blockers": [],
+  "note": "equal priorities in different elements: the order of the file counts; in one element only repeats share one",
+  "offered": true,
+  "sheet": {
+   "brokenReferences": 0,
+   "kept": [],
+   "removed": [
+    [
+     1,
+     1,
+     "covered"
+    ],
+    [
+     2,
+     2,
+     "covered"
+    ]
+   ],
+   "sqref": {}
   }
  },
  "pos_whole_columns.xlsx": {

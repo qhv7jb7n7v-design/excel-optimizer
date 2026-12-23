@@ -150,7 +150,8 @@ private func check(_ book: Book, copy: [UInt8], edits: [FormatBlockEdit]?) async
 
     @Test func theCopiesOfTheReferencePass() async throws {
         var merged = 0
-        for (file, expected) in try Self.expectations() where expected.offered {
+        // rules are found by priority here; `RANGE003WriteTests` checks the copy of the one left out
+        for (file, expected) in try Self.expectations() where expected.offered && file != "pos_tied_elements.xlsx" {
             let book = try await open(file)
             let sheet = FormatSheet(book.sheet)
             var merge = Merge()
@@ -473,6 +474,37 @@ private func compare(
         #expect(try differences(split, [swapped, edits[1]]) == [difference])
         let outside = FormatBlockEdit(block: 0, rules: 2, groups: [FormatGroup(sqref: "A1:A6", rules: [0, 5])])
         #expect(try differences(split, [outside, edits[1]]) == [difference])
+    }
+
+    /// Excel's order of different rules with one priority depends on how many the block has: no change of such a
+    /// block is right, though the list of every cell is the same and the plan and its bytes agree.
+    @Test func aBlockWithDifferentRulesOfOnePriorityStays() throws {
+        let styles = try styles()
+        func differences(
+            _ rules: [String], keeps: [Int], sqref: String = "A2:A3", rest: [String] = [], planned: Bool = true
+        ) throws -> [L2Difference] {
+            let edit = FormatBlockEdit(
+                block: 0, rules: rules.count, groups: [FormatGroup(sqref: sqref, rules: keeps)])
+            return try FormatRules.differences(
+                source: document([block("A2:A3", rules.joined())] + rest),
+                copy: document([block(sqref, keeps.map { rules[$0] }.joined())] + rest), sourceStyles: styles,
+                copyStyles: styles, pivotPriorities: [], edits: planned ? [edit] : nil, part: part,
+                limits: ReadLimits())
+        }
+        let caught = [L2Difference(part: part, check: .formatRules)]
+        let (one, two) = (rule("$A$1&gt;5", 4), rule("$A$1&lt;2", 4))
+        #expect(try differences([one, two, two, two], keeps: [0, 1]) == caught)
+        #expect(try differences([one, two, two, two], keeps: [0, 1], planned: false) == caught)
+        #expect(try differences([one, two, one], keeps: [0, 1]) == caught)
+        // another range and nothing else: the cells it gets have the rules from another block
+        #expect(
+            try differences([one, two], keeps: [0, 1], sqref: "A2:A5", rest: [block("A4:A5", one + two)]) == caught)
+        // a rule that is never compared is unlike any other
+        let foreign = one.replacing("</cfRule>", with: "<extLst><ext uri=\"1\"/></extLst></cfRule>")
+        #expect(try differences([one, one, foreign], keeps: [0, 2]) == caught)
+        // only repeats share the priority
+        #expect(try differences([one, one, rule("$A$1&lt;2", 5)], keeps: [0, 2]) == [])
+        #expect(try differences([one, two, two], keeps: [0, 1, 2]) == [])
     }
 
     /// The format of a rule is its content: the number may stay and the format change.

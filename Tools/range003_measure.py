@@ -365,6 +365,26 @@ def same_cells(a, b):
     return not minus(list(a), b) and not minus(list(b), a)
 
 
+def rule_key(r):
+    """None: the rule is never compared, so it is unlike any other."""
+    return r.key() if not r.why else (r.shape, tuple(r.formulas)) if comparable(r) else None
+
+
+def comparable(r):
+    return not r.why or (r.why == "wholeRangeRule" and r.type in COPY_TYPES
+                         and not r.ext and not r.block.ext and not r.block.pivot)
+
+
+def is_tied(block):
+    """Two different rules of one element share a priority: Excel's order of them depends on how many rules there are."""
+    first = {}
+    for r in block.rules:
+        s = first.setdefault(r.priority, r)
+        if s is not r and (rule_key(s) is None or rule_key(s) != rule_key(r)):
+            return True
+    return False
+
+
 def decide(sheet, pivot_prio=(), exact_copies=True):
     """Marks merged rules dead, extends survivors. Returns [(removed, survivor, how)], [(rule, reason)]."""
     removed, kept = [], []
@@ -374,9 +394,22 @@ def decide(sheet, pivot_prio=(), exact_copies=True):
                     + [((p, None), rects) for p, rects, _, _ in sheet.x14])
     # Overlap items are ((priority, rule), rects) tuples; `rects` of a grown survivor is re-added below
     groups, whole = {}, {}
-    for r in sorted(sheet.rules, key=lambda r: (r.priority, r.el.start)):
-        if r.priority in pivot_prio and not r.why:
+    for r in sheet.rules:
+        if r.priority in pivot_prio and (not r.why or comparable(r)):
             r.why = "pivot"
+    tied = {id(b) for b in sheet.blocks if is_tied(b)}
+    seen, left = set(), set()                                  # keys met; keys met in a tied element
+    for r in sorted(sheet.rules, key=lambda r: (r.priority, r.el.start)):
+        k = rule_key(r)
+        if id(r.block) in tied and (r.why != "wholeRangeRule" or comparable(r)):
+            if k is not None:
+                if k in seen:
+                    kept.append((r, "ruleBetween"))
+                seen.add(k)
+                left.add(k)
+            continue
+        if k is not None:
+            seen.add(k)
         if r.why == "wholeRangeRule" and not r.ext and not r.block.ext and not r.block.pivot:
             k = (r.shape, tuple(r.formulas))
             first = next((s for s in whole.get(k, []) if same_cells(s.rects, r.rects)), None)
@@ -384,13 +417,13 @@ def decide(sheet, pivot_prio=(), exact_copies=True):
                 r.alive = False
                 removed.append((r, first, "exactCopy"))
             else:
-                if k in whole:
+                if k in whole or k in left:
                     kept.append((r, "wholeRangeRule"))
                 whole.setdefault(k, []).append(r)
             continue
         if r.why:
             continue
-        reason = None
+        reason = "ruleBetween" if k in left else None
         for s in groups.get(r.key(), []):
             how = try_merge(s, r, where)
             if how in ("covered", "extended"):
