@@ -28,7 +28,8 @@ What the app never does:
 
 What it cannot do:
 
-- remove sheets, defined names, external links, styles or images. The analysis shows them, but they stay in the copy;
+- remove sheets, styles or images. The analysis shows them, but they stay in the copy;
+- remove names and external links that the workbook uses;
 - reduce the resolution or quality of images;
 - promise that the workbook will open or calculate faster: we have not measured this;
 - open the workbook in Excel. Open the copy yourself before you replace the original with it.
@@ -170,6 +171,38 @@ rule with a common range. The file may not get smaller.
 
 **When not to select it:** you are going to change identical rules in different places separately.
 
+### Removal of unused defined names
+
+`NAME-001`, medium risk, confirmation `definedNameRemoval`. Removes names that nothing in the workbook itself uses. They
+are in four groups, and the checkbox is on a group:
+
+| Group | What it is | Ticked at first |
+| --- | --- | --- |
+| Broken | the name refers to something deleted, its formula has `#REF!` | yes |
+| Point to other workbooks | the name refers to another file | yes |
+| Ordinary | the other visible names | no |
+| Hidden | names hidden from the Name Manager | no |
+
+Ordinary and hidden names also need the confirmation `plainNameRemoval`. The card itself is not selected until you turn
+it on. “Show the list…” opens the names: the name, the sheet, the group and what it refers to. The list can be saved to
+a file.
+
+**What you risk:** references to these names from other workbooks, Word documents, queries and macros outside cannot be
+checked. They will show an error. A name that a formula or a macro composes from pieces (INDIRECT) is not found.
+
+**When not to select:** the names were made for navigation, for another workbook or for an add-in.
+
+### Removal of unused external links
+
+`LINK-001`, medium risk, confirmation `externalLinkRemoval`. An external link is a reference to another workbook. Removes
+the links that nothing refers to, with the saved data of that workbook.
+
+A link that only an unused name holds goes together with that name. While the name is not selected, the card says how
+many links can be removed together with the names. The figure on the card is what the links add to the saving of the
+selected names.
+
+**When not to select:** you need the saved data of the other workbook and the workbook itself is gone.
+
 ## Special cases
 
 ### Blank forms and templates
@@ -188,6 +221,9 @@ after the cleaning the used range may get smaller. That is why removing empty ce
 the confirmation `usedRangeChange`. After the optimization, run the main macros on the copy and compare the result.
 
 If a macro refers to conditional formatting rules by number, check it after merging rules as well.
+
+Names and external links are searched for in the text of the macros too. A name that a macro composes from pieces is not
+found. If the text of the macros cannot be read, names are not removed.
 
 ### Conditional formatting
 
@@ -270,6 +306,13 @@ A workbook with macros:
 xlopt optimize Book.xlsm --out Book.small.xlsm --confirm futureInputFormat,usedRangeChange
 ```
 
+Remove unused names (broken ones and those that point to other workbooks) and external links, and write the list of what
+was removed to a file:
+
+```bash
+xlopt optimize Book.xlsx --out Book.small.xlsx --confirm definedNameRemoval,externalLinkRemoval --removed-list removed.txt
+```
+
 Clean the sheets without data too, if none of them is a blank form:
 
 ```bash
@@ -329,6 +372,9 @@ Expand “Not offered” and “What will not be done, and why”. Common reason
 - the sheet is not in UTF-8 or has unexpected markup: usually only that sheet is skipped;
 - the calculation chain, the thumbnail or the printer settings are only called that in the file, but are another part;
 - it is an `.xlsb` file: its sheets are neither checked nor changed;
+- the name is used in the workbook, in a macro or a query, or it is a built-in name of Excel;
+- a formula, a chart or a rule holds the external link, or a link that stays would get a new number in a place that is not
+  edited;
 - the sheet has no data: there is a separate operation for it;
 - the file is available for analysis only.
 

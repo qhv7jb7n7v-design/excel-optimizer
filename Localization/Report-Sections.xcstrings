@@ -966,13 +966,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With a broken reference (#REF!)"
+            "value": "Broken (reference to something deleted, #REF!)"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "С битой ссылкой (#REF!)"
+            "value": "Битые (ссылка на удалённое, #ССЫЛКА!)"
           }
         }
       }
@@ -982,13 +982,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pointing to other workbooks"
+            "value": "Point to other workbooks"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ссылаются на другие книги"
+            "value": "Ведут в другие книги"
           }
         }
       }
@@ -1190,13 +1190,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Links to other workbooks"
+            "value": "External links"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Связи с другими книгами"
+            "value": "Внешние связи"
           }
         }
       }
@@ -1222,13 +1222,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The links cannot be removed: a link that stays would get a new number in a place that is not edited."
+            "value": "The external links cannot be removed: one that stays would get a new number in a place that is not edited."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Связи удалить нельзя: у остающейся связи изменился бы номер там, где книгу не правят."
+            "value": "Внешние связи удалить нельзя: у остающейся изменился бы номер там, где книгу не правят."
           }
         }
       }
@@ -2214,13 +2214,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To other workbooks"
+            "value": "Point to other workbooks"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "На другие книги"
+            "value": "Ведут в другие книги"
           }
         }
       }

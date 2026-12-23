@@ -132,7 +132,9 @@ private struct DamagedLate: OptimizationService {
         await model.settle()
         let shown = try screen(model, .en)
         let total = try #require(shown.total)
-        #expect(total.status == .exact && total.grossText != nil && total.selectedText != nil)
+        #expect(total.status == .exact && total.grossText != nil)
+        // the note about a shared saving says the sum of the selected ones itself
+        #expect((total.selectedText != nil) != (total.sharedNote != nil))
         #expect(model.gross?.isApproximate == false && model.selected?.isApproximate == false)
         model.requestSave()
         guard case .confirming(let asked) = model.phase else {

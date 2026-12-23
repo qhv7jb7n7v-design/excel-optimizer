@@ -2122,13 +2122,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "links to workbooks nothing refers to will be removed, with the saved copies of their data"
+            "value": "external links that nothing refers to will be removed, with the saved data of those workbooks"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "будут удалены связи с книгами, на которые нет ссылок, и сохранённые копии их данных"
+            "value": "будут удалены внешние связи, на которые ничто не ссылается, и сохранённые данные этих книг"
           }
         }
       }

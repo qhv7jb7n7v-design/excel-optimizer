@@ -534,13 +534,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unused links to other workbooks removed: %1$@"
+            "value": "Unused external links removed: %1$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Удалено неиспользуемых связей с другими книгами: %1$@"
+            "value": "Удалено неиспользуемых внешних связей: %1$@"
           }
         }
       }
@@ -1126,13 +1126,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "to other workbooks: %1$@"
+            "value": "point to other workbooks: %1$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "на другие книги: %1$@"
+            "value": "ведут в другие книги: %1$@"
           }
         }
       }
@@ -1190,13 +1190,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "to another workbook"
+            "value": "points to another workbook"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "на другую книгу"
+            "value": "ведёт в другую книгу"
           }
         }
       }

@@ -196,9 +196,9 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 
 | Операция | Что делает | Подтверждение (`--confirm`) |
 | --- | --- | --- |
-| `NAME-001.broken`, `NAME-001.external` | удаляет неиспользуемые имена: битые и ведущие в другие книги | `definedNameRemoval` |
+| `NAME-001.broken`, `NAME-001.external` | удаляет неиспользуемые имена: битые (ссылаются на удалённое, `#ССЫЛКА!`) и ведущие в другие книги | `definedNameRemoval` |
 | `NAME-001.ordinary`, `NAME-001.hidden` | удаляет неиспользуемые обычные и скрытые имена | `definedNameRemoval` и `plainNameRemoval` |
-| `LINK-001` | удаляет связи с другими книгами, на которые нет ссылок, вместе с сохранёнными данными | `externalLinkRemoval` |
+| `LINK-001` | удаляет внешние связи (с другими книгами), на которые ничто не ссылается, вместе с сохранёнными данными | `externalLinkRemoval` |
 
 Обращения к именам из других книг, документов и макросов проверить нельзя. `--only NAME-001` называет только первые две
 группы. `--removed-list` пишет после копии тот же список удалённого, что и `xlopt validate`; адреса связей в нём и в
@@ -393,6 +393,16 @@ python3 -I Tools/corpus.py noop --release --gate gate-0.2 --rows corpus/runs/<п
 совпал с манифестом или `gates.json`; в Markdown остался ключ текста; упал любой из Swift-наборов; в `summary.md`
 попало слово из Markdown приватной книги. В `summary.md` и в выводе — только имена `cNNN`, имена открытых книг, коды и
 числа. Параметры — `python3 -I Tools/corpus.py run --help`.
+
+Ворота 0.4 — имена и связи: `check04` запускает на каждой книге `optimize` со списком удалённого и `validate`, сверяет
+удалённое и все части с эталоном и проверяет оценку и повторный прогон. `gate04` собирает набор `gate-0.4` (200 книг)
+из строк пробного прогона.
+
+```bash
+python3 -I Tools/corpus.py check04 --offers --rows corpus/runs/<папка>/offers.jsonl   # только dry run
+python3 -I Tools/corpus.py gate04 corpus/runs/<папка>/offers.jsonl                     # набор gate-0.4 → gates.json
+python3 -I Tools/corpus.py check04 --gate gate-0.4 --only-gate --baseline <xlopt 0.3> --rows corpus/runs/<папка>/check04.jsonl
+```
 
 Корпуса настоящих книг лежат вне репозитория, в CI эти тесты пропускаются. Они читают все части каждой книги,
 разбирают XML и проверяют инварианты (баланс байтов, повторяемость, исходник не изменён). Печатаются только имена
@@ -630,9 +640,9 @@ Names and links (from version 0.4). All these operations are of medium risk:
 
 | Operation | What it does | Confirmation (`--confirm`) |
 | --- | --- | --- |
-| `NAME-001.broken`, `NAME-001.external` | removes unused defined names: broken ones and those that point to other workbooks | `definedNameRemoval` |
+| `NAME-001.broken`, `NAME-001.external` | removes unused defined names: broken ones (they refer to something deleted, `#REF!`) and those that point to other workbooks | `definedNameRemoval` |
 | `NAME-001.ordinary`, `NAME-001.hidden` | removes unused ordinary and hidden names | `definedNameRemoval` and `plainNameRemoval` |
-| `LINK-001` | removes links to other workbooks that nothing refers to, with their saved data | `externalLinkRemoval` |
+| `LINK-001` | removes external links (to other workbooks) that nothing refers to, with their saved data | `externalLinkRemoval` |
 
 References to the names from other workbooks, documents and macros cannot be checked. `--only NAME-001` names the first
 two groups only. `--removed-list` writes, after the copy, the same list of what is gone as `xlopt validate`; link

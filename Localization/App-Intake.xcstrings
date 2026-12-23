@@ -293,6 +293,22 @@
         }
       }
     },
+    "ui.module.ranges": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ranges"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диапазоны"
+          }
+        }
+      }
+    },
     "ui.module.structure": {
       "localizations": {
         "en": {

@@ -410,13 +410,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Links to workbooks nothing refers to will be removed, with the saved copies of their data."
+            "value": "External links that nothing refers to will be removed, with the saved data of those workbooks."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Будут удалены связи с книгами, на которые нет ссылок, и сохранённые копии их данных."
+            "value": "Будут удалены внешние связи, на которые ничто не ссылается, и сохранённые данные этих книг."
           }
         }
       }
@@ -874,13 +874,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Would be freed if the names that hold them were removed: %1$@ (%2$@)"
+            "value": "Can be removed once the names that hold them are: %1$@ (%2$@)"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Освободятся, если убрать держащие их имена: %1$@ (%2$@)"
+            "value": "Можно будет удалить вместе с именами, которые их держат: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "ui.optimize.links.withNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "with the selected names"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "с выбранными именами"
           }
         }
       }
@@ -1178,13 +1194,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To other workbooks"
+            "value": "Point to other workbooks"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В другие книги"
+            "value": "Ведут в другие книги"
           }
         }
       }
@@ -1306,13 +1322,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Selected names that stay, because names that stay mention them: %1$@"
+            "value": "Selected, but stay: names that stay mention them: %1$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Останутся из выбранных, потому что их упоминают остающиеся имена: %1$@"
+            "value": "Выбраны, но останутся – их упоминают остающиеся имена: %1$@"
           }
         }
       }
@@ -1450,13 +1466,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Removes links to other workbooks that nothing in this workbook refers to."
+            "value": "Removes external links (links to other workbooks) that nothing refers to."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Удаляет связи с другими книгами, на которые в этой книге ничто не ссылается."
+            "value": "Удаляет внешние связи (связи с другими книгами), на которые ничто не ссылается."
           }
         }
       }
@@ -1962,13 +1978,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All offered operations, each alone: %1$@"
+            "value": "All offered operations, each counted alone: %1$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Все предложенные операции по отдельности: %1$@"
+            "value": "Все предложенные операции, если считать каждую отдельно: %1$@"
           }
         }
       }
@@ -2010,13 +2026,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "One by one the operations would save %1$@, but they share a part of the saving."
+            "value": "The cards show each operation’s share of the total. Counted one by one they would add up to %1$@: part of the saving is common to them."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "По отдельности операции дали бы %1$@, но часть экономии у них общая."
+            "value": "На карточках – доля каждой операции в итоге. Если считать операции по отдельности, сумма была бы %1$@: часть экономии у них общая."
           }
         }
       }
@@ -2186,13 +2202,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The saved data of the linked workbooks goes with the links."
+            "value": "The saved data of those workbooks goes with the links."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вместе со связями пропадут сохранённые данные связанных книг."
+            "value": "Вместе со связями пропадут сохранённые данные этих книг."
           }
         }
       }

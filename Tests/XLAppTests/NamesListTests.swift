@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 import XLCore
 import XLModules
@@ -66,7 +68,7 @@ private func screen(_ model: OptimizationModel, _ language: ReportLanguage = .en
         var found = try screen(model)
         var linked = try #require(found.cards.first { $0.id == links })
         #expect(!model.notOffered.contains(links))
-        #expect(linked.notes.contains { $0.hasPrefix("Would be freed") }, "\(linked.notes)")
+        #expect(linked.notes.contains { $0.hasPrefix("Can be removed once") }, "\(linked.notes)")
         let order = found.cards.map(\.id)
         #expect(order.firstIndex(of: links) == order.firstIndex(of: card).map { $0 + 1 })
 
@@ -78,7 +80,7 @@ private func screen(_ model: OptimizationModel, _ language: ReportLanguage = .en
         linked = try #require(found.cards.first { $0.id == links })
         #expect(linked.notes.contains("Links to remove: 1"), "\(linked.notes)")
         #expect(found.cards.map(\.id) == order, "a tick does not move the cards")
-        #expect(!linked.notes.contains { $0.hasPrefix("Would be freed") })
+        #expect(!linked.notes.contains { $0.hasPrefix("Can be removed once") })
     }
 
     @Test func theWarningsOfTheSearchStandOnTheCardsAndInTheSheet() async throws {
@@ -115,7 +117,7 @@ private func screen(_ model: OptimizationModel, _ language: ReportLanguage = .en
         }
         let text = String(decoding: try session.exportOptimization(.markdown).data, as: UTF8.self)
         #expect(text.contains("## Names and links"), "\(text)")
-        #expect(text.contains("Unused links to other workbooks removed: 1"), "\(text)")
+        #expect(text.contains("Unused external links removed: 1"), "\(text)")
         #expect(!text.contains(".xlsx]") && !text.contains("file:///"))
         let json = String(decoding: try session.exportOptimization(.json).data, as: UTF8.self)
         #expect(json.contains("\"book\""))
@@ -173,6 +175,61 @@ private func screen(_ model: OptimizationModel, _ language: ReportLanguage = .en
         let file = String(decoding: try await list.file(language: .en), as: UTF8.self)
         #expect(file.split(separator: "\n").count == 2)
         #expect(!file.contains(address))
+    }
+
+    @Test func aRowSaysWhatTheNameRefersTo() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (list, _) = try await self.list("NAME-001/pos_groups_all.xlsx", in: folder)
+        for id in list.rows { list.need(id, language: .en) }
+        await list.loadTask?.value
+        #expect(list.loaded.count == list.rows.count && !list.rows.isEmpty)
+        #expect(list.loaded.values.allSatisfy { $0.reference?.hasPrefix("=") == true }, "\(list.loaded)")
+        #expect(list.loaded.values.contains { $0.reference?.contains("#REF!") == true })
+    }
+
+    @Test func theLineOfANameSaysItsSheetAndThatItIsHidden() {
+        let localizer = Localizer(language: .en)
+        func line(_ sheet: Int?, _ group: NameGroup, hidden: Bool) -> String {
+            let name = RemovedName(
+                index: 0, name: SensitiveText(value: "Rate", sensitivity: .userName), sheet: sheet, group: group,
+                isHidden: hidden)
+            return NamesListModel.detail(of: name, sheets: [0: "Data"], localizer: localizer)
+        }
+        #expect(line(nil, .ordinary, hidden: false) == "ordinary")
+        #expect(line(0, .broken, hidden: true) == "sheet “Data” · broken · hidden")
+        #expect(line(4, .hidden, hidden: true) == "sheet no. 5 · hidden")
+    }
+
+    @Test func aHiddenNameIsMarked() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (list, _) = try await self.list("NAME-001/pos_hidden.xlsx", in: folder)
+        for id in list.rows { list.need(id, language: .en) }
+        await list.loadTask?.value
+        #expect(list.loaded.values.contains { $0.detail.contains("hidden") })
+    }
+
+    @Test func closingTheSheetStopsTheReading() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (list, _) = try await self.list("NAME-001/pos_groups_all.xlsx", in: folder)
+        let host = NSHostingView(rootView: NamesListView(model: list, text: ReportText(language: .en), close: {}))
+        let window = NSWindow(
+            contentRect: NSRect(x: -20_000, y: -20_000, width: 640, height: 400), styleMask: [.borderless],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = host
+        window.orderFrontRegardless()
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!list.isClosed)
+        // the sheet is dismissed: its view leaves the window
+        window.contentView = NSView()
+        for _ in 0..<50 where !list.isClosed { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(list.isClosed)
+        #expect(list.loadTask?.isCancelled != false)
     }
 
     @Test func theListReadsTheOpenedWorkbookNotThePath() async throws {

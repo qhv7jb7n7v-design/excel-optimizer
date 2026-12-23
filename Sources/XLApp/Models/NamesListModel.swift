@@ -24,6 +24,8 @@ public final class NamesListModel {
         public let title: String
         /// The sheet and the group of a name; the part and the size of a link.
         public let detail: String
+        /// What the name refers to, one line, cut; nil for a link. On the screen an address is text.
+        public var reference: String?
     }
 
     public private(set) var kind: Kind
@@ -53,6 +55,8 @@ public final class NamesListModel {
     static let page = 200
     /// Words kept; a list scrolled through does not keep them all.
     static let cacheLimit = 4_000
+    /// Characters of what a name refers to that are kept and shown; a formula may be thousands long.
+    nonisolated static let referenceLimit = 200
 
     init(source: NamesListSource, opportunities: [OptimizationOpportunity]) {
         self.source = source
@@ -203,15 +207,11 @@ public final class NamesListModel {
         do {
             try source.read(list) { row in
                 switch row {
-                case .name(let name, _):
-                    var detail = [localizer.string("removed.group.\(Self.key(name.group))")]
-                    if let sheet = name.sheet {
-                        detail.insert(
-                            sheets[sheet].map(TextSafety.line)
-                                ?? localizer.string("removed.tab", [.integer(Int64(sheet) + 1)]), at: 0)
-                    }
+                case .name(let name, let body):
                     words[RowID(kind: .names, value: UInt32(name.index))] = Row(
-                        title: TextSafety.line(name.name.value), detail: detail.joined(separator: " · "))
+                        title: TextSafety.line(name.name.value),
+                        detail: Self.detail(of: name, sheets: sheets, localizer: localizer),
+                        reference: Self.reference(body))
                 case .link(let link):
                     words[RowID(kind: .links, value: UInt32(link.number))] = Row(
                         title: "[\(link.number)] " + TextSafety.line(link.address?.value ?? "—"),
@@ -222,6 +222,29 @@ public final class NamesListModel {
             // the source went away: the rows stay empty, saving says why
         }
         return words
+    }
+
+    /// The sheet of a name of one sheet, its group, and that it is hidden.
+    nonisolated static func detail(of name: RemovedName, sheets: [Int: String], localizer: Localizer) -> String {
+        var words = [localizer.string("removed.group.\(key(name.group))")]
+        if name.isHidden, name.group != .hidden { words.append(localizer.string("removed.group.hidden")) }
+        if let sheet = name.sheet {
+            let named = sheets[sheet].map { localizer.string("removed.sheet", [.literal(TextSafety.line($0))]) }
+            words.insert(named ?? localizer.string("removed.tab", [.integer(Int64(sheet) + 1)]), at: 0)
+        }
+        return words.joined(separator: " · ")
+    }
+
+    private nonisolated static func reference(_ body: RemovedBody) -> String {
+        let text = body.pieces.map { piece in
+            switch piece {
+            case .text(let text): text
+            case .address(let address): address.value
+            }
+        }.joined()
+        // cut before the line is cleaned: nothing past the limit is looked at
+        let head = text.prefix(referenceLimit)
+        return "=" + TextSafety.line(String(head)) + (head.endIndex < text.endIndex ? "…" : "")
     }
 
     private nonisolated static func key(_ group: NameGroup) -> String {

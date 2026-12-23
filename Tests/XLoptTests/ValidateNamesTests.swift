@@ -165,7 +165,7 @@ private func decode(_ outcome: Outcome) throws -> ComparisonReport {
         let links = String(
             decoding: await run(["validate", linked, folder.path("b.xlsx")], locale: "ru_RU.UTF-8").output,
             as: UTF8.self)
-        #expect(links.contains("Удалено неиспользуемых связей с другими книгами: 1"))
+        #expect(links.contains("Удалено неиспользуемых внешних связей: 1"))
         #expect(
             links.contains(#/- \\\[1\\\] `/xl/externalLinks/externalLink1.xml`, [^,]+Б, адрес [0-9a-f]{16}\n/#),
             "\(links)")

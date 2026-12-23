@@ -73,6 +73,9 @@ struct NamesListView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(row?.title ?? "…").textSelection(.enabled)
                 Text(row?.detail ?? " ").font(.callout).foregroundStyle(.secondary)
+                if id.kind == .names {
+                    Text(row?.reference ?? " ").font(.callout.monospaced()).textSelection(.enabled)
+                }
             }
             .lineLimit(1)
             .truncationMode(.middle)

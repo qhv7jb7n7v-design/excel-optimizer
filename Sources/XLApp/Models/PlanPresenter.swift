@@ -133,7 +133,13 @@ public struct PlanPresenter: Sendable {
         let removed = OptimizationCounts.removed(by: opportunity)
         let counted = opportunity.benefit == .tidy && !removed.isEmpty
         let figure = counted ? countFigure(removed, counts, ifSelected: !selected) : sized
-        let detail = counted ? sizeChange(sized) : cells(opportunity)
+        var detail = counted ? sizeChange(sized) : cells(opportunity)
+        // what the links add depends on the names that go with them (design 4.2, 6)
+        if opportunity.changeSet.book?.part == .links,
+            input.proposal.opportunities.contains(where: { Self.isNames($0) && selection.contains($0.id) })
+        {
+            detail = localizer.string(UIKey.optimizeLinksWithNames.rawValue)
+        }
         let sheets = input.proposal.printerSheetCount(for: [opportunity.id])
         var warnings = opportunity.confirmations.compactMap { confirmations.warning($0, sheets: sheets) }
         var notes: [String] = []
@@ -473,7 +479,8 @@ public struct PlanPresenter: Sendable {
         return PlanTotal(
             status: status, sourceSize: sourceSize, resultSize: result, sizesText: sizes, savedText: savedText,
             statusText: statusText, overheadText: overhead,
-            selectedText: input.selected.map { line(.optimizeTotalSelected, $0) },
+            // the note says the same sum and why it is not that of the cards
+            selectedText: sharedNote == nil ? input.selected.map { line(.optimizeTotalSelected, $0) } : nil,
             grossText: input.gross.map { line(.optimizeTotalGross, $0) }, sharedNote: sharedNote,
             spoken: localizer.string(
                 UIKey.optimizeTotalSpoken.rawValue,

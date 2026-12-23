@@ -160,7 +160,7 @@ private struct Card: Decodable {
         #expect((json.book?.waiting?.bytes ?? 0) > 0)
         #expect(!FileManager.default.fileExists(atPath: folder.path("l.txt")))
         let words = output(await run(arguments, locale: "ru_RU.UTF-8"))
-        #expect(words.contains("Связей, которые освободятся"), "\(words)")
+        #expect(words.contains("Внешние связи, которые можно будет удалить"), "\(words)")
         #expect(!words.contains("md."), "\(words)")
         let dry = try decode(
             await run([
@@ -182,9 +182,9 @@ private struct Card: Decodable {
         #expect(outcome.exitCode == 0, "\(outcome.errors)")
         let report = output(outcome)
         let russian = [
-            "## Имена и связи", "Удалено неиспользуемых связей с другими книгами: 1", "Удаление неиспользуемых связей",
+            "## Имена и связи", "Удалено неиспользуемых внешних связей: 1", "Удаление неиспользуемых внешних связей",
         ]
-        let english = ["## Names and links", "Unused links to other workbooks removed: 1", "Removal of unused links"]
+        let english = ["## Names and links", "Unused external links removed: 1", "Removal of unused external links"]
         let words = locale.hasPrefix("ru") ? russian : english
         for word in words { #expect(report.contains(word), "\(word)\n\(report)") }
         #expect(!report.contains("md.") && !report.contains("removed."), "\(report)")
