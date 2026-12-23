@@ -35,8 +35,7 @@ struct NamesSource {
 
     func planner() throws -> Planner { try Planner(policy: gate.policy, opportunities: opportunities) }
 
-    /// The real path, L1 included. L2 (T14) does not know yet that names and numbers may change: what it says is only
-    /// handed to `l2`.
+    /// The real path, L1 and L2 included; what L2 says is also handed to `l2`.
     func write(
         _ selection: Set<OpportunityID>, to target: URL, l2: (L2Report?) -> Void = { _ in }
     ) async throws -> ExecutionReport {
@@ -44,7 +43,7 @@ struct NamesSource {
             var hooks = Executor.Hooks()
             hooks.l2 = {
                 l2($0)
-                return nil
+                return $0
             }
             return try await Executor.execute(
                 ExecutionRequest(
