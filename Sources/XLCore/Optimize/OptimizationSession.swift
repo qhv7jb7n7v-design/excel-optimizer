@@ -364,7 +364,10 @@ public actor OptimizationSession {
         let integrity = verified
         let request = ExecutionRequest(
             plan: plan, granted: granted, destination: destination, source: sourceURL, requireSaving: requireSaving)
-        return try await Executor.execute(request, source: preflight, integrity: integrity, progress: progress)
+        let originals = await loaded.dryRun?.originals(of: plan) ?? [:]
+        return try await Executor.execute(
+            request, source: preflight, integrity: integrity, originals: originals, progress: progress,
+            hooks: Executor.Hooks())
     }
 
     // MARK: Loading

@@ -150,6 +150,16 @@ public actor DryRun {
         separate[id] = max(0, alone.savings.reduce(0) { $0 + $1.bytes })
     }
 
+    /// What the cache knows of `r(orig)` for this plan, by `asciiLowercased` part name: the write does not measure it
+    /// again.
+    func originals(of plan: ExecutionPlan) -> [String: PartFigure] {
+        var known: [String: PartFigure] = [:]
+        for change in plan.changes where change.isMeasuredTwice {
+            known[change.part.asciiLowercased] = figure(change.part, .recompressIfSmaller)
+        }
+        return known
+    }
+
     // MARK: The cache
 
     private func figure(_ part: PartName, _ action: PartAction) -> PartFigure? {
@@ -238,7 +248,7 @@ public actor DryRun {
         return parts
     }
 
-    private static func map(_ error: any Error) -> ExecutionError {
+    static func map(_ error: any Error) -> ExecutionError {
         switch error {
         case let error as ExecutionError: error
         case let error as ZipWriterError:

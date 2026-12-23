@@ -389,6 +389,42 @@ private func write(
         #expect(counts["/xl/calcChain.xml"] == nil, "a deleted part is not compressed")
     }
 
+    /// М-19: the figures of a dry run replace the extra compression; the report and the copy are the same.
+    @Test func aWriteAfterTheDryRunMeasuresNothingAgain() async throws {
+        let fixture = "META-001/pos_printer_settings.xlsx"
+        let source = await open(fixture)
+        let planner = try Planner(
+            policy: source.policy, opportunities: [try recompression(source), printerSettings()])
+        let plan = try planner.plan(selection: Set(planner.opportunities.map(\.id)))
+        let dryRun = try DryRun(source: source, planner: planner)
+        #expect(await dryRun.originals(of: plan).isEmpty)
+        let estimate = try await dryRun.estimateAll()
+        let known = await dryRun.originals(of: plan)
+        #expect(!known.isEmpty)
+        #expect(Set(known.keys) == Set(plan.changes.filter(\.isMeasuredTwice).map(\.part.asciiLowercased)))
+
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-known-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var copies: [Data] = []
+        for originals in [[:], known] {
+            let target = folder.appending(path: "out\(copies.count).xlsx")
+            let seen = Mutex<[PartName]>([])
+            var hooks = Executor.Hooks()
+            hooks.compressed = { part in seen.withLock { $0.append(part) } }
+            let report = try await Executor.execute(
+                ExecutionRequest(
+                    plan: plan, granted: Set(WriteConfirmation.allCases),
+                    destination: .sibling(target, overwrite: false), source: Fixtures.url(fixture)),
+                source: source, integrity: nil, originals: originals, progress: NoExecutionProgress(), hooks: hooks)
+            #expect(report.savings == estimate.savings && report.overhead == estimate.overhead)
+            let twice = Dictionary(grouping: seen.withLock { $0 }, by: \.asciiLowercased).filter { $1.count > 1 }
+            #expect(Set(twice.keys) == (originals.isEmpty ? Set(known.keys) : []))
+            copies.append(try Data(contentsOf: target))
+        }
+        #expect(copies[0] == copies[1])
+    }
+
     @Test func theExtraCompressionIsOnlyWithPKG001() async throws {
         let fixture = "META-001/pos_printer_settings.xlsx"
         let (counts, again) = try await compressions(fixture, [printerSettings()])

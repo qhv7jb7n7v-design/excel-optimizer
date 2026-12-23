@@ -296,7 +296,8 @@ extension Executor {
             parts: parts, becameZip64: written.becameZip64, l1: l1, codecs: Deflater.versions,
             durations: PhaseDurations(
                 verifyingSource: seconds(verifying, verified), writing: seconds(verified, wrote),
-                validating: seconds(wrote, validated), committing: seconds(validated, done)))
+                validating: seconds(wrote, validated), accounting: Fixed1(rounding: 0),
+                committing: seconds(validated, done)))
     }
 
     /// The module's checks of the result, on the temporary file. An error of the audit itself fails closed.

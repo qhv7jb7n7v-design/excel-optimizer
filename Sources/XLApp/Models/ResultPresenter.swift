@@ -146,7 +146,8 @@ public struct ResultPresenter: Sendable {
                 UIKey.optimizeResultDetailTime.rawValue,
                 [
                     .literal(seconds(t.verifyingSource)), .literal(seconds(t.writing)),
-                    .literal(seconds(t.validating)), .literal(seconds(t.committing)),
+                    .literal(seconds(t.validating)), .literal(seconds(t.accounting)),
+                    .literal(seconds(t.committing)),
                 ]),
             zip64: report.becameZip64 ? localizer.string(UIKey.optimizeResultDetailZip64.rawValue) : nil)
     }

@@ -118,9 +118,10 @@ final class PartTransformer {
     ///   - package: the source, opened for these reads without the limit of compression ratio (Р-4: what
     ///     `SourceIntegrity` verified is read again).
     ///   - xmlLimits: limits of the XML parser that locates the cuts (analysis limits).
-    convenience init(plan: ExecutionPlan, package: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter)
-        throws(ExecutionError)
-    {
+    ///   - window: how many parts are compressed at once at most.
+    convenience init(
+        plan: ExecutionPlan, package: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter, window: Int = 4
+    ) throws(ExecutionError) {
         var actions: [Int: ZipEntryAction] = [:]
         var jobs: [Int: PartJob] = [:]
         for change in plan.changes {
@@ -154,7 +155,7 @@ final class PartTransformer {
             job.staysReadable = change.action != .recompressIfSmaller && writer.isReadable(entry)
             jobs[entry] = job
         }
-        self.init(actions: actions, jobs: jobs, package: package, xmlLimits: xmlLimits)
+        self.init(actions: actions, jobs: jobs, package: package, xmlLimits: xmlLimits, window: window)
     }
 
     /// A rewrite (ADR-0011): every planned part is replaced by the rewriter's content; nothing is deleted.
@@ -180,7 +181,10 @@ final class PartTransformer {
         self.init(actions: actions, jobs: jobs, package: package, xmlLimits: xmlLimits)
     }
 
-    private init(actions: [Int: ZipEntryAction], jobs: [Int: PartJob], package: ZipPackage, xmlLimits: ReadLimits) {
+    private init(
+        actions: [Int: ZipEntryAction], jobs: [Int: PartJob], package: ZipPackage, xmlLimits: ReadLimits,
+        window: Int = 4
+    ) {
         self.actions = actions
         self.jobs = jobs
         buffered = package.index.physicalOrder.compactMap { jobs[$0] }
@@ -188,7 +192,7 @@ final class PartTransformer {
         self.package = package
         self.xmlLimits = xmlLimits
         let cores = ProcessInfo.processInfo.activeProcessorCount
-        window = max(1, min(4, cores))
+        self.window = max(1, min(window, cores))
     }
 
     deinit {

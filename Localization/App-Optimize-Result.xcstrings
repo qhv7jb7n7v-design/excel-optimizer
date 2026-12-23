@@ -2134,13 +2134,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Time, seconds: check of the original file %1$@, writing %2$@, result check %3$@, saving %4$@"
+            "value": "Time, seconds: check of the original file %1$@, writing %2$@, result check %3$@, savings per operation %4$@, saving %5$@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Время, секунды: проверка исходного файла %1$@, запись %2$@, проверка результата %3$@, сохранение %4$@"
+            "value": "Время, секунды: проверка исходного файла %1$@, запись %2$@, проверка результата %3$@, экономия по операциям %4$@, сохранение %5$@"
           }
         }
       }

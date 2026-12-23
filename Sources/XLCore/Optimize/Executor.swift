@@ -117,7 +117,8 @@ public enum Executor {
         _ request: ExecutionRequest, source: PreflightResult, integrity: SourceIntegrityReport? = nil,
         progress: some ExecutionProgress
     ) async throws(ExecutionError) -> ExecutionReport {
-        try await execute(request, source: source, integrity: integrity, progress: progress, hooks: Hooks())
+        try await execute(
+            request, source: source, integrity: integrity, originals: [:], progress: progress, hooks: Hooks())
     }
 
     /// Points where tests break a run: a full disk, a failing L1, a change of the source before the commit.
@@ -137,7 +138,7 @@ public enum Executor {
 
     static func execute(
         _ request: ExecutionRequest, source: PreflightResult, integrity known: SourceIntegrityReport?,
-        progress: some ExecutionProgress, hooks: Hooks
+        originals knownOriginals: [String: PartFigure] = [:], progress: some ExecutionProgress, hooks: Hooks
     ) async throws(ExecutionError) -> ExecutionReport {
         let clock = ContinuousClock()
         guard let package = source.package as? ZipPackage, let context = source.context else {
@@ -225,6 +226,11 @@ public enum Executor {
         let total = package.index.raw.entries.enumerated()
             .filter { transformer.actions[$0.offset] != .delete }
             .reduce(Int64(0)) { $0 + Int64($1.element.endOffset - $1.element.localOffset) }
+        // `r(orig)`, only for the report: beside the write and the checks, which wait for nothing of it
+        let originals = OriginalSizes(
+            plan: plan, known: knownOriginals, package: package, readLimits: unbounded, xmlLimits: context.limits,
+            writer: writer)
+        defer { originals.cancel() }
         var throttle = Throttle(clock: clock)
         progress.report(.writing, done: 0, total: total)
         let written: ZipWriteResult
@@ -256,9 +262,7 @@ public enum Executor {
         let wrote = clock.now
         try checkCancellation()
 
-        // 6b. What happened to every planned part, and the saving of every opportunity (design 2.2, 6.2): the
-        // same `Attribution` as the dry run. Only a part that was edited and also asked for by PKG-001 needs one
-        // more compression: `r(orig)`, the unchanged content with our codec.
+        // 6b. What happened to every planned part
         let sourceEntries = package.index.entries
         var sourceWritten: [Int: ZipWrittenEntry] = [:]
         for entry in written.entries { sourceWritten[entry.sourceIndex] = entry }
@@ -282,18 +286,11 @@ public enum Executor {
                     uncompressedAfter: after.map { Int64($0.uncompressedSize) } ?? 0,
                     footprintBefore: info.footprint))
         }
-        let originals = try await compressedOriginals(
-            plan: plan, reader: reader, xmlLimits: context.limits, writer: writer, needed: needed, folder: folder,
-            hooks: hooks)
         var sheets: [String: SheetCounts] = [:]
         for change in plan.changes {
             guard let entry = writer.entry(of: change.part) else { continue }
             sheets[change.part.asciiLowercased] = transformer.sheetCounts[entry]
         }
-        let attributed = Attribution.summarize(
-            plan: plan, outcomes: parts, originals: originals, sheets: sheets, sourceSize: package.file.size,
-            resultSize: written.size)
-        try checkCancellation()
 
         // 7. L1 on the temporary file; L1-8 hashes the source again
         progress.report(.validating, done: 0, total: 1)
@@ -322,8 +319,18 @@ public enum Executor {
         }
         l2 = hooks.l2(l2)
         if let l2, !l2.passed { throw .semanticsChanged(l2) }
-        progress.report(.validating, done: 1, total: 1)
         let validated = clock.now
+        try checkCancellation()
+
+        // 7b. The saving of every opportunity (design 2.2, 6.2): the same `Attribution` as the dry run. Only a part
+        // that was edited and also asked for by PKG-001 needs one more compression: `r(orig)`, the unchanged
+        // content with our codec. Usually it is there by now.
+        let attributed = Attribution.summarize(
+            plan: plan, outcomes: parts, originals: try await originals.sizes(), sheets: sheets,
+            sourceSize: package.file.size, resultSize: written.size)
+        for part in originals.compressed { hooks.compressed(part) }
+        progress.report(.validating, done: 1, total: 1)
+        let accounted = clock.now
         try checkCancellation()
 
         func seconds(_ from: ContinuousClock.Instant, _ to: ContinuousClock.Instant) -> Fixed1 {
@@ -337,12 +344,13 @@ public enum Executor {
                 savings: attributed.savings, overhead: attributed.overhead, codecs: Deflater.versions,
                 durations: PhaseDurations(
                     verifyingSource: seconds(verifying, verified), writing: seconds(verified, wrote),
-                    validating: seconds(wrote, validated), committing: seconds(validated, end)))
+                    validating: seconds(wrote, validated), accounting: seconds(validated, accounted),
+                    committing: seconds(accounted, end)))
         }
 
-        // 7b. Nothing to gain: no commit, the temporary file goes (`defer`)
+        // 7c. Nothing to gain: no commit, the temporary file goes (`defer`)
         if request.requireSaving, !attributed.savings.isWorthWriting {
-            throw .nothingToGain(makeReport(committedAt: validated))
+            throw .nothingToGain(makeReport(committedAt: accounted))
         }
 
         // 8. Last checks and the commit; from here on cancellation is ignored: one rename, all or nothing
@@ -360,45 +368,6 @@ public enum Executor {
         return makeReport(committedAt: done)
     }
 
-    /// `r(orig)` for edited parts that PKG-001 also asked for: the compressed size of the unchanged content, by
-    /// `asciiLowercased` part name (design 2.2, 6.2). Nothing else is compressed a second time.
-    private static func compressedOriginals(
-        plan: ExecutionPlan, reader: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter, needed: Int64,
-        folder: URL, hooks: Hooks
-    ) async throws(ExecutionError) -> [String: Int64] {
-        let asked = plan.changes.filter(\.isMeasuredTwice).map {
-            PlannedChange(part: $0.part, action: .recompressIfSmaller, contributions: [])
-        }
-        guard !asked.isEmpty else { return [:] }
-        let measuring = ExecutionPlan(selected: [], changes: asked, scope: .none, requiredConfirmations: [])
-        let transformer = try PartTransformer(plan: measuring, package: reader, xmlLimits: xmlLimits, writer: writer)
-        let byEntry = PartTransformer.byEntry(asked, writer)
-        var sizes: [String: Int64] = [:]
-        do {
-            for entry in reader.index.physicalOrder {
-                guard case .replace? = transformer.actions[entry],
-                    let change = byEntry[entry]
-                else { continue }
-                if Task.isCancelled { throw ExecutionError.cancelled }
-                hooks.compressed(change.part)
-                switch try await transformer.replacement(entry) {
-                case .compressed(let bytes, _, let size):
-                    sizes[change.part.asciiLowercased] = writer.recompressedSize(
-                        of: change.part, compressed: Int64(bytes.count), uncompressed: size)
-                case .stream(let produce):
-                    let counter = CountingSink()
-                    let summary = try produce(counter)
-                    sizes[change.part.asciiLowercased] = writer.recompressedSize(
-                        of: change.part, compressed: counter.bytesWritten, uncompressed: summary.uncompressedSize)
-                }
-            }
-        } catch {
-            transformer.cancelAll()
-            throw map(error, needed: needed, folder: folder, hooks: hooks)
-        }
-        transformer.cancelAll()
-        return sizes
-    }
     // MARK: Gates
 
     /// Section 2.2 of the design, items 1–3, on the plan as it is now.

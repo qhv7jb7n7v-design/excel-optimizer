@@ -58,6 +58,9 @@ public struct PartOutcome: Codable, Sendable, Hashable {
 public struct PhaseDurations: Codable, Sendable, Equatable {
     public let verifyingSource: Fixed1
     public let writing: Fixed1
+    /// L1 and L2.
     public let validating: Fixed1
+    /// After the checks, waiting for the figures that divide the saving among the operations (`OriginalSizes`).
+    public let accounting: Fixed1
     public let committing: Fixed1
 }
