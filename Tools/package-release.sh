@@ -87,7 +87,9 @@ ditto -x -k "$out/$app_zip" "$stage/check"
 ditto -x -k "$out/$cli_zip" "$stage/check/cli"
 Tools/check-app.sh "$stage/check/ExcelOptimizer.app"
 codesign --verify --strict "$stage/check/cli/xlopt" || die "the signature of xlopt does not verify"
-codesign -dv "$stage/check/cli/xlopt" 2>&1 | grep -q 'flags=0x[0-9a-f]*(.*runtime' || die "xlopt has no Hardened Runtime"
+# Not a pipe: grep -q stops reading at the match, codesign then dies of SIGPIPE and pipefail fails the check.
+details=$(codesign -dv "$stage/check/cli/xlopt" 2>&1) || die "xlopt is not signed"
+grep -q 'flags=0x[0-9a-f]*(.*runtime' <<<"$details" || die "xlopt has no Hardened Runtime"
 reported=$("$stage/check/cli/xlopt" --version)
 [[ "$reported" == "xlopt $cli_version" ]] || die "xlopt --version says: $reported"
 
