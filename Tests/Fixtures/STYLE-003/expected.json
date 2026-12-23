@@ -1,4 +1,16 @@
 {
+ "neg_all_names_unused.xlsx": {
+  "blockers": [
+   "unexpectedMarkup"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [],
+  "note": "no name would be left: an empty cellStyles is not checked in Excel",
+  "offered": false,
+  "removed": []
+ },
  "neg_extension.xlsx": {
   "blockers": [],
   "flags": {
@@ -78,6 +90,76 @@
   "note": "only Normal: nothing to do",
   "offered": false,
   "removed": []
+ },
+ "neg_revision_uid_elsewhere.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "extension"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "another part mentions the xr:uid of Foo",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
+ },
+ "neg_revision_uid_twice.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "extension"
+   ],
+   [
+    "Foo 2",
+    "extension"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "two styles with one xr:uid both stay",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 3
+ },
+ "neg_sample_extension.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "extension"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "the sample of Foo holds an extension that would go with it",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
  },
  "neg_shared_sample_used.xlsx": {
   "blockers": [],
@@ -187,6 +269,28 @@
    "Foo"
   ],
   "samplesAfter": 1
+ },
+ "pos_named_elsewhere.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByTable"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "a *CellStyle attribute holds a name in any XML part, not in tables only",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
  },
  "pos_renumber.xlsx": {
   "blockers": [],

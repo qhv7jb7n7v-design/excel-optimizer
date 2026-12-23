@@ -28,14 +28,21 @@ ITALIC = "<dxf><font><i/></font></dxf>"
 BOLD_EXT = '<dxf><font><b/></font><extLst><ext uri="{00000000-0000-0000-0000-000000000002}"/></extLst></dxf>'
 
 
-def N(name, font=None, builtin=None, ext=False, xf=None, attrs="", hidden=False, uid=False, unknown=False):
+def N(name, font=None, builtin=None, ext=False, xf=None, attrs="", hidden=False, uid=False, unknown=False,
+      inner=""):
     """A named style. font: which font its sample has (equal fonts = equal content); xf: share the sample of another;
-    attrs: more attributes of the sample."""
-    return {"name": name, "font": font, "builtin": builtin, "ext": ext, "xf": xf, "attrs": attrs, "hidden": hidden, "uid": uid, "unknown": unknown}
+    attrs: more attributes of the sample; inner: its content; uid: xr:uid, True or the number in it."""
+    return {"name": name, "font": font, "builtin": builtin, "ext": ext, "xf": xf, "attrs": attrs, "hidden": hidden, "uid": uid,
+            "unknown": unknown, "inner": inner}
 
 
-def styles(named=(), cellxfs=(0, ), dxfs=(), table_styles="", ext="", lists=True, same_fonts=None, numfmts=()):
-    """Normal is sample 0. Named style k (1-based) gets sample k unless `xf` shares another one. cellxfs: xfId per cellXf."""
+def uid_text(number):
+    return "00000000-0009-0000-0000-%012d" % number
+
+
+def styles(named=(), cellxfs=(0, ), dxfs=(), table_styles="", ext="", lists=True, same_fonts=None, numfmts=(), normal=True):
+    """Normal is sample 0. Named style k (1-based) gets sample k unless `xf` shares another one. cellxfs: xfId per cellXf.
+    normal: whether sample 0 has its name."""
     named = list(named)
     samples, cs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>'], ['<cellStyle name="Normal" xfId="0" builtinId="0"/>']
     nfonts = 1
@@ -43,7 +50,8 @@ def styles(named=(), cellxfs=(0, ), dxfs=(), table_styles="", ext="", lists=True
         font = s["font"] if s["font"] is not None else k
         nfonts = max(nfonts, font + 1)
         if s["xf"] is None:
-            samples.append(f'<xf numFmtId="0" fontId="{font}" fillId="0" borderId="0"{s["attrs"]}/>')
+            end = f'>{s["inner"]}</xf>' if s["inner"] else "/>"
+            samples.append(f'<xf numFmtId="0" fontId="{font}" fillId="0" borderId="0"{s["attrs"]}{end}')
             xf = len(samples) - 1
         else:
             xf = s["xf"]
@@ -51,11 +59,13 @@ def styles(named=(), cellxfs=(0, ), dxfs=(), table_styles="", ext="", lists=True
         if s["hidden"]:
             b += ' hidden="1"'
         if s["uid"]:
-            b += ' xr:uid="{00000000-0009-0000-0000-%012d}"' % k
+            b += ' xr:uid="{%s}"' % uid_text(k if s["uid"] is True else s["uid"])
         if s["unknown"]:
             b += ' foo="1"'
         child = '><extLst><ext uri="{00000000-0000-0000-0000-000000000003}"/></extLst></cellStyle>' if s["ext"] else "/>"
         cs.append(f'<cellStyle name="{s["name"]}" xfId="{xf}"{b}{child}')
+    if not normal:
+        cs = cs[1:]
     fonts = "".join(f'<font><sz val="{11 + (same_fonts or {}).get(i, i)}"/><name val="Calibri"/></font>' for i in range(nfonts))
     fmts = "".join(f'<numFmt numFmtId="{i}" formatCode="{c}"/>' for i, c in numfmts)
     body = ((f'<numFmts count="{len(numfmts)}">{fmts}</numFmts>' if numfmts else "") + f'<fonts count="{nfonts}">{fonts}</fonts>'
@@ -158,6 +168,25 @@ def build_style003():
        note="Excel writes xr:uid on every custom style: it does not keep an unused one")
     s3("neg_unknown_attribute.xlsx", book(styles([N("Foo", unknown=True), N("Bar", uid=True)])), removed=["Bar"],
        kept=[NORMAL, ["Foo", "extension"]], samples_after=2, note="any other unknown attribute still keeps the style")
+    s3("pos_named_elsewhere.xlsx",
+       book(styles([N("Foo"), N("Bar")]), extra={"xl/customParts/view1.xml": (
+           "application/vnd.example.view+xml", F.XML + '<view xmlns="urn:example" bodyCellStyle="FOO" note="Bar"/>')}),
+       removed=["Bar"], kept=[NORMAL, ["Foo", "referencedByTable"]], samples_after=2,
+       note="a *CellStyle attribute holds a name in any XML part, not in tables only")
+    s3("neg_sample_extension.xlsx",
+       book(styles([N("Foo", inner='<extLst><ext uri="{00000000-0000-0000-0000-000000000004}"/></extLst>'), N("Bar")])),
+       removed=["Bar"], kept=[NORMAL, ["Foo", "extension"]], samples_after=2,
+       note="the sample of Foo holds an extension that would go with it")
+    s3("neg_revision_uid_elsewhere.xlsx",
+       book(styles([N("Foo", uid=7), N("Bar", uid=8)]), extra={"customXml/item1.xml": (
+           "application/xml", f'<note xmlns="urn:example">{{{uid_text(7)}}}</note>')}),
+       removed=["Bar"], kept=[NORMAL, ["Foo", "extension"]], samples_after=2,
+       note="another part mentions the xr:uid of Foo")
+    s3("neg_revision_uid_twice.xlsx", book(styles([N("Foo", uid=7), N("Foo 2", uid=7), N("Bar", uid=8)])),
+       removed=["Bar"], kept=[NORMAL, ["Foo", "extension"], ["Foo 2", "extension"]], samples_after=3,
+       note="two styles with one xr:uid both stay")
+    s3("neg_all_names_unused.xlsx", book(styles([N("Foo"), N("Bar")], normal=False)), blockers=["unexpectedMarkup"],
+       note="no name would be left: an empty cellStyles is not checked in Excel")
     s3("neg_normal.xlsx", book(styles([N("Normal 2", xf=0)])), kept=[NORMAL, ["Normal 2", "normal"]],
        note="a custom name that points to the sample 0 stays")
     s3("neg_nothing.xlsx", book(styles([])), kept=[NORMAL], note="only Normal: nothing to do")
@@ -353,6 +382,9 @@ def tamper_named(old, plan):
                          ("removed a built-in style", [s.get("name") for s in st["cellStyles"] if s.get("builtinId") is not None][:1])):
         if extra:
             out.append((label, R.apply_named(old, {**p, "removed": plan["removed"] + extra})))
+    for name, why in plan["kept"]:
+        if why in ("extension", "referencedByTable"):
+            out.append((f"removed a style kept as {why}", R.apply_named(old, {**p, "removed": plan["removed"] + [name]})))
     new = R.apply_named(old, plan)
     root = R.ET.fromstring(new[R.STYLES])
     fonts = root.find(R.Q("fonts"))
@@ -381,7 +413,7 @@ def tamper_merge(old, plan):
         t = dict(new)
         t[R.STYLES] = R.ET.tostring(root)
         out.append(("a cell format moved to another style", t))
-    held = R.table_names(old)
+    held = R.held_names(old)
     name = [s.get("name") for s in st["cellStyles"] if s.get("name").lower() in held]
     if name:
         out.append(("removed a name a table uses", R.apply_merge(old, {**plan, "removed": plan["removed"] + name[:1]})))
