@@ -961,6 +961,22 @@
         }
       }
     },
+    "md.optimize.l2.book": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing in the copy mentions the removed names and links, and the other links lead to the same workbooks. Parts checked: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённые имена и связи нигде в копии не упомянуты, остальные связи ведут в те же книги. Проверено частей: %1$lld."
+          }
+        }
+      }
+    },
     "md.optimize.l2.difference": {
       "localizations": {
         "en": {
@@ -1005,6 +1021,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Листы показывают не то же, что в исходном файле. Отличий: %1$lld."
+          }
+        }
+      }
+    },
+    "md.optimize.l2.failedBook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The names or links of the workbook are not what was planned. Differences: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена или связи книги не такие, как в плане. Отличий: %1$lld."
           }
         }
       }

@@ -527,6 +527,76 @@ private func expected(_ card: String) throws -> [String: Expected] {
         }
     }
 
+    // MARK: the same copies without a plan (`xlopt validate`, T15)
+
+    /// What the comparison of the two books says about the copy as `hooks` leave it, whether L2 refuses it or not.
+    private func comparison(
+        _ book: Subject, _ plan: ExecutionPlan, _ hooks: Executor.Hooks = Executor.Hooks()
+    ) async throws -> BookComparisonAnswer {
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let kept = folder.appending(path: "kept.\(book.url.pathExtension)")
+        var hooks = hooks
+        let written = hooks.written
+        hooks.written = { url in
+            written(url)
+            do { try FileManager.default.copyItem(at: url, to: kept) } catch { Issue.record("\(error)") }
+        }
+        _ = try await book.write(plan, hooks: hooks)
+        let copy = await preflight(kept, limits: ReadLimits(), log: QuietLog())
+        return try #require(try await BookComparison.answer(source: book.gate, copy: copy))
+    }
+
+    @Test func aRightCopyIsTheSameWithoutAPlan() async throws {
+        try await withBook { book in
+            let answer = try await comparison(book, try book.plan(names: ["Dead"], links: [1]))
+            #expect(answer.result.outcome == .same, "\(answer.result)")
+            #expect(answer.removed == RemovedList(names: [0], links: [1]))
+            #expect(answer.result.partsSearched == 8)
+            // names alone move no number, and links alone take no name
+            let names = try await comparison(book, try book.plan(names: ["Dead"], links: []))
+            #expect(names.result.outcome == .same && names.removed == RemovedList(names: [0], links: []))
+        }
+    }
+
+    @Test(arguments: damages)
+    func aDamagedCopyDiffersWithoutAPlan(_ change: Damage) async throws {
+        try await withBook { book in
+            let answer = try await comparison(
+                book, try book.plan(names: ["Dead"], links: [1]), damage(change.part, change.find, change.put))
+            #expect(answer.result.outcome == .different, "\(answer.result)")
+        }
+    }
+
+    @Test func forgottenNumbersDifferWithoutAPlan() async throws {
+        try await withBook { book in
+            for name in [
+                "charts/chart1.xml", "drawings/drawing1.xml", "drawings/vmlDrawing1.vml", "worksheets/sheet1.xml",
+            ] {
+                let part = PartName(rawValue: "/xl/\(name)")
+                let result = try await comparison(
+                    book, try book.plan(names: ["Dead"], links: [1], forgotten: [part])
+                ).result
+                #expect(result.outcome == .different)
+                let isSheet = part == sheet
+                #expect(result.sheetDifferences == (isSheet ? [L2Difference(part: part, check: .linkTargets)] : []))
+                #expect(
+                    result.partDifferences == (isSheet ? [] : [BookPartDifference(part: part, kind: .linkTargets)]))
+            }
+        }
+    }
+
+    @Test(arguments: used)
+    func aRemovedNameInUseIsNamedWithoutAPlan(_ fixture: String, name: String, part: String) async throws {
+        let subject = try await Subject(Fixtures.url("NAME-001/\(fixture)"))
+        let result = try await comparison(subject, try subject.plan(names: [name], links: [])).result
+        #expect(result.outcome == .different && !result.nameDifferencesGoOn)
+        #expect(result.partDifferences == [] && result.sheetDifferences == [])
+        let found = try #require(result.nameDifferences.first)
+        #expect(result.nameDifferences.count == 1 && found.kind == .used && found.name.value == name, "\(result)")
+        if !part.isEmpty { #expect(found.part.rawValue == part) }
+    }
+
     /// A project the source gives and the copy does not proves nothing.
     @Test func aProjectOnlyTheSourceGivesIsUnreadable() async throws {
         for (fixture, name, part) in [

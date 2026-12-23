@@ -27,6 +27,18 @@ public struct ComparisonSheet: Codable, Sendable {
     }
 }
 
+/// The name of a tab of the source that a defined name below belongs to.
+public struct ComparisonTab: Codable, Sendable {
+    /// `localSheetId`
+    public let index: Int
+    public let name: SensitiveText
+
+    public init(index: Int, name: SensitiveText) {
+        self.index = index
+        self.name = name
+    }
+}
+
 public struct ComparisonReport: Codable, Sendable {
     public static let version = 1
 
@@ -36,11 +48,13 @@ public struct ComparisonReport: Codable, Sendable {
     public let copy: ComparisonBook
     /// Sorted by part.
     public let sheets: [ComparisonSheet]
+    /// Sorted by index.
+    public let tabs: [ComparisonTab]
     public let result: BookComparisonResult
 
     public init(
         xloptVersion: String, source: ComparisonBook, copy: ComparisonBook, sheets: [ComparisonSheet],
-        result: BookComparisonResult
+        tabs: [ComparisonTab], result: BookComparisonResult
     ) {
         comparisonReportVersion = Self.version
         self.xloptVersion = xloptVersion
@@ -48,6 +62,8 @@ public struct ComparisonReport: Codable, Sendable {
         self.copy = copy
         let named = Set(result.sheetDifferences.map(\.part) + result.unreadable.map(\.part))
         self.sheets = sheets.filter { named.contains($0.part) }.sorted { $0.part < $1.part }
+        let scopes = Set((result.removedNames.map(\.sheet) + result.nameDifferences.map(\.sheet)).compactMap { $0 })
+        self.tabs = tabs.filter { scopes.contains($0.index) }.sorted { $0.index < $1.index }
         self.result = result
     }
 }
@@ -73,6 +89,10 @@ public struct ComparisonRenderer: Sendable {
         }
         lines.append("- " + text("md.validate.compared.parts", [.literal(number(result.partsCompared))]))
         lines.append("- " + text("md.validate.compared.sheets", [.literal(number(result.sheetsCompared))]))
+        if result.partsSearched > 0 {
+            lines.append("- " + text("md.validate.compared.searched", [.literal(number(result.partsSearched))]))
+        }
+        lines += removedCounts(result)
         lines.append("")
 
         let names = Dictionary(report.sheets.map { ($0.part, $0.name) }, uniquingKeysWith: { first, _ in first })
@@ -80,6 +100,16 @@ public struct ComparisonRenderer: Sendable {
             let path = "`" + TextSafety.line(part.rawValue).replacing("`", with: "'") + "`"
             guard let name = names[part] else { return path }
             return sensitive("md.validate.sheet", [.sensitive(name)], redaction) + " (" + path + ")"
+        }
+        let list = RemovedListRenderer(
+            language: localizer.language, redaction: redaction,
+            sheets: Dictionary(report.tabs.map { ($0.index, $0.name) }, uniquingKeysWith: { first, _ in first }))
+        lines += section("names", result.nameDifferences.count, result.nameDifferences) { difference in
+            list.markdown(difference) + " — " + text("md.validate.name.\(difference.kind.rawValue)") + ": "
+                + place(difference.part)
+        }
+        if result.nameDifferencesGoOn {
+            lines.insert("- …", at: lines.count - 1)
         }
         lines += section("sheets", result.sheetDifferenceCount, result.sheetDifferences) { difference in
             let check = text("ui.optimize.l2.\(difference.check.rawValue)")
@@ -96,16 +126,42 @@ public struct ComparisonRenderer: Sendable {
         lines += section("expected", result.expectedAbsenceCount, result.expectedAbsences) { entry in
             place(entry.part) + " — " + text("md.validate.expected.\(entry.kind.rawValue)")
         }
+        lines += section(
+            "removedNames", Self.count(result.removedNameCounts), result.removedNames, more: "md.validate.removed.more"
+        ) { list.markdown($0) }
+        lines += section(
+            "removedLinks", result.removedLinkCount, result.removedLinks, more: "md.validate.removed.more"
+        ) { list.markdown($0) }
         lines += [text("md.validate.scope"), ""]
         return lines.joined(separator: "\n")
     }
 
-    private func section<Item>(_ key: String, _ count: Int, _ items: [Item], _ line: (Item) -> String) -> [String] {
+    private static func count(_ groups: [NameGroupCount]) -> Int { groups.reduce(0) { $0 + $1.count } }
+
+    private func removedCounts(_ result: BookComparisonResult) -> [String] {
+        var lines: [String] = []
+        let names = Self.count(result.removedNameCounts)
+        if names > 0 {
+            let groups = result.removedNameCounts.map {
+                localizer.string("removed.count.\($0.group.rawName)", [.literal(number($0.count))])
+            }.joined(separator: ", ")
+            lines.append("- " + text("md.validate.removed.names", [.literal(number(names)), .literal(groups)]))
+        }
+        if result.removedLinkCount > 0 {
+            lines.append("- " + text("md.validate.removed.links", [.literal(number(result.removedLinkCount))]))
+        }
+        if names > 0 { lines += ["", text("md.validate.removed.outside")] }
+        return lines
+    }
+
+    private func section<Item>(
+        _ key: String, _ count: Int, _ items: [Item], more: String = "md.validate.more", _ line: (Item) -> String
+    ) -> [String] {
         guard count > 0 else { return [] }
         var lines = ["## " + text("md.validate.section.\(key)", [.literal(number(count))]), ""]
         lines += items.prefix(Self.shown).map { "- " + line($0) }
         let rest = count - min(items.count, Self.shown)
-        if rest > 0 { lines.append("- " + text("md.validate.more", [.literal(number(rest))])) }
+        if rest > 0 { lines.append("- " + text(more, [.literal(number(rest))])) }
         return lines + [""]
     }
 

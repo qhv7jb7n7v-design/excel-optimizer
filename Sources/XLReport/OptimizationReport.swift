@@ -140,10 +140,12 @@ public struct OptimizationFigures: Codable, Sendable, Hashable {
     }
 }
 
-/// What L2 found on the sheets that were changed by rule.
+/// What L2 found on the sheets that were changed by rule, and in every part when names or links went.
 public struct OptimizationL2: Codable, Sendable, Hashable {
     public let passed: Bool
     public let sheetsChecked: Int
+    /// Parts looked through because names or links went; 0 if none did.
+    public let partsChecked: Int
     /// Parts, checks and rows, never a value; at most `L2Report.listLimit`.
     public let differences: [L2Difference]
     public let differenceCount: Int
@@ -151,6 +153,7 @@ public struct OptimizationL2: Codable, Sendable, Hashable {
     public init(_ report: L2Report) {
         passed = report.passed
         sheetsChecked = report.sheetsChecked
+        partsChecked = report.partsChecked
         differences = report.differences
         differenceCount = report.differenceCount
     }
@@ -185,7 +188,7 @@ public struct OptimizationReport: Codable, Sendable {
     /// SHA-256 of the source, when the check of its parts ran.
     public let sourceSHA256: String?
     public let l1: OptimizationL1?
-    /// nil: no sheet was changed by rule, or L2 did not run — never "passed".
+    /// nil: no sheet was changed by rule and no name or link went, or L2 did not run — never "passed".
     public let l2: OptimizationL2?
     /// Only with `--dry-run`.
     public let figures: OptimizationFigures?

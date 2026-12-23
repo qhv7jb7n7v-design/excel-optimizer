@@ -165,8 +165,20 @@ public struct OptimizationRenderer: Sendable {
     }
 
     private func l2Lines(_ l2: OptimizationL2) -> [String] {
-        if l2.passed { return [text("md.optimize.l2.passed", [.integer(Int64(l2.sheetsChecked))])] }
-        var lines = [text("md.optimize.l2.failed", [.integer(Int64(l2.differenceCount))])]
+        if l2.passed {
+            var lines: [String] = []
+            // names and links alone change no sheet: "0 sheets" would say that nothing was checked
+            if l2.sheetsChecked > 0 || l2.partsChecked == 0 {
+                lines.append(text("md.optimize.l2.passed", [.integer(Int64(l2.sheetsChecked))]))
+            }
+            if l2.partsChecked > 0 {
+                if !lines.isEmpty { lines.append("") }
+                lines.append(text("md.optimize.l2.book", [.integer(Int64(l2.partsChecked))]))
+            }
+            return lines
+        }
+        let failed = l2.sheetsChecked > 0 ? "md.optimize.l2.failed" : "md.optimize.l2.failedBook"
+        var lines = [text(failed, [.integer(Int64(l2.differenceCount))])]
         for difference in l2.differences.prefix(Self.differencesShown) {
             var arguments: [TextArgument] = [
                 .part(difference.part), .literal(localizer.string("ui.optimize.l2.\(difference.check.rawValue)")),

@@ -6,13 +6,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usage: xlopt validate <source> <copy> [options]\n\nCompares two workbooks: what the sheets show and compute, and the content of\nthe other parts. Both files are only read. Made for copies written by xlopt:\na workbook saved again in Excel differs in many places, because Excel\nrenumbers styles and rows.\n\n  --format md|json    report format (default: md)\n  --lang ru|en        language of report and messages (default: from locale)\n  --report <path>     write the report to a file, not to standard output\n  --verbose           stages and durations on standard error\n  -h, --help          this help\n\nExit codes: 0 no differences; 6 there are differences; 2 a file cannot be\ncompared, or the comparison is incomplete (for example, the\nrelationship to the styles is repeated); 64 wrong arguments;\n70 internal error; 73 the report was not written; 130 interrupted."
+            "value": "Usage: xlopt validate <source> <copy> [options]\n\nCompares two workbooks: what the sheets show and compute, and the content of\nthe other parts. Both files are only read. Made for copies written by xlopt:\na workbook saved again in Excel differs in many places, because Excel\nrenumbers styles and rows.\n\n  --format md|json    report format (default: md)\n  --lang ru|en        language of report and messages (default: from locale)\n  --report <path>     write the report to a file, not to standard output\n  --removed-list <path>\n                      write all removed names, with their bodies, and all\n                      removed links to a file: text with tabs, UTF-8;\n                      addresses of files are replaced by hashes\n  --verbose           stages and durations on standard error\n  -h, --help          this help\n\nExit codes: 0 no differences; 6 there are differences; 2 a file cannot be\ncompared, or the comparison is incomplete (for example, the\nrelationship to the styles is repeated, or names were removed and\nthe macros cannot be read); 64 wrong arguments;\n70 internal error; 73 the report or the list was not written; 130 interrupted."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Использование: xlopt validate <исходник> <копия> [опции]\n\nСравнивает две книги: что показывают и считают листы, и содержимое остальных\nчастей. Оба файла только читаются. Команда рассчитана на копии, записанные\nxlopt: книга, пересохранённая в Excel, отличается во многих местах, потому что\nExcel перенумеровывает стили и строки.\n\n  --format md|json    формат отчёта (по умолчанию md)\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --report <путь>     записать отчёт в файл, а не в стандартный вывод\n  --verbose           этапы и длительности в поток ошибок\n  -h, --help          эта справка\n\nКоды возврата: 0 отличий нет; 6 отличия есть; 2 файл нельзя сравнить\nили сравнение неполное (например, связь книги со стилями повторена);\n64 неверные аргументы; 70 внутренняя ошибка;\n73 отчёт не записан; 130 прервано."
+            "value": "Использование: xlopt validate <исходник> <копия> [опции]\n\nСравнивает две книги: что показывают и считают листы, и содержимое остальных\nчастей. Оба файла только читаются. Команда рассчитана на копии, записанные\nxlopt: книга, пересохранённая в Excel, отличается во многих местах, потому что\nExcel перенумеровывает стили и строки.\n\n  --format md|json    формат отчёта (по умолчанию md)\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --report <путь>     записать отчёт в файл, а не в стандартный вывод\n  --removed-list <путь>\n                      записать в файл все удалённые имена вместе с их\n                      содержимым и все удалённые связи: текст с табуляцией,\n                      UTF-8; адреса файлов заменяются хешами\n  --verbose           этапы и длительности в поток ошибок\n  -h, --help          эта справка\n\nКоды возврата: 0 отличий нет; 6 отличия есть; 2 файл нельзя сравнить\nили сравнение неполное (например, связь книги со стилями повторена\nили удалены имена, а макросы не читаются);\n64 неверные аргументы; 70 внутренняя ошибка;\n73 отчёт или список не записан; 130 прервано."
           }
         }
       }
@@ -45,6 +45,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "копия не читается как книга Excel"
+          }
+        }
+      }
+    },
+    "cli.validate.error.listIsInput": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--removed-list points to one of the compared files, they are not changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--removed-list указывает на один из сравниваемых файлов, они не изменяются"
+          }
+        }
+      }
+    },
+    "cli.validate.error.listIsReport": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--removed-list and --report point to the same file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--removed-list и --report указывают на один и тот же файл"
+          }
+        }
+      }
+    },
+    "cli.validate.error.listNotFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--removed-list %1$@ is not a file that can be written"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--removed-list %1$@ — не файл, в который можно записать"
+          }
+        }
+      }
+    },
+    "cli.validate.error.listWriteFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the list was not written: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "список не записан: %1$@"
           }
         }
       }
@@ -141,6 +205,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сравнено частей: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.compared.searched": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parts searched for removed names and links: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённые имена и связи искали в частях: %1$@"
           }
         }
       }
@@ -257,6 +337,38 @@
         }
       }
     },
+    "md.validate.name.unmatched": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "added, changed or moved"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "добавлено, изменено или переставлено"
+          }
+        }
+      }
+    },
+    "md.validate.name.used": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "removed, but still mentioned"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "удалено, но упоминается"
+          }
+        }
+      }
+    },
     "md.validate.outcome.different": {
       "localizations": {
         "en": {
@@ -353,6 +465,22 @@
         }
       }
     },
+    "md.validate.part.linkTargets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a formula leads to another workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "формула ведёт в другую книгу"
+          }
+        }
+      }
+    },
     "md.validate.part.missing": {
       "localizations": {
         "en": {
@@ -381,6 +509,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "другие связи между частями"
+          }
+        }
+      }
+    },
+    "md.validate.removed.links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused links to other workbooks removed: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалено неиспользуемых связей с другими книгами: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.removed.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More: %1$@. The full list: --removed-list <path>"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё: %1$@. Полный список: --removed-list <файл>"
+          }
+        }
+      }
+    },
+    "md.validate.removed.names": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused names removed: %1$@ (%2$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалено неиспользуемых имён: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "md.validate.removed.outside": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other workbooks, documents and macros that use these names from outside cannot be checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другие книги, документы и макросы, которые обращаются к этим именам снаружи, проверить нельзя."
           }
         }
       }
@@ -433,6 +625,22 @@
         }
       }
     },
+    "md.validate.section.names": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Differences in names: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отличия в именах: %1$@"
+          }
+        }
+      }
+    },
     "md.validate.section.parts": {
       "localizations": {
         "en": {
@@ -445,6 +653,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Отличия в других частях: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.section.removedLinks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed links: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённые связи: %1$@"
+          }
+        }
+      }
+    },
+    "md.validate.section.removedNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed names: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалённые имена: %1$@"
           }
         }
       }
@@ -609,6 +849,38 @@
         }
       }
     },
+    "md.validate.unreadable.macros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the macros cannot be read: it is not known whether they mention a removed name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "макросы не читаются: неизвестно, упоминают ли они удалённое имя"
+          }
+        }
+      }
+    },
+    "md.validate.unreadable.queries": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the queries cannot be read: it is not known whether they mention a removed name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "запросы не читаются: неизвестно, упоминают ли они удалённое имя"
+          }
+        }
+      }
+    },
     "md.validate.unreadable.unclear": {
       "localizations": {
         "en": {
@@ -637,6 +909,406 @@
           "stringUnit": {
             "state": "translated",
             "value": "некорректный XML"
+          }
+        }
+      }
+    },
+    "removed.address": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "address %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "адрес %1$@"
+          }
+        }
+      }
+    },
+    "removed.column.address": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "address (hash)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "адрес (хеш)"
+          }
+        }
+      }
+    },
+    "removed.column.body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "content"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "содержимое"
+          }
+        }
+      }
+    },
+    "removed.column.group": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "group"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "группа"
+          }
+        }
+      }
+    },
+    "removed.column.hidden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hidden"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "скрытое"
+          }
+        }
+      }
+    },
+    "removed.column.kind": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "kind"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "вид"
+          }
+        }
+      }
+    },
+    "removed.column.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "имя"
+          }
+        }
+      }
+    },
+    "removed.column.number": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "number"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "номер"
+          }
+        }
+      }
+    },
+    "removed.column.part": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "part"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "часть"
+          }
+        }
+      }
+    },
+    "removed.column.sheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sheet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лист"
+          }
+        }
+      }
+    },
+    "removed.column.size": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bytes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "байт"
+          }
+        }
+      }
+    },
+    "removed.count.broken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "broken: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "битых: %1$@"
+          }
+        }
+      }
+    },
+    "removed.count.external": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "to other workbooks: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на другие книги: %1$@"
+          }
+        }
+      }
+    },
+    "removed.count.hidden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hidden: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "скрытых: %1$@"
+          }
+        }
+      }
+    },
+    "removed.count.ordinary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ordinary: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "обычных: %1$@"
+          }
+        }
+      }
+    },
+    "removed.group.broken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "broken"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "битое"
+          }
+        }
+      }
+    },
+    "removed.group.external": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "to another workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "на другую книгу"
+          }
+        }
+      }
+    },
+    "removed.group.hidden": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hidden"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "скрытое"
+          }
+        }
+      }
+    },
+    "removed.group.ordinary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ordinary"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "обычное"
+          }
+        }
+      }
+    },
+    "removed.kind.link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "link"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "связь"
+          }
+        }
+      }
+    },
+    "removed.kind.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "имя"
+          }
+        }
+      }
+    },
+    "removed.no": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нет"
+          }
+        }
+      }
+    },
+    "removed.sheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sheet “%1$@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лист «%1$@»"
+          }
+        }
+      }
+    },
+    "removed.tab": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sheet no. %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лист № %1$lld"
+          }
+        }
+      }
+    },
+    "removed.yes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "yes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "да"
           }
         }
       }

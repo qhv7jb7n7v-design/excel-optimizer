@@ -3,7 +3,8 @@ import XLPackage
 
 // Two workbooks compared without a plan (`xlopt validate`; design 3.2, section 5.6). Sheets go through the normal form
 // of L2 and the rules of conditional formatting, relationships and content types through their models, every other part
-// by its content. The result names parts, checks and rows, never a value.
+// by its content. Names and links the copy lacks are no difference when nothing in it mentions them and every number of
+// a link leads where it led (design 4.2, 7.3). The result names parts, checks, rows and defined names, never a value.
 
 public enum BookSide: String, Codable, Sendable, CaseIterable {
     case source, copy
@@ -20,6 +21,8 @@ public struct BookPartDifference: Codable, Sendable, Hashable, Comparable {
         /// The relationships of a part (`part` is the `.rels`).
         case relationships
         case contentType
+        /// The same content, and an `[N]` in it now leads to another workbook.
+        case linkTargets
     }
 
     public let part: PartName
@@ -57,6 +60,10 @@ public struct BookUnreadablePart: Codable, Sendable, Hashable, Comparable {
         case io
         /// Read, but the check of the sheet can say nothing certain about it.
         case unclear
+        /// Names went, and it is not known whether the macros mention them.
+        case macros
+        /// The same of the queries of Power Query.
+        case queries
     }
 
     public let part: PartName
@@ -68,6 +75,29 @@ public struct BookUnreadablePart: Codable, Sendable, Hashable, Comparable {
         if lhs.part != rhs.part { return lhs.part < rhs.part }
         if lhs.side != rhs.side { return (lhs.side?.rawValue ?? "") > (rhs.side?.rawValue ?? "") }
         return lhs.reason.rawValue < rhs.reason.rawValue
+    }
+}
+
+/// A name that makes the workbooks differ.
+public struct BookNameDifference: Codable, Sendable, Hashable, Comparable {
+    public enum Kind: String, Codable, Sendable, CaseIterable {
+        /// The copy lacks it, and `part` mentions it.
+        case used
+        /// The source has no such name at this place: added, changed or moved. The first one only.
+        case unmatched
+    }
+
+    public let kind: Kind
+    public let name: SensitiveText
+    /// `localSheetId`
+    public let sheet: Int?
+    /// Of the copy; the first one found.
+    public let part: PartName
+
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        if lhs.kind != rhs.kind { return lhs.kind.rawValue < rhs.kind.rawValue }
+        if lhs.name.value != rhs.name.value { return lhs.name.value < rhs.name.value }
+        return lhs.sheet != rhs.sheet ? (lhs.sheet ?? -1) < (rhs.sheet ?? -1) : lhs.part < rhs.part
     }
 }
 
@@ -95,11 +125,22 @@ public struct BookComparisonResult: Codable, Sendable, Hashable {
     public let expectedAbsenceCount: Int
     public let unreadable: [BookUnreadablePart]
     public let unreadableCount: Int
+    public let nameDifferences: [BookNameDifference]
+    /// True: the search stopped at `listLimit` names, there may be more.
+    public let nameDifferencesGoOn: Bool
+    /// What the copy lacks and nothing in it mentions, in the order of the workbook. Not a difference.
+    public let removedNames: [RemovedName]
+    /// Exact, without empty groups.
+    public let removedNameCounts: [NameGroupCount]
+    public let removedLinks: [RemovedLink]
+    public let removedLinkCount: Int
+    /// Parts of the copy that were searched for them; 0 if none went.
+    public let partsSearched: Int
 
     init(
         partsCompared: Int, sheetsCompared: Int, sheetDifferences: Set<L2Difference>,
         partDifferences: Set<BookPartDifference>, expectedAbsences: Set<BookExpectedAbsence>,
-        unreadable: Set<BookUnreadablePart>
+        unreadable: Set<BookUnreadablePart>, names: BookComparisonNames
     ) {
         func shown<Item: Comparable>(_ items: Set<Item>) -> [Item] { Array(items.sorted().prefix(Self.listLimit)) }
         self.partsCompared = partsCompared
@@ -112,10 +153,36 @@ public struct BookComparisonResult: Codable, Sendable, Hashable {
         expectedAbsenceCount = expectedAbsences.count
         self.unreadable = shown(unreadable)
         unreadableCount = unreadable.count
+        nameDifferences = shown(names.differences)
+        nameDifferencesGoOn = names.differencesGoOn
+        removedNames = names.removed
+        removedNameCounts = NameGroup.allCases.compactMap { group in
+            names.counts[group].map { NameGroupCount(group: group, count: $0) }
+        }
+        removedLinks = names.links
+        removedLinkCount = names.linkCount
+        partsSearched = names.partsSearched
         outcome =
-            !sheetDifferences.isEmpty || !partDifferences.isEmpty
+            !sheetDifferences.isEmpty || !partDifferences.isEmpty || !names.differences.isEmpty
             ? .different : unreadable.isEmpty ? .same : .incomplete
     }
+}
+
+/// What the comparison says about names and links.
+struct BookComparisonNames {
+    var differences: Set<BookNameDifference> = []
+    var differencesGoOn = false
+    var removed: [RemovedName] = []
+    var counts: [NameGroup: Int] = [:]
+    var links: [RemovedLink] = []
+    var linkCount = 0
+    var partsSearched = 0
+}
+
+/// The result and the positions the copy lacks: all of them, for the file with the full list.
+public struct BookComparisonAnswer: Sendable {
+    public let result: BookComparisonResult
+    public let removed: RemovedList
 }
 
 public enum BookComparison {
@@ -128,10 +195,17 @@ public enum BookComparison {
     public static func compare(
         source: PreflightResult, copy: PreflightResult
     ) async throws(CancellationError) -> BookComparisonResult? {
+        try await answer(source: source, copy: copy)?.result
+    }
+
+    public static func answer(
+        source: PreflightResult, copy: PreflightResult
+    ) async throws(CancellationError) -> BookComparisonAnswer? {
         guard let old = Book(source), let new = Book(copy) else { return nil }
         let run = BookComparisonRun(old: old, new: new)
         try await run.run()
-        return run.result
+        try run.list(from: source)
+        return BookComparisonAnswer(result: run.result, removed: run.removed)
     }
 }
 
@@ -139,6 +213,7 @@ public enum BookComparison {
 
 private struct Book: Sendable {
     let package: ZipPackage
+    let searched: ZipPackage
     let context: AnalysisContext
     let mainPart: PartName
     let limits: ReadLimits
@@ -153,11 +228,17 @@ private struct Book: Sendable {
         self.mainPart = mainPart
         limits = context.limits
         // what Preflight has read says nothing about this pass
-        package = ZipPackage(
-            file: opened.file, index: opened.index, limits: limits,
-            budget: DecompressionBudget(limit: limits.maxTotalUncompressedBytes))
+        package = Self.package(opened, limits)
+        // the search for names is one more reading of the whole workbook
+        searched = Self.package(opened, limits)
         worksheets = Set(
             context.sheets.entries.filter { $0.kind == .worksheet }.compactMap { $0.part?.asciiLowercased })
+    }
+
+    private static func package(_ opened: ZipPackage, _ limits: ReadLimits) -> ZipPackage {
+        ZipPackage(
+            file: opened.file, index: opened.index, limits: limits,
+            budget: DecompressionBudget(limit: limits.maxTotalUncompressedBytes))
     }
 
     var graph: PackageGraph { context.graph }
@@ -180,6 +261,17 @@ private final class BookComparisonRun {
     private var unreadable: Set<BookUnreadablePart> = []
     /// By OPC key.
     private var expectedParts: Set<String> = []
+    private var names = BookComparisonNames()
+    /// nil: the workbook is the same, or its links are not those of the source without some.
+    private var targets: LinkTargets?
+    /// False: `xl/workbook.xml` is compared by its bytes.
+    private var isWorkbookMatched = false
+    private var removedTexts = RemovedNames([])
+    /// The names that are mentioned, by hash, and where: no more than `listLimit`.
+    private var mentioned: [UInt64: PartName] = [:]
+    private(set) var removed = RemovedList(names: [], links: [])
+    /// By OPC key: where the numbers of links have been compared.
+    private var numbersCompared: Set<String> = []
 
     init(old: Book, new: Book) {
         self.old = old
@@ -189,7 +281,7 @@ private final class BookComparisonRun {
     var result: BookComparisonResult {
         BookComparisonResult(
             partsCompared: parts, sheetsCompared: sheets, sheetDifferences: sheetDifferences,
-            partDifferences: partDifferences, expectedAbsences: expected, unreadable: unreadable)
+            partDifferences: partDifferences, expectedAbsences: expected, unreadable: unreadable, names: names)
     }
 
     private func checkCancellation() throws(CancellationError) {
@@ -202,6 +294,7 @@ private final class BookComparisonRun {
 
     func run() async throws(CancellationError) {
         let oldParts = old.package.index.parts
+        try matchWorkbooks()
         findExpected(oldParts)
         var common: [(old: PartName, new: PartName)] = []
         for part in oldParts where part.relationshipsSource == nil {
@@ -227,8 +320,231 @@ private final class BookComparisonRun {
             let isSheet =
                 old.worksheets.contains(pair.old.asciiLowercased) && new.worksheets.contains(pair.new.asciiLowercased)
             if isSheet { sheets += 1 }
+            if isWorkbookMatched, pair.old.asciiLowercased == old.mainPart.asciiLowercased { continue }
             try await compare(pair.old, pair.new, isSheet: isSheet, styles: styles)
         }
+        try await searchCopy()
+    }
+
+    // MARK: names and links
+
+    /// Which names and links went, if `xl/workbook.xml` differs in nothing else (design 4.2, 7.3). A name is matched by
+    /// its bytes with the numbers of the source, a link by its part.
+    private func matchWorkbooks() throws(CancellationError) {
+        let workbook = old.mainPart
+        guard workbook.asciiLowercased == new.mainPart.asciiLowercased,
+            let before = try digest(workbook, in: old, .source),
+            let after = try digest(new.mainPart, in: new, .copy), before != after
+        else { return }
+        do throws(SheetFormError) {
+            let sourceLinks = try BookLinks.read(workbook, in: old.package, limits: old.limits)
+            let copyLinks = try BookLinks.read(new.mainPart, in: new.package, limits: old.limits)
+            guard
+                let goneLinks = Self.gone(
+                    from: sourceLinks.map { $0?.asciiLowercased }, in: copyLinks.map { $0?.asciiLowercased }
+                ).positions,
+                goneLinks.allSatisfy({ sourceLinks[$0].map(isLinkGone) ?? false }),
+                let targets = LinkTargets(
+                    source: sourceLinks, copy: copyLinks, removed: Set(goneLinks.map { UInt32($0 + 1) }))
+            else { return }
+            let source = try BookForm.read(try stream(workbook, old), targets: nil, limits: old.limits)
+            let copy = try BookForm.read(try stream(new.mainPart, new), targets: targets, limits: old.limits)
+            // what follows is judged by the right numbers, whatever else the workbook has
+            self.targets = targets
+            numbersCompared.insert(new.mainPart.asciiLowercased)
+            for index in goneLinks { sourceLinks[index].map { _ = expectedParts.insert($0.asciiLowercased) } }
+            removed = RemovedList(names: [], links: goneLinks.map { UInt32($0 + 1) })
+
+            let goneNames = Self.gone(from: source.names.map(\.digest), in: copy.names.map(\.digest))
+            guard let positions = goneNames.positions else {
+                try noteUnmatched(goneNames.unmatched)
+                return
+            }
+            guard source.differences(in: copy, names: Set(positions), links: Set(goneLinks)).isEmpty else { return }
+            isWorkbookMatched = true
+            removed = RemovedList(names: positions.map { UInt32($0) }, links: removed.links)
+            removedTexts = RemovedNames(positions.map { source.names[$0].text })
+        } catch {
+            // it is not known what differs, only that the bytes do
+            try checkCancellation()
+        }
+    }
+
+    /// The positions of `source` that `copy` lacks; nil: it is not the source without some, and `unmatched` is the
+    /// first item of the copy the source does not have there.
+    private static func gone<Item: Equatable>(
+        from source: [Item], in copy: [Item]
+    ) -> (positions: [Int]?, unmatched: Int) {
+        var positions: [Int] = []
+        var next = 0
+        for (index, item) in source.enumerated() {
+            if next < copy.count, copy[next] == item { next += 1 } else { positions.append(index) }
+        }
+        return (next == copy.count ? positions : nil, next)
+    }
+
+    /// The part, its relationship and everything that says it is an external link: else it is a lost part.
+    private func isLinkGone(_ part: PartName) -> Bool {
+        !new.has(part) && isUnrelated(part)
+            && RemovablePart.isExternalLink(part, in: old.graph, package: old.package, limits: old.limits)
+    }
+
+    private func stream(_ part: PartName, _ book: Book) throws(SheetFormError) -> any ByteSource {
+        do throws(PartReadError) {
+            return try book.package.stream(part)
+        } catch {
+            throw .unreadable(row: nil)
+        }
+    }
+
+    private func noteUnmatched(_ position: Int) throws(SheetFormError) {
+        let part = new.mainPart
+        do throws(PartReadError) {
+            try RemovedList.readNames([UInt32(position)], try new.package.stream(part), limits: old.limits) { name, _ in
+                names.differences.insert(
+                    BookNameDifference(kind: .unmatched, name: Self.clipped(name.name), sheet: name.sheet, part: part))
+            }
+        } catch {
+            throw .unreadable(row: nil)
+        }
+    }
+
+    /// Two at once, as in L2.
+    private static let concurrentParts = 2
+
+    /// Every part of the copy, for a mention of a name that went and for a number that leads elsewhere now.
+    private func searchCopy() async throws(CancellationError) {
+        let moved = targets.flatMap { $0.isIdentity ? nil : $0 }
+        guard !removedTexts.isEmpty || moved != nil else { return }
+        let search = CopyMentions(
+            source: old.searched, copy: new.searched, workbook: old.mainPart, contentTypes: new.graph.contentTypes,
+            limits: old.limits)
+        let texts = removedTexts
+        let positions = Set(removed.names.map { Int($0) })
+        typealias Outcome = Result<CopyMentions.Reading, SheetFormError>
+        var jobs: [(part: PartName, content: CopyMentions.Content, run: @Sendable () -> Outcome)] = []
+        for part in new.package.index.parts {
+            let content = search.content(of: part)
+            switch content {
+            case .other: continue
+            case .relationships, .macros, .queries: if texts.isEmpty { continue }
+            case .formulas: break
+            }
+            if content != .relationships { names.partsSearched += 1 }
+            let own = numbersCompared.contains(part.asciiLowercased) ? nil : moved
+            jobs.append(
+                (
+                    part, content,
+                    {
+                        do throws(SheetFormError) {
+                            return .success(
+                                try search.read(
+                                    part, names: texts, targets: own, positions: positions,
+                                    limit: BookComparisonResult.listLimit))
+                        } catch {
+                            return .failure(error)
+                        }
+                    }
+                ))
+        }
+        await withTaskGroup(of: (Int, Outcome).self) { group in
+            var next = 0
+            func start() {
+                guard next < jobs.count, !Task.isCancelled else { return }
+                let (index, run) = (next, jobs[next].run)
+                next += 1
+                group.addTask { (index, run()) }
+            }
+            for _ in 0..<Self.concurrentParts { start() }
+            // noted in the order of the parts, so that one pair of books gives one report
+            var early: [Int: Outcome] = [:]
+            var due = 0
+            while let (index, outcome) = await group.next() {
+                early[index] = outcome
+                while let outcome = early.removeValue(forKey: due) {
+                    note(jobs[due].part, jobs[due].content, outcome)
+                    due += 1
+                }
+                start()
+            }
+        }
+        try checkCancellation()
+    }
+
+    private func note(
+        _ part: PartName, _ content: CopyMentions.Content, _ outcome: Result<CopyMentions.Reading, SheetFormError>
+    ) {
+        switch outcome {
+        case .success(.read(let found, let leadsElsewhere)):
+            for hash in found.hashes.sorted() {
+                if mentioned[hash] != nil { continue }
+                if mentioned.count < BookComparisonResult.listLimit {
+                    mentioned[hash] = part
+                } else {
+                    names.differencesGoOn = true
+                }
+            }
+            if found.isFull { names.differencesGoOn = true }
+            guard leadsElsewhere else { return }
+            if new.worksheets.contains(part.asciiLowercased) {
+                sheetDifferences.insert(L2Difference(part: part, check: .linkTargets))
+            } else {
+                differs(part, .linkTargets)
+            }
+        case .success(.unreadable):
+            unreadable.insert(
+                BookUnreadablePart(part: part, side: .copy, reason: content == .queries ? .queries : .macros))
+        case .failure:
+            guard !unreadable.contains(where: { $0.part.asciiLowercased == part.asciiLowercased }) else { return }
+            unreadable.insert(BookUnreadablePart(part: part, side: .copy, reason: .unclear))
+        }
+    }
+
+    /// Reads the texts of what went. Only here are names more than hashes.
+    func list(from source: PreflightResult) throws(CancellationError) {
+        guard !removed.names.isEmpty || !removed.links.isEmpty else { return }
+        names.linkCount = removed.links.count
+        var unnamed = Set(mentioned.values)
+        do throws(PartReadError) {
+            try removed.read(from: source) { row in
+                switch row {
+                case .name(let name, _):
+                    names.counts[name.group, default: 0] += 1
+                    if names.removed.count < BookComparisonResult.listLimit {
+                        names.removed.append(
+                            RemovedName(
+                                index: name.index, name: Self.clipped(name.name), sheet: name.sheet, group: name.group,
+                                isHidden: name.isHidden))
+                    }
+                    guard !mentioned.isEmpty, let part = mentioned[RemovedNames.hash(of: name.name.value)] else {
+                        return
+                    }
+                    unnamed.remove(part)
+                    // several sheets may each have one of this text
+                    if names.differences.count < BookComparisonResult.listLimit {
+                        names.differences.insert(
+                            BookNameDifference(
+                                kind: .used, name: Self.clipped(name.name), sheet: name.sheet, part: part))
+                    } else {
+                        names.differencesGoOn = true
+                    }
+                case .link(let link):
+                    if names.links.count < BookComparisonResult.listLimit { names.links.append(link) }
+                }
+            }
+        } catch {
+            unreadable.insert(BookUnreadablePart(part: old.mainPart, side: .source, reason: reason(error)))
+        }
+        try checkCancellation()
+        // whatever the list says, a mention is a difference
+        if names.differences.isEmpty { for part in unnamed { differs(part, .changed) } }
+    }
+
+    /// Excel accepts 255 characters; the file with the full list has all of them.
+    private static func clipped(_ name: SensitiveText) -> SensitiveText {
+        guard name.value.utf8.count > 1_024 else { return name }
+        return SensitiveText(
+            value: String(name.value.unicodeScalars.prefix(255)) + "…", sensitivity: name.sensitivity)
     }
 
     // MARK: parts that go on purpose
@@ -237,12 +553,17 @@ private final class BookComparisonRun {
     private func findExpected(_ parts: [PartName]) {
         for part in parts where part.relationshipsSource == nil && !new.has(part) {
             guard let kind = RemovablePart.kind(of: part, in: old.graph, package: old.package, limits: old.limits),
-                old.graph.incoming(to: part).allSatisfy({ relationship in
-                    !new.graph.hasRelationship(from: relationship.source, id: relationship.id)
-                })
+                isUnrelated(part)
             else { continue }
             expectedParts.insert(part.asciiLowercased)
             expected.insert(BookExpectedAbsence(part: part, kind: kind))
+        }
+    }
+
+    /// The copy has none of the relationships that led to the part.
+    private func isUnrelated(_ part: PartName) -> Bool {
+        old.graph.incoming(to: part).allSatisfy { relationship in
+            !new.graph.hasRelationship(from: relationship.source, id: relationship.id)
         }
     }
 
@@ -385,13 +706,35 @@ private final class BookComparisonRun {
         // also for a sheet with the same bytes: its relationships may be gone
         let removed = try comparePrinterReferences(part, twin, isSheet: isSheet)
         if isSheet {
-            if before != after || !styles.areSame { try await compareSheet(part, twin, styles) }
+            if before != after || !styles.areSame {
+                numbersCompared.insert(twin.asciiLowercased)
+                try await compareSheet(part, twin, styles)
+            }
             return
         }
         guard before != after else { return }
+        numbersCompared.insert(twin.asciiLowercased)
+        let content = try contentWithOldNumbers(twin) ?? Array(after)
+        if content == Array(before) { return }
         // a chart sheet without its printer settings: the same bytes but for the reference
-        if !removed.isEmpty, try matchesWithout(removed, part, after) { return }
+        if !removed.isEmpty, try matchesWithout(removed, part, content) { return }
         differs(part, .changed)
+    }
+
+    /// The digest of a part of the copy with the numbers of links read back; nil: they are the same, or it cannot be.
+    private func contentWithOldNumbers(_ part: PartName) throws(CancellationError) -> [UInt8]? {
+        guard let targets, !targets.isIdentity, part.relationshipsSource == nil,
+            CopyMentions(
+                source: old.package, copy: new.package, workbook: old.mainPart, contentTypes: new.graph.contentTypes,
+                limits: old.limits
+            ).content(of: part) == .formulas
+        else { return nil }
+        do throws(SheetFormError) {
+            return try LinkedPart.digest(try stream(part, new), targets: targets, limits: old.limits)
+        } catch {
+            try checkCancellation()
+            return nil
+        }
     }
 
     private func compareSheet(
@@ -409,7 +752,8 @@ private final class BookComparisonRun {
         do throws(L2Error) {
             found = try await DeclaredChanges.check(
                 part, source: L2SheetSource(part, in: old.package), copy: L2SheetSource(twin, in: new.package),
-                sourceStyles: before, copyStyles: after, related: related, edit: nil, limits: old.limits)
+                sourceStyles: before, copyStyles: after, related: related, edit: nil, targets: targets,
+                limits: old.limits)
         } catch {
             throw CancellationError()
         }
@@ -464,7 +808,7 @@ private final class BookComparisonRun {
 
     /// The source without the references to `ids` is the copy.
     private func matchesWithout(
-        _ ids: Set<String>, _ part: PartName, _ digest: SHA256Digest
+        _ ids: Set<String>, _ part: PartName, _ content: [UInt8]
     ) throws(CancellationError) -> Bool {
         guard let references = references(part, in: old, .source) else { return false }
         let wanted = ids.sorted()
@@ -480,7 +824,7 @@ private final class BookComparisonRun {
             try checkCancellation()
             return false
         }
-        return try self.digest(part, in: old, .source, of: SplicedSource(second, ranges: ranges)) == digest
+        return try digest(part, in: old, .source, of: SplicedSource(second, ranges: ranges)).map(Array.init) == content
     }
 }
 

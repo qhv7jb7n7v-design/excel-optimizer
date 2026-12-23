@@ -4,7 +4,7 @@ import XLReport
 
 /// `xlopt validate <source> <copy>` (design 3.2, section 5.6): two workbooks compared without a plan. Both are only
 /// read. Exit codes: 0 no differences, 6 there are some, 2 a file cannot be compared or a part of it cannot be read,
-/// 64 usage, 70 internal, 73 the report cannot be written, 130 interrupted.
+/// 64 usage, 70 internal, 73 the report or the list cannot be written, 130 interrupted.
 struct ValidateCommand {
     let options: ValidateOptions
     let messages: Messages
@@ -12,14 +12,24 @@ struct ValidateCommand {
 
     func run() async -> Outcome {
         let start = ContinuousClock.now
-        // the report never replaces one of the two workbooks
+        // neither file replaces one of the two workbooks, nor the list the report
         let files = options.report.map { path in
             [options.source, options.copy].map { OutputFile(path: path, input: $0, keyFile: nil) }
+        }
+        let listFiles = options.removedList.map { path in
+            [options.source, options.copy].map {
+                OutputFile(path: path, input: $0, keyFile: nil, workbook: options.report)
+            }
         }
         do throws(OutputFile.Refusal) {
             for file in files ?? [] { try file.check() }
         } catch {
             return Outcome(exitCode: ExitCode.cannotCreate, errors: [refusal(error)])
+        }
+        do throws(OutputFile.Refusal) {
+            for file in listFiles ?? [] { try file.check() }
+        } catch {
+            return Outcome(exitCode: ExitCode.cannotCreate, errors: [listRefusal(error)])
         }
         let (first, second) = (FileIdentity(path: options.source), FileIdentity(path: options.copy))
         if let first, first == second {
@@ -37,12 +47,12 @@ struct ValidateCommand {
         }
         guard refused.isEmpty else { return Outcome(exitCode: ExitCode.rejected, errors: refused) }
 
-        let result: BookComparisonResult
+        let answer: BookComparisonAnswer
         do throws(CancellationError) {
-            guard let compared = try await BookComparison.compare(source: source, copy: copy) else {
+            guard let compared = try await BookComparison.answer(source: source, copy: copy) else {
                 return Outcome(exitCode: ExitCode.software, errors: [messages.error("cli.error.encoding")])
             }
-            result = compared
+            answer = compared
         } catch {
             return interrupted
         }
@@ -50,13 +60,38 @@ struct ValidateCommand {
             guard let part = entry.part, case .value(let name) = entry.name else { return nil }
             return ComparisonSheet(part: part, name: name)
         }
+        let tabs = (source.context?.sheets.entries ?? []).compactMap { entry -> ComparisonTab? in
+            guard let index = entry.index, case .value(let name) = entry.name else { return nil }
+            return ComparisonTab(index: index, name: name)
+        }
         let report = ComparisonReport(
             xloptVersion: xloptVersion, source: book(options.source, source), copy: book(options.copy, copy),
-            sheets: sheets, result: result)
+            sheets: sheets, tabs: tabs, result: answer.result)
         if options.verbose {
             diagnostics(messages.error("cli.verbose.total", [milliseconds(since: start)]))
         }
-        return deliver(report, to: files)
+        // one key: an address has one hash in the report and in the list
+        let redaction = Redaction.random(profile: .userJSON)
+        if let listFiles, let file = listFiles.first {
+            let renderer = RemovedListRenderer(
+                language: messages.localizer.language, redaction: redaction,
+                sheets: Dictionary(tabs.map { ($0.index, $0.name) }, uniquingKeysWith: { first, _ in first }))
+            do {
+                let data = try renderer.file(answer.removed, from: source)
+                for file in listFiles { try file.check() }
+                try file.write(data)
+            } catch is CancellationError {
+                return interrupted
+            } catch let refused as OutputFile.Refusal {
+                return Outcome(exitCode: ExitCode.cannotCreate, errors: [listRefusal(refused)])
+            } catch {
+                if Task.isCancelled { return interrupted }
+                return Outcome(
+                    exitCode: ExitCode.cannotCreate,
+                    errors: [messages.error("cli.validate.error.listWriteFailed", [file.path])])
+            }
+        }
+        return deliver(report, redaction, to: files)
     }
 
     private func book(_ path: String, _ result: PreflightResult) -> ComparisonBook {
@@ -65,15 +100,15 @@ struct ValidateCommand {
             size: result.context?.index.fileSize, format: result.format)
     }
 
-    private func deliver(_ report: ComparisonReport, to files: [OutputFile]?) -> Outcome {
+    private func deliver(_ report: ComparisonReport, _ redaction: Redaction, to files: [OutputFile]?) -> Outcome {
         let data: Data
         switch options.format {
         case .md:
             let renderer = ComparisonRenderer(language: messages.localizer.language)
-            data = Data(renderer.render(report, redaction: .random(profile: .userJSON)).utf8)
+            data = Data(renderer.render(report, redaction: redaction).utf8)
         case .json:
             do {
-                data = try ReportExport.makeEncoder(.random(profile: .userJSON)).encode(report) + [0x0A]
+                data = try ReportExport.makeEncoder(redaction).encode(report) + [0x0A]
             } catch {
                 return Outcome(exitCode: ExitCode.software, errors: [messages.error("cli.error.encoding")])
             }
@@ -103,6 +138,15 @@ struct ValidateCommand {
 
     private var interrupted: Outcome {
         Outcome(exitCode: ExitCode.interrupted, errors: [messages.error("cli.error.interrupted")])
+    }
+
+    private func listRefusal(_ refusal: OutputFile.Refusal) -> String {
+        switch refusal {
+        case .isInput: messages.error("cli.validate.error.listIsInput")
+        case .isWorkbook: messages.error("cli.validate.error.listIsReport")
+        case .notFile, .isKey, .wrongExtension, .exists:
+            messages.error("cli.validate.error.listNotFile", [options.removedList ?? ""])
+        }
     }
 
     private func refusal(_ refusal: OutputFile.Refusal) -> String {
