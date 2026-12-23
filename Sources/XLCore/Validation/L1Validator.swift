@@ -53,7 +53,7 @@ final class L1Run {
     private let result: ReadOnlyFile
     private let source: PreflightResult
     private let sourceSHA256: String
-    private let plan: ExecutionPlan
+    let plan: ExecutionPlan
     /// One action per part, by the OPC key of its name.
     private let actions: [String: PartAction]
     /// Rewritten parts (ADR-0011), by the OPC key of their name.
@@ -191,6 +191,9 @@ final class L1Run {
 
         try checkCRC(resultReader, index: index)
         checkOPC(resultPreflight, sourceGraph: context.graph)
+        checkLostDeclarations(
+            source: context.graph, sourceIndex: sourcePackage.index, result: resultPreflight.context?.graph,
+            index: index)
         try checkLostRelationships(
             source: context.graph, result: resultPreflight.context?.graph, index: index, reader: resultReader,
             limits: limits)

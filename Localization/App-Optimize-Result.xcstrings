@@ -1041,6 +1041,22 @@
         }
       }
     },
+    "ui.optimize.l1.reason.declarationLost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a relationship or a declaration of a part that stays was removed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "удалена связь или объявление части, которая осталась"
+          }
+        }
+      }
+    },
     "ui.optimize.l1.reason.digestDiffers": {
       "localizations": {
         "en": {

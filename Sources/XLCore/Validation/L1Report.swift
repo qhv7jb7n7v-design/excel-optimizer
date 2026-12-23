@@ -60,6 +60,8 @@ public enum L1Reason: String, Codable, Sendable, Comparable {
     case removedIdReferenced, rootChanged
     // L1-7
     case graphUnavailable, partWithoutContentType, brokenRelationship, newOrphan, overrideWithoutPart
+    /// A relationship, an `Override` or a `r:id` is gone, and the part it is about is not.
+    case declarationLost
     // L1-8
     case digestDiffers
     // L1-R1

@@ -206,6 +206,37 @@ private func removing(_ selector: ElementSelector) -> XMLEdit {
 
 private let rId = XMLName(.officeRelationships, "id")
 
+/// A cut no operation needs: the part it is about stays, or it was no part at all.
+private struct ForgedCut: Sendable, CustomTestStringConvertible {
+    static let link =
+        "<Relationship Id=\"rId9\" Type=\"\(relationshipsNS)/hyperlink\" Target=\"https://example.com/\" "
+        + "TargetMode=\"External\"/>"
+
+    let testDescription: String
+    let entry: Int
+    let text: String
+    let selector: ElementSelector
+    var removal = Removal.element
+    /// All that L1 finds: before this check, nothing in the first three cases.
+    var failures = 1
+
+    static let all = [
+        ForgedCut(
+            testDescription: "external link", entry: Name.workbookRels, text: link, selector: .relationship(id: "rId9")),
+        ForgedCut(
+            testDescription: "Override of a part that stays", entry: Name.contentTypes,
+            text: override("/docProps/app.xml", "extended-properties+xml"),
+            selector: .contentTypeOverride(part: part("/docProps/app.xml"))),
+        ForgedCut(
+            testDescription: "r:id of a relationship that stays", entry: Name.sheet, text: " r:id=\"rId1\"",
+            selector: .pageSetup(relationshipIds: ["rId1"]), removal: .attribute(rId)),
+        ForgedCut(
+            testDescription: "orientation of the page", entry: Name.sheet, text: " orientation=\"landscape\"",
+            selector: .pageSetup(relationshipIds: ["rId1"]), removal: .attribute(XMLName(nil, "orientation")),
+            failures: 2),
+    ]
+}
+
 /// PKG-001, PKG-003 and META-001.printerSettings as the techcards describe them.
 private let opportunities: [OptimizationOpportunity] = [
     OptimizationOpportunity(
@@ -655,6 +686,27 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
             ])
     }
 
+    // MARK: L1-7, what was cut besides the parts
+
+    /// The copy does what the plan says; the plan cuts a relationship, an `Override` or the paper too many.
+    @Test(arguments: ForgedCut.all)
+    fileprivate func aDeclarationCutWithoutItsPartIsCaught(_ forged: ForgedCut) async throws {
+        var source = sourceEntries()
+        source[Name.workbookRels].edit(
+            String(decoding: source[Name.workbookRels].content, as: UTF8.self).replacing(
+                "</Relationships>", with: ForgedCut.link + "</Relationships>"))
+        var result = source
+        result[forged.entry].cut(forged.text)
+        let edit = XMLEdit(selector: forged.selector, removal: forged.removal, expectedMatches: 1)
+        let offered = OptimizationOpportunity(
+            id: opportunities[1].id, risk: .low,
+            changeSet: ChangeSet([PartChange(part: part("/" + source[forged.entry].name), action: .edit([edit]))]))
+        let report = try await validate(source: source, result: archive(result), offered: [offered])
+        #expect(
+            failure(report, .opcIntegrity, .declarationLost)?.subjects == [subject("/" + source[forged.entry].name)])
+        #expect(report.failures.count == forged.failures)
+    }
+
     @Test func anotherHeaderFieldOfAnEditedPartIsCaught() async throws {
         var result = correctResult()
         result[Name.sheetRels].externalAttributes = 0x20
@@ -713,7 +765,11 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
         var result = sourceEntries()
         result[Name.workbookRels].cut(calcChainRelationship)
         let report = try await validate(result: archive(result), offered: offered)
-        #expect(report.failures == [L1Failure(.opcIntegrity, .newOrphan, subjects: [subject("/xl/calcChain.xml")])])
+        #expect(
+            report.failures == [
+                L1Failure(.opcIntegrity, .declarationLost, subjects: [subject("/xl/_rels/workbook.xml.rels")]),
+                L1Failure(.opcIntegrity, .newOrphan, subjects: [subject("/xl/calcChain.xml")]),
+            ])
     }
 
     /// The plan deletes the part and the relationship but forgets its Override: the model of the content types

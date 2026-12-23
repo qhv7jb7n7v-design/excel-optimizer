@@ -14,6 +14,7 @@ private struct SilentLog: CoreLog {
 
 private let sheetPart = PartName(rawValue: "/xl/worksheets/sheet1.xml")
 private let attribute = #" r:id="rId9""#
+private let settingsPart = PartName(rawValue: "/xl/printerSettings/printerSettings1.bin")
 private let pkg001 = OpportunityID(rawValue: "PKG-001")
 private let editor = OpportunityID(rawValue: "TEST-EDIT")
 
@@ -65,6 +66,19 @@ private func run(
     sheet.declaredSize = sheetText.utf8.count
     sheet.crc = PartChecksum.crc32(Array(sheetText.utf8))
     parts[parts.count - 1] = sheet
+    // what the edit cuts from the sheet goes with its relationship and part, or L1 refuses the copy
+    let main = "http://schemas.openxmlformats.org/"
+    let settings =
+        "<Default Extension=\"bin\" ContentType=\"application/vnd.openxmlformats-officedocument."
+        + "spreadsheetml.printerSettings\"/></Types>"
+    parts[0].data = Array(String(decoding: parts[0].data, as: UTF8.self).replacing("</Types>", with: settings).utf8)
+    parts.append(
+        PackagePart(
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            "<Relationships xmlns=\"\(main)package/2006/relationships\"><Relationship Id=\"rId9\" "
+                + "Type=\"\(main)officeDocument/2006/relationships/printerSettings\" "
+                + "Target=\"../printerSettings/printerSettings1.bin\"/></Relationships>"))
+    parts.append(PackagePart("xl/printerSettings/printerSettings1.bin", "settings"))
     var limits = ReadLimits()
     limits.maxCompressionRatio = ratio
     return try await withFile(zip(parts), extension: "xlsx") { [limits] url in
@@ -79,8 +93,13 @@ private func run(
             let cut = XMLEdit(
                 selector: .pageSetup(relationshipIds: ["rId9"]),
                 removal: .attribute(XMLName(.officeRelationships, "id")), expectedMatches: 1)
-            let change = PartChange(part: sheetPart, action: .edit([cut]))
-            offers.append(OptimizationOpportunity(id: editor, risk: .low, changeSet: ChangeSet([change])))
+            let relationship = XMLEdit(selector: .relationship(id: "rId9"), removal: .element, expectedMatches: 1)
+            let changes = [
+                PartChange(part: sheetPart, action: .edit([cut])),
+                PartChange(part: sheetPart.relationshipsPart, action: .edit([relationship])),
+                PartChange(part: settingsPart, action: .delete),
+            ]
+            offers.append(OptimizationOpportunity(id: editor, risk: .low, changeSet: ChangeSet(changes)))
         }
         let selection = Set(offers.map(\.id))
         let planner = try Planner(policy: source.policy, opportunities: offers)
@@ -194,7 +213,7 @@ private func agreed(_ outcome: Outcome) throws -> ExecutionReport {
                 .first { Int64(editedText.utf8.count) <= ratio * Int64($0.count) })
         let outcome = try await run(ratio: ratio, recompress: recompress, edit: true)
         let report = try agreed(outcome)
-        #expect(report.parts.map(\.kind) == [.edited])
+        #expect(report.parts.first { $0.part == sheetPart }?.kind == .edited)
         #expect(outcome.data == expected)
         #expect(outcome.isReadable)
         // PKG-001 alone would have kept the source bytes: it saves nothing here, the edit gets it all

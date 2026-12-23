@@ -37,7 +37,7 @@ extension L1Run {
     }
 
     /// By the owning part: the ids its `.rels` has in the source and not in the result.
-    private static func lost(source: PackageGraph, result: PackageGraph) -> [PartName: Set<[UInt8]>] {
+    static func lost(source: PackageGraph, result: PackageGraph) -> [PartName: Set<[UInt8]>] {
         func ids(_ graph: PackageGraph) -> [PartName: Set<[UInt8]>] {
             var found: [PartName: Set<[UInt8]>] = [:]
             for relationship in graph.relationships {

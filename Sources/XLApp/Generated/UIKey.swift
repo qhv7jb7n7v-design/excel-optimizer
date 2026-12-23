@@ -176,6 +176,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case optimizeL1ReasonContentChanged = "ui.optimize.l1.reason.contentChanged"
     case optimizeL1ReasonCrcMismatch = "ui.optimize.l1.reason.crcMismatch"
     case optimizeL1ReasonDataDescriptorKept = "ui.optimize.l1.reason.dataDescriptorKept"
+    case optimizeL1ReasonDeclarationLost = "ui.optimize.l1.reason.declarationLost"
     case optimizeL1ReasonDigestDiffers = "ui.optimize.l1.reason.digestDiffers"
     case optimizeL1ReasonGraphUnavailable = "ui.optimize.l1.reason.graphUnavailable"
     case optimizeL1ReasonHeaderFieldsDiffer = "ui.optimize.l1.reason.headerFieldsDiffer"

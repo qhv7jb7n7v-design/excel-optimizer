@@ -9,6 +9,9 @@ public struct ContentTypes: Sendable {
         overrides[PackageIndex.key(part.rawValue)] ?? defaults[part.opcExtension]
     }
 
+    /// Whether the part has an `Override` of its own.
+    public func hasOverride(for part: PartName) -> Bool { overrides[PackageIndex.key(part.rawValue)] != nil }
+
     /// Elements that lack a required attribute are ignored. Two different types for one name are refused:
     /// which of them a reader takes is not defined.
     static func parse(

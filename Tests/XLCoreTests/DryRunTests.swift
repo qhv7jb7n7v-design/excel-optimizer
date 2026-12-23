@@ -505,13 +505,25 @@ final class SheetBook {
             OptimizationOpportunity(
                 id: id, risk: .low, changeSet: ChangeSet([PartChange(part: part, action: action)]), benefit: benefit)
         }
+        // the reference goes with its relationship and the settings themselves, or L1 refuses the copy
+        let printer = PartName(rawValue: "/xl/printerSettings/printerSettings1.bin")
+        func cut(_ selector: ElementSelector) -> PartAction {
+            .edit([XMLEdit(selector: selector, removal: .element, expectedMatches: 1)])
+        }
+        let settings = [
+            PartChange(part: printer, action: .delete),
+            PartChange(part: part.relationshipsPart, action: cut(.relationship(id: "rId1"))),
+            PartChange(part: .contentTypes, action: cut(.contentTypeOverride(part: printer))),
+        ]
         return [
             operation(range1, .editSheet(SheetEdit(basis: basis, cells: CellTrim(expected: tally.cellCounts)))),
             operation(
                 range2,
                 .editSheet(SheetEdit(basis: basis, lines: LineStyleTrim(input: [], expected: tally.lineCounts))), .tidy),
             operation(range3, .editSheet(SheetEdit(formats: formats)), .tidy),
-            operation(meta, .edit([page])), operation(recompress, .recompressIfSmaller),
+            OptimizationOpportunity(
+                id: meta, risk: .low, changeSet: ChangeSet(settings + [PartChange(part: part, action: .edit([page]))])),
+            operation(recompress, .recompressIfSmaller),
         ]
     }
 
@@ -613,7 +625,7 @@ final class SheetBook {
             #expect(estimate.overhead == report.overhead && estimate.resultSize == report.resultSize)
             #expect(estimate.savings.reduce(0) { $0 + $1.bytes } + estimate.overhead == estimate.saved)
 
-            let outcome = try #require(report.parts.first)
+            let outcome = try #require(report.parts.first { $0.part == SheetBook.part })
             var rest = outcome.compressedBefore - outcome.compressedAfter
             var expected: [OpportunityID: Int64] = [:]
             if selection.contains(SheetBook.recompress) {
@@ -640,6 +652,11 @@ final class SheetBook {
             for (id, weight) in weights { expected[id] = rest * weight / sum }
             if let first = weights.keys.min() {
                 expected[first, default: 0] += rest - weights.values.reduce(0) { $0 + rest * $1 / sum }
+            }
+            // the other parts are META-001's alone
+            for other in report.parts where other.part != SheetBook.part {
+                expected[SheetBook.meta, default: 0] +=
+                    other.kind == .deleted ? other.footprintBefore : other.compressedBefore - other.compressedAfter
             }
             let shares = Dictionary(uniqueKeysWithValues: report.savings.map { ($0.id, $0.bytes) })
             #expect(shares == expected, "\(selection.sorted())")

@@ -573,6 +573,14 @@ private func cells(_ sqref: String) -> Set<String> {
         return bytes
     }
 
+    /// What goes with the `r:id` of META-001, or L1 refuses the copy.
+    private static let settings = [
+        PartChange(part: PartName(rawValue: "/xl/printerSettings/printerSettings1.bin"), action: .delete),
+        PartChange(
+            part: part.relationshipsPart,
+            action: .edit([XMLEdit(selector: .relationship(id: "rId1"), removal: .element, expectedMatches: 1)])),
+    ]
+
     private static func planner(
         _ result: PreflightResult, _ edits: [(String, PartAction)]
     ) throws -> Planner {
@@ -581,7 +589,7 @@ private func cells(_ sqref: String) -> Set<String> {
             opportunities: edits.map { id, action in
                 OptimizationOpportunity(
                     id: OpportunityID(rawValue: id), risk: .low,
-                    changeSet: ChangeSet([PartChange(part: part, action: action)]))
+                    changeSet: ChangeSet([PartChange(part: part, action: action)] + (id == "META-001" ? settings : [])))
             })
     }
 
@@ -608,15 +616,16 @@ private func cells(_ sqref: String) -> Set<String> {
             #expect(estimate.savings == report.savings && estimate.overhead == report.overhead, "\(selection)")
             // one pass over the sheet gives what the edits alone would
             var expected = sheet(Self.body)
-            if case .editSheet(let edit)? = plan.changes.first?.action {
-                #expect(report.parts.first?.kind == .edited)
+            let action = plan.changes.first { $0.part == Self.part }?.action
+            if case .editSheet(let edit)? = action {
+                #expect(report.parts.first { $0.part == Self.part }?.kind == .edited)
                 let cut = try SheetCutter.locate(edit, in: try package.stream(Self.part), limits: ReadLimits())
                 expected = []
                 try drain(PatchedSource(try package.stream(Self.part), patches: cut.patches)) {
                     expected.append(contentsOf: $0)
                 }
-                #expect(estimate.parts.first?.uncompressedAfter == Int64(expected.count))
-            } else if case .edit? = plan.changes.first?.action {
+                #expect(estimate.parts.first { $0.part == Self.part }?.uncompressedAfter == Int64(expected.count))
+            } else if case .edit? = action {
                 expected = Array(String(decoding: expected, as: UTF8.self).replacing(#" r:id="rId1""#, with: "").utf8)
             }
             #expect(try await Self.content(target) == expected, "\(selection)")
