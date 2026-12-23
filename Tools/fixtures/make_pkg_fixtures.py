@@ -512,6 +512,16 @@ def meta001():
         rows=5, extra_sheet_rels=[("rId1", RT_T + "printerSettings", "../sharedStrings.xml")],
         sheet_tail=pr["sheet_tail"], **strings))
     rec("neg_printer_settings_is_strings.xlsx", report={"xl/sharedStrings.xml": "notPrinterSettings"})
+    # and the content type says so too: the content decides
+    lying = dict(strings, extra_ct={"xl/sharedStrings.xml": "image/png"})
+    write(f, "neg_thumbnail_content.xlsx", book(
+        rows=5, extra_root=[("rId4", PKG + "metadata/thumbnail", "xl/sharedStrings.xml")], **lying))
+    rec("neg_thumbnail_content.xlsx", offered=False, not_offered=["notThumbnail:xl/sharedStrings.xml"])
+    lying = dict(strings, extra_ct={"xl/sharedStrings.xml": CT_PRINTER})
+    write(f, "neg_printer_settings_content.xlsx", book(
+        rows=5, extra_sheet_rels=[("rId1", RT_T + "printerSettings", "../sharedStrings.xml")],
+        sheet_tail=pr["sheet_tail"], **lying))
+    rec("neg_printer_settings_content.xlsx", report={"xl/sharedStrings.xml": "notPrinterSettings"})
 
     write(f, "neg_printer_settings_shared.xlsx", book(rows=5, **sh_pr))
     rec("neg_printer_settings_shared.xlsx", report={p1: "sharedTarget"})

@@ -1,7 +1,7 @@
 import XLPackage
 
 /// The parts a copy may lack: a closed list. A relationship says what its target is meant to be, and in a damaged
-/// workbook it can lie, so the content type must say the same, and so must every relationship to the part. The
+/// workbook it can lie, so the content type and the content must say the same, and so must every relationship. The
 /// checks of the copy (L1) and of two workbooks (`BookComparison`) ask here; the modules have their own check.
 enum RemovablePart {
     private static let calcChainTypes = [
@@ -22,12 +22,52 @@ enum RemovablePart {
         if calcChainTypes.contains(type), all("calcChain") {
             return isCalcChain(part, binary: type == calcChainTypes[1], package, limits) ? .calcChain : nil
         }
-        if type == printerSettingsType, all("printerSettings") { return .printerSettings }
+        if type == printerSettingsType, all("printerSettings") {
+            return startsAsWorkbookXML(part, package) ? nil : .printerSettings
+        }
         // the thumbnail of the package, not of a part
         if type.hasPrefix("image/"), all("pkg:metadata/thumbnail"), incoming.allSatisfy({ $0.source == nil }) {
-            return .thumbnail
+            return startsAsPicture(part, package) ? .thumbnail : nil
         }
         return nil
+    }
+
+    // MARK: the first bytes
+
+    /// nil: not readable, which is the same as "not what it says".
+    private static func head(_ part: PartName, _ package: ZipPackage) -> [UInt8]? {
+        guard let stream = try? package.stream(part) else { return nil }
+        var head: [UInt8] = []
+        var chunk = [UInt8](repeating: 0, count: 512)
+        while head.count < 1024 {
+            guard let count = try? chunk.withUnsafeMutableBytes({ try stream.read(into: $0) }) else { return nil }
+            if count == 0 { break }
+            head += chunk[..<count]
+        }
+        return head
+    }
+
+    private static func startsAsPicture(_ part: PartName, _ package: ZipPackage) -> Bool {
+        guard let head = head(part, package), head.count >= 4 else { return false }
+        switch (head[0], head[1], head[2], head[3]) {
+        case (0x89, 0x50, 0x4E, 0x47): return true  // PNG
+        case (0xFF, 0xD8, 0xFF, _): return true  // JPEG
+        case (0x47, 0x49, 0x46, 0x38): return true  // GIF
+        case (0x42, 0x4D, _, _): return true  // BMP
+        case (0x49, 0x49, 0x2A, 0x00), (0x4D, 0x4D, 0x00, 0x2A): return true  // TIFF
+        case (0xD7, 0xCD, 0xC6, 0x9A), (0x01, 0x00, 0x09, 0x00), (0x02, 0x00, 0x09, 0x00): return true  // WMF
+        case (0x01, 0x00, 0x00, 0x00): return head.count >= 44 && Array(head[40..<44]) == Array(" EMF".utf8)
+        default: return false
+        }
+    }
+
+    /// Settings are whatever the driver wrote; only what is certainly a part of the workbook is told apart: XML that
+    /// is no property list, in UTF-8 or UTF-16.
+    private static func startsAsWorkbookXML(_ part: PartName, _ package: ZipPackage) -> Bool {
+        guard let head = head(part, package) else { return true }
+        let blank: Set<UInt8> = [0x00, 0x09, 0x0A, 0x0D, 0x20, 0xEF, 0xBB, 0xBF, 0xFE, 0xFF]
+        guard let first = head.firstIndex(where: { !blank.contains($0) }), head[first] == 0x3C else { return false }
+        return !String(decoding: head[first...], as: UTF8.self).contains("<plist")
     }
 
     /// `BrtBeginCalcChain$` (MS-XLSB). The number is what every .xlsb of the corpora starts its chain with (18

@@ -364,8 +364,23 @@ def is_calc_chain(pkg, part):
     return ns in NS_MAIN and local == "calcChain"
 
 
+PICTURES = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF8", b"BM", b"II*\0", b"MM\0*", b"\xd7\xcd\xc6\x9a", b"\1\0\x09\0",
+            b"\2\0\x09\0")
+
+
 def is_picture(pkg, part):
-    return (pkg.content_type(part) or "").lower().startswith("image/")
+    """The content type and the signature."""
+    data = pkg.read(part)
+    return (pkg.content_type(part) or "").lower().startswith("image/") and (
+        data.startswith(PICTURES) or data[:4] == b"\1\0\0\0" and data[40:44] == b" EMF")
+
+
+def is_printer_settings(pkg, part):
+    """The content type, and no XML but a property list."""
+    start = pkg.read(part)[:1024].lstrip(b"\0\t\n\r \xef\xbb\xbf\xfe\xff")
+    return (pkg.content_type(part) or "").lower() == \
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.printersettings" and (
+            not start.startswith(b"<") or b"<plist" in start)
 
 
 def uneditable(pkg, items):
@@ -448,8 +463,7 @@ def printer_candidates(pkg):
         if rels_name(target) in pkg.parts:
             report[target] = "targetHasRelationships"
             continue
-        if (pkg.content_type(target) or "").lower() != \
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.printersettings":
+        if not is_printer_settings(pkg, target):
             report[target] = "notPrinterSettings"
             continue
         if source not in refs_cache:

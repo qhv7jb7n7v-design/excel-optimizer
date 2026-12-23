@@ -8,7 +8,7 @@ META-001 убирает из пакета служебные части, кот�
 
 Главное свойство: **удаляются только части, на которые ведёт ровно одна связь ожидаемого типа из ожидаемого источника; в остальном пакет побайтно равен исходному, кроме вырезанных элементов `Relationship`/`Override` и — для printerSettings — вырезанного атрибута `r:id` в начальных тегах `pageSetup` листа**.
 
-Эталон: `Tools/fixtures/pkg_reference.py`, проверка: `Tools/fixtures/check_pkg.py` (META-001 — 22/22: 19 фикстур, из них 3 — ещё и в режиме «пользователь отказался от printerSettingsReset»).
+Эталон: `Tools/fixtures/pkg_reference.py`, проверка: `Tools/fixtures/check_pkg.py` (META-001 — 24/24: 21 фикстура, из них 3 — ещё и в режиме «пользователь отказался от printerSettingsReset»).
 
 > Номера разделов ECMA-376 — по 5-му изданию; отмеченные † не сверены с текстом стандарта. Содержимое `corpus/private/` не цитируется.
 
@@ -25,7 +25,7 @@ META-001 убирает из пакета служебные части, кот�
 ### 2.1. Миниатюра
 
 1. Связи пакета `/_rels/.rels` типа `http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail`, внутренние. В Strict тип связи тот же: связи уровня пакета OPC не различаются (F-01, «Требование к Format layer»). Путь и расширение признаком не служат.
-2. Отклоняется (находка, операция для части не предлагается): цели нет (`META-001.targetMissing`; это ещё и связь на отсутствующую часть — по П-1 = А запись всей книги заблокирована, PKG-001 «Блокеры записи»); на часть ведёт ещё связь — например, тот же файл использован как картинка в рисунке (`META-001.sharedTarget`); у части свои связи (`targetHasRelationships`); тип содержимого части — не `image/*` (`META-001.notThumbnail`): в повреждённой книге связь может вести к данным.
+2. Отклоняется (находка, операция для части не предлагается): цели нет (`META-001.targetMissing`; это ещё и связь на отсутствующую часть — по П-1 = А запись всей книги заблокирована, PKG-001 «Блокеры записи»); на часть ведёт ещё связь — например, тот же файл использован как картинка в рисунке (`META-001.sharedTarget`); у части свои связи (`targetHasRelationships`); тип содержимого части — не `image/*` или начало части — не сигнатура PNG, JPEG, GIF, BMP, TIFF, WMF, EMF (`META-001.notThumbnail`): в повреждённой книге связь может вести к данным.
 3. Миниатюры частей (связь `thumbnail` из других частей, Part 2) не рассматриваются: в книгах не встречались, **не проверено**.
 
 ### 2.2. printerSettings (П-2 = Б, 18.12.2026)
@@ -36,7 +36,7 @@ META-001 убирает из пакета служебные части, кот�
 
 1. Цели нет → `META-001.targetMissing` и блокер П-1 `brokenRelationship` (книга только анализируется).
 2. Книга .xlsb или источник — не XML-часть → только находка, причина `binarySheet` (п. 2.4).
-3. На часть ведёт ещё связь → `sharedTarget`; у части свои связи → `targetHasRelationships`; тип содержимого части — не `…spreadsheetml.printerSettings` → `notPrinterSettings`; лист не читается (повреждён) → `unreadableSheet` — только находка. Правка идёт по байтам и только в UTF-8, поэтому до предложения проверяется, что вырезать удастся: лист с `pageSetup/@r:id` на эту часть не в UTF-8 → `unsupportedEncoding`; повтор `Override` для части → `repeatedOverride` (как в PKG-003, п. 2.3); не в UTF-8 `[Content_Types].xml` или `.rels` листа, если из них надо вырезать, → `packagePart`. Для миниатюры то же — находка `META-001.partUnreadable`, миниатюра остаётся.
+3. На часть ведёт ещё связь → `sharedTarget`; у части свои связи → `targetHasRelationships`; тип содержимого части — не `…spreadsheetml.printerSettings` или содержимое начинается как XML (кроме списка свойств `plist`: такой, возможно, пишет Excel для Mac — не проверено, в корпусах нет) → `notPrinterSettings`; лист не читается (повреждён) → `unreadableSheet` — только находка. Правка идёт по байтам и только в UTF-8, поэтому до предложения проверяется, что вырезать удастся: лист с `pageSetup/@r:id` на эту часть не в UTF-8 → `unsupportedEncoding`; повтор `Override` для части → `repeatedOverride` (как в PKG-003, п. 2.3); не в UTF-8 `[Content_Types].xml` или `.rels` листа, если из них надо вырезать, → `packagePart`. Для миниатюры то же — находка `META-001.partUnreadable`, миниатюра остаётся.
 4. Источник разбирается потоково (SAX2): собираются все атрибуты в пространстве имён связей (`…/officeDocument/2006/relationships` или Strict `purl.oclc.org/ooxml/officeDocument/relationships`) с их элементами. Если `Id` связи встречается где-то, кроме `pageSetup/@r:id` элемента основного пространства имён SpreadsheetML, — только находка, причина `referencedOutsidePageSetup` (вырезать атрибут недостаточно). Просматриваются и ячейки: `pageSetup` внутри `sheetData` — не параметры страницы, правка ячеек не касается, поэтому это тоже `referencedOutsidePageSetup`.
 5. Иначе часть — кандидат на удаление. Операция MEDIUM: подтверждение `printerSettingsReset` с предупреждением (п. 10). **Пользователь не подтвердил** → ничего не удаляется, в отчёте находка `META-001.printerSettingsPresent` (info) с причиной `declined`, числом частей и их следом.
 
@@ -255,11 +255,13 @@ public struct PrinterSettingsReport: Codable, Sendable {
 | `neg_printer_settings.xlsb` | .xlsb → только находка `binarySheet` |
 | `neg_printer_settings_shared.xlsx` | две связи на одну часть → `sharedTarget` |
 | `neg_printer_settings_is_strings.xlsx` | связь printerSettings ведёт к общим строкам → `notPrinterSettings` |
+| `neg_printer_settings_content.xlsx` | то же, и тип содержимого тоже говорит «настройки принтера»: решает содержимое |
 | `neg_printer_settings_referenced.xlsx` | `Id` связи ещё и в `legacyDrawingHF/@r:id` → `referencedOutsidePageSetup` |
 | `neg_printer_settings_utf16.xlsx` | лист в UTF-16 → `unsupportedEncoding`, книга пересжимается |
 | `neg_printer_settings_in_cell.xlsx`, `neg_printer_settings_in_cell_and_page.xlsx` | `pageSetup/@r:id` внутри ячейки; и там, и в параметрах страницы → `referencedOutsidePageSetup` |
 | `neg_thumbnail_shared.xlsx` | миниатюра — ещё и картинка рисунка → не предлагается |
 | `neg_thumbnail_is_strings.xlsx` | связь миниатюры ведёт к общим строкам → `notThumbnail` |
+| `neg_thumbnail_content.xlsx` | то же, и тип содержимого говорит `image/png`: решает сигнатура |
 | `neg_thumbnail_missing.xlsx` | связь на отсутствующую миниатюру → не предлагается, блокер `brokenRelationship` (П-1 = А) |
 | `neg_docprops.xlsx` | `core`, `app`, `custom` (с меткой MSIP) не трогаются |
 

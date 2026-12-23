@@ -45,6 +45,12 @@ struct ForgedDeletion: Sendable, CustomTestStringConvertible {
         ForgedDeletion(
             fixture: "META-001/neg_printer_settings_is_strings.xlsx", part: "/xl/sharedStrings.xml",
             rels: "/xl/worksheets/_rels/sheet1.xml.rels", id: "rId1"),
+        ForgedDeletion(
+            fixture: "META-001/neg_thumbnail_content.xlsx", part: "/xl/sharedStrings.xml", rels: "/_rels/.rels",
+            id: "rId4"),
+        ForgedDeletion(
+            fixture: "META-001/neg_printer_settings_content.xlsx", part: "/xl/sharedStrings.xml",
+            rels: "/xl/worksheets/_rels/sheet1.xml.rels", id: "rId1"),
     ]
 
     @Test(arguments: forged)

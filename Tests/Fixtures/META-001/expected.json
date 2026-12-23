@@ -14,6 +14,16 @@
   },
   "risk": "LOW"
  },
+ "neg_printer_settings_content.xlsx": {
+  "confirmations": [],
+  "delete": [],
+  "offered": true,
+  "overrides": [],
+  "printerSettingsReportOnly": {
+   "xl/sharedStrings.xml": "notPrinterSettings"
+  },
+  "risk": "LOW"
+ },
  "neg_printer_settings_in_cell.xlsx": {
   "confirmations": [],
   "delete": [],
@@ -77,6 +87,12 @@
    "xl/printerSettings/printerSettings1.bin": "unsupportedEncoding"
   },
   "risk": "LOW"
+ },
+ "neg_thumbnail_content.xlsx": {
+  "notOffered": [
+   "notThumbnail:xl/sharedStrings.xml"
+  ],
+  "offered": false
  },
  "neg_thumbnail_is_strings.xlsx": {
   "notOffered": [

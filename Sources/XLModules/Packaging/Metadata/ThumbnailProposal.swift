@@ -16,7 +16,7 @@ enum ThumbnailProposal {
         for relationship in context.graph.relationships(from: nil) where relationship.kind == .thumbnail {
             guard let verdict = MetadataDeletion.verdict(for: relationship, in: context) else { continue }
             switch verdict {
-            case .deletable(let part, _) where !DeletedPartCheck.isThumbnail(part, context):
+            case .deletable(let part, _) where try !DeletedPartCheck.isThumbnail(part, package, context):
                 findings.append(
                     factory.finding("notThumbnail", .warning, arguments: [.part(part)], subjects: [.part(part)]))
             case .deletable(let part, let relationship):

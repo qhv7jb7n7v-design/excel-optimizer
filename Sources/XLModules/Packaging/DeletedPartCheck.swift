@@ -3,7 +3,7 @@ import XLPackage
 
 /// Whether a part is what the relationship to it says (PKG-003 §2.3, META-001 §2.1–2.2). In a damaged workbook a
 /// relationship of the type "calculation chain" may lead to the styles or to a sheet: deleting its target would
-/// lose data. The content type must agree; for the chain, the content as well.
+/// lose data. The content type must agree, and so must the content (review of 0.3, Д-12).
 enum DeletedPartCheck {
     /// `BrtBeginCalcChain$` (MS-XLSB), the first record of the chain in every .xlsb of the corpora.
     private static let beginCalcChain: UInt16 = 528
@@ -12,12 +12,53 @@ enum DeletedPartCheck {
         (context.graph.contentTypes.contentType(of: part) ?? "").lowercased()
     }
 
-    static func isThumbnail(_ part: PartName, _ context: AnalysisContext) -> Bool {
-        type(of: part, context).hasPrefix("image/")
+    /// The content type and the first bytes of a picture. Throws `PartReadError.io` only, as the next.
+    static func isThumbnail(
+        _ part: PartName, _ package: any ReadOnlyPackage, _ context: AnalysisContext
+    ) throws -> Bool {
+        guard type(of: part, context).hasPrefix("image/"), let start = try start(of: part, package) else {
+            return false
+        }
+        return pictures.contains { start.starts(with: $0) }
+            || start.starts(with: [1, 0, 0, 0]) && start.dropFirst(40).starts(with: " EMF".utf8)
     }
 
-    static func isPrinterSettings(_ part: PartName, _ context: AnalysisContext) -> Bool {
-        type(of: part, context) == "application/vnd.openxmlformats-officedocument.spreadsheetml.printersettings"
+    /// The content type; the content is a driver's own, but no part of a workbook in XML. A property list may be
+    /// printer settings of a Mac (not checked against a file: there is none in the corpora).
+    static func isPrinterSettings(
+        _ part: PartName, _ package: any ReadOnlyPackage, _ context: AnalysisContext
+    ) throws -> Bool {
+        guard type(of: part, context) == "application/vnd.openxmlformats-officedocument.spreadsheetml.printersettings",
+            let start = try start(of: part, package)
+        else { return false }
+        let text = start.drop { [0, 0x09, 0x0A, 0x0D, 0x20, 0xEF, 0xBB, 0xBF, 0xFE, 0xFF].contains($0) }
+        return text.first != UInt8(ascii: "<") || String(decoding: text, as: UTF8.self).contains("<plist")
+    }
+
+    /// PNG, JPEG, GIF, BMP, TIFF, WMF with the placeable header and without it (type 1 or 2, header of 9 words).
+    private static let pictures: [[UInt8]] = [
+        [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], [0xFF, 0xD8, 0xFF], Array("GIF8".utf8), Array("BM".utf8),
+        [0x49, 0x49, 0x2A, 0], [0x4D, 0x4D, 0, 0x2A], [0xD7, 0xCD, 0xC6, 0x9A], [1, 0, 9, 0], [2, 0, 9, 0],
+    ]
+
+    /// Up to 1 KiB; nil: the part cannot be read.
+    private static func start(of part: PartName, _ package: any ReadOnlyPackage) throws -> [UInt8]? {
+        do {
+            let stream = try package.stream(part)
+            var bytes = [UInt8](repeating: 0, count: 1 << 10)
+            var filled = 0
+            while filled < bytes.count {
+                let count = try bytes.withUnsafeMutableBytes {
+                    try stream.read(into: UnsafeMutableRawBufferPointer(rebasing: $0[filled...]))
+                }
+                if count == 0 { break }
+                filled += count
+            }
+            return Array(bytes[..<filled])
+        } catch let error as PartReadError {
+            if case .io = error { throw error }
+            return nil
+        }
     }
 
     /// False also for a part that cannot be read. Throws `PartReadError.io` and `CancellationError` only.

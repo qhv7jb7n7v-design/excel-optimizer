@@ -49,7 +49,7 @@ enum PrinterSettingsProposal {
             case .sharedTarget(let part): kept[part] = .sharedTarget
             case .targetHasRelationships(let part): kept[part] = .targetHasRelationships
             case .targetMissing: break
-            case .deletable(let part, _) where !DeletedPartCheck.isPrinterSettings(part, context):
+            case .deletable(let part, _) where try !DeletedPartCheck.isPrinterSettings(part, package, context):
                 kept[part] = .notPrinterSettings
             case .deletable(let part, let relationship):
                 perSheet[source, default: []].append(Candidate(part: part, relationship: relationship))
