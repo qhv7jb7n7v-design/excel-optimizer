@@ -1,0 +1,146 @@
+{
+ "neg_merge_apply_flags.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {},
+  "note": "a flag of the sample differs: not the same look",
+  "offered": false
+ },
+ "neg_merge_builtins.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {},
+  "note": "two built-in styles of one look both stay",
+  "offered": false
+ },
+ "neg_merge_extension.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {},
+  "note": "a style with an extension is neither taken away nor taken into",
+  "offered": false
+ },
+ "neg_merge_two_table_names.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {},
+  "note": "both names are used by a table",
+  "offered": false
+ },
+ "pos_merge_basic.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {
+   "Alpha 2": "Alpha"
+  },
+  "note": "two used styles of one look: the longer name goes, its cells move",
+  "offered": true,
+  "samplesAfter": 2
+ },
+ "pos_merge_builtin.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {
+   "Zz": "Title"
+  },
+  "note": "the built-in name stays even when it is longer",
+  "offered": true,
+  "samplesAfter": 2
+ },
+ "pos_merge_font_by_content.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {
+   "Alpha 2": "Alpha"
+  },
+  "note": "different fontId, equal fonts: the same look",
+  "offered": true,
+  "samplesAfter": 2
+ },
+ "pos_merge_into_normal.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {
+   "Normal 2": "Normal"
+  },
+  "note": "a copy of Normal gives its cells to the sample 0",
+  "offered": true,
+  "samplesAfter": 1
+ },
+ "pos_merge_macro_book.xlsm": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": true
+  },
+  "into": {
+   "Alpha 2": "Alpha"
+  },
+  "note": "macros: a line about style names besides the confirmation",
+  "offered": true,
+  "samplesAfter": 2
+ },
+ "pos_merge_numfmt_by_code.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {
+   "P 2": "P"
+  },
+  "note": "equal apply flags",
+  "offered": true,
+  "samplesAfter": 2
+ },
+ "pos_merge_shared_sample.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {
+   "Alpha 2": "Alpha"
+  },
+  "note": "two names of one sample: the name goes, the sample stays",
+  "offered": true,
+  "samplesAfter": 2
+ },
+ "pos_merge_table_name.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {
+   "A": "Kept name"
+  },
+  "note": "a name a table uses is the one that stays",
+  "offered": true,
+  "samplesAfter": 2
+ },
+ "pos_merge_visible.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {
+   "A": "Beta"
+  },
+  "note": "a visible style is preferred over a hidden one with a shorter name",
+  "offered": true,
+  "samplesAfter": 2
+ }
+}

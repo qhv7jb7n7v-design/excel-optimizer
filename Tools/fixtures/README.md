@@ -19,9 +19,9 @@ Dev-инструменты, в поставку не входят. Фиксту�
 | [RANGE-003 — Дубли условного форматирования](../../docs/techcards/RANGE-003.md) | 3.1 | на утверждении |
 | [NAME-001 — Неиспользуемые и битые имена](../../docs/techcards/NAME-001.md) | 4.1 | на утверждение |
 | [LINK-001 — Неиспользуемые внешние связи](../../docs/techcards/LINK-001.md) | 4.1 | на утверждение |
-| [A-04 — Анализ стилей](../../docs/techcards/A-04.md) | 5.1 | черновик 22.12.2026 |
-| [STYLE-003 — Неиспользуемые именованные стили](../../docs/techcards/STYLE-003.md) | 5.1 | черновик 22.12.2026 |
-| [O-06 — Чистка dxfs](../../docs/techcards/O-06.md) | 5.1 | черновик 22.12.2026 |
+| [A-04 — Анализ стилей](../../docs/techcards/A-04.md) | 5.1 | утверждена 23.12.2026 |
+| [STYLE-003 — Неиспользуемые именованные стили](../../docs/techcards/STYLE-003.md) | 5.1 | утверждена 23.12.2026 |
+| [O-06 — Чистка dxfs и слияние именованных стилей](../../docs/techcards/O-06.md) | 5.1 | утверждена 23.12.2026 |
 
 Шаблон новой техкарты: [techcards/_template.md](../../docs/techcards/_template.md).
 
@@ -56,9 +56,10 @@ python3 -I Tools/fixtures/make_range003_fixtures.py Tests/Fixtures/RANGE-003
 python3 -I Tools/fixtures/make_range003_fixtures.py check Tests/Fixtures/RANGE-003   # 28/28 и 4 подмены
 python3 -I Tools/fixtures/make_name001_fixtures.py Tests/Fixtures            # NAME-001 и LINK-001; только stdlib
 python3 -I Tools/fixtures/make_name001_fixtures.py check Tests/Fixtures      # 43/43 и 9 подмен
-# A-04, STYLE-003, O-06: один генератор и один эталон (style_reference.py), только stdlib; папки Tests/Fixtures/{A-04,STYLE-003,O-06}
+# A-04, STYLE-003, O-06: один генератор и один эталон (style_reference.py), только stdlib; папки Tests/Fixtures/{A-04,STYLE-003,STYLE-002,O-06}
 python3 -I Tools/fixtures/make_style_fixtures.py Tests/Fixtures
-python3 -I Tools/fixtures/make_style_fixtures.py check Tests/Fixtures                 # 88/88: план, применение, L2-правила V-07 и 51 подмена
+python3 -I Tools/fixtures/make_style_fixtures.py check Tests/Fixtures                 # 131/131: план, применение, L2-правила V-07 и подмены
+python3 -I Tools/fixtures/make_style_speed_books.py <папка>                          # пары «до/после» для замеров скорости в Excel, вне репозитория
 # эталоны: Tools/range001_measure.py, range002_measure.py, range003_measure.py, name001_measure.py (plan <книга>; только чтение)
 # эталон операций 0.2 на одной книге (результат — новый файл, исходник не меняется):
 # python3 -I Tools/fixtures/pkg_reference.py <книга> --ops PKG-003,META-001,PKG-001 --out <результат>

@@ -2,7 +2,7 @@
 """Fixtures for the style techcards A-04, STYLE-003 and O-06 (release 0.5), their expected.json, and the check against
 the reference (style_reference.py). Dev tool, stdlib only; every fixture is built by hand, nothing is skipped.
 
-  python3 -I Tools/fixtures/make_style_fixtures.py Tests/Fixtures        # writes STYLE-003/, O-06/, A-04/ under it
+  python3 -I Tools/fixtures/make_style_fixtures.py Tests/Fixtures        # writes STYLE-003/, STYLE-002/, O-06/, A-04/ under it
   python3 -I Tools/fixtures/make_style_fixtures.py check Tests/Fixtures  # reference vs expected + substitution tests
 
 expected.json is written from the descriptions below by hand, not from the reference output.
@@ -18,8 +18,9 @@ import make_range001_fixtures as F  # noqa: E402
 import style_reference as R  # noqa: E402
 
 NS, NSR = F.NS_T, F.NSR_T
-FIX = {"STYLE-003": {}, "O-06": {}, "A-04": {}}
-EXP = {"STYLE-003": {}, "O-06": {}, "A-04": {}}
+CARDS = ("STYLE-003", "STYLE-002", "O-06", "A-04")
+FIX = {c: {} for c in CARDS}
+EXP = {c: {} for c in CARDS}
 RED = '<dxf><fill><patternFill><bgColor rgb="FFFFC7CE"/></patternFill></fill></dxf>'
 RED_THEME = '<dxf><fill><patternFill><bgColor theme="5"/></patternFill></fill></dxf>'
 BOLD = "<dxf><font><b/></font></dxf>"
@@ -27,12 +28,13 @@ ITALIC = "<dxf><font><i/></font></dxf>"
 BOLD_EXT = '<dxf><font><b/></font><extLst><ext uri="{00000000-0000-0000-0000-000000000002}"/></extLst></dxf>'
 
 
-def N(name, font=None, builtin=None, ext=False, xf=None):
-    """A named style. font: which font its sample has (equal fonts = equal content); xf: share the sample of another."""
-    return {"name": name, "font": font, "builtin": builtin, "ext": ext, "xf": xf}
+def N(name, font=None, builtin=None, ext=False, xf=None, attrs="", hidden=False):
+    """A named style. font: which font its sample has (equal fonts = equal content); xf: share the sample of another;
+    attrs: more attributes of the sample."""
+    return {"name": name, "font": font, "builtin": builtin, "ext": ext, "xf": xf, "attrs": attrs, "hidden": hidden}
 
 
-def styles(named=(), cellxfs=(0, ), dxfs=(), table_styles="", ext="", lists=True):
+def styles(named=(), cellxfs=(0, ), dxfs=(), table_styles="", ext="", lists=True, same_fonts=None, numfmts=()):
     """Normal is sample 0. Named style k (1-based) gets sample k unless `xf` shares another one. cellxfs: xfId per cellXf."""
     named = list(named)
     samples, cs = ['<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>'], ['<cellStyle name="Normal" xfId="0" builtinId="0"/>']
@@ -41,15 +43,18 @@ def styles(named=(), cellxfs=(0, ), dxfs=(), table_styles="", ext="", lists=True
         font = s["font"] if s["font"] is not None else k
         nfonts = max(nfonts, font + 1)
         if s["xf"] is None:
-            samples.append(f'<xf numFmtId="0" fontId="{font}" fillId="0" borderId="0"/>')
+            samples.append(f'<xf numFmtId="0" fontId="{font}" fillId="0" borderId="0"{s["attrs"]}/>')
             xf = len(samples) - 1
         else:
             xf = s["xf"]
         b = f' builtinId="{s["builtin"]}"' if s["builtin"] is not None else ""
+        if s["hidden"]:
+            b += ' hidden="1"'
         child = '><extLst><ext uri="{00000000-0000-0000-0000-000000000003}"/></extLst></cellStyle>' if s["ext"] else "/>"
         cs.append(f'<cellStyle name="{s["name"]}" xfId="{xf}"{b}{child}')
-    fonts = "".join(f'<font><sz val="{11 + i}"/><name val="Calibri"/></font>' for i in range(nfonts))
-    body = (f'<fonts count="{nfonts}">{fonts}</fonts>'
+    fonts = "".join(f'<font><sz val="{11 + (same_fonts or {}).get(i, i)}"/><name val="Calibri"/></font>' for i in range(nfonts))
+    fmts = "".join(f'<numFmt numFmtId="{i}" formatCode="{c}"/>' for i, c in numfmts)
+    body = ((f'<numFmts count="{len(numfmts)}">{fmts}</numFmts>' if numfmts else "") + f'<fonts count="{nfonts}">{fonts}</fonts>'
             '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
             '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>')
     if lists:
@@ -150,6 +155,59 @@ def build_style003():
     s3("neg_no_style_lists.xlsx", book(styles(lists=False)), blockers=["noStyleSheet"], note="no cellStyleXfs")
 
 
+# ------------------------------------------------------------------ STYLE-002, named styles (card O-06, section 2.4)
+
+def s2(name, parts, into=None, blockers=(), flags=None, samples_after=None, note=""):
+    into = into or {}
+    e = {"note": note, "offered": bool(into), "blockers": list(blockers), "into": into,
+         "flags": flags or {"macrosMayUseStyleNames": False}}
+    if samples_after is not None:
+        e["samplesAfter"] = samples_after
+    add("STYLE-002", name, parts, e)
+
+
+def build_style002():
+    USED, TWO = (0, 1, 2), sheet((0, 1, 2))
+    s2("pos_merge_basic.xlsx", book(styles([N("Alpha", font=1), N("Alpha 2", font=1)], cellxfs=USED), TWO),
+       {"Alpha 2": "Alpha"}, samples_after=2, note="two used styles of one look: the longer name goes, its cells move")
+    s2("pos_merge_font_by_content.xlsx",
+       book(styles([N("Alpha", font=1), N("Alpha 2", font=2)], cellxfs=USED, same_fonts={2: 1}), TWO),
+       {"Alpha 2": "Alpha"}, samples_after=2, note="different fontId, equal fonts: the same look")
+    s2("pos_merge_into_normal.xlsx", book(styles([N("Normal 2", font=0)], cellxfs=(0, 1)), sheet((0, 1))),
+       {"Normal 2": "Normal"}, samples_after=1, note="a copy of Normal gives its cells to the sample 0")
+    s2("pos_merge_builtin.xlsx",
+       book(styles([N("Zz", font=1), N("Title", font=1, builtin=15)], cellxfs=USED), TWO),
+       {"Zz": "Title"}, samples_after=2, note="the built-in name stays even when it is longer")
+    s2("pos_merge_visible.xlsx",
+       book(styles([N("A", font=1, hidden=True), N("Beta", font=1)], cellxfs=USED), TWO),
+       {"A": "Beta"}, samples_after=2, note="a visible style is preferred over a hidden one with a shorter name")
+    s2("pos_merge_shared_sample.xlsx", book(styles([N("Alpha", font=1), N("Alpha 2", xf=1)], cellxfs=(0, 1)), sheet((0, 1))),
+       {"Alpha 2": "Alpha"}, samples_after=2, note="two names of one sample: the name goes, the sample stays")
+    s2("pos_merge_table_name.xlsx",
+       book(styles([N("A", font=1), N("Kept name", font=1)], cellxfs=USED), TWO,
+            table_xml=table(cols=(("A", ' dataCellStyle="Kept name"'), ("B", "")))),
+       {"A": "Kept name"}, samples_after=2, note="a name a table uses is the one that stays")
+    s2("pos_merge_numfmt_by_code.xlsx",
+       book(styles([N("P", font=1, attrs=' applyNumberFormat="1"'), N("P 2", font=1, attrs=' applyNumberFormat="1"')],
+                   cellxfs=USED), TWO), {"P 2": "P"}, samples_after=2, note="equal apply flags")
+    s2("neg_merge_apply_flags.xlsx",
+       book(styles([N("Alpha", font=1), N("Alpha 2", font=1, attrs=' applyFont="0"')], cellxfs=USED), TWO),
+       note="a flag of the sample differs: not the same look")
+    s2("neg_merge_builtins.xlsx",
+       book(styles([N("Title", font=1, builtin=15), N("Heading 1", font=1, builtin=16)], cellxfs=USED), TWO),
+       note="two built-in styles of one look both stay")
+    s2("neg_merge_extension.xlsx",
+       book(styles([N("Alpha", font=1), N("Alpha 2", font=1, ext=True)], cellxfs=USED), TWO),
+       note="a style with an extension is neither taken away nor taken into")
+    s2("neg_merge_two_table_names.xlsx",
+       book(styles([N("A", font=1), N("B", font=1)], cellxfs=USED), TWO,
+            table_xml=table(cols=(("A", ' dataCellStyle="A"'), ("B", ' dataCellStyle="B"')))),
+       note="both names are used by a table")
+    s2("pos_merge_macro_book.xlsm", book(styles([N("Alpha", font=1), N("Alpha 2", font=1)], cellxfs=USED), TWO, ext="xlsm"),
+       {"Alpha 2": "Alpha"}, flags={"macrosMayUseStyleNames": True}, samples_after=2,
+       note="macros: a line about style names besides the confirmation")
+
+
 # ------------------------------------------------------------------ O-06
 
 def o6(name, parts, mapping=None, new_count=None, unused=(), merged=0, refs=0, blockers=(), offered=None, kept=(), note=""):
@@ -225,6 +283,9 @@ def build_a04():
        {"named": {"unused": 0, "heldByTables": 1}}, "Foo is held by a table, not unused")
     a4("pos_named_duplicates.xlsx", book(styles([N("A", font=1), N("B", font=1), N("C", font=1), N("D", font=2)])),
        {"named": {"duplicateGroups": 1, "duplicateExtra": 2}}, "A, B, C have equal content: one group, two extra")
+    a4("pos_named_mergeable.xlsx", book(styles([N("A", font=1), N("B", font=1), N("C", font=1)], cellxfs=(0, 1, 2)),
+                                       sheet((0, 1, 2))),
+       {"named": {"unused": 1, "mergeable": 1, "duplicateExtra": 2}}, "A and B are used and look the same; C is unused")
     a4("pos_cellxf_unused.xlsx", book(styles(cellxfs=(0, 0, 0)), sheet((1, ))),
        {"cellXfs": {"total": 3, "unused": 1, "duplicates": 2}}, "index 0 counts as used; xf 2 is not used; the three are equal")
     a4("pos_dxf_kinds.xlsx", book(styles(dxfs=(RED, BOLD, ITALIC, BOLD, RED),
@@ -249,6 +310,7 @@ def build_a04():
 
 def write_all(folder):
     build_style003()
+    build_style002()
     build_o06()
     build_a04()
     for card in FIX:
@@ -291,6 +353,30 @@ def tamper_named(old, plan):
     return out
 
 
+def tamper_merge(old, plan):
+    out = []
+    st = R.sheet_styles(old)[1]
+    builtin = [s.get("name") for s in st["cellStyles"] if s.get("builtinId") is not None and s.get("builtinId") != "0"]
+    if builtin and builtin[0] not in plan["removed"]:
+        out.append(("removed a built-in style", R.apply_merge(old, {**plan, "removed": plan["removed"] + builtin[:1]})))
+    new = R.apply_merge(old, plan)
+    root = R.ET.fromstring(new[R.STYLES])
+    xfs = list(root.find(R.Q("cellXfs")))
+    if len(xfs) > 1:
+        xfs[-1].set("xfId", "0" if xfs[-1].get("xfId") != "0" else "1")
+        t = dict(new)
+        t[R.STYLES] = R.ET.tostring(root)
+        out.append(("a cell format moved to another style", t))
+    held = R.table_names(old)
+    name = [s.get("name") for s in st["cellStyles"] if s.get("name").lower() in held]
+    if name:
+        out.append(("removed a name a table uses", R.apply_merge(old, {**plan, "removed": plan["removed"] + name[:1]})))
+    t = dict(new)
+    t["xl/worksheets/sheet1.xml"] = new["xl/worksheets/sheet1.xml"].replace(b"<v>1</v>", b"<v>7</v>")
+    out.append(("changed a sheet", t))
+    return out
+
+
 def tamper_dxf(old, plan):
     out = []
     new = R.apply_dxf(old, plan)
@@ -325,7 +411,7 @@ def check(folder):
         fails += 1
         print(f"FAIL {card}/{name}: {msg}")
 
-    for card in ("STYLE-003", "O-06", "A-04"):
+    for card in CARDS:
         exp = json.load(open(os.path.join(folder, card, "expected.json")))
         for name, e in sorted(exp.items()):
             total += 1
@@ -333,6 +419,25 @@ def check(folder):
             if card == "A-04":
                 for m in subset(R.analyze(parts), e["expect"]):
                     fail(card, name, m)
+            elif card == "STYLE-002":
+                p = R.plan_merge(parts, macros=name.endswith(".xlsm"))
+                for k in ("offered", "blockers", "flags", "into"):
+                    if p[k] != e[k]:
+                        fail(card, name, f"{k}: {p[k]} != {e[k]}")
+                if p["offered"]:
+                    new = R.apply_merge(parts, p)
+                    for m in R.verify_named(parts, new, merge=True):
+                        fail(card, name, "verify: " + m)
+                    got = len(R.sheet_styles(new)[1]["cellStyleXfs"])
+                    if got != e["samplesAfter"]:
+                        fail(card, name, f"samplesAfter {got} != {e['samplesAfter']}")
+                    total += 1                                       # without the merge declared L2 must refuse
+                    if not R.verify_named(parts, new):
+                        fail(card, name, "L2 let a merge pass that was not declared")
+                    for label, bad in tamper_merge(parts, p):
+                        total += 1
+                        if not R.verify_named(parts, bad, merge=True):
+                            fail(card, name, f"L2 did not catch: {label}")
             elif card == "STYLE-003":
                 p = R.plan_named(parts, macros=name.endswith(".xlsm"))
                 for k in ("offered", "blockers", "flags"):
@@ -344,6 +449,11 @@ def check(folder):
                     new = R.apply_named(parts, p)
                     for m in R.verify_named(parts, new):
                         fail(card, name, "verify: " + m)
+                    both = R.plan_merge(new, macros=name.endswith(".xlsm"))     # STYLE-003 then STYLE-002, checked together
+                    if both["offered"]:
+                        total += 1
+                        for m in R.verify_named(parts, R.apply_merge(new, both), merge=True):
+                            fail(card, name, "verify both: " + m)
                     got = len(R.sheet_styles(new)[1]["cellStyleXfs"])
                     if "samplesAfter" in e and got != e["samplesAfter"]:
                         fail(card, name, f"samplesAfter {got} != {e['samplesAfter']}")

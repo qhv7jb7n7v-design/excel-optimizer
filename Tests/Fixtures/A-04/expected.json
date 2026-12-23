@@ -81,6 +81,16 @@
   },
   "note": "A, B, C have equal content: one group, two extra"
  },
+ "pos_named_mergeable.xlsx": {
+  "expect": {
+   "named": {
+    "duplicateExtra": 2,
+    "mergeable": 1,
+    "unused": 1
+   }
+  },
+  "note": "A and B are used and look the same; C is unused"
+ },
  "pos_overview.xlsx": {
   "expect": {
    "cellXfs": {

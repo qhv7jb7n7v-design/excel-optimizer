@@ -3,6 +3,7 @@
 
   analyze(parts)            the numbers of A-04
   plan_named / apply_named  STYLE-003: unused named styles
+  plan_merge / apply_merge  STYLE-002: named styles with equal content become one
   plan_dxf / apply_dxf      O-06: unused and duplicate dxfs, all dxfId references renumbered
   verify_named / verify_dxf the L2 (V-07) rules: allowed style (content), not the index; written apart from the plans
 
@@ -29,6 +30,9 @@ KNOWN_DXF = {("cfRule", "dxfId"), ("colorFilter", "dxfId"), ("sortCondition", "d
              ("format", "dxfId"), ("tableStyleElement", "dxfId"), ("slicerStyleElement", "dxfId"),
              ("timelineStyleElement", "dxfId")}
 TABLE_NAME_ATTRS = ("headerRowCellStyle", "dataCellStyle", "totalsRowCellStyle")
+STYLE_ATTRS = {"name", "xfId", "builtinId", "customBuiltin", "iLevel", "hidden"}
+INDEX_ATTRS = ("numFmtId", "fontId", "fillId", "borderId", "xfId")
+OUTLINE_BUILTINS = ("1", "2")                                # RowLevel_n, ColLevel_n: not in the gallery
 
 
 def load(path):
@@ -73,7 +77,7 @@ def resolved(root_lists, xf):
     fid = xf.get("numFmtId", "0")
     return "|".join([nf.get(fid, "builtin" + fid), pick("fontId", L["fonts"]), pick("fillId", L["fills"]),
                      pick("borderId", L["borders"]), "".join(canon(c) for c in xf),
-                     ",".join("%s=%s" % (k, xf.get(k)) for k in sorted(xf.attrib) if k.startswith("apply"))])
+                     ",".join("%s=%s" % (k, xf.get(k)) for k in sorted(xf.attrib) if k not in INDEX_ATTRS)])
 
 
 # --------------------------------------------------------------------------- A-04
@@ -124,6 +128,8 @@ def analyze(parts):
         if j < len(L["cellStyleXfs"]):
             groups.setdefault(resolved(L, L["cellStyleXfs"][j]), []).append(s)
     dup_groups = [g for g in groups.values() if len(g) > 1]
+    after = plan_named(parts)
+    merge = plan_merge(apply_named(parts, after) if after["offered"] else parts)
     refs, unknown = dxf_references(parts)
     dused = {r[4] for r in refs if r[4] < len(L["dxfs"])}
     dfp = [canon(e) for e in L["dxfs"]]
@@ -139,12 +145,16 @@ def analyze(parts):
                     "duplicates": len(xfs) - len(set(cx_keys))},
         "named": {"total": len(named), "builtin": len(named) - len(custom), "custom": len(custom), "unused": len(unused),
                   "heldByTables": len(held), "duplicateGroups": len(dup_groups),
-                  "duplicateExtra": sum(len(g) - 1 for g in dup_groups)},
+                  "duplicateExtra": sum(len(g) - 1 for g in dup_groups), "mergeable": len(merge["removed"])},
         "dxfs": {"total": len(dfp), "unused": len([i for i in range(len(dfp)) if i not in dused]),
                  "distinct": len(set(dfp)), "duplicates": len(dfp) - len(set(dfp)), "references": dict(sorted(kinds.items())),
                  "outOfRange": len([r for r in refs if r[4] >= len(dfp)]), "unknownReferences": len(unknown)},
         "fonts": {"total": len(L["fonts"]), "unused": len([i for i in range(len(L["fonts"])) if i not in ref_xf("fontId")])},
     }
+
+
+def has_extension(s):
+    return bool(len(s) or set(s.attrib) - STYLE_ATTRS)
 
 
 # --------------------------------------------------------------------------- STYLE-003
@@ -169,7 +179,7 @@ def plan_named(parts, macros=False):
             kept.append([name, "referencedByCellXf"])
         elif name.lower() in N:
             kept.append([name, "referencedByTable"])
-        elif len(s) or set(s.attrib) - {"name", "xfId", "builtinId", "customBuiltin", "iLevel", "hidden"}:
+        elif has_extension(s):
             kept.append([name, "extension"])
         else:
             removed.append(name)
@@ -177,15 +187,20 @@ def plan_named(parts, macros=False):
             "flags": {"macrosMayUseStyleNames": bool(macros and removed)}}
 
 
-def apply_named(parts, plan):
+def _drop_names(parts, gone, move):
+    """Cuts the named styles `gone`; a sample that loses its last name hands its cell formats to move[sample]."""
     root, L = sheet_styles(parts)
-    gone = set(plan["removed"])
     cs_sec, csx_sec, cx_sec = root.find(Q("cellStyles")), root.find(Q("cellStyleXfs")), root.find(Q("cellXfs"))
     drop_cs = [s for s in L["cellStyles"] if s.get("name") in gone]
     for s in drop_cs:
         cs_sec.remove(s)
-    still = {int(s.get("xfId", "0")) for s in cs_sec} | {int(x.get("xfId", "0")) for x in cx_sec}
-    drop_xf = {int(s.get("xfId", "0")) for s in drop_cs} - still
+    named = {int(s.get("xfId", "0")) for s in cs_sec}
+    drop_xf = {int(s.get("xfId", "0")) for s in drop_cs} - named
+    for x in cx_sec:
+        j = int(x.get("xfId", "0"))
+        if j in drop_xf and j in move:
+            x.set("xfId", str(move[j]))
+    drop_xf -= {int(x.get("xfId", "0")) for x in cx_sec}
     keep = [i for i in range(len(L["cellStyleXfs"])) if i not in drop_xf]
     new = {old: n for n, old in enumerate(keep)}
     for i in sorted(drop_xf, reverse=True):
@@ -200,22 +215,71 @@ def apply_named(parts, plan):
     return out
 
 
-def verify_named(old, new):
-    """V-07 for STYLE-003. Returns a list of problems; [] means the copy is allowed."""
+def apply_named(parts, plan):
+    return _drop_names(parts, set(plan["removed"]), {})
+
+
+# --------------------------------------------------------------------------- STYLE-002, named styles
+
+def plan_merge(parts, macros=False):
+    """Named styles whose samples look the same become one. Run after apply_named when STYLE-003 is selected too."""
+    none = {"offered": False, "removed": [], "into": {}, "flags": {"macrosMayUseStyleNames": False}}
+    st = sheet_styles(parts)
+    if st is None or not st[1]["cellStyleXfs"]:
+        return {**none, "blockers": ["noStyleSheet"]}
+    root, L = st
+    n = len(L["cellStyleXfs"])
+    if any(int(x.get("xfId", "0")) >= n for x in L["cellXfs"] + L["cellStyles"]):
+        return {**none, "blockers": ["invalidReference"]}
+    held = table_names(parts)
+    groups = {}
+    for order, s in enumerate(L["cellStyles"]):
+        if has_extension(s) or s.get("builtinId") in OUTLINE_BUILTINS:
+            continue
+        xf = L["cellStyleXfs"][int(s.get("xfId", "0"))]
+        groups.setdefault(resolved(L, xf), []).append((order, s))
+    into, move = {}, {}
+    for members in groups.values():
+        rank = lambda m: (m[1].get("hidden") in ("1", "true"), m[1].get("builtinId") is None,
+                          m[1].get("name").lower() not in held, len(m[1].get("name")), m[0])
+        best = min(members, key=rank)[1]
+        for _, s in members:
+            name = s.get("name")
+            if s is best or s.get("builtinId") is not None or name.lower() in held:
+                continue
+            into[name] = best.get("name")
+            move[int(s.get("xfId", "0"))] = int(best.get("xfId", "0"))
+    return {"offered": bool(into), "blockers": [], "removed": sorted(into), "into": into,
+            "move": move, "flags": {"macrosMayUseStyleNames": bool(macros and into)}}
+
+
+def apply_merge(parts, plan):
+    return _drop_names(parts, set(plan["removed"]), plan["move"])
+
+
+def verify_named(old, new, merge=False):
+    """V-07 for STYLE-003 and, with merge=True, STYLE-002. Returns a list of problems; [] means the copy is allowed."""
     problems = []
     a, b = sheet_styles(old), sheet_styles(new)
     (ra, La), (rb, Lb) = a, b
     if len(La["cellXfs"]) != len(Lb["cellXfs"]):
         return ["cellXfs count changed"]
-    name_of = lambda L, j: next((s.get("name") for s in L["cellStyles"] if int(s.get("xfId", "0")) == j), None)
+    names_at = lambda L, j: {s.get("name") for s in L["cellStyles"] if int(s.get("xfId", "0")) == j}
+    all_b = {s.get("name") for s in Lb["cellStyles"]}
     for i, (x, y) in enumerate(zip(La["cellXfs"], Lb["cellXfs"])):
         ja, jb = int(x.get("xfId", "0")), int(y.get("xfId", "0"))
+        if jb >= len(Lb["cellStyleXfs"]):
+            problems.append(f"cellXf {i}: xfId out of range")
+            continue
         if resolved(La, x) != resolved(Lb, y):
             problems.append(f"cellXf {i}: own content differs")
         if resolved(La, La["cellStyleXfs"][ja]) != resolved(Lb, Lb["cellStyleXfs"][jb]):
             problems.append(f"cellXf {i}: sample of the style differs")
-        if name_of(La, ja) != name_of(Lb, jb):
+        was, now = names_at(La, ja), names_at(Lb, jb)
+        if not merge and was != now:
             problems.append(f"cellXf {i}: style name differs")
+        if merge and (bool(was) != bool(now) or (was & all_b) - now):
+            problems.append(f"cellXf {i}: moved to another style")
     names_a = {s.get("name"): s for s in La["cellStyles"]}
     names_b = {s.get("name"): s for s in Lb["cellStyles"]}
     R, N = {int(x.get("xfId", "0")) for x in La["cellXfs"]}, table_names(old)
@@ -223,11 +287,16 @@ def verify_named(old, new):
         s = names_a[n]
         if s.get("builtinId") is not None or int(s.get("xfId", "0")) == 0:
             problems.append(f"{n}: builtin or Normal removed")
-        if int(s.get("xfId", "0")) in R:
+        look = resolved(La, La["cellStyleXfs"][int(s.get("xfId", "0"))])
+        twins = [t for t in names_b.values() if resolved(Lb, Lb["cellStyleXfs"][int(t.get("xfId", "0"))]) == look] if merge else []
+        hidden = lambda e: e.get("hidden") in ("1", "true")
+        if twins and not hidden(s) and all(hidden(t) for t in twins):
+            problems.append(f"{n}: a visible style gave way to hidden ones")
+        if int(s.get("xfId", "0")) in R and not twins:
             problems.append(f"{n}: a cellXf uses it")
         if n.lower() in N:
             problems.append(f"{n}: a table uses it by name")
-        if len(s) or set(s.attrib) - {"name", "xfId", "builtinId", "customBuiltin", "iLevel", "hidden"}:
+        if has_extension(s):
             problems.append(f"{n}: has an extension")
     for n in set(names_b) - set(names_a):
         problems.append(f"{n}: a new style")
