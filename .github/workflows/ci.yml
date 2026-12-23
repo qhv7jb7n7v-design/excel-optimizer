@@ -17,6 +17,9 @@ jobs:
     name: macOS arm64 — build, test, lint
     runs-on: macos-26
     timeout-minutes: 40  # with the release build of xlopt and the release files
+    env:
+      HEAVY_TESTS: "HeavyNamesTests|CombinationTests"
+      CLOCK_TESTS: "AnalyzerLoadTests|LinearTime"
     steps:
       - uses: actions/checkout@v7
       - name: Toolchain
@@ -29,12 +32,22 @@ jobs:
         run: Tools/lint.sh
       - name: Build
         run: swift build
+      # Three steps, every test in at least one of them: the tests that look at the clock do not share the
+      # runner with the ones that keep it busy for minutes (23.12.2026: 204 s for a test that takes 3 s alone on a Mac).
       - name: Test
-        run: Tools/test.sh
+        run: Tools/test.sh --skip "$HEAVY_TESTS" --skip "$CLOCK_TESTS"
         env:
           # shared runners are several times slower than a local Mac, and the suite runs in parallel:
           # a guard that takes 1.4 s locally took 44 s here (20.12.2026). Guards catch quadratic
           # growth, which is orders of magnitude, so a wide scale is still meaningful.
+          XLOPT_TIME_SCALE: "10"
+      - name: Test, the heavy books
+        run: Tools/test.sh --skip-build --filter "$HEAVY_TESTS"
+        env:
+          XLOPT_TIME_SCALE: "10"
+      - name: Test, the time guards
+        run: Tools/test.sh --skip-build --filter "$CLOCK_TESTS"
+        env:
           XLOPT_TIME_SCALE: "10"
       - name: Build the app (design 1.7)
         run: Tools/build-app.sh
