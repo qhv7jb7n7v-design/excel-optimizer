@@ -74,6 +74,12 @@ struct SheetScan: Sendable {
     /// look for, or the sheet was not read to its end.
     var styleMentions: StyleMentionHits?
 
+    /// The `dxfId` of rules and filters of the main namespace (design 5.2, 6.1). Partial when `isOverLimit`.
+    var dxfUses = DxfUses()
+    /// How often `dxfid` stands in the bytes: more than `dxfUses` holds, and the sheet has other references or the
+    /// word in a text. nil: the sheet was not read to its end.
+    var dxfWords: Int?
+
     /// The names and the links the sheet mentions (design 4.2, 4.2). nil: the workbook has neither, or the sheet was
     /// not read to its end (`notWorksheet`, `isOverLimit`): what it mentions is not known then.
     var words: WordUse?

@@ -206,7 +206,7 @@ struct StyleUses: Sendable {
 
     /// XML and VML by the extension or the content type, without the parts that are not about the styles of the
     /// book: relationships, content types, document properties and `customXml`.
-    private static func holdsStyleNames(_ part: PartName, _ context: AnalysisContext) -> Bool {
+    static func holdsStyleNames(_ part: PartName, _ context: AnalysisContext) -> Bool {
         let name = part.asciiLowercased
         guard part.relationshipsSource == nil, name != PartName.contentTypes.asciiLowercased,
             !name.hasPrefix("/docprops/"), !name.hasPrefix("/customxml/")
