@@ -252,6 +252,18 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
             $0.names[2]?.attributes += " xr:uid=\"{\(guid(1))}\""
         },
         Honest(testDescription: "two unused names on one sample") { $0.names[3] = .init("name=\"Old too\"", 2) },
+        Honest(testDescription: "a sample with all that is known") {
+            $0.samples[2] =
+                "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" applyNumberFormat=\"0\" applyFont=\"1\" "
+                + "applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\" applyProtection=\"1\" quotePrefix=\"1\" "
+                + "pivotButton=\"0\">\n<!-- a - note --> <alignment horizontal=\"left\" vertical=\"top\" textRotation=\"9\" "
+                + "wrapText=\"1\" indent=\"1\" relativeIndent=\"1\" justifyLastLine=\"0\" shrinkToFit=\"0\" "
+                + "readingOrder=\"1\"/><protection locked=\"0\" hidden=\"1\"></protection></xf>"
+        },
+        Honest(testDescription: "a sample that stays holds an extension") {
+            $0.samples[3] = "<xf later=\"1\"><extLst/>text</xf>"
+            $0.samples[5] = "<xf later=\"1\"><extLst/>text</xf>"
+        },
         Honest(testDescription: "a name on sample 0 that stays") { $0.names[7] = .init("name=\"Normal 3\"", 0) },
         Honest(testDescription: "one name on a sample in use and on another") {
             // side by side, the one that goes first
@@ -450,6 +462,21 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
             removedSamples: old.samples.count - new.samples.compactMap(\.self).count)
         #expect(
             try await differences(from: old, to: new, extras: tampering.extras, outcome: outcome) == tampering.expected)
+    }
+
+    /// It would be gone with the sample: unknown content is never deleted.
+    @Test(arguments: [
+        "<xf><extLst/></xf>", "<xf><alignment/><extLst><ext uri=\"u\"/></extLst></xf>", "<xf later=\"1\"/>",
+        "<xf xmlns:q=\"urn:q\" q:fontId=\"1\"/>", "<xf><alignment later=\"1\"/></xf>",
+        "<xf><protection vertical=\"top\"/></xf>", "<xf><protection><alignment/></protection></xf>",
+        "<xf><q:alignment xmlns:q=\"urn:q\"/></xf>", "<xf>text</xf>", "<xf><!-- a --> text<alignment/></xf>",
+        "<xf><alignment/><![CDATA[ ]]></xf>",
+    ])
+    func aSampleWithUnknownContentDoesNotGo(content: String) async throws {
+        var old = source
+        old.samples[2] = content
+        let new = old.removing(names: goneNames, samples: goneSamples)
+        #expect(try await differences(from: old, to: new) == refused)
     }
 
     /// The same copy, and a plan that says something else.

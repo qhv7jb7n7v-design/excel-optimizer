@@ -24,6 +24,8 @@ struct L2StyleSheet: Sendable {
     /// Everything but the elements of the two lists, their `@count` and the numbers of the formats' samples.
     fileprivate(set) var rest: [UInt8] = []
     fileprivate(set) var samples: [L2ItemDigest] = []
+    /// Of each sample: nothing in it but what ECMA-376 knows, so nothing unknown goes with it.
+    fileprivate(set) var plainSamples: [Bool] = []
     /// The sample of each format.
     fileprivate(set) var formats: [UInt32] = []
     fileprivate(set) var names: [Name] = []
@@ -77,7 +79,9 @@ struct L2StyleSheet: Sendable {
             newSample[sample] = left
             left += 1
         }
-        guard left == copy.samples.count else { return nil }
+        guard left == copy.samples.count,
+            samples.indices.allSatisfy({ newSample[$0] != nil || plainSamples[$0] })
+        else { return nil }
 
         // whoever stays is on the sample it was on
         for (format, other) in zip(formats, copy.formats) where newSample[Int(format)] != Int(other) { return nil }
@@ -167,7 +171,17 @@ private final class L2StyleSheetHandler: XMLTagHandler {
     private static func main(_ name: String) -> XMLName { XMLName(.spreadsheetML, name) }
     private static let elements = ["styleSheet", "cellStyleXfs", "cellXfs", "cellStyles", "xf", "cellStyle"].map(main)
     private static let name = XMLName(nil, "name")
-    private static let vocabulary = XMLVocabulary(elements + [name])
+    private static let vocabulary = XMLVocabulary(elements + [name, main("alignment"), main("protection")])
+    // ECMA-376 Part 1, 18.8.45, 18.8.1 and 18.8.33
+    private static let ofSample: [StaticString] = [
+        "numFmtId", "fontId", "fillId", "borderId", "applyNumberFormat", "applyFont", "applyFill", "applyBorder",
+        "applyAlignment", "applyProtection", "quotePrefix", "pivotButton",
+    ]
+    private static let ofAlignment: [StaticString] = [
+        "horizontal", "vertical", "textRotation", "wrapText", "indent", "relativeIndent", "justifyLastLine",
+        "shrinkToFit", "readingOrder",
+    ]
+    private static let ofProtection: [StaticString] = ["locked", "hidden"]
     private static let revision: StaticString = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision"
 
     private enum List: Int { case samples, formats, names }
@@ -177,6 +191,8 @@ private final class L2StyleSheetHandler: XMLTagHandler {
     private let format = vocabulary.id(of: main("xf"))
     private let styleName = vocabulary.id(of: main("cellStyle"))
     private let nameID = vocabulary.id(of: name)
+    private let alignment = vocabulary.id(of: main("alignment"))
+    private let protection = vocabulary.id(of: main("protection"))
 
     private let tap: L2SourceTap
     private let itemLimit: Int
@@ -193,10 +209,10 @@ private final class L2StyleSheetHandler: XMLTagHandler {
     private var attributes: [L2Attribute] = []
     /// The namespaces that the root, the list and the name declare, by prefix: true for that of `xr:uid`.
     private var scopes: [[[UInt8]: Bool]] = [[:], [:], [:]]
-    /// The name that is being read; its digest is known at its end.
-    private var open = OpenName()
+    /// The sample or the name that is being read; its digest is known at its end.
+    private var open = OpenItem()
 
-    private struct OpenName {
+    private struct OpenItem {
         var sample: UInt32 = 0
         var text: UInt64 = 0
         var id: L2StyleID?
@@ -237,14 +253,14 @@ private final class L2StyleSheetHandler: XMLTagHandler {
             rest.append(Array(tap.head[..<Int(tag.start)]))
             taken = tag.start
         }
-        take(to: tag.start, window)
+        takeText(to: tag.start, window)
         let known: Bool
         switch element.depth {
         case 0: known = window.withBytes(tag.range) { scan($0, scope: 0) } ?? false
         case 1: known = startList(element, tag, window)
         case 2 where list != nil: known = startItem(element, tag, window)
         default:
-            open.isPlain = false
+            if isInItem, !isKnownChild(element, tag, window) { open.isPlain = false }
             known = !isOurs(element.name)
         }
         guard known else { return .stop }
@@ -253,6 +269,7 @@ private final class L2StyleSheetHandler: XMLTagHandler {
     }
 
     func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
+        takeText(to: element.contentEnd, window)
         take(to: element.end, window)
         if element.depth == 0 { isFinished = true }
         if element.depth == 1 { list = nil }
@@ -261,6 +278,7 @@ private final class L2StyleSheetHandler: XMLTagHandler {
         let digest = L2ItemDigest(item.finish() ?? [])
         if list == .samples {
             sheet.samples.append(digest)
+            sheet.plainSamples.append(open.isPlain)
             return sheet.samples.count <= itemLimit ? .proceed : .stop
         }
         sheet.names.append(
@@ -301,10 +319,8 @@ private final class L2StyleSheetHandler: XMLTagHandler {
     ) -> Bool {
         guard let list, let name = element.name, name == (list == .names ? styleName : format) else { return false }
         isInItem = list != .formats
-        if list == .names {
-            open = OpenName()
-            open.text = RemovedNames.hash(of: nameID.flatMap { element.attribute($0) } ?? "")
-        }
+        if isInItem { open = OpenItem() }
+        if list == .names { open.text = RemovedNames.hash(of: nameID.flatMap { element.attribute($0) } ?? "") }
         return window.withBytes(tag.range) { bytes in
             guard scan(bytes, scope: 2) else { return false }
             let number = attributes.first { L2Tag.equals($0.name, in: bytes, "xfId") }
@@ -315,6 +331,7 @@ private final class L2StyleSheetHandler: XMLTagHandler {
             }
             switch list {
             case .samples:
+                open.isPlain = hasOnly(Self.ofSample, bytes)
                 // a sample is on no other sample
                 return number == nil
             case .formats:
@@ -327,6 +344,25 @@ private final class L2StyleSheetHandler: XMLTagHandler {
             if let number { append(bytes, without: number, startingAt: tag.start) }
             return true
         } ?? false
+    }
+
+    /// `alignment` or `protection` of a sample. A name has no children.
+    private func isKnownChild(
+        _ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow
+    ) -> Bool {
+        guard list == .samples, element.depth == 3, let name = element.name else { return false }
+        guard name == alignment || name == protection else { return false }
+        return window.withBytes(tag.range) { bytes in
+            L2Tag.scan(bytes, into: &attributes)
+                && hasOnly(name == alignment ? Self.ofAlignment : Self.ofProtection, bytes)
+        } ?? false
+    }
+
+    private func hasOnly(_ names: [StaticString], _ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        attributes.allSatisfy { attribute in
+            names.contains { L2Tag.equals(attribute.name, in: bytes, $0) }
+                || Self.declaredPrefix(attribute, in: bytes) != nil
+        }
     }
 
     private func readName(_ bytes: UnsafeBufferPointer<UInt8>) {
@@ -388,6 +424,26 @@ private final class L2StyleSheetHandler: XMLTagHandler {
         append(UnsafeBufferPointer(rebasing: bytes[..<attribute.value.lowerBound]))
         append(UnsafeBufferPointer(rebasing: bytes[attribute.value.upperBound...]))
         taken = start + Int64(bytes.count)
+    }
+
+    /// What stands between two tags. In a sample or a name anything but white space and comments is unknown.
+    private func takeText(to offset: Int64, _ window: XMLTagWindow) {
+        if isInItem, offset > taken, window.withBytes(taken..<offset, Self.isBlank) != true { open.isPlain = false }
+        take(to: offset, window)
+    }
+
+    private static func isBlank(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        var rest = bytes[...]
+        while true {
+            rest = rest.drop { $0 == 0x20 || $0 == 0x09 || $0 == 0x0A || $0 == 0x0D }
+            if rest.isEmpty { return true }
+            guard rest.starts(with: "<!--".utf8),
+                let end = rest.indices.dropFirst(4).dropLast(2).first(where: {
+                    rest[$0] == 0x2D && rest[$0 + 1] == 0x2D && rest[$0 + 2] == 0x3E
+                })
+            else { return false }
+            rest = rest[(end + 3)...]
+        }
     }
 
     private func take(to offset: Int64, _ window: XMLTagWindow) {
