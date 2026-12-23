@@ -150,7 +150,7 @@ public struct SessionService: OptimizationService {
     private let preflight: PreflightResult
 
     public init(
-        preflight: PreflightResult, sourceURL: URL, optimizers: [any Optimizer] = ModuleCatalog.optimizers04
+        preflight: PreflightResult, sourceURL: URL, optimizers: [any Optimizer] = ModuleCatalog.optimizers05
     ) {
         session = OptimizationSession(preflight: preflight, optimizers: optimizers, sourceURL: sourceURL)
         self.preflight = preflight

@@ -1877,6 +1877,134 @@
         }
       }
     },
+    "finding.STYLE-003.binaryWorkbook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binary workbook (.xlsb): unused cell styles were not looked for."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двоичная книга (.xlsb): неиспользуемые стили ячеек не искали."
+          }
+        }
+      }
+    },
+    "finding.STYLE-003.invalidReference": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused cell styles are not removed: the list of styles holds invalid numbers."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемые стили ячеек не удаляются: в списке стилей есть неверные номера."
+          }
+        }
+      }
+    },
+    "finding.STYLE-003.limitExceeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused cell styles are not removed: the list of styles is too large."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемые стили ячеек не удаляются: список стилей слишком велик."
+          }
+        }
+      }
+    },
+    "finding.STYLE-003.noStyleSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused cell styles were not looked for: the workbook has no list of styles."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемые стили ячеек не искали: в книге нет списка стилей."
+          }
+        }
+      }
+    },
+    "finding.STYLE-003.unexpectedMarkup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused cell styles are not removed: the list of styles is unusual and cannot be changed reliably."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемые стили ячеек не удаляются: список стилей устроен необычно, изменить его надёжно нельзя."
+          }
+        }
+      }
+    },
+    "finding.STYLE-003.unreadableTable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused cell styles are not removed: a part of the workbook that may name a style cannot be read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемые стили ячеек не удаляются: не удалось прочитать часть книги, в которой может стоять имя стиля."
+          }
+        }
+      }
+    },
+    "finding.STYLE-003.unsupportedEncoding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused cell styles are not removed: the list of styles is saved in an unusual encoding (not UTF-8)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемые стили ячеек не удаляются: список стилей сохранён в необычной кодировке (не UTF-8)."
+          }
+        }
+      }
+    },
+    "finding.STYLE-003.unusedNamedStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Styles no cell uses: %1$lld of %2$lld. They stay in the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стилей, которыми не пользуется ни одна ячейка: %1$lld из %2$lld. Они остаются в книге."
+          }
+        }
+      }
+    },
     "finding.moduleFailed": {
       "localizations": {
         "en": {
