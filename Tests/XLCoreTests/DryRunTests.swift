@@ -832,20 +832,25 @@ final class LinkBook {
     }
 
     static let rows = 30
-    static let secondBlock = rule("F1", 2)
-    private static func rule(_ sqref: String, _ priority: Int) -> String {
-        #"<conditionalFormatting sqref="\#(sqref)"><cfRule type="expression" priority="\#(priority)">"#
-            + "<formula>[11]Data!$A$1&gt;1</formula></cfRule></conditionalFormatting>"
+    /// What RANGE-003 takes: the rule of the first block again. Next to it stands one with a link, which it never
+    /// merges, so the number is in a block it writes anew.
+    static let secondRule = rule(2, "$B$1&gt;1")
+    private static func rule(_ priority: Int, _ formula: String) -> String {
+        #"<cfRule type="expression" priority="\#(priority)"><formula>\#(formula)</formula></cfRule>"#
+    }
+    private static func block(_ sqref: String, _ rules: String) -> String {
+        #"<conditionalFormatting sqref="\#(sqref)">\#(rules)</conditionalFormatting>"#
     }
     static let sheet: String = {
         let data = (1...rows).map {
             #"<row r="\#($0)"><c r="A\#($0)"><f>[10]Data!$B$\#($0 * 13)</f><v>\#($0)</v></c></row>"#
         }
         return #"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>"#
-            + data.joined() + "</sheetData>" + rule("A1:A9", 1) + secondBlock + "</worksheet>"
+            + data.joined() + "</sheetData>" + block("A1:A9", rule(1, "$B$1&gt;1"))
+            + block("F1", secondRule + rule(3, "[11]Data!$A$1&gt;1")) + "</worksheet>"
     }()
 
-    /// RANGE-003: the two rules of the sheet, equal but for the cells, become one.
+    /// RANGE-003: the first two rules of the sheet, equal but for the cells, become one.
     static let rangeOperation = OptimizationOpportunity(
         id: range, risk: .low,
         changeSet: ChangeSet([
@@ -854,7 +859,7 @@ final class LinkBook {
                 action: .editSheet(
                     SheetEdit(formats: [
                         FormatBlockEdit(block: 0, rules: 1, groups: [FormatGroup(sqref: "A1:A9 F1", rules: [0])]),
-                        FormatBlockEdit(block: 1, rules: 1, groups: []),
+                        FormatBlockEdit(block: 1, rules: 2, groups: [FormatGroup(sqref: "F1", rules: [1])]),
                     ])))
         ]))
 
@@ -901,7 +906,7 @@ final class LinkBook {
                 NumberedPart(part: chart, isSheet: false, counts: [LinkCount(number: 10, count: 1)]),
                 NumberedPart(
                     part: sheetPart, isSheet: true,
-                    counts: [LinkCount(number: 10, count: rows), LinkCount(number: 11, count: 2)]),
+                    counts: [LinkCount(number: 10, count: rows), LinkCount(number: 11, count: 1)]),
             ])
     }
 
@@ -982,12 +987,11 @@ final class LinkBook {
         ]
     }
 
-    /// The write with every part of it but L2, which knows no new numbers on a sheet until T14 of design 4.2.
+    /// The write with every part of it.
     func write(
         _ selection: Set<OpportunityID>, _ planner: Planner, _ result: PreflightResult, requireSaving: Bool = false
     ) async throws -> ExecutionReport {
-        var hooks = Executor.Hooks()
-        hooks.l2 = { _ in nil }
+        let hooks = Executor.Hooks()
         return try await Executor.execute(
             ExecutionRequest(
                 plan: try planner.plan(selection: selection), granted: Set(WriteConfirmation.allCases),
@@ -1050,13 +1054,13 @@ final class LinkBook {
         let plan = try planner.plan(selection: [external, LinkBook.links, LinkBook.range])
         let estimate = try await dryRun.estimate(selection: [external, LinkBook.links, LinkBook.range])
         let sheet = try #require(estimate.parts.first { $0.part == LinkBook.sheetPart })
-        let shorter = Int64(LinkBook.secondBlock.utf8.count - " F1".utf8.count)
+        let shorter = Int64(LinkBook.secondRule.utf8.count - " F1".utf8.count)
         #expect(sheet.uncompressedBefore - sheet.uncompressedAfter == shorter + Int64(LinkBook.rows))
         let saved = sheet.compressedBefore - sheet.compressedAfter
         let range = try #require(estimate.savings.first { $0.id == LinkBook.range }).bytes
         let numbers = Int64(LinkBook.rows)
         #expect(plan.changes.contains { $0.part == LinkBook.sheetPart && $0.contributions.count == 2 })
-        let cut = Int64(LinkBook.secondBlock.utf8.count)
+        let cut = Int64(LinkBook.secondRule.utf8.count)
         #expect(range == saved * cut / (cut + numbers), "\(range) of \(saved)")
     }
 

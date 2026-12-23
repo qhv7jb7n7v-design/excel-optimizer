@@ -161,7 +161,8 @@ enum L2Places {
             "f", "formula", "formula1", "formula2", "definedName", "calculatedColumnFormula", "totalsRowFormula",
             "FmlaMacro", "FmlaLink", "FmlaRange", "FmlaGroup", "FmlaPict", "FmlaTxbx",
         ]
-        return namespaces.flatMap { namespace in names.map { XMLName(namespace, $0) } }
+        // `c15:sqref`: the module only holds its number, so here it must be the one it was
+        return namespaces.flatMap { namespace in names.map { XMLName(namespace, $0) } } + [XMLName(.chart2012, "sqref")]
     }()
 
     static let attributes: [XMLName] = [
@@ -245,12 +246,15 @@ enum L2Formula {
                 // an error value; its `!` is no sheet's
                 index += 1
                 guard index < bytes.count, bytes[index] &- 65 < 26 else { continue }
-                while index < bytes.count,
-                    bytes[index] &- 65 < 26 || bytes[index] &- 48 < 10 || bytes[index] == UInt8(ascii: "_")
-                        || bytes[index] == UInt8(ascii: "/")
-                { index += 1 }
-                if index < bytes.count, bytes[index] == UInt8(ascii: "!") || bytes[index] == UInt8(ascii: "?") {
-                    index += 1
+                var end = index
+                while end < bytes.count,
+                    bytes[end] &- 65 < 26 || bytes[end] &- 48 < 10 || bytes[end] == UInt8(ascii: "_")
+                        || bytes[end] == UInt8(ascii: "/")
+                { end += 1 }
+                if end < bytes.count, bytes[end] == UInt8(ascii: "!") || bytes[end] == UInt8(ascii: "?") {
+                    index = end + 1
+                } else if end == bytes.count || isSeparator(bytes[end]) {
+                    index = end
                 }
             case UInt8(ascii: "["):
                 let isColumn = index > 0 && (!isSeparator(bytes[index - 1]) || bytes[index - 1] == UInt8(ascii: "]"))

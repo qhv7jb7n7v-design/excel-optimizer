@@ -280,3 +280,68 @@ final class MentionReader: XMLEventHandler {
         }
     }
 }
+
+/// Looks through a `.rels` for hyperlinks to a place in this workbook: `#Name`, `#Sheet!Name`. An address of another
+/// file says nothing about the names of this one.
+final class HyperlinkReader: XMLEventHandler {
+    private static let type = XMLName(nil, "Type")
+    private static let target = XMLName(nil, "Target")
+    private static let vocabulary = XMLVocabulary([type, target])
+    private static let typeID = vocabulary.id(of: type)
+    private static let targetID = vocabulary.id(of: target)
+
+    private let names: RemovedNames
+    private(set) var callsRemovedName = false
+
+    init(names: RemovedNames) {
+        self.names = names
+    }
+
+    func read(_ source: any ByteSource, limits: ReadLimits) throws(SheetFormError) {
+        do throws(PartReadError) {
+            let summary = try XMLReader(vocabulary: Self.vocabulary, limits: limits).parse(source, handler: self)
+            if summary.cancelled { throw .missing }
+        } catch {
+            if Task.isCancelled { throw .cancelled }
+            throw .unreadable(row: nil)
+        }
+    }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        guard let targetID = Self.targetID, let typeID = Self.typeID, let target = element.attribute(targetID),
+            target.utf8.first == UInt8(ascii: "#"),
+            element.attribute(typeID)?.lowercased().hasSuffix("/hyperlink") == true
+        else { return .proceed }
+        let place = Array(target.utf8.dropFirst())
+        callsRemovedName = [place, Self.decoded(place)].contains { $0.withUnsafeBufferPointer(names.areCalled) }
+        return callsRemovedName ? .stop : .proceed
+    }
+
+    /// `%41` is `A`; a `%` without two digits stays.
+    static func decoded(_ text: [UInt8]) -> [UInt8] {
+        guard text.contains(UInt8(ascii: "%")) else { return text }
+        var result: [UInt8] = []
+        var index = 0
+        while index < text.count {
+            if text[index] == UInt8(ascii: "%"), index + 2 < text.count, let high = digit(text[index + 1]),
+                let low = digit(text[index + 2])
+            {
+                result.append(high << 4 | low)
+                index += 3
+            } else {
+                result.append(text[index])
+                index += 1
+            }
+        }
+        return result
+    }
+
+    private static func digit(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case UInt8(ascii: "0")...UInt8(ascii: "9"): byte - UInt8(ascii: "0")
+        case UInt8(ascii: "A")...UInt8(ascii: "F"): byte - UInt8(ascii: "A") + 10
+        case UInt8(ascii: "a")...UInt8(ascii: "f"): byte - UInt8(ascii: "a") + 10
+        default: nil
+        }
+    }
+}

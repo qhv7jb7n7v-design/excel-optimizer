@@ -301,7 +301,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
     }
 
     @Test func thereAreFixtures() {
-        #expect(Self.fixtures.count == 34)
+        #expect(Self.fixtures.count == 35)
     }
 
     @Test(arguments: fixtures)
@@ -487,6 +487,46 @@ private func expected(_ card: String) throws -> [String: Expected] {
         }
     }
 
+    /// `Dead` is called by nothing but the address of a hyperlink.
+    @Test(arguments: [
+        ("#Dead", true), ("#S!Dead", true), ("#'S'!Dead", true), ("#%44ea%64", true), ("#Dea%", false),
+        ("#Live", false), ("Dead", false), ("Book.xlsx#Dead", false),
+    ])
+    func aHyperlinkToARemovedNameIsRefused(_ target: String, isRefused: Bool) async throws {
+        var parts = parts()
+        let index = try #require(parts.firstIndex { $0.name == "xl/drawings/_rels/drawing1.xml.rels" })
+        parts[index].data = Array(
+            String(decoding: parts[index].data, as: UTF8.self).replacing(
+                "</Relationships>",
+                with: #"<Relationship Id="h" Type="\#(officeRels)/hyperlink" Target="\#(target)" "#
+                    + #"TargetMode="External"/>"#
+                    + "</Relationships>"
+            ).utf8)
+        try await withBook(parts) { book in
+            let report = try await book.write(try book.plan(names: ["Dead"], links: [1]))
+            let part = PartName(rawValue: "/xl/drawings/_rels/drawing1.xml.rels")
+            #expect(report.differences == (isRefused ? [L2Difference(part: part, check: .definedNames)] : []))
+        }
+    }
+
+    /// Places whose number is never edited: it must lead where it led.
+    @Test func aMovedNumberInAHeldPlaceIsRefused() async throws {
+        let chart2012 = "http://schemas.microsoft.com/office/drawing/2012/chart"
+        for text in [
+            #"<c:x xmlns:c="\#(main)drawingml/2006/chart" xmlns:e="\#(chart2012)"><e:sqref>[2]Data!A1</e:sqref></c:x>"#,
+            #"<c:x xmlns:c="\#(main)drawingml/2006/chart" xmlns:d="urn:d"><d:sp macro="[2]!Run"/></c:x>"#,
+            #"<x xmlns="\#(spreadsheet)"><objectPr macro="[2]!Run"/></x>"#,
+            #"<x xmlns="\#(spreadsheet)"><oleObject link="[2]!Run"/></x>"#,
+        ] {
+            let part = PackagePart("xl/charts/other.xml", text)
+            try await withBook(parts() + [part]) { book in
+                let report = try await book.write(
+                    try book.plan(names: ["Dead"], links: [1], forgotten: [PartName(rawValue: "/xl/charts/other.xml")]))
+                #expect(report.differences.map(\.check) == [.linkTargets], "\(text)")
+            }
+        }
+    }
+
     /// A project the source gives and the copy does not proves nothing.
     @Test func aProjectOnlyTheSourceGivesIsUnreadable() async throws {
         for (fixture, name, part) in [
@@ -552,6 +592,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
         ("#REF!+[2]S!#REF!", [], [2]), ("SUM([1]S!A1:[1]S!A9,Итог)", ["SUM", "Итог"], [1, 1]),
         ("[1]!'''\u{44F}'''", [], [1]), ("[99999999999]S!A1", [], []), ("[1]S!A1&\"open", [], [1]),
         ("'open [1]S!A1", [], []), ("", [], []),
+        ("#N/A+Rate", ["Rate"], []), ("#Rate", ["Rate"], []), ("#DIV/0!+[1]S!A1", [], [1]),
     ]
 
     @Test(arguments: formulas)

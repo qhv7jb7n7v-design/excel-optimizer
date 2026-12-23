@@ -150,6 +150,10 @@ enum L2Validator {
             let compared = Set((work.parts.map(\.part) + work.sheets.map(\.part) + [workbook]).map(\.asciiLowercased))
             for part in books.result.index.parts {
                 switch books.content(of: part) {
+                case .relationships:
+                    // no part of the count: what it says belongs to its owner
+                    if !removed.isEmpty { jobs.append { books.hyperlinks(part, removed) } }
+                    continue
                 case .formulas:
                     let own = compared.contains(part.asciiLowercased) || targets.isIdentity ? nil : targets
                     jobs.append { books.look(through: part, removed, own) }
@@ -164,7 +168,7 @@ enum L2Validator {
 
     /// Both packages and the styles of both.
     fileprivate struct Books: Sendable {
-        enum Content { case formulas, macros, queries, other }
+        enum Content { case formulas, macros, queries, relationships, other }
 
         let source: ZipPackage
         let result: ZipPackage
@@ -230,6 +234,7 @@ enum L2Validator {
         /// is enough to look.
         func content(of part: PartName) -> Content {
             let name = part.asciiLowercased
+            if part.relationshipsSource != nil { return .relationships }
             if part.isPackageMetadata { return .other }
             if MashupReader.isCandidate(part) { return .queries }
             // no formula of the workbook stands there
@@ -237,8 +242,8 @@ enum L2Validator {
             let type = graph.contentTypes.contentType(of: part)?.lowercased() ?? ""
             if type == "application/vnd.ms-office.vbaproject" || name.hasSuffix("/vbaproject.bin") { return .macros }
             let isMarkup =
-                type.hasSuffix("xml") || type.hasSuffix("vmldrawing") || name.hasSuffix(".xml")
-                || name.hasSuffix(".vml")
+                type.hasSuffix("xml") && !type.hasPrefix("image/") || type.hasSuffix("vmldrawing")
+                || name.hasSuffix(".xml") || name.hasSuffix(".vml")
             return isMarkup ? .formulas : .other
         }
 
@@ -275,6 +280,14 @@ enum L2Validator {
                 let reader = MentionReader(names: names, targets: targets)
                 try reader.read(open(part, in: result), limits: limits)
                 return (reader.callsRemovedName ? [.definedNames] : []) + (reader.leadsElsewhere ? [.linkTargets] : [])
+            }
+        }
+
+        func hyperlinks(_ part: PartName, _ names: RemovedNames) -> Result<[L2Difference], L2Error> {
+            finding(part) { () throws(SheetFormError) in
+                let reader = HyperlinkReader(names: names)
+                try reader.read(open(part, in: result), limits: limits)
+                return reader.callsRemovedName ? [.definedNames] : []
             }
         }
 
