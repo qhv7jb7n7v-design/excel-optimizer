@@ -13,6 +13,7 @@ package struct FormatTally: Sendable, Hashable {
     /// Bytes of the removed rules; of the whole element where none is left.
     package var cutBytes: Int64 = 0
     /// How much longer the sheet is after all of it, new ranges and split elements included; negative: shorter.
+    /// Without the new numbers of links, whose digits are LINK-001's.
     package var sizeChange: Int64 = 0
 }
 
@@ -24,6 +25,8 @@ package struct FormatTally: Sendable, Hashable {
 /// - A group with the areas of the element, in their order, keeps the bytes of its `sqref` however they are written:
 ///   the plan is made from areas and says `A1:A1048576` for `A:A`. L2 accepts exactly that (`DeclaredChanges`).
 /// - Rules the plan does not name for a changed element are not guessed: the count must agree.
+/// - The rules of a split element are written anew, so the new numbers of links go into that text (`renumber`): a
+///   patch of the source would meet the one of the element.
 /// - `extLst`, other namespaces and comments are never cut or repeated: such an edit is refused.
 final class FormatBlockCutter {
     /// ADR-0012, item 2: per sheet.
@@ -60,6 +63,8 @@ final class FormatBlockCutter {
     private var rules: [Range<Int64>] = []
     private var ruleCount = 0
     private var inRule = false
+    /// New digits in the rules of an element that is split, in order.
+    private var digits: [(range: Range<Int64>, new: [UInt8])] = []
     /// Text of the rules read, and of the elements built: both are held in memory.
     private var ruleBytes: Int64 = 0
     private var builtBytes: Int64 = 0
@@ -159,6 +164,23 @@ final class FormatBlockCutter {
         return row == 0 ? nil : (row, column)
     }
 
+    // MARK: numbers of links (ADR-0013)
+
+    /// The window holds the bytes from the start of the open element on.
+    var holdsBytes: Bool { inBlock && plan.map { $0.edit.groups.count != 1 } ?? false }
+
+    /// What is being read goes: the open rule, or the whole element.
+    var isRemoving: Bool {
+        guard inBlock, let plan else { return false }
+        if plan.edit.groups.isEmpty { return true }
+        return inRule && plan.owner.indices.contains(ruleCount - 1) && plan.owner[ruleCount - 1] == nil
+    }
+
+    /// The open element is written anew, and `renumber` has to know of new digits in it.
+    var isRewriting: Bool { inBlock && (plan?.edit.groups.count ?? 0) > 1 }
+
+    func renumber(_ range: Range<Int64>, _ new: [UInt8]) { digits.append((range, new)) }
+
     func takePatches() -> [SplicePatch] {
         defer { ready.removeAll(keepingCapacity: true) }
         return ready
@@ -202,6 +224,7 @@ final class FormatBlockCutter {
         tally.blocks += 1
         ruleCount = 0
         rules.removeAll(keepingCapacity: true)
+        digits.removeAll(keepingCapacity: true)
         areas = nil
         guard let plan else { return nil }
         guard let areasID, let text = element.attribute(areasID) else { return .unexpectedMarkup }
@@ -320,6 +343,18 @@ final class FormatBlockCutter {
         func copy(_ range: Range<Int64>) {
             if window.withBytes(range, { built.append(contentsOf: $0) }) == nil { isRead = false }
         }
+        var growth: Int64 = 0
+        func copyRule(_ range: Range<Int64>) {
+            var from = range.lowerBound
+            for change in digits[firstDigits(from: from)...].prefix(while: { $0.range.upperBound <= range.upperBound })
+            {
+                copy(from..<change.range.lowerBound)
+                built.append(contentsOf: change.new)
+                growth += Int64(change.new.count) - (change.range.upperBound - change.range.lowerBound)
+                from = change.range.upperBound
+            }
+            copy(from..<range.upperBound)
+        }
         for group in groups {
             if Self.isSame(group.sqref, areas.text) {
                 copy(element.startTag)
@@ -328,13 +363,25 @@ final class FormatBlockCutter {
                 built.append(contentsOf: group.sqref.utf8)
                 copy(areas.value.upperBound..<element.contentStart)
             }
-            for rule in group.rules { copy(rules[rule]) }
+            for rule in group.rules { copyRule(rules[rule]) }
             copy(element.contentEnd..<element.end)
         }
         guard isRead else { return .splice(.desync) }
         tally.splitBlocks += 1
         add(.element, element.range, replacement: built)
+        tally.sizeChange -= growth
         return nil
+    }
+
+    /// The index of the first new digits at `offset` or after it.
+    private func firstDigits(from offset: Int64) -> Int {
+        var low = 0
+        var high = digits.count
+        while low < high {
+            let middle = (low + high) / 2
+            if digits[middle].range.lowerBound < offset { low = middle + 1 } else { high = middle }
+        }
+        return low
     }
 
     private func add(_ kind: SplicePatch.Kind, _ range: Range<Int64>, replacement: [UInt8] = []) {

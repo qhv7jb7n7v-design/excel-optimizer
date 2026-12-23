@@ -952,3 +952,228 @@ private final class BoundaryProbe: XMLEventHandler {
         return .proceed
     }
 }
+
+// MARK: - numbers of links (LINK-001)
+
+private func moves(_ pairs: [UInt32: UInt32], _ expected: Int) -> LinkNumbers {
+    LinkNumbers(
+        moves: pairs.sorted { $0.key < $1.key }.map { LinkMove(old: $0.key, new: $0.value) }, expected: expected)
+}
+
+/// The sheet with new numbers, or the error.
+private func renumbered(
+    _ bytes: [UInt8], _ numbers: LinkNumbers, chunk: Int = 1 << 20
+) throws(SheetCutError) -> (bytes: [UInt8], tally: SheetTally) {
+    let found = try SheetCutter.locate(
+        SheetEdit(numbers: numbers), in: SmallChunks(bytes, size: chunk), limits: ReadLimits())
+    let result = try? apply(found, to: MemoryByteSource(bytes))
+    #expect(result.map { Int64($0.count - bytes.count) } == found.tally.linkNumberGrowth)
+    return (result ?? [], found.tally)
+}
+
+/// `Tools/name001_measure.py`: what LINK-001 makes of the sheets of the fixtures, and `renumber_part` over the sheets of
+/// every fixture and open book with a number put at the start of each formula.
+@Suite struct SheetLinkReferenceTests {
+    private struct Case: Decodable {
+        let name: String
+        let source, result: Data
+        let moves: [[UInt32]]
+        let expected: Int
+
+        var numbers: LinkNumbers {
+            LinkNumbers(moves: moves.map { LinkMove(old: $0[0], new: $0[1]) }, expected: expected)
+        }
+    }
+
+    private static let script = #"""
+        import base64, io, json, pathlib, re, sys, zipfile
+        tools = pathlib.Path(sys.argv[1])
+        sys.path[:0] = [str(tools), str(tools / "fixtures")]
+        import name001_measure as M
+        SHEET = re.compile(rb"<(?:[\w.-]+:)?worksheet\b")
+        # the number of a linked object never moves
+        ATTRS = re.compile(M.F_ATTR.pattern.replace(b"link|", b"", 1), re.I)
+        out = []
+
+        def total(data, table):
+            n = 0
+            for raw in M.F_TEXT.findall(data) + [a or b for a, b in M.F_ATTR.findall(data)]:
+                for m in M.TOK.finditer(M.unescape(raw)):
+                    q = M.IN_QUOTES.match(m[3] or "")
+                    n += int(m[2] or (q and q[1]) or 0) in table
+            return n
+
+        def add(name, source, result, table):
+            out.append(dict(name=name, source=base64.b64encode(source).decode(), expected=total(source, table),
+                            result=base64.b64encode(result).decode(), moves=sorted(table.items())))
+
+        def parts(z):
+            for name in z.namelist():
+                if not name.lower().endswith(".xml") or z.getinfo(name).file_size > 1 << 20: continue
+                data = z.read(name)
+                if data[:2] not in (b"\xff\xfe", b"\xfe\xff") and SHEET.search(data): yield name, data
+
+        def put(m):
+            k = 1 if m[1] is not None else 2
+            a = m.start(k) - m.start()
+            if m[0][:a].endswith(b"/>"): return m[0]  # an empty element: what follows is not in it
+            return m[0][:a] + b"[2]S!A1+'[12]a &amp; b'!A1+[3]!N+[4]!N+" + m[0][a:]
+
+        for path in sys.argv[3:]:
+            label = pathlib.Path(path).name + ":"
+            if sys.argv[2] == "plans":
+                p = M.plan(path)
+                if not p["renumber"]: continue
+                with zipfile.ZipFile(path) as z, zipfile.ZipFile(io.BytesIO(M.apply(path, p))) as r:
+                    for name, data in parts(z): add(label + name, data, r.read(name), p["renumber"])
+                continue
+            try:
+                with zipfile.ZipFile(path) as z: found = list(parts(z))
+            except Exception:
+                continue
+            table = {2: 1, 3: 12, 12: 2}
+            for name, data in found:
+                for pattern in (M.F_TEXT, ATTRS): data = pattern.sub(put, data)
+                if total(data, table): add(label + name, data, M.renumber_part(data, table), table)
+        json.dump(out, sys.stdout)
+        """#
+
+    private static func compare(_ mode: String, _ books: [URL], chunks: [Int]) throws -> [Case] {
+        let tools = ExecutorReferenceTests.repository.appending(path: "Tools").path
+        let (status, output) = ExecutorReferenceTests.python(
+            ["python3", "-I", "-W", "ignore", "-c", script, tools, mode] + books.map(\.path), input: Data())
+        try #require(status == 0)
+        let cases = try JSONDecoder().decode([Case].self, from: output)
+        for item in cases {
+            for chunk in chunks {
+                do {
+                    let own = try renumbered([UInt8](item.source), item.numbers, chunk: chunk)
+                    #expect(own.bytes == [UInt8](item.result), "\(item.name)")
+                    #expect(own.tally.linkNumbers == item.expected, "\(item.name)")
+                } catch {
+                    Issue.record("\(item.name): \(error)")
+                }
+            }
+        }
+        return cases
+    }
+
+    @Test(.enabled(if: ExecutorReferenceTests.available)) func fixturesOfTheCard() throws {
+        let cases = try Self.compare("plans", try Fixtures.files("LINK-001"), chunks: [7, 1 << 20])
+        #expect(cases.count >= 7)
+        #expect(cases.reduce(0) { $0 + $1.expected } >= 10)
+    }
+
+    @Test(.enabled(if: ExecutorReferenceTests.available)) func everySheetWithFormulas() throws {
+        var books: [URL] = []
+        for folder in ["NAME-001", "LINK-001", "RANGE-001", "RANGE-003", "A-02"] { books += try Fixtures.files(folder) }
+        let open = Fixtures.root.deletingLastPathComponent().appending(path: "Corpus/public")
+        let found = FileManager.default.enumerator(at: open, includingPropertiesForKeys: nil)
+        while let url = found?.nextObject() as? URL { books.append(url) }
+        // they hold a number where it cannot change
+        let refused = ["neg_ole_link_moves.xlsx", "neg_unknown_and_known.xlsx", "neg_unknown_place.xlsx"]
+        books.removeAll {
+            !["xlsx", "xlsm"].contains($0.pathExtension) || refused.contains($0.lastPathComponent)
+        }
+        let cases = try Self.compare("forced", books, chunks: [1 << 20])
+        #expect(cases.count >= 60)
+        #expect(cases.contains { String(decoding: $0.source, as: UTF8.self).contains("<xm:f>[2]S") })
+    }
+}
+
+@Suite struct SheetLinkNumberTests {
+    private func error(_ bytes: [UInt8], _ numbers: LinkNumbers) -> SheetCutError? {
+        do throws(SheetCutError) {
+            _ = try renumbered(bytes, numbers)
+            return nil
+        } catch {
+            return error
+        }
+    }
+
+    private let x14 =
+        "xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\" "
+        + "xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\""
+
+    /// Cells inside and past the data, a row that begins empty, rules, validation, controls, an extension.
+    @Test(arguments: [1, 3, 1 << 20]) func everyPlaceOfASheet(chunk: Int) throws {
+        let body =
+            "<sheetData><row r=\"1\"><c r=\"A1\"><f>[2]S!A1&amp;\"[2]\"&amp;Tab[2]</f><v>[2]</v></c>"
+            + "<c r=\"B1\" t=\"inlineStr\"><is><r><t>[2]</t></r><r><t>[2]</t></r></is></c></row>"
+            + "<row r=\"2\"><c r=\"A2\" s=\"1\"/><c r=\"C2\"><f t=\"shared\" ref=\"C2:C3\" si=\"0\">'[2]a &lt; b'!A1</f></c>"
+            + "<c r=\"D2\"><f t=\"shared\" si=\"0\"/><v>1</v></c></row></sheetData>"
+            + "<conditionalFormatting sqref=\"A1\"><cfRule type=\"expression\" priority=\"1\"><formula>[2]!N</formula></cfRule>"
+            + "</conditionalFormatting><dataValidations><dataValidation sqref=\"A1\"><formula1>[2]!L</formula1>"
+            + "<formula2>[3]!L</formula2></dataValidation></dataValidations>"
+            + "<controls><control><controlPr macro=\"[2]!Run\" linkedCell=\"[2]S!$A$1\" listFillRange='[2]S!$B$1'/>"
+            + "</control></controls><extLst><ext \(x14)><x14:conditionalFormattings><x14:conditionalFormatting><x14:cfRule>"
+            + "<xm:f>[2]S!$A$1</xm:f></x14:cfRule><xm:sqref>A1</xm:sqref></x14:conditionalFormatting>"
+            + "</x14:conditionalFormattings></ext></extLst>"
+        let bytes = sheet(body)
+        var expected = body
+        for text in ["[2]S!A1&", "'[2]a", "[2]!N", "[2]!L", "[2]!Run", "[2]S!$A$1", "[2]S!$B$1"] {
+            expected = expected.replacing(text, with: text.replacing("[2]", with: "[10]"))
+        }
+        let own = try renumbered(bytes, moves([2: 10], 8), chunk: chunk)
+        #expect(String(decoding: own.bytes, as: UTF8.self) == String(decoding: sheet(expected), as: UTF8.self))
+        #expect(own.tally.linkNumbers == 8 && own.tally.linkNumberGrowth == 8)
+        for wrong in [0, 7, 9] { #expect(error(bytes, moves([2: 10], wrong)) == .countsDiffer) }
+        #expect(error(bytes, moves([2: 3, 3: 2], 9)) == nil)
+    }
+
+    @Test(arguments: [
+        "<sheetData/><oleObjects><oleObject link=\"[2]!'!S'\"/></oleObjects>",
+        "<sheetData/><headerFooter>[2]</headerFooter>",
+        "<sheetData><row r=\"1\"><c r=\"A1\"><f>&#91;2]S!A1</f></c></row></sheetData>",
+        "<sheetData><row r=\"1\"><c r=\"A1\"><f><![CDATA[[2]S!A1]]></f></c></row></sheetData>",
+        "<sheetData><row r=\"1\"><c r=\"A1\"><f>'C:\\[2]S'!A1</f></c></row></sheetData>",
+        "<sheetData><row r=\"1\"><c r=\"A1\"><f>1</f><x>[2]</x></c></row></sheetData>",
+        "<sheetData/><conditionalFormatting sqref=\"A1\"><cfRule text=\"[2]\"/></conditionalFormatting>",
+        "<sheetData/><z xmlns=\"urn:z\" a=\"[2]\"/>", "<sheetData/>[2]",
+    ])
+    func aNumberThatCannotMoveIsRefused(body: String) {
+        for expected in [0, 1] { #expect(error(sheet(body), moves([2: 1], expected)) == .unexpectedMarkup) }
+        #expect(error(sheet(body), moves([3: 1], 0)) == nil)  // it stays
+    }
+
+    @Test func contradictoryMovesAreRefused() {
+        let wrong: [LinkNumbers] = [
+            moves([:], 0), moves([2: 2], 1), moves([0: 1], 0), moves([1: 0], 0), moves([1: 3, 2: 3], 0),
+            moves([2: 1], -1),
+        ]
+        for numbers in wrong { #expect(error(sheet("<sheetData/>"), numbers) == .invalidEdit) }
+    }
+
+    /// Refused as the edits of RANGE are, never renumbered in part: whatever the count.
+    @Test(arguments: [false, true], [false, true]) func aSheetInUTF16IsRefused(bigEndian: Bool, isDeclared: Bool) {
+        let text =
+            (isDeclared ? "<?xml version=\"1.0\" encoding=\"UTF-16\"?>" : "")
+            + "<worksheet xmlns=\"\(mainNamespace)\"><sheetData><row r=\"1\"><c r=\"A1\"><f>[2]S!A1</f></c></row></sheetData></worksheet>"
+        var bytes: [UInt8] = bigEndian ? [0xFE, 0xFF] : [0xFF, 0xFE]
+        for unit in text.utf16 {
+            let pair = [UInt8(unit >> 8), UInt8(unit & 0xFF)]
+            bytes += bigEndian ? pair : pair.reversed()
+        }
+        for expected in [0, 1] { #expect(error(bytes, moves([2: 1], expected)) == .splice(.unsupportedEncoding)) }
+    }
+
+    @Test func aRowWithFormulasLosesItsTail() throws {
+        let rows =
+            "<row r=\"1\"><c r=\"A1\"><f>[2]S!A1</f><v>1</v></c><c r=\"C1\" s=\"1\"/></row>"
+            + "<row r=\"2\"><c r=\"B2\"/><c r=\"C2\"> </c></row>"
+        let bytes = sheet("<dimension ref=\"A1:C2\"/><sheetData>\(rows)</sheetData>")
+        let own = basis()
+        let alone = plan(own, input: [], .cells, try count(bytes, own))
+        let both = SheetEdit(basis: alone.basis, cells: alone.cells, numbers: moves([2: 1], 1))
+        let found = try SheetCutter.locate(both, in: MemoryByteSource(bytes), limits: ReadLimits())
+        #expect(
+            String(decoding: try apply(found, to: MemoryByteSource(bytes)), as: UTF8.self)
+                == String(
+                    decoding: sheet(
+                        "<dimension ref=\"A1\"/><sheetData><row r=\"1\"><c r=\"A1\"><f>[1]S!A1</f><v>1</v></c></row></sheetData>"
+                    ), as: UTF8.self))
+        // the numbers of RANGE-001 are the same with LINK-001 and without
+        let without = try SheetCutter.locate(alone, in: MemoryByteSource(bytes), limits: ReadLimits())
+        #expect(found.tally.cellBytes == without.tally.cellBytes && found.tally.usedArea == without.tally.usedArea)
+    }
+}

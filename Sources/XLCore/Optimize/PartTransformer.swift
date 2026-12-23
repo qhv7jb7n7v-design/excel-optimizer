@@ -162,8 +162,6 @@ final class PartTransformer {
                 actions[entry] = .replace(onlyIfSmaller: false)
                 edits = list.map(\.spliceEdit)
             case .editSheet(let edit):
-                // nothing renumbers `[N]` yet (design 4.2, T5): leaving the numbers would be a silent skip
-                guard edit.numbers == nil else { throw .unwritable(reason: "linkNumbersNotSupported") }
                 actions[entry] = .replace(onlyIfSmaller: false)
                 sheet = edit
             case .editFormulas(let edit):

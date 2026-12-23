@@ -452,6 +452,127 @@ private func cells(_ sqref: String) -> Set<String> {
     }
 }
 
+/// LINK-001 with RANGE-003 (design 4.2, 5.2): the rules of a split element are copied, and their numbers change in
+/// the copy.
+@Suite struct FormatBlockLinkTests {
+    private func numbers(_ pairs: [UInt32: UInt32], _ expected: Int) -> LinkNumbers {
+        LinkNumbers(
+            moves: pairs.sorted { $0.key < $1.key }.map { LinkMove(old: $0.key, new: $0.value) }, expected: expected)
+    }
+
+    private func with(_ numbers: LinkNumbers, _ edit: SheetEdit) -> SheetEdit {
+        SheetEdit(
+            elements: edit.elements, basis: edit.basis, cells: edit.cells, lines: edit.lines, formats: edit.formats,
+            numbers: numbers)
+    }
+
+    private func linked(_ priority: Int, _ formula: String) -> String {
+        rule(priority, "<formula>\(formula)</formula>")
+    }
+
+    @Test func theCopiedRulesGetTheNewNumbers() throws {
+        let body =
+            block("A1:B9", linked(1, "[2]S!A1+[3]!N") + " " + linked(2, "[2]!M") + linked(3, "[2]S!A3&amp;\"[2]\""))
+            + block("D1", linked(4, "[3]S!A1"))
+        let split = edit(0, of: 3, ("A1:A9", [0, 2]), ("B1:B9", [1]))
+        let own = try cut(body, with(numbers([2: 10, 3: 2], 5), split))
+        #expect(
+            own == block("A1:A9", linked(1, "[10]S!A1+[2]!N") + linked(3, "[10]S!A3&amp;\"[2]\""))
+                + block("B1:B9", linked(2, "[10]!M")) + block("D1", linked(4, "[2]S!A1")))
+        // the digits are LINK-001's
+        let both = try locate(with(numbers([2: 10, 3: 2], 5), split), body)
+        #expect(both.formats == (try locate(split, body)).formats)
+        #expect(both.tally.linkNumbers == 5 && both.tally.linkNumberGrowth == 3)
+        #expect(both.patches.sizeChange == both.formats.sizeChange + 3)
+    }
+
+    /// The source is counted: a rule that goes has its numbers in `expected`.
+    @Test func removedRulesAreCounted() throws {
+        let body = block("A1", linked(1, "[2]!N")) + block("A2", linked(2, "[2]!N") + linked(3, "[2]!M"))
+        let moved = numbers([2: 1], 3)
+        // a rule cut in place, a whole element, a rule left out of a split
+        #expect(
+            try cut(body, with(moved, edit(1, of: 2, ("A2", [1]))))
+                == block("A1", linked(1, "[1]!N")) + block("A2", linked(3, "[1]!M")))
+        #expect(try cut(body, with(moved, edit(1, of: 2))) == block("A1", linked(1, "[1]!N")))
+        let three = block("A1", linked(1, "[2]!N") + linked(2, "[2]!O") + linked(3, "[2]!M"))
+        #expect(
+            try cut(three, with(moved, edit(0, of: 3, ("A1", [0]), ("A2", [2]))))
+                == block("A1", linked(1, "[1]!N")) + block("A2", linked(3, "[1]!M")))
+        for wrong in [1, 2, 4] {
+            #expect(failure(with(numbers([2: 1], wrong), edit(1, of: 2)), body) == .countsDiffer)
+        }
+        // one that cannot change goes with its rule, and stops the edit in one that stays
+        let odd = block("A1", linked(1, "&#91;2]!N") + linked(2, "1"))
+        #expect(try cut(odd, with(numbers([2: 1], 1), edit(0, of: 2, ("A1", [1])))) == block("A1", linked(2, "1")))
+        #expect(failure(with(numbers([2: 1], 1), edit(0, of: 2, ("A1", [0]))), odd) == .unexpectedMarkup)
+        #expect(failure(with(numbers([2: 1], 1), edit(0, of: 2, ("A1", [0]), ("A2", [1]))), odd) == .unexpectedMarkup)
+    }
+
+    /// Two passes in either order give the bytes of the one.
+    @Test(.enabled(if: Reference.fixtures != nil, "python3 is not available"))
+    func theFixturesWithANumberInEveryRule() throws {
+        var splits = 0
+        for item in try #require(Reference.fixtures) where !item.edits.isEmpty {
+            let file = try ReadOnlyFile(url: URL(filePath: item.file))
+            let limits = ReadLimits()
+            let package = ZipPackage(
+                file: file, index: try ZipArchiveReader.read(file, limits: limits), limits: limits,
+                budget: DecompressionBudget(limit: limits.maxTotalUncompressedBytes))
+            var source: [UInt8] = []
+            try drain(try package.stream(PartName(rawValue: "/" + item.part))) { source.append(contentsOf: $0) }
+            let text = String(decoding: source, as: UTF8.self)
+            let count = text.ranges(of: "<formula>").count
+            source = Array(text.replacing("<formula>", with: "<formula>[2]S!A1+[13]!N+").utf8)
+            let moved = numbers([2: 13, 13: 2], 2 * count)
+            func run(_ edit: SheetEdit, _ bytes: [UInt8]) throws -> [UInt8] {
+                let found = try SheetCutter.locate(edit, in: MemoryByteSource(bytes), limits: limits)
+                var result: [UInt8] = []
+                try drain(PatchedSource(MemoryByteSource(bytes), patches: found.patches)) {
+                    result.append(contentsOf: $0)
+                }
+                return result
+            }
+            let formats = SheetEdit(formats: item.formats)
+            let name = URL(filePath: item.file).lastPathComponent
+            let own = try run(with(moved, formats), source)
+            guard count > 0 else { continue }
+            #expect(own == (try run(formats, try run(SheetEdit(numbers: moved), source))), "\(name)")
+            splits += item.edits.count { $0.groups.count > 1 }
+        }
+        #expect(splits > 0)
+    }
+
+    /// LINK-001, RANGE-001 and RANGE-003 on one sheet, with an `x14` rule.
+    @Test func withRANGE001OnOneSheet() throws {
+        let x14 =
+            #"xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" "#
+            + #"xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main""#
+        func extra(_ number: Int) -> String {
+            #"<extLst><ext \#(x14)><x14:cfRule><xm:f>[\#(number)]S!$A$1</xm:f></x14:cfRule></ext></extLst>"#
+        }
+        let body =
+            #"<dimension ref="A1:C9"/><sheetData><row r="1"><c r="A1"><f>[2]S!A1</f></c><c r="C1" s="1"/></row>"#
+            + #"<row r="9"><c r="B9"/></row></sheetData>"# + block("A1:B1", linked(1, "[2]!N") + linked(2, "[3]!N"))
+            + block("A2", linked(3, "[2]!N")) + extra(2)
+        let basis = SheetBasis(boundary: DataBoundary(maxRow: 1, maxColumn: 1), styleClasses: [0, 0], keep: [])
+        let tally = try SheetCutter.count(
+            basis: basis, input: nil, in: MemoryByteSource(sheet(body)), limits: ReadLimits())
+        let edit = SheetEdit(
+            basis: basis, cells: CellTrim(expected: tally.cellCounts),
+            formats: [
+                FormatBlockEdit(
+                    block: 0, rules: 2,
+                    groups: [FormatGroup(sqref: "A1:B2", rules: [0]), FormatGroup(sqref: "A1:B1", rules: [1])]),
+                FormatBlockEdit(block: 1, rules: 1, groups: []),
+            ], numbers: numbers([2: 1, 3: 12], 5))
+        #expect(
+            try cut(body, edit)
+                == #"<dimension ref="A1"/><sheetData><row r="1"><c r="A1"><f>[1]S!A1</f></c></row></sheetData>"#
+                + block("A1:B2", linked(1, "[1]!N")) + block("A1:B1", linked(2, "[12]!N")) + extra(1))
+    }
+}
+
 // MARK: - the write
 
 /// All three operations and META-001 on one sheet, through the planner, the dry run and the Executor.
@@ -633,6 +754,35 @@ private func cells(_ sqref: String) -> Set<String> {
         }
         #expect(try Data(contentsOf: space.source) == before)
         #expect(space.names == ["result.xlsx", "source.xlsx"])
+    }
+
+    /// The way of the executor; L1 does not take such an edit before T13.
+    @Test(.enabled(if: ExecutorReferenceTests.available, "python3 is not available"))
+    func newNumbersReachTheCopy() async throws {
+        let body = "<sheetData/>" + block("A1", rule(1, "<formula>[2]!N</formula>"))
+        let space = try Space(sheet(body))
+        let (_, package) = try await Self.open(space.source)
+        let writer = ZipWriter(source: package.file, index: package.index)
+        let entry = try #require(writer.entry(of: Self.part))
+        for (expected, isRefused) in [(1, false), (2, true)] {
+            let edit = SheetEdit(numbers: LinkNumbers(moves: [LinkMove(old: 2, new: 1)], expected: expected))
+            let change = PlannedChange(part: Self.part, action: .editSheet(edit), contributions: [])
+            let transformer = try PartTransformer(
+                plan: ExecutionPlan(selected: [], changes: [change], scope: .full, requiredConfirmations: []),
+                package: package, xmlLimits: ReadLimits(), writer: writer)
+            if isRefused {
+                await #expect(throws: ExecutionError.plan(.spliceFailed(part: Self.part, .countsDiffer))) {
+                    _ = try await transformer.replacement(entry)
+                }
+                continue
+            }
+            guard case .compressed(_, let crc, _) = try await transformer.replacement(entry) else {
+                Issue.record("the sheet was streamed")
+                return
+            }
+            #expect(crc == PartChecksum.crc32(sheet(body.replacing("[2]", with: "[1]"))))
+            #expect(transformer.sheetCounts[entry]?.tally.linkNumbers == 1)
+        }
     }
 
     @Test(.enabled(if: ExecutorReferenceTests.available, "python3 is not available"))

@@ -14,6 +14,8 @@ package enum SheetCutError: Error, Sendable, Equatable {
     /// The boundary of the data, or what the rule removed, is not what the plan says (ADR-0012, item 2).
     case countsDiffer
     /// Markup whose cells, rows or columns cannot be told for sure: nothing is cut.
+    /// Also a link number that has to change and cannot: outside `FormulaPlaces`, in a closed place, or spelled with
+    /// references (ADR-0013). Changing the others would lead one formula to two books.
     case unexpectedMarkup
     /// More than `SplicePatchList` holds.
     case tooManyPatches
@@ -60,7 +62,8 @@ package enum SheetCutter {
         let isRuled = edit.cells != nil || edit.lines != nil
         let pass = SheetCutPass(
             basis: isRuled ? edit.basis : nil, input: edit.lines?.input, elements: edit.elements.map(\.spliceEdit),
-            cutsCells: edit.cells != nil, cutsLines: edit.lines != nil, formats: edit.formats, patchLimit: patchLimit)
+            cutsCells: edit.cells != nil, cutsLines: edit.lines != nil, formats: edit.formats, numbers: edit.numbers,
+            patchLimit: patchLimit)
         try run(pass, over: source, limits: limits)
         let cut = try pass.finish()
         if let cells = edit.cells, cells.expected != cut.tally.cellCounts { throw .countsDiffer }
@@ -72,6 +75,13 @@ package enum SheetCutter {
         _ pass: SheetCutPass, over source: some ByteSource, limits: ReadLimits
     ) throws(SheetCutError) {
         if let failure = pass.failure { throw failure }  // the edit itself
+        if let scanner = pass.scanner { return try walk(pass, over: ScannedSource(source, scanner), limits: limits) }
+        try walk(pass, over: source, limits: limits)
+    }
+
+    private static func walk(
+        _ pass: SheetCutPass, over source: some ByteSource, limits: ReadLimits
+    ) throws(SheetCutError) {
         do throws(SpliceError) {
             _ = try XMLTagWalk.run(
                 pass, over: source, vocabulary: pass.vocabulary, tracked: pass.tracked, detailed: pass.detailed,
@@ -209,6 +219,137 @@ enum RawTag {
     }
 }
 
+// MARK: - numbers of links
+
+/// Shows the bytes to the scanner before the parser gets them.
+private final class ScannedSource: ByteSource {
+    private let source: any ByteSource
+    private let scanner: NumberScanner
+
+    init(_ source: some ByteSource, _ scanner: NumberScanner) {
+        self.source = source
+        self.scanner = scanner
+    }
+
+    func read(into buffer: UnsafeMutableRawBufferPointer) throws(PartReadError) -> Int {
+        let count = try source.read(into: buffer)
+        if count > 0 { scanner.feed(UnsafeRawBufferPointer(rebasing: buffer[..<count])) }
+        return count
+    }
+}
+
+/// `SheetEdit.numbers`: finds the new digits of a sheet, as `FormulaPartCutter` does it for the other parts. The pass
+/// decides what becomes of them.
+///
+/// A number of the plan that no place takes is an error, but for two: the text of a cell is no formula, and what the
+/// plan removes is only counted. `SheetScanner` counts by the same rules.
+private final class LinkDigits {
+    struct Change {
+        let range: Range<Int64>
+        let new: [UInt8]
+    }
+
+    let scanner: NumberScanner
+    private let moves: [UInt32: UInt32]
+    private let expected: Int
+    private let places: FormulaPlaces.Lookup
+    /// `v` and `is`: the texts of a cell.
+    private let cellTexts: [XMLNameID?]
+
+    private(set) var count = 0
+    /// The depth of the formula, and of the text of a cell, that is open.
+    private var formulaDepth: Int?
+    private var cellTextDepth: Int?
+    private var text = ""
+    private var holds = false
+
+    /// nil: the moves contradict themselves.
+    init?(_ numbers: LinkNumbers, _ vocabulary: XMLVocabulary, _ ids: CutIDs) {
+        var moves: [UInt32: UInt32] = [:]
+        for move in numbers.moves {
+            guard move.old > 0, move.new > 0, move.old != move.new,
+                moves.updateValue(move.new, forKey: move.old) == nil
+            else { return nil }
+        }
+        guard !moves.isEmpty, numbers.expected >= 0, Set(moves.values).count == moves.count else { return nil }
+        self.moves = moves
+        expected = numbers.expected
+        scanner = NumberScanner(Set(moves.keys))
+        places = FormulaPlaces.Lookup(vocabulary)
+        cellTexts = [ids.value, ids.inlineString]
+    }
+
+    var isComplete: Bool { count == expected }
+
+    /// The text of the formula that is open.
+    func take(_ value: String) { if formulaDepth != nil { text = value } }
+
+    /// False: a number before `offset` stands where it cannot change.
+    func settle(upTo offset: Int64, isRemoved: Bool) -> Bool {
+        !scanner.discard(upTo: offset) || isRemoved || cellTextDepth != nil
+    }
+
+    /// After everything else has seen the element. True: its text is wanted.
+    func start(
+        _ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow, isHeld: Bool,
+        isRemoved: Bool, _ body: (Change?) -> Void
+    ) -> Bool {
+        guard formulaDepth == nil, let name = element.name else { return false }
+        var values: [(text: String, range: Range<Int64>)] = []
+        // a closed place is left to `settle`
+        for place in places.attributes(of: name) where place.access == .edited {
+            guard let value = element.attribute(place.name), RawFormula.mayHoldNumber(value) else { continue }
+            // nil fails the walk
+            guard let span = window.attribute(place.name, of: element, tag) else { return false }
+            values.append((value, span.value))
+        }
+        for value in values.sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) {
+            read(value.text, at: value.range, in: .attribute, window, isRemoved, body)
+        }
+        if element.depth == 4, cellTextDepth == nil, cellTexts.contains(name) { cellTextDepth = element.depth }
+        guard places.isText(name) else { return false }
+        formulaDepth = element.depth
+        text = ""
+        holds = !isHeld
+        if holds { window.hold(from: tag.start) }
+        return true
+    }
+
+    /// Before anything else sees the end of the element.
+    func end(_ element: XMLElementSpan, _ window: XMLTagWindow, isRemoved: Bool, _ body: (Change?) -> Void) {
+        if formulaDepth == element.depth {
+            formulaDepth = nil
+            read(text, at: element.content, in: .content, window, isRemoved, body)
+            if holds { window.release() }
+        }
+        if !settle(upTo: element.end, isRemoved: isRemoved) { body(nil) }
+        if cellTextDepth == element.depth { cellTextDepth = nil }
+    }
+
+    /// The text of one place, whose bytes are at `range`. `body(nil)`: a number that cannot change.
+    private func read(
+        _ text: String, at range: Range<Int64>, in place: RawFormula.Place, _ window: XMLTagWindow,
+        _ isRemoved: Bool, _ body: (Change?) -> Void
+    ) {
+        if !settle(upTo: range.lowerBound, isRemoved: isRemoved) { return body(nil) }
+        scanner.discard(upTo: range.upperBound)
+        let numbers = BracketNumber.all(in: text).filter { moves[$0.number] != nil && $0.meaning != .text }
+        guard !numbers.isEmpty else { return }
+        if isRemoved {
+            count += numbers.count { $0.meaning == .link }
+            return
+        }
+        guard let raw = window.bytes(range) else { return }
+        let formula = RawFormula(raw, at: range.lowerBound, in: place, text: text)
+        for number in numbers {
+            guard number.meaning == .link, let digits = formula.digits(number.range), let new = moves[number.number]
+            else { return body(nil) }
+            count += 1
+            body(Change(range: digits, new: Array(String(new).utf8)))
+        }
+    }
+}
+
 // MARK: - the pass
 
 /// The handler of the one reading. An element is taken for a row, a cell or a column only on its exact path, as in
@@ -262,6 +403,12 @@ final class SheetCutPass: XMLTagHandler {
 
     /// RANGE-003; nil without it.
     private var formats: FormatBlockCutter?
+
+    /// LINK-001; nil without it.
+    private var links: LinkDigits?
+    var scanner: NumberScanner? { links?.scanner }
+    /// The window holds the open row, cell or `cols`.
+    private var isHeld = false
 
     // the frame of the sheet
     private enum Place { case outside, columns, data }
@@ -353,17 +500,23 @@ final class SheetCutPass: XMLTagHandler {
     private var keptColumnCodes = [Int64](repeating: 0, count: KeptReason.allCases.count)
     private var keptColumnStyles = KeptStyleCounter()
 
-    /// Without `basis` only `elements` and `formats` are applied: rows, cells and columns are not judged.
+    /// Without `basis` only `elements`, `formats` and `numbers` are applied: rows, cells and columns are not judged.
     init(
         basis: SheetBasis?, input: [CellArea]?, elements: [SpliceEdit] = [], cutsCells: Bool = false,
-        cutsLines: Bool = false, formats: [FormatBlockEdit] = [], patchLimit: Int = SplicePatchList.defaultLimit
+        cutsLines: Bool = false, formats: [FormatBlockEdit] = [], numbers: LinkNumbers? = nil,
+        patchLimit: Int = SplicePatchList.defaultLimit
     ) {
         patches = SplicePatchList(limit: patchLimit)
         var names = CutIDs.elements + CutIDs.attributes + [XMLName(.officeRelationships, "id")]
         for case .attribute(let name) in elements.map(\.removal) where !names.contains(name) { names.append(name) }
         if !formats.isEmpty { names += FormatBlockCutter.names.filter { !names.contains($0) } }
-        tracked = Self.tracked + (formats.isEmpty ? [] : [FormatBlockCutter.block, FormatBlockCutter.rule])
-        detailed = Self.detailed + (formats.isEmpty ? [] : [FormatBlockCutter.block])
+        if numbers != nil { names += FormulaPlaces.names.filter { !names.contains($0) } }
+        tracked =
+            Self.tracked + (formats.isEmpty ? [] : [FormatBlockCutter.block, FormatBlockCutter.rule])
+            + (numbers == nil ? [] : FormulaPlaces.texts)
+        detailed =
+            Self.detailed + (formats.isEmpty ? [] : [FormatBlockCutter.block])
+            + (numbers == nil ? [] : FormulaPlaces.elementsWithAttributes)
         let vocabulary = XMLVocabulary(names)
         self.vocabulary = vocabulary
         ids = CutIDs(vocabulary)
@@ -397,6 +550,10 @@ final class SheetCutPass: XMLTagHandler {
         if !formats.isEmpty {
             self.formats = FormatBlockCutter(formats, vocabulary: vocabulary)
             if self.formats == nil { failure = .invalidEdit }
+        }
+        if let numbers {
+            links = LinkDigits(numbers, vocabulary, ids)
+            if links == nil { failure = .invalidEdit }
         }
     }
 
@@ -463,6 +620,11 @@ final class SheetCutPass: XMLTagHandler {
             }
         }
         if let error = formats?.finish() { throw error }
+        if let links {
+            // after the last tag there is no content
+            guard links.isComplete else { throw .countsDiffer }
+            tally.linkNumbers = links.count
+        }
         if let failure { throw failure }
         return SheetCut(patches: patches, tally: tally, formats: formats?.tally ?? FormatTally())
     }
@@ -539,6 +701,7 @@ final class SheetCutPass: XMLTagHandler {
     // MARK: events
 
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
+        if let links, !links.settle(upTo: tag.start, isRemoved: isRemoving) { fail(.unexpectedMarkup) }
         if !elementCuts.isEmpty, element.name == ids.pageSetup { select(element, tag, window) }
         if let formats, let error = formats.start(element, tag, window) { fail(error) }
         if basis != nil {
@@ -548,10 +711,21 @@ final class SheetCutPass: XMLTagHandler {
             case .outside: startOutside(element, tag, window)
             }
         }
-        return failure == nil ? .proceed : .stop
+        var wantsText = false
+        if let links, failure == nil {
+            wantsText = links.start(
+                element, tag, window, isHeld: isHeld || formats?.holdsBytes == true, isRemoved: isRemoving, renumber)
+        }
+        return failure == nil ? (wantsText ? .collectText : .proceed) : .stop
+    }
+
+    func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
+        links?.take(value)
+        return .proceed
     }
 
     func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
+        if let links { links.end(element, window, isRemoved: isRemoving, renumber) }
         while let open = openCuts.last, open.depth == element.depth {
             openCuts.removeLast()
             add(.element, element.range)
@@ -571,6 +745,31 @@ final class SheetCutPass: XMLTagHandler {
         case .outside: break
         }
         return failure == nil ? .proceed : .stop
+    }
+
+    // MARK: numbers of links (ADR-0013)
+
+    /// RANGE-003 or a cut by selector takes what is being read.
+    private var isRemoving: Bool { formats?.isRemoving == true || !openCuts.isEmpty }
+
+    private func renumber(_ change: LinkDigits.Change?) {
+        guard let change else { return fail(.unexpectedMarkup) }
+        tally.linkNumberGrowth += Int64(change.new.count) - (change.range.upperBound - change.range.lowerBound)
+        if let formats, formats.isRewriting {
+            formats.renumber(change.range, change.new)
+        } else {
+            add(.digits, change.range, replacement: change.new)
+        }
+    }
+
+    private func hold(_ window: XMLTagWindow, from offset: Int64) {
+        isHeld = true
+        window.hold(from: offset)
+    }
+
+    private func release(_ window: XMLTagWindow) {
+        isHeld = false
+        window.release()
     }
 
     // MARK: cuts by selector (ADR-0010), as `XMLSplice` makes them
@@ -617,7 +816,7 @@ final class SheetCutPass: XMLTagHandler {
             columns.removeAll(keepingCapacity: true)
             columnsHaveText = false
             childEnd = tag.end
-            if countsLines { window.hold(from: tag.start) }
+            if countsLines { hold(window, from: tag.start) }
         case ids.formatDefaults:
             // later than the schema puts it, it would come after the decisions that need it
             guard isChild, !sawDefaults, !sawColumns, !sawData else { return fail(.unexpectedMarkup) }
@@ -775,7 +974,7 @@ final class SheetCutPass: XMLTagHandler {
         place = .outside
         guard countsLines else { return }
         if !columnsHaveText, !isBlank(childEnd..<element.contentEnd, window) { columnsHaveText = true }
-        window.release()
+        release(window)
         tally.styledColumns += Int64(columns.count { $0.fate != .stays })
         // `cols` must not be left empty
         let allGo = !columns.isEmpty && columns.allSatisfy { $0.fate == .goes }
@@ -882,7 +1081,7 @@ final class SheetCutPass: XMLTagHandler {
         fonts.startRow()
         if let rowStyle { fonts.hold(rowStyle, isEmpty: true) }
         openAreas()
-        window.hold(from: tag.start)  // until the row is known to stay
+        hold(window, from: tag.start)  // until the row is known to stay
 
         isStripped = false
         styleCuts.removeAll(keepingCapacity: true)
@@ -948,14 +1147,14 @@ final class SheetCutPass: XMLTagHandler {
     private func stay(_ window: XMLTagWindow) {
         guard !rowStays else { return }
         rowStays = true
-        window.release()
+        release(window)
     }
 
     private func endRow(_ element: XMLElementSpan, _ window: XMLTagWindow) {
         if rowHasContent { contentRow = row }
         guard cutCells > 0 || isStripped else {
             place(Goes())
-            return window.release()
+            return release(window)
         }
         if !rowStays, keepsBareRows || !isBlank(childEnd..<element.contentEnd, window) { rowStays = true }
         var hasStyle = false
@@ -975,7 +1174,7 @@ final class SheetCutPass: XMLTagHandler {
             }
             if isRead != true { fail(.splice(.desync)) }
         }
-        window.release()
+        release(window)
 
         let isBare = !rowStays && !hasOther
         let goesWithCells = isBare && cutCells > 0 && !hasStyle
@@ -1079,7 +1278,7 @@ final class SheetCutPass: XMLTagHandler {
         if !rowStays, !isBlank(childEnd..<tag.start, window) { stay(window) }
         guard row > maxRow || column > maxColumn else { return }
         // its text, if any, is looked at when it ends
-        if rowStays, tag.kind == .start { window.hold(from: tag.start) }
+        if rowStays, tag.kind == .start { hold(window, from: tag.start) }
     }
 
     private func endCell(_ element: XMLElementSpan, _ window: XMLTagWindow) {
@@ -1114,7 +1313,7 @@ final class SheetCutPass: XMLTagHandler {
             }
             stay(window)
         }
-        if rowStays { window.release() }
+        if rowStays { release(window) }
     }
 
     /// The cell that stays is in a place Excel measures the row by (RANGE-001, 2.3a); `StyleFont.manner` says the same

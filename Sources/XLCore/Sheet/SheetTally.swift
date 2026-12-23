@@ -31,11 +31,17 @@ package struct SheetTally: Sendable, Hashable {
     package internal(set) var keptRows = Kept()
     package internal(set) var keptColumns = Kept()
 
-    /// How many patches `locate` would make, the new `dimension` included; `elements` and `formats` are not counted.
+    /// How many patches `locate` would make, the new `dimension` included; `elements`, `formats` and
+    /// `numbers` are not counted.
     package internal(set) var patches = PatchCounts()
 
     /// Source bytes cut by `SheetEdit.elements`, one number for each edit.
     package internal(set) var elementBytes: [Int64] = []
+
+    /// `SheetEdit.numbers` (LINK-001): the numbers of its moves in the source, those of removed rules too.
+    package internal(set) var linkNumbers = 0
+    /// How much longer the new digits are than the old ones; negative: shorter. Not in `FormatTally.sizeChange`.
+    package internal(set) var linkNumberGrowth: Int64 = 0
 
     /// For the three choices. Both together may need fewer patches than either: a row that goes is one patch.
     package struct PatchCounts: Sendable, Hashable {
