@@ -1,6 +1,8 @@
 import Foundation
 import XLCore
 import XLModules
+import XLPackage
+import XLReport
 
 /// What the analysis of the file already knows about the sheets (the report of A-05): the plan takes "was N" and
 /// the reasons from it and reads nothing again.
@@ -105,12 +107,41 @@ public protocol OptimizationService: Sendable {
     ) async throws(ExecutionError) -> ExecutionReport
     /// Cancels a running estimate; the service stays usable.
     func cancel() async
-    /// The opened workbook, for the list of the names and links that would go; nil in a stub.
-    func listSource() async -> PreflightResult?
+    /// What the list of the names and links that would go is read from; nil in a stub.
+    func listSource() async -> NamesListSource?
+}
+
+/// The rows of the list of names and links, read from the workbook as it was opened: the file is not opened again.
+/// The reading stops when its task is cancelled; what it gave by then is not the whole list.
+public struct NamesListSource: Sendable {
+    private let preflight: PreflightResult
+
+    init(_ preflight: PreflightResult) { self.preflight = preflight }
+
+    func read(_ list: RemovedList, each: (RemovedList.Row) -> Void) throws(PartReadError) {
+        try list.read(from: preflight, each: each)
+    }
+
+    /// The file of the list, addresses as hashes, as `--removed-list` of `xlopt` writes it.
+    func file(_ list: RemovedList, language: ReportLanguage) throws -> Data {
+        let sheets = sheetNames.mapValues { SensitiveText(value: $0, sensitivity: .userName) }
+        let renderer = RemovedListRenderer(
+            language: language, redaction: .random(profile: .userJSON), sheets: sheets)
+        return try renderer.file(list, from: preflight)
+    }
+
+    /// By the position of the tab.
+    var sheetNames: [Int: String] {
+        let named = (preflight.context?.sheets.entries ?? []).compactMap { entry -> (Int, String)? in
+            guard let index = entry.index, case .value(let name) = entry.name else { return nil }
+            return (index, name.value)
+        }
+        return Dictionary(named, uniquingKeysWith: { first, _ in first })
+    }
 }
 
 extension OptimizationService {
-    public func listSource() async -> PreflightResult? { nil }
+    public func listSource() async -> NamesListSource? { nil }
 }
 
 /// `OptimizationSession` with the optimizers of the release: the only way the App writes a workbook.
@@ -125,7 +156,7 @@ public struct SessionService: OptimizationService {
         self.preflight = preflight
     }
 
-    public func listSource() async -> PreflightResult? { preflight }
+    public func listSource() async -> NamesListSource? { NamesListSource(preflight) }
 
     public func proposals() async -> PlanProposal {
         await session.proposals()

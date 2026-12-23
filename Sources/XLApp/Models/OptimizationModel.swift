@@ -78,6 +78,8 @@ public final class OptimizationModel {
     /// The groups of names ticked inside the card of the names. They go into the selection while the card is ticked;
     /// MEDIUM operations are never selected by themselves (НФТ-5).
     public private(set) var nameTicks: Set<NameGroup> = []
+    /// The list of names and links on the screen; closed with the model.
+    @ObservationIgnored private var openList: NamesListModel?
     public private(set) var estimateStatus: EstimateStatus = .rough
     public private(set) var integrity: IntegrityStatus = .checking
     public private(set) var notice: OptimizeNotice?
@@ -254,8 +256,10 @@ public final class OptimizationModel {
 
     /// The list of the names and links of the plan; nil when there is none to show.
     func namesList() async -> NamesListModel? {
-        guard let proposal, let preflight = await service.listSource() else { return nil }
-        return NamesListModel(preflight: preflight, opportunities: proposal.opportunities)
+        guard let proposal, let listed = await service.listSource(), !isShutDown else { return nil }
+        openList?.close()
+        openList = NamesListModel(source: listed, opportunities: proposal.opportunities)
+        return openList
     }
 
     /// What the current selection removes, as the dry run says; nil until it answers.
@@ -353,6 +357,8 @@ public final class OptimizationModel {
         prepareTask?.cancel()
         estimateTask?.cancel()
         writeTask?.cancel()
+        openList?.close()
+        openList = nil
         let service = service
         Task { await service.cancel() }
     }

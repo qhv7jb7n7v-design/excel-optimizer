@@ -37,6 +37,7 @@ struct NamesListView: View {
         .padding(20)
         .frame(width: 640, height: WindowMetrics.minimumHeight - 80)
         .accessibilityElement(children: .contain)
+        .onDisappear { model.close() }
     }
 
     @ViewBuilder private var controls: some View {
@@ -122,6 +123,8 @@ struct NamesListView: View {
         do {
             let data = try await model.file(language: localizer.language)
             try await Self.write(data, to: url, isSource: isSource(url))
+        } catch is CancellationError {
+            // the sheet or the workbook is gone
         } catch ListWriteError.protected {
             failure = text(.optimizeTargetIsSource)
         } catch {

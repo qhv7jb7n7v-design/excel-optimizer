@@ -175,6 +175,37 @@ private func screen(_ model: OptimizationModel, _ language: ReportLanguage = .en
         #expect(!file.contains(address))
     }
 
+    @Test func theListReadsTheOpenedWorkbookNotThePath() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (list, _) = try await self.list("NAME-001/pos_groups_all.xlsx", in: folder)
+        try FileManager.default.removeItem(at: folder.url.appending(path: "pos_groups_all.xlsx"))
+        let first = try #require(list.rows.first)
+        list.need(first, language: .en)
+        await list.loadTask?.value
+        #expect(list.loaded[first] != nil)
+    }
+
+    @Test func closingTheWorkbookStopsTheReading() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (list, model) = try await self.list("NAME-001/pos_groups_all.xlsx", in: folder)
+        let first = try #require(list.rows.first)
+        list.need(first, language: .en)
+        list.search("a")
+        // the window is closed or another file is opened
+        model.shutDown()
+        #expect(list.isClosed && !list.isSearching)
+        #expect(list.loadTask?.isCancelled == true && list.searchTask?.isCancelled == true)
+        await list.loadTask?.value
+        await list.searchTask?.value
+        #expect(list.loaded.isEmpty && list.rows.isEmpty)
+        list.need(first, language: .en)
+        #expect(list.loaded.isEmpty)
+        await #expect(throws: CancellationError.self) { _ = try await list.file(language: .en) }
+        #expect(await model.namesList() == nil)
+    }
+
     @Test func theListNeverReplacesTheSource() async throws {
         let folder = try Workfolder()
         defer { folder.remove() }

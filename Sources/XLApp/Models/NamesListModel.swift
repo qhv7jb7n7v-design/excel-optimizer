@@ -39,7 +39,10 @@ public final class NamesListModel {
     public var nameCount: Int { names.count }
     public var linkCount: Int { links.count }
 
-    @ObservationIgnored private let preflight: PreflightResult
+    @ObservationIgnored private let source: NamesListSource
+    @ObservationIgnored private var fileTask: Task<Data, any Error>?
+    /// The sheet is gone, or the workbook: nothing more is read.
+    @ObservationIgnored private(set) var isClosed = false
     @ObservationIgnored private let names: [(index: UInt32, group: NameGroup)]
     @ObservationIgnored private let links: [UInt32]
     @ObservationIgnored private var wanted: Set<RowID> = []
@@ -51,8 +54,8 @@ public final class NamesListModel {
     /// Words kept; a list scrolled through does not keep them all.
     static let cacheLimit = 4_000
 
-    init(preflight: PreflightResult, opportunities: [OptimizationOpportunity]) {
-        self.preflight = preflight
+    init(source: NamesListSource, opportunities: [OptimizationOpportunity]) {
+        self.source = source
         let basis = opportunities.lazy.compactMap { $0.changeSet.book?.basis }.first
         let offered = Set(
             opportunities.compactMap { opportunity -> NameGroup? in
@@ -66,6 +69,15 @@ public final class NamesListModel {
             : []
         kind = names.isEmpty ? .links : .names
         rows = shown()
+    }
+
+    func close() {
+        isClosed = true
+        loadTask?.cancel()
+        searchTask?.cancel()
+        fileTask?.cancel()
+        wanted = []
+        isSearching = false
     }
 
     // MARK: what is shown
@@ -92,6 +104,7 @@ public final class NamesListModel {
     }
 
     private func refresh() {
+        guard !isClosed else { return }
         searchTask?.cancel()
         let all = shown()
         let text = query.trimmingCharacters(in: .whitespaces)
@@ -103,10 +116,10 @@ public final class NamesListModel {
         isSearching = true
         rows = []
         let kind = kind
-        let preflight = preflight
+        let source = source
         searchTask = Task { [weak self] in
             let search = Task.detached(priority: .userInitiated) {
-                Self.matching(text, among: all, kind: kind, preflight: preflight)
+                Self.matching(text, among: all, kind: kind, source: source)
             }
             let found = await withTaskCancellationHandler {
                 await search.value
@@ -121,18 +134,16 @@ public final class NamesListModel {
 
     /// The rows whose name (for a link: address or part) holds `text`, whatever the case.
     private nonisolated static func matching(
-        _ text: String, among all: [RowID], kind: Kind, preflight: PreflightResult
+        _ text: String, among all: [RowID], kind: Kind, source: NamesListSource
     ) -> [RowID] {
         let values = all.map(\.value)
         let list = RemovedList(names: kind == .names ? values : [], links: kind == .links ? values : [])
         var found: Set<UInt32> = []
-        var next = values.makeIterator()
         do {
-            try list.read(from: preflight) { row in
+            try source.read(list) { row in
                 switch row {
                 case .name(let name, _):
                     if name.name.value.localizedCaseInsensitiveContains(text) { found.insert(UInt32(name.index)) }
-                    _ = next.next()
                 case .link(let link):
                     let words = [link.address?.value ?? "", link.part.rawValue]
                     if words.contains(where: { $0.localizedCaseInsensitiveContains(text) }) {
@@ -150,7 +161,7 @@ public final class NamesListModel {
 
     /// A row came onto the screen. Rows asked for at once are read in one pass.
     public func need(_ id: RowID, language: ReportLanguage) {
-        guard loaded[id] == nil else { return }
+        guard !isClosed, loaded[id] == nil else { return }
         wanted.insert(id)
         guard loadTask == nil else { return }
         loadTask = Task { [weak self] in await self?.read(language) }
@@ -164,10 +175,16 @@ public final class NamesListModel {
                 wanted.sorted { ($0.kind == .names ? 0 : 1, $0.value) < ($1.kind == .names ? 0 : 1, $1.value) }
                     .prefix(Self.page))
             wanted.subtract(batch)
-            let preflight = preflight
-            let read = await Task.detached(priority: .userInitiated) {
-                Self.words(of: batch, language: language, preflight: preflight)
-            }.value
+            let source = source
+            let pass = Task.detached(priority: .userInitiated) {
+                Self.words(of: batch, language: language, source: source)
+            }
+            let read = await withTaskCancellationHandler {
+                await pass.value
+            } onCancel: {
+                pass.cancel()
+            }
+            guard !Task.isCancelled else { break }
             if loaded.count + read.count > Self.cacheLimit { loaded = [:] }
             loaded.merge(read) { _, new in new }
         }
@@ -175,16 +192,16 @@ public final class NamesListModel {
     }
 
     private nonisolated static func words(
-        of batch: [RowID], language: ReportLanguage, preflight: PreflightResult
+        of batch: [RowID], language: ReportLanguage, source: NamesListSource
     ) -> [RowID: Row] {
         let localizer = Localizer(language: language)
         let list = RemovedList(
             names: batch.filter { $0.kind == .names }.map(\.value),
             links: batch.filter { $0.kind == .links }.map(\.value))
-        let sheets = sheetNames(preflight)
+        let sheets = source.sheetNames
         var words: [RowID: Row] = [:]
         do {
-            try list.read(from: preflight) { row in
+            try source.read(list) { row in
                 switch row {
                 case .name(let name, _):
                     var detail = [localizer.string("removed.group.\(Self.key(name.group))")]
@@ -207,14 +224,6 @@ public final class NamesListModel {
         return words
     }
 
-    private nonisolated static func sheetNames(_ preflight: PreflightResult) -> [Int: String] {
-        let named = (preflight.context?.sheets.entries ?? []).compactMap { entry -> (Int, String)? in
-            guard let index = entry.index, case .value(let name) = entry.name else { return nil }
-            return (index, name.value)
-        }
-        return Dictionary(named, uniquingKeysWith: { first, _ in first })
-    }
-
     private nonisolated static func key(_ group: NameGroup) -> String {
         switch group {
         case .broken: "broken"
@@ -226,17 +235,25 @@ public final class NamesListModel {
 
     // MARK: the file
 
-    /// What the file holds: the rows of the list as it is filtered by group, not by the search; in the format of
-    /// `--removed-list` of `xlopt`, addresses as hashes.
+    /// What the file holds: the rows of the list as it is filtered by group, not by the search. `CancellationError`
+    /// once the list is closed: half a list is not to be written.
     func file(language: ReportLanguage) async throws -> Data {
+        guard !isClosed else { throw CancellationError() }
         let values = shown().map(\.value)
         let list = RemovedList(names: kind == .names ? values : [], links: kind == .links ? values : [])
-        let preflight = preflight
-        return try await Task.detached(priority: .userInitiated) {
-            let sheets = Self.sheetNames(preflight).mapValues { SensitiveText(value: $0, sensitivity: .userName) }
-            let renderer = RemovedListRenderer(
-                language: language, redaction: .random(profile: .userJSON), sheets: sheets)
-            return try renderer.file(list, from: preflight)
-        }.value
+        let source = source
+        let task = Task.detached(priority: .userInitiated) {
+            let data = try source.file(list, language: language)
+            try Task.checkCancellation()
+            return data
+        }
+        fileTask = task
+        let data = try await withTaskCancellationHandler {
+            try await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        guard !isClosed else { throw CancellationError() }
+        return data
     }
 }
