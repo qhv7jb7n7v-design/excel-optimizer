@@ -75,6 +75,8 @@ def build_a08():
     fx(c, "pos_broken_name.xlsx", M.book([formulas("Dead+1", "Chain", "Alive", "Same", '"Dead"'), formulas("Same", "Sheet1!Same")], names),
        {"brokenName": {"1": at(2, "A1", "A2"), "2": at(1, "A1")}},
        "straight and through a chain; on sheet 1 a good local name hides the broken global one")
+    fx(c, "neg_column_letters.xlsx", M.book([formulas("SUM($E:$E)", "SUM(Sheet1!E:F)", "SUM(e:e)", "E*2", "E1", "$E$9+$E9+E$9", "SUM(Sheet1!$E$2:$F$9)")], M.dn("E", f"Sheet1!{REF}")),
+       {"brokenName": {"1": at(1, "A4")}}, "a broken name E: the letters of an address are not the name, E*2 is")
     links = M.book([formulas("[1]Data!A1", "'[1]My Data'!A1+[2]Data!A1", "[4]Data!A1", "Far", "'C:\\Files\\[Old.xlsx]Data'!A1", "Tab[1]")],
                    M.dn("Far", "[1]Data!$A$1"), links=3)
     del links["xl/externalLinks/externalLink2.xml"], links["xl/externalLinks/_rels/externalLink2.xml.rels"]

@@ -37,7 +37,8 @@ QUOTED = re.compile(r"'(?:[^']|'')*'(?=!)")
 ESCAPED = re.compile(r"'[#\[\]'@]")                                       # in the heading of a column
 CALL = re.compile(r"(?<![\w.])((?:_xl\w*\.)*)([A-Za-z_][\w.]*)\(")
 PATH = re.compile(r"\[[^\[\]]*\.xl\w+\]", re.I)
-WHOLE = re.compile(r"(?<![\w.$:])(?:\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d+:\$?\d+)(?![\w.(:])")
+WHOLE = re.compile(r"(?<![\w.$:])(?:\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d+:\$?\d+)(?![\w.(:])", re.I)
+CELLS = re.compile(r"(?<![\w.$\\?])\$?[A-Z]{1,3}\$?\d{1,7}(?![\w.(\\?])", re.I)
 ADDRESS = re.compile(r"(?:[a-z]{1,3}\d{1,7}|r\d*(?:c\d*)?|c\d*)$", re.I)  # A1, R, C, R1C1: no name of a parameter in Excel
 BRACES = re.compile(r"\{([^{}]*)\}")
 PLAIN = re.compile(r'""|#[A-Z/0-9]+[!?]?|[-+]?[\d.]+(?:E[-+]?\d+)?|TRUE|FALSE|[\s,;]', re.I)
@@ -140,6 +141,7 @@ class Names:
     def kinds(self, text, sheet):
         if not self.words:
             return set()
+        text = CELLS.sub("0", WHOLE.sub("0", text))               # $E:$E and $E$9 are addresses, whatever name E means
         hit = self.words & {N.fold(w) for w in N.WORDS.findall(bare(text))}
         if not hit:
             return set()

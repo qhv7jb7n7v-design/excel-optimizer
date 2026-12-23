@@ -1,4 +1,19 @@
 {
+ "neg_column_letters.xlsx": {
+  "cells": {
+   "brokenName": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A4"
+     ]
+    }
+   }
+  },
+  "note": "a broken name E: the letters of an address are not the name, E*2 is",
+  "origin": null,
+  "places": {}
+ },
  "neg_no_values.xlsx": {
   "cells": {},
   "note": "no saved value: the error cannot be seen; an empty text is a value",
