@@ -16,6 +16,9 @@ Run as `python3 -I Tools/corpus.py <command> ...` (stdlib only, no third-party p
   gate02    build the set `gate-0.2` (100 writable books) from the rows of a full roundtrip run
   anonymize xlopt anonymize on every book: refusals by reason, L1 and audit, growth of the compressed size, A-3
             (design 2.6, T10); numbers and XML names only, with the leak check of `run`
+  check04   release 0.4 on every book: `optimize` with its list of what was removed, `validate`, the reference part by
+            part, the estimate, a second run, time and memory against an older build (design 4.2, T22)
+  gate04    build the set `gate-0.4` (200 books) from the rows of `check04 --offers`
 
 The corpora live outside the repository (`corpus/` next to the repository folder, see corpus/README.md). The private
 one is confidential: nothing this tool prints or writes into summary.md names a sheet or quotes a value. Private
@@ -2583,6 +2586,390 @@ def gate02_command(args):
 
 
 
+# MARK: check04 and gate04 (release 0.4: names and links; design 4.2, T22)
+
+GATE_04 = "gate-0.4"
+GATE_04_SIZE = 200
+CONFIRMATIONS_04 = ("signedPackage", "iterativeCalculation", "printerSettingsReset", "usedRangeChange",
+                    "futureInputFormat", "blankSheetFormats", "conditionalFormatMerge", "definedNameRemoval",
+                    "externalLinkRemoval", "plainNameRemoval")
+# What is taken: the confirmations and the groups of names the reference deletes. `ticked` is what the app ticks first.
+SELECTIONS_04 = {"all": (CONFIRMATIONS_04, ("broken", "external", "ordinary", "hidden")),
+                 "ticked": (CONFIRMATIONS_04[:-1], ("broken", "external"))}
+OUTCOMES_04 = {"written": "written", "dryRun": "written", "nothingToOptimize": "nothing", "blocked": "blocked",
+               "rejected": "rejected"}
+RSS_OVER_03 = 40 << 20  # design 4.2, section 8: not more than that over 0.3
+LIST_HASH = re.compile(r"\b[0-9a-f]{16}\b")  # an address in `--removed-list`: its key is another one in every run
+
+
+def reference_copy(path, groups, removed=None):
+    """The copy the reference makes of a book: names and links (name001_measure), then PKG-003 and META-001
+    (pkg_reference); the rules of the sheets are not in it. `removed`: the numbers of names and links to take out
+    instead of what the reference would choose. Runs in a process of its own; returns numbers and digests of parts."""
+    for folder in (TOOLS, os.path.join(TOOLS, "fixtures")):
+        if folder not in sys.path:
+            sys.path.insert(0, folder)
+    import name001_measure as N
+    import pkg_reference as P
+    started = time.perf_counter()
+    work = tempfile.mkdtemp(prefix="xlopt-reference-")
+    try:
+        result, finished = {}, os.path.join(work, "copy")
+        package = P.Package(path)
+        plan = {"names": [], "links": [], "warnings": [], "blockers": []}
+        if not package.is_xlsb():
+            plan = N.plan(path, groups)
+            book = N.Book(package)
+            number = {(n.scope, n.name): i for i, n in enumerate(book.names, 1)}
+            result["names"] = sorted(number[(n["sheet"], n["name"])] for n in plan["names"])
+            if removed:
+                plan["names"] = [{"name": n.name, "sheet": n.scope} for i, n in enumerate(book.names, 1)
+                                 if i in removed["names"]]
+                plan["links"] = removed["links"]
+                left = [i for i in range(1, len(book.order) + 1) if i not in removed["links"]]
+                plan["renumber"] = {i: k for k, i in enumerate(left, 1) if i != k}
+        result.setdefault("names", [])
+        result.update(links=sorted(plan["links"]), warnings=plan["warnings"], blockers=plan["blockers"])
+        named = path
+        if plan["names"] or plan["links"]:
+            named = os.path.join(work, "named")
+            with open(named, "wb") as handle:
+                handle.write(N.apply(path, plan))
+        with open(finished, "wb") as handle:
+            handle.write(P.apply(named, P.plan(named, ops=("PKG-003", "META-001"))))
+        import zipfile
+        with zipfile.ZipFile(finished) as archive:
+            result["parts"] = {name: _content_digest(archive, name).hex() for name in archive.namelist()}
+        result["seconds"] = round(time.perf_counter() - started, 1)
+        return result
+    except Exception as error:  # noqa: BLE001 - the reference is not a product: a book it cannot read is a row
+        return {"error": type(error).__name__}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def read_removed_list(path):
+    """`--removed-list`: the numbers of the names and links, and the rows without the hashes of addresses. The rows are
+    private data of the book: compared, never printed."""
+    with open(path, encoding="utf-8", newline="") as handle:
+        rows = [line.split("\t") for line in handle.read().split("\n")[1:] if line]
+    return {"names": sorted(int(row[1]) for row in rows if row[0] == "name"),
+            "links": sorted(int(row[1]) for row in rows if row[0] == "link"),
+            "rows": [[*row[:8], *(LIST_HASH.sub("", field) for field in row[8:])] for row in rows]}
+
+
+def compare_with_reference(source, target, wanted, report_parts, skipped):
+    """Every part of a copy against the reference, by content; `skipped`: the parts a rule of the sheets edited. And
+    against the source: a part the report does not call edited or recompressed is the same bytes in the archive."""
+    import zipfile
+    problems, compared = [], 0
+    s_rec, r_rec = _records(source)[1], _records(target)[1]
+    for name in sorted(set(wanted) ^ set(r_rec)):
+        problems.append(f"{'partMissing' if name in wanted else 'partLeft'}:{_part_kind('/' + name)}")
+    with zipfile.ZipFile(target) as archive, open(source, "rb") as s_file, open(target, "rb") as r_file:
+        for name in sorted(set(wanted) & set(r_rec)):
+            if name not in skipped:
+                compared += 1
+                if _content_digest(archive, name).hex() != wanted[name]:
+                    problems.append(f"partDiffers:{_part_kind('/' + name)}")
+            if report_parts.get(name) in ("edited", "recompressed") or name not in s_rec:
+                continue
+            old, new = s_rec[name], r_rec[name]
+            if old[:4] != new[:4] or _raw_digest(s_file, old[4], old[2]) != _raw_digest(r_file, new[4], new[2]):
+                problems.append(f"untouchedChanged:{_part_kind('/' + name)}")
+    return problems, compared
+
+
+def load_json(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return {}
+
+
+def optimize_04(binary, source, work, name, timeout, confirm, extra=()):
+    """One `xlopt optimize`: how the process ended, its report, the copy and the list of what was removed."""
+    target = os.path.join(work, name + os.path.splitext(source)[1])
+    report, listing = os.path.join(work, name + ".json"), os.path.join(work, name + ".txt")
+    run = spawn([binary, "optimize", source, "--out", target, "--confirm", ",".join(confirm), "--format", "json",
+                 "--report", report, "--lang", "en", *extra], os.path.join(work, "stdout"), timeout)
+    return run, load_json(report), target, listing
+
+
+def check04_book(entry, source, args, scratch, reference):
+    """One book through the release build: the copy with everything of `--selection`, its list, `validate`, the
+    reference part by part, the estimate, a second run over the copy; with `--baseline` the time and the memory of an
+    older build on the same book. A row of codes and numbers."""
+    confirm, groups = SELECTIONS_04[args.selection]
+    row = {"corpus": entry["corpus"], "file": entry["file"], "gate": entry["gate"], "size": os.path.getsize(source),
+           "problems": []}
+    problems = row["problems"]
+    work = tempfile.mkdtemp(dir=scratch)
+    try:
+        run, report, target, listing = optimize_04(args.binary, source, work, "all", args.timeout, confirm,
+                                                   ("--removed-list", os.path.join(work, "all.txt")))
+        row.update({key: run[key] for key in ("exit", "signal", "seconds", "rss", "timeout")})
+        if run["timeout"] or run["signal"] or run["exit"] not in OPTIMIZE_ANSWERS:
+            problems.append(f"exit-{run['exit'] if run['exit'] is not None else 'signal'}")
+        row["outcome"] = report.get("outcome")
+        offers = report.get("opportunities") or []
+        row["offered"], row["selected"] = [o["id"] for o in offers], report.get("selected") or []
+        if args.baseline:
+            old = optimize_04(args.baseline, source, work, "old", args.timeout, CONFIRMATIONS_04[:7])[0]
+            row["baseline"] = {key: old[key] for key in ("exit", "seconds", "rss")}
+        if row["outcome"] != "written":
+            if os.path.exists(target):
+                problems.append("fileWithoutWritten")
+            return row
+        row["resultSize"], row["resultSha"] = os.path.getsize(target), sha256_of(target)
+        if (report.get("l1") or {}).get("passed") is not True:
+            problems.append("l1")
+        # L2 has nothing to look at when only whole parts went or were recompressed
+        by_rule = any(o.startswith(("RANGE-", "NAME-", "LINK-")) for o in row["selected"])
+        if (report.get("l2") or {}).get("passed") is not True and (report.get("l2") or by_rule):
+            problems.append("l2")
+        if row["resultSize"] != report["sizes"]["after"]:
+            problems.append("sizeNotAsReported")
+        row["guess"] = {o["id"]: o["heuristic"]["bytes"] for o in offers if o["selected"] and o.get("heuristic")}
+        row["measured"] = {o["id"]: o.get("actual") or 0 for o in offers if o["selected"]}
+        row["guessTotal"], row["measuredTotal"] = sum(row["guess"].values()), row["size"] - row["resultSize"]
+
+        mine = read_removed_list(listing)
+        row["namesRemoved"], row["linksRemoved"] = len(mine["names"]), len(mine["links"])
+        listing_again = os.path.join(work, "validate.txt")
+        check = spawn([args.binary, "validate", source, target, "--format", "json", "--removed-list", listing_again,
+                       "--lang", "en"], os.path.join(work, "validate.json"), args.timeout)
+        row["validate"] = {key: check[key] for key in ("exit", "seconds", "rss")}
+        if check["exit"] == 2 and entry["file"].lower().endswith(".xlsb"):
+            row["validate"]["refused"] = True                    # it compares XML books only
+        elif check["exit"] != 0:
+            problems.append(f"validate-{check['exit']}")
+        elif not os.path.isfile(listing_again) or read_removed_list(listing_again) != mine:
+            problems.append("listsDiffer")
+
+        wanted = reference.result()
+        if "error" in wanted:
+            problems.append(f"reference-{wanted['error']}")
+        else:
+            row["referenceSeconds"] = wanted["seconds"]
+            row["against"] = {}
+            for kind in ("names", "links"):
+                ours, theirs = set(mine[kind]), set(wanted[kind])
+                row["against"][kind] = [len(ours - theirs), len(theirs - ours)]
+                if ours - theirs:
+                    problems.append(f"{kind}RemovedMore")       # than the reference: it may be in use
+                if theirs - ours:
+                    problems.append(f"{kind}RemovedLess")
+            if any(sum(both) for both in row["against"].values()):   # what is left must still be right
+                wanted = reference_copy(source, groups, mine)
+            sheets = any(o.startswith("RANGE-") for o in row["selected"])
+            kinds = {part["part"].lstrip("/"): part["kind"] for part in report["parts"]}
+            skipped = {name for name in kinds if _is_sheet(name) and kinds[name] == "edited"} if sheets else set()
+            found, row["partsCompared"] = compare_with_reference(source, target, wanted["parts"], kinds, skipped)
+            problems += found
+            if skipped:                                          # the sheets, without the rules that cut them
+                run, report, plain, _ = optimize_04(args.binary, source, work, "plain", args.timeout, confirm,
+                                                    ("--only", "NAME-001,LINK-001,PKG-003,META-001"))
+                if report.get("outcome") == "written":
+                    kinds = {part["part"].lstrip("/"): part["kind"] for part in report["parts"]}
+                    found, compared = compare_with_reference(source, plain, wanted["parts"], kinds, set())
+                    row["partsCompared"] = compared
+                    problems += [f"plain-{code}" for code in found]
+                elif report.get("outcome") != "nothingToOptimize" or mine["names"] or mine["links"]:
+                    problems.append("plainNotWritten")
+
+        again = spawn([args.binary, "optimize", target, "--dry-run", "--confirm", ",".join(confirm), "--format", "json"],
+                      os.path.join(work, "again.json"), args.timeout)
+        second = load_json(os.path.join(work, "again.json"))
+        row["again"] = sorted(o["id"] for o in second.get("opportunities") or [] if o["selected"] and o["id"] != "PKG-001")
+        if again["exit"] != 0:
+            problems.append("againFailed")
+        # a number in a text holds another link once the numbers move (LINK-001): the only one a second run may offer
+        problems += [f"again-{o}" for o in row["again"] if o != "LINK-001"]
+        return row
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def offers_04(entry, source, args, scratch):
+    """What is offered for a book, for the choice of the set: a dry run, nothing is written."""
+    out = os.path.join(scratch, "offers.json")
+    run = spawn([args.binary, "optimize", source, "--dry-run", "--confirm", ",".join(CONFIRMATIONS_04), "--format",
+                 "json", "--lang", "en"], out, args.timeout)
+    report = load_json(out)
+    row = {"corpus": entry["corpus"], "file": entry["file"], "gate": entry["gate"], "size": os.path.getsize(source),
+           "exit": run["exit"], "seconds": run["seconds"], "rss": run["rss"], "outcome": report.get("outcome"),
+           "offered": [o["id"] for o in report.get("opportunities") or []],
+           "selected": report.get("selected") or [], "problems": [], "content": content_04(source)}
+    if run["exit"] not in OPTIMIZE_ANSWERS:
+        row["problems"].append(f"exit-{run['exit']}")
+    return row
+
+
+def content_04(path):
+    """Macros and queries of a book, by its parts: the file name of the project, the root `DataMashup`."""
+    import zipfile
+    found = []
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = [info for info in archive.infolist() if info.file_size <= 64 << 20]
+            if any(info.filename.lower().endswith("vbaproject.bin") for info in names):
+                found.append("vba")
+            for info in names:
+                if re.match(r"customxml/.*\.xml$", info.filename, re.I):
+                    with archive.open(info) as part:
+                        if b"DataMashup" in part.read(4096).replace(b"\0", b""):
+                            found.append("powerQuery")
+                            break
+    except (OSError, ValueError, RuntimeError, NotImplementedError, zipfile.BadZipFile):
+        pass                                                     # encrypted, damaged or not a ZIP: rejected anyway
+    return found
+
+
+def check04_summary(rows, args):
+    summary = _summary_by_corpus(rows, args.gate, "outcome")
+    for corpus in [corpus for corpus in CORPORA if corpus in summary]:
+        mine, part = [row for row in rows if row["corpus"] == corpus], summary[corpus]
+        part["namesRemoved"] = sum(row.get("namesRemoved", 0) for row in mine)
+        part["linksRemoved"] = sum(row.get("linksRemoved", 0) for row in mine)
+        part["booksWithNames"] = sum(1 for row in mine if row.get("namesRemoved"))
+        part["booksWithLinks"] = sum(1 for row in mine if row.get("linksRemoved"))
+        part["partsCompared"] = sum(row.get("partsCompared", 0) for row in mine)
+        part["secondRunOffersLinks"] = sum(1 for row in mine if row.get("again") == ["LINK-001"])
+        part["maxSeconds"] = max(row["seconds"] for row in mine)
+        part["maxRss"] = max(row["rss"] for row in mine)
+        old = [row for row in mine if (row.get("baseline") or {}).get("exit") in (0, 4) and row["exit"] in (0, 4)]
+        if old:
+            more = [row["rss"] - row["baseline"]["rss"] for row in old]
+            part["baseline"] = {
+                "books": len(old), "seconds": round(sum(row["baseline"]["seconds"] for row in old), 1),
+                "secondsNow": round(sum(row["seconds"] for row in old), 1), "rssMoreMax": max(more),
+                "rssOver": [book_name(corpus, row["file"]) for row, extra in zip(old, more) if extra > RSS_OVER_03]}
+    summary["accuracy"] = accuracy_totals(rows)
+    return summary
+
+
+def check04_command(args):
+    """`xlopt` as a process on every selected book, one at a time so that time and memory mean something; the reference
+    works before that, `--jobs` books at once. Aggregates only; `--rows` keeps codes and numbers per book."""
+    from concurrent.futures import ProcessPoolExecutor
+    manifests = {corpus: load_manifest(args.corpus_dir, corpus) for corpus in CORPORA}
+    entries = select(args, manifests)
+    if not entries:
+        sys.exit("check04: no books selected")
+    args.binary = _binary(args)
+    for path in (args.binary, args.baseline):
+        if path and not os.access(path, os.X_OK):
+            sys.exit(f"check04: {path} is not executable")
+    wanted = {}
+    if args.gate:
+        with open(os.path.join(args.corpus_dir, "gates.json"), encoding="utf-8") as handle:
+            wanted = {(e["corpus"], e["file"]): e.get("outcome") for e in json.load(handle)[args.gate]}
+    scratch = tempfile.mkdtemp(prefix="xlopt-check04-")
+    started = time.perf_counter()
+    try:
+        sources = [os.path.join(args.corpus_dir, entry["corpus"], entry["file"]) for entry in entries]
+        for entry, source in zip(entries, sources):
+            if entry["sha256"] and sha256_of(source) != entry["sha256"]:
+                sys.exit(f"check04: {entry['corpus']}/{book_name(entry['corpus'], entry['file'])}: SHA-256 differs")
+        print(f"check04: {len(entries)} books, selection {args.selection}", flush=True)
+        rows = []
+        if args.offers:
+            rows = [offers_04(entry, source, args, scratch) for entry, source in zip(entries, sources)]
+        else:
+            with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+                # big books first: they are the ones to wait for
+                order = sorted(range(len(sources)), key=lambda i: -os.path.getsize(sources[i]))
+                later = {i: pool.submit(reference_copy, sources[i], SELECTIONS_04[args.selection][1]) for i in order}
+                for done, i in enumerate(order, 1):
+                    later[i].exception()                         # wait: nothing else may run while xlopt is measured
+                    if done % 25 == 0:
+                        print(f"  reference {done}/{len(order)}", flush=True)
+            for index, (entry, source) in enumerate(zip(entries, sources)):
+                row = check04_book(entry, source, args, scratch, later[index])
+                expected = wanted.get((entry["corpus"], entry["file"]))
+                if expected and OUTCOMES_04.get(row["outcome"]) != expected:
+                    row["problems"].append(f"outcome-{row['outcome']}-not-{expected}")
+                rows.append(row)
+                if row["problems"]:
+                    print(f"  FAIL {entry['corpus']}/{book_name(entry['corpus'], entry['file'])}: "
+                          f"{', '.join(sorted(set(row['problems'])))}", flush=True)
+                elif (index + 1) % 25 == 0:
+                    print(f"  {index + 1}/{len(entries)}", flush=True)
+        summary = check04_summary(rows, args)
+        summary["selection"] = args.selection
+        error = summary["accuracy"]["error"]
+        over = args.gate and not args.offers and not args.files and (error is None or abs(error) > ACCURACY_LIMIT)
+        # the set has books that must not be written: their outcomes are checked above, not by `_finish`
+        args.gate = None
+        code = _finish("check04", args, rows, entries, summary, started)
+        if over:
+            print(f"check04: the estimate is off by {error}, the limit is {ACCURACY_LIMIT}")
+        return 1 if over else code
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def gate04_command(args):
+    """The set `gate-0.4` (Q-05, 200 books) from the rows of `check04 --offers` over both corpora: every book of
+    `gate-0.3`; every book with an operation of NAME-001 or LINK-001; every book with macros or Power Query, whatever
+    it comes to; then, as `gate-0.3` was filled, public books with META-001 or PKG-003 (more of them, larger, by name)
+    and the largest written ones. A book where `xlopt` failed is not taken but named."""
+    with open(args.from_rows, encoding="utf-8") as handle:
+        rows = {(row["corpus"], row["file"]): row for row in (json.loads(line) for line in handle if line.strip())}
+    manifests = {corpus: load_manifest(args.corpus_dir, corpus) for corpus in CORPORA}
+    path = os.path.join(args.corpus_dir, "gates.json")
+    with open(path, encoding="utf-8") as handle:
+        gates = json.load(handle)
+    missing = [corpus for corpus in CORPORA if set(manifests[corpus]) - {file for c, file in rows if c == corpus}]
+    if missing:
+        sys.exit(f"gate04: no rows for some books of {', '.join(missing)}")
+    for key in [key for key, row in rows.items() if row["problems"] or row["outcome"] not in OUTCOMES_04]:
+        print(f"failed, not taken: {key[0]}/{book_name(*key)}")
+        del rows[key]
+
+    def covers(row):
+        return sorted(set(row["offered"]) | set(row["content"]))
+
+    def extra(row):
+        return sum(1 for o in row["offered"] if o == "PKG-003" or o.startswith("META-001"))
+    ordered = sorted(rows.values(), key=lambda r: (r["corpus"], r["file"]))
+    written = sorted((r for r in ordered if r["corpus"] == "public" and OUTCOMES_04[r["outcome"]] == "written"),
+                     key=lambda r: (-r["size"], r["file"]))
+    old = {(entry["corpus"], entry["file"]) for entry in gates["gate-0.3"]}
+    stages = [
+        ("gate-0.3", [r for r in ordered if (r["corpus"], r["file"]) in old]),
+        ("names and links", [r for r in ordered if any(o.startswith(("NAME-", "LINK-")) for o in r["offered"])]),
+        ("macros and queries", [r for r in ordered if r["content"]]),
+        ("META-001, PKG-003", sorted((r for r in written if extra(r)), key=lambda r: -extra(r))),
+        ("largest", written)]
+    chosen, required = {}, 3
+    for number, (stage, some) in enumerate(stages):
+        before = len(chosen)
+        for row in some:
+            if number < required or len(chosen) < GATE_04_SIZE:
+                chosen.setdefault((row["corpus"], row["file"]), row)
+        print(f"{stage}: {len(chosen) - before} added of {len(some)}")
+    if len(chosen) != GATE_04_SIZE or old - set(chosen):
+        sys.exit(f"gate04: {len(chosen)} books, {len(old - set(chosen))} of gate-0.3 are missing")
+    entries = []
+    for key in sorted(chosen):
+        digest = sha256_of(os.path.join(args.corpus_dir, *key))
+        if digest != manifests[key[0]][key[1]]["sha256"]:
+            sys.exit(f"gate04: {key[0]}/{book_name(*key)}: SHA-256 differs from the manifest")
+        entries.append({"corpus": key[0], "file": key[1], "sha256": digest, "covers": covers(chosen[key]),
+                        "outcome": OUTCOMES_04[chosen[key]["outcome"]]})
+    gates[GATE_04] = entries
+    atomic_write(path, json.dumps(gates, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+    for title, value in (("covers", lambda e: e["covers"]), ("outcome", lambda e: [e["outcome"]])):
+        print(f"{title:<32} private  public")
+        for one in sorted({x for entry in entries for x in value(entry)}):
+            count = [sum(1 for e in entries if e["corpus"] == corpus and one in value(e)) for corpus in CORPORA]
+            print(f"{one:<32} {count[0]:>7}  {count[1]:>6}")
+    return 0
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="corpus.py", description=__doc__.split("\n\n")[0])
     parser.add_argument("--corpus-dir", default=CORPUS, help="folder with private/ public/ gates.json (default: corpus/)")
@@ -2683,6 +3070,29 @@ def build_parser():
     gate02 = commands.add_parser("gate02", help=f"build the set {GATE_02} (100 writable books) from roundtrip rows")
     gate02.set_defaults(handler=gate02_command)
     gate02.add_argument("from_rows", help="rows of a roundtrip run over both corpora (--rows)")
+
+    check04 = commands.add_parser("check04", help="release 0.4 on every book: list of what was removed, L1, L2, "
+                                  "validate, the reference part by part, the estimate, time and memory (4.2, T22)")
+    check04.set_defaults(handler=check04_command)
+    check04.add_argument("--gate", help=f"a set of gates.json whose outcomes are checked, for example {GATE_04}")
+    check04.add_argument("--only-gate", action="store_true", help="run only the books of --gate")
+    check04.add_argument("--corpora", default="private,public", help="comma separated: private, public")
+    check04.add_argument("--files", nargs="+", help="only books whose path contains one of these parts")
+    check04.add_argument("--selection", choices=tuple(SELECTIONS_04), default="all",
+                         help="every operation, or without the groups of names that are not ticked at first")
+    check04.add_argument("--offers", action="store_true", help="only a dry run: the rows gate04 chooses from")
+    check04.add_argument("--baseline", help="an older xlopt, to compare time and memory with (0.3)")
+    check04.add_argument("--jobs", type=int, default=3, help="books the reference reads at once (default 3)")
+    check04.add_argument("--xlopt", help="the binary (default: swift build -c release, then .build/release/xlopt)")
+    check04.add_argument("--no-build", action="store_true", help="use the existing release build")
+    check04.add_argument("--timeout", type=int, default=ANONYMIZE_TIMEOUT, help="seconds per process")
+    check04.add_argument("--summary", help="also write the aggregates as JSON to this path (outside the repository)")
+    check04.add_argument("--rows", help="keep the rows (codes and numbers per book) as JSON Lines, outside the repository")
+    check04.add_argument("--compare", help="rows of an earlier run on the same books: results must match to the byte")
+
+    gate04 = commands.add_parser("gate04", help=f"build the set {GATE_04} ({GATE_04_SIZE} books) from check04 --offers")
+    gate04.set_defaults(handler=gate04_command)
+    gate04.add_argument("from_rows", help="rows of `check04 --offers` over both corpora (--rows)")
     return parser
 
 
