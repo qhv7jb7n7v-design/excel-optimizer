@@ -15,6 +15,7 @@ public struct PackageGraph: Sendable {
 
     private let bySource: [PartName?: [Relationship]]
     private let byTarget: [PartName: [Relationship]]
+    private let sharedTargets: Set<PartName>
     private let byId: [PartName?: [[UInt8]: Int]]  // position in the source's list; -1 if the id is repeated
     private let reachable: Set<String>  // ASCII-lower-cased part names
 
@@ -37,6 +38,7 @@ public struct PackageGraph: Sendable {
 
         var bySource: [PartName?: [Relationship]] = [:]
         var byTarget: [PartName: [Relationship]] = [:]
+        var sharedTargets: Set<PartName> = []
         var duplicates: [Relationship] = []
         var byId: [PartName?: [[UInt8]: Int]] = [:]
         var previous: Relationship?
@@ -45,7 +47,14 @@ public struct PackageGraph: Sendable {
             let position = byId[relationship.source]?[id] == nil ? bySource[relationship.source]?.count ?? 0 : -1
             byId[relationship.source, default: [:]][id] = position
             bySource[relationship.source, default: []].append(relationship)
-            if case .part(let target) = relationship.target { byTarget[target, default: []].append(relationship) }
+            if case .part(let target) = relationship.target {
+                if let first = byTarget[target]?.first,
+                    first.source != relationship.source || !first.id.utf8.elementsEqual(relationship.id.utf8)
+                {
+                    sharedTargets.insert(target)
+                }
+                byTarget[target, default: []].append(relationship)
+            }
             if let previous, previous.source == relationship.source,
                 previous.id.utf8.elementsEqual(relationship.id.utf8)
             {
@@ -55,6 +64,7 @@ public struct PackageGraph: Sendable {
         }
         self.bySource = bySource
         self.byTarget = byTarget
+        self.sharedTargets = sharedTargets
         self.byId = byId
         duplicateRelationshipIds = duplicates
         orphans = parts.filter { !reachable.contains(PackageIndex.key($0.rawValue)) }
@@ -75,8 +85,19 @@ public struct PackageGraph: Sendable {
         return relationships(from: source)[position]
     }
 
+    /// Also true for a repeated id. Constant time.
+    public func hasRelationship(from source: PartName?, id: String) -> Bool {
+        byId[source]?[Array(id.utf8)] != nil
+    }
+
     public func incoming(to part: PartName) -> [Relationship] {
         byTarget[part] ?? []
+    }
+
+    /// Whether relationships of different sources or ids lead to the part; repeats of one id count once. Constant
+    /// time, however many there are.
+    public func isSharedTarget(_ part: PartName) -> Bool {
+        sharedTargets.contains(part)
     }
 
     /// `[Content_Types].xml`, `/_rels/.rels` and the `.rels` of a reachable part are reachable.

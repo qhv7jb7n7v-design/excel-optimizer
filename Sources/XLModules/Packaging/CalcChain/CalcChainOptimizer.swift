@@ -27,13 +27,17 @@ public struct CalcChainOptimizer: Optimizer {
 
         var findings: [Finding] = []
         var candidates: [(part: PartName, relationship: Relationship)] = []
+        var judged: Set<PartName> = []
         for relationship in context.graph.relationships(from: mainPart) where relationship.kind == .calcChain {
+            try Task.checkCancellation()
+            // thousands of relationships may lead to one part: its verdict is one for all of them
+            if let part = relationship.target.partName, !judged.insert(part).inserted { continue }
             switch verdict(relationship, context) {
             case .offered(let part, _) where try !DeletedPartCheck.isCalcChain(part, package, context):
                 findings.append(
                     factory.finding("notCalcChain", .warning, arguments: [.part(part)], subjects: [.part(part)]))
             case .offered(let part, let relationship):
-                if !candidates.contains(where: { $0.part == part }) { candidates.append((part, relationship)) }
+                candidates.append((part, relationship))
             case .rejected(let finding): findings.append(finding)
             }
         }
@@ -134,8 +138,7 @@ public struct CalcChainOptimizer: Optimizer {
             // also `WriteBlocker.brokenRelationship` (P-1 = A): the book is analysis-only
             return .rejected(factory.finding("targetMissing", .info, arguments: [.part(part)], subjects: [.part(part)]))
         case .part(let part):
-            let sources = Set(graph.incoming(to: part).map { "\($0.source?.rawValue ?? "")\u{0}\($0.id)" })
-            if sources.count > 1 {
+            if graph.isSharedTarget(part) {
                 return .rejected(
                     factory.finding("sharedTarget", .warning, arguments: [.part(part)], subjects: [.part(part)]))
             }

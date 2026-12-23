@@ -12,13 +12,13 @@ enum MetadataVerdict {
 enum MetadataDeletion {
     /// META-001 §2.1, §2.2: the part must be there, be reached by this relationship alone, and have none of its own.
     /// A repeated relationship id is refused as well: the splice would cut every element with that id.
+    /// So the verdict is the same for every relationship to one part, and a caller asks once.
     static func verdict(for relationship: Relationship, in context: AnalysisContext) -> MetadataVerdict? {
         switch relationship.target {
         case .external, .fragment: return nil
         case .missingPart(let part): return .targetMissing(part)
         case .part(let part):
-            let reached = Set(context.graph.incoming(to: part).map { "\($0.source?.rawValue ?? "")\u{0}\($0.id)" })
-            if reached.count > 1 { return .sharedTarget(part) }
+            if context.graph.isSharedTarget(part) { return .sharedTarget(part) }
             if context.index.entry(for: part.relationshipsPart) != nil { return .targetHasRelationships(part) }
             if context.graph.relationship(from: relationship.source, id: relationship.id) == nil {
                 return .sharedTarget(part)

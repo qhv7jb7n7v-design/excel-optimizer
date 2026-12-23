@@ -17,6 +17,8 @@ All notable changes by version. Full release notes (RU/EN) are in [docs/release-
   recognized by their content, not only by what the file calls them.
 - Проверка копии отказывает, если пропала связь или объявление части, которая осталась. / The check of the copy refuses
   it if a relationship or a declaration of a part that stays is gone.
+- Книга, где одна связь повторена тысячи раз, больше не останавливает анализ и оптимизацию. / A workbook that repeats
+  one relationship thousands of times no longer stalls the analysis and the optimization.
 
 ## [0.3.0]
 

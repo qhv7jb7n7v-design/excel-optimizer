@@ -274,3 +274,79 @@ extension [String: [UInt8]] {
         #expect(bad.reasons == ["RANGE-001.unreadableSheet "])
     }
 }
+
+/// Many relationships to one part: the modules ask about the part once, not once per relationship.
+@Suite struct RepeatedRelationshipTests {
+    private static let count = 3_000
+
+    struct Row: Sendable, CustomTestStringConvertible {
+        let fixture: String
+        let rels: String
+        let type: String
+        let operation: String
+        var testDescription: String { operation }
+    }
+
+    static let rows = [
+        Row(
+            fixture: "META-001/pos_printer_settings.xlsx", rels: "xl/worksheets/_rels/sheet1.xml.rels",
+            type: "printerSettings", operation: "META-001.printerSettings"),
+        Row(
+            fixture: "META-001/pos_thumbnail.xlsx", rels: "_rels/.rels", type: "thumbnail",
+            operation: "META-001.thumbnail"),
+        Row(
+            fixture: "PKG-003/pos_calcchain.xlsx", rels: "xl/_rels/workbook.xml.rels", type: "calcChain",
+            operation: "PKG-003"),
+    ]
+
+    /// `rename` gives every repeat an id of its own.
+    private func book(_ row: Row, rename: Bool) async throws -> [UInt8] {
+        var parts = try await parts(of: row.fixture)
+        let text = String(decoding: try #require(parts[row.rels]), as: UTF8.self)
+        let pattern = try Regex("<Relationship [^<>]*/\(row.type)\"[^<>]*/>")
+        let match = try #require(text.firstMatch(of: pattern))
+        let one = String(text[match.range])
+        let id = try #require(one.firstMatch(of: /Id="[^"]*"/)).range
+        let (head, tail) = (one[..<id.lowerBound], one[id.upperBound...])
+        let repeats = (1..<Self.count).map { rename ? "\(head)Id=\"many\($0)\"\(tail)" : one }
+        parts[row.rels] = Array(text.replacingCharacters(in: match.range, with: one + repeats.joined()).utf8)
+        return zip(parts.sorted { $0.key < $1.key }.map { PackagePart($0.key, bytes: $0.value) })
+    }
+
+    private func propose(
+        _ data: [UInt8], _ body: @Sendable (any ReadOnlyPackage, AnalysisContext) async throws -> Void
+    ) async throws {
+        try await withFile(data, extension: "xlsx") { url in
+            let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
+            try await body(try #require(gate.package), try #require(gate.context))
+        }
+    }
+
+    @Test(arguments: rows, [false, true])
+    func areJudgedOnce(row: Row, rename: Bool) async throws {
+        try await propose(try await book(row, rename: rename)) { package, context in
+            let clock = ContinuousClock()
+            let started = clock.now
+            var offered: [String] = []
+            for optimizer in [any Optimizer](arrayLiteral: CalcChainOptimizer(), MetadataOptimizer()) {
+                offered += try await optimizer.propose(package, context: context).opportunities.map(\.id.rawValue)
+            }
+            #expect(!offered.contains(row.operation))
+            // hundredths of a second; one pass over the repeats for each of them took three seconds
+            #expect(clock.now - started < .seconds(1))
+        }
+    }
+
+    /// The walk itself, past the check at the start of the module.
+    @Test func canBeCancelled() async throws {
+        try await propose(try await book(Self.rows[0], rename: true)) { package, context in
+            let task = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                return try PrinterSettingsProposal.make(
+                    package, context: context, overrides: [:], declined: [],
+                    factory: FindingFactory(module: MetadataOptimizer.moduleID))
+            }
+            await #expect(throws: CancellationError.self) { _ = try await task.value }
+        }
+    }
+}

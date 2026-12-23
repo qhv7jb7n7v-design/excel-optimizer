@@ -238,7 +238,7 @@ private final class BookComparisonRun {
         for part in parts where part.relationshipsSource == nil && !new.has(part) {
             guard let kind = RemovablePart.kind(of: part, in: old.graph, package: old.package, limits: old.limits),
                 old.graph.incoming(to: part).allSatisfy({ relationship in
-                    !new.graph.relationships(from: relationship.source).contains { $0.id == relationship.id }
+                    !new.graph.hasRelationship(from: relationship.source, id: relationship.id)
                 })
             else { continue }
             expectedParts.insert(part.asciiLowercased)

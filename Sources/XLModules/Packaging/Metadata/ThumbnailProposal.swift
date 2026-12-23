@@ -13,14 +13,16 @@ enum ThumbnailProposal {
         var findings: [Finding] = []
         var collector = MetadataDeletion.Collector()
         var ids: [String] = []
+        var judged: Set<PartName> = []
         for relationship in context.graph.relationships(from: nil) where relationship.kind == .thumbnail {
+            try Task.checkCancellation()
+            if let part = relationship.target.partName, !judged.insert(part).inserted { continue }
             guard let verdict = MetadataDeletion.verdict(for: relationship, in: context) else { continue }
             switch verdict {
             case .deletable(let part, _) where try !DeletedPartCheck.isThumbnail(part, package, context):
                 findings.append(
                     factory.finding("notThumbnail", .warning, arguments: [.part(part)], subjects: [.part(part)]))
             case .deletable(let part, let relationship):
-                guard !collector.parts.contains(part) else { continue }
                 collector.delete(part, relationship: relationship, overrides: overrides, in: context)
                 ids.append(relationship.id)
             case .targetMissing(let part):

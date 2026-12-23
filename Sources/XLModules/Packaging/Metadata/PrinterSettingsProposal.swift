@@ -31,11 +31,14 @@ enum PrinterSettingsProposal {
         var findings: [Finding] = []
         var kept: [PartName: PrinterSettingsKeptReason] = [:]
         var perSheet: [PartName: [Candidate]] = [:]
+        var missing: Set<PartName> = []
         for relationship in context.graph.relationships where relationship.kind == .printerSettings {
+            try Task.checkCancellation()
             guard let source = relationship.source,
                 let verdict = MetadataDeletion.verdict(for: relationship, in: context)
             else { continue }
             if case .targetMissing(let part) = verdict {
+                guard missing.insert(part).inserted else { continue }
                 // also `WriteBlocker.brokenRelationship` (P-1 = A): the book is analysis-only
                 findings.append(
                     factory.finding("targetMissing", .info, arguments: [.part(part)], subjects: [.part(part)]))
@@ -89,7 +92,7 @@ enum PrinterSettingsProposal {
                     || (overrides[candidate.part.asciiLowercased] != nil && !typesAreEditable)
                 {
                     kept[candidate.part] = .packagePart
-                } else if !collector.parts.contains(candidate.part) {
+                } else {
                     collector.delete(
                         candidate.part, relationship: candidate.relationship, overrides: overrides, in: context)
                     cut.append(id)

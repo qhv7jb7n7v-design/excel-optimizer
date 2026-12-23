@@ -88,6 +88,14 @@ public enum RelationshipTarget: Sendable, Hashable {
     case missingPart(PartName)  // resolved, not in the package: a broken relationship
     case external(String)  // TargetMode="External"; an address: modules wrap it in SensitiveText(.address)
     case fragment  // starts with "#": a location inside the workbook, not a part (A-01 §2.4)
+
+    /// Of a part, be it in the package or not.
+    public var partName: PartName? {
+        switch self {
+        case .part(let name), .missingPart(let name): name
+        case .external, .fragment: nil
+        }
+    }
 }
 
 /// Never Encodable: it holds external addresses in clear.
