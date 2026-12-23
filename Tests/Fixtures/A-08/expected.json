@@ -1,0 +1,222 @@
+{
+ "neg_no_values.xlsx": {
+  "cells": {},
+  "note": "no saved value: the error cannot be seen; an empty text is a value",
+  "origin": null,
+  "other": {
+   "noValue": 1
+  },
+  "places": {}
+ },
+ "neg_text.xlsx": {
+  "cells": {},
+  "note": "a constant, a text in a cell, the name of a sheet, the heading of a column; #N/A in a formula is a value",
+  "origin": null,
+  "places": {}
+ },
+ "pos_broken_name.xlsx": {
+  "cells": {
+   "brokenName": {
+    "1": {
+     "count": 2,
+     "first": [
+      "A1",
+      "A2"
+     ]
+    },
+    "2": {
+     "count": 1,
+     "first": [
+      "A1"
+     ]
+    }
+   }
+  },
+  "note": "straight and through a chain; on sheet 1 a good local name hides the broken global one",
+  "origin": null,
+  "places": {}
+ },
+ "pos_broken_ref.xlsx": {
+  "cells": {
+   "brokenRef": {
+    "1": {
+     "count": 4,
+     "first": [
+      "A1",
+      "A2",
+      "A4",
+      "A5"
+     ]
+    }
+   }
+  },
+  "note": "a deleted cell, a deleted sheet, a deleted column of a table; IFERROR hides the error and not the loss",
+  "origin": null,
+  "places": {}
+ },
+ "pos_data_table.xlsx": {
+  "cells": {
+   "brokenRef": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A1"
+     ]
+    }
+   }
+  },
+  "note": "the input cell of a data table was deleted: no text says so",
+  "origin": null,
+  "places": {}
+ },
+ "pos_links.xlsx": {
+  "cells": {
+   "link": {
+    "1": {
+     "count": 3,
+     "first": [
+      "A1",
+      "A2",
+      "A3"
+     ]
+    }
+   },
+   "linkName": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A4"
+     ]
+    }
+   },
+   "lostLink": {
+    "1": {
+     "count": 2,
+     "first": [
+      "A2",
+      "A3"
+     ]
+    }
+   }
+  },
+  "links": {
+   "1": 2,
+   "2": 1,
+   "4": 1
+  },
+  "note": "link 2 has no part, link 4 is not in the list; a column named 1 is no link",
+  "origin": null,
+  "places": {}
+ },
+ "pos_places.xlsx": {
+  "cells": {},
+  "note": "a rule, a drop-down list, a sparkline, a chart",
+  "origin": null,
+  "places": {
+   "chart": {
+    "brokenRef": 1
+   },
+   "rule": {
+    "brokenRef": 1
+   },
+   "sparkline": {
+    "brokenRef": 1
+   },
+   "validation": {
+    "brokenRef": 1,
+    "link": 1
+   }
+  }
+ },
+ "pos_prefixed.xlsx": {
+  "cells": {
+   "brokenRef": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A1"
+     ]
+    }
+   }
+  },
+  "note": "the same markup with a prefix",
+  "origin": null,
+  "places": {}
+ },
+ "pos_saved_errors.xlsx": {
+  "cells": {
+   "brokenRef": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A2"
+     ]
+    }
+   },
+   "errorConstant": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A5"
+     ]
+    }
+   },
+   "saved.#DIV/0!": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A1"
+     ]
+    }
+   },
+   "saved.#NAME?": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A4"
+     ]
+    }
+   },
+   "saved.#REF!": {
+    "1": {
+     "count": 2,
+     "first": [
+      "A2",
+      "A3"
+     ]
+    }
+   }
+  },
+  "constants": {
+   "#N/A": 1
+  },
+  "note": "A3 repeats the error of A2; A5 is an error without a formula",
+  "origin": null,
+  "places": {},
+  "reason": {
+   "#DIV/0! computed": 1,
+   "#NAME? computed": 1,
+   "#REF! computed": 1,
+   "#REF! own": 1
+  }
+ },
+ "pos_shared_formula.xlsx": {
+  "cells": {
+   "brokenRef": {
+    "1": {
+     "count": 7,
+     "first": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A5"
+     ]
+    }
+   }
+  },
+  "note": "one text, seven cells",
+  "origin": null,
+  "places": {}
+ }
+}
