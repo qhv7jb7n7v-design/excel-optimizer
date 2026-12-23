@@ -7,6 +7,7 @@ public enum XMLNamespace: Hashable, Sendable {
     case vml, vmlOffice, svg2016, drawing2010  // legacy VML and Microsoft extensions (A-03)
     case vmlExcel  // `x:` of VML: notes and form controls (`x:ClientData`)
     case spreadsheetML2009, spreadsheetML2010, threadedComments  // slicers, timelines, comment threads (A-02)
+    case chart2012, chartEx, excel2006  // formulas of newer charts and of `extLst` of sheets (LINK-001)
     case other(UInt32)  // interned id of an unknown URI, stable within one parse
 
     /// Conformance is nil for package, Microsoft and unknown namespaces. An unknown URI resolves to `.other(0)`;
@@ -57,6 +58,10 @@ public enum XMLNamespace: Hashable, Sendable {
             (.spreadsheetML2009, "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"),
             (.spreadsheetML2010, "http://schemas.microsoft.com/office/spreadsheetml/2010/11/main"),
             (.threadedComments, "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments"),
+            // `c15`, `cx`, `xm`: target namespaces of the schemas of [MS-ODRAWXML] and [MS-XLSX]
+            (.chart2012, "http://schemas.microsoft.com/office/drawing/2012/chart"),
+            (.chartEx, "http://schemas.microsoft.com/office/drawing/2014/chartex"),
+            (.excel2006, "http://schemas.microsoft.com/office/excel/2006/main"),
         ]
         result += microsoft.map { ($0.1, $0.0, nil) }
         return result
