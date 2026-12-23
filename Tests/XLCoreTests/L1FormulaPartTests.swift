@@ -378,8 +378,7 @@ private func failure(_ check: L1Check, _ reason: L1Reason, _ part: PartName) -> 
         #expect(found.contains(failure(.opcIntegrity, .declarationLost, workbook)))
     }
 
-    /// The numbers of a sheet are `SheetCutter`'s to change. Until it can (T5), nothing writes such a plan, and L1 has
-    /// no expected sheet to compare with.
+    /// The numbers of a sheet are `SheetCutter`'s to change; L1 compares the copy with what the plan gives.
     @Test func aSheetWithNumbersIsComparedToo() async throws {
         let folder = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -405,10 +404,8 @@ private func failure(_ check: L1Check, _ reason: L1Reason, _ part: PartName) -> 
         }
         let ofCopy = try reasons(copy)
         let ofSource = try reasons(source)
-        withKnownIssue("SheetCutter does not change numbers before T5", isIntermittent: true) {
-            #expect(ofCopy == [])
-            #expect(ofSource == [.bytesDiffer])
-        }
+        #expect(ofCopy == [])
+        #expect(ofSource == [.bytesDiffer])
     }
 
     @Test func cancellingStopsTheCheck() async throws {
