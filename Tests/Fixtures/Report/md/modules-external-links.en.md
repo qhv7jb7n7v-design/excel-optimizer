@@ -122,14 +122,13 @@ No findings.
 
 Completed
 
-
 No findings.
 
 ### A-07
 
 Completed
 
-#### Links to other workbooks
+#### External links
 
 | Number | Part | Address | Use | Compressed |
 | --- | --- | --- | --- | ---: |

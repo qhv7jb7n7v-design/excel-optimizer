@@ -94,8 +94,8 @@ public struct MarkdownRenderer: Sendable {
             }
             lines.append("")
             if let report = entry.report, let section = sections[entry.module] {
-                lines += section.lines(for: report, localizer: localizer, redaction: redaction)
-                lines.append("")
+                let body = section.lines(for: report, localizer: localizer, redaction: redaction)
+                if !body.isEmpty { lines += body + [""] }
             }
             lines += findings(entry.findings, level: "####", redaction)
         }

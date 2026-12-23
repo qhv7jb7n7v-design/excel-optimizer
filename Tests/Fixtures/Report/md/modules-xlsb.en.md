@@ -166,12 +166,10 @@ No sheet was checked.
 
 Completed
 
-
 No findings.
 
 ### A-07
 
 Completed
-
 
 No findings.

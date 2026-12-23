@@ -137,12 +137,10 @@ No findings.
 
 Completed
 
-
 No findings.
 
 ### A-07
 
 Completed
-
 
 No findings.
