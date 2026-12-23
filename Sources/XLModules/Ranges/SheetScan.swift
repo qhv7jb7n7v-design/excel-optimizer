@@ -67,6 +67,13 @@ struct SheetScan: Sendable {
 
     var formats = SheetFormats()
 
+    /// The `cellXfs` numbers that cells, rows and columns are written with. Partial when `isOverLimit`.
+    var usedStyles = StyleNumberSet()
+
+    /// What the bytes of the sheet may say about named styles (design 5.2, 4.1). nil: the workbook has nothing to
+    /// look for, or the sheet was not read to its end.
+    var styleMentions: StyleMentionHits?
+
     /// The names and the links the sheet mentions (design 4.2, 4.2). nil: the workbook has neither, or the sheet was
     /// not read to its end (`notWorksheet`, `isOverLimit`): what it mentions is not known then.
     var words: WordUse?
@@ -78,6 +85,18 @@ struct SheetScan: Sendable {
 
     /// Whether the cells and rows of the sheet can be decided on.
     var hasReadableCells: Bool { refusal == nil && cellProblem == nil && !isOverLimit }
+}
+
+/// A set of `cellXfs` numbers. Excel holds fewer than `limit` of them; a larger one names no format.
+struct StyleNumberSet: Sendable, Equatable {
+    static let limit = 1 << 16
+    static let wordCount = limit >> 6
+
+    var words: [UInt64] = []
+
+    func contains(_ number: Int) -> Bool {
+        number >= 0 && number >> 6 < words.count && words[number >> 6] & (1 << UInt64(number & 63)) != 0
+    }
 }
 
 /// Past the data: rows below the last row with content, and cells to the right of the last column with content.

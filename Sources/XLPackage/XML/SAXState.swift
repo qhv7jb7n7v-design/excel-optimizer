@@ -374,6 +374,18 @@ final class SAXState {
         return found
     }
 
+    fileprivate func forEachNamedAttribute(
+        count: Int, attributes: UnsafeMutablePointer<UnsafePointer<xmlChar>?>,
+        _ body: (String, String?, String) -> Void
+    ) {
+        for index in 0..<count {
+            guard let local = attributes[index * 5], let begin = attributes[index * 5 + 3],
+                let end = attributes[index * 5 + 4], let value = decodeAttribute(begin, end)
+            else { return }
+            body(String(cString: local), attributes[index * 5 + 2].map { String(cString: $0) }, value)
+        }
+    }
+
     fileprivate func forEachAttribute(
         count: Int, attributes: UnsafeMutablePointer<UnsafePointer<xmlChar>?>,
         _ body: (XMLNameID?, XMLNamespace?, String) -> Void
@@ -481,6 +493,15 @@ public struct XMLStartElement: ~Copyable {
     package func forEachAttribute(_ body: (_ name: XMLNameID?, _ namespace: XMLNamespace?, _ value: String) -> Void) {
         guard let attributes else { return }
         state.takeUnretainedValue().forEachAttribute(count: attributeCount, attributes: attributes, body)
+    }
+
+    /// As `forEachAttribute`, with names as they are written: no vocabulary of names can miss one. `namespaceURI`
+    /// is nil for an attribute without a prefix. Every name and value is copied: not for millions of elements.
+    package func forEachNamedAttribute(
+        _ body: (_ localName: String, _ namespaceURI: String?, _ value: String) -> Void
+    ) {
+        guard let attributes else { return }
+        state.takeUnretainedValue().forEachNamedAttribute(count: attributeCount, attributes: attributes, body)
     }
 
     /// Only an attribute with a prefix is in a namespace; most elements, cells among them, have none.

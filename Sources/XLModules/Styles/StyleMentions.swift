@@ -1,0 +1,145 @@
+// The byte search for the places that can hold a named style outside `styles.xml` (design 5.2, 4.1): an attribute
+// that ends in `CellStyle`, and the GUID of `xr:uid`. No XML is read here. Every doubt goes one way: a part that
+// matches is read properly, a GUID that matches keeps its style.
+
+import Foundation
+import XLPackage
+
+/// What is looked for in the bytes of the parts.
+struct StyleSearch: Sendable {
+    /// GUIDs of `xr:uid` without braces, in lower case, by their bytes; the value is the number of the GUID.
+    let guids: [[UInt8]: Int]
+
+    init(guids: [String]) {
+        var found: [[UInt8]: Int] = [:]
+        for guid in guids where found[Array(guid.utf8)] == nil { found[Array(guid.utf8)] = found.count }
+        self.guids = found
+    }
+}
+
+/// What the search saw in one part, or in several.
+struct StyleMentionHits: Sendable, Equatable {
+    /// `cellstyle` in either case: an attribute of that name may stand here.
+    var mayNameStyle = false
+    /// By the number of a GUID, how often it was seen.
+    var guids: [Int: Int] = [:]
+
+    mutating func add(_ other: StyleMentionHits) {
+        mayNameStyle = mayNameStyle || other.mayNameStyle
+        for (number, count) in other.guids { guids[number, default: 0] += count }
+    }
+}
+
+/// Takes the bytes of one part in pieces. Zero bytes are dropped before the search, so ASCII text in UTF-16 of either
+/// byte order reads as in UTF-8, at any alignment.
+struct StyleMentionScanner {
+    private static let word = Array("cellstyle".utf8)
+    private static let guidLength = 36
+    /// Enough of the end of a piece for both searches to find what crosses into the next one.
+    private static let overlap = guidLength - 1
+    /// Horspool: how far the window may move by the folded byte under its last place.
+    private static let skips: [Int] = {
+        var table = [Int](repeating: word.count, count: 256)
+        for index in 0..<(word.count - 1) { table[Int(word[index])] = word.count - 1 - index }
+        return table
+    }()
+
+    private let search: StyleSearch
+    private var window: [UInt8] = []
+    private(set) var hits = StyleMentionHits()
+
+    init(_ search: StyleSearch) {
+        self.search = search
+    }
+
+    mutating func feed(_ bytes: UnsafeRawBufferPointer) {
+        let carried = window.count
+        append(bytes)
+        if !hits.mayNameStyle { findWord(from: max(carried - Self.word.count + 1, 0)) }
+        if !search.guids.isEmpty { findGUIDs(after: carried) }
+        if window.count > Self.overlap { window.removeFirst(window.count - Self.overlap) }
+    }
+
+    private mutating func append(_ bytes: UnsafeRawBufferPointer) {
+        guard var start = bytes.baseAddress else { return }
+        var left = bytes.count
+        while left > 0 {
+            guard let zero = memchr(start, 0, left) else {
+                window.append(contentsOf: UnsafeRawBufferPointer(start: start, count: left))
+                return
+            }
+            let count = start.distance(to: UnsafeRawPointer(zero))
+            window.append(contentsOf: UnsafeRawBufferPointer(start: start, count: count))
+            start += count + 1
+            left -= count + 1
+        }
+    }
+
+    private mutating func findWord(from first: Int) {
+        let length = Self.word.count
+        let found = window.withUnsafeBufferPointer { bytes in
+            Self.skips.withUnsafeBufferPointer { skips in
+                Self.word.withUnsafeBufferPointer { word in
+                    var index = first
+                    while index + length <= bytes.count {
+                        let last = bytes[index + length - 1] | 0x20
+                        if last == word[length - 1] {
+                            var matched = 0
+                            while matched < length - 1, bytes[index + matched] | 0x20 == word[matched] { matched += 1 }
+                            if matched == length - 1 { return true }
+                        }
+                        index += skips[Int(last)]
+                    }
+                    return false
+                }
+            }
+        }
+        if found { hits.mayNameStyle = true }
+    }
+
+    /// Anchored at the first hyphen of a GUID, eight bytes in. Only matches that end past `carried` count: the
+    /// others were counted with the piece before.
+    private mutating func findGUIDs(after carried: Int) {
+        let length = Self.guidLength
+        let found: [Int] = window.withUnsafeBytes { raw in
+            var found: [Int] = []
+            guard let base = raw.baseAddress, raw.count >= length else { return found }
+            let hyphen = UInt8(ascii: "-")
+            var position = max(carried - length + 1, 0) + 8
+            let last = raw.count - length + 8
+            while position <= last {
+                guard let next = memchr(base + position, Int32(hyphen), last - position + 1) else { break }
+                position = base.distance(to: UnsafeRawPointer(next))
+                if raw[position + 5] == hyphen, raw[position + 10] == hyphen, raw[position + 15] == hyphen {
+                    let start = position - 8
+                    let text = raw[start..<(start + length)].map { byte in
+                        (UInt8(ascii: "A")...UInt8(ascii: "F")).contains(byte) ? byte | 0x20 : byte
+                    }
+                    if let number = search.guids[text] { found.append(number) }
+                }
+                position += 1
+            }
+            return found
+        }
+        for number in found { hits.guids[number, default: 0] += 1 }
+    }
+}
+
+/// Hands the bytes on and shows them to the search before the parser gets them.
+final class StyleMentionSource: ByteSource {
+    private let source: any ByteSource
+    private var scanner: StyleMentionScanner
+
+    var hits: StyleMentionHits { scanner.hits }
+
+    init(_ source: some ByteSource, _ search: StyleSearch) {
+        self.source = source
+        scanner = StyleMentionScanner(search)
+    }
+
+    func read(into buffer: UnsafeMutableRawBufferPointer) throws(PartReadError) -> Int {
+        let count = try source.read(into: buffer)
+        if count > 0 { scanner.feed(UnsafeRawBufferPointer(rebasing: buffer[..<count])) }
+        return count
+    }
+}
