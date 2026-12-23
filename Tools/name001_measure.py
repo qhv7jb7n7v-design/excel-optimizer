@@ -60,6 +60,8 @@ TEXT_NODE = re.compile(rb">([^<>]+)<")
 CELL_TEXT = re.compile(rb"<(?:[\w.\-]+:)?[vt]\b[^>]*>([^<]*[^<0-9.\-+E][^<]*)<")
 # attributes that hold a formula or a macro reference
 F_ATTR = re.compile(rb"\s(?:link|macro|textlink|linkedCell|listFillRange|fmla\w+|formula)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", re.I)
+OLE_LINK = re.compile(rb"<(?:[\w.\-]+:)?oleObject\b[^>]*?\slink\s*=\s*(?:\"([^\"]*)\"|'([^']*)')")
+OLE_LINK_MOVES = False                                           # not checked in Excel: its number must not change
 ERROR_ONLY = re.compile(r"\s*(?:(?:'(?:[^']|'')*'|[^'!]*)!)?#REF!\s*$")
 # names that belong to a feature and not to formulas
 # MS-OI29500 2.1.568 m: Office treats every name beginning with "_xl" as restricted
@@ -159,6 +161,8 @@ def read_sheet(pkg, part, uses, loose, unknown):
             inside = False
         if outer:
             unknown |= outside_formulas(outer)
+            if not OLE_LINK_MOVES:
+                unknown |= {int(n) for x, y in OLE_LINK.findall(outer) for n in ANY_INDEX.findall(unescape(x or y))}
             uses.add("\n".join(unescape(x or y) for x, y in F_ATTR.findall(outer)))
             loose.add("\n".join({unescape(x or y) for x, y in ATTR_VALUE.findall(outer)}
                                 | {unescape(x) for x in TEXT_NODE.findall(outer)}))

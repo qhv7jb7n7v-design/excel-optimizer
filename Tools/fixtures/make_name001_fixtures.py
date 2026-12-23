@@ -315,9 +315,11 @@ def build_links():
        note="Tab1[2] is a table column named 2: never renumbered; the links 2 and 3 stay, the reference takes no risk")
     fx(c, "neg_string_literal.xlsx", book([sheet('"[2]"&amp;[3]Data!A1')], links=3), links=[1], renumber={2: 1, 3: 2},
        contains={s1: ['<f>"[2]"&amp;[2]Data!A1</f>']}, note="a text constant is not renumbered but keeps its link")
-    ole = '<oleObjects><oleObject progId="Excel.Sheet.12" link="[2]!\'\'\'\'" oleUpdate="OLEUPDATE_ALWAYS" shapeId="1025"/></oleObjects>'
-    fx(c, "pos_ole_link.xlsx", book([sheet("1", after=ole)], links=2), links=[1], renumber={2: 1},
-       contains={s1: ["link=\"[1]!''''\""]}, note="oleObject/@link is a formula (MS-OI29500 2.1.635 b, 3.2.3.1.9)")
+    ole = '<oleObjects><oleObject progId="Excel.Sheet.12" link="[{}]!\'\'\'\'" oleUpdate="OLEUPDATE_ALWAYS" shapeId="1025"/></oleObjects>'
+    fx(c, "pos_ole_link.xlsx", book([sheet("1", after=ole.format(1))], links=2), links=[2],
+       contains={s1: ["link=\"[1]!''''\""]}, note="oleObject/@link holds its link (MS-OI29500 2.1.635 b, 3.2.3.1.9); its number stays")
+    fx(c, "neg_ole_link_moves.xlsx", book([sheet("1", after=ole.format(2))], links=2), warnings=["linkNumberInUnknownPlace"],
+       note="the number of a linked object would change: not checked in Excel, nothing is removed")
     drawing = (B.XML + '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">'
                '<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="1" cy="1"/><xdr:sp macro="[2]!Run" textlink=""></xdr:sp>'
                "<xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>")
