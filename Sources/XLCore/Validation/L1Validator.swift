@@ -188,6 +188,9 @@ final class L1Run {
                         sourcePart, resultPart, edit: edit, sourceReader: sourceReader, resultReader: resultReader,
                         limits: limits, subject: subject)
                 }
+            case .editStyles?:
+                // nothing here compares styles yet: a copy with such an edit does not pass
+                fail(.editedParts, .modelDiffers, [subject])
             case .edit(let edits)?:
                 checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
                 if let sourcePart = sourcePackage.index.entries[sourcePosition].part,

@@ -135,7 +135,7 @@ private func expectUnknownKind<Value: Decodable>(_ type: Value.Type, sourceLocat
             WriteConfirmation.allCases.map(\.rawValue) == [
                 "signedPackage", "iterativeCalculation", "printerSettingsReset", "usedRangeChange",
                 "futureInputFormat", "blankSheetFormats", "conditionalFormatMerge", "definedNameRemoval",
-                "plainNameRemoval", "externalLinkRemoval",
+                "plainNameRemoval", "externalLinkRemoval", "macrosMayUseStyleNames", "namedStyleMerge",
             ])
         try expectRoundTrip(
             PlanConflict(
@@ -223,6 +223,44 @@ private func expectUnknownKind<Value: Decodable>(_ type: Value.Type, sourceLocat
         try expectRoundTrip(L2Check.externalLinks, #""externalLinks""#)
         try expectRoundTrip(L2Check.linkTargets, #""linkTargets""#)
         try expectRoundTrip(BookExpectedAbsence.Kind.externalLink, #""externalLink""#)
+    }
+
+    @Test func styleChange() throws {
+        let change = StyleChange(
+            basis: StyleBasis(
+                part: part, samples: 2, formats: 3, formatsBySample: [1, 0],
+                names: [
+                    StyleName(sample: 0, isUnused: false),
+                    StyleName(sample: 1, isUnused: true, twin: StyleTwin(look: 4, rank: 5, canGo: true)),
+                ]), part: .unusedNames)
+        let names =
+            #"[{"isUnused":false,"sample":0},{"isUnused":true,"sample":1,"twin":{"canGo":true,"look":4,"rank":5}}]"#
+        let basis =
+            #"{"formats":3,"formatsBySample":[1,0],"names":\#(names),"part":"/xl/worksheets/sheet1.xml","samples":2}"#
+        try expectRoundTrip(change, #"{"basis":\#(basis),"part":"unusedNames"}"#)
+        try expectRoundTrip(StyleChangePart.equalNames, #""equalNames""#)
+        let set = ChangeSet([], styles: change)
+        #expect(set.scope == .full)
+        try expectRoundTrip(
+            set, #"{"changes":[],"scope":"full","styles":{"basis":\#(basis),"part":"unusedNames"}}"#)
+    }
+
+    @Test func styleEdit() throws {
+        let edit = StyleSheetEdit(
+            names: IndexedCut(total: 5, indices: [4, 0]),
+            sampleMoves: NumberMoves(
+                moves: [NumberMove(old: 3, new: 1, isMerge: true), NumberMove(old: 2, new: 1)], expected: 4))
+        let moves = #"[{"isMerge":false,"new":1,"old":2},{"isMerge":true,"new":1,"old":3}]"#
+        try expectRoundTrip(
+            PartAction.editStyles(edit),
+            #"{"kind":"editStyles","styles":{"names":{"indices":[0,4],"total":5},"sampleMoves":{"expected":4,"moves":\#(moves)}}}"#
+        )
+        #expect(ChangeSet([PartChange(part: part, action: .editStyles(edit))]).scope == .full)
+        try expectRoundTrip(
+            StyleOutcome(unusedNames: 1, mergedNames: 2, removedSamples: 3),
+            #"{"mergedNames":2,"removedSamples":3,"unusedNames":1}"#)
+        try expectRoundTrip(ConflictReason.styleBasisDiffers, #""styleBasisDiffers""#)
+        try expectRoundTrip(L2Check.styles, #""styles""#)
     }
 
     @Test func anUnknownKindIsRejected() {

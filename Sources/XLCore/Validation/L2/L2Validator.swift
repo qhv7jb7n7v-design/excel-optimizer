@@ -12,7 +12,7 @@ enum L2Validator {
     /// Two parts at once, both versions of a sheet: four readers.
     private static let concurrentParts = 2
 
-    /// nil: the plan changes no sheet by rule and no names or links. Whatever cannot be read or decided is an
+    /// nil: the plan changes no sheet by rule, no names or links and no styles. Whatever cannot be read or decided is an
     /// `unreadable` difference; the only error is a cancelled task.
     static func validate(
         result: ReadOnlyFile, source: PreflightResult, plan: ExecutionPlan
@@ -20,6 +20,11 @@ enum L2Validator {
         let work = Work(plan)
         guard !work.isEmpty else { return nil }
         let sheets = work.sheets.count
+        // nothing here compares styles yet, and what is not proven is a difference
+        guard work.styles.isEmpty else {
+            return L2Report(
+                sheetsChecked: 0, differences: work.styles.map { L2Difference(part: $0, check: .unreadable) })
+        }
 
         guard let books = Books(result: result, source: source) else {
             // a cancelled read is no sign of damage
@@ -92,6 +97,7 @@ enum L2Validator {
     fileprivate struct Work {
         var sheets: [(part: PartName, edit: SheetEdit)] = []
         var parts: [(part: PartName, edit: FormulaPartEdit)] = []
+        var styles: [PartName] = []
         /// Positions that go, from 0.
         var names: Set<Int> = []
         var links: Set<Int> = []
@@ -104,7 +110,9 @@ enum L2Validator {
                     sheets.append((change.part, edit))
                     if edit.numbers != nil { changesNumbers = true }
                 case .editFormulas(let edit): parts.append((change.part, edit))
-                default: break
+                case .editStyles: styles.append(change.part)
+                // L1 has compared the bytes; no `default`, so that a new action does not pass unseen
+                case .delete, .recompressIfSmaller, .edit: break
                 }
             }
             if let book = plan.book {
@@ -119,7 +127,7 @@ enum L2Validator {
         }
 
         var changesBook: Bool { !parts.isEmpty || !names.isEmpty || !links.isEmpty || changesNumbers }
-        var isEmpty: Bool { sheets.isEmpty && !changesBook }
+        var isEmpty: Bool { sheets.isEmpty && styles.isEmpty && !changesBook }
     }
 
     /// The checks of design 4.2, 7.2, items 1 and 3 to 5.

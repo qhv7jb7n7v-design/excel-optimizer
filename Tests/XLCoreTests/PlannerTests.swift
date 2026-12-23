@@ -673,3 +673,143 @@ private let linkRemoval = bookOpportunity("LINK-001", .links)
         #expect([saving(.waits), saving(.saves)].isWorthWriting)
     }
 }
+
+private let styleSheet = PartName(rawValue: "/xl/styles.xml")
+
+private func styleBasis(formats: Int = 4) -> StyleBasis {
+    StyleBasis(
+        part: styleSheet, samples: 3, formats: formats, formatsBySample: [1, 0, 2],
+        names: [
+            StyleName(sample: 0, isUnused: false), StyleName(sample: 1, isUnused: true),
+            StyleName(sample: 2, isUnused: false),
+        ])
+}
+
+private func styleOpportunity(_ id: String, _ part: StyleChangePart = .unusedNames, basis: StyleBasis = styleBasis())
+    -> OptimizationOpportunity
+{
+    OptimizationOpportunity(
+        id: OpportunityID(rawValue: id), risk: .low,
+        changeSet: ChangeSet([], styles: StyleChange(basis: basis, part: part)))
+}
+
+private let unusedStyles = styleOpportunity("STYLE-003")
+private let unusedStylesEdit = StyleSheetEdit(
+    names: IndexedCut(total: 3, indices: [1]), samples: IndexedCut(total: 3, indices: [1]),
+    sampleMoves: NumberMoves(moves: [NumberMove(old: 2, new: 1)], expected: 3))
+
+@Suite struct PlannerStyleTests {
+    @Test func aStyleChangeIsAChangeOfFullScope() throws {
+        #expect(!unusedStyles.changeSet.isEmpty)
+        #expect(unusedStyles.changeSet.scope == .full)
+        let planner = try Planner(policy: policy(scope: .packageOnly), opportunities: [unusedStyles])
+        #expect(throws: PlanError.scopeNotAllowed(unusedStyles.id, needed: .full, allowed: .packageOnly)) {
+            try planner.plan(selection: [unusedStyles.id])
+        }
+    }
+
+    @Test func aStyleChangeBecomesAnEditOfTheStyles() throws {
+        let compress = opportunity(
+            "PKG-001", [sheet1, styleSheet].map { PartChange(part: $0, action: .recompressIfSmaller) })
+        var plans: [ExecutionPlan] = []
+        for order in [[unusedStyles, compress, brokenNames], [brokenNames, compress, unusedStyles]] {
+            plans.append(
+                try Planner(policy: policy(), opportunities: order).plan(
+                    selection: ids("STYLE-003", "PKG-001", "NAME-001.broken")))
+        }
+        #expect(plans.first == plans.last)
+        let plan = try #require(plans.first)
+        let change = try #require(plan.changes.first { $0.part == styleSheet })
+        #expect(change.action == .editStyles(unusedStylesEdit))
+        #expect(change.changedBy == [unusedStyles.id])
+        #expect(change.recompressionRequested)
+        #expect(plan.styles == StyleOutcome(unusedNames: 1, mergedNames: 0, removedSamples: 1))
+        #expect(plan.scope == .full)
+        // unselected, it is in nobody's way
+        let alone = try Planner(policy: policy(), opportunities: [unusedStyles, compress]).plan(
+            selection: [compress.id])
+        #expect(alone.styles == nil)
+        #expect(alone.changes.allSatisfy { $0.action == .recompressIfSmaller })
+    }
+
+    @Test func differentBasesConflict() {
+        let other = styleOpportunity("STYLE-002", .equalNames, basis: styleBasis(formats: 5))
+        for order in [[unusedStyles, other], [other, unusedStyles]] {
+            #expect(
+                throws: PlanError.conflict(
+                    PlanConflict(
+                        part: styleSheet, opportunities: [unusedStyles.id, other.id], reason: .styleBasisDiffers))
+            ) {
+                try Planner(policy: policy(), opportunities: order).plan(selection: [unusedStyles.id, other.id])
+            }
+        }
+    }
+
+    @Test(arguments: StyleChangePart.allCases)
+    func onePartOfTheStylesAskedTwiceConflicts(part: StyleChangePart) {
+        let pair = [styleOpportunity("A", part), styleOpportunity("B", part)]
+        #expect(
+            throws: PlanError.conflict(
+                PlanConflict(part: styleSheet, opportunities: pair.map(\.id), reason: .sameSelector))
+        ) {
+            try Planner(policy: policy(), opportunities: pair).plan(selection: Set(pair.map(\.id)))
+        }
+    }
+
+    @Test func theMergeOfNamesIsRefusedForNow() throws {
+        let merge = styleOpportunity("STYLE-002", .equalNames)
+        let planner = try Planner(policy: policy(), opportunities: [unusedStyles, merge])
+        for selection in [ids("STYLE-002"), ids("STYLE-002", "STYLE-003")] {
+            #expect(throws: PlanError.invalidOpportunity(merge.id, .notYetSupported)) {
+                try planner.plan(selection: selection)
+            }
+        }
+    }
+
+    @Test func aWrongBasisIsRefused() throws {
+        let wrong = styleOpportunity("STYLE-003", basis: styleBasis(formats: 2))
+        let planner = try Planner(policy: policy(), opportunities: [wrong])
+        #expect(throws: PlanError.invalidOpportunity(wrong.id, .malformedStyleBasis)) {
+            try planner.plan(selection: [wrong.id])
+        }
+    }
+
+    @Test func styleEditsAreThePlannersAlone() {
+        let bad = opportunity("X", [PartChange(part: styleSheet, action: .editStyles(unusedStylesEdit))])
+        #expect(throws: PlanError.invalidOpportunity(bad.id, .plannerOnly)) {
+            try Planner(policy: policy(), opportunities: [bad])
+        }
+    }
+
+    @Test(arguments: [
+        (PartAction.delete, ConflictReason.deleteAndEdit),
+        (.edit([edit(.pageSetup(relationshipIds: ["rId1"]))]), .sheetAndFormulas),
+        (.editSheet(SheetEdit(basis: basis, cells: cellTrim)), .sheetAndFormulas),
+        (.editFormulas(FormulaPartEdit(names: IndexedCut(total: 1, indices: [0]))), .sheetAndFormulas),
+        (.editStyles(unusedStylesEdit), .sameSelector),
+    ])
+    func anyOtherChangeOfThePartConflicts(action: PartAction, reason: ConflictReason) {
+        let other = OpportunityID(rawValue: "A")
+        #expect(
+            throws: PlanError.conflict(
+                PlanConflict(part: styleSheet, opportunities: [other, unusedStyles.id], reason: reason))
+        ) {
+            try Planner.merge(
+                part: styleSheet,
+                [
+                    Contribution(opportunity: other, action: action),
+                    Contribution(opportunity: unusedStyles.id, action: .editStyles(unusedStylesEdit)),
+                ])
+        }
+    }
+
+    @Test func theConfirmationsOfStylesAreAskedFor() throws {
+        let macros = OptimizationOpportunity(
+            id: unusedStyles.id, risk: .medium, confirmations: [.macrosMayUseStyleNames, .namedStyleMerge],
+            changeSet: unusedStyles.changeSet)
+        let planner = try Planner(policy: policy(), opportunities: [macros])
+        #expect(planner.defaultSelection.isEmpty)
+        let plan = try planner.plan(selection: [macros.id])
+        #expect(plan.missingConfirmations(granted: [.namedStyleMerge]) == [.macrosMayUseStyleNames])
+    }
+}

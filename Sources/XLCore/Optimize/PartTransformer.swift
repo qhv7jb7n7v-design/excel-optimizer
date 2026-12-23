@@ -167,6 +167,9 @@ final class PartTransformer {
             case .editFormulas(let edit):
                 actions[entry] = .replace(onlyIfSmaller: false)
                 formulas = edit
+            case .editStyles:
+                // nothing cuts them yet: refused before the first byte
+                throw .unwritable(reason: "styleEditsNotSupported")
             }
             var job = PartJob(
                 entry: entry, part: part, edits: edits, sourceSize: info.uncompressedSize, sourceCRC: info.crc32)

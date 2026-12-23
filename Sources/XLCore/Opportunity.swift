@@ -89,9 +89,27 @@ public struct OptimizerOutput: Sendable {
     public let opportunities: [OptimizationOpportunity]
     /// "PKG-001.partSkipped", "META-001.printerSettingsPresent", …
     public let findings: [Finding]
+    /// A few of the things an opportunity takes out, for its card.
+    public let examples: [OpportunityID: [OperationExample]]
 
-    public init(opportunities: [OptimizationOpportunity] = [], findings: [Finding] = []) {
+    public init(
+        opportunities: [OptimizationOpportunity] = [], findings: [Finding] = [],
+        examples: [OpportunityID: [OperationExample]] = [:]
+    ) {
         self.opportunities = opportunities
         self.findings = findings
+        self.examples = examples.mapValues { Array($0.prefix(OperationExample.limit)) }
+    }
+}
+
+/// A name of the user's, to be shown and nothing else. Not `Codable` on purpose: so it cannot get into a report.
+public struct OperationExample: Sendable, Hashable {
+    /// Of one opportunity at most.
+    public static let limit = 5
+
+    public let name: String
+
+    public init(name: String) {
+        self.name = name
     }
 }

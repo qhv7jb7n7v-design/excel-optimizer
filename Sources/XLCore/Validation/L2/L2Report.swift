@@ -28,6 +28,8 @@ public enum L2Check: String, Codable, Sendable, CaseIterable, Comparable {
     case externalLinks
     /// An `[N]` of a formula leads to another workbook than it did.
     case linkTargets
+    /// Cell styles: a cell format has another sample or name, or a style that is in use is gone.
+    case styles
     /// Something could not be read or decided: nothing is proven, so it is a difference.
     case unreadable
 

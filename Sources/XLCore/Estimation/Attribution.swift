@@ -110,7 +110,7 @@ extension PlannedChange {
     var isMeasuredTwice: Bool {
         guard recompressionRequested else { return false }
         return switch action {
-        case .edit, .editSheet, .editFormulas: true
+        case .edit, .editSheet, .editFormulas, .editStyles: true
         case .delete, .recompressIfSmaller: false
         }
     }
@@ -239,7 +239,7 @@ enum Attribution {
             if !own.formats.isEmpty { bytes += counts.formats.cutBytes }
             // new numbers are lower, so their digits are fewer or as many
             if own.numbers != nil { bytes += max(0, -counts.tally.linkNumberGrowth) }
-        case .delete, .recompressIfSmaller, .editFormulas: break
+        case .delete, .recompressIfSmaller, .editFormulas, .editStyles: break
         }
         return max(1, bytes)
     }
@@ -261,7 +261,7 @@ enum Attribution {
                 let cuts = (tally.names + tally.links + tally.elements).reduce(tally.namesFrame + tally.linksFrame, +)
                 bytes += max(0, outcome.uncompressedBefore - outcome.uncompressedAfter - cuts)
             }
-        case .delete, .recompressIfSmaller, .editSheet: break
+        case .delete, .recompressIfSmaller, .editSheet, .editStyles: break
         }
         return max(1, bytes)
     }

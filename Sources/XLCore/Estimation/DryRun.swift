@@ -302,7 +302,7 @@ public actor DryRun {
             let kind: PartOutcome.Kind =
                 switch (change.action, result?.outcome) {
                 case (.delete, _): .deleted
-                case (.edit, _), (.editSheet, _), (.editFormulas, _): .edited
+                case (.edit, _), (.editSheet, _), (.editFormulas, _), (.editStyles, _): .edited
                 case (.recompressIfSmaller, .replaced?): .recompressed
                 case (.recompressIfSmaller, _): .notSmaller
                 }
