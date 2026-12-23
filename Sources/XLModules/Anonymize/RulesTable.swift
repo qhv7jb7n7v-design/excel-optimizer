@@ -201,7 +201,8 @@ enum Rules {
         "webPr": ["url": .location, "post": .text, "editPage": .location],
         "textPr": ["sourceFile": .location],
         "parameter": ["name": .text, "prompt": .text, "string": .text],
-        "queryTable": ["name": .text],
+        // `queryTable/@name` stays: Excel ties it to a hidden defined name of the sheet (spaces as `_`), and defined
+        // names stay (АН-1 = Б); a copy with the name replaced does not open (L3 0.2.1, p115)
         "queryTableField": ["name": .text],
         // pivots
         "pivotCacheDefinition": ["refreshedBy": .text],

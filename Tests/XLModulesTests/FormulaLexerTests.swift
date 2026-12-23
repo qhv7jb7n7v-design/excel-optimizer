@@ -196,4 +196,22 @@ struct FormulaRewriterTests {
         // a quoted name may take any text; the quote is doubled
         #expect((try? FormulaLexer.rewrite("'a b'!A1", FormulaReplacements(sheetName: { _ in "x'y" }))) == "'x''y'!A1")
     }
+
+    /// The codes of `SUBTOTAL` and `AGGREGATE` are not data: Excel does not open a total row whose code changed
+    /// (L3 0.2.1, p110 and p112); every other number is replaced.
+    @Test func codesOfSubtotalAndAggregateStay() throws {
+        let replacements = FormulaReplacements(number: { _ in "7" })
+        let cases: [(String, String)] = [
+            ("SUBTOTAL(109,T[a])+5", "SUBTOTAL(109,T[a])+7"),
+            ("subtotal( 101 ,A1:A3)", "subtotal( 101 ,A1:A3)"),
+            ("_xlfn.AGGREGATE(9, 4,A1:A3,2)", "_xlfn.AGGREGATE(9, 4,A1:A3,7)"),
+            ("SUBTOTAL(9,1,2)", "SUBTOTAL(9,7,7)"),
+            ("SUBTOTAL(-9,A1)", "SUBTOTAL(-7,A1)"),
+            ("SUM(109,SUBTOTAL(3,A1))", "SUM(7,SUBTOTAL(3,A1))"),
+            ("SUBTOTAL", "SUBTOTAL"),
+        ]
+        for (formula, expected) in cases {
+            #expect(try FormulaLexer.rewrite(formula, replacements) == expected, "\(formula)")
+        }
+    }
 }

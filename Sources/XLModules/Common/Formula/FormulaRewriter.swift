@@ -45,10 +45,14 @@ extension FormulaLexer {
         let bytes = Array(formula.utf8)
         var out: [UInt8] = []
         out.reserveCapacity(bytes.count)
+        var code = FunctionCode.none
         for token in tokens(of: formula) {
             let raw = Array(bytes[token.range])
+            let keepsCode = code.step(token.kind, raw)
             let replaced: [UInt8]
             switch token.kind {
+            case .number where keepsCode:
+                replaced = raw
             case .string:
                 replaced =
                     replacements.string.map { Array(escapeQuotes($0(unescapeQuotes(raw)), quote: 34).utf8) } ?? raw
@@ -101,6 +105,48 @@ extension FormulaLexer {
             out.append(contentsOf: replaced)
         }
         return String(decoding: out, as: UTF8.self)
+    }
+
+    /// Where the lexer stands relative to the leading arguments of a function whose first arguments are codes, not
+    /// data: the function of `SUBTOTAL(109, …)` (ECMA-376 Part 1, 18.17.7, SUBTOTAL) and the function and the
+    /// options of `_xlfn.AGGREGATE(9, 4, …)` (a function of Excel 2010, not in ECMA-376; не проверено по MS-XLSX).
+    /// A total row of a table holds `SUBTOTAL` with the code of its `totalsRowFunction`; Excel does not open a copy
+    /// whose code is changed (L3 0.2.1, p110 and p112).
+    private enum FunctionCode {
+        /// Outside such a call; inside one, `codes` is how many leading literal arguments stay.
+        case none
+        case function(codes: Int)
+        case argument(index: Int, codes: Int)
+        case afterCode(index: Int, codes: Int)
+
+        private static func codes(of name: [UInt8]) -> Int {
+            switch String(decoding: name, as: UTF8.self).uppercased() {
+            case "SUBTOTAL": 1
+            case "AGGREGATE", "_XLFN.AGGREGATE": 2
+            default: 0
+            }
+        }
+
+        /// Moves past the token; true when the token is one of the codes.
+        mutating func step(_ kind: FormulaToken.Kind, _ raw: [UInt8]) -> Bool {
+            switch (self, kind) {
+            case (_, .function):
+                let codes = Self.codes(of: raw)
+                self = codes > 0 ? .function(codes: codes) : .none
+            case (.function(let codes), .op) where raw == [UInt8(ascii: "(")]:
+                self = .argument(index: 0, codes: codes)
+            case (.argument, .whitespace), (.afterCode, .whitespace):
+                break
+            case (.argument(let index, let codes), .number):
+                self = .afterCode(index: index, codes: codes)
+                return true
+            case (.afterCode(let index, let codes), .op) where raw == [UInt8(ascii: ",")] && index + 1 < codes:
+                self = .argument(index: index + 1, codes: codes)
+            default:
+                self = .none
+            }
+            return false
+        }
     }
 
     /// `""` → `"` (or `''` → `'`).

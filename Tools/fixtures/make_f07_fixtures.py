@@ -539,6 +539,39 @@ def pos_l3_structure():
     finish(b)
 
 
+def pos_l3_021():
+    """What the open copies of L3 0.2.1 lost (23.12.2026): the code of `SUBTOTAL`/`AGGREGATE` in a total row of a
+    table (p110, p112) and `queryTable/@name`, which a hidden defined name repeats (p115), stay; other numbers of
+    the formula and the names of the query fields are replaced."""
+    b = new_book("pos_l3_021.xlsx")
+    SH, S, TB = "xl/worksheets/sheet1.xml", "xl/sharedStrings.xml", "xl/tables/table1.xml"
+    QT, CN = "xl/queryTables/queryTable1.xml", "xl/connections.xml"
+    h1 = b.m("latin", "qcol", S)
+    b.markers.append({"marker": h1, "kind": "latin", "part": TB})
+    sst(b, [f"<t>{h1}</t>"])
+    rows = ('<row r="1"><c r="A1" t="s"><v>0</v></c></row><row r="2"><c r="A2"><v>2</v></c></row>'
+            f'<row r="3"><c r="A3"><f>SUBTOTAL(109,Table1[{h1}])</f><v>2</v></c>'
+            f'<c r="B3"><f>_xlfn.AGGREGATE( 9,4,Table1[{h1}])+4815162</f><v>4815164</v></c></row>')
+    b.markers.append({"marker": "4815162", "kind": "num", "part": SH})
+    b.sheet("Sheet1", sheet_xml(rows, '<tableParts count="1"><tablePart r:id="rId1"/></tableParts>'))
+    b.keeps(SH, "<f>SUBTOTAL(109,Table1[")
+    b.keeps(SH, "<f>_xlfn.AGGREGATE( 9,4,Table1[")
+    b.add(TB, XML + f'<table xmlns="{NS}" id="1" name="Table1" displayName="Table1" ref="A1:A3" tableType="queryTable" totalsRowCount="1">'
+          f'<tableColumns count="1"><tableColumn id="1" uniqueName="1" name="{h1}" queryTableFieldId="1" totalsRowFunction="sum"/>'
+          '</tableColumns></table>', CT + "table+xml")
+    b.rel(SH, "rId1", RT + "table", "../tables/table1.xml")
+    b.add(QT, XML + f'<queryTable xmlns="{NS}" name="Query from Src" connectionId="1" autoFormatId="16" applyNumberFormats="0">'
+          '<queryTableRefresh nextId="2"><queryTableFields count="1">'
+          f'<queryTableField id="1" name="{b.m("latin", "qfield", QT)}" tableColumnId="1"/></queryTableFields></queryTableRefresh></queryTable>',
+          CT + "queryTable+xml")
+    b.keeps(QT, '<queryTable xmlns="' + NS + '" name="Query from Src" connectionId="1"')
+    b.rel(TB, "rId1", RT + "queryTable", "../queryTables/queryTable1.xml")
+    b.add(CN, XML + f'<connections xmlns="{NS}"><connection id="1" name="{b.m("latin", "qconn", CN)}" type="1" refreshedVersion="5" '
+          'deleted="1" background="1" saveData="1"/></connections>', CT + "connections+xml")
+    b.rel("xl/workbook.xml", "rId90", RT + "connections", "connections.xml")
+    finish(b, workbook_inner='<definedNames><definedName name="Query_from_Src" localSheetId="0" hidden="1">Sheet1!$A$1:$A$2</definedName></definedNames>')
+
+
 # ------------------------------------------------------------------ pos_review_attributes
 
 def pos_review_attributes():
@@ -1112,7 +1145,7 @@ def neg_out_is_source():
 def main():
     for f in (pos_cells, pos_formulas, pos_sheet_names, pos_comments, pos_docprops, pos_links, pos_drawing_chart,
               pos_pivot_table, pos_images, pos_devmode, pos_unknown_ext, pos_entities, pos_customxml_utf16, pos_vml_gfxdata,
-              pos_vml_controls, pos_styles_theme, pos_l3_structure, pos_review_attributes,
+              pos_vml_controls, pos_styles_theme, pos_l3_structure, pos_l3_021, pos_review_attributes,
               neg_xlsb, neg_utf16, neg_vba, neg_richdata, neg_zip_comment, neg_instruction, neg_vml_unparseable, neg_signed_unconfirmed, neg_out_is_source):
         f()
     exp = {"_readme": "markers: every place of techcard F-07 (item 2). 'as' = as-written form when it differs from the marker (entities, %HH, _xHHHH_, CDATA); "

@@ -811,6 +811,50 @@
    ],
    "note": "image parts are replaced by a placeholder of the same format and size in pixels (АН-5 = А): marker text must disappear, PNG 16x12, JPEG 8x8, GIF 1x1 keep their dimensions"
   },
+  "pos_l3_021.xlsx": {
+   "keep": [
+    {
+     "part": "xl/worksheets/sheet1.xml",
+     "text": "<f>SUBTOTAL(109,Table1["
+    },
+    {
+     "part": "xl/worksheets/sheet1.xml",
+     "text": "<f>_xlfn.AGGREGATE( 9,4,Table1["
+    },
+    {
+     "part": "xl/queryTables/queryTable1.xml",
+     "text": "<queryTable xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" name=\"Query from Src\" connectionId=\"1\""
+    }
+   ],
+   "kind": "pos",
+   "markers": [
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinqcol",
+     "part": "xl/sharedStrings.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinqcol",
+     "part": "xl/tables/table1.xml"
+    },
+    {
+     "kind": "num",
+     "marker": "4815162",
+     "part": "xl/worksheets/sheet1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinqfield",
+     "part": "xl/queryTables/queryTable1.xml"
+    },
+    {
+     "kind": "latin",
+     "marker": "Zqsecretlatinqconn",
+     "part": "xl/connections.xml"
+    }
+   ]
+  },
   "pos_l3_structure.xlsx": {
    "keep": [
     {
