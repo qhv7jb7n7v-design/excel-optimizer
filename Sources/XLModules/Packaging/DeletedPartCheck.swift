@@ -63,6 +63,33 @@ enum DeletedPartCheck {
         }
     }
 
+    private static let externalLink = Names([XMLName(.spreadsheetML, "externalLink")])
+
+    /// LINK-001 (design 4.2, К-4): the content type, the only relationship to the part, which is the workbook's, and
+    /// the root all say external link. False also for a part that cannot be read. Throws as `isCalcChain`.
+    static func isExternalLink(
+        _ part: PartName, of workbook: PartName, _ package: any ReadOnlyPackage, _ context: AnalysisContext
+    ) throws -> Bool {
+        let incoming = context.graph.incoming(to: part)
+        guard type(of: part, context) == "application/vnd.openxmlformats-officedocument.spreadsheetml.externallink+xml",
+            incoming.count == 1, incoming[0].kind.rawValue == "externalLink",
+            incoming[0].source?.asciiLowercased == workbook.asciiLowercased
+        else { return false }
+        var isLink = false
+        let handler = ElementStream(vocabulary: externalLink.vocabulary) { _, element in
+            isLink = element.name != nil
+            return .stop
+        }
+        do {
+            _ = try readXML(
+                package.stream(part), vocabulary: externalLink.vocabulary, limits: context.limits, handler: handler)
+        } catch let error as PartReadError {
+            if case .io = error { throw error }
+            return false
+        }
+        return isLink
+    }
+
     /// False also for a part that cannot be read. Throws `PartReadError.io` and `CancellationError` only.
     static func isCalcChain(
         _ part: PartName, _ package: any ReadOnlyPackage, _ context: AnalysisContext

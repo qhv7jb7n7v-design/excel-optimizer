@@ -11,7 +11,7 @@ private struct SilentLog: CoreLog {
     func warning(_ message: @autoclosure () -> String) {}
 }
 
-/// A book with what NAME-001 says about it, ready to be written with any selection.
+/// A book with what NAME-001 and LINK-001 say about it, ready to be written with any selection.
 struct NamesSource {
     static let links = OpportunityID(rawValue: "LINK-001")
 
@@ -26,7 +26,7 @@ struct NamesSource {
         let package = try #require(gate.package)
         let context = try #require(gate.context)
         names = try await NameOptimizer(declined: declined).propose(package, context: context)
-        links = OptimizerOutput()  // LINK-001 is T12
+        links = try await LinkOptimizer(declined: declined).propose(package, context: context)
     }
 
     var opportunities: [OptimizationOpportunity] { names.opportunities + links.opportunities }
@@ -330,6 +330,16 @@ struct NamesBook {
         let limit = try await NamesBook(names: many, formula: "1").open()
         #expect(limit.offered.isEmpty && limit.codes == ["NAME-001.tooManyNames"])
         #expect(limit.names.findings.first?.message.arguments == [.integer(Int64(NameUse.limit))])
+    }
+
+    /// Broken links stop both operations: the numbers in the names mean nothing then.
+    @Test func bothSayWhy() async throws {
+        let extra = "<externalReferences><externalReference r:id=\"no\"/></externalReferences>"
+        let source = try await NamesBook(names: Self.four, links: 1, formula: "Live", inWorkbook: extra).open()
+        #expect(source.offered.isEmpty)
+        #expect(source.codes == ["LINK-001.linkListBroken", "NAME-001.linkListBroken"])
+        let linksOnly = try await NamesBook(links: 1, formula: "1", inWorkbook: extra).open()
+        #expect(linksOnly.codes == ["LINK-001.linkListBroken"])
     }
 
     @Test func warningsOfTheCard() async throws {
