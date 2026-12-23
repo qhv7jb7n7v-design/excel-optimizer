@@ -65,7 +65,9 @@ enum L2Validator {
             found += try await run(book.cellJobs).differences
         }
         if Task.isCancelled { throw .cancelled }
-        return L2Report(sheetsChecked: sheets, partsChecked: book?.parts.count ?? 0, differences: found)
+        // a part that lost styles may be among those of the book, under a name of another case
+        let parts = Set(((book?.parts ?? []) + work.styles).map(\.asciiLowercased))
+        return L2Report(sheetsChecked: sheets, partsChecked: parts.count, differences: found)
     }
 
     private static func run(
