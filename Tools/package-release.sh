@@ -4,7 +4,8 @@
 #
 # Usage: Tools/package-release.sh [--release] [--out <dir>]
 #   --release   the release itself: clean working tree and the same version, without a suffix, in xlopt and the app
-#   --out       output folder (default: .build/dist/<version>); it is emptied first
+#   --out       output folder (default: .build/dist/<version>), a full path or one from the root of the
+#               repository; it is emptied first
 # Without --release (CI): a dirty tree and an xlopt version like 0.2.0-dev are allowed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -45,6 +46,7 @@ else
 fi
 commit=$(git rev-parse --short=12 HEAD)
 out=${out:-.build/dist/$version}
+[[ "$out" == /* ]] || out="$PWD/$out"
 app_zip="ExcelOptimizer-$version-macos-arm64.zip"
 cli_zip="xlopt-$version-macos-arm64.zip"
 
@@ -74,7 +76,7 @@ mkdir "$stage/cli"
 cp "$xlopt" "$stage/cli/xlopt"
 codesign --force --sign - --options runtime --identifier io.github.excel-optimizer.xlopt "$stage/cli/xlopt"
 cp LICENSE NOTICE "$stage/cli/"
-(cd "$stage/cli" && ditto --norsrc -c -k . "$OLDPWD/$out/$cli_zip")
+(cd "$stage/cli" && ditto --norsrc -c -k . "$out/$cli_zip")
 
 (cd "$out" && shasum -a 256 "$app_zip" "$cli_zip" >SHA256SUMS)
 
