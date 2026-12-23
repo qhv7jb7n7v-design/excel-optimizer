@@ -5,10 +5,30 @@
 
 All notable changes by version. Full release notes (RU/EN) are in [docs/release-notes/](docs/release-notes/).
 
-## [0.4.0] — готовится / in preparation
+## [0.4.0]
 
+«Имена и связи»: удаление имён и внешних связей, которыми в книге ничто не пользуется. Исправления, готовившиеся как
+0.3.1, вошли сюда. / “Names and Links”: removal of the defined names and external links that nothing in the workbook uses.
+The fixes prepared as 0.3.1 are included.
+
+- NAME-001: удаление неиспользуемых имён по группам — битые, ведущие в другие книги, обычные, скрытые; всегда с
+  подтверждением `definedNameRemoval`, для обычных и скрытых — ещё и `plainNameRemoval`. Имена ищутся и в макросах, и в
+  запросах Power Query. / NAME-001: removal of unused names by group (broken, pointing to other workbooks, ordinary,
+  hidden), always with the confirmation `definedNameRemoval`; ordinary and hidden ones also need `plainNameRemoval`. Names
+  are searched for in macros and Power Query queries too.
+- LINK-001: удаление внешних связей, на которые ничто не ссылается, вместе с сохранёнными данными; подтверждение
+  `externalLinkRemoval`. / LINK-001: removal of external links that nothing refers to, with their saved data; confirmation
+  `externalLinkRemoval`.
+- В приложении — список всего, что можно удалить, с поиском и сохранением в файл. / In the app, a list of everything that
+  can be removed, with search and saving to a file.
+- `xlopt validate` не считает удалённые неиспользуемые имена и связи отличием, показывает их число и список; полный
+  список — `--removed-list`, и в `xlopt optimize` тоже. / `xlopt validate` does not count removed unused names and links
+  as a difference and shows their number and a list; `--removed-list`, also in `xlopt optimize`, writes the full list.
+- Имена и внешние связи в анализе (A-06, A-07). / Names and external links in the analysis (A-06, A-07).
 - Справка RU/EN ([docs/help/](docs/help/)). / Help in Russian and English.
-
+- Приложение не зависает, если диск долго не отвечает: ожидание видно, и его можно отменить. Выход во время записи
+  требует подтверждения и дожидается уборки. / The app does not hang when a disk is slow to answer: the wait is shown and
+  can be cancelled. Quitting during a write asks for a confirmation and waits for the clean-up.
 - Операция предлагается, только если её части можно и изменить, и потом проверить; части в UTF-16 и повторы в служебных
   частях больше не срывают всю оптимизацию. / An operation is offered only if its parts can be both edited and checked
   afterwards; parts in UTF-16 and repeated entries in the package metadata no longer stop the whole optimization.
@@ -31,8 +51,9 @@ All notable changes by version. Full release notes (RU/EN) are in [docs/release-
 - RANGE-003 объединяет одинаковые правила условного форматирования за один проход: раньше в редких случаях часть
   находилась только при повторном запуске на копии. / RANGE-003 merges identical conditional formatting rules in one
   pass: in rare cases some used to be found only when the copy was optimized again.
-- Копия листа с большой правкой записывается быстрее: размер, нужный только для отчёта, считается одновременно с записью.
-  / A copy with a large changed sheet is written faster: a size that only the report needs is measured beside the write.
+- Копия листа с большой правкой записывается быстрее: размер, нужный только для отчёта, считается рядом с проверкой
+  копии. / A copy with a large changed sheet is written faster: a size that only the report needs is measured beside the
+  check of the copy.
 
 ## [0.3.0]
 
@@ -100,6 +121,7 @@ a comparison of the sheets before saving.
 - Приложение для macOS 15+ (Apple silicon) и командная строка `xlopt analyze`; отчёт в Markdown (RU/EN) и JSON. /
   App for macOS 15+ (Apple silicon) and the `xlopt analyze` command line; Markdown (RU/EN) and JSON reports.
 
+[0.4.0]: docs/release-notes/0.4.0.md
 [0.3.0]: docs/release-notes/0.3.0.md
 [0.2.0]: docs/release-notes/0.2.0.md
 [0.1.0]: docs/release-notes/0.1.0.md

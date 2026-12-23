@@ -2,7 +2,7 @@
 
 [RU](ru.md) · **EN**
 
-This help describes version 0.4, in preparation. How it differs from 0.3.0 is in the [CHANGELOG](../../CHANGELOG.md).
+This help describes version 0.4. What has changed is in the [release notes of 0.4.0](../release-notes/0.4.0.md#english).
 
 - [What the app does](#what-the-app-does)
 - [Installation and first launch](#installation-and-first-launch)
@@ -256,7 +256,7 @@ The copy is first written to a temporary file and appears in the chosen folder o
 - **Comparison of sheets:** if an operation changed cells, rows, columns or rules, the values, formulas and visible
   formatting are compared with the original ones.
 
-The check does not replace opening the copy in Excel: the app does not run Excel itself. Before the release of 0.3 we opened
+The check does not replace opening the copy in Excel: the app does not run Excel itself. Before the release of 0.4 we opened
 copies in Excel for Mac, but not in Excel for Windows.
 
 | What you see | What it means and what to do |
