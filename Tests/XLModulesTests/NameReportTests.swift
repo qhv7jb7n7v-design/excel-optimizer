@@ -117,7 +117,7 @@ private struct ReportedBook {
                 }
             }
         }
-        #expect(compared == 56)
+        #expect(compared == 58)
         #expect(withAddresses > 10)
     }
 
