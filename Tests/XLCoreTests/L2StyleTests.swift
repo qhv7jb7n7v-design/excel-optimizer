@@ -196,18 +196,25 @@ private func plan(_ outcome: StyleOutcome?) -> ExecutionPlan {
 }
 
 /// What L2 says of a copy with these styles and otherwise the same parts.
-private func differences(
+private func report(
     from old: [UInt8], to new: [UInt8], sheet: [UInt8] = Array(plainSheet.utf8), extras: [StyleBookPart] = [table],
     outcome: StyleOutcome? = honestOutcome
-) async throws -> [L2Difference] {
+) async throws -> L2Report {
     try await withFile(zip(parts(old, sheet: sheet, extras)), extension: "xlsx") { before in
         try await withFile(zip(parts(new, sheet: sheet, extras)), extension: "xlsx") { after in
             let gate = await preflight(before, limits: ReadLimits(), log: QuietLog())
             let report = try await L2Validator.validate(
                 result: try ReadOnlyFile(url: after), source: gate, plan: plan(outcome))
-            return try #require(report).differences
+            return try #require(report)
         }
     }
+}
+
+private func differences(
+    from old: [UInt8], to new: [UInt8], sheet: [UInt8] = Array(plainSheet.utf8), extras: [StyleBookPart] = [table],
+    outcome: StyleOutcome? = honestOutcome
+) async throws -> [L2Difference] {
+    try await report(from: old, to: new, sheet: sheet, extras: extras, outcome: outcome).differences
 }
 
 private func differences(
@@ -226,6 +233,9 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
 @Suite struct L2StyleTests {
     @Test func theHonestCopyPasses() async throws {
         #expect(try await differences() == [])
+        // no sheet is read, and the report does not say that nothing was
+        let report = try await report(from: Array(source.text.utf8), to: Array(honest.text.utf8))
+        #expect(report == L2Report(sheetsChecked: 0, partsChecked: 1, differences: []))
     }
 
     struct Honest: Sendable, CustomTestStringConvertible {

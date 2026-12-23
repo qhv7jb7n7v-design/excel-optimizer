@@ -67,7 +67,8 @@ public struct L2Report: Codable, Sendable, Hashable {
     public static let listLimit = 100
 
     public let sheetsChecked: Int
-    /// Parts looked through because names or links went, those sheets too; 0 if none did.
+    /// Parts looked through because names or links went, those sheets too, and the part that cell styles went from; 0 if
+    /// nothing of this went. The parts of the source that are searched for the names of the styles are not counted.
     public let partsChecked: Int
     /// Sorted, without repeats.
     public let differences: [L2Difference]
