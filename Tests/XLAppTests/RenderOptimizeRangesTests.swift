@@ -361,12 +361,12 @@ private let noData = opportunityID("RANGE-001.noData")
             "damaged-\(language.rawValue)")
     }
 
-    /// Seven confirmations, as high as the smallest window allows, in every appearance.
+    /// Every confirmation, as high as the smallest window allows, in every appearance.
     @Test(arguments: ReportLanguage.allCases)
-    func theSheetWithSevenConfirmations(language: ReportLanguage) throws {
+    func theSheetWithEveryConfirmation(language: ReportLanguage) throws {
         let presentation = ConfirmationPresenter(language: language).presentation(
             of: WriteConfirmation.allCases, sheets: 12)
-        #expect(presentation.items.count == 7)
+        #expect(presentation.items.count == 10)
         let sheet = OptimizeConfirmSheet(
             presentation: presentation, text: ReportText(language: language), proceed: { _ in }, cancel: {})
         #expect(NSHostingView(rootView: sheet).fittingSize.height <= WindowMetrics.minimumHeight)
