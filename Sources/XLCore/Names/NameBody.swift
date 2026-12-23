@@ -80,9 +80,6 @@ package struct NameBody: Equatable, Sendable {
         case ordinary
     }
 
-    /// The group of the list the user ticks. To be joined with `NameGroup` of design 4.2 (same cases and order).
-    package enum Listing: UInt8, Sendable { case broken, external, ordinary, hidden }
-
     /// How often `[number]` stands where it is renumbered: in front of a sheet or a name, not in a string.
     package struct Number: Equatable, Sendable {
         package var number: UInt32
@@ -135,7 +132,8 @@ package struct NameBody: Equatable, Sendable {
         return .ordinary
     }
 
-    package static func listing(_ kind: Kind, isHidden: Bool) -> Listing {
+    /// The group of the list the user ticks.
+    package static func listing(_ kind: Kind, isHidden: Bool) -> NameGroup {
         switch kind {
         case .refError, .partRefError: .broken
         case .external: .external

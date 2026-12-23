@@ -55,7 +55,7 @@ struct NameTable: Sendable {
         keys[Int(offsets[text])..<Int(offsets[text + 1])]
     }
 
-    func listing(of name: Int) -> NameBody.Listing {
+    func listing(of name: Int) -> NameGroup {
         NameBody.listing(kinds[name], isHidden: flags[name].contains(.hidden))
     }
 
