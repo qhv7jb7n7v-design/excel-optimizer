@@ -1172,12 +1172,12 @@ struct ResultVisitor: AuditXMLVisitor {
             if isKept, (encodedName && sink.encoded.length > 0) || sink.encoded.isEncoded {
                 encodedResidue += 1
             } else if isKept {
-                // review 0.2, В-6: a replaced word in a kept attribute is a warning of A-3 for this attribute; it
-                // no longer hides the word elsewhere (it did for the whole book, and so masked every miss of the
-                // rules)
-                let replacedWord = sink.words.words.contains { words.contains($0) }
+                // review 0.2, В-6: the words of a kept attribute no longer hide the same word elsewhere (they did
+                // for the whole book, and so masked every miss of the rules). A word that equals a replaced one is
+                // no warning here: kept values are enumerations and references (`shared`, `A10000`), which match
+                // words of cells on the corpus by the hundred thousand
                 let local = AuditNames.local(name)
-                if sink.probe.isTextLike || replacedWord, !AuditNames.isCompatibility(local) {
+                if sink.probe.isTextLike, !AuditNames.isCompatibility(local) {
                     let key = AttributeKey(
                         element: String(decoding: element, as: UTF8.self),
                         attribute: String(decoding: name, as: UTF8.self))
