@@ -216,8 +216,14 @@ final class MentionReader: XMLEventHandler {
     /// The source of a pivot table: a name or a table.
     private static let pivotSource = XMLName(.spreadsheetML, "worksheetSource")
     private static let nameAttribute = XMLName(nil, "name")
+    /// A property of the document linked to the content of a name (ECMA-376 Part 1, 22.3.2.2).
+    private static let property = XMLName(.customProperties, "property")
+    private static let linkTarget = XMLName(nil, "linkTarget")
     private static let vocabulary = XMLVocabulary(
-        L2Places.texts + L2Places.attributes + silentRoots + grid + [pivotSource, nameAttribute])
+        L2Places.texts + L2Places.attributes + silentRoots + grid
+            + [pivotSource, nameAttribute, property, linkTarget])
+    private static let propertyID = vocabulary.id(of: property)
+    private static let linkTargetID = vocabulary.id(of: linkTarget)
     private static let pivotSourceID = vocabulary.id(of: pivotSource)
     private static let nameID = vocabulary.id(of: nameAttribute)
     private static let places = L2Places.Lookup(vocabulary)
@@ -255,6 +261,10 @@ final class MentionReader: XMLEventHandler {
             if Self.gridIDs.contains(name) { return .proceed }
             if name == Self.pivotSourceID, let source = Self.nameID.flatMap({ element.attribute($0) }) {
                 look(at: source)
+            }
+            if name == Self.propertyID {
+                if let target = Self.linkTargetID.flatMap({ element.attribute($0) }) { look(at: target) }
+                return directive
             }
         }
         if element.attributeCount > 0 {
@@ -362,11 +372,25 @@ struct CopyMentions: Sendable {
         case unreadable(sourceReads: Bool)
     }
 
-    let source: ZipPackage
-    let copy: ZipPackage
+    let source: any ReadOnlyPackage
+    let copy: any ReadOnlyPackage
     let workbook: PartName
     let contentTypes: ContentTypes
     let limits: ReadLimits
+    /// Of the packages inside the queries of both books.
+    private let queryBudget: DecompressionBudget
+
+    init(
+        source: any ReadOnlyPackage, copy: any ReadOnlyPackage, workbook: PartName, contentTypes: ContentTypes,
+        limits: ReadLimits
+    ) {
+        self.source = source
+        self.copy = copy
+        self.workbook = workbook
+        self.contentTypes = contentTypes
+        self.limits = limits
+        queryBudget = DecompressionBudget(limit: limits.maxTotalUncompressedBytes)
+    }
 
     /// What a part of the copy may hold that calls a name. By the content type or by the name of the part: either
     /// is enough to look.
@@ -374,10 +398,16 @@ struct CopyMentions: Sendable {
         let name = part.asciiLowercased
         if part.relationshipsSource != nil { return .relationships }
         if part.isPackageMetadata { return .other }
-        if MashupReader.isCandidate(part) { return .queries }
-        // no formula of the workbook stands there
-        if name.hasPrefix("/customxml/") || name.hasPrefix("/docprops/") { return .other }
         let type = contentTypes.contentType(of: part)?.lowercased() ?? ""
+        // no formula of the workbook stands there, but queries may, whatever the part is called
+        if name.hasPrefix("/customxml/") {
+            let file = name.split(separator: "/").last ?? ""
+            return (name.hasSuffix(".xml") || type.hasSuffix("xml")) && !file.hasPrefix("itemprops") ? .queries : .other
+        }
+        // of the properties only those of the user may be linked to a name
+        if name.hasPrefix("/docprops/") {
+            return name == "/docprops/custom.xml" || type.hasSuffix("custom-properties+xml") ? .formulas : .other
+        }
         if type == "application/vnd.ms-office.vbaproject" || name.hasSuffix("/vbaproject.bin") { return .macros }
         let isMarkup =
             type.hasSuffix("xml") && !type.hasPrefix("image/") || type.hasSuffix("vmldrawing")
@@ -429,8 +459,8 @@ struct CopyMentions: Sendable {
     private func queries(
         _ part: PartName, _ names: RemovedNames, _ limit: Int
     ) throws(SheetFormError) -> Reading {
-        func read(_ package: ZipPackage) -> MashupReading {
-            MashupReader.read(part, in: package, limits: limits, budget: DecompressionBudget(limit: .max))
+        func read(_ package: any ReadOnlyPackage) -> MashupReading {
+            MashupReader.read(part, in: package, limits: limits, budget: queryBudget)
         }
         var found = RemovedNames.Found(limit: limit)
         switch read(copy) {
@@ -444,7 +474,7 @@ struct CopyMentions: Sendable {
         return .read(found, leadsElsewhere: false)
     }
 
-    func open(_ part: PartName, in package: ZipPackage) throws(SheetFormError) -> any ByteSource {
+    func open(_ part: PartName, in package: any ReadOnlyPackage) throws(SheetFormError) -> any ByteSource {
         do throws(PartReadError) {
             return try package.stream(part)
         } catch {

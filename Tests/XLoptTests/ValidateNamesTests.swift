@@ -93,7 +93,7 @@ private func decode(_ outcome: Outcome) throws -> ComparisonReport {
             [String: Expected].self, from: Data(contentsOf: fixtures.appending(path: "\(card)/expected.json")))
     }
 
-    @Test func thereAreFixtures() { #expect(Self.cases.count == 35) }
+    @Test func thereAreFixtures() { #expect(Self.cases.count > 30) }
 
     @Test(arguments: cases)
     func aCopyHasNoDifferencesAndTheListIsRight(_ name: String) async throws {

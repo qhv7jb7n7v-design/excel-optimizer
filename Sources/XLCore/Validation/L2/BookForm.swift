@@ -106,6 +106,74 @@ enum BookLinks {
 
 /// The names of the workbook at some positions, in lower case: for the forms of a macro project, which have no words.
 enum BookNameTexts {
+    /// Whether code that cannot be read may call one of the names at `positions` and work. Not if each of them holds
+    /// `#REF!` or refers to another book. What a name is, is read here: the plan may be wrong about it.
+    static func anyMayBeCalled(
+        _ positions: Set<Int>, _ source: any ByteSource, limits: ReadLimits
+    ) throws(SheetFormError) -> Bool {
+        let handler = KindHandler(positions)
+        do throws(PartReadError) {
+            _ = try XMLReader(vocabulary: KindHandler.vocabulary, limits: limits).parse(source, handler: handler)
+        } catch {
+            if Task.isCancelled { throw .cancelled }
+            throw .unreadable(row: nil)
+        }
+        if Task.isCancelled { throw .cancelled }
+        return handler.isFound
+    }
+
+    static func isDead(_ body: String) -> Bool {
+        var body = body
+        return body.withUTF8 { bytes in
+            let error = Array("#REF!".utf8)
+            if bytes.indices.contains(where: { bytes[$0] == error[0] && bytes[$0...].starts(with: error) }) {
+                return true
+            }
+            var isOfAnotherBook = false
+            L2Formula.scan(bytes, word: { _ in }, number: { number, _ in if number > 0 { isOfAnotherBook = true } })
+            return isOfAnotherBook
+        }
+    }
+
+    private final class KindHandler: XMLEventHandler {
+        private static let item = XMLName(.spreadsheetML, "definedName")
+        private static let macro = ["function", "vbProcedure", "xlm"].map { XMLName(nil, $0) }
+        static let vocabulary = XMLVocabulary([item] + macro)
+        private let itemID = vocabulary.id(of: item)
+        private let macroIDs = macro.compactMap(vocabulary.id(of:))
+        private let positions: Set<Int>
+        private var next = 0
+        private var isOpen = false
+        private(set) var isFound = false
+
+        init(_ positions: Set<Int>) {
+            self.positions = positions
+        }
+
+        func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+            guard let name = element.name, name == itemID else { return .proceed }
+            defer { next += 1 }
+            guard positions.contains(next) else { return .proceed }
+            for flag in macroIDs {
+                if let value = element.attribute(flag), value != "0", value != "false" { isFound = true }
+            }
+            isOpen = true
+            return isFound ? .stop : .collectText
+        }
+
+        func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
+            isOpen = false
+            if !BookNameTexts.isDead(value) { isFound = true }
+            return isFound ? .stop : .proceed
+        }
+
+        func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
+            // no text at all
+            if isOpen, name == itemID { isFound = true }
+            return isFound ? .stop : .proceed
+        }
+    }
+
     static func read(
         _ positions: Set<Int>, _ source: any ByteSource, limits: ReadLimits
     ) throws(SheetFormError) -> [String] {

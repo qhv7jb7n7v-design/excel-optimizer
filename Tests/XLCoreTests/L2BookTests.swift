@@ -527,6 +527,143 @@ private func expected(_ card: String) throws -> [String: Expected] {
         }
     }
 
+    // MARK: the review of 0.4 (T24a)
+
+    private func changed(_ parts: [PackagePart], _ name: String, _ find: String, _ put: String) throws -> [PackagePart]
+    {
+        var parts = parts
+        let index = try #require(parts.firstIndex { $0.name == name })
+        let text = String(decoding: parts[index].data, as: UTF8.self)
+        #expect(text.contains(find))
+        parts[index].data = Array(text.replacing(find, with: put).utf8)
+        return parts
+    }
+
+    /// The group the plan gives (here always `ordinary`) says nothing: L2 reads the bodies.
+    @Test(arguments: [
+        ("Plain", false), ("Hidden", false), ("Empty", false), ("Macro", false), ("Quoted", false), ("Broken", true),
+        ("Partly", true), ("Dead", true),
+    ])
+    func macrosNobodyCanReadHoldAllButDeadNames(_ name: String, goes: Bool) async throws {
+        var parts = try changed(
+            parts(), "xl/workbook.xml", "</definedNames>",
+            #"<definedName name="Plain">S!$A$1</definedName><definedName name="Hidden" hidden="1">1</definedName>"#
+                + #"<definedName name="Empty"/><definedName name="Macro" xlm="1">#REF!</definedName>"#
+                + #"<definedName name="Quoted">"[1]Data!A1"</definedName><definedName name="Broken">#REF!</definedName>"#
+                + #"<definedName name="Partly">S!$A$1+S!#REF!</definedName></definedNames>"#)
+        parts = try changed(
+            parts, "[Content_Types].xml", "</Types>",
+            #"<Default Extension="bin" ContentType="application/vnd.ms-office.vbaProject"/></Types>"#)
+        parts.append(PackagePart("xl/vbaProject.bin", "no project"))
+        try await withBook(parts) { book in
+            let report = try await book.write(try book.plan(names: [name], links: []))
+            let part = PartName(rawValue: "/xl/vbaProject.bin")
+            #expect(report.differences == (goes ? [] : [L2Difference(part: part, check: .unreadable)]))
+        }
+    }
+
+    /// Whatever the module lists as broken or of another book is dead for L2 too, or right copies would be refused.
+    @Test func whatIsDeadForTheModuleIsDeadForL2() {
+        // nothing left open: Excel writes no such formula
+        let pieces = [
+            "[1]!", "[1]S!", "[0]!", "[12]S:T!", "S!", "'S 1'!", "'[2]S'!", "'[3]It''s'!", "\"[1]S!\"", "\"'\"",
+            "#REF!",
+            "#N/A", "Name", "$A$1", "+", "(", ")", " ", ",", "T[1]", "T[[a]:[b]]", "\u{A0}", "\u{2009}", ":", "Итог",
+        ]
+        var generator = SystemRandomNumberGenerator()
+        var dead = 0
+        for _ in 0..<40_000 {
+            let body = (0..<Int.random(in: 1...6, using: &generator)).map { _ in
+                pieces.randomElement(using: &generator) ?? ""
+            }.joined()
+            guard [.broken, .external].contains(NameBody.listing(NameBody.kind(of: body), isHidden: false)) else {
+                continue
+            }
+            dead += 1
+            #expect(BookNameTexts.isDead(body), "\(body)")
+        }
+        #expect(dead > 1_000)
+        for body in ["", "1", "S!$A$1", "[0]!Name", #""[1]Data!A1""#, "T[1]", "#N/A"] {
+            #expect(!BookNameTexts.isDead(body), "\(body)")
+        }
+    }
+
+    @Test(arguments: [("Dead", true), ("S!Dead", true), ("dead", true), ("Live", false), ("Dead1", false)])
+    func aLinkedPropertyHoldsItsName(_ target: String, isRefused: Bool) async throws {
+        let custom = PackagePart(
+            "docProps/custom.xml",
+            #"<Properties xmlns="\#(main)officeDocument/2006/custom-properties" "#
+                + #"xmlns:vt="\#(main)officeDocument/2006/docPropsVTypes"><property fmtid="{D}" pid="2" name="Dead" "#
+                + #"linkTarget="\#(target)"><vt:lpwstr>Dead</vt:lpwstr></property></Properties>"#)
+        // the word elsewhere in the properties is no use of the name
+        let app = PackagePart(
+            "docProps/app.xml",
+            #"<Properties xmlns="\#(main)officeDocument/2006/extended-properties"><Company>Dead</Company></Properties>"#
+        )
+        try await withBook(parts() + [custom, app]) { book in
+            let report = try await book.write(try book.plan(names: ["Dead"], links: [1]))
+            let part = PartName(rawValue: "/docProps/custom.xml")
+            #expect(report.differences == (isRefused ? [L2Difference(part: part, check: .definedNames)] : []))
+        }
+    }
+
+    /// Queries in a part Excel would call `item1.xml`.
+    @Test(arguments: ["queries", "sub/data", "itemProps1"])
+    func queriesAreFoundUnderAnyName(_ name: String) async throws {
+        let fixture = try await Subject(Fixtures.url("NAME-001/neg_power_query.xlsx"))
+        let queries = try fixture.package.stream(PartName(rawValue: "/customXml/item1.xml")).readAll(maxBytes: 1 << 24)
+        var part = PackagePart("customXml/\(name).xml", "")
+        part.data = queries
+        let parts = try changed(parts(), "xl/workbook.xml", "Dead", "InQuery") + [part]
+        try await withBook(parts) { book in
+            let report = try await book.write(try book.plan(names: ["InQuery"], links: []))
+            let isRead = name != "itemProps1"
+            #expect(
+                report.differences
+                    == (isRead
+                        ? [L2Difference(part: PartName(rawValue: "/customXml/\(name).xml"), check: .definedNames)] : [])
+            )
+        }
+    }
+
+    /// A part above the limit of the ratio: copied, it is not read; written by us, it is.
+    @Test func onlyWrittenPartsAreReadWithoutTheLimits() async throws {
+        let text = #"<x xmlns="urn:x"><y>\#(String(repeating: " ", count: 4 << 20))</y></x>"#
+        var bomb = PackagePart("xl/charts/other.xml", "")
+        bomb.data = Array(text.utf8).withUnsafeBytes { Deflater.compress($0) }
+        (bomb.method, bomb.declaredSize, bomb.crc) = (8, text.utf8.count, UInt32(crc32(Array(text.utf8))))
+        #expect(!ReadLimits().acceptsRatio(uncompressed: Int64(text.utf8.count), compressed: Int64(bomb.data.count)))
+        let part = PartName(rawValue: "/xl/charts/other.xml")
+        try await withBook(parts() + [bomb]) { book in
+            let plan = try book.plan(names: ["Dead"], links: [], forgotten: [part])
+            #expect(try await book.write(plan).differences == [L2Difference(part: part, check: .unreadable)])
+        }
+        var plain = bomb
+        (plain.data, plain.method, plain.declaredSize, plain.crc) = (Array(text.utf8), 0, nil, nil)
+        try await withBook(parts() + [plain]) { book in
+            let plan = try book.plan(names: ["Dead"], links: [], forgotten: [part])
+            var hooks = damage { _ in }
+            hooks.written = { url in
+                do {
+                    let file = try ReadOnlyFile(url: url)
+                    let index = try ZipArchiveReader.read(file, limits: ReadLimits())
+                    let package = ZipPackage(
+                        file: file, index: index, limits: ReadLimits(), budget: DecompressionBudget(limit: .max))
+                    let copy = try index.entries.map { entry -> PackagePart in
+                        if entry.part == part { return bomb }
+                        var part = PackagePart(entry.entryName, "")
+                        part.data = try package.stream(try #require(entry.part)).readAll(maxBytes: 1 << 24)
+                        return part
+                    }
+                    try Data(zip(copy)).write(to: url)
+                } catch {
+                    Issue.record("\(error)")
+                }
+            }
+            #expect(try await book.write(plan, hooks: hooks).passed)
+        }
+    }
+
     // MARK: the same copies without a plan (`xlopt validate`, T15)
 
     /// What the comparison of the two books says about the copy as `hooks` leave it, whether L2 refuses it or not.

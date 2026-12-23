@@ -128,8 +128,8 @@ enum L2Validator {
         init(_ work: Work, _ books: Books) throws(SheetFormError) {
             let (workbook, limits) = (books.workbook, books.limits)
             targets = LinkTargets(
-                source: try BookLinks.read(workbook, in: books.source, limits: limits),
-                copy: try BookLinks.read(workbook, in: books.result, limits: limits),
+                source: try BookLinks.read(workbook, in: books.source.package(of: workbook), limits: limits),
+                copy: try BookLinks.read(workbook, in: books.result.package(of: workbook), limits: limits),
                 removed: Set(work.links.map { UInt32($0 + 1) }))
             guard let targets else {
                 differences = [L2Difference(part: workbook, check: .externalLinks)]
@@ -168,8 +168,8 @@ enum L2Validator {
 
     /// Both packages and the styles of both.
     fileprivate struct Books: Sendable {
-        let source: ZipPackage
-        let result: ZipPackage
+        let source: L2Package
+        let result: L2Package
         let workbook: PartName
         let graph: PackageGraph
         let sourceStyles: L2Styles
@@ -182,20 +182,14 @@ enum L2Validator {
             guard let package = source.package as? ZipPackage, let context = source.context,
                 let mainPart = source.format.mainPart
             else { return nil }
-            // as in L1: our own codec beats the analysis limit of the compression ratio, and what analysis has read
-            // says nothing about this check. A sheet is read a few times at most, each time within the part limit.
-            var limits = context.limits
-            limits.maxCompressionRatio = .max
-            limits.ratioCheckAfterBytes = .max
-            self.limits = limits
+            limits = context.limits
             graph = context.graph
             workbook = mainPart
-            self.source = ZipPackage(
-                file: package.file, index: package.index, limits: limits, budget: DecompressionBudget(limit: .max))
             do {
-                self.result = ZipPackage(
-                    file: result, index: try ZipArchiveReader.read(result, limits: limits), limits: limits,
-                    budget: DecompressionBudget(limit: .max))
+                let index = try ZipArchiveReader.read(result, limits: limits)
+                let written = L2Package.written(index, from: package.index)
+                self.source = L2Package(package.file, package.index, limits: limits, written: written, isCopy: false)
+                self.result = L2Package(result, index, limits: limits, written: written, isCopy: true)
                 let part = try L2Styles.part(graph: context.graph, mainPart: mainPart)
                 sourceStyles = try Self.styles(part, in: self.source, limits: limits)
                 resultStyles = try Self.styles(part, in: self.result, limits: limits)
@@ -208,7 +202,7 @@ enum L2Validator {
         }
 
         private static func styles(
-            _ part: PartName?, in package: ZipPackage, limits: ReadLimits
+            _ part: PartName?, in package: L2Package, limits: ReadLimits
         ) throws(PartReadError) -> L2Styles {
             guard let part else { return try L2Styles.read(nil, limits: limits) }
             return try L2Styles.read(try package.stream(part), limits: limits)
@@ -265,15 +259,68 @@ enum L2Validator {
                 switch try mentions.read(part, names: names, targets: targets, positions: positions, limit: 1) {
                 case .read(let found, let leadsElsewhere):
                     return (found.isEmpty ? [] : [.definedNames]) + (leadsElsewhere ? [.linkTargets] : [])
-                // a project nobody can read is no refusal: the user was told so before; one the source gives and the
-                // copy does not is
-                case .unreadable(let sourceReads): return sourceReads ? [.unreadable] : []
+                // code nobody can read may call any name but a dead one; one the source gives and the copy does not
+                // is a damaged copy
+                case .unreadable(let sourceReads):
+                    if sourceReads { return [.unreadable] }
+                    let source = try open(workbook, in: source)
+                    return try BookNameTexts.anyMayBeCalled(positions, source, limits: limits) ? [.unreadable] : []
                 }
             }
         }
 
-        func open(_ part: PartName, in package: ZipPackage) throws(SheetFormError) -> any ByteSource {
+        func open(_ part: PartName, in package: L2Package) throws(SheetFormError) -> any ByteSource {
             try mentions.open(part, in: package)
         }
+    }
+}
+
+/// One of the two books. The limits of analysis hold for everything another program wrote: L2 also reads parts, macros
+/// and queries that the plan does not touch. They are lifted for the parts we wrote: our codec may beat the limit of
+/// the ratio, and such a part, like the source's version of it, is read several times.
+struct L2Package: ReadOnlyPackage {
+    let index: PackageIndex
+    private let others: ZipPackage
+    private let ours: ZipPackage
+    private let written: Set<String>
+
+    init(_ file: ReadOnlyFile, _ index: PackageIndex, limits: ReadLimits, written: Set<String>, isCopy: Bool) {
+        self.index = index
+        self.written = written
+        others = ZipPackage(
+            file: file, index: index, limits: limits,
+            budget: DecompressionBudget(limit: limits.maxTotalUncompressedBytes))
+        var ownLimits = limits
+        if isCopy {
+            ownLimits.maxCompressionRatio = .max
+            ownLimits.ratioCheckAfterBytes = .max
+        }
+        ours = ZipPackage(file: file, index: index, limits: ownLimits, budget: DecompressionBudget(limit: .max))
+    }
+
+    /// The parts of the copy that are not the source's compressed bytes. L1 has compared the bytes; here a part taken
+    /// for a copied one only keeps its limits.
+    static func written(_ copy: PackageIndex, from source: PackageIndex) -> Set<String> {
+        var written: Set<String> = []
+        for entry in copy.entries {
+            guard let part = entry.part else { continue }
+            if let old = source.entry(for: part), old.method == entry.method, old.crc32 == entry.crc32,
+                old.compressedSize == entry.compressedSize, old.uncompressedSize == entry.uncompressedSize
+            {
+                continue
+            }
+            written.insert(part.asciiLowercased)
+        }
+        return written
+    }
+
+    func package(of part: PartName) -> ZipPackage {
+        written.contains(part.asciiLowercased) ? ours : others
+    }
+
+    func stream(_ part: PartName) throws(PartReadError) -> PartStream { try package(of: part).stream(part) }
+
+    func prefix(_ part: PartName, upTo bytes: Int64) throws(PartReadError) -> PartStream {
+        try package(of: part).prefix(part, upTo: bytes)
     }
 }
