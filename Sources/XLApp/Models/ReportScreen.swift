@@ -29,6 +29,17 @@ public struct ReportScreen: Sendable {
     public let structure: ReportModule<ReportStructure>?
     public let images: ReportModule<ReportImages>?
     public let styles: ReportModule<StylesDigest>?
+
+    /// The sections of the sidebar. "Optimization", when the file has a plan, comes right after the overview.
+    func sections(withOptimization: Bool) -> [Section] {
+        guard withOptimization, let first = sections.first else { return sections }
+        return [first, .optimize] + sections.dropFirst()
+    }
+
+    /// The problems say the workbook may not open in Excel.
+    var mayNotOpen: Bool {
+        problems.contains { $0.topic == .opening }
+    }
 }
 
 public struct ReportFileSummary: Sendable, Equatable {

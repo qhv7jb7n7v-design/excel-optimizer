@@ -1,14 +1,22 @@
 import SwiftUI
 import XLReport
 
-/// File, verdict with its limits, counts of findings and the heaviest categories.
+/// File, verdict, the way to the optimization, the limits, counts of findings and the heaviest categories.
 struct ReportOverview: View {
     let screen: ReportScreen
     let text: ReportText
+    var optimize: OptimizeContext?
+    var goTo: (ReportScreen.Section) -> Void = { _ in }
 
     var body: some View {
         ReportHeading(text(.sectionOverview))
         ReportVerdictHeader(verdict: screen.verdict, text: text)
+        if screen.mayNotOpen {
+            OverviewOpeningBanner(text: text, showProblems: { goTo(.findings) })
+        }
+        if let optimize {
+            OverviewOptimizeAction(context: optimize, text: text, open: { goTo(.optimize) })
+        }
         ReportLimits(verdict: screen.verdict)
         ReportFileFacts(file: screen.file, text: text)
 
@@ -65,16 +73,78 @@ struct ReportVerdictHeader: View {
     }
 }
 
-/// Why writing is off and what has to be confirmed; nothing for a file without limits.
+/// The workbook may not open in Excel: said before the way to the optimization. One element for VoiceOver.
+struct OverviewOpeningBanner: View {
+    let text: ReportText
+    let showProblems: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text(text(.overviewMayNotOpen))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button(text(.overviewShowProblems), action: showProblems)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text(.overviewMayNotOpen))
+        .accessibilityHint(text(.overviewShowProblems))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { showProblems() }
+    }
+}
+
+/// What the optimization gains and the button that leads to it. It only shows the section: the choice, the
+/// consents and the saving are there. A view of its own, so that it follows the estimate of the model.
+struct OverviewOptimizeAction: View {
+    let context: OptimizeContext
+    let text: ReportText
+    let open: () -> Void
+
+    var body: some View {
+        if Self.isOffered(context.model) {
+            VStack(alignment: .leading, spacing: 8) {
+                if let gain = Self.gain(context, localizer: text.localizer) {
+                    Text(gain)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Button(text(.overviewOptimizeButton), action: open)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
+    /// No button for a book that has no plan: nothing to offer, analysis only, or nothing left to gain.
+    static func isOffered(_ model: OptimizationModel) -> Bool {
+        switch model.phase {
+        case .unavailable, .nothingToOptimize: false
+        default: true
+        }
+    }
+
+    /// The line over the button; nil until the model has a total, or when the selection gains nothing.
+    static func gain(_ context: OptimizeContext, localizer: Localizer) -> String? {
+        let plan = context.model.planScreen(source: context.source, language: localizer.language)
+        guard let saved = plan?.total?.savedBytes, saved > 0 else { return nil }
+        return localizer.t(.overviewOptimizeGain, [.literal(localizer.byteCount(saved))])
+    }
+}
+
+/// Why writing is off; nothing for a file without limits. What has to be confirmed is asked before saving.
 struct ReportLimits: View {
     let verdict: VerdictPresentation
 
     var body: some View {
         if let title = verdict.blockersTitle {
             banner(title, verdict.blockers)
-        }
-        if let title = verdict.confirmationsTitle {
-            banner(title, verdict.confirmations)
         }
     }
 

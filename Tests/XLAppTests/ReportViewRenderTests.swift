@@ -69,4 +69,20 @@ private let files = [
             expectDrawn(ReportSectionContent(screen: screen, section: section, text: text))
         }
     }
+
+    @Test(arguments: ["PKG-003/pos_calcchain.xlsx", "GSHEET-001/pos_wont_open.xlsx"], ReportLanguage.allCases)
+    func theOverviewWithItsActionDraws(path: String, language: ReportLanguage) async throws {
+        let (session, found) = await openedSession(AnalysisFixtures.url(path))
+        let model = try #require(found)
+        await model.settle()
+        let result = try await RunnerService().run(AnalysisFixtures.url(path)) { _ in }
+        let screen = ReportPresenter(language: language).screen(result)
+        let context = OptimizeContext(
+            model: model, source: PlanSource(name: URL(filePath: path).lastPathComponent, size: 40_000))
+        let page = ReportSectionContent(
+            screen: screen, section: .overview, text: ReportText(language: language), optimize: context)
+
+        expectDrawn(page.frame(height: WindowMetrics.minimumHeight, alignment: .top))
+        _ = session
+    }
 }
