@@ -1089,6 +1089,22 @@
         }
       }
     },
+    "md.optimize.count.mergedStyles.done": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cell styles merged with identical ones: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объединено стилей ячеек с такими же: %1$@"
+          }
+        }
+      }
+    },
     "md.optimize.count.styles.planned": {
       "localizations": {
         "en": {
@@ -1101,6 +1117,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Неиспользуемых стилей ячеек: %1$@ из %2$@"
+          }
+        }
+      }
+    },
+    "md.optimize.count.mergedStyles.planned": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cell styles that look like another one: %1$@ of %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стилей ячеек, которые выглядят так же, как другие: %1$@ из %2$@"
           }
         }
       }
@@ -1741,6 +1773,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Удаление неиспользуемых стилей ячеек"
+          }
+        }
+      }
+    },
+    "md.optimize.opname.STYLE-002": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merging of identical cell styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объединение одинаковых стилей ячеек"
           }
         }
       }

@@ -625,6 +625,22 @@
         }
       }
     },
+    "md.validate.removed.mergedStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cell styles merged with identical ones: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объединено стилей ячеек с такими же: %1$@"
+          }
+        }
+      }
+    },
     "md.validate.scope": {
       "localizations": {
         "en": {

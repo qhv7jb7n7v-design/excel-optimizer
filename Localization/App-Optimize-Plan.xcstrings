@@ -1733,6 +1733,22 @@
         }
       }
     },
+    "ui.optimize.op.style002.summary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cells will look the same; some will have another style name."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид ячеек не изменится, у части ячеек сменится имя стиля."
+          }
+        }
+      }
+    },
     "ui.optimize.panel.message": {
       "localizations": {
         "en": {

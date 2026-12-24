@@ -29,6 +29,7 @@ private struct Seen {
     let unreadable: [String]
     let sheetsCompared: Int
     let stylesRemoved: Int
+    let stylesMerged: Int
 }
 
 private func validate(_ source: String, _ copy: String) async throws -> Seen {
@@ -48,7 +49,8 @@ private func validate(_ source: String, _ copy: String) async throws -> Seen {
         expected: list("expectedAbsences") { "\($0["kind"] ?? "")" },
         unreadable: list("unreadable") { "\($0["side"] ?? "?") \($0["reason"] ?? "") \(part($0))" },
         sheetsCompared: result["sheetsCompared"] as? Int ?? -1,
-        stylesRemoved: result["removedStyleCount"] as? Int ?? -1)
+        stylesRemoved: result["removedStyleCount"] as? Int ?? -1,
+        stylesMerged: result["mergedStyleCount"] as? Int ?? -1)
 }
 
 private final class Folder {
@@ -84,13 +86,15 @@ private final class Folder {
 
 private let confirmations =
     "signedPackage,iterativeCalculation,printerSettingsReset,usedRangeChange,futureInputFormat,blankSheetFormats,"
-    + "conditionalFormatMerge,macrosMayUseStyleNames"
+    + "conditionalFormatMerge,macrosMayUseStyleNames,namedStyleMerge"
 
 @Suite struct ValidateCommandTests {
     // MARK: copies of optimize
 
     /// Every operation and every confirmation, on every fixture that can be written.
-    @Test(arguments: ["RANGE-001", "RANGE-002", "RANGE-003", "PKG-001", "PKG-003", "META-001", "STYLE-003"])
+    @Test(arguments: [
+        "RANGE-001", "RANGE-002", "RANGE-003", "PKG-001", "PKG-003", "META-001", "STYLE-002", "STYLE-003",
+    ])
     func aCopyOfOptimizeHasNoDifferences(set: String) async throws {
         let folder = try Folder()
         var written = 0
@@ -206,6 +210,31 @@ private let confirmations =
         let seen = try await validate(source, try folder.tampered(source, tampering.change))
         #expect(seen.code == 6 && seen.outcome == "different")
         #expect((seen.sheets + seen.parts).contains(tampering.found), "\(seen)")
+    }
+
+    /// `Alpha 2` looks like `Alpha`: the style and its sample go by hand, and its cell format is on the sample given.
+    private static func merge(onto sample: Int) -> String {
+        "swap('xl/styles.xml', '<cellStyle name=\"Alpha 2\" xfId=\"2\"/>', ''); "
+            + "swap('xl/styles.xml', '<cellStyles count=\"3\">', '<cellStyles count=\"2\">'); "
+            + "swap('xl/styles.xml', '<cellStyleXfs count=\"3\">', '<cellStyleXfs count=\"2\">'); "
+            + "swap('xl/styles.xml', '<xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>', "
+            + "'</cellStyleXfs>'); swap('xl/styles.xml', 'xfId=\"2\"/></cellXfs>', 'xfId=\"\(sample)\"/></cellXfs>')"
+    }
+
+    @Test func aMergeOfStylesIsNoDifferenceAndAWrongOneIs() async throws {
+        let folder = try Folder()
+        let source = fixture("STYLE-002/pos_merge_basic.xlsx")
+        let right = try await validate(source, try folder.tampered(source, Self.merge(onto: 1), as: "right.xlsx"))
+        #expect(right.code == 0 && right.outcome == "same", "\(right)")
+        #expect(right.stylesMerged == 1 && right.stylesRemoved == 0, "\(right)")
+        // onto `Normal`, which looks different
+        let wrong = try await validate(source, try folder.tampered(source, Self.merge(onto: 0)))
+        #expect(wrong.code == 6 && wrong.parts == ["changed /xl/styles.xml"], "\(wrong)")
+        #expect(wrong.stylesMerged == 0, "\(wrong)")
+        // with a formula that asks for the name of a style the same merge changes a value
+        let asks = fixture("STYLE-002/neg_merge_get_cell.xlsx")
+        let renamed = try await validate(asks, try folder.tampered(asks, Self.merge(onto: 1), as: "asks.xlsx"))
+        #expect(renamed.code == 6 && renamed.parts == ["changed /xl/styles.xml"], "\(renamed)")
     }
 
     @Test func differentWorkbooksDiffer() async throws {

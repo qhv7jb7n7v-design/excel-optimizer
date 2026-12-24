@@ -1893,6 +1893,134 @@
         }
       }
     },
+    "finding.STYLE-002.unreadableTable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identical cell styles are not merged: a part of the workbook that may name a style cannot be read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одинаковые стили ячеек не объединяются: не удалось прочитать часть книги, в которой может стоять имя стиля."
+          }
+        }
+      }
+    },
+    "finding.STYLE-002.unsupportedEncoding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identical cell styles are not merged: the list of styles is saved in an unusual encoding (not UTF-8)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одинаковые стили ячеек не объединяются: список стилей сохранён в необычной кодировке (не UTF-8)."
+          }
+        }
+      }
+    },
+    "finding.STYLE-002.limitExceeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identical cell styles are not merged: the list of styles is too large."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одинаковые стили ячеек не объединяются: список стилей слишком велик."
+          }
+        }
+      }
+    },
+    "finding.STYLE-002.invalidReference": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identical cell styles are not merged: the list of styles holds invalid numbers."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одинаковые стили ячеек не объединяются: в списке стилей есть неверные номера."
+          }
+        }
+      }
+    },
+    "finding.STYLE-002.unexpectedMarkup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identical cell styles are not merged: the list of styles is unusual and cannot be changed reliably."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одинаковые стили ячеек не объединяются: список стилей устроен необычно, изменить его надёжно нельзя."
+          }
+        }
+      }
+    },
+    "finding.STYLE-002.noStyleSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identical cell styles were not looked for: the workbook has no list of styles."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одинаковые стили ячеек не искали: в книге нет списка стилей."
+          }
+        }
+      }
+    },
+    "finding.STYLE-002.binaryWorkbook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binary workbook (.xlsb): identical cell styles were not looked for."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Двоичная книга (.xlsb): одинаковые стили ячеек не искали."
+          }
+        }
+      }
+    },
+    "finding.STYLE-002.macroFunction": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identical cell styles are not merged: a formula of Excel 4 (GET.CELL) may ask for the name of a style."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одинаковые стили ячеек не объединяются: формула Excel 4 (GET.CELL) может запрашивать имя стиля."
+          }
+        }
+      }
+    },
     "finding.STYLE-003.invalidReference": {
       "localizations": {
         "en": {
@@ -2001,6 +2129,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Стилей, которыми не пользуется ни одна ячейка: %1$lld из %2$lld. Они остаются в книге."
+          }
+        }
+      }
+    },
+    "finding.STYLE-002.duplicateNamedStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Styles that look the same as another one: %1$lld. They stay in the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стилей, которые выглядят так же, как другие: %1$lld. Они остаются в книге."
           }
         }
       }

@@ -26,7 +26,7 @@ struct OptimizeCommand {
     static let knownOperations: Set<String> = [
         "PKG-001", "PKG-003", "META-001.thumbnail", "META-001.printerSettings", "RANGE-001",
         "RANGE-001.noData", "RANGE-002", "RANGE-003", "NAME-001.broken", "NAME-001.external", "NAME-001.ordinary",
-        "NAME-001.hidden", "LINK-001", "STYLE-003",
+        "NAME-001.hidden", "LINK-001", "STYLE-002", "STYLE-003",
     ]
 
     func run() async -> Outcome {
@@ -252,8 +252,8 @@ extension OptimizeCommand {
             if Task.isCancelled { return RunResult(outcome: command.interrupted) }
             var findings = gate.findings
             let granted = Set(options.confirm)
-            /// "Was N, will be M" of the operations that are counted in things, not only in bytes.
-            var counts: [OpportunityID: [OptimizationCount]] = [:]
+            /// Of A-05, for "was N, will be M" of the operations that are counted in things, not only in bytes.
+            var sheets: [RangeSheet] = []
             var offered: [OptimizationOpportunity] = []
             func report(
                 _ outcome: OptimizationOutcome, blockers: [WriteBlocker]? = nil,
@@ -313,7 +313,7 @@ extension OptimizeCommand {
                 // one run of A-05 for both: it reads nothing the optimizers have not read
                 if command.optimizers.contains(where: { $0.id.rawValue.hasPrefix("RANGE-") }) {
                     let analysis = try await command.analyzeRanges(package, context)
-                    counts = OptimizationCounts.counts(of: offered, sheets: analysis.report.sheets)
+                    sheets = analysis.report.sheets
                     findings += OptimizationCounts.reasons(in: analysis.findings, sheets: analysis.report.sheets)
                 }
             } catch is CancellationError {
@@ -330,6 +330,8 @@ extension OptimizeCommand {
                 selection: Set<OpportunityID>, savings: [OpportunitySaving] = [], as source: Source = .estimate
             ) -> [OptimizationEntry] {
                 let byId = Dictionary(savings.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                // how many names are merged depends on whether the unused ones go too
+                let counts = OptimizationCounts.counts(of: offered, sheets: sheets, selected: selection)
                 return offered.map { opportunity in
                     let saving = byId[opportunity.id]
                     return OptimizationEntry(
