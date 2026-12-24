@@ -150,9 +150,9 @@ Completed
 | Built-in | 1 |
 | Custom | 0 |
 | Custom, used by no cell | 0 |
-| Held by a table only | 0 |
+| Needed by tables only | 0 |
 | Groups of styles with the same look | 0 |
-| Styles over one in each group | 0 |
+| Extra copies in these groups | 0 |
 | Can be merged once the unused are gone | 0 |
 
 #### Lists of the style table

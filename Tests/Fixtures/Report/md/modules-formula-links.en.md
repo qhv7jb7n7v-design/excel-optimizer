@@ -25,7 +25,7 @@ An optimized copy cannot be saved because:
 
 ### The workbook may not open
 
-- Warning: `A-08.lostLinks` — Sheet Sheet1: formulas with a link the workbook does not have: 2. The workbook may not open in Excel. First addresses: A2, A3.
+- Warning: `A-08.lostLinks` — Sheet Sheet1: formulas with a link the workbook does not have: 2. First addresses: A2, A3.
   - **What it can lead to**
     - A formula refers to a link to another workbook that is not in the file. In our check Excel did not open such a workbook.
   - **What to do**
@@ -171,9 +171,9 @@ Completed
 | Built-in | 1 |
 | Custom | 0 |
 | Custom, used by no cell | 0 |
-| Held by a table only | 0 |
+| Needed by tables only | 0 |
 | Groups of styles with the same look | 0 |
-| Styles over one in each group | 0 |
+| Extra copies in these groups | 0 |
 | Can be merged once the unused are gone | 0 |
 
 #### Lists of the style table

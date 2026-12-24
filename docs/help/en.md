@@ -2,16 +2,20 @@
 
 [RU](ru.md) · **EN**
 
-This help describes version 0.4. What has changed is in the [release notes of 0.4.0](../release-notes/0.4.0.md#english).
+This help describes version 0.5. What has changed is in the [release notes of 0.5.0](../release-notes/0.5.0.md#english).
 
 - [What the app does](#what-the-app-does)
 - [Installation and first launch](#installation-and-first-launch)
 - [Analyzing a workbook](#analyzing-a-workbook)
+- [Problems](#problems)
+- [Styles](#styles)
+- [Workbooks from Google Sheets](#workbooks-from-google-sheets)
 - [Optimization](#optimization)
 - [Operations](#operations)
 - [Special cases](#special-cases)
 - [Checking the copy, and refusals](#checking-the-copy-and-refusals)
 - [The xlopt command line](#the-xlopt-command-line)
+- [Updates](#updates)
 - [Questions and problems](#questions-and-problems)
 
 ## What the app does
@@ -22,17 +26,21 @@ values, formulas and look of the sheets stay the same in the copy. If the check 
 What the app never does:
 
 - it never changes the original file: it is opened only for reading, and the result is always a new file;
-- it never sends data: the app has no network calls;
+- it never sends data: it does not go online itself, and only on your command opens the releases page in the browser;
 - it never runs macros or opens the addresses of external images and links;
 - it never performs medium-risk operations without your confirmation.
 
 What it cannot do:
 
-- remove sheets, styles or images. The analysis shows them, but they stay in the copy;
+- remove sheets, images, table and slicer styles or the formats of rules. The analysis shows them, but they stay in the copy.
+  Of the styles, only cell styles are removed, see [Styles](#styles);
+- repair formulas. The app shows the problems with them but does not fix them;
 - remove names and external links that the workbook uses;
 - reduce the resolution or quality of images;
-- promise that the workbook will open or calculate faster: we have not measured this;
-- open the workbook in Excel. Open the copy yourself before you replace the original with it.
+- promise that the workbook will open or calculate faster: we have not measured this. The one thing measured: the more
+  unneeded cell styles there are, the longer Excel takes to save the workbook;
+- check the copy in Excel for you. The “Open in Excel” button on the result screen only opens it; look at the copy before you
+  replace the original with it. Excel opens a template as a new workbook.
 
 | Format | What is available |
 | --- | --- |
@@ -62,7 +70,7 @@ that the archive was downloaded intact, compare it with `SHA256SUMS`: the
 Drop a workbook on the window or click “Choose File…” (⌘O). The analysis writes nothing. Esc cancels it.
 
 **Overview** — whether the file can be worked with. “Analysis only” means that a copy cannot be written; the reason is in
-the findings.
+“Problems” and on the “Overview”.
 
 **Weight Map** — what takes up space. An Excel file is an archive of parts: sheets, images, styles and so on.
 
@@ -75,18 +83,55 @@ the findings.
 
 **Images** — sizes, exact duplicates and external images.
 
-**Findings** — what deserves your attention:
+**Styles** — how many formats and styles the workbook has, which are unused, how much space the style table takes.
 
-| Level | What it means |
-| --- | --- |
-| Error | something in the file is broken or cannot be read |
-| Warning | a possible problem or a cause of extra weight |
-| Note | good to know, nothing needs to be done |
-
-A finding does not mean that the app will fix it. It fixes only what is listed in the “Optimization” section.
+**Problems** — what deserves your attention, see [Problems](#problems).
 
 To save a report, choose “File → Export Report”. **The report contains the file name, the names of sheets, tables and
-PivotTables, and the SHA-256 of the workbook.** It has no cell values. Look it through before you send it to anyone.
+PivotTables, up to five style names, the addresses of cells with problems and the SHA-256 of the workbook.** It has no cell
+values, apart from the names of errors (such as `#N/A`). Look it through before you send it to anyone.
+
+## Problems
+
+The section gathers what deserves attention, by topic: “The workbook may not open”, formulas, links, names, styles,
+formatting, sheets, file. Cases of one kind are one line. Under the name of a problem:
+
+- errors and warnings have “What it can lead to”, notes have “Why it matters”;
+- “What to do”;
+- “Can be fixed by”, if one of the operations does that. Without this line the app does not fix it;
+- “Details”: the code, the module and the addresses.
+
+Levels: **error** — something in the file is broken or cannot be read; **warning** — a possible problem or a cause of extra
+weight; **note** — good to know. Everything else the analysis noticed is folded into “Notes” below the section.
+
+If the app says that the workbook may not open in Excel, it says so once more before a copy is saved. The cause is in the
+original workbook: the app does not change formulas, so the copy behaves the same.
+
+The app only shows formulas with errors: references to deleted cells, names that have lost their reference, references to
+links the workbook does not have, errors saved in cells. Formulas of `.xlsb` workbooks are not checked.
+
+## Styles
+
+A workbook may collect thousands of cell styles that nothing uses: they come with sheets copied from other files. They do
+not change how cells look, but they clutter the “Cell Styles” gallery, and the more there are, the longer Excel takes to
+save the workbook. The file gets only a little smaller after the cleaning.
+
+There are two operations: [removal of unused cell styles](#removal-of-unused-cell-styles) and
+[merging of identical ones](#merging-of-identical-cell-styles). The other parts of the style table (fonts, fills, formats of
+rules and tables) are only counted and shown.
+
+## Workbooks from Google Sheets
+
+If a workbook was downloaded from Google Sheets, the app looks for what does not work the same way in Excel:
+
+- formulas that may keep Excel from opening the workbook;
+- “frozen” formulas: Excel shows the values as they were at the download and does not update them;
+- newer functions spelled the way Excel does not, and functions only Google Sheets has;
+- errors saved as plain text;
+- format codes in `TEXT` that Excel with Russian settings reads differently.
+
+**This version does not repair formulas.** The app shows where they are and what to do in Google Sheets or in Excel. The
+copy it saves behaves like the original workbook. The list of what is found is not complete.
 
 ## Optimization
 
@@ -205,6 +250,28 @@ selected names.
 
 **When not to select:** you need the saved data of the other workbook and the workbook itself is gone.
 
+### Removal of unused cell styles
+
+`STYLE-003`, low risk; medium in workbooks with macros, confirmation `macrosMayUseStyleNames`. Removes custom cell styles
+that no cell uses and no table refers to by name. Built-in styles of Excel are not removed. A style whose name stands in the
+text of a macro stays. Cells look the same.
+
+**What you risk:** a style name that a macro composes from pieces or takes from a cell is not seen, and such a macro will
+stop with an error. Other workbooks and add-ins that take a style of this workbook by name cannot be checked.
+
+**When not to select it:** the styles were prepared to be applied later.
+
+### Merging of identical cell styles
+
+`STYLE-002`, medium risk, confirmation `namedStyleMerge`. Cell styles that look the same become one. The built-in style
+stays. Cells look the same, but some of them will have another style name.
+
+**What you risk:** editing a merged style changes all its cells at once. Add-ins and macros that look a style up by name may
+not find it or may get another answer. After a merge into the Normal style, Ctrl+End may stop earlier.
+
+**When not to select it:** styles that look alike differ in meaning and you are going to change them separately. The operation
+is not offered if the workbook has a `GET.CELL` formula of Excel 4 macros.
+
 ## Special cases
 
 ### Blank forms and templates
@@ -225,7 +292,7 @@ the confirmation `usedRangeChange`. After the optimization, run the main macros 
 If a macro refers to conditional formatting rules by number, check it after merging rules as well.
 
 Names and external links are searched for in the text of the macros too. A name that a macro composes from pieces is not
-found. If the text of the macros cannot be read, the only names removed are the broken ones and those that point to other
+found, and the same goes for a style name. If the text of the macros cannot be read, the only names removed are the broken ones and those that point to other
 workbooks.
 
 ### Conditional formatting
@@ -256,13 +323,13 @@ The copy is first written to a temporary file and appears in the chosen folder o
 - **Comparison of sheets:** if an operation changed cells, rows, columns or rules, the values, formulas and visible
   formatting are compared with the original ones.
 
-The check does not replace opening the copy in Excel: the app does not run Excel itself. Before the release of 0.4 we opened
-copies in Excel for Mac, but not in Excel for Windows.
+The check does not replace opening the copy in Excel: the app does not run Excel itself. Before a release we open copies
+in Excel for Mac, but not in Excel for Windows.
 
 | What you see | What it means and what to do |
 | --- | --- |
 | “The result check failed” or “Copy not saved: the check found a difference” | There is no copy, and the original file is intact. Most likely this is an error in the app. Go back to the plan, deselect the operations that change sheets, and [tell us](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues) |
-| “The copy cannot be saved” | The file is built in an unusual way and cannot be changed safely. The reason is in the findings |
+| “The copy cannot be saved” | The file is built in an unusual way and cannot be changed safely. The reason is in “Problems” |
 | “The original file has changed” | It was saved after the analysis. Open it again |
 | “It cannot be saved here” | The name belongs to the original file or to a file that has just appeared, or the extension is not that of the original file. Choose another name or place |
 | “The copy could not be written” | The message gives the reason. If there is too little space or the disk does not allow a safe write, choose another place. |
@@ -357,6 +424,11 @@ In scripts, check not only for code 0 but also that the copy exists: if there is
 There is also the `xlopt anonymize` command: a copy of the workbook with made-up data. **It is experimental** and does not
 guarantee that none of your data is left in the copy. See the [README](../../README.md#anonymizing-xlopt-anonymize).
 
+## Updates
+
+The app does not check for updates itself. “Excel Optimizer → New Versions…” opens the releases page in the browser. When a
+version is more than 60 days old, a line on the start screen reminds you; you can hide it until the next launch.
+
 ## Questions and problems
 
 **Why does Excel show a different Ctrl+End?**
@@ -382,6 +454,7 @@ Expand “Not offered” and “What will not be done, and why”. Common reason
 - a formula, a chart or a rule holds the external link, or a link that stays would get a new number in a place that is not
   edited;
 - the sheet has no data: there is a separate operation for it;
+- the list of styles is unusual, or a part that may name a style cannot be read;
 - the file is available for analysis only.
 
 **Why is an operation shown but not selected?**
@@ -396,14 +469,15 @@ This happens if only the removal of formats or the merging of rules is confirmed
 plan says so before you save.
 
 **The app says that the extension does not match the content.**
-For example, a workbook with macros was renamed to `.xlsx`. Give it back the right extension (the finding names it) and
+For example, a workbook with macros was renamed to `.xlsx`. Give it back the right extension (the app names it) and
 open the file again.
 
 **The file is rejected as damaged.**
 Open it in Excel, agree to the repair, save a copy and open that copy here.
 
 **Excel offers to repair the optimized copy.**
-Do not use the copy, and tell us. The original file has not changed.
+Check whether the original workbook opens: if the app said before saving that the workbook may not open, the cause is in it.
+Otherwise do not use the copy, and tell us. The original file has not changed.
 
 **How do I report a problem?**
 Write to [Issues](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues): the versions of macOS and Excel Optimizer,

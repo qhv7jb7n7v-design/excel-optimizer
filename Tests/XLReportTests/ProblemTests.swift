@@ -157,7 +157,7 @@ private func problems(_ findings: [Finding], _ language: ReportLanguage) async t
         #expect(warning.title == "Книга может не открыться в Excel")
         #expect(
             warning.reasons == [
-                "Лист Лист: формул со связью, которой нет в книге, – 2. Книга может не открыться в Excel. "
+                "Лист Лист: формул со связью, которой нет в книге, – 2. "
                     + "Первые адреса: A2, A3."
             ])
         #expect(!warning.note.isEmpty)

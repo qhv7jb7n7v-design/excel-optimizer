@@ -117,9 +117,9 @@ Completed
 | Built-in | 1 |
 | Custom | 4 |
 | Custom, used by no cell | 4 |
-| Held by a table only | 0 |
+| Needed by tables only | 0 |
 | Groups of styles with the same look | 1 |
-| Styles over one in each group | 2 |
+| Extra copies in these groups | 2 |
 | Can be merged once the unused are gone | 0 |
 
 Some of the unused:

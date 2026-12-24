@@ -1158,13 +1158,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet %1$@: formulas with a lost table column: %2$lld. The workbook may not open in Excel. First addresses: %3$@."
+            "value": "Sheet %1$@: formulas with a lost table column: %2$lld. First addresses: %3$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист %1$@: формул с потерянным столбцом таблицы – %2$lld. Книга может не открыться в Excel. Первые адреса: %3$@."
+            "value": "Лист %1$@: формул с потерянным столбцом таблицы – %2$lld. Первые адреса: %3$@."
           }
         }
       }
@@ -1174,13 +1174,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet %1$@: formulas with a link the workbook does not have: %2$lld. The workbook may not open in Excel. First addresses: %3$@."
+            "value": "Sheet %1$@: formulas with a link the workbook does not have: %2$lld. First addresses: %3$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист %1$@: формул со связью, которой нет в книге, – %2$lld. Книга может не открыться в Excel. Первые адреса: %3$@."
+            "value": "Лист %1$@: формул со связью, которой нет в книге, – %2$lld. Первые адреса: %3$@."
           }
         }
       }
@@ -1482,13 +1482,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet %1$@: formulas from Google Sheets that may keep Excel from opening the workbook: %2$lld (%3$@). First addresses: %4$@."
+            "value": "Sheet %1$@: formulas from Google Sheets that Excel does not accept: %2$lld (%3$@). First addresses: %4$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист %1$@: формул Google Sheets, из-за которых Excel может не открыть книгу, – %2$lld (%3$@). Первые адреса: %4$@."
+            "value": "Лист %1$@: формул Google Sheets, которые Excel не принимает, – %2$lld (%3$@). Первые адреса: %4$@."
           }
         }
       }
