@@ -125,6 +125,12 @@ jobs:
                   return [normalized(item) for item in node]
               return node
 
+          def without_topics(report):
+              # The goldens hold the report without the topic of a finding, which only the CLI and the app add.
+              findings = report["findings"] + [one for module in report["modules"] for one in module.get("findings", [])]
+              topics = [(finding["severity"], finding.pop("topic", None)) for finding in findings]
+              return all(topic for severity, topic in topics if severity != "info")
+
           checked, failed = 0, []
           for golden in sorted(pathlib.Path("Tests/Fixtures/Report/full").glob("*/*.json")):
               fixture = pathlib.Path("Tests/Fixtures") / golden.parent.name / golden.name.removesuffix(".json")
@@ -137,6 +143,8 @@ jobs:
               expected_exit = 0 if report["summary"]["verdict"] in accepted else 2
               if run.returncode != expected_exit:
                   failed.append(f"{fixture}: exit {run.returncode}, expected {expected_exit}")
+              if not without_topics(report):
+                  failed.append(f"{fixture}: a problem without a topic")
               if normalized(report) != normalized(json.load(golden.open())):
                   failed.append(f"{fixture}: the report differs from {golden}")
               for lang in ("ru", "en"):
