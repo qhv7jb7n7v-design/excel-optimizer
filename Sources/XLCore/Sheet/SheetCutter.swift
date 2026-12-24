@@ -396,6 +396,9 @@ final class SheetCutPass: XMLTagHandler {
     private var dimension: (text: String, value: Range<Int64>)?
     private var sawDimension = false
     private var keepsBareRows = false
+    /// `sheetFormatPr/@customHeight`: Excel gives a row without cells the height of the sheet and measures one with a
+    /// cell, so a row must not lose its last cell (RANGE-001, 2.3a).
+    private var sheetSetsHeight = false
     private var defaultWidth: [UInt8]?
     /// The names `x14ac:dyDescent` has with the prefixes the root binds to its namespace ([MS-XLSX] 2.3.2).
     private var descentNames: [[UInt8]] = []
@@ -430,6 +433,9 @@ final class SheetCutPass: XMLTagHandler {
     private var styleCuts: [Range<Int64>] = []
     private var rowStays = false
     private var rowHasCells = false
+    private var rowKeepsCell = false
+    /// Of a row that must not lose its last cell: the one that stays if none else does.
+    private var spare: SpareCell?
     private var rowHasContent = false
     /// Without `r` a row or a cell stands next to the one before it, and moves when that one goes.
     private var rowIsUnnumbered = false
@@ -451,6 +457,12 @@ final class SheetCutPass: XMLTagHandler {
         var withCells = false
         var alone = false
         var together = false
+    }
+
+    private struct SpareCell {
+        let range: Range<Int64>
+        let column: Int
+        let rank: Int64
     }
 
     // the patches each choice would need
@@ -848,6 +860,7 @@ final class SheetCutPass: XMLTagHandler {
             // a value that is no boolean keeps the rows too
             if let text = element.text(id), Self.boolean(text) != false { keepsBareRows = true }
         }
+        if let text = element.text(ids.customHeight), Self.boolean(text) != false { sheetSetsHeight = true }
         refuseReferences(tag, window)
         forgetDescentIfRedeclared(tag, window)
         let isRead = window.withBytes(tag.range) { bytes in
@@ -1037,6 +1050,8 @@ final class SheetCutPass: XMLTagHandler {
         column = 0
         rowStays = false
         rowHasCells = false
+        rowKeepsCell = false
+        spare = nil
         rowHasContent = false
         lastCellGoes = false
         childEnd = tag.end
@@ -1053,7 +1068,7 @@ final class SheetCutPass: XMLTagHandler {
             case nil: rowStyle = StyleClasses.unreadable
             }
         }
-        // `customHeight` of the sheet says nothing of a row that is in the file: Excel measures it (RANGE-001, 2.3a)
+        // `customHeight` of the sheet says nothing of a row that has a cell: Excel measures it (RANGE-001, 2.3a)
         heightIsFixed = element.has(ids.height) && element.text(ids.customHeight).flatMap(Self.boolean) == true
         fonts.startRow()
         if let rowStyle { fonts.hold(rowStyle, isEmpty: true) }
@@ -1127,8 +1142,43 @@ final class SheetCutPass: XMLTagHandler {
         release(window)
     }
 
+    /// The row has cells after the cut if it had any, and the style of a row without cells stays: what Excel for
+    /// Windows makes of such a row is not known.
+    private func keepWhatIsMeasured() {
+        guard sheetSetsHeight, !heightIsFixed else { return }
+        if isStripped, !rowHasCells {
+            isStripped = false
+            styleCuts.removeAll(keepingCapacity: true)
+            keptRowCodes[Self.rowHeight] += 1
+        }
+        guard !rowKeepsCell, let spare else { return }
+        cellCuts = cellCuts.flatMap { cut in
+            guard cut.contains(spare.range.lowerBound) else { return [cut] }
+            return [cut.lowerBound..<spare.range.lowerBound, spare.range.upperBound..<cut.upperBound]
+                .filter { !$0.isEmpty }
+        }
+        cutCells -= 1
+        cutBytes -= spare.range.upperBound - spare.range.lowerBound
+        cutRuns = cellCuts.count
+        runsStart = cellCuts.first?.lowerBound ?? 0
+        runsEnd = cellCuts.last?.upperBound ?? -1
+        keptCodes[Self.rowHeight] += 1
+        use(spare.column)
+    }
+
+    /// Of the cells that go the one with the largest font that holds up the row, the first of equal ones. A cell
+    /// without `r` would move, unless it is the first.
+    private func offerSpare(_ range: Range<Int64>) {
+        guard !rowKeepsCell, !cellIsUnnumbered || cutCells == 0 else { return }
+        let font = fonts.font(cellStyle)
+        let rank = font.manner == 0 && holdsRow() ? Int64(font.size) : -1
+        if let spare, spare.rank >= rank { return }
+        spare = SpareCell(range: range, column: column, rank: rank)
+    }
+
     private func endRow(_ element: XMLElementSpan, _ window: XMLTagWindow) {
         if rowHasContent { contentRow = row }
+        keepWhatIsMeasured()
         guard cutCells > 0 || isStripped else {
             place(Goes())
             return release(window)
@@ -1266,6 +1316,8 @@ final class SheetCutPass: XMLTagHandler {
         if !goes, cellIsUnnumbered, lastCellGoes, cutsCells || !cutsLines { fail(.unexpectedMarkup) }
         lastCellGoes = goes
         if goes {
+            let mayKeep = sheetSetsHeight && !heightIsFixed
+            if mayKeep { offerSpare(element.range) }
             cutCells += 1
             cutBytes += element.end - element.start
             if element.start != runsEnd {
@@ -1273,7 +1325,7 @@ final class SheetCutPass: XMLTagHandler {
                 cutRuns += 1
             }
             runsEnd = element.end
-            if cutsCells {
+            if cutsCells || mayKeep {
                 if let last = cellCuts.last, last.upperBound == element.start {
                     cellCuts[cellCuts.count - 1] = last.lowerBound..<element.end
                 } else {
@@ -1281,6 +1333,7 @@ final class SheetCutPass: XMLTagHandler {
                 }
             }
         } else {
+            rowKeepsCell = true
             use(column)
             if holdsRow() {
                 // of the cells inside the data nobody looks whether they are empty

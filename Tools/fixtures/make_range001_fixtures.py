@@ -495,16 +495,37 @@ def build():
     fx("pos_row_height_of_sheet.xlsx",
        book([sheet_xml(rows, dimension="A1:C10", fmt_pr='<sheetFormatPr defaultRowHeight="30" customHeight="1"/>')],
             more_xfs=FONTS_XFS, more_fonts=FONTS),
-       {S1: sx("A1:C10", ["A8", "A9", "B10"], [(r, "rowHeight") for r in ("A6", "A7", "A10")],
-               rows_kept={"heightByDefault": 1, "height": 1}, boundary="A1:C5")},
-       note="sheetFormatPr/@customHeight is the height of the rows without an element (checked in Excel): the others are "
-            "measured by their fonts, and row 8 stays, or it would be 30 high instead of 15")
+       {S1: sx("A1:C10", ["A9", "B10"], [(r, "rowHeight") for r in ("A6", "A7", "A8", "A10")],
+               rows_kept={"height": 1}, boundary="A1:C5")},
+       note="sheetFormatPr/@customHeight is the height of the rows without cells (checked in Excel for Windows): the others "
+            "are measured by their fonts, and row 8 keeps its only cell, or it would be 30 high instead of 15")
+    fx("pos_row_height_last_cell.xlsx",
+       book([sheet_xml([DATA_3x5[0], row(2, [cell("A2", v=1), cell("F2", s=1)])] + DATA_3x5[2:] + [
+                row(6, [cell("A6", s=1), cell("C6", s=1), cell("D6", s=2)]),
+                row(7, [cell("A7", s=1), cell("B7", s=9), cell("C7", s=9), cell("D7", s=1)], ' s="9" customFormat="1"'),
+                row(8, [cell("A8", s=1), cell("B8", s=3)]), row(9, [cell("A9", s=1), cell("B9", s=1)], ' ht="30"'),
+                row(10, [cell("A10", s=1)], ' ht="30" customHeight="1"'), row(11, [cell("A11", s=1)], ' customHeight="1"'),
+                row(12, [cell("A12", s=1), cell("B12", s=1)]), row(13, [cell("A13"), cell("B13", s=1)])],
+                dimension="A1:F13", fmt_pr='<sheetFormatPr defaultRowHeight="30" customHeight="1"/>',
+                after='<mergeCells count="1"><mergeCell ref="A12:A13"/></mergeCells>')],
+            more_xfs=FONTS_XFS, more_fonts=FONTS),
+       {S1: sx("A1:D13", ["F2", "A6", "C6", "A7", "C7", "D7", "A8", "B9", "A10", "B12", "B13"],
+               [("D6", "rowHeight"), ("B7", "rowHeight"), ("B8", "fill"), ("A9", "rowHeight"),
+                ("A11", "rowHeight"), ("A12", "merge"), ("A13", "merge")],
+               rows_kept={"height": 1}, boundary="A1:C5")},
+       note="on a sheet with a height of its own a row keeps one cell unless its height is fixed: the one with the largest "
+            "font, the first of equal ones; where another cell stays anyway nothing more is kept; ht alone fixes nothing")
+    fx("neg_row_height_last_cell.xlsx",
+       book([sheet_xml(DATA_3x5 + [row(r, [cell(f"A{r}", s=1)]) for r in (6, 7, 9)], dimension="A1:C9",
+                       fmt_pr='<sheetFormatPr defaultRowHeight="16" customHeight="1"/>')]),
+       {S1: sx("A1:C9", [], [(f"A{r}", "rowHeight") for r in (6, 7, 9)], boundary="A1:C5")}, offered=False,
+       note="every row past the data has one cell, and Excel for Windows shows it 15 high, not 16: nothing goes")
     fx("pos_no_data_row_height_of_sheet.xlsx",
        book([sheet_xml([row(2, [cell("A2", s=1)]), row(4, [cell("A4", s=9), cell("B4", s=9)])], dimension="A2:B4",
                        fmt_pr='<sheetFormatPr defaultRowHeight="30" customHeight="1"/>')], more_xfs=FONTS_XFS, more_fonts=FONTS),
        {S1: sx("A2:B4")}, offered=False,
-       no_data={S1: sx("A4", ["A2", "B4"], [("A4", "rowHeight")], rows_kept={"heightByDefault": 1})},
-       note="the same on a sheet without data: its rows stay")
+       no_data={S1: sx("A2:A4", ["B4"], [("A2", "rowHeight"), ("A4", "rowHeight")])},
+       note="the same on a sheet without data: its rows keep a cell")
 
     # 11b. a cell merged over rows holds up none, whatever its font; one merged within its row does, and so does one in a
     # hidden column (checked in Excel)

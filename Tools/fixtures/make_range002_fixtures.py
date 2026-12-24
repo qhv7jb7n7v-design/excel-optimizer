@@ -131,9 +131,15 @@ def build():
                              styled(11, 1, cells=[cell("A11", s=1)])],
                      dimension="A1:C11", fmt_pr='<sheetFormatPr defaultRowHeight="30" customHeight="1"/>')],
               more_xfs=F.FONTS_XFS, more_fonts=F.FONTS),
-       "sheetFormatPr/@customHeight is the height of the rows without an element: rows 8 and 11 lose the style and stay "
-       "empty, row 9 is measured by its font", rows=[8, 10, 11], rowsKept=[[9, "rowHeight"]], newDimension="A1:C11",
-       both={"removedCells": ["A11"], "newDimension": "A1:C5"})
+       "sheetFormatPr/@customHeight is the height of the rows without cells: row 11 loses the style and keeps its cell, so "
+       "it is measured as before; row 8 has nothing but its style, and what Excel for Windows makes of it is not known; "
+       "row 9 is measured by its font", rows=[10, 11], rowsKept=[[8, "rowHeight"], [9, "rowHeight"]],
+       newDimension="A1:C11")
+    fx("neg_row_height_of_sheet.xlsx",
+       F.book([sheet(DATA + [styled(8, 1), styled(9, 1, ' ht="30"')], dimension="A1:C9",
+                     fmt_pr='<sheetFormatPr defaultRowHeight="16" customHeight="1"/>')]),
+       "rows without cells on a sheet with a height of its own: their style stays", offered=False,
+       rowsKept=[[8, "rowHeight"], [9, "rowHeight"]])
     fx("neg_column_height.xlsx",
        F.book([sheet(DATA + [styled(8, 1), styled(9, 9)], '<col min="5" max="6" width="9" style="9"/>'
                      '<col min="7" max="7" width="9" style="12"/>')], more_xfs=F.FONTS_XFS, more_fonts=F.FONTS),

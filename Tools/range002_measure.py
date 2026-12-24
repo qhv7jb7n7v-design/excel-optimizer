@@ -46,7 +46,7 @@ def decide(pkg, sheet, styles, scan, extra=(), with_range001=False, no_data=Fals
     fallbacks = {s for _, _, s in cols} | ({0} if covered < 16384 else set())
     seen = {}
 
-    def strip_row(row_no, rattr):
+    def strip_row(row_no, rattr, has_cells):
         style, _ = R.row_style(rattr)
         if style == -1 or not max_r or row_no <= max_r:
             return None
@@ -60,6 +60,9 @@ def decide(pkg, sheet, styles, scan, extra=(), with_range001=False, no_data=Fals
             # the cells of the row show the style of their columns then; their fonts must hold it up alike
             if hit is None and not R.height_is_fixed(R.attrs_of(rattr)) and not all(
                     R.same_height(styles.font(style), styles.font(f)) for f in fallbacks):
+                hit = "rowHeight"
+            # the sheet has a height of its own: what Excel for Windows makes of a row with nothing but a style is unknown
+            if hit is None and fr["customHeight"] and not has_cells and not R.height_is_fixed(R.attrs_of(rattr)):
                 hit = "rowHeight"
         if hit:
             out["rowsKept"].append([row_no, hit])

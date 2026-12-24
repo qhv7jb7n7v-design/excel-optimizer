@@ -474,8 +474,8 @@ private let referenceSheets: [String: (alone: String, both: String)] = [
         "ada34966b67f6f231aa0639fd91136da3a34a61bf328960a39f0e3b9a8452e5b"
     ),
     "pos_row_height_of_sheet.xlsx": (
-        "7cf875967d351da99cd9eb97ae8674bf4c5656c613cdd0f5550b1b8893b1336e",
-        "b6bbb1706114ff679d4fd253cc3b16961b6fe33cef8a90afc8050ff7c44e94e0"
+        "d9fe1018a1b74d8c9b4e2ed5d53df24bdfb53c61dcc56292ea98bf4126e3c67d",
+        "d9fe1018a1b74d8c9b4e2ed5d53df24bdfb53c61dcc56292ea98bf4126e3c67d"
     ),
     "pos_hidden_by_default.xlsx": (
         "4ff0a9e4782431b9a5eb70beedb36147e683a1d740ead5e976254e9a752314b8",

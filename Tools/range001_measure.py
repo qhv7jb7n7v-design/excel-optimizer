@@ -889,7 +889,7 @@ def scan_sheet(pkg, sheet, z9=False):
 
 def height_is_fixed(attrs):
     """Excel does not measure the row by its fonts when the file is opened (techcard п. 2.3a). customHeight of the sheet
-    is about the rows that are not in the file."""
+    is about the rows without cells."""
     if one(attrs, "ht") is None:
         return False
     return one(attrs, "customHeight", "0") in TRUE
@@ -924,8 +924,8 @@ class RowFonts:
 def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row=None, cells_too=True,
                  no_data=False):
     """Pass 2: which cells and rows go; cut ranges in stream offsets; new dimension (techcard п. 2.4–2.6).
-    extra: rectangles read by format-dependent formulas. RANGE-002 passes strip_row(row, attrs) -> ranges of the
-    row's style attributes to cut (or None) and cells_too=False when it runs without RANGE-001.
+    extra: rectangles read by format-dependent formulas. RANGE-002 passes strip_row(row, attrs, has_cells) -> ranges of
+    the row's style attributes to cut (or None) and cells_too=False when it runs without RANGE-001.
     A sheet without data (п. 2.1) is cleared only with no_data=True, RANGE-001.noData, and then no other sheet is."""
     fr = scan["frame"]
     max_r, max_c = scan["maxR"], scan["maxC"]
@@ -952,13 +952,14 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
 
     for off, row_no, rattr, body, whole, cells, body_off in walk(SheetTokens(entry_chunks(pkg, sheet))):
         rstyle, ra = row_style(rattr)
-        stripped = strip_row(row_no, rattr) if strip_row else None
+        stripped = strip_row(row_no, rattr, bool(cells)) if strip_row else None
         for a_, b_ in stripped or ():
             tag = whole.index(rattr) if rattr else 0
             add_cut(off + tag + a_, off + tag + b_)
         active = rects.at(row_no) if rects.rects else ()
         row_removed = 0
         kept_here = 0
+        spare = None
         fixed = height_is_fixed(ra)
         fonts = RowFonts(styles.font(rstyle) if rstyle is not None and rstyle >= 0 else QUIET)
         merged = [r for r in active if r[4] == "merge"]
@@ -992,6 +993,10 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
             still = fixed or same_height(own, behind) or fonts.holds(own) and fonts.holds(behind)
             if a is not None and a == b and still:
                 st["removed"] += 1
+                rank = -1 if aside or own[2] else own[1]
+                numbered = re.match(rb"<[^>]*\sr\s*=", body[s:e]) is not None
+                if (numbered or not row_removed) and (spare is None or rank > spare[0]):
+                    spare = (rank, s, e, col)
                 row_removed += 1
                 st["removedBytes"] += e - s
                 add_cut(body_off + s, body_off + e)
@@ -1006,6 +1011,21 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
                 bbox = grow(bbox, row_no, col)
                 if keep_cells:
                     kept_refs.append((f"{col_letters(col)}{row_no}", why))
+        if fr["customHeight"] and not fixed and row_removed and not kept_here:
+            # Excel measures the row while it has a cell, and shows it as high as the sheet says without one
+            _rank, s, e, col = spare
+            a, b = next(cut for cut in cuts if cut[0] <= body_off + s and body_off + e <= cut[1])
+            at = cuts.index((a, b))
+            cuts[at:at + 1] = [x for x in ((a, body_off + s), (body_off + e, b)) if x[0] < x[1]]
+            st["removed"] -= 1
+            st["removedBytes"] -= e - s
+            st["keptVisible"]["rowHeight"] = st["keptVisible"].get("rowHeight", 0) + 1
+            kept_here = 1
+            bbox = grow(bbox, row_no, col)
+            if keep_cells:
+                ref = f"{col_letters(col)}{row_no}"
+                removed_refs.remove(ref)
+                kept_refs.append((ref, "rowHeight"))
         if row_no > max_r and rstyle is not None and rstyle > 0:
             st["rowsStyledBeyond"] += 1
         if (row_removed or stripped) and kept_here == 0:
@@ -1226,7 +1246,7 @@ def public_plan(p):
 def row_heights(styles, cells, rows, cols, frame):
     """row -> what it is measured by: the fonts that hold it up, the smaller ones of a face left out, and the other fonts,
     with their kind of place, that these do not outdo; key 0: a row without an element. Rows of a fixed height are
-    "fixed"."""
+    "fixed". Where the sheet has a height of its own, whether the row has cells counts too, and without them its style."""
     merges = [r for r in frame["protected"] if r[4] == "merge"]
 
     def form(places):
@@ -1271,6 +1291,8 @@ def row_heights(styles, cells, rows, cols, frame):
         for c, s, kind in here:
             places.add((styles.font(s), "merged" if left_out(merged, c) else "empty" if kind == "plain" else "content"))
         out[r] = form(places)
+        if frame["customHeight"]:
+            out[r] += ("cells" if here else "bare" if rs == -1 else "style",)
     return out
 
 

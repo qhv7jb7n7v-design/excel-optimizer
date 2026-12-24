@@ -464,6 +464,47 @@
   "note": "fill 1 says none, Excel shows gray125",
   "offered": false
  },
+ "neg_row_height_of_sheet.xlsx": {
+  "alone": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "rowHeight"
+    ],
+    [
+     9,
+     "rowHeight"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "blockers": [],
+  "both": {
+   "cols": [],
+   "colsDropped": [],
+   "colsKept": [],
+   "removedCells": [],
+   "rows": [],
+   "rowsKept": [
+    [
+     8,
+     "rowHeight"
+    ],
+    [
+     9,
+     "rowHeight"
+    ]
+   ],
+   "rowsRemoved": []
+  },
+  "note": "rows without cells on a sheet with a height of its own: their style stays",
+  "offered": false
+ },
  "neg_row_hides_column_fill.xlsx": {
   "alone": {
    "cols": [],
@@ -1073,11 +1114,14 @@
    "newDimension": "A1:C11",
    "removedCells": [],
    "rows": [
-    8,
     10,
     11
    ],
    "rowsKept": [
+    [
+     8,
+     "rowHeight"
+    ],
     [
      9,
      "rowHeight"
@@ -1090,16 +1134,17 @@
    "cols": [],
    "colsDropped": [],
    "colsKept": [],
-   "newDimension": "A1:C5",
-   "removedCells": [
-    "A11"
-   ],
+   "newDimension": "A1:C11",
+   "removedCells": [],
    "rows": [
-    8,
     10,
     11
    ],
    "rowsKept": [
+    [
+     8,
+     "rowHeight"
+    ],
     [
      9,
      "rowHeight"
@@ -1107,7 +1152,7 @@
    ],
    "rowsRemoved": []
   },
-  "note": "sheetFormatPr/@customHeight is the height of the rows without an element: rows 8 and 11 lose the style and stay empty, row 9 is measured by its font",
+  "note": "sheetFormatPr/@customHeight is the height of the rows without cells: row 11 loses the style and keeps its cell, so it is measured as before; row 8 has nothing but its style, and what Excel for Windows makes of it is not known; row 9 is measured by its font",
   "offered": true
  },
  "pos_row_same_as_columns.xlsx": {
