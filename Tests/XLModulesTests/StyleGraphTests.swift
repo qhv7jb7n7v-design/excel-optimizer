@@ -90,7 +90,7 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
 @Suite struct StyleGraphFixtureTests {
     @Test func namedStyleFixtures() async throws {
         let cases = try expected("STYLE-003")
-        #expect(cases.count == 36)
+        #expect(cases.count == 38)
         for (file, want) in cases {
             let found = try await graph(at: Fixtures.url("STYLE-003/\(file)"))
             let comment = Comment(rawValue: file)
@@ -237,17 +237,45 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
         "<table xmlns=\"\(main)\" id=\"1\" name=\"T\" ref=\"A1:A2\" \(attribute)/>"
     }
 
-    /// Any `*CellStyle` in any XML part takes a name, whatever the case.
+    /// An attribute called after a style takes a name in any XML part, whatever the case; so does any other place that
+    /// is not of Office.
     @Test(arguments: [
         ("xl/tables/table1.xml", "dataCellStyle=\"FOO\""),
         ("xl/strange/part.xml", "headerRowCellStyle=\"foo\""),
         ("xl/part.bin.xml", "xmlns:q=\"urn:q\" q:AnyCELLSTYLE=\"Foo\""),
+        ("xl/pivotTables/pivotTable1.xml", "pivotTableStyle=\"foo\""),
+        ("xl/pivotTables/pivotTable1.xml", "vacatedStyle = 'Foo'"),
+        ("xl/pivotTables/pivotTable1.xml", "pageStyle=\"F&#111;o\""), ("xl/a.xml", "stylesOfRows=\"Foo\""),
+        ("xl/a.xml", "xmlns:q=\"urn:q\" q:look=\"FOO\""),
     ])
     func nameInAPart(path: String, attribute: String) async throws {
         let styles = styleSheet(["Foo", "Bar"])
         let found = try await graph(styles, extra: [PackagePart(path, Self.table(attribute))])
         #expect(removed(found) == ["Bar"])
         #expect(found.kept[1] == .referencedByTable)
+    }
+
+    /// Markup that is not of Office, or of no namespace at all.
+    @Test(arguments: [
+        "<a look=\"Foo\"/>", "<a><b/>foo</a>", "<a xmlns=\"urn:q\"><b><![CDATA[Foo]]></b></a>",
+        "<q:a xmlns:q=\"urn:q\" xmlns=\"\(main)\"><c name=\"Bar\"/><q:b q:c=\"_x0046_oo\"/></q:a>",
+    ])
+    func nameInForeignMarkup(text: String) async throws {
+        for bytes in [Array(text.utf8), utf16(text)] {
+            let part = PackagePart("customXml/item1.xml", bytes: bytes)
+            #expect(removed(try await graph(styleSheet(["Foo", "Bar"]), extra: [part])) == ["Bar"], "\(text)")
+        }
+    }
+
+    /// Other styles and other names of the schemas of Office, and longer texts.
+    @Test(arguments: [
+        "<a xmlns=\"\(main)\" style=\"Foo\" errorStyle=\"Foo\" name=\"Foo\" defaultTableStyle=\"Foo\">Foo</a>",
+        "<a xmlns:q=\"urn:schemas-microsoft-com:vml\"><q:b name=\"Foo\" style=\"Foo\">Foo</q:b></a>",
+        "<a look=\"Foo 2\">Foo<b/> and <b/>!Foo</a>".replacing("Foo<b/>", with: "Foo!<b/>"),
+    ])
+    func whatIsNoName(text: String) async throws {
+        let part = PackagePart("customXml/item1.xml", text)
+        #expect(removed(try await graph(styleSheet(), extra: [part])) == ["Foo"], "\(text)")
     }
 
     @Test func nameInAUTF16Part() async throws {
@@ -556,6 +584,25 @@ private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long 
         let hits = Self.hits(Array("<c s=\"1\"><v>cell style 1-2-3</v></c>".utf8), step: 5)
         #expect(hits == StyleMentionHits())
     }
+
+    /// The bytes tell the attributes and namespaces every book has from the others wherever a piece ends.
+    @Test(arguments: [1, 2, 7, 35, 36, 64, 1_000])
+    func placesAcrossPieces(step: Int) {
+        let office = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
+        for (text, mayName) in [
+            ("<a \(office)>", false), ("<a xmlns:xr = 'http://schemas.microsoft.com/office/x/2014/revision'>", false),
+            ("<col style=\"5\" min=\"1\"/>", false), ("<b errorStyle='stop'/><c:style val=\"2\"/>", false),
+            ("<t>my style = 5</t>", false), ("<tableStyleInfo name=\"x\"/><v>styles</v>", false),
+            ("<b pageStyle=\"x\"/>", true), ("<b STYLE=\"x\"/>", true), ("<b q:styleName \n= \"x\"/>", true),
+            ("<b xmlns:q=\"urn:q\"/>", true), ("<b xmlns=\"\"/>", true), ("<b xmlns=\"http://schemas.open\"/>", true),
+        ] {
+            for lead in [0, 1, 8, 33, 40] {
+                let whole = String(repeating: "- ", count: lead) + text + "<a/>"
+                #expect(Self.hits(Array(whole.utf8), step: step).mayNameStyle == mayName, "\(text) \(lead)")
+                #expect(Self.hits(utf16(whole), step: step).mayNameStyle)
+            }
+        }
+    }
 }
 
 @Suite struct StyleGraphBasisTests {
@@ -605,7 +652,10 @@ private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long 
     }
 
     @Test(arguments: [
-        ("xl/macrosheets/sheet1.xml", "<macrosheet><f>APPLY.STYLE(&quot;FOO&quot;)</f></macrosheet>", true),
+        (
+            "xl/macrosheets/sheet1.xml",
+            "<macrosheet xmlns=\"\(main)\"><f>APPLY.STYLE(&quot;FOO&quot;)</f></macrosheet>", true
+        ),
         ("xl/odd.xml", "<x:macrosheet xmlns:x=\"urn:x\"><v>Fo<!-- -->o</v></x:macrosheet>", true),
         (
             "xl/odd.xml",
@@ -615,11 +665,11 @@ private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long 
         ),
         ("xl/macrosheets/a.xml", "<a>Foo</a>", true),
         ("xl/odd.xml", "<macrom:macrosheet xmlns:macrom=\"urn:x\"><f>Foo</f></macrom:macrosheet>", true),
-        ("xl/odd.xml", "<macroshee><f>Foo</f></macroshee>", false),
-        ("xl/odd.xml", "<macrosheet><f>Fo</f><f>o</f></macrosheet>", false),
-        ("xl/odd.xml", "<sheet><f>Foo</f></sheet>", false),
-        ("xl/odd.xml", "\(longHead)<macrosheet><f>Foo</f></macrosheet>", true),
-        ("xl/odd.xml", "\(longHead)<sheet a=\"macrosheet\"><f>Foo</f></sheet>", false),
+        ("xl/odd.xml", "<macroshee xmlns=\"\(main)\"><f>Foo</f></macroshee>", false),
+        ("xl/odd.xml", "<macrosheet xmlns=\"\(main)\"><f>Fo</f><f>o</f></macrosheet>", false),
+        ("xl/odd.xml", "<sheet xmlns=\"\(main)\"><f>Foo</f></sheet>", false),
+        ("xl/odd.xml", "\(longHead)<macrosheet xmlns=\"\(main)\"><f>Foo</f></macrosheet>", true),
+        ("xl/odd.xml", "\(longHead)<sheet xmlns=\"\(main)\" a=\"macrosheet\"><f>Foo</f></sheet>", false),
     ])
     func aMacroSheet(path: String, text: String, isHeld: Bool) async throws {
         for bytes in [Array(text.utf8), utf16(text)] {
@@ -650,6 +700,35 @@ private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long 
         let found = try await graph(
             styleSheet(["Foo"]), sheet: "<macrosheet xmlns=\"\(main)\"><f>Foo</f></macrosheet>")
         #expect(removed(found) == [])
+    }
+
+    /// The same of the places a name may stand in. The rule is written twice, so that one slip does not blind both.
+    @Test func bothKnowTheSamePlaces() async throws {
+        #expect(Set(L2StyleWord.others) == StyleNamePlace.otherStyles)
+        #expect(Set(L2StyleWord.office) == Set(StyleNamePlace.officeNamespaces))
+        var random = SystemRandomNumberGenerator()
+        let pieces = [
+            "<b ", "style", "Style", "STYLE", "error", "page", "=", " = ", "\"x\"", "'x'", " ", "/>",
+            "<c:style val=\"1\"",
+            "xmlns", "xmlns:q", "\"urn:q\"", "\"\(main)\"", "'http://www.w3.org/2000/svg'", "\"http://www.w3.or\"", ":",
+            "defaultPivot",
+            ">", "\n", ".", "-", "б", "\"", "col style=\"5\"", "s",
+        ]
+        var hits = 0
+        for _ in 0..<20_000 {
+            let text = (0..<Int.random(in: 1...9, using: &random)).map { _ in pieces.randomElement(using: &random) ?? ""
+            }
+            .joined()
+            let bytes = Array("<a>\(text) </a>".utf8)
+            var scanner = StyleMentionScanner(StyleSearch(guids: []))
+            bytes.withUnsafeBytes { scanner.feed($0) }
+            var search = L2StyleSearch(ids: [])
+            try search.read(MemoryByteSource(bytes))
+            #expect(scanner.hits.mayNameStyle == search.mayNameStyle, "\(text)")
+            #expect(search.mayNameStyle || scanner.declaresNamespace == search.declaresNamespace, "\(text)")
+            hits += search.mayNameStyle ? 1 : 0
+        }
+        #expect(hits > 500 && hits < 18_000, "\(hits)")
     }
 
     /// The module and L2 look in two ways, and L2 may never find more: it would refuse what the module offered.

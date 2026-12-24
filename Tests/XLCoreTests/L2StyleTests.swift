@@ -136,6 +136,13 @@ private let table = StyleBookPart(
     "xl/tables/table1.xml", tableType,
     "<table xmlns=\"\(sheetML)\" id=\"1\" name=\"T\" displayName=\"T\" ref=\"A1:A2\" headerRowCellStyle=\"HELD\">"
         + "<tableColumns count=\"1\"><tableColumn id=\"1\" name=\"Old\"/></tableColumns></table>")
+private func pivot(_ attribute: String) -> StyleBookPart {
+    StyleBookPart(
+        "xl/pivotTables/pivotTable1.xml", "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml",
+        "<pivotTableDefinition xmlns=\"\(sheetML)\" name=\"P\" cacheId=\"1\" dataCaption=\"Values\" \(attribute)>"
+            + "<location ref=\"A3:B4\" firstHeaderRow=\"1\" firstDataRow=\"1\" firstDataCol=\"1\"/></pivotTableDefinition>"
+    )
+}
 private let plainSheet = "<worksheet xmlns=\"\(sheetML)\"><sheetData/></worksheet>"
 
 private func parts(_ styles: [UInt8], sheet: [UInt8], _ extras: [StyleBookPart]) -> [PackagePart] {
@@ -298,10 +305,25 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
             ]),
         Honest(
             testDescription: "a namespace called so",
-            extras: [StyleBookPart("xl/a.xml", "application/xml", "<a xmlns:myCellStyle=\"Old\" b=\"Old\"/>")]),
+            extras: [
+                StyleBookPart(
+                    "xl/a.xml", "application/xml",
+                    "<a xmlns=\"urn:schemas-microsoft-com:x\" xmlns:myCellStyle=\"Old\"/>")
+            ]),
         Honest(
-            testDescription: "XML nobody can read that says nothing of styles",
-            extras: [StyleBookPart("xl/a.xml", "application/xml", "<a><b></a>")]),
+            testDescription: "the name of another style, and a name in a place Excel knows",
+            extras: [
+                StyleBookPart(
+                    "xl/a.xml", "application/xml",
+                    "<a xmlns=\"\(sheetML)\" style=\"Old\" errorStyle=\"Old\" defaultPivotStyle=\"Old\" name=\"Old\">Old</a>"
+                )
+            ]),
+        Honest(
+            testDescription: "a longer text and a longer value in markup that is not of Office",
+            extras: [StyleBookPart("customXml/item1.xml", "application/xml", "<a b=\"Old one\">Old <b/>.Old</a>")]),
+        Honest(
+            testDescription: "XML of Office nobody can read that says nothing of styles",
+            extras: [StyleBookPart("xl/a.xml", "application/xml", "<a xmlns=\"\(sheetML)\"><b></a>")]),
         Honest(
             testDescription: "the uid in a picture",
             extras: [StyleBookPart("xl/media/image1.png", "image/png", "{\(guid(2))}")]),
@@ -372,6 +394,23 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
             extras: [
                 table, StyleBookPart("xl/a.vml", nil, "<a xmlns:q='urn:q' xmlns:myCellStyle='x' q:cellStyle='OLD'/>"),
             ]),
+        Tampering(testDescription: "the style of a pivot table", extras: [table, pivot("pivotTableStyle=\"Old\"")]),
+        Tampering(testDescription: "the style it left behind", extras: [table, pivot("vacatedStyle='old'")]),
+        Tampering(testDescription: "the style of its filters", extras: [table, pivot("pageStyle = \"&#x4F;ld\"")]),
+        Tampering(testDescription: "an attribute nobody knows", extras: [table, pivot("styleOfTotals=\"Old\"")]),
+        Tampering(
+            testDescription: "a value under a prefix that is not of Office",
+            extras: [table, pivot("xmlns:q=\"urn:q\" q:look=\"Old\"")]),
+        Tampering(
+            testDescription: "a value in markup without a namespace",
+            extras: [table, StyleBookPart("customXml/item1.xml", "application/xml", "<a><b look=\"OLD\"/></a>")]),
+        Tampering(
+            testDescription: "a text in markup that is not of Office",
+            extras: [table, StyleBookPart("customXml/item1.xml", "application/xml", "<a><b/><!-- x -->Old</a>")]),
+        Tampering(
+            testDescription: "markup that is not of Office and that nobody can read",
+            extras: [table, StyleBookPart("xl/a.xml", "application/xml", "<a><b></a>")],
+            expected: [L2Difference(part: PartName(rawValue: "/xl/a.xml"), check: .unreadable)]),
         Tampering(
             testDescription: "a name held in UTF-16",
             extras: [
@@ -551,21 +590,32 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
     }
 
     @Test(arguments: [
-        ("<macrosheet><f>APPLY.STYLE(&quot;OLD&quot;)</f></macrosheet>", true),
+        ("<macrosheet xmlns=\"\(sheetML)\"><f>APPLY.STYLE(&quot;OLD&quot;)</f></macrosheet>", true),
         ("<x:macrosheet xmlns:x=\"urn:x\"><a><b>used </b><v>Used<!-- --> once</v></a></x:macrosheet>", true),
-        ("<macrosheet><f>APPLY.STYLE(&quot;Used&quot;)</f></macrosheet>", false),
-        ("<macrosheet><f a=\"Old\">1</f></macrosheet>", false),
+        ("<macrosheet xmlns=\"\(sheetML)\"><f>APPLY.STYLE(&quot;Used&quot;)</f></macrosheet>", false),
+        ("<macrosheet xmlns=\"\(sheetML)\"><f a=\"Old\">1</f></macrosheet>", false),
         ("<macrom:macrosheet xmlns:macrom=\"urn:x\"><f>Old</f></macrom:macrosheet>", true),
-        ("<note about=\"macrosheet\">Old</note>", false), ("<macrosheets>Old</macrosheets>", false),
-        ("<macrosheet><f>1</f>", false),
-        ("<!-- \(String(repeating: "long ", count: 2_000))--><macrosheet><f>Old</f></macrosheet>", true),
-        ("<!-- \(String(repeating: "long ", count: 2_000))--><note a=\"macrosheet\">Old</note>", false),
+        ("<note xmlns=\"\(sheetML)\" about=\"macrosheet\">Old</note>", false),
+        ("<macrosheets xmlns=\"\(sheetML)\">Old</macrosheets>", false),
+        (
+            "<!-- \(String(repeating: "long ", count: 2_000))--><macrosheet xmlns=\"\(sheetML)\"><f>Old</f></macrosheet>",
+            true
+        ),
+        (
+            "<!-- \(String(repeating: "long ", count: 2_000))--><note xmlns=\"\(sheetML)\" a=\"macrosheet\">Old</note>",
+            false
+        ),
     ])
     func aNameOnAMacroSheet(text: String, isRefused: Bool) async throws {
         for bytes in [Array(text.utf8), utf16(text), utf16(text, bigEndian: true)] {
             let part = StyleBookPart("xl/odd/part.xml", "application/xml", bytes: bytes)
             #expect(try await differences(extras: [table, part]) == (isRefused ? refused : []))
         }
+    }
+
+    @Test func aMacroSheetNobodyCanReadSaysNoName() async throws {
+        let part = StyleBookPart("xl/odd/part.xml", "application/xml", "<macrosheet xmlns=\"\(sheetML)\"><f>1</f>")
+        #expect(try await differences(extras: [table, part]) == [])
     }
 
     /// `vbaProject.bin` of a fixture.
@@ -661,10 +711,29 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
                     var search = L2StyleSearch(ids: [wanted], chunk: chunk)
                     try search.read(Pieces(bytes, chunk))
                     #expect(search.counts == [wanted: 2], "\(chunk) \(lead)")
-                    #expect(search.saysCellStyle == (text != "x"), "\(chunk) \(lead)")
+                    #expect(search.mayNameStyle == (text != "x"), "\(chunk) \(lead)")
                 }
             }
         }
+    }
+
+    /// What every book has does not make the search read a part once more, wherever a chunk ends.
+    @Test(arguments: [80, 200, 1_000])
+    func whatIsNoNameIsPassed(chunk: Int) throws {
+        let head = "<a xmlns=\"\(sheetML)\" xmlns:xr='http://schemas.microsoft.com/office/2014/revision'>"
+        for (text, mayName) in [
+            ("<col style=\"5\"/>", false), ("<b errorStyle='stop'/><c:style val=\"2\"/>", false),
+            ("<t>my style = 5</t><tableStyleInfo name=\"x\"/>", false), ("<b pageStyle=\"x\"/>", true),
+            ("<b STYLE=\"x\"/>", true), ("<b xmlns:q=\"urn:q\"/>", true), ("<b xmlns=\"\"/>", true),
+        ] {
+            var search = L2StyleSearch(ids: [], chunk: chunk)
+            try search.read(MemoryByteSource(Array((head + String(repeating: " ", count: 90) + text).utf8)))
+            #expect(search.declaresNamespace || search.mayNameStyle)
+            if mayName || chunk == 1_000 { #expect(search.mayNameStyle == mayName, "\(text)") }
+        }
+        var search = L2StyleSearch(ids: [])
+        try search.read(MemoryByteSource(Array("<a b=\"xmlns\"/>".utf8)))
+        #expect(!search.declaresNamespace && !search.mayNameStyle)
     }
 
     /// Without a merge the cells keep their names, whatever a formula asks.
@@ -1004,7 +1073,7 @@ private func merged(_ old: StyleSheetText, to target: Int) -> StyleSheetText {
 
     /// Without its end nobody knows what a suspicious part says.
     @Test func aBrokenPartMayAsk() async throws {
-        let part = StyleBookPart("xl/odd.xml", "application/xml", "<a><t>evaluate(</t>")
+        let part = StyleBookPart("xl/odd.xml", "application/xml", "<a xmlns=\"\(sheetML)\"><t>evaluate(</t>")
         #expect(
             try await differences(from: twins, to: merged(twins, to: 1), extras: [table, part], outcome: oneMerged)
                 == refused)

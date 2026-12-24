@@ -96,21 +96,44 @@ def is_markup(data):
     return plain(data).lstrip(b"\xef\xbb\xbf\xfe\xff \t\r\n").startswith(b"<")
 
 
-def held_names(parts):
-    """The value of every attribute whose name ends in CellStyle, in every part, wherever it lies and whatever it is
-    called. Raises ExpatError when such a part cannot be read."""
-    out = set()
+# attributes called after a style that is no cell style, and the markup of Office with what it borrows
+OTHER_STYLES = {"style", "errorStyle", "applyStyles", "defaultTableStyle", "defaultPivotStyle", "defaultSlicerStyle",
+                "defaultTimelineStyle"}
+OFFICE = ("http://schemas.openxmlformats.org/", "http://purl.oclc.org/ooxml/", "http://schemas.microsoft.com/",
+          "urn:schemas-microsoft-com:", "http://purl.org/dc/", "http://www.w3.org/")
 
-    def start(_tag, attrs):
-        for k, v in attrs.items():
-            if k.split(":")[-1].lower().endswith("cellstyle"):
-                out.update(forms(v))
+
+def held_names(parts):
+    """What may be the name of a cell style, in every part, wherever it lies and whatever it is called: the value of an
+    attribute called after a style (ECMA-376 Part 1 has nine: 18.5.1.2, 18.5.1.3, 18.10.1.73) and, in markup that is not
+    of Office, every value and every text. Raises ExpatError when such a part cannot be read."""
+    out = set()
     for n, d in parts.items():
-        low = n.lower()
-        if low.startswith("xl/tables/") or b"cellstyle" in plain(d) and (low.endswith((".xml", ".vml")) or is_markup(d)):
-            p = xml.parsers.expat.ParserCreate()
-            p.StartElementHandler = start
-            p.Parse(d, True)
+        if not (n.lower().endswith((".xml", ".vml")) or is_markup(d)):
+            continue
+        stack, texts = [], [[]]
+        p = xml.parsers.expat.ParserCreate(namespace_separator="\n")
+
+        def flush():
+            text = "".join(texts[0])
+            texts[0] = []
+            if stack and stack[-1] and text:
+                out.update(forms(text))
+
+        def start(tag, attrs):
+            flush()
+            stack.append(not tag.startswith(OFFICE))
+            for k, v in attrs.items():
+                space, _, local = k.rpartition("\n")
+                if (stack[-1] or space and not space.startswith(OFFICE)
+                        or "style" in local.lower() and local not in OTHER_STYLES):
+                    out.update(forms(v))
+
+        def end(_tag):
+            flush()
+            stack.pop()
+        p.StartElementHandler, p.EndElementHandler, p.CharacterDataHandler = start, end, lambda t: texts[0].append(t)
+        p.Parse(d, True)
     return out
 
 

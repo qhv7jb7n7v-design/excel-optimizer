@@ -292,6 +292,20 @@
   "offered": true,
   "samplesAfter": 2
  },
+ "pos_merge_pivot_name.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
+  },
+  "into": {
+   "A": "Kept name"
+  },
+  "mergesIntoNormal": false,
+  "note": "a name a pivot table uses is the one that stays",
+  "offered": true,
+  "samplesAfter": 2
+ },
  "pos_merge_repeated_name.xlsx": {
   "blockers": [],
   "flags": {

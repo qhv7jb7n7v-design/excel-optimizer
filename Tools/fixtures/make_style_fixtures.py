@@ -167,6 +167,13 @@ def s3(name, parts, removed=(), kept=(), blockers=(), flags=None, samples_after=
     add("STYLE-003", name, parts, e)
 
 
+def pivot_naming(attrs):
+    return {"xl/pivotTables/pivotTable1.xml": (
+        F.CT + "pivotTable+xml",
+        F.XML + f'<pivotTableDefinition xmlns="{NS}" name="P" cacheId="1" dataCaption="Values" {attrs}>'
+        '<location ref="A3:B4" firstHeaderRow="1" firstDataRow="1" firstDataCol="1"/></pivotTableDefinition>')}
+
+
 def build_style003():
     NORMAL = ["Normal", "builtin"]
     s3("pos_basic.xlsx", book(styles([N("Foo"), N("Bar"), N("Baz")], cellxfs=(0, 1)), sheet((0, 1))),
@@ -226,10 +233,21 @@ def build_style003():
     s3("neg_unknown_attribute.xlsx", book(styles([N("Foo", unknown=True), N("Bar", uid=True)])), removed=["Bar"],
        kept=[NORMAL, ["Foo", "extension"]], samples_after=2, note="any other unknown attribute still keeps the style")
     s3("pos_named_elsewhere.xlsx",
-       book(styles([N("Foo"), N("Bar")]), extra={"xl/customParts/view1.xml": (
+       book(styles([N("Foo"), N("Bar"), N("Baz")]), extra={"xl/customParts/view1.xml": (
            "application/vnd.example.view+xml", F.XML + '<view xmlns="urn:example" bodyCellStyle="FOO" note="Bar"/>')}),
-       removed=["Bar"], kept=[NORMAL, ["Foo", "referencedByTable"]], samples_after=2,
-       note="a *CellStyle attribute holds a name in any XML part, not in tables only")
+       removed=["Baz"], kept=[NORMAL, ["Foo", "referencedByTable"], ["Bar", "referencedByTable"]], samples_after=3,
+       note="an attribute called after a style holds a name in any XML part; in markup that is not of Office any value does")
+    s3("pos_named_by_pivot.xlsx",
+       book(styles([N("Left"), N("Whole"), N("Page"), N("Bar")]),
+            extra=pivot_naming('vacatedStyle="Left" pivotTableStyle="WHOLE" pageStyle="Page"')),
+       removed=["Bar"], kept=[NORMAL, *([x, "referencedByTable"] for x in ("Left", "Whole", "Page"))], samples_after=4,
+       note="a pivot table names three cell styles (18.10.1.73)")
+    s3("pos_named_unknown_place.xlsx",
+       book(styles([N("Foo"), N("Baz"), N("Qux"), N("Bar")]), extra={
+           "customXml/item1.xml": ("application/xml", '<look title="the Bar"><part>Foo</part><part of="BAZ"/></look>'),
+           **pivot_naming('xmlns:e="urn:example" e:totals="Qux" dataCaption2="Bar"')}),
+       removed=["Bar"], kept=[NORMAL, *([x, "referencedByTable"] for x in ("Foo", "Baz", "Qux"))], samples_after=4,
+       note="a whole value or text in markup that is not of Office may be a name; a part of one is not")
     s3("neg_sample_extension.xlsx",
        book(styles([N("Foo", inner='<extLst><ext uri="{00000000-0000-0000-0000-000000000004}"/></extLst>'), N("Bar")])),
        removed=["Bar"], kept=[NORMAL, ["Foo", "extension"]], samples_after=2,
@@ -328,6 +346,9 @@ def build_style002():
        book(styles([N("A", font=1), N("Kept name", font=1)], cellxfs=USED), TWO,
             table_xml=table(cols=(("A", ' dataCellStyle="Kept name"'), ("B", "")))),
        {"A": "Kept name"}, samples_after=2, note="a name a table uses is the one that stays")
+    s2("pos_merge_pivot_name.xlsx",
+       book(styles([N("A", font=1), N("Kept name", font=1)], cellxfs=USED), TWO, extra=pivot_naming('vacatedStyle="Kept name"')),
+       {"A": "Kept name"}, samples_after=2, note="a name a pivot table uses is the one that stays")
     s2("pos_merge_numfmt_by_code.xlsx",
        book(styles([N("P", font=1, attrs=' applyNumberFormat="1"'), N("P 2", font=1, attrs=' applyNumberFormat="1"')],
                    cellxfs=USED), TWO), {"P 2": "P"}, samples_after=2, note="equal apply flags")

@@ -816,8 +816,8 @@ struct L2StyleMentions: Sendable {
             if declared == .markup || search.beginsAsMarkup {
                 if !search.isEncodingKnown { throw .unreadable(row: nil) }
                 if search.mayAskStyleName { answer.asks = try L2StyleQuestions.read(try open(part), limits: limits) }
-                if search.saysCellStyle {
-                    let reader = L2StyleAttributeReader(texts: removal.texts)
+                if search.mayNameStyle || !search.declaresNamespace {
+                    let reader = L2StyleNameReader(texts: removal.texts)
                     try reader.read(try open(part), limits: limits)
                     answer.saysName = reader.found
                 }
@@ -844,24 +844,23 @@ struct L2StyleMentions: Sendable {
     }
 }
 
-/// Looks in the bytes of a part, in UTF-8 and in UTF-16 of either order, for the letters `CellStyle` of any case and for
-/// GUIDs. Memory: one chunk.
+/// Looks in the bytes of a part, in UTF-8 and in UTF-16 of either order, for what `L2StyleWord` knows and for GUIDs.
+/// Memory: one chunk.
 struct L2StyleSearch {
     /// One byte less than a GUID takes in UTF-16 from its first digit to the low byte of its last: one that is cut by
     /// the end of a chunk is whole in the next look. One that was whole already is not counted again, see `seen`.
     private static let carry = 2 * L2StyleID.length - 2
-    private static let word = Array("cellstyle".utf8)
     /// Of a longer run of blanks at the end of a chunk.
     private static let blanksKept = 8
     private static let nameFunctions = [Array("get.cell".utf8), Array("evaluate".utf8)]
     private static let nameLetters = Set("get.cellevaluate(".utf8)
-    /// Where `y` is in the word, the rarest of its letters in the markup of a sheet.
-    private static let mark = 6
 
     private let ids: Set<L2StyleID>
     private let chunk: Int
     private(set) var counts: [L2StyleID: Int] = [:]
-    private(set) var saysCellStyle = false
+    /// By its bytes: `L2StyleNameReader` knows more.
+    private(set) var mayNameStyle = false
+    private(set) var declaresNamespace = false
     /// `GET.CELL(` or `EVALUATE(`, or something such a call may be hidden in. `L2StyleQuestions` knows more.
     private(set) var mayAskStyleName = false
     private var head: [UInt8] = []
@@ -942,7 +941,7 @@ struct L2StyleSearch {
 
     /// `seen`: the bytes at the start that an earlier call had too.
     private mutating func look(_ bytes: UnsafeBufferPointer<UInt8>, seen: Int) {
-        if !saysCellStyle { saysCellStyle = Self.hasWord(bytes) }
+        if !mayNameStyle { mayNameStyle = L2StyleWord.isIn(bytes, declares: &declaresNamespace) }
         if !mayAskStyleName {
             mayAskStyleName = Self.hasNameFunction(bytes) || Self.hasBrokenText(bytes) || Self.hasLetterByNumber(bytes)
         }
@@ -959,17 +958,6 @@ struct L2StyleSearch {
             }
             return true
         }
-    }
-
-    static func hasWord(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
-        var found = false
-        for letter in [UInt8(ascii: "y"), UInt8(ascii: "Y")] where !found {
-            each(letter, in: bytes) { index in
-                found = isWord(bytes, at: index - mark, stride: 1) || isWord(bytes, at: index - 2 * mark, stride: 2)
-                return !found
-            }
-        }
-        return found
     }
 
     /// Of any case, with any blanks before the bracket: no two brackets have the same ones.
@@ -1058,7 +1046,9 @@ struct L2StyleSearch {
     }
 
     /// `stride` 2: the low bytes of UTF-16, in either order.
-    static func isWord(_ bytes: UnsafeBufferPointer<UInt8>, at start: Int, stride: Int) -> Bool {
+    fileprivate static func isWord(
+        _ word: [UInt8], _ bytes: UnsafeBufferPointer<UInt8>, at start: Int, stride: Int
+    ) -> Bool {
         guard start >= 0, start + (word.count - 1) * stride < bytes.count else { return false }
         for (position, letter) in word.enumerated() {
             let index = start + position * stride
@@ -1070,7 +1060,7 @@ struct L2StyleSearch {
     }
 
     /// Every place of `byte`, until `body` says to stop.
-    private static func each(_ byte: UInt8, in bytes: UnsafeBufferPointer<UInt8>, _ body: (Int) -> Bool) {
+    fileprivate static func each(_ byte: UInt8, in bytes: UnsafeBufferPointer<UInt8>, _ body: (Int) -> Bool) {
         guard let base = bytes.baseAddress else { return }
         var index = 0
         while index < bytes.count, let found = memchr(base + index, Int32(byte), bytes.count - index) {
@@ -1322,57 +1312,149 @@ private final class L2MacroSheetReader: XMLTagHandler {
     }
 }
 
-/// Reads the attributes `…CellStyle` of a part: any prefix, any case, any element.
-private final class L2StyleAttributeReader: XMLTagHandler {
-    private static let word = 9
+/// Looks for the hashes of `texts` where the name of a cell style may stand: in the attributes of `L2StyleWord`, and in
+/// every value and text of markup that is not of Office.
+private final class L2StyleNameReader: XMLEventHandler {
     private let texts: Set<UInt64>
     private(set) var found = false
-    private var attributes: [L2Attribute] = []
+    /// The depths of the open elements that are not of Office.
+    private var foreign: [Int] = []
+    private var depth = -1
 
     init(texts: Set<UInt64>) {
         self.texts = texts
     }
 
     func read(_ source: any ByteSource, limits: ReadLimits) throws(SheetFormError) {
-        do throws(SpliceError) {
-            _ = try XMLTagWalk.run(
-                self, over: L2MarkupAsUTF8(source), vocabulary: XMLVocabulary([]), limits: limits)
+        do throws(PartReadError) {
+            _ = try XMLReader(vocabulary: XMLVocabulary([]), limits: limits).parse(source, handler: self)
         } catch {
-            if error == .cancelled || Task.isCancelled { throw .cancelled }
-            throw .unreadable(row: nil)
+            throw Task.isCancelled ? .cancelled : .unreadable(row: nil)
+        }
+        if Task.isCancelled { throw .cancelled }
+    }
+
+    var wantsTextRuns: Bool { depth >= 0 && foreign.last == depth }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        depth = element.depth
+        var isForeign = element.namespace == nil
+        if case .other? = element.namespace { isForeign = true }
+        if isForeign { foreign.append(depth) }
+        element.forEachNamedAttribute { name, namespace, value in
+            let mayName =
+                isForeign || L2StyleWord.isName(Array(name.utf8)[...])
+                || namespace.map { !L2StyleWord.isOffice(Array($0.utf8)[...]) } ?? false
+            if mayName { look(value) }
+        }
+        return found ? .stop : .proceed
+    }
+
+    func textRun(_ value: String, depth: Int) -> XMLDirective {
+        if foreign.last == depth { look(value) }
+        return found ? .stop : .proceed
+    }
+
+    func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
+        if foreign.last == depth { foreign.removeLast() }
+        self.depth = depth - 1
+        return .proceed
+    }
+
+    private func look(_ text: String) {
+        if !texts.isDisjoint(with: L2StyleText(text).hashes) { found = true }
+    }
+}
+
+/// The names of attributes that may hold the name of a cell style, and the bytes that promise one. What the module
+/// keeps a name for is said in `StyleNamePlace`; this is said again on purpose, and a test holds both side by side.
+enum L2StyleWord {
+    private static let word = Array("style".utf8)
+    /// Where `y` is in the word, the rarest of its letters in the markup of a sheet.
+    private static let mark = 2
+    private static let declaration = Array("xmlns".utf8)
+    /// Of a name or a namespace; what is longer may be anything.
+    private static let longest = 400
+
+    /// ECMA-376 Part 1: `col/@style` and the lines of a border, 18.8.22 for the default looks, `errorStyle` of a data
+    /// validation, `applyStyles` of an outline; [MS-XLSX]: `style` of a slicer and of a timeline and their defaults;
+    /// VML: `style` is CSS. Not one of them is a cell style.
+    package static let others = [
+        "style", "errorStyle", "applyStyles", "defaultTableStyle", "defaultPivotStyle", "defaultSlicerStyle",
+        "defaultTimelineStyle",
+    ]
+    package static let office = [
+        "http://schemas.openxmlformats.org/", "http://purl.oclc.org/ooxml/", "http://schemas.microsoft.com/",
+        "urn:schemas-microsoft-com:", "http://purl.org/dc/", "http://www.w3.org/",
+    ]
+
+    /// `name` without a prefix.
+    static func isName(_ name: ArraySlice<UInt8>) -> Bool {
+        guard name.count >= word.count, !others.contains(where: { $0.utf8.elementsEqual(name) }) else { return false }
+        return (name.startIndex...(name.endIndex - word.count)).contains { start in
+            word.indices.allSatisfy { name[start + $0] | 0x20 == word[$0] }
         }
     }
 
-    func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
-        guard element.attributeCount > 0 else { return .proceed }
-        // the positions of the wanted attributes among those that are no declarations
-        var (wanted, count): ([Int], Int) = ([], 0)
-        let isRead = window.withBytes(tag.range) { bytes in
-            guard L2StyleSearch.hasWord(bytes) else { return true }
-            guard L2Tag.scan(bytes, into: &attributes) else { return false }
-            for attribute in attributes {
-                let prefix = attribute.name.lowerBound..<max(attribute.local.lowerBound - 1, attribute.name.lowerBound)
-                if L2Tag.equals(attribute.name, in: bytes, "xmlns") || L2Tag.equals(prefix, in: bytes, "xmlns") {
-                    continue
+    static func isOffice(_ namespace: ArraySlice<UInt8>) -> Bool {
+        office.contains { namespace.starts(with: $0.utf8) }
+    }
+
+    /// Whether a part has to be read. In UTF-16 the bare word is enough, and so it is wherever the bytes end before it
+    /// is clear. `declares`: a namespace of any kind was seen.
+    static func isIn(_ bytes: UnsafeBufferPointer<UInt8>, declares: inout Bool) -> Bool {
+        for (letters, word, mark) in [("yY", word, mark), ("xX", declaration, 0)] {
+            for letter in letters.utf8 {
+                var found = false
+                L2StyleSearch.each(letter, in: bytes) { index in
+                    if L2StyleSearch.isWord(word, bytes, at: index - 2 * mark, stride: 2) {
+                        found = true
+                        declares = true
+                    } else if L2StyleSearch.isWord(word, bytes, at: index - mark, stride: 1) {
+                        let start = index - mark
+                        found = mark == 0 ? isForeign(start, bytes, &declares) : isAttribute(start, bytes)
+                    }
+                    return !found
                 }
-                let start = attribute.local.upperBound - Self.word
-                if start >= attribute.local.lowerBound, L2StyleSearch.isWord(bytes, at: start, stride: 1) {
-                    wanted.append(count)
-                }
-                count += 1
+                if found { return true }
             }
-            return true
         }
-        guard isRead == true else { return .stop }
-        guard !wanted.isEmpty else { return .proceed }
-        var position = 0
-        element.forEachAttribute { _, _, value in
-            if wanted.contains(position), !texts.isDisjoint(with: L2StyleText(value).hashes) { found = true }
-            position += 1
+        return false
+    }
+
+    /// The name around `place` goes on to `=` and is not one of `others`.
+    private static func isAttribute(_ place: Int, _ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        let before = bytes[..<place].suffix(longest)
+        let start = before.lastIndex(where: endsName).map { $0 + 1 } ?? before.startIndex
+        guard start > before.startIndex else { return true }
+        let after = bytes[place...].prefix(longest)
+        guard let end = after.firstIndex(where: endsName),
+            let sign = after[end...].firstIndex(where: { $0 > 0x20 })
+        else { return true }
+        return bytes[sign] == UInt8(ascii: "=") && isName(Array(bytes[start..<end])[...])
+    }
+
+    private static func isForeign(_ place: Int, _ bytes: UnsafeBufferPointer<UInt8>, _ declares: inout Bool) -> Bool {
+        let after = bytes[place...].prefix(longest)
+        var end = after.index(place, offsetBy: declaration.count)
+        if end < after.endIndex, after[end] == UInt8(ascii: ":") {
+            end = after[(end + 1)...].firstIndex(where: endsName) ?? after.endIndex
         }
-        // libxml2 and the scanner do not see the same attributes: nobody knows which value is whose
-        if position != count { found = true }
-        return found ? .stop : .proceed
+        guard let sign = after[end...].firstIndex(where: { $0 > 0x20 }) else { return true }
+        guard after[sign] == UInt8(ascii: "=") else { return false }
+        guard let open = after[(sign + 1)...].firstIndex(where: { $0 > 0x20 }) else { return true }
+        guard after[open] == UInt8(ascii: "\"") || after[open] == UInt8(ascii: "'") else { return false }
+        declares = true
+        guard let close = after[(open + 1)...].firstIndex(of: after[open]) else { return true }
+        return !isOffice(Array(after[(open + 1)..<close])[...])
+    }
+
+    /// Of the signs of ASCII; any other byte may belong to a name.
+    private static func endsName(_ byte: UInt8) -> Bool {
+        switch byte {
+        case 0x30...0x39, 0x41...0x5A, 0x61...0x7A, 0x80...: false
+        default: byte != UInt8(ascii: "_") && byte != UInt8(ascii: "-") && byte != UInt8(ascii: ".")
+        }
     }
 }
 

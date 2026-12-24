@@ -1,5 +1,5 @@
-// The byte search for the places that can hold a named style outside `styles.xml` (design 5.2, 4.1): an attribute
-// that ends in `CellStyle`, and the GUID of `xr:uid`. No XML is read here. Every doubt goes one way: a part that
+// The byte search for the places that can hold a named style outside `styles.xml` (design 5.2, 4.1): the attributes
+// and the foreign markup of `StyleNamePlace`, and the GUID of `xr:uid`. No XML is read here. Every doubt goes one way: a part that
 // matches is read properly, a GUID that matches keeps its style. The same pass looks for what may be a formula that
 // tells the name of a style. The text of the macros is searched for the names themselves: `StyleMacroText`.
 
@@ -21,7 +21,7 @@ struct StyleSearch: Sendable {
 
 /// What the search saw in one part, or in several.
 struct StyleMentionHits: Sendable, Equatable {
-    /// `cellstyle` in either case: an attribute of that name may stand here.
+    /// An attribute called after a style, or a namespace that is not of Office: a name may stand here.
     var mayNameStyle = false
     /// By the number of a GUID, how often it was seen.
     var guids: [Int: Int] = [:]
@@ -199,13 +199,25 @@ struct StyleRootFinder {
 /// Takes the bytes of one part in pieces. Zero bytes are dropped before the search, so ASCII text in UTF-16 of either
 /// byte order reads as in UTF-8, at any alignment.
 struct StyleMentionScanner {
-    private static let word = AnchoredWord.cellStyle
     private static let guidLength = StyleGUID.length
     /// Enough of the end of a piece for both searches to find what crosses into the next one.
     private static let overlap = guidLength - 1
     private let search: StyleSearch
     private var window: [UInt8] = []
-    private(set) var hits = StyleMentionHits()
+    /// Bytes before the window are gone.
+    private var isCut = false
+    /// Where in the window a word begins whose surroundings have not come yet.
+    private var open: Int?
+    /// Any namespace at all; markup without one is not of Office. `mayNameStyle` may end the search before that.
+    private(set) var declaresNamespace = false
+    private var seen = StyleMentionHits()
+
+    /// What the bytes so far say; a word they end in counts.
+    var hits: StyleMentionHits {
+        var hits = seen
+        if open != nil { hits.mayNameStyle = true }
+        return hits
+    }
 
     init(_ search: StyleSearch) {
         self.search = search
@@ -214,13 +226,18 @@ struct StyleMentionScanner {
     mutating func feed(_ bytes: UnsafeRawBufferPointer) {
         let carried = window.count
         append(bytes)
-        if !hits.mayNameStyle { findWord(from: max(carried - Self.word.count + 1, 0)) }
+        if !seen.mayNameStyle { findPlaces(from: open ?? max(carried - 4, 0)) }
         if !search.guids.isEmpty { findGUIDs(after: carried) }
-        if !hits.mayAskStyleName {
-            hits.mayAskStyleName = window.withUnsafeBufferPointer { StyleNameCall.mayHide(in: $0, carried: carried) }
+        if !seen.mayAskStyleName {
+            seen.mayAskStyleName = window.withUnsafeBufferPointer { StyleNameCall.mayHide(in: $0, carried: carried) }
         }
         shortenLastBlanks()
-        if window.count > Self.overlap { window.removeFirst(window.count - Self.overlap) }
+        let left = max(min(window.count - Self.overlap, open ?? window.count), 0)
+        if left > 0 {
+            window.removeFirst(left)
+            isCut = true
+            open = open.map { $0 - left }
+        }
     }
 
     /// Of the blanks at the end one is as good as thousands: the word before them must stay in the window.
@@ -240,13 +257,38 @@ struct StyleMentionScanner {
             }
             let count = start.distance(to: UnsafeRawPointer(zero))
             window.append(contentsOf: UnsafeRawBufferPointer(start: start, count: count))
+            // what stands around a word cannot be told once the bytes of UTF-16 are dropped: such a part is read
+            seen.mayNameStyle = true
             start += count + 1
             left -= count + 1
         }
     }
 
-    private mutating func findWord(from first: Int) {
-        if window.withUnsafeBytes({ Self.word.isIn($0, from: first) }) { hits.mayNameStyle = true }
+    /// Both words are five letters long; one that ends before the last four of the bytes that were there is known.
+    private mutating func findPlaces(from first: Int) {
+        var (isFound, isDeclared) = (false, declaresNamespace)
+        var open: Int?
+        func note(_ answer: StyleNamePlace.Answer) -> Bool {
+            switch answer {
+            case .no: break
+            case .yes: isFound = true
+            case .open(let place): open = min(open ?? place, place)
+            }
+            return !isFound
+        }
+        window.withUnsafeBytes { bytes in
+            AnchoredWord.style.forEach(in: bytes, from: first) {
+                note(StyleNamePlace.attribute(at: $0, in: bytes, isCut: isCut))
+            }
+            AnchoredWord.xmlns.forEach(in: bytes, from: first) {
+                guard let answer = StyleNamePlace.declaration(at: $0, in: bytes) else { return true }
+                if case .open = answer {} else { isDeclared = true }
+                return note(answer)
+            }
+        }
+        seen.mayNameStyle = isFound
+        declaresNamespace = isDeclared
+        self.open = open
     }
 
     /// Anchored at the first hyphen of a GUID, eight bytes in. Only matches that end past `carried` count: the
@@ -272,7 +314,7 @@ struct StyleMentionScanner {
             }
             return found
         }
-        for number in found { hits.guids[number, default: 0] += 1 }
+        for number in found { seen.guids[number, default: 0] += 1 }
     }
 }
 
@@ -282,6 +324,7 @@ final class StyleMentionSource: ByteSource {
     private var scanner: StyleMentionScanner
 
     var hits: StyleMentionHits { scanner.hits }
+    var declaresNamespace: Bool { scanner.declaresNamespace }
 
     init(_ source: some ByteSource, _ search: StyleSearch) {
         self.source = source

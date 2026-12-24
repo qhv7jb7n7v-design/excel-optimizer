@@ -86,11 +86,6 @@ struct StyleGraph: Sendable {
         return gone.sorted()
     }
 
-    /// An attribute whose local name ends in `CellStyle`, in either case, holds the name of a style.
-    static func namesStyle(_ localName: String) -> Bool {
-        localName.utf8.count >= 9 && localName.lowercased().hasSuffix("cellstyle")
-    }
-
     /// The graph of the workbook, built once per `context`.
     ///
     /// Throws `PartReadError.io` and `CancellationError` only: anything else is a `refusal`.
@@ -103,9 +98,11 @@ struct StyleGraph: Sendable {
             graph.formatsBySample = samples
             guard scan.refusal == nil else { return graph }
 
+            let forms = scan.styles.map { StyleNameForms($0.name) }
             var mentions = StyleUses(names: scan.mentioned)
             if let search = scan.search {
-                mentions = try await StyleUses.gather(search, scan: scan, package: package, context: context)
+                mentions = try await StyleUses.gather(
+                    search, scan: scan, forms: forms, package: package, context: context)
             }
             graph.mentioned = mentions.names
             graph.macroSearch = mentions.macroSearch
@@ -114,7 +111,7 @@ struct StyleGraph: Sendable {
                 graph.refusal = refusal
                 return graph
             }
-            let holds = StyleHold.all(scan, mentions)
+            let holds = StyleHold.all(scan, forms, mentions)
             graph.kept = zip(scan.styles, holds).map { style, hold in
                 if !style.isBuiltin, style.sample != 0, samples[style.sample] > 0 { return .referencedByCellXf }
                 return hold.kept
@@ -149,8 +146,7 @@ private struct StyleHold {
     let isRepeated: Bool
 
     /// By `cellStyles` entry.
-    static func all(_ scan: StyleSheetScan, _ mentions: StyleUses) -> [StyleHold] {
-        let forms = scan.styles.map { StyleNameForms($0.name) }
+    static func all(_ scan: StyleSheetScan, _ forms: [StyleNameForms], _ mentions: StyleUses) -> [StyleHold] {
         // by name: the last style that has it
         var owners: [String: Int] = [:]
         owners.reserveCapacity(forms.count)
@@ -350,7 +346,8 @@ struct StyleUses: Sendable {
 
     /// What one part gave.
     private struct PartUse: Sendable {
-        var names: Set<String> = []
+        /// Its bytes say that a name may stand there.
+        var mayNameStyle = false
         var hits = StyleMentionHits()
         var refusal: StyleRefusal?
         var macros: StyleMacroText.Kind?
@@ -358,7 +355,8 @@ struct StyleUses: Sendable {
     }
 
     static func gather(
-        _ search: StyleSearch, scan: StyleSheetScan, package: any ReadOnlyPackage, context: AnalysisContext
+        _ search: StyleSearch, scan: StyleSheetScan, forms: [StyleNameForms], package: any ReadOnlyPackage,
+        context: AnalysisContext
     ) async throws -> StyleUses {
         let limits = context.limits
         let width = limits.maxConcurrentPartReads
@@ -373,9 +371,7 @@ struct StyleUses: Sendable {
                 // not read to its end: it is searched like any other part
                 guard let found = sheet.styleMentions else { return nil }
                 use.hits = found
-                if found.mayNameStyle || sheet.refusal == .encoding {
-                    try parse(part, package, limits: limits, into: &use)
-                }
+                use.mayNameStyle = found.mayNameStyle || sheet.refusal == .encoding
             } catch let error as PartReadError {
                 if case .io = error { throw error }
                 use.refusal = .unreadableTable
@@ -385,8 +381,10 @@ struct StyleUses: Sendable {
             return use
         }
         var done: Set<PartName> = []
+        var naming: [PartName] = []
         for (part, use) in zip(worksheets, sheets) {
             guard let use else { continue }
+            if use.mayNameStyle { naming.append(part) }
             done.insert(part)
             uses.add(use, &hits)
             if use.hits.mayAskStyleName { uses.askingParts.append(part) }
@@ -430,14 +428,14 @@ struct StyleUses: Sendable {
                 use.hits = source.hits
                 // a program in Basic may have a function of that name
                 if !isXML { use.hits.mayAskStyleName = false }
-                guard isXML, part != scan.part else { return use }
+                guard isXML else { return use }
                 // the search for the word knows no other encoding, and neither does L2
                 guard XMLEncodingSniffer.isUTF8OrUTF16(head), XMLByteEncoding.sniff(head) != .unsupported else {
                     use.refusal = .unreadableTable
                     return use
                 }
                 // a table is read in any case: one that cannot be read may hold a name
-                if use.hits.mayNameStyle || isTable { try parse(part, package, limits: limits, into: &use) }
+                use.mayNameStyle = use.hits.mayNameStyle || isTable || !source.declaresNamespace
             } catch let error as PartReadError {
                 if case .io = error { throw error }
                 use.refusal = .unreadableTable
@@ -447,12 +445,14 @@ struct StyleUses: Sendable {
         var own = StyleMentionHits()
         for (part, use) in zip(rest, others) {
             if part == scan.part { own = use.hits }
+            if use.mayNameStyle { naming.append(part) }
             var none = StyleMentionHits()
             uses.add(use, &none)
             if part != scan.part { hits.add(use.hits) }
             if use.hits.mayAskStyleName { uses.askingParts.append(part) }
             uses.dxfWords[part] = use.dxfWords
         }
+        try await uses.readNames(in: naming, forms: forms, package: package, context: context)
         let macros = zip(rest, others).compactMap { part, use in use.macros.map { (part, $0) } }
         uses.hasMacros = !macros.isEmpty
         if !macros.isEmpty {
@@ -479,24 +479,35 @@ struct StyleUses: Sendable {
     }
 
     private mutating func add(_ use: PartUse, _ hits: inout StyleMentionHits) {
-        names.formUnion(use.names)
         hits.add(use.hits)
         if refusal == nil { refusal = use.refusal }
     }
 
-    private static func parse(
-        _ part: PartName, _ package: any ReadOnlyPackage, limits: ReadLimits, into use: inout PartUse
-    ) throws {
-        var names: Set<String> = []
-        let vocabulary = XMLVocabulary([])
-        let handler = ElementStream(vocabulary: vocabulary) { _, element in
-            element.forEachNamedAttribute { local, _, value in
-                if StyleGraph.namesStyle(local) { names.formUnion(StyleNameForms.of(value)) }
-            }
-            return .proceed
+    /// Reads the parts whose bytes promise a name. One that cannot be read may say any.
+    private mutating func readNames(
+        in parts: [PartName], forms: [StyleNameForms], package: any ReadOnlyPackage, context: AnalysisContext
+    ) async throws {
+        guard !parts.isEmpty else { return }
+        var wanted: Set<String> = []
+        for form in forms {
+            wanted.insert(form.plain)
+            if let resolved = form.resolved { wanted.insert(resolved) }
         }
-        _ = try readXML(package.stream(part), vocabulary: vocabulary, limits: limits, handler: handler)
-        use.names.formUnion(names)
+        let (texts, limits) = (wanted, context.limits)
+        let answers = try await forEachPart(parts, width: limits.maxConcurrentPartReads) { part -> Set<String>? in
+            let reader = StyleNameReader(wanted: texts)
+            do {
+                _ = try readXML(
+                    package.stream(part), vocabulary: XMLVocabulary([]), limits: limits, handler: reader)
+            } catch let error as PartReadError {
+                if case .io = error { throw error }
+                return nil
+            }
+            return reader.names
+        }
+        for answer in answers {
+            if let answer { names.formUnion(answer) } else if refusal == nil { refusal = .unreadableTable }
+        }
     }
 
     /// Where the report counts references to `dxfs`: not in the data of the user. An edit of `dxfs` may not rely on

@@ -149,7 +149,7 @@ private enum MergeReference {
                 pairs.append([source.url.path, copy.path])
                 wanted.append((file, Array(into.keys)))
             }
-            #expect(pairs.count == 17, "\(pairs.count)")
+            #expect(pairs.count == 18, "\(pairs.count)")
             let answers = try #require(try MergeReference.answers(pairs), "the reference failed")
             for (answer, want) in Swift.zip(answers, wanted) {
                 #expect(answer.problems == [], "\(want.file)")
@@ -370,7 +370,8 @@ private enum MergeReference {
 
     /// Without its end nobody knows what a suspicious part says; one that is not suspicious does not matter.
     @Test func aBrokenPartMayAsk() async throws {
-        for (text, isOffered) in [("<a><b>evaluate(</b>", false), ("<a><b>evaluated(</b>", true)] {
+        let start = "<a xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><b>"
+        for (text, isOffered) in [("\(start)evaluate(</b>", false), ("\(start)evaluated(</b>", true)] {
             let bytes = book([("Alpha", 1), ("Alpha 2", 1)], used: [1, 2], extra: [PackagePart("xl/odd.xml", text)])
             let output = try await withFile(bytes, extension: "xlsx") { try await propose($0) }
             #expect(output.opportunities.isEmpty != isOffered, "\(text)")

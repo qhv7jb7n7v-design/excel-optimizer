@@ -503,12 +503,46 @@
   ],
   "samplesAfter": 1
  },
+ "pos_named_by_pivot.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Left",
+    "referencedByTable"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ],
+   [
+    "Page",
+    "referencedByTable"
+   ],
+   [
+    "Whole",
+    "referencedByTable"
+   ]
+  ],
+  "note": "a pivot table names three cell styles (18.10.1.73)",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 4
+ },
  "pos_named_elsewhere.xlsx": {
   "blockers": [],
   "flags": {
    "macrosMayUseStyleNames": false
   },
   "kept": [
+   [
+    "Bar",
+    "referencedByTable"
+   ],
    [
     "Foo",
     "referencedByTable"
@@ -518,12 +552,42 @@
     "builtin"
    ]
   ],
-  "note": "a *CellStyle attribute holds a name in any XML part, not in tables only",
+  "note": "an attribute called after a style holds a name in any XML part; in markup that is not of Office any value does",
+  "offered": true,
+  "removed": [
+   "Baz"
+  ],
+  "samplesAfter": 3
+ },
+ "pos_named_unknown_place.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Baz",
+    "referencedByTable"
+   ],
+   [
+    "Foo",
+    "referencedByTable"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ],
+   [
+    "Qux",
+    "referencedByTable"
+   ]
+  ],
+  "note": "a whole value or text in markup that is not of Office may be a name; a part of one is not",
   "offered": true,
   "removed": [
    "Bar"
   ],
-  "samplesAfter": 2
+  "samplesAfter": 4
  },
  "pos_no_macros.xlsx": {
   "blockers": [],
