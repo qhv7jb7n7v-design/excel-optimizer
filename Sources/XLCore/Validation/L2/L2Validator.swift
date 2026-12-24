@@ -294,10 +294,7 @@ enum L2Validator {
                 return found(.unreadable)
             }
             guard let removal else { return found(.styles) }
-            guard removal.names == outcome.unusedNames + outcome.mergedNames,
-                removal.samples == outcome.removedSamples, removal.moved <= outcome.mergedNames,
-                removal.lonely <= outcome.unusedNames
-            else { return found(.counts) }
+            guard removal.matches(outcome) else { return found(.counts) }
             // a formula of Excel 4 may tell the name of the style of a cell, and a merge changes it
             if outcome.mergedNames > 0 {
                 let function = L2StyleNameFunction(

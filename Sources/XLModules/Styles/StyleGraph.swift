@@ -32,12 +32,17 @@ struct StyleGraph: Sendable {
         var written = formatsBySample
         // not written is sample 0, which the list counted them on
         if let first = written.indices.first { written[first] -= UInt32(clamping: scan.formatsWithoutSample) }
+        // a cell without a format is on the first of the formats
+        var normal = Set(scan.styles.filter(\.isNormal).map(\.sample))
+        normal.insert(0)
+        if let first = scan.formatSamples.first { normal.insert(Int(first)) }
         return StyleBasis(
             part: part, samples: scan.sampleCount, formats: scan.formatSamples.count, formatsBySample: written,
             names: scan.styles.indices.map { index in
                 StyleName(
                     sample: UInt32(clamping: scan.styles[index].sample), isUnused: kept[index] == nil,
-                    twin: twins.indices.contains(index) ? twins[index] : nil)
+                    twin: twins.indices.contains(index) ? twins[index] : nil,
+                    isNormal: normal.contains(scan.styles[index].sample))
             })
     }
 

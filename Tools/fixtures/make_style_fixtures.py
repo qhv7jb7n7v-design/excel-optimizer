@@ -239,10 +239,11 @@ def build_style003():
 
 # ------------------------------------------------------------------ STYLE-002, named styles (card O-06, section 2.4)
 
-def s2(name, parts, into=None, blockers=(), flags=None, samples_after=None, note=""):
+def s2(name, parts, into=None, blockers=(), macros=False, samples_after=None, to_normal=False, note=""):
     into = into or {}
     e = {"note": note, "offered": bool(into), "blockers": list(blockers), "into": into,
-         "flags": flags or {"macrosMayUseStyleNames": False}}
+         "mergesIntoNormal": to_normal,
+         "flags": {"macrosMayUseStyleNames": macros, "usedRangeChange": macros and to_normal}}
     if samples_after is not None:
         e["samplesAfter"] = samples_after
     add("STYLE-002", name, parts, e)
@@ -256,7 +257,15 @@ def build_style002():
        book(styles([N("Alpha", font=1), N("Alpha 2", font=2)], cellxfs=USED, same_fonts={2: 1}), TWO),
        {"Alpha 2": "Alpha"}, samples_after=2, note="different fontId, equal fonts: the same look")
     s2("pos_merge_into_normal.xlsx", book(styles([N("Normal 2", font=0)], cellxfs=(0, 1)), sheet((0, 1))),
-       {"Normal 2": "Normal"}, samples_after=1, note="a copy of Normal gives its cells to the sample 0")
+       {"Normal 2": "Normal"}, samples_after=1, to_normal=True, note="a copy of Normal gives its cells to the sample 0")
+    s2("pos_merge_into_normal_macro.xlsm",
+       book(styles([N("Normal 2", font=0)], cellxfs=(0, 1)), sheet((0, 1)), ext="xlsm"),
+       {"Normal 2": "Normal"}, macros=True, samples_after=1, to_normal=True,
+       note="macros: empty cells that now look like Normal leave the used range")
+    s2("pos_merge_into_normal_unused.xlsx", book(styles([N("Normal 2", font=0), N("Alpha", font=1), N("Alpha 2", font=1)],
+                                                       cellxfs=(0, 2, 3)), sheet((0, 1, 2))),
+       {"Normal 2": "Normal", "Alpha 2": "Alpha"}, samples_after=2,
+       note="no cell format is on the copy of Normal: no cell changes")
     s2("pos_merge_builtin.xlsx",
        book(styles([N("Zz", font=1), N("Title", font=1, builtin=15)], cellxfs=USED), TWO),
        {"Zz": "Title"}, samples_after=2, note="the built-in name stays even when it is longer")
@@ -291,7 +300,7 @@ def build_style002():
             table_xml=table(cols=(("A", ' dataCellStyle="A"'), ("B", ' dataCellStyle="B"')))),
        note="both names are used by a table")
     s2("pos_merge_macro_book.xlsm", book(styles([N("Alpha", font=1), N("Alpha 2", font=1)], cellxfs=USED), TWO, ext="xlsm"),
-       {"Alpha 2": "Alpha"}, flags={"macrosMayUseStyleNames": True}, samples_after=2,
+       {"Alpha 2": "Alpha"}, macros=True, samples_after=2,
        note="macros: a line about style names besides the confirmation")
 
 
@@ -299,7 +308,7 @@ def build_style002():
     s2("neg_merge_sample_zero.xlsx", book(styles([N("Copy", xf=0)])), note="a name on the sample 0 stays (K-1)")
     s2("pos_merge_sample_zero.xlsx",
        book(styles([N("Copy", xf=0), N("Twin", font=0)], cellxfs=(0, 1)), sheet((0, 1))),
-       {"Twin": "Normal"}, samples_after=1, note="a name on the sample 0 stays; the one on its own sample goes into Normal")
+       {"Twin": "Normal"}, samples_after=1, to_normal=True, note="a name on the sample 0 stays; the one on its own sample goes into Normal")
     s2("neg_merge_sample_unknown.xlsx",
        book(styles([N("Alpha", font=1), N("Alpha 2", font=1, inner='<extLst><ext uri="{0}"/></extLst>')], cellxfs=USED), TWO),
        note="a sample with content nobody knows stays with its name")
@@ -536,7 +545,7 @@ def check(folder):
                     fail(card, name, m)
             elif card == "STYLE-002":
                 p = R.plan_merge(parts, macros=name.endswith(".xlsm"))
-                for k in ("offered", "blockers", "flags", "into"):
+                for k in ("offered", "blockers", "flags", "into", "mergesIntoNormal"):
                     if p[k] != e[k]:
                         fail(card, name, f"{k}: {p[k]} != {e[k]}")
                 if p["offered"]:

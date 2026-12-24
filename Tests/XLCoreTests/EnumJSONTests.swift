@@ -232,9 +232,10 @@ private func expectUnknownKind<Value: Decodable>(_ type: Value.Type, sourceLocat
                 names: [
                     StyleName(sample: 0, isUnused: false),
                     StyleName(sample: 1, isUnused: true, twin: StyleTwin(look: 4, rank: 5, canGo: true)),
+                    StyleName(sample: 0, isUnused: false, isNormal: true),
                 ]), part: .unusedNames)
         let names =
-            #"[{"isUnused":false,"sample":0},{"isUnused":true,"sample":1,"twin":{"canGo":true,"look":4,"rank":5}}]"#
+            #"[{"isNormal":false,"isUnused":false,"sample":0},{"isNormal":false,"isUnused":true,"sample":1,"twin":{"canGo":true,"look":4,"rank":5}},{"isNormal":true,"isUnused":false,"sample":0}]"#
         let basis =
             #"{"formats":3,"formatsBySample":[1,0],"names":\#(names),"part":"/xl/worksheets/sheet1.xml","samples":2}"#
         try expectRoundTrip(change, #"{"basis":\#(basis),"part":"unusedNames"}"#)
@@ -257,8 +258,8 @@ private func expectUnknownKind<Value: Decodable>(_ type: Value.Type, sourceLocat
         )
         #expect(ChangeSet([PartChange(part: part, action: .editStyles(edit))]).scope == .full)
         try expectRoundTrip(
-            StyleOutcome(unusedNames: 1, mergedNames: 2, removedSamples: 3),
-            #"{"mergedNames":2,"removedSamples":3,"unusedNames":1}"#)
+            StyleOutcome(unusedNames: 1, mergedNames: 2, removedSamples: 3, mergesIntoNormal: true),
+            #"{"mergedNames":2,"mergesIntoNormal":true,"removedSamples":3,"unusedNames":1}"#)
         try expectRoundTrip(ConflictReason.styleBasisDiffers, #""styleBasisDiffers""#)
         try expectRoundTrip(L2Check.styles, #""styles""#)
     }

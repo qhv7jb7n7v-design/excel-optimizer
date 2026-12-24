@@ -50,11 +50,14 @@ public struct StyleName: Codable, Sendable, Hashable {
     public let isUnused: Bool
     /// nil: it takes no part in the merge.
     public let twin: StyleTwin?
+    /// Its sample is that of `Normal` or of a cell without a format.
+    public let isNormal: Bool
 
-    public init(sample: UInt32, isUnused: Bool, twin: StyleTwin? = nil) {
+    public init(sample: UInt32, isUnused: Bool, twin: StyleTwin? = nil, isNormal: Bool = false) {
         self.sample = sample
         self.isUnused = isUnused
         self.twin = twin
+        self.isNormal = isNormal
     }
 }
 
@@ -120,11 +123,15 @@ public struct StyleOutcome: Codable, Sendable, Hashable {
     public let unusedNames: Int
     public let mergedNames: Int
     public let removedSamples: Int
+    /// Cell formats went to the sample of `Normal`. Excel drops empty cells of such a format, so the used range of a
+    /// sheet, and Ctrl+End with it, may get smaller.
+    public let mergesIntoNormal: Bool
 
-    public init(unusedNames: Int, mergedNames: Int, removedSamples: Int) {
+    public init(unusedNames: Int, mergedNames: Int, removedSamples: Int, mergesIntoNormal: Bool = false) {
         self.unusedNames = unusedNames
         self.mergedNames = mergedNames
         self.removedSamples = removedSamples
+        self.mergesIntoNormal = mergesIntoNormal
     }
 }
 
