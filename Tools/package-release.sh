@@ -63,6 +63,8 @@ app=.build/xcode/Build/Products/Release/ExcelOptimizer.app
 Tools/check-app.sh "$app"
 built_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
 [[ "$built_version" == "$version" ]] || die "the built app says $built_version"
+built_date=$(/usr/libexec/PlistBuddy -c 'Print :XLSourceDate' "$app/Contents/Info.plist")
+[[ "$built_date" == "$(git log -1 --format=%ct)" ]] || die "the date in the app is not that of the commit: $built_date"
 
 # 3. The files. ditto keeps the bundle as it is (symlinks, modes, signature); --norsrc: no AppleDouble files.
 rm -rf "$out"

@@ -306,6 +306,8 @@ swift run xlopt analyze <книга.xlsx> --lang ru
 
 Приложение: проект `App/`, экраны и view models — таргет `XLApp`. Release-сборка — в
 `.build/xcode/Build/Products/Release/ExcelOptimizer.app`, подпись ad hoc, App Sandbox и Hardened Runtime.
+`Tools/build-app.sh` записывает в приложение дату коммита (`XLSourceDate`): от неё считается возраст версии. В сборке из
+Xcode даты нет, и приложение о возрасте молчит.
 
 ```bash
 Tools/build-app.sh
