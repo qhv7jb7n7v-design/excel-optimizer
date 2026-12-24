@@ -121,23 +121,14 @@ private func findingKeys(_ findings: [Finding], withParts: Bool) -> [String] {
 
     // MARK: .xlsb: BrtCalcProp (MS-XLSB, record 157)
 
-    /// The fixture's `.xlsb` with the record of `calcProp` rewritten: `length` bytes of payload, `flags` first.
-    private func binaryBook(length: Int, flags: UInt8) async throws -> [UInt8] {
-        let source = Fixtures.url("PKG-003/pos_calcchain.xlsb")
-        let gate = await preflight(source, limits: ReadLimits(), log: QuietLog())
-        let package = try #require(gate.package)
-        let context = try #require(gate.context)
-        var parts: [PackagePart] = []
-        for part in context.index.parts {
-            let bytes = try package.stream(part).readAll(maxBytes: 1 << 20)
-            let name = String(part.rawValue.dropFirst())
-            parts.append(
-                PackagePart(name, bytes: name == "xl/workbook.bin" ? try patched(bytes, length, flags) : bytes))
+    /// The fixture's `.xlsb` with the record of `calcProp` rewritten: `length` bytes of payload with `flags`, `copies` times.
+    private func binaryBook(length: Int, flags: UInt8, copies: Int = 1) async throws -> [UInt8] {
+        try await rebuilt(Fixtures.url("PKG-003/pos_calcchain.xlsb"), part: "xl/workbook.bin") {
+            try patched($0, length, flags, copies)
         }
-        return zip(parts)
     }
 
-    private func patched(_ workbook: [UInt8], _ length: Int, _ flags: UInt8) throws -> [UInt8] {
+    private func patched(_ workbook: [UInt8], _ length: Int, _ flags: UInt8, _ copies: Int) throws -> [UInt8] {
         // BrtCalcProp: type 157 takes two bytes (0x9D 0x01), then the size (one byte below 128)
         let at = try #require(workbook.indices.dropLast(3).first { workbook[$0] == 0x9D && workbook[$0 + 1] == 0x01 })
         let size = Int(workbook[at + 2])
@@ -145,11 +136,12 @@ private func findingKeys(_ findings: [Finding], withParts: Bool) -> [String] {
         var payload = Array(workbook[start..<start + size])
         payload = Array(payload.prefix(24)) + [flags, 0b1100_0000 >> 6] + Array(repeating: 0, count: max(size - 26, 0))
         payload = Array(payload.prefix(length))
-        return Array(workbook[..<at]) + [0x9D, 0x01, UInt8(length)] + payload + Array(workbook[(start + size)...])
+        let record = [0x9D, 0x01, UInt8(length)] + payload
+        return Array(workbook[..<at]) + (0..<copies).flatMap { _ in record } + Array(workbook[(start + size)...])
     }
 
-    private func risk(of book: [UInt8]) async throws -> (RiskLevel, [String]) {
-        try await withFile(book, extension: "xlsb") { url in
+    private func risk(of book: [UInt8], extension type: String = "xlsb") async throws -> (RiskLevel, [String]) {
+        try await withFile(book, extension: type) { url in
             let proposed = try await propose(url)
             let opportunity = try #require(proposed.output.opportunities.first)
             return (opportunity.risk, findingKeys(proposed.output.findings, withParts: false))
@@ -172,5 +164,42 @@ private func findingKeys(_ findings: [Finding], withParts: Bool) -> [String] {
         let result = try await risk(of: binaryBook(length: 25, flags: 0b0000_1010))
         #expect(result.0 == .medium)
         #expect(result.1 == ["calcSettingsUnknown"])
+    }
+
+    @Test func twoRecordsOfSettingsAreUnknown() async throws {
+        let result = try await risk(of: binaryBook(length: 26, flags: 0b0000_1010, copies: 2))
+        #expect(result.0 == .medium)
+        #expect(result.1 == ["calcSettingsUnknown"])
+    }
+
+    // MARK: .xlsx: calcPr
+
+    /// Only a clear "no" goes without a question.
+    @Test(arguments: [
+        ("", nil), ("<calcPr/>", nil), ("<calcPr iterate=\"0\"/>", nil), ("<calcPr iterate=\"false\"/>", nil),
+        ("<calcPr x:iterate=\"1\" xmlns:x=\"urn:x\"/>", nil), ("<x:calcPr iterate=\"1\" xmlns:x=\"urn:x\"/>", nil),
+        ("<calcPr iterate=\"1\"/>", "iterativeCalculation"), ("<calcPr iterate=\"true\"/>", "iterativeCalculation"),
+        ("<calcPr iterate=\"on\"/>", "calcSettingsUnknown"), ("<calcPr iterate=\"TRUE\"/>", "calcSettingsUnknown"),
+        ("<calcPr iterate=\" 1 \"/>", "calcSettingsUnknown"), ("<calcPr iterate=\"\"/>", "calcSettingsUnknown"),
+        ("<calcPr iterate=\"0\"/><calcPr iterate=\"1\"/>", "calcSettingsUnknown"),
+        ("<calcPr/><calcPr/>", "calcSettingsUnknown"),
+        (
+            "<mc:AlternateContent><mc:Choice Requires=\"x\">CALC</mc:Choice></mc:AlternateContent>",
+            "iterativeCalculation"
+        ),
+        ("<mc:AlternateContent><mc:Fallback>CALC</mc:Fallback></mc:AlternateContent>", "iterativeCalculation"),
+        ("<extLst><ext uri=\"x\">CALC</ext></extLst>", "iterativeCalculation"),
+    ])
+    func calcPrOfAWorkbook(settings: String, finding: String?) async throws {
+        let text = settings.replacing("CALC", with: "<calcPr iterate=\"1\"/>").replacing(
+            "<mc:AlternateContent>",
+            with: "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\">")
+        let book = try await rebuilt(Fixtures.url("PKG-003/pos_calcchain.xlsx"), part: "xl/workbook.xml") { bytes in
+            let workbook = String(decoding: bytes, as: UTF8.self).replacing(/<calcPr[^>]*>/, with: "")
+            return Array(workbook.replacing("</workbook>", with: text + "</workbook>").utf8)
+        }
+        let result = try await risk(of: book, extension: "xlsx")
+        #expect(result.0 == (finding == nil ? .low : .medium))
+        #expect(result.1 == (finding.map { [$0] } ?? []))
     }
 }
