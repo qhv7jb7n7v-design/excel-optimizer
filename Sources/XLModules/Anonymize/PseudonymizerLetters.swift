@@ -69,7 +69,7 @@ enum Letters {
 
     // MARK: Alphabets of the permutation
 
-    /// An alphabet in which a letter is replaced one to one (`MixedRadixPermutation`): the letter's index in it, in
+    /// An alphabet in which a letter is replaced one to one (`KeyedPermutation`): the letter's index in it, in
     /// lower case, is a digit of radix `count`; the replacement takes the case of the letter. Letters outside them
     /// (`ß`, Greek, Hangul, …) are replaced as before, by the hash of the word, which is not one to one.
     enum Group: UInt8 {

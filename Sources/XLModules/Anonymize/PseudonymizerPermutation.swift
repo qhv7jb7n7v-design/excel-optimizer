@@ -1,3 +1,5 @@
+import Synchronization
+
 /// The keys of `SipHash`: derived from the key of the anonymizer once (`Pseudonymizer.init`), never stored.
 struct SipKey: Sendable {
     let k0: UInt64
@@ -67,6 +69,17 @@ enum SipHash {
 enum MixedRadixPermutation {
     static let rounds = 4
 
+    /// The number of values of the domain (the product of `radices`), or `nil` once it passes `limit`.
+    static func size(_ radices: [UInt32], limit: UInt32) -> UInt32? {
+        var size: UInt32 = 1
+        for radix in radices {
+            let (product, overflow) = size.multipliedReportingOverflow(by: radix)
+            guard !overflow, product <= limit else { return nil }
+            size = product
+        }
+        return size
+    }
+
     /// - Parameter form: what else the permutation depends on (the domain, the attempt, the alphabets or the zeros
     ///   of the value): values of different forms are permuted independently.
     static func apply(_ values: inout [UInt32], radices: [UInt32], key: SipKey, form: [UInt8]) {
@@ -117,5 +130,81 @@ enum MixedRadixPermutation {
         bytes.append(UInt8(truncatingIfNeeded: value))
         bytes.append(UInt8(truncatingIfNeeded: value >> 8))
         bytes.append(UInt8(truncatingIfNeeded: value >> 16))
+    }
+}
+
+/// Review 0.5, В-5: in a small domain the rounds of `MixedRadixPermutation` hide little: a value of one digit or
+/// one letter has no other half, and its replacement was the value plus one number for the whole file (1…9 became
+/// 7, 8, 9, 1…6; `A…L` became `B…M`). A domain of at most `limit` values (one to three digits that are not zeros,
+/// one or two letters, a number of one significant digit, one letter of CJK) is permuted instead by a table,
+/// shuffled under the key (Fisher–Yates; the source of each swap is `SipHash(key, seed ‖ i)`): one to one and with
+/// no order to see. A larger domain keeps the rounds. Tables are built once per form and kept for the run.
+final class KeyedPermutation: Sendable {
+    static let limit: UInt32 = 4096
+    /// A value of one position (one letter of CJK or extension B): its table holds every value of `UInt16`.
+    static let singleLimit: UInt32 = 0x1_0000
+    /// At most this many tables are kept (8 KiB each, 128 KiB for one letter of a large alphabet); past it a table
+    /// is built for each value.
+    static let keptTables = 2048
+
+    let key: SipKey
+    private let tables = Mutex<[[UInt8]: [UInt16]]>([:])
+
+    init(key: SipKey) { self.key = key }
+
+    /// - Parameter form: what else the permutation depends on, as for `MixedRadixPermutation.apply`.
+    func apply(_ values: inout [UInt32], radices: [UInt32], form: [UInt8]) {
+        // one letter of a large alphabet (CJK, extension B) has no other half either: a table of up to 2^16
+        let limit = values.count == 1 ? Self.singleLimit : Self.limit
+        guard !values.isEmpty, let size = MixedRadixPermutation.size(radices, limit: limit) else {
+            MixedRadixPermutation.apply(&values, radices: radices, key: key, form: form)
+            return
+        }
+        var name: [UInt8] = [0x54] + form
+        for radix in radices {
+            name.append(UInt8(truncatingIfNeeded: radix))
+            name.append(UInt8(truncatingIfNeeded: radix >> 8))
+            name.append(UInt8(truncatingIfNeeded: radix >> 16))
+        }
+        let table = table(name, size: size)
+        // the value as one number, the first digit least significant
+        var index: UInt32 = 0
+        var weight: UInt32 = 1
+        for (value, radix) in zip(values, radices) {
+            index += (value % radix) * weight
+            weight *= radix
+        }
+        var replaced = UInt32(table[Int(index)])
+        for position in values.indices {
+            values[position] = replaced % radices[position]
+            replaced /= radices[position]
+        }
+    }
+
+    private func table(_ name: [UInt8], size: UInt32) -> [UInt16] {
+        if let table = tables.withLock({ $0[name] }) { return table }
+        let table = Self.shuffled(size: size, key: key, name: name)
+        tables.withLock { kept in
+            if kept.count < Self.keptTables { kept[name] = table }
+        }
+        return table
+    }
+
+    static func shuffled(size: UInt32, key: SipKey, name: [UInt8]) -> [UInt16] {
+        var table = (0..<size).map { UInt16(truncatingIfNeeded: $0) }
+        var input: [UInt8] = []
+        let seed = SipHash.hash(key, name)
+        for shift in 0..<8 { input.append(UInt8(truncatingIfNeeded: seed >> (8 * UInt64(shift)))) }
+        input += [0, 0]
+        var position = Int(size) - 1
+        while position > 0 {
+            input[8] = UInt8(truncatingIfNeeded: position)
+            input[9] = UInt8(truncatingIfNeeded: position >> 8)
+            // a 64-bit value modulo at most 2^16: the bias is below 2^-48
+            let other = Int(SipHash.hash(key, input) % UInt64(position + 1))
+            table.swapAt(position, other)
+            position -= 1
+        }
+        return table
     }
 }

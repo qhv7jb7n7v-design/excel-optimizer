@@ -13,8 +13,8 @@ struct Pseudonymizer: Sendable {
     /// The HMAC with the key and the label already in: copied for every value, so the key is prepared once, not
     /// once per value (T10: 100 MB of numbers took 95 s). The bytes are the same as hashing it all each time.
     private let labelled: KeyedHash
-    /// The key of the permutation of words and digits: `HMAC(key, label ‖ 0 ‖ 0xFE)`, its first 16 bytes.
-    private let permutationKey: SipKey
+    /// The permutation of words and digits; its key is `HMAC(key, label ‖ 0 ‖ 0xFE)`, its first 16 bytes.
+    private let permutation: KeyedPermutation
 
     init(key: SymmetricKey) {
         var mac = KeyedHash(key: key)
@@ -29,7 +29,7 @@ struct Pseudonymizer: Sendable {
             k0 |= UInt64(bytes[index]) << (8 * UInt64(index))
             k1 |= UInt64(bytes[8 + index]) << (8 * UInt64(index))
         }
-        permutationKey = SipKey(k0: k0, k1: k1)
+        permutation = KeyedPermutation(key: SipKey(k0: k0, k1: k1))
     }
 
     enum Domain: UInt8 {
@@ -234,7 +234,7 @@ struct Pseudonymizer: Sendable {
         return form
     }
 
-    /// One to one (`MixedRadixPermutation`): every letter of the word is an index in its alphabet (`Letters.Group`),
+    /// One to one (`KeyedPermutation`): every letter of the word is an index in its alphabet (`Letters.Group`),
     /// in lower case, and the word is permuted as one value; the letters keep their alphabet and their case. A word
     /// with a letter of no alphabet is replaced by its hash as before (not one to one). A letter written as a
     /// reference (`&#1048;`) is the letter it stands for; if its replacement needs more digits than the reference
@@ -257,7 +257,7 @@ struct Pseudonymizer: Sendable {
             radices.append(group.count)
             groups.append(group)
         }
-        MixedRadixPermutation.apply(&values, radices: radices, key: permutationKey, form: form)
+        permutation.apply(&values, radices: radices, form: form)
         var fallback: [UInt32?]?
         for (offset, position) in positions.enumerated() {
             let unit = units[position]
@@ -293,7 +293,7 @@ struct Pseudonymizer: Sendable {
     }
 
     /// Zero stays zero, anything else becomes 1…9, one to one: the digits that are not zeros are permuted as one
-    /// value of radix 9 (`MixedRadixPermutation`), the places of the zeros are its form. One function for a digit
+    /// value of radix 9 (`KeyedPermutation`), the places of the zeros are its form. One function for a digit
     /// string wherever it stands.
     private func replaceDigits(_ units: [PseudoUnit], _ token: Range<Int>, _ attempt: Int, _ result: inout [UInt32?]) {
         var positions: [Int] = []
@@ -308,8 +308,7 @@ struct Pseudonymizer: Sendable {
             values.append(unit.scalar - 0x31)
         }
         guard !positions.isEmpty else { return }
-        MixedRadixPermutation.apply(
-            &values, radices: [UInt32](repeating: 9, count: values.count), key: permutationKey, form: form)
+        permutation.apply(&values, radices: [UInt32](repeating: 9, count: values.count), form: form)
         for (offset, position) in positions.enumerated() { result[position] = 0x31 + values[offset] }
     }
 

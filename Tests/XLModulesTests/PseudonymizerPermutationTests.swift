@@ -36,6 +36,58 @@ import Testing
         #expect(seen.count == 26 * 9 * 33)
     }
 
+    /// Review 0.5, В-5: a small domain is permuted by a table, one to one, for every size of it.
+    static let smallDomains: [[UInt32]] = [
+        [9], [26], [33], [9, 9], [26, 26], [9, 9, 9], [33, 33], [0x9FA5 - 0x4E00 + 1],
+    ]
+
+    @Test(arguments: smallDomains)
+    func theKeyedTableIsABijection(_ radices: [UInt32]) {
+        let permutation = KeyedPermutation(key: SipKey(k0: 3, k1: 4))
+        let size = radices.reduce(1, *)
+        var seen: Set<[UInt32]> = []
+        for index in 0..<size {
+            var rest = index
+            var values = radices.map { radix -> UInt32 in
+                defer { rest /= radix }
+                return rest % radix
+            }
+            permutation.apply(&values, radices: radices, form: [7])
+            #expect(zip(values, radices).allSatisfy { $0 < $1 })
+            seen.insert(values)
+        }
+        #expect(seen.count == Int(size))
+    }
+
+    /// Review 0.5, В-5: one digit, one letter, a number of one significant digit and a letter with a digit were
+    /// shifted by one number for the whole file (1…9 became 7, 8, 9, 1…6). Now neither a shift nor the same order.
+    static let shortSets: [[String]] = {
+        let digits: [String] = (1...9).map { String($0) }
+        let tens: [String] = (1...9).map { "\($0)0" }
+        let tenths: [String] = (1...9).map { "0.\($0)" }
+        let latin: [String] = (UInt8(ascii: "A")...UInt8(ascii: "Z")).map { String(UnicodeScalar($0)) }
+        let cyrillic: [String] = (0x430...0x44F).compactMap { UnicodeScalar(UInt32($0)).map(String.init) }
+        let quarters: [String] = (1...9).map { "Q\($0)" }
+        let cells: [String] = ["A1", "B1", "C1", "D1", "E1", "F1", "G1", "H1", "I1"]
+        return [digits, tens, tenths, latin, cyrillic, quarters, cells]
+    }()
+
+    @Test(arguments: shortSets)
+    func shortValuesAreShuffledNotShifted(_ values: [String]) {
+        let replaced = values.map { pseudonymizer.text($0) }
+        #expect(Set(replaced).count == values.count)
+        let old = values.map { Array($0.unicodeScalars).map(\.value) }
+        let new = replaced.map { Array($0.unicodeScalars).map(\.value) }
+        for position in old[0].indices {
+            let shifts = Set(zip(old, new).map { Int($1[position]) - Int($0[position]) })
+            // a position whose letters or digits differ changes by more than one shift (and its wrap-around)
+            guard Set(old.map { $0[position] }).count > 1 else { continue }
+            #expect(shifts.count > 2, "\(values) → \(replaced)")
+        }
+        let sorted = zip(values, replaced).sorted { $0.0 < $1.0 }.map(\.1)
+        #expect(sorted != sorted.sorted(), "\(values) → \(replaced)")
+    }
+
     @Test func wordsOfTwoLettersNeverMeet() {
         var latin: Set<String> = []
         var cyrillic: Set<String> = []
