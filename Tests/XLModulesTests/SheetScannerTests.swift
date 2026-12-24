@@ -401,6 +401,24 @@ private func utf16(_ text: String) -> [UInt8] {
             ])
     }
 
+    /// The formula of a threshold stands in an attribute, and counts in a rule nobody edits too.
+    @Test(arguments: ["colorScale", "dataBar", "iconSet"]) func thresholdsThatReadAFormat(rule: String) throws {
+        func outside(_ formula: String, _ wrapper: (String) -> String = { $0 }) throws -> [String] {
+            let block =
+                "<conditionalFormatting sqref=\"A1\"><cfRule type=\"\(rule)\" priority=\"1\"><\(rule)>"
+                + "<cfvo type=\"min\"/><cfvo type=\"formula\" val=\"\(formula)\"/></\(rule)></cfRule></conditionalFormatting>"
+            return try Array(scan("", after: wrapper(block)).formatFormulasOutsideCells)
+        }
+        let formula = "CELL(&quot;format&quot;,B5)"
+        #expect(try outside(formula) == ["CELL(\"format\",B5)"])
+        #expect(try outside("B5") == [])
+        #expect(
+            try outside(formula) {
+                "<mc:AlternateContent><mc:Choice Requires=\"x\">\($0)</mc:Choice></mc:AlternateContent>"
+            }
+                == ["CELL(\"format\",B5)"])
+    }
+
     @Test func pairWithAnExtendedRule() throws {
         let scan = try scan(
             "",
