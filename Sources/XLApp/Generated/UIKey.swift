@@ -26,6 +26,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case findingsCode = "ui.findings.code"
     case findingsFormatModule = "ui.findings.formatModule"
     case findingsModule = "ui.findings.module"
+    case findingsNotes = "ui.findings.notes"
     case findingsObjects = "ui.findings.objects"
     case imagesCount = "ui.images.count"
     case imagesDuplicates = "ui.images.duplicates"

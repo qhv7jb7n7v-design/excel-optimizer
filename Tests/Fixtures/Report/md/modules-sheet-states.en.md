@@ -21,18 +21,14 @@
 
 ### Sheets
 
-- Hidden sheets: 1.
+- `A-02.hiddenSheets` — Hidden sheets: 1.
   - What it can lead to: Hidden sheets may hold data you do not expect to pass on.
   - What to do: Check them before sending the file.
   - Objects: /xl/worksheets/sheet3.xml
-- “Very hidden” sheets (not listed by Excel’s Unhide command): 1.
+- `A-02.veryHiddenSheets` — “Very hidden” sheets (not listed by Excel’s Unhide command): 1.
   - What it can lead to: Such sheets are not listed in Excel and may hold data you do not expect to pass on.
   - What to do: Check them in the VBA editor before sending the file.
   - Objects: /xl/worksheets/sheet4.xml
-
-## File findings
-
-No findings.
 
 ## Modules
 
@@ -103,13 +99,6 @@ No external links.
 #### Styles
 
 The file has no styles part.
-
-#### Notes
-
-- `A-02.hiddenSheets` — Hidden sheets: 1.
-  - Objects: /xl/worksheets/sheet3.xml
-- `A-02.veryHiddenSheets` — “Very hidden” sheets (not listed by Excel’s Unhide command): 1.
-  - Objects: /xl/worksheets/sheet4.xml
 
 ### A-03
 

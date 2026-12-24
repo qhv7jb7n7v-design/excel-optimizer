@@ -32,6 +32,7 @@ private func problems(_ findings: [Finding], _ language: ReportLanguage) async t
         try await report(findings), redaction: testRedaction(.userJSON))
     let lines = markdown.components(separatedBy: "\n")
     let title = language == .ru ? "## Проблемы" : "## Problems"
+    #expect(lines.filter { $0 == title }.count == 1)
     let start = try #require(lines.firstIndex(of: title))
     let rest = lines[(start + 1)...]
     return Array(rest.prefix { !$0.hasPrefix("## ") })
@@ -110,6 +111,25 @@ private func problems(_ findings: [Finding], _ language: ReportLanguage) async t
     func aReportWithNothingWrongSaysSo(language: ReportLanguage) async throws {
         let lines = try await problems([finding("A-04.styleOverview", .info)], language)
         #expect(lines.filter { !$0.isEmpty } == [language == .ru ? "Проблем не найдено." : "No problems found."])
+    }
+
+    /// What "Problems" lists is not listed again, and a note is listed once, below.
+    @Test(arguments: ReportLanguage.allCases)
+    func nothingIsSaidTwice(language: ReportLanguage) async throws {
+        let findings = [
+            finding("A-02.hiddenSheets", .info), finding("X-09.broken", .error), finding("A-04.styleOverview", .info),
+        ]
+        let markdown = MarkdownRenderer(language: language).render(
+            try await report(findings), redaction: testRedaction(.userJSON))
+        for found in findings {
+            #expect(markdown.components(separatedBy: "`\(found.code.rawValue)`").count == 2, "\(markdown)")
+        }
+        #expect(markdown.contains(language == .ru ? "- Ошибка: `X-09.broken`" : "- Error: `X-09.broken`"))
+        let notes = language == .ru ? "## Заметки по файлу" : "## File notes"
+        #expect(markdown.contains(notes))
+        let without = MarkdownRenderer(language: language).render(
+            try await report([findings[0]]), redaction: testRedaction(.userJSON))
+        #expect(!without.contains(notes), "\(without)")
     }
 
     /// JSON gets `topic` for a problem; a note has no such key, and without the catalog nothing changes.

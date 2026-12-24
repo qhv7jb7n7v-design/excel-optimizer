@@ -20,6 +20,9 @@ public struct ReportScreen: Sendable {
     public let findingsSummary: String
     /// Of Preflight and of all modules, the worst first; only the groups that have something.
     public let findingGroups: [ReportFindingGroup]
+    /// The section "Problems": what of `findingGroups` is a problem, by topic, and the rest.
+    public let problems: [ReportProblemTopic]
+    public let noteGroups: [ReportFindingGroup]
     /// The three heaviest categories, for the overview.
     public let heaviest: [ReportCategoryRow]
     public let weightMap: ReportModule<ReportWeightMap>?
@@ -51,6 +54,25 @@ public struct ReportFindingGroup: Sendable, Equatable, Identifiable {
     public let rows: [ReportFindingRow]
 
     public var id: Severity { severity }
+}
+
+public struct ReportProblemTopic: Sendable, Equatable, Identifiable {
+    public let topic: ProblemTopic
+    public let title: String
+    public let rows: [ReportProblemRow]
+
+    public var id: ProblemTopic { topic }
+}
+
+/// The same problem of several places is one row.
+public struct ReportProblemRow: Sendable, Equatable, Identifiable {
+    /// The head of the row and its details: code, module and places.
+    public let finding: ReportFindingRow
+    public let wordings: [String]
+    /// Whole lines: "What it can lead to: …".
+    public let why, advice, fix: String?
+
+    public var id: Int { finding.id }
 }
 
 /// A module section: its status and findings, and the content when it completed.

@@ -25,25 +25,25 @@
 
 ### Связи
 
-- Связи с другими книгами или источниками: 1.
+- `A-02.externalLinksPresent` — Связи с другими книгами или источниками: 1.
   - Чем грозит: Книга зависит от других файлов; без них значения могут устареть.
   - Что делать: Проверьте, нужна ли каждая связь.
   - Объекты: /xl/externalLinks/externalLink1.bin
 
 ### Листы
 
-- Скрытые листы: 1.
+- `A-02.hiddenSheets` — Скрытые листы: 1.
   - Чем грозит: В скрытых листах могут быть данные, которые вы не ждёте передать.
   - Что делать: Проверьте их перед отправкой файла.
   - Объекты: /xl/worksheets/sheet2.bin
-- «Очень скрытые» листы (их нет в списке команды «Показать» в Excel): 1.
+- `A-02.veryHiddenSheets` — «Очень скрытые» листы (их нет в списке команды «Показать» в Excel): 1.
   - Чем грозит: Таких листов нет в списке Excel, и в них могут быть данные, которые вы не ждёте передать.
   - Что делать: Проверьте их в редакторе VBA перед отправкой файла.
   - Объекты: /xl/worksheets/sheet3.bin
 
 ### Файл
 
-- Случаев: 7
+- Предупреждение: `A-01.noContentType` — Случаев: 7
   - У части /xl/comments1.bin не указан тип содержимого.
   - У части /xl/externalLinks/externalLink1.bin не указан тип содержимого.
   - У части /xl/pivotCache/pivotCacheDefinition1.bin не указан тип содержимого.
@@ -54,10 +54,6 @@
   - Чем грозит: Excel может потребовать восстановления книги при открытии.
   - Что делать: Откройте книгу в Excel и сохраните заново.
   - Объекты: /xl/comments1.bin; /xl/externalLinks/externalLink1.bin; /xl/pivotCache/pivotCacheDefinition1.bin; /xl/pivotTables/pivotTable1.bin; /xl/slicers/slicer1.bin; /xl/styles.bin; /xl/tables/table1.bin
-
-## Находки по файлу
-
-Находок нет.
 
 ## Модули
 
@@ -105,23 +101,6 @@
 
 Неучтённые байты: 0 Б
 
-#### Предупреждения
-
-- `A-01.noContentType` — У части /xl/comments1.bin не указан тип содержимого.
-  - Объекты: /xl/comments1.bin
-- `A-01.noContentType` — У части /xl/externalLinks/externalLink1.bin не указан тип содержимого.
-  - Объекты: /xl/externalLinks/externalLink1.bin
-- `A-01.noContentType` — У части /xl/pivotCache/pivotCacheDefinition1.bin не указан тип содержимого.
-  - Объекты: /xl/pivotCache/pivotCacheDefinition1.bin
-- `A-01.noContentType` — У части /xl/pivotTables/pivotTable1.bin не указан тип содержимого.
-  - Объекты: /xl/pivotTables/pivotTable1.bin
-- `A-01.noContentType` — У части /xl/slicers/slicer1.bin не указан тип содержимого.
-  - Объекты: /xl/slicers/slicer1.bin
-- `A-01.noContentType` — У части /xl/styles.bin не указан тип содержимого.
-  - Объекты: /xl/styles.bin
-- `A-01.noContentType` — У части /xl/tables/table1.bin не указан тип содержимого.
-  - Объекты: /xl/tables/table1.bin
-
 ### A-02
 
 Выполнен
@@ -156,15 +135,6 @@
 #### Стили
 
 нет данных (двоичная часть .xlsb)
-
-#### Замечания
-
-- `A-02.externalLinksPresent` — Связи с другими книгами или источниками: 1.
-  - Объекты: /xl/externalLinks/externalLink1.bin
-- `A-02.hiddenSheets` — Скрытые листы: 1.
-  - Объекты: /xl/worksheets/sheet2.bin
-- `A-02.veryHiddenSheets` — «Очень скрытые» листы (их нет в списке команды «Показать» в Excel): 1.
-  - Объекты: /xl/worksheets/sheet3.bin
 
 ### A-03
 

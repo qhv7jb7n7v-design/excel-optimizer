@@ -67,7 +67,7 @@ struct ReportSectionContent: View {
             case .overview:
                 ReportOverview(screen: screen, text: text)
             case .findings:
-                FindingsList(groups: screen.findingGroups, text: text)
+                ProblemsView(topics: screen.problems, notes: screen.noteGroups, text: text)
             case .weightMap:
                 if let module = screen.weightMap {
                     ReportModuleSection(module: module, text: text) { WeightMapView(map: $0, text: text) }

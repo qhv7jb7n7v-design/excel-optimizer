@@ -9,7 +9,7 @@ public struct ReportPresenter: Sendable {
 
     let localizer: Localizer
     let wording: ReportWording
-    private let redaction = Redaction(profile: .interface, key: nil)
+    let redaction = Redaction(profile: .interface, key: nil)
 
     public init(language: ReportLanguage) {
         localizer = Localizer(language: language)
@@ -24,6 +24,9 @@ public struct ReportPresenter: Sendable {
         let preflight = rows(snapshot.preflightFindings, module: formatModule, &nextID)
 
         var all = preflight
+        var shownFindings = snapshot.preflightFindings
+        var modules: [FindingCode: String] = [:]
+        for finding in snapshot.preflightFindings { modules[finding.code] = formatModule }
         let counted = FindingOverlap.hasStyleCounts(snapshot.modules.map(\.report))
         var weight: ReportModule<ReportWeightMap>?
         var structure: ReportModule<ReportStructure>?
@@ -35,6 +38,8 @@ public struct ReportPresenter: Sendable {
             let shown = entry.findings.filter { !FindingOverlap.isCovered($0.code, byStyleCounts: counted) }
             let found = rows(shown, module: title, &nextID)
             all += found
+            shownFindings += shown
+            for finding in shown { modules[finding.code] = title }
             switch entry.module.rawValue {
             case "A-01":
                 let content = (entry.report as? WeightMap).map { weightMap(WeightMapDigest($0)) }
@@ -63,12 +68,9 @@ public struct ReportPresenter: Sendable {
             if styles != nil { sections.append(.styles) }
         }
 
-        let groups = [Severity.error, .warning, .info].compactMap { severity -> ReportFindingGroup? in
-            let group = all.filter { $0.severity == severity }
-            if group.isEmpty { return nil }
-            return ReportFindingGroup(
-                severity: severity, title: localizer.string("md.severity.\(severity.rawValue)"), rows: group)
-        }
+        // a problem is a matter of its code and severity, so the rows of the notes are found by the same two
+        let noted = Set(
+            shownFindings.filter { ProblemCatalog.topic(of: $0) == nil }.map { safe($0.code.rawValue) })
         let errors = all.count { $0.severity == .error }
         let warnings = all.count { $0.severity == .warning }
         let notes = all.count { $0.severity == .info }
@@ -78,8 +80,19 @@ public struct ReportPresenter: Sendable {
             errorCount: errors, warningCount: warnings, noteCount: notes,
             findingsSummary: localizer.string(
                 "md.summary.findings", [.integer(Int64(errors)), .integer(Int64(warnings)), .integer(Int64(notes))]),
-            findingGroups: groups, heaviest: heaviest, weightMap: weight, structure: structure, images: images,
+            findingGroups: groups(all), problems: problems(shownFindings, modules: modules),
+            noteGroups: groups(all.filter { $0.severity == .info && noted.contains($0.code) }),
+            heaviest: heaviest, weightMap: weight, structure: structure, images: images,
             styles: styles)
+    }
+
+    private func groups(_ rows: [ReportFindingRow]) -> [ReportFindingGroup] {
+        [Severity.error, .warning, .info].compactMap { severity in
+            let group = rows.filter { $0.severity == severity }
+            if group.isEmpty { return nil }
+            return ReportFindingGroup(
+                severity: severity, title: localizer.string("md.severity.\(severity.rawValue)"), rows: group)
+        }
     }
 
     private func summary(_ result: AnalysisResult) -> ReportFileSummary {
@@ -139,7 +152,7 @@ public struct ReportPresenter: Sendable {
         }
     }
 
-    private func describe(_ subject: ObjectRef) -> String {
+    func describe(_ subject: ObjectRef) -> String {
         switch subject {
         case .part(let part), .sheet(.part(let part)):
             safe(part.rawValue)
