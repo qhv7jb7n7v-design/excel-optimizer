@@ -7,7 +7,7 @@ import XLPackage
 struct StyleGraph: Sendable {
     /// Why a named style stays; the raw values are the codes of the card.
     enum Kept: String, Sendable {
-        case builtin, normal, referencedByCellXf, referencedByTable, repeatedName
+        case builtin, normal, referencedByCellXf, referencedByTable, referencedByMacro, repeatedName
         case hasExtension = "extension"
     }
 
@@ -112,6 +112,7 @@ struct StyleGraph: Sendable {
                 if style.isBuiltin { return .builtin }
                 if style.sample == 0 { return .normal }
                 if !mentions.names.isDisjoint(with: forms) { return .referencedByTable }
+                if !mentions.macroNames.isDisjoint(with: forms) { return .referencedByMacro }
                 // which of them Excel takes for the name is not known
                 if forms.contains(where: { timesNamed[$0, default: 0] > 1 }) { return .repeatedName }
                 if style.hasExtension || scan.extendedSamples.contains(style.sample) { return .hasExtension }
@@ -143,7 +144,7 @@ struct StyleGraph: Sendable {
 
 extension StyleGraph {
     /// Which names look the same, and in what order they are preferred (card O-06, 2.4): visible, built-in, held by a
-    /// table, short, early. Empty when the lists cannot be told apart.
+    /// table or a macro, short, early. Empty when the lists cannot be told apart.
     fileprivate static func twins(
         _ scan: StyleSheetScan, mentions: StyleUses, timesNamed: [String: Int], hold: (StyleEntry) -> Kept?,
         _ package: any ReadOnlyPackage, _ context: AnalysisContext
@@ -201,7 +202,7 @@ extension StyleGraph {
                 ![1, 2].contains(lists.builtinNumbers[index]),
                 !forms.contains(where: { timesNamed[$0, default: 0] > 1 }), let look = lookOfSample[style.sample]
             else { continue }
-            let isHeld = !mentions.names.isDisjoint(with: forms)
+            let isHeld = !mentions.names.isDisjoint(with: forms) || !mentions.macroNames.isDisjoint(with: forms)
             members.append(
                 Member(
                     index: index, look: look, canGo: hold(style) == nil,
@@ -278,6 +279,8 @@ private final class StyleWordFinder: XMLEventHandler {
 struct StyleUses: Sendable {
     /// By `StyleNameForms`.
     var names: Set<String>
+    /// The names that stand in the text of a macro, by `StyleNameForms`.
+    var macroNames: Set<String> = []
     /// GUIDs that stand somewhere besides their own style.
     var guids: Set<String> = []
     var refusal: StyleRefusal?
@@ -287,6 +290,7 @@ struct StyleUses: Sendable {
         var names: Set<String> = []
         var hits = StyleMentionHits()
         var refusal: StyleRefusal?
+        var macros: StyleMacroText.Kind?
     }
 
     static func gather(
@@ -348,6 +352,7 @@ struct StyleUses: Sendable {
                     if !isXML { isXML = looksLikeXML(head) }
                     if count == 0 || (!isXML && isImage(part, context)) { break }
                 }
+                use.macros = StyleMacroText.kind(of: part, head: head, isXML: isXML, context)
                 // the word in what is no XML is no attribute
                 guard isXML || !isImage(part, context) else { return use }
                 use.hits = source.hits
@@ -371,6 +376,11 @@ struct StyleUses: Sendable {
             var none = StyleMentionHits()
             uses.add(use, &none)
             if part != scan.part { hits.add(use.hits) }
+        }
+        let macros = zip(rest, others).compactMap { part, use in use.macros.map { (part, $0) } }
+        if !macros.isEmpty {
+            let names = scan.styles.filter { !$0.isBuiltin && $0.sample != 0 }.map(\.name)
+            uses.macroNames = try StyleMacroText.names(names, in: macros, of: package, limits: limits)
         }
         // in its own part a GUID stands once, in its style
         for (guid, number) in search.guids

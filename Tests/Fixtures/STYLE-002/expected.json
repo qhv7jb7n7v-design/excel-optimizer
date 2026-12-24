@@ -45,6 +45,17 @@
   "note": "a formula asks for the name of a style",
   "offered": false
  },
+ "neg_merge_macro_names.xlsm": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
+  },
+  "into": {},
+  "mergesIntoNormal": false,
+  "note": "a macro says both names",
+  "offered": false
+ },
  "neg_merge_no_normal.xlsx": {
   "blockers": [
    "unexpectedMarkup"
@@ -198,6 +209,20 @@
   },
   "mergesIntoNormal": false,
   "note": "macros: a line about style names besides the confirmation",
+  "offered": true,
+  "samplesAfter": 2
+ },
+ "pos_merge_macro_name.xlsm": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": true,
+   "usedRangeChange": false
+  },
+  "into": {
+   "Alpha": "Long name"
+  },
+  "mergesIntoNormal": false,
+  "note": "a name in a macro is the one that stays",
   "offered": true,
   "samplesAfter": 2
  },

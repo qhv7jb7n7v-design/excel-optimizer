@@ -90,7 +90,7 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
 @Suite struct StyleGraphFixtureTests {
     @Test func namedStyleFixtures() async throws {
         let cases = try expected("STYLE-003")
-        #expect(cases.count == 29)
+        #expect(cases.count == 35)
         for (file, want) in cases {
             let found = try await graph(at: Fixtures.url("STYLE-003/\(file)"))
             let comment = Comment(rawValue: file)
@@ -483,5 +483,107 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
 
     @Test func noBasisWhenRefused() async throws {
         #expect(try await graph(styleSheet(formats: "<xf xfId=\"9\"/>")).basis == nil)
+    }
+}
+
+/// Names in the text of macros (STYLE-003, 4). The projects are those of the fixtures.
+@Suite struct StyleGraphMacroTests {
+    private static let vba = PartName(rawValue: "/xl/vbaProject.bin")
+
+    /// It says `Old look` in a comment.
+    private static func project() async throws -> [UInt8] {
+        let gate = await preflight(
+            Fixtures.url("STYLE-003/neg_macro_comment.xlsm"), limits: ReadLimits(), log: SilentLog())
+        return try #require(gate.package).stream(vba).readAll(maxBytes: 1 << 20)
+    }
+
+    /// Whatever the package calls the part: L2 does not ask it either.
+    @Test(arguments: [
+        ("xl/vbaProject.bin", ""), ("customXml/a.dat", "text/plain"), ("xl/media/image1.png", "image/png"),
+        ("xl/strange.xml", "application/xml"),
+    ])
+    func aProjectAnywhere(path: String, type: String) async throws {
+        let types = type.isEmpty ? "" : "<Override PartName=\"/\(path)\" ContentType=\"\(type)\"/>"
+        let part = PackagePart(path, bytes: try await Self.project())
+        let found = try await graph(styleSheet(["Old look", "Foo"]), extra: [part], types: types)
+        if found.refusal == nil {
+            #expect(removed(found) == ["Foo"])
+            #expect(found.kept[1] == .referencedByMacro)
+        } else {
+            #expect(path.hasSuffix(".xml") && found.refusal == .unreadableTable)
+        }
+    }
+
+    @Test(arguments: [
+        ("xl/macrosheets/sheet1.xml", "<macrosheet><f>APPLY.STYLE(&quot;FOO&quot;)</f></macrosheet>", true),
+        ("xl/odd.xml", "<x:macrosheet xmlns:x=\"urn:x\"><v>Fo<!-- -->o</v></x:macrosheet>", true),
+        (
+            "xl/odd.xml",
+            "<macrosheet xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\">"
+                + "<mc:AlternateContent><mc:Choice Requires=\"a\"><f>Foo</f></mc:Choice></mc:AlternateContent></macrosheet>",
+            true
+        ),
+        ("xl/macrosheets/a.xml", "<a>Foo</a>", true),
+        ("xl/odd.xml", "<macrosheet><f>Fo</f><f>o</f></macrosheet>", false),
+        ("xl/odd.xml", "<sheet><f>Foo</f></sheet>", false),
+    ])
+    func aMacroSheet(path: String, text: String, isHeld: Bool) async throws {
+        for bytes in [Array(text.utf8), utf16(text)] {
+            let found = try await graph(styleSheet(["Foo", "Bar"]), extra: [PackagePart(path, bytes: bytes)])
+            #expect(removed(found) == (isHeld ? ["Bar"] : ["Foo", "Bar"]))
+        }
+    }
+
+    /// Only by its relationship: the root is another one and the word stands nowhere.
+    @Test func aMacroSheetByItsRelationship() async throws {
+        let more =
+            "<Relationship Id=\"r9\" Type=\"http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet\" "
+            + "Target=\"odd.xml\"/>"
+        let found = try await graph(
+            styleSheet(["Foo"]), extra: [PackagePart("xl/odd.xml", "<a>Foo</a>")], moreRelationships: more)
+        #expect(removed(found) == [])
+    }
+
+    @Test func aMacroSheetByItsType() async throws {
+        let type = "<Override PartName=\"/xl/odd.xml\" ContentType=\"application/vnd.ms-excel.intlmacrosheet+xml\"/>"
+        let found = try await graph(
+            styleSheet(["Foo"]), extra: [PackagePart("xl/odd.xml", "<a>Foo</a>")], types: type)
+        #expect(removed(found) == [])
+    }
+
+    /// The part of a sheet that is a macro sheet by its root.
+    @Test func aWorksheetThatIsAMacroSheet() async throws {
+        let found = try await graph(
+            styleSheet(["Foo"]), sheet: "<macrosheet xmlns=\"\(main)\"><f>Foo</f></macrosheet>")
+        #expect(removed(found) == [])
+    }
+
+    /// The module and L2 look in two ways, and L2 may never find more: it would refuse what the module offered.
+    @Test func bothSearchesFindTheSame() {
+        var random = SystemRandomNumberGenerator()
+        let letters = ["a", "B", "б", "Ё", "ß", "SS", "İ", "i", "Σ", "ς", "é", "e\u{301}", " ", "\"", "_x0042_", "2"]
+        func text(_ length: ClosedRange<Int>) -> String {
+            (0..<Int.random(in: length, using: &random)).map { _ in letters.randomElement(using: &random) ?? "" }
+                .joined()
+        }
+        var hits = 0
+        for _ in 0..<3_000 {
+            let names = (0..<4).map { _ in text(1...4) }
+            let body = text(0...40)
+            let folded = NameKey.ofBinary(body)
+            var any = false
+            for name in names {
+                let keys = StyleNameForms.of(name).flatMap { [$0, $0.replacing("\"", with: "\"\"")] }
+                var search = SubstringSearch(keys.map { String(decoding: NameKey.of($0), as: UTF8.self) })
+                let isSearched = search.look(in: folded)
+                #expect(isSearched)
+                let isFound = search.found.contains(true)
+                #expect(L2StyleMacros(L2StyleText(name).spellings).areSaid(in: body) == isFound, "\(name) | \(body)")
+                any = any || isFound
+            }
+            #expect(L2StyleMacros(names.flatMap { L2StyleText($0).spellings }).areSaid(in: body) == any)
+            hits += any ? 1 : 0
+        }
+        #expect(hits > 300 && hits < 2_900)
     }
 }

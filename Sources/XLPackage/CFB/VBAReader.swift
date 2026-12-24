@@ -443,7 +443,7 @@ extension VBAProject {
 
 /// Finds many needles in a text with a rolling hash, one pass per length of a needle: the time does not depend on how
 /// many needles there are. Equal hashes are checked by the bytes.
-struct SubstringSearch {
+package struct SubstringSearch {
     private static let base: UInt64 = 0x9E37_79B9_7F4A_7C15
 
     /// The needles of one length.
@@ -471,13 +471,13 @@ struct SubstringSearch {
 
     private let needles: [[UInt8]]
     private var groups: [Group]
-    private(set) var found: [Bool]
+    package private(set) var found: [Bool]
 
     /// How many times a text is passed: the lengths with a needle still to find.
     var passes: Int { groups.count { !$0.byHash.isEmpty } }
 
     /// An empty needle is never found.
-    init(_ keys: [String]) {
+    package init(_ keys: [String]) {
         needles = keys.map { Array($0.utf8) }
         found = [Bool](repeating: false, count: keys.count)
         var byLength: [Int: Group] = [:]
@@ -490,7 +490,7 @@ struct SubstringSearch {
     }
 
     /// false: the task was cancelled.
-    mutating func look(in text: [UInt8]) -> Bool {
+    package mutating func look(in text: [UInt8]) -> Bool {
         for position in groups.indices where groups[position].length <= text.count && !groups[position].byHash.isEmpty {
             if Task.isCancelled { return false }
             let length = groups[position].length

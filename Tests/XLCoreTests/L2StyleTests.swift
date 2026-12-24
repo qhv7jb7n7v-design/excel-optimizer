@@ -514,6 +514,63 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
             try await differences(from: old, to: new, extras: tampering.extras, outcome: outcome) == tampering.expected)
     }
 
+    /// A project is known by its bytes, a macro sheet by its root: neither the name of the part nor its type is asked.
+    @Test(arguments: [
+        ("xl/vbaProject.bin", "application/vnd.ms-office.vbaProject"), ("customXml/a.dat", "text/plain"),
+        ("xl/media/image1.png", "image/png"), ("xl/a.xml", "application/xml"),
+    ])
+    func aNameInAProjectIsRefused(_ path: String, _ type: String) async throws {
+        // it says `Old look` in a comment, and a piece of a longer word counts
+        let project = StyleBookPart(path, type, bytes: try await macros(of: "neg_macro_comment.xlsm"))
+        #expect(try await differences(extras: [table, project]).contains(refused[0]))
+        // and here none of the names that went
+        let other = StyleBookPart(path, type, bytes: try await macros(of: "pos_macro_says_name.xlsm"))
+        #expect(try await !differences(extras: [table, other]).contains(refused[0]))
+    }
+
+    /// The ways a macro may write a name: another case, quotes written twice, `_xHHHH_`, a form.
+    @Test(arguments: [
+        ("мой СТИЛЬ", true), ("Big &quot;red&quot;", true), ("_x0042_lue one", true), ("In form", true),
+        ("Blue  one", false),
+    ])
+    func theNameAsAMacroWritesIt(name: String, isRefused: Bool) async throws {
+        var old = source
+        old.names[1]?.attributes = "name=\"\(name)\""
+        let project = StyleBookPart("a.bin", nil, bytes: try await macros(of: "pos_macro_says_name.xlsm"))
+        let copy = old.removing(names: goneNames, samples: goneSamples)
+        #expect(try await differences(from: old, to: copy, extras: [table, project]) == (isRefused ? refused : []))
+    }
+
+    /// The user is asked about macros nobody can read; L2 has nothing to say of them.
+    @Test func macrosNobodyCanReadAreNoRefusal() async throws {
+        let project = try await macros(of: "pos_macro_unreadable.xlsm")
+        for bytes in [project, Array(project.prefix(600)), Array(project.prefix(8))] {
+            #expect(
+                try await differences(extras: [table, StyleBookPart("xl/vbaProject.bin", nil, bytes: bytes)]) == [])
+        }
+    }
+
+    @Test(arguments: [
+        ("<macrosheet><f>APPLY.STYLE(&quot;OLD&quot;)</f></macrosheet>", true),
+        ("<x:macrosheet xmlns:x=\"urn:x\"><a><b>used </b><v>Used<!-- --> once</v></a></x:macrosheet>", true),
+        ("<macrosheet><f>APPLY.STYLE(&quot;Used&quot;)</f></macrosheet>", false),
+        ("<macrosheet><f a=\"Old\">1</f></macrosheet>", false),
+        ("<note about=\"macrosheet\">Old</note>", false), ("<macrosheets>Old</macrosheets>", false),
+        ("<macrosheet><f>1</f>", false),
+    ])
+    func aNameOnAMacroSheet(text: String, isRefused: Bool) async throws {
+        for bytes in [Array(text.utf8), utf16(text), utf16(text, bigEndian: true)] {
+            let part = StyleBookPart("xl/odd/part.xml", "application/xml", bytes: bytes)
+            #expect(try await differences(extras: [table, part]) == (isRefused ? refused : []))
+        }
+    }
+
+    /// `vbaProject.bin` of a fixture.
+    private func macros(of file: String) async throws -> [UInt8] {
+        let gate = await preflight(Fixtures.url("STYLE-003/\(file)"), limits: ReadLimits(), log: QuietLog())
+        return try #require(gate.package).stream(PartName(rawValue: "/xl/vbaProject.bin")).readAll(maxBytes: 1 << 20)
+    }
+
     /// It would be gone with the sample: unknown content is never deleted.
     @Test(arguments: [
         "<xf><extLst/></xf>", "<xf><alignment/><extLst><ext uri=\"u\"/></extLst></xf>", "<xf later=\"1\"/>",

@@ -141,7 +141,7 @@ private enum MergeReference {
                 pairs.append([source.url.path, copy.path])
                 wanted.append((file, Array(into.keys)))
             }
-            #expect(pairs.count == 15, "\(pairs.count)")
+            #expect(pairs.count == 16, "\(pairs.count)")
             let answers = try #require(try MergeReference.answers(pairs), "the reference failed")
             for (answer, want) in Swift.zip(answers, wanted) {
                 #expect(answer.problems == [], "\(want.file)")
