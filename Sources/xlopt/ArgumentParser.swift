@@ -173,7 +173,8 @@ enum ArgumentParser {
         var confirmations: [WriteConfirmation] = []
         for name in try list("--confirm", in: scanned) {
             guard let known = WriteConfirmation(rawValue: name) else {
-                throw UsageError("cli.error.unknownConfirmation", name)
+                let names = WriteConfirmation.allCases.map(\.rawValue).joined(separator: ", ")
+                throw UsageError("cli.error.unknownConfirmation", name, names)
             }
             confirmations.append(known)
         }

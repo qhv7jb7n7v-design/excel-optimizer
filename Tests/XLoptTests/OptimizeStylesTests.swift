@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import XLModules
 import XLReport
 
 @testable import XLCore
@@ -137,5 +138,23 @@ private let macroBook = "pos_macro_book.xlsm"
 
         let checked = await run(["validate", source, copy], locale: locale)
         #expect(checked.exitCode == 0 && output(checked).contains(merged), "\(output(checked))")
+    }
+
+    /// The help and the message about a wrong name are complete: a new confirmation or operation cannot be left out.
+    @Test(arguments: ["en_US", "ru_RU"])
+    func everyConfirmationAndOperationIsNamed(locale: String) async {
+        let help = output(await run(["optimize", "--help"], locale: locale))
+        let wrong = await run(["optimize", "a.xlsx", "--out", "b.xlsx", "--confirm", "noSuchName"], locale: locale)
+        let message = wrong.errors.joined(separator: "\n")
+        #expect(wrong.exitCode == 64)
+        #expect(message.contains("noSuchName"))
+        for confirmation in WriteConfirmation.allCases {
+            let name = confirmation.rawValue
+            #expect(help.contains("\n  \(name)"), "\(name) is not in the help")
+            #expect(message.contains(name), "\(name) is not in the message")
+        }
+        for module in ModuleCatalog.optimizers05.map(\.id.rawValue) {
+            #expect(help.contains("\n  \(module)"), "\(module) is not in the help")
+        }
     }
 }
