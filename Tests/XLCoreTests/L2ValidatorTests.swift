@@ -418,20 +418,26 @@ private func replacing(_ find: String, with put: String, in name: String) -> Exe
         }
     }
 
-    /// The part that is to blame is named, not the sheets.
+    /// The part that is to blame is named, not the sheets. Two relationships to one part leave no doubt.
     @Test func stylesWithTwoRelationshipsAreNamed() async throws {
-        var parts = parts()
-        let index = try #require(parts.firstIndex { $0.name == "xl/_rels/workbook.xml.rels" })
-        let text = String(decoding: parts[index].data, as: UTF8.self)
-        parts[index].data = Array(
-            text.replacing(
-                "</Relationships>",
-                with: "<Relationship Id=\"r9\" Type=\"\(main)officeDocument/2006/relationships/styles\" "
-                    + "Target=\"styles.xml\"/></Relationships>"
-            ).utf8)
+        func book(_ target: String) throws -> Book {
+            var parts = parts()
+            let index = try #require(parts.firstIndex { $0.name == "xl/_rels/workbook.xml.rels" })
+            let text = String(decoding: parts[index].data, as: UTF8.self)
+            parts[index].data = Array(
+                text.replacing(
+                    "</Relationships>",
+                    with: "<Relationship Id=\"r9\" Type=\"\(main)officeDocument/2006/relationships/styles\" "
+                        + "Target=\"\(target)\"/></Relationships>"
+                ).utf8)
+            return try Book(parts)
+        }
+        let plan = Book.plan([(first, try Rule().edit())])
         #expect(
-            try await Book(parts).refusal(Book.plan([(first, try Rule().edit())]))
+            try await book("worksheets/sheet1.xml").refusal(plan)
                 == [L2Difference(part: PartName(rawValue: "/xl/_rels/workbook.xml.rels"), check: .unreadable)])
+        let report = try await book("styles.xml").write(plan)
+        #expect(report.l2?.passed == true)
     }
 
     /// Another look of the same style number: the styles of the copy are read from the copy.
