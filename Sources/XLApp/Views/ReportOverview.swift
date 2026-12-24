@@ -130,11 +130,18 @@ struct OverviewOptimizeAction: View {
         }
     }
 
-    /// The line over the button; nil until the model has a total, or when the selection gains nothing.
+    /// The line over the button; nil until the model has a total, or when the gain is not worth saying.
     static func gain(_ context: OptimizeContext, localizer: Localizer) -> String? {
         let plan = context.model.planScreen(source: context.source, language: localizer.language)
-        guard let saved = plan?.total?.savedBytes, saved > 0 else { return nil }
-        return localizer.t(.overviewOptimizeGain, [.literal(localizer.byteCount(saved))])
+        guard let total = plan?.total, isWorthSaying(saved: total.savedBytes, of: total.sourceSize) else {
+            return nil
+        }
+        return localizer.t(.overviewOptimizeGain, [.literal(localizer.byteCount(total.savedBytes))])
+    }
+
+    /// At least 1 % of the file: "about 2 bytes smaller" only makes the offer look like a joke.
+    static func isWorthSaying(saved: Int64, of sourceSize: Int64) -> Bool {
+        saved > 0 && Double(saved) >= Double(sourceSize) / 100
     }
 }
 

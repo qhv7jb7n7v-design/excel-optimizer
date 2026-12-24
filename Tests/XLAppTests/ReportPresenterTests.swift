@@ -354,6 +354,26 @@ private func analyzed(_ path: String, _ language: ReportLanguage) async throws -
         _ = session
     }
 
+    @Test(arguments: [
+        (10_000, 1_000_000, true), (9_999, 1_000_000, false), (1, 100, true), (1, 101, false), (0, 0, false),
+        (-5, 100, false),
+    ])
+    func theGainIsSaidFromOnePercentOfTheFile(saved: Int64, size: Int64, expected: Bool) {
+        #expect(OverviewOptimizeAction.isWorthSaying(saved: saved, of: size) == expected)
+    }
+
+    /// The button stays when the gain is too small to say.
+    @Test func aGainOfAFewBytesIsNotSaid() async throws {
+        let (session, found) = await openedSession(AnalysisFixtures.url("GSHEET-001/pos_wont_open.xlsx"))
+        let model = try #require(found)
+        await model.settle()
+        let context = OptimizeContext(model: model, source: PlanSource(name: "pos_wont_open.xlsx", size: 2_600))
+
+        #expect(OverviewOptimizeAction.isOffered(model))
+        #expect(OverviewOptimizeAction.gain(context, localizer: Localizer(language: .ru)) == nil)
+        _ = session
+    }
+
     @Test(arguments: ["F-01/pos_xlam_addin.xlam", "F-01/pos_xlsx_stored.xlsx"])
     func thereIsNoButtonWithoutAPlan(fixture: String) async throws {
         let (session, found) = await openedSession(AnalysisFixtures.url(fixture))

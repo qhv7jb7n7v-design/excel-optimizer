@@ -25,7 +25,7 @@ struct IntakeEmptyView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 420)
+                .frame(maxWidth: 460)
             Button(localizer.t(.intakeChooseFile), action: choose)
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
