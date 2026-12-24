@@ -95,8 +95,9 @@ public struct StyleAnalyzer: Analyzer {
         report.numberFormats = numberFormats(lists, xfs)
 
         let graph = try await StyleGraph.load(from: package, context: context)
-        report.samples = samples(lists, looks, namedBy: graph.scan.styles)
-        report.namedStyles = namedStyles(graph, lists, looks)
+        let sampleLooks = lists.samples.map { looks.key($0) }
+        report.samples = samples(lists, sampleLooks, namedBy: graph.scan.styles)
+        report.namedStyles = namedStyles(graph, lists, sampleLooks)
         report.dxfs = dxfs(try await DxfGraph.load(from: package, context: context))
     }
 
@@ -133,7 +134,7 @@ public struct StyleAnalyzer: Analyzer {
     }
 
     private func samples(
-        _ lists: StyleLists, _ looks: StyleLists.Looks, namedBy styles: [StyleEntry]
+        _ lists: StyleLists, _ looks: [String?], namedBy styles: [StyleEntry]
     ) -> StyleListStats {
         var referred: Set<Int> = []
         for xf in lists.formats { referred.insert(StyleLists.number(xf, "xfId")) }
@@ -141,7 +142,7 @@ public struct StyleAnalyzer: Analyzer {
         for style in styles { referred.insert(style.sample) }
         return StyleListStats(
             total: lists.samples.count, unused: lists.samples.indices.count { !referred.contains($0) },
-            duplicates: duplicates(lists.samples.map { looks.key($0) }))
+            duplicates: duplicates(looks))
     }
 
     private func list(
@@ -164,12 +165,10 @@ public struct StyleAnalyzer: Analyzer {
             duplicates: duplicates(custom.map { $0.code }))
     }
 
-    private func namedStyles(_ graph: StyleGraph, _ lists: StyleLists, _ looks: StyleLists.Looks) -> NamedStyleStats {
+    private func namedStyles(_ graph: StyleGraph, _ lists: StyleLists, _ looks: [String?]) -> NamedStyleStats {
         let styles = graph.scan.styles
         let builtin = styles.count { $0.isBuiltin }
-        let keys = styles.map { style in
-            lists.samples.indices.contains(style.sample) ? looks.key(lists.samples[style.sample]) : nil
-        }
+        let keys = styles.map { style in looks.indices.contains(style.sample) ? looks[style.sample] : nil }
         var groups: [String: Int] = [:]
         for case let key? in keys { groups[key, default: 0] += 1 }
 
