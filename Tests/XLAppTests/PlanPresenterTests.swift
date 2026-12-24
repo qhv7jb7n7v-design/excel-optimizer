@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import XLCore
 import XLModules
+import XLPackage
 import XLReport
 
 @testable import XLApp
@@ -292,6 +293,36 @@ import XLReport
         #expect(banner.kind == .info && !banner.details.isEmpty)
     }
 
+    /// The banner of a module that failed names what it would have offered; its code is in the details.
+    @Test(arguments: languages)
+    func aFailedModuleIsNamedByItsOperations(language: ReportLanguage) async throws {
+        let words = Localizer(language: language)
+        let modules: [(id: String, titles: [UIKey])] = [
+            ("PKG-003", [.optimizeOpPkg003Title]), ("NAME-001", [.optimizeNamesTitle]),
+            ("META-001", [.optimizeOpMeta001ThumbnailTitle, .optimizeOpMeta001PrinterSettingsTitle]),
+            ("RANGE-001", [.optimizeOpRange001Title, .optimizeOpRange001NoDataTitle]),
+        ]
+        for module in modules {
+            let failing = FailingOptimizer(id: ModuleID(rawValue: module.id))
+            let partly = try await PlannedBook(
+                "PKG-003/pos_calcchain.xlsx", optimizers: [failing, PackageRecompression()])
+            let whole = try await PlannedBook("PKG-003/pos_calcchain.xlsx", optimizers: [failing])
+            let plan = PlanPresenter(language: language).screen(await partly.input())
+            guard
+                case .unavailable(let nothing) = PlanPresenter(language: language).screen(await whole.input())
+                    .availability
+            else {
+                Issue.record("a plan without operations")
+                return
+            }
+            for banner in [try #require(plan.banners.first), nothing] {
+                #expect(module.titles.allSatisfy { banner.text.contains(words.t($0)) }, "\(banner.text)")
+                #expect(!banner.text.contains(module.id), "\(banner.text)")
+                #expect(banner.details == [words.t(.findingsCode) + ": " + module.id])
+            }
+        }
+    }
+
     // MARK: Findings
 
     @Test(arguments: languages)
@@ -373,6 +404,14 @@ struct PlannedBook {
             proposal: proposal, source: PlanSource(name: url.lastPathComponent, size: size), selection: selected,
             status: status, chosen: chosen, separate: separate, selected: alone, gross: gross,
             heuristic: await session.heuristic(selection: selected), integrity: integrity, counts: counts)
+    }
+}
+
+private struct FailingOptimizer: Optimizer {
+    let id: ModuleID
+
+    func propose(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> OptimizerOutput {
+        throw PlannedBookError.noPackage(id.rawValue)
     }
 }
 

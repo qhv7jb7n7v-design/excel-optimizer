@@ -46,8 +46,8 @@ public struct PlanPresenter: Sendable {
                     kind: .warning,
                     text: localizer.string(
                         UIKey.optimizeBannerModuleFailed.rawValue,
-                        [.literal(proposal.failedModules.map { safe($0.rawValue) }.joined(separator: ", "))]),
-                    details: []))
+                        [.literal(moduleNames(proposal.failedModules))]),
+                    details: codes(proposal.failedModules)))
         }
 
         let offered = proposal.opportunities.filter { !hidden.contains($0.id) }
@@ -447,7 +447,8 @@ public struct PlanPresenter: Sendable {
         return localizer.hasText(for: key) ? localizer.string(key) : safe(id.rawValue)
     }
 
-    /// What a card is called: by what it does for the workbook. The result and the reports keep `opportunityName`.
+    /// What a card is called: by what it does for the workbook. The result says the same; the reports
+    /// keep `opportunityName`.
     func cardTitle(_ id: OpportunityID) -> String {
         let key: UIKey? =
             switch id.rawValue {
@@ -465,6 +466,26 @@ public struct PlanPresenter: Sendable {
             default: nil
             }
         return key.map { localizer.string($0.rawValue) } ?? opportunityName(id)
+    }
+
+    /// What a module that failed would have offered, by the names of its cards; the code is in the details.
+    private func moduleNames(_ modules: [ModuleID]) -> String {
+        modules.flatMap { module -> [String] in
+            switch module.rawValue {
+            case "META-001": ["META-001.thumbnail", "META-001.printerSettings"].map(title)
+            case "RANGE-001": ["RANGE-001", "RANGE-001.noData"].map(title)
+            case NameCardID.card.rawValue: [localizer.string(UIKey.optimizeNamesTitle.rawValue)]
+            default: [title(module.rawValue)]
+            }
+        }
+        .map(quoted).joined(separator: ", ")
+    }
+
+    private func title(_ id: String) -> String { cardTitle(OpportunityID(rawValue: id)) }
+
+    /// "Code: PKG-001"
+    private func codes(_ modules: [ModuleID]) -> [String] {
+        modules.map { localizer.string(UIKey.findingsCode.rawValue) + ": " + safe($0.rawValue) }
     }
 
     /// Empty for LOW: nothing is asked about it.
@@ -601,11 +622,14 @@ public struct PlanPresenter: Sendable {
         } else if !proposal.failedModules.isEmpty {
             text = localizer.string(
                 UIKey.optimizeUnavailableModuleFailed.rawValue,
-                [.literal(proposal.failedModules.map { safe($0.rawValue) }.joined(separator: ", "))])
+                [.literal(moduleNames(proposal.failedModules))])
         } else {
             text = localizer.string(UIKey.optimizeUnavailableEmpty.rawValue)
         }
-        return PlanBanner(kind: proposal.blockers.isEmpty ? .warning : .info, text: text, details: reasons)
+        return PlanBanner(
+            kind: proposal.blockers.isEmpty ? .warning : .info, text: text,
+            details: reasons
+                + (proposal.blockers.isEmpty && proposal.problem == nil ? codes(proposal.failedModules) : []))
     }
 
     private func notOffered(_ input: PlanInput, hidden: Set<OpportunityID>) -> [PlanNote] {

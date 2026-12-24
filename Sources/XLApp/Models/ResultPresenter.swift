@@ -7,10 +7,13 @@ import XLReport
 public struct ResultPresenter: Sendable {
     private let localizer: Localizer
     private let wording: ResultWording
+    /// An operation is called here as on its card.
+    private let titles: PlanPresenter
 
     public init(language: ReportLanguage) {
         localizer = Localizer(language: language)
         wording = ResultWording(language: language)
+        titles = PlanPresenter(language: language)
     }
 
     /// The checks of the writes of 0.2; the two of the rewriting (anonymizer) belong to another report.
@@ -92,7 +95,7 @@ public struct ResultPresenter: Sendable {
                     OptimizationCounts.arguments(count, localizer))
             }
             return ResultRow(
-                id: saving.id.rawValue, name: opportunityName(saving.id), bytes: saving.bytes,
+                id: saving.id.rawValue, name: titles.cardTitle(saving.id), bytes: saving.bytes,
                 text: signed(saving: saving.bytes),
                 detail: done.isEmpty
                     ? plan?.cards.first { $0.id == saving.id }?.sheets : done.joined(separator: " "),
@@ -230,11 +233,6 @@ public struct ResultPresenter: Sendable {
     }
 
     // MARK: Words
-
-    private func opportunityName(_ id: OpportunityID) -> String {
-        let key = "md.optimize.opname.\(id.rawValue)"
-        return localizer.hasText(for: key) ? localizer.string(key) : TextSafety.line(id.rawValue)
-    }
 
     /// "−2.9 MB" for a saving, "+1.0 KB" for a result that grew.
     private func signed(saving bytes: Int64) -> String {
