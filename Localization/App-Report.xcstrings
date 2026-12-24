@@ -668,7 +668,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel может не открыть эту книгу. Подробности – в разделе «Проблемы»."
+            "value": "Excel может не открыть эту книгу. Подробности — в разделе «Проблемы»."
           }
         }
       }
@@ -1382,13 +1382,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For this format only tighter packing of the file is available"
+            "value": "For this format only tighter packing and cleaning of service data are available"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Для этого формата доступно только сжатие файла"
+            "value": "Для этого формата доступны только сжатие и чистка служебных данных"
           }
         }
       }

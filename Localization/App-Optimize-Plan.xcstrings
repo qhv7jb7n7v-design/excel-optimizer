@@ -1658,13 +1658,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Data entered there later gets the default format. These cells show nothing now; values, formulas and the look of the sheet do not change. Sheets without data are left alone."
+            "value": "Data entered there later may get the default format. These cells show nothing now; values, formulas and the look of the sheet do not change. Sheets without data are left alone."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Данные, введённые туда позже, получат обычный формат. Сейчас в этих ячейках ничего не видно; значения, формулы и вид листа не меняются. Листы без данных не трогаем."
+            "value": "Данные, введённые туда позже, могут получить обычный формат. Сейчас в этих ячейках ничего не видно; значения, формулы и вид листа не меняются. Листы без данных не трогаем."
           }
         }
       }
@@ -2666,13 +2666,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "needs your consent"
+            "value": "needs confirmation"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "нужно ваше согласие"
+            "value": "нужно подтверждение"
           }
         }
       }
@@ -2698,13 +2698,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Before saving we ask you to confirm the actions marked “needs your consent”."
+            "value": "Before saving we ask you to confirm the operations marked “needs confirmation”."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Перед сохранением попросим подтвердить действия с пометкой «нужно ваше согласие»."
+            "value": "Перед сохранением попросим подтвердить операции с пометкой «нужно подтверждение»."
           }
         }
       }
