@@ -90,7 +90,7 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
 @Suite struct StyleGraphFixtureTests {
     @Test func namedStyleFixtures() async throws {
         let cases = try expected("STYLE-003")
-        #expect(cases.count == 35)
+        #expect(cases.count == 36)
         for (file, want) in cases {
             let found = try await graph(at: Fixtures.url("STYLE-003/\(file)"))
             let comment = Comment(rawValue: file)
@@ -307,13 +307,29 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
     /// `_xHHHH_` is another spelling of a character.
     @Test(arguments: [
         ("_x0042_x", "Bx"), ("Bx", "_x0042_x"), ("B_X0078_", "bx"), ("_xD83D__xDE00_", "😀"),
-        ("_x005F_x0042_x", "_x0042_x"),
+        ("_x005F_x0042_x", "_x0042_x"), ("Stra_x00DF_e", "STRASSE"),
     ])
     func escapedName(name: String, mention: String) async throws {
         let part = PackagePart("xl/a.xml", Self.table("dataCellStyle=\"\(mention)\""))
         let found = try await graph(styleSheet([name, "Bar"]), extra: [part])
         #expect(removed(found) == ["Bar"])
         #expect(StyleNameForms.of("_x004_ _x00G1_ _x0042") == ["_x004_ _x00g1_ _x0042"])
+    }
+
+    /// Lower case alone does not make these one name.
+    @Test(arguments: [
+        ("Stra\u{DF}e", "STRASSE"), ("strasse", "STRA\u{1E9E}E"), ("\u{3A3}\u{391}\u{3A3}", "\u{3C3}\u{3B1}\u{3C2}"),
+        ("\u{3C3}\u{3B1}\u{3C3}", "\u{3C3}\u{3B1}\u{3C2}"), ("\u{130}x", "ix"), ("Caf\u{E9}", "CAFE\u{301}"),
+    ])
+    func namesInOtherLetters(name: String, other: String) async throws {
+        for (name, other) in [(name, other), (other, name)] {
+            let part = PackagePart("xl/a.xml", Self.table("dataCellStyle=\"\(other)\""))
+            #expect(removed(try await graph(styleSheet([name, "Bar"]), extra: [part])) == ["Bar"], "\(name)")
+            // both in the list: which of them a table means is not known
+            let twice = try await graph(styleSheet([name, other, "Bar"], formats: "<xf xfId=\"0\"/><xf xfId=\"1\"/>"))
+            #expect(removed(twice) == ["Bar"], "\(name)")
+            #expect(twice.twins[1] == nil && twice.twins[2] == nil, "\(name)")
+        }
     }
 
     /// Which of several styles of one name Excel takes is not known.
@@ -476,6 +492,20 @@ private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long 
                 let whole = String(repeating: "(", count: lead) + "abcdefgh" + text + " tail"
                 for bytes in [Array(whole.utf8), utf16(whole)] {
                     #expect(Self.hits(bytes, step: step).asksStyleName == isCall, "\(text) \(lead)")
+                }
+            }
+        }
+    }
+
+    /// However many blanks stand before the bracket, and in a time that does not depend on their number but in proportion.
+    @Test(arguments: [1, 7, 35, 36, 64, 1_000, 1 << 20])
+    func anyNumberOfBlanks(step: Int) {
+        for count in [16, 17, 34, 35, 36, 5_000] {
+            let blanks = String(repeating: " \n\t ", count: count / 4 + 1).prefix(count)
+            for (word, isCall) in [("GET.CELL", true), ("evaluate", true), ("xGETCELL", false), ("evaluate)", false)] {
+                let text = "<f>" + word + blanks + "(40,A1)</f>"
+                for bytes in [Array(text.utf8), utf16(text)] {
+                    #expect(Self.hits(bytes, step: step).asksStyleName == isCall, "\(word) \(count)")
                 }
             }
         }

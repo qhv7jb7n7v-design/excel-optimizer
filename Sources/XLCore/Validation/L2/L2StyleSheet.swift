@@ -841,6 +841,8 @@ struct L2StyleSearch {
     /// the end of a chunk is whole in the next look. One that was whole already is not counted again, see `seen`.
     private static let carry = 2 * L2StyleID.length - 2
     private static let word = Array("cellstyle".utf8)
+    /// Of a longer run of blanks at the end of a chunk.
+    private static let blanksKept = 8
     private static let nameFunctions = [Array("get.cell".utf8), Array("evaluate".utf8)]
     /// Where `y` is in the word, the rarest of its letters in the markup of a sheet.
     private static let mark = 6
@@ -902,14 +904,29 @@ struct L2StyleSearch {
             if head.count < limit { head.append(contentsOf: buffer[kept..<filled].prefix(limit - head.count)) }
             if unlessPicture, !beginsAsMarkup { return false }
             buffer.withUnsafeBufferPointer { look(UnsafeBufferPointer(rebasing: $0[..<filled]), seen: kept) }
-            let left = min(filled, Self.carry)
-            buffer.withUnsafeMutableBytes { bytes in
-                guard let start = bytes.baseAddress else { return }
-                memmove(start, start + (filled - left), left)
-            }
-            kept = left
+            kept = buffer.withUnsafeMutableBytes { Self.keepEnd(of: $0, filled: filled) }
         }
         return true
+    }
+
+    /// Moves to the start what the next look needs of the end: `carry` bytes. A call may have any number of blanks before
+    /// its bracket, so of a long run of them at the very end only the last ones count, and what stands before the run
+    /// goes along. An even number is left out: the bytes of UTF-16 stay in step.
+    private static func keepEnd(of bytes: UnsafeMutableRawBufferPointer, filled: Int) -> Int {
+        guard let start = bytes.baseAddress else { return 0 }
+        var end = filled
+        while end > 0, bytes[end - 1] <= 0x20 { end -= 1 }
+        let run = filled - end
+        let blanks = run > blanksKept + 1 ? blanksKept + run % 2 : run
+        let before = min(end, max(carry - blanks, 0))
+        let left = blanks == run ? min(filled, carry) : before + blanks
+        if blanks == run {
+            memmove(start, start + (filled - left), left)
+        } else {
+            memmove(start, start + (end - before), before)
+            memmove(start + before, start + (filled - blanks), blanks)
+        }
+        return left
     }
 
     /// `seen`: the bytes at the start that an earlier call had too.
@@ -942,17 +959,13 @@ struct L2StyleSearch {
         return found
     }
 
-    /// Of any case, with a few blanks before the bracket.
+    /// Of any case, with any blanks before the bracket: no two brackets have the same ones.
     private static func hasNameFunction(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
         var found = false
         each(UInt8(ascii: "("), in: bytes) { bracket in
             for stride in [1, 2] where !found {
                 var end = bracket - stride
-                var blanks = 0
-                while end >= 0, blanks < 8, bytes[end] <= 0x20, bytes[end] != 0 {
-                    end -= stride
-                    blanks += 1
-                }
+                while end >= 0, bytes[end] <= 0x20, bytes[end] != 0 { end -= stride }
                 found = nameFunctions.contains { function in
                     let start = end - (function.count - 1) * stride
                     guard start >= 0 else { return false }

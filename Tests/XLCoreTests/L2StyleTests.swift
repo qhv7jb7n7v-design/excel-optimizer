@@ -687,6 +687,23 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
         }
     }
 
+    /// However many blanks stand before the bracket, wherever a chunk ends; what else is looked for is counted once.
+    @Test(arguments: [1, 2, 7, 33, 70, 71, 1_000])
+    func anyNumberOfBlanksIsPassed(chunk: Int) throws {
+        let wanted = try #require(L2StyleID("{\(guid(5))}"))
+        for count in [8, 9, 10, 69, 70, 71, 72, 400] {
+            for (word, isCall) in [("GET.CELL", true), ("evaluate", true), ("VALUATE", false), ("evaluate)", false)] {
+                let whole = guid(5) + " " + word + String(repeating: " ", count: count) + "(40) " + guid(5)
+                for bytes in [Array(whole.utf8), utf16(whole), utf16(whole, bigEndian: true)] {
+                    var search = L2StyleSearch(ids: [wanted], chunk: chunk)
+                    try search.read(Pieces(bytes, chunk))
+                    #expect(search.asksStyleName == isCall, "\(word) \(count)")
+                    #expect(search.counts == [wanted: 2], "\(word) \(count)")
+                }
+            }
+        }
+    }
+
     private final class Pieces: ByteSource {
         private var bytes: ArraySlice<UInt8>
         private let size: Int
