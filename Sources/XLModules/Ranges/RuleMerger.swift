@@ -60,8 +60,8 @@ struct RuleMergePlan: Sendable, Equatable {
 struct RuleMerger {
     /// MS-XLSB 2.4.35: more ranges need another form of the record.
     static let maxRanges = 8_192
-    /// A few seconds of work at most; the largest sheet of the corpora takes a small part of it.
-    static let workLimit = 200_000_000
+    /// Of a workbook: a few seconds of work at most; the largest one of the corpora takes a small part of it.
+    static let workLimit = 100_000_000
 
     private struct Rule {
         let block: Int
@@ -94,23 +94,31 @@ struct RuleMerger {
     private var work: WorkBudget
     private var plan = RuleMergePlan()
 
-    /// - Parameter outcomes: by block and rule of `formats`.
+    /// - Parameters:
+    ///   - outcomes: by block and rule of `formats`.
+    ///   - work: one for all sheets of a workbook, which come in its order: the same ones are left alone every time.
     /// - Throws: `WorkBudget.Exceeded`: the sheet is left alone. `CancellationError`.
     static func plan(
-        _ formats: SheetFormats, _ outcomes: [[ConditionalRuleKey.Outcome]], workLimit: Int = workLimit
+        _ formats: SheetFormats, _ outcomes: [[ConditionalRuleKey.Outcome]], _ work: inout WorkBudget
     ) throws -> RuleMergePlan {
         guard formats.problem == nil, outcomes.map(\.count) == formats.blocks.map(\.rules.count) else {
             return RuleMergePlan(rulesBefore: formats.ruleCount)
         }
-        var merger = RuleMerger(formats, workLimit)
-        try merger.run(outcomes.flatMap { $0 })
+        var merger = RuleMerger(formats, work)
+        defer { work = merger.work }
+        do {
+            try merger.run(outcomes.flatMap { $0 })
+        } catch is WorkBudget.Exceeded {
+            try Task.checkCancellation()
+            throw WorkBudget.Exceeded()
+        }
         merger.collectEdits()
         return merger.plan
     }
 
-    private init(_ formats: SheetFormats, _ limit: Int) {
+    private init(_ formats: SheetFormats, _ work: WorkBudget) {
         blocks = formats.blocks
-        work = WorkBudget(limit)
+        self.work = work
         for (index, block) in blocks.enumerated() {
             firstRule.append(rules.count)
             rules += block.rules.enumerated().map {
@@ -285,20 +293,21 @@ struct RuleMerger {
         guard var set = cells.removeValue(forKey: survivor) else { return false }
         if set.count + fresh.count > Self.maxRanges {
             // only joining could make them few enough
-            if fresh.count == 1, !set.hasNeighbour(of: fresh[0]) {
+            if fresh.count == 1, try !set.hasNeighbour(of: fresh[0], &work) {
                 cells[survivor] = set
                 return false
             }
-            try work.spend(4 * (set.count + fresh.count))
+            // a copy of the whole set, most often for nothing
+            try work.spend(4 * CellSet.searchCost * (set.count + fresh.count))
             var joined = set
-            for area in fresh { joined.add(area) }
+            for area in fresh { try joined.add(area, &work) }
             guard joined.count <= Self.maxRanges else {
                 cells[survivor] = set
                 return false
             }
             set = joined
         } else {
-            for area in fresh { set.add(area) }
+            for area in fresh { try set.add(area, &work) }
         }
         cells[survivor] = set
         grown.insert(survivor)

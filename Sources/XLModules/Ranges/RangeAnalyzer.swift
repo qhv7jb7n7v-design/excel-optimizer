@@ -29,6 +29,8 @@ private struct RangeRun {
     let package: any ReadOnlyPackage
     let context: AnalysisContext
     private var findings: [Finding] = []
+    /// One for all sheets, as in `RuleMergeOptimizer`.
+    private var comparisons = WorkBudget(RuleMerger.workLimit)
     private let factory = FindingFactory(module: ModuleID(rawValue: "A-05"))
     private let cellRules = FindingFactory(module: ModuleID(rawValue: "RANGE-001"))
     private let lineRules = FindingFactory(module: ModuleID(rawValue: "RANGE-002"))
@@ -269,7 +271,7 @@ private struct RangeRun {
     /// Rules RANGE-003 would merge into another one: its own plan, made of what is already read. An equal rule that
     /// the order of the others keeps in place is not counted. nil: the styles or the names cannot be read, or there
     /// is too much to compare.
-    private func repeated(
+    private mutating func repeated(
         in formats: SheetFormats, on part: PartName, _ related: KeepAreas, _ maker: ConditionalRuleKeyMaker?,
         _ names: WorkbookNames?
     ) throws -> Int? {
@@ -277,7 +279,7 @@ private struct RangeRun {
         guard formats.ruleCount > 1 else { return 0 }
         let outcomes = RuleMergeOptimizer.outcomes(of: formats, on: part, related, maker, names: names)
         do {
-            return try RuleMerger.plan(formats, outcomes).merged.count
+            return try RuleMerger.plan(formats, outcomes, &comparisons).merged.count
         } catch is WorkBudget.Exceeded {
             return nil
         }

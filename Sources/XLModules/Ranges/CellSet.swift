@@ -3,15 +3,29 @@ import XLCore
 /// Work done so far, in rectangles looked at. The bound does not depend on the machine: a sheet gives the same
 /// answer everywhere.
 struct WorkBudget {
+    /// Also thrown when the task is cancelled: who catches it asks `Task.checkCancellation` first.
     struct Exceeded: Error {}
 
+    /// How much work may pass between two looks at the cancellation of the task: some milliseconds.
+    private static let cancellationStep = 1 << 16
+
     private(set) var left: Int
+    private var nextLook: Int
 
-    init(_ limit: Int) { left = limit }
+    init(_ limit: Int) {
+        left = limit
+        nextLook = limit - Self.cancellationStep
+    }
 
+    /// Below zero it stays there: whoever comes later gets nothing.
     mutating func spend(_ amount: Int) throws(Exceeded) {
+        guard left >= 0 else { throw Exceeded() }
         left -= amount
         if left < 0 { throw Exceeded() }
+        if left < nextLook {
+            nextLook = left - Self.cancellationStep
+            if Task.isCancelled { throw Exceeded() }
+        }
     }
 }
 
@@ -80,6 +94,9 @@ struct CellSet {
         let from, to, at: Int
     }
 
+    /// A search in the index against a look at one rectangle.
+    static let searchCost = 16
+
     private var slots: [CellArea?] = []
     private var index = AreaIndex<Int>()  // also what is gone: checked against `slots`
     private var edges: [Edge: [Int]] = [:]
@@ -98,6 +115,7 @@ struct CellSet {
     func missing(from areas: [CellArea], _ work: inout WorkBudget) throws(WorkBudget.Exceeded) -> [CellArea] {
         var result: [CellArea] = []
         for area in areas {
+            try work.spend(Self.searchCost)
             var cuts: Set<Int> = []
             _ = try index.contains(sharing: area, &work) { found, slot, _ in
                 if slots[slot] == found { cuts.insert(slot) }
@@ -115,10 +133,11 @@ struct CellSet {
     }
 
     /// Adds a rectangle none of whose cells the set holds.
-    mutating func add(_ area: CellArea) {
+    mutating func add(_ area: CellArea, _ work: inout WorkBudget) throws(WorkBudget.Exceeded) {
+        try work.spend(Self.searchCost)
         var area = area
         var place: Int?
-        while let slot = neighbour(of: area), let other = slots[slot] {
+        while let slot = try neighbour(of: area, &work), let other = slots[slot] {
             remove(slot, other)
             area = area.boundingBox(with: other)
             place = min(place ?? slot, slot)
@@ -126,17 +145,25 @@ struct CellSet {
         put(area, at: place)
     }
 
-    func hasNeighbour(of area: CellArea) -> Bool { neighbour(of: area) != nil }
+    func hasNeighbour(of area: CellArea, _ work: inout WorkBudget) throws(WorkBudget.Exceeded) -> Bool {
+        try neighbour(of: area, &work) != nil
+    }
 
     /// The earliest rectangle that makes one rectangle with `area`.
-    private func neighbour(of area: CellArea) -> Int? {
+    private func neighbour(of area: CellArea, _ work: inout WorkBudget) throws(WorkBudget.Exceeded) -> Int? {
         let sides = [
             Edge(side: .bottom, from: area.firstColumn, to: area.lastColumn, at: area.firstRow - 1),
             Edge(side: .top, from: area.firstColumn, to: area.lastColumn, at: area.lastRow + 1),
             Edge(side: .right, from: area.firstRow, to: area.lastRow, at: area.firstColumn - 1),
             Edge(side: .left, from: area.firstRow, to: area.lastRow, at: area.lastColumn + 1),
         ]
-        return sides.compactMap { edges[$0]?.min() }.min()
+        var first: Int?
+        for side in sides {
+            guard let slots = edges[side] else { continue }
+            try work.spend(slots.count)
+            if let slot = slots.min() { first = min(first ?? slot, slot) }
+        }
+        return first
     }
 
     private static func edges(of area: CellArea) -> [Edge] {

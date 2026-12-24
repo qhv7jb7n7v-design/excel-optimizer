@@ -27,7 +27,7 @@ public struct RuleMergeOptimizer: Optimizer {
 
     struct Limits: Sendable {
         var work = RuleMerger.workLimit
-        /// Of L2: past it the copy is refused.
+        /// Of L2 on one sheet: past it the copy is refused. Here all sheets of a workbook share it.
         var pairs = FormatZones.pairLimit
     }
 
@@ -83,7 +83,7 @@ public struct RuleMergeOptimizer: Optimizer {
         let part: PartName
         let name: TextArgument
         let formats: SheetFormats
-        let plan: RuleMergePlan
+        var plan: RuleMergePlan
         /// Why the plan is not offered.
         var limit: LimitReason?
         /// False: there is something to merge, but L2 could not read the sheet, or the write would refuse it.
@@ -152,7 +152,7 @@ public struct RuleMergeOptimizer: Optimizer {
             guard entry.kind == .worksheet, let part = entry.part else { return false }
             return seen.insert(part).inserted
         }
-        let sheets = try await forEachPart(entries, width: context.limits.maxConcurrentPartReads) { entry -> Sheet? in
+        let reads = try await forEachPart(entries, width: context.limits.maxConcurrentPartReads) { entry -> Read? in
             guard let part = entry.part else { return nil }
             let name: TextArgument = if case .value(let value) = entry.name { .sensitive(value) } else { .part(part) }
             do {
@@ -163,26 +163,9 @@ public struct RuleMergeOptimizer: Optimizer {
                 let related = try await KeepAreas.load(sheet: part, from: package, context: context)
                 let outcomes = outcomes(
                     of: scan.formats, on: part, related, maker, names: checksNames ? names : nil)
-                do {
-                    let plan = try RuleMerger.plan(scan.formats, outcomes, workLimit: limits.work)
-                    var sheet = Sheet(part: part, name: name, formats: scan.formats, plan: plan)
-                    if !plan.edits.isEmpty, sheet.pairs(limit: limits.pairs) > limits.pairs {
-                        sheet.limit = .tooManyZones
-                    }
-                    // a cancelled count comes out too small
-                    try Task.checkCancellation()
-                    if !plan.edits.isEmpty, sheet.limit == nil {
-                        sheet.isReadable =
-                            try scan.cellProblem == nil
-                            && FormatBlockCheck.passes(
-                                part, edits: plan.edits, related: related, of: package, context: context)
-                    }
-                    return sheet
-                } catch is WorkBudget.Exceeded {
-                    return Sheet(
-                        part: part, name: name, formats: scan.formats,
-                        plan: RuleMergePlan(rulesBefore: scan.formats.ruleCount), limit: .tooManyComparisons)
-                }
+                return Read(
+                    part: part, name: name, formats: scan.formats, related: related, outcomes: outcomes,
+                    hasCellProblem: scan.cellProblem != nil)
             } catch is PartReadError {
                 return nil
             } catch is AnalysisMemoError {
@@ -191,7 +174,55 @@ public struct RuleMergeOptimizer: Optimizer {
         }
         // which read met the limit depends on their order: one answer for all
         if await context.memo.isLimitExceeded { return .limitExceeded }
+        let found = reads.compactMap { $0 }
+        let merged = try Self.merge(found, limits)
+        let sheets = try await forEachPart(
+            Array(zip(found, merged)), width: context.limits.maxConcurrentPartReads
+        ) { read, merged -> Sheet? in
+            var sheet = merged
+            guard !sheet.plan.edits.isEmpty, sheet.limit == nil else { return sheet }
+            sheet.isReadable =
+                try !read.hasCellProblem
+                && FormatBlockCheck.passes(
+                    read.part, edits: sheet.plan.edits, related: read.related, of: package, context: context)
+            return sheet
+        }
         return .sheets(sheets.compactMap { $0 })
+    }
+
+    /// What is known of a sheet with rules before they are compared.
+    struct Read: Sendable {
+        let part: PartName
+        let name: TextArgument
+        let formats: SheetFormats
+        let related: KeepAreas
+        let outcomes: [[ConditionalRuleKey.Outcome]]
+        let hasCellProblem: Bool
+    }
+
+    /// One after another, for the limits are those of the workbook: the sheet they end on is left alone, and so are
+    /// those after it that need any work.
+    static func merge(_ reads: [Read], _ limits: Limits) throws -> [Sheet] {
+        var work = WorkBudget(limits.work)
+        var pairsLeft = limits.pairs
+        return try reads.map { read in
+            var sheet = Sheet(
+                part: read.part, name: read.name, formats: read.formats,
+                plan: RuleMergePlan(rulesBefore: read.formats.ruleCount))
+            do {
+                sheet.plan = try RuleMerger.plan(read.formats, read.outcomes, &work)
+            } catch is WorkBudget.Exceeded {
+                sheet.limit = .tooManyComparisons
+                return sheet
+            }
+            guard !sheet.plan.edits.isEmpty else { return sheet }
+            let pairs = sheet.pairs(limit: pairsLeft)
+            // a cancelled count comes out too small
+            try Task.checkCancellation()
+            if pairs > pairsLeft { sheet.limit = .tooManyZones }
+            pairsLeft = max(0, pairsLeft - pairs)
+            return sheet
+        }
     }
 
     /// The sheets of `plans`; none for a workbook over the limits.
