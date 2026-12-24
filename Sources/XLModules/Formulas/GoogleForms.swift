@@ -120,14 +120,16 @@ enum GoogleForms {
         }
     }
 
-    /// An address in the R1C1 style that is none in the A1 style: `r`, `c`, `rc5`, `r1c1`. `r5` is both.
+    /// An address in the R1C1 style that is none in the A1 style: `r`, `c`, `rc`, `r5c`, `r1c1`. `r5`, `c5` and `rc5`
+    /// are cells of the columns R, C and RC, and Excel opens a workbook with them.
     static func isRowColumn(_ name: String) -> Bool {
         var rest = Substring(name.lowercased())
         if rest == "r" || rest == "c" { return true }
         guard rest.popFirst() == "r" else { return false }
-        rest = rest.drop { ("0"..."9").contains($0) }
+        let row = rest.prefix { ("0"..."9").contains($0) }
+        rest = rest.dropFirst(row.count)
         guard rest.popFirst() == "c" else { return false }
-        return rest.allSatisfy { ("0"..."9").contains($0) }
+        return rest.isEmpty || !row.isEmpty && rest.allSatisfy { ("0"..."9").contains($0) }
     }
 
     /// What a Russian Excel makes of a format written for an English one; nil: the same, or nothing is known.

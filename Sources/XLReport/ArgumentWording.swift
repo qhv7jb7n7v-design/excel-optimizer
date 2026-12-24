@@ -24,6 +24,10 @@ extension Localizer {
                 .joined(separator: ", ")
         }
 
+        func googleKinds(_ codes: String) -> String {
+            codes.split(separator: ", ").map { string("md.gsheet.kind.\($0)") }.joined(separator: "; ")
+        }
+
         switch text.key {
         case "finding.F-01.formatRejected":
             // a failure of the disk is not a property of the file
@@ -50,9 +54,10 @@ extension Localizer {
         case "finding.GSHEET-001.origin", "finding.GSHEET-001.originClean":
             word(0, named("md.gsheet.origin."))
         case "finding.GSHEET-001.mayNotOpen":
-            word(2) { codes in
-                codes.split(separator: ", ").map { string("md.gsheet.kind.\($0)") }.joined(separator: "; ")
-            }
+            word(2, googleKinds)
+        case "finding.GSHEET-001.mayNotOpenInPlaces":
+            word(1, named("md.a08.place."))
+            word(3, googleKinds)
         case "finding.GSHEET-001.unknownFunctions", "finding.GSHEET-001.googleFunctions",
             "finding.GSHEET-001.unknownSaved":
             word(2, functions)

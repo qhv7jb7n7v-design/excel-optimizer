@@ -96,6 +96,17 @@ def build_a08():
        {"link": {"1": at(3, "A1", "A2", "A3")}, "lostLink": {"1": at(2, "A2", "A3")}, "linkName": {"1": at(1, "A4")},
         "linkByPath": {"1": at(1, "A5")}},
        "link 2 has no part, link 4 is not in the list; a column named 1 is no link", links={"1": 2, "2": 1, "4": 1})
+    lost = (M.dn("Far", "[4]Data!$A$1") + M.dn("Both", "[4]Data!$A$1+[5]Data!$A$1") + M.dn("Good", "[1]Data!$A$1") + M.dn("Own", "[0]!Good")
+            + M.dn("Column", f"Table1[{REF}]") + M.dn("Heading", f"Table1['{REF}]") + M.dn("Dead", f"Sheet1!{REF}"))
+    fx(c, "pos_lost_in_names.xlsx", M.book([formulas("B1", "Column")], lost, links=3), {"brokenName": {"1": at(1, "A2")}},
+       "Excel opens neither, used or not; a good link, an escaped heading and a deleted cell do not count",
+       places={"name": {"lostLink": 2, "lostColumn": 1}})
+    far = (B.XML + '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:lineChart>'
+           "<c:ser><c:val><c:numRef><c:f>[4]Data!$A$1:$A$4</c:f></c:numRef></c:val></c:ser></c:lineChart></c:plotArea></c:chart></c:chartSpace>")
+    fx(c, "pos_chart_lost_link.xlsx", M.book([formulas("1", after='<drawing r:id="rId1"/>')], links=3,
+                                             sheet_rels={0: [("rId1", M.RT + "chart", "../charts/chart1.xml")]},
+                                             extra_parts={"xl/charts/chart1.xml": (M.CT_CHART, far)}),
+       places={"chart": {"link": 1, "lostLink": 1}}, note="Excel opens it and draws the saved values")
     fx(c, "pos_saved_errors.xlsx", M.book([raw_sheet([
         '<c r="A1" t="e"><f>1/0</f><v>#DIV/0!</v></c>', f'<c r="A2" t="e"><f>{REF}+1</f><v>{REF}</v></c>',
         f'<c r="A3" t="e"><f>A2</f><v>{REF}</v></c>', '<c r="A4" t="e"><f>NoSuchName</f><v>#NAME?</v></c>',
@@ -158,6 +169,21 @@ def build_gsheet():
        {"gs.xlwsNoPrefix": {"1": at(2, "A1", "A10")}, "gs.parameterName": {"1": at(3, "A2", "A11", "A12")},
         "gs.rangeInBraces": {"1": at(1, "A3")}, "gs.noPrefix": {"1": at(4, "A4", "A7", "A8", "A13")}},
        "what Excel refused to open; LAMBDA and LET with other names, x1 too, open and show #NAME?", origin="export")
+    fx(c, "pos_parameter_names.xlsx", google(M.book([formulas(
+        *[f"LAMBDA({x},{x}*3)(B1)" for x in ("rc", "r5c", "RC", "rc5", "r5", "c5", "q")])])),
+       {"gs.parameterName": {"1": at(3, "A1", "A2", "A3")}, "gs.noPrefix": {"1": at(4, "A4", "A5", "A6", "A7")}},
+       "rc5 is a cell of the column RC, as r5 is one of the column R: Excel opens it", origin="export")
+    chart = (B.XML + '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea><c:lineChart>'
+             "<c:ser><c:val><c:numRef><c:f>SORT(B1:B4)</c:f></c:numRef></c:val></c:ser></c:lineChart></c:plotArea></c:chart></c:chartSpace>")
+    rule = lambda i, f: f'<cfRule type="expression" priority="{i}"><formula>{f}</formula></cfRule>'
+    fx(c, "pos_wont_open_places.xlsx", google(M.book([formulas("1", after=(
+        '<conditionalFormatting sqref="B1">' + rule(1, "SUM(SORT(B1:B4))&gt;1") + rule(2, "SUM(_xlfn._xlws.SORT(B1:B4))&gt;1")
+        + rule(3, "SUM(UNIQUE(B1:B4))&gt;1") + "</conditionalFormatting>"
+        '<dataValidations count="1"><dataValidation type="custom" sqref="C1"><formula1>SUM(FILTER(B1:B4,B1:B4&gt;1))</formula1></dataValidation>'
+        '</dataValidations><drawing r:id="rId1"/>'))],
+        sheet_rels={0: [("rId1", M.RT + "chart", "../charts/chart1.xml")]}, extra_parts={"xl/charts/chart1.xml": (M.CT_CHART, chart)})),
+       places={"rule": {"gs.xlwsNoPrefix": 1, "gs.noPrefix": 1}, "validation": {"gs.xlwsNoPrefix": 1}, "chart": {"gs.xlwsNoPrefix": 1}},
+       origin="export", note="Excel does not open a book with SORT in a rule and opens one with UNIQUE")
     fx(c, "pos_half_prefixed.xlsx", google(M.book([formulas(
         "_xlfn.LAMBDA(a,a*2)(1)", "_xlfn.LET(r,1,r+1)", "_xlfn.LAMBDA(_xlpm.r,_xlpm.r*2)(1)", "_xlfn.LET(_xlpm.x1,1,_xlpm.x1+1)")])),
        {"gs.parameterNoPrefix": {"1": at(2, "A1", "A2")}}, "the function has its prefix and the parameter has not: the book does not open",

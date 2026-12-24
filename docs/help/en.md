@@ -124,7 +124,7 @@ rules and tables) are only counted and shown.
 
 If a workbook was downloaded from Google Sheets, the app looks for what does not work the same way in Excel:
 
-- formulas that may keep Excel from opening the workbook;
+- formulas that may keep Excel from opening the workbook, in cells, conditional formatting and data validation;
 - “frozen” formulas: Excel shows the values as they were at the download and does not update them;
 - newer functions spelled the way Excel does not, and functions only Google Sheets has;
 - errors saved as plain text;

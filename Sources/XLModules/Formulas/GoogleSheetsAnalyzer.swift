@@ -176,25 +176,34 @@ private struct GoogleRun {
     // MARK: outside the cells
 
     private mutating func add(_ places: PlaceFacts, _ sheet: SheetEntry?, _ part: PartName) {
-        // whether such a formula keeps the workbook from opening was checked for cells only
-        let unknown: [GoogleKind] = [
-            .xlwsNoPrefix, .parameterName, .parameterNoPrefix, .noPrefix, .googleOnly, .unknownSaved,
-        ]
+        // `SORT` in a rule was checked in Excel (24.12.2026), `FILTER` and the other places follow it. A chart does not:
+        // it opens with its saved values. Of the parameters only cells were checked
+        let parameters: [GoogleKind] = [.parameterName, .parameterNoPrefix]
         for place in FormulaPlace.allCases {
             guard let kinds = places.google[place] else { continue }
             for kind in GoogleKind.allCases {
                 guard let count = kinds[kind] else { continue }
                 report.places.append(PlaceGoogleForms(place: place, sheet: sheet?.part, kind: kind, count: count))
             }
-            let count = unknown.reduce(0) { $0 + (kinds[$1] ?? 0) }
-            guard count > 0 else { continue }
-            findings.append(
-                finding(
-                    "unknownFunctions", "unknownInPlaces", .warning,
-                    [
-                        name(of: sheet, part), .literal(place.rawValue), .integer(Int64(count)),
-                        Self.functions(places.googleFunctions[place] ?? []),
-                    ], [sheet == nil ? .part(part) : .sheet(.part(part))]))
+            func add(_ code: String, _ text: String, _ kinds: [GoogleKind], _ what: TextArgument) {
+                let count = kinds.reduce(0) { $0 + (places.google[place]?[$1] ?? 0) }
+                guard count > 0 else { return }
+                findings.append(
+                    finding(
+                        code, text, .warning,
+                        [name(of: sheet, part), .literal(place.rawValue), .integer(Int64(count)), what],
+                        [sheet == nil ? .part(part) : .sheet(.part(part))]))
+            }
+            let refused: [GoogleKind] = place == .chart ? [] : [.xlwsNoPrefix]
+            let unknown =
+                (place == .chart ? [.xlwsNoPrefix] : []) + parameters + [.noPrefix, .googleOnly, .unknownSaved]
+            add(
+                "mayNotOpen", "mayNotOpenInPlaces", refused,
+                .literal(refused.map(\.rawValue).joined(separator: ", ")))
+            add(
+                "unknownFunctions", "unknownInPlaces", unknown,
+                Self.functions(
+                    unknown.reduce(into: Set()) { $0.formUnion(places.googleFunctions[place]?[$1] ?? []) }))
         }
     }
 }

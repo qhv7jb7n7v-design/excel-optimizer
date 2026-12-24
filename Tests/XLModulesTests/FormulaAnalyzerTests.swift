@@ -69,7 +69,7 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
     @Test func everyNumberOfTheCard() async throws {
         let data = try Data(contentsOf: Fixtures.url("A-08/expected.json"))
         let cases = try #require(JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
-        #expect(cases.count == 14)
+        #expect(cases.count == 16)
         for (file, want) in cases {
             let url = Fixtures.url("A-08/\(file)")
             let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
@@ -115,6 +115,12 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
         #expect(try await said("pos_links.xlsx").first == "A-08.lostLinks | warning | 2 | A2, A3")
         #expect(try await said("pos_lost_column.xlsx").first == "A-08.lostColumns | warning | 5 | A1, A2, A3, A4, A7")
         #expect(try await said("pos_links.xlsx").last == "A-08.externalFormulas | info | 5 | A1, A2, A3, A4, A5")
+        #expect(
+            try await said("pos_lost_in_names.xlsx") == [
+                "A-08.brokenNames | warning | 1 | A2", "A-08.lostLinks | warning | 2", "A-08.lostColumns | warning | 1",
+            ])
+        // Excel opens it
+        #expect(try await said("pos_chart_lost_link.xlsx") == ["A-08.brokenPlaces | warning | chart | 1"])
         // the rule is told of by RANGE-003
         #expect(
             try await said("pos_places.xlsx") == [
@@ -212,7 +218,7 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
         var seeds: [Int: FormulaMarks] = [:]
         for (index, (name, scope, body)) in names.enumerated() {
             builder.add(name, localSheetId: scope.map(String.init), isHidden: false, isMacro: false, body: body)
-            let marks = FormulaJudge.seed(of: body)
+            let marks = FormulaJudge.seed(of: body).marks
             if !marks.isEmpty { seeds[index] = marks }
         }
         let entries = ["One", "It's"].enumerated().map { index, title in

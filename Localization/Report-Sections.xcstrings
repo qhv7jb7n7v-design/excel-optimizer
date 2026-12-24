@@ -2513,6 +2513,22 @@
         }
       }
     },
+    "md.a08.place.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "имя"
+          }
+        }
+      }
+    },
     "md.a08.place.pivot": {
       "localizations": {
         "en": {
@@ -7046,13 +7062,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A formula refers to a deleted column of a table: Table[#REF!]. In our check Excel did not open such a workbook."
+            "value": "A formula or a name refers to a deleted column of a table: Table[#REF!]. In our check Excel did not open such a workbook."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Формула ссылается на удалённый столбец таблицы: Таблица[#ССЫЛКА!]. Книгу с такой формулой Excel в нашей проверке не открыл."
+            "value": "Формула или имя ссылается на удалённый столбец таблицы: Таблица[#ССЫЛКА!]. Книгу с такой ссылкой Excel в нашей проверке не открыл."
           }
         }
       }
@@ -7078,13 +7094,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A formula refers to a link to another workbook that is not in the file. In our check Excel did not open such a workbook."
+            "value": "A formula or a name refers to a link to another workbook that is not in the file. In our check Excel did not open such a workbook."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Формула ссылается на связь с другой книгой, которой в файле нет. Такую книгу Excel в нашей проверке не открыл."
+            "value": "Формула или имя ссылается на связь с другой книгой, которой в файле нет. Такую книгу Excel в нашей проверке не открыл."
           }
         }
       }

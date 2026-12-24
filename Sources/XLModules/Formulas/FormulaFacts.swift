@@ -68,7 +68,7 @@ struct PlaceFacts: Sendable, Equatable {
     /// `#REF!` in rules of `extLst`: RANGE-003 counts those of the main list only.
     var brokenExtendedRules = 0
     private(set) var google: [FormulaPlace: [GoogleKind: Int]] = [:]
-    private(set) var googleFunctions: [FormulaPlace: Set<String>] = [:]
+    private(set) var googleFunctions: [FormulaPlace: [GoogleKind: Set<String>]] = [:]
 
     var hasUnchecked: Bool { counts.values.contains { $0[.unchecked] != nil } }
 
@@ -79,9 +79,9 @@ struct PlaceFacts: Sendable, Equatable {
         }
         for (kind, mark) in GoogleMarks.all where verdict.google.marks.contains(mark) {
             google[place, default: [:]][kind, default: 0] += 1
-        }
-        if !verdict.google.functions.isEmpty {
-            googleFunctions[place, default: []].formUnion(verdict.google.functions)
+            if kind.namesFunctions, !verdict.google.functions.isEmpty {
+                googleFunctions[place, default: [:]][kind, default: []].formUnion(verdict.google.functions)
+            }
         }
     }
 }

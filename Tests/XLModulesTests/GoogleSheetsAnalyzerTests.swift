@@ -32,7 +32,7 @@ private func kinds(_ formula: String, isExport: Bool = true) -> [GoogleKind] {
     @Test func everyNumberOfTheCard() async throws {
         let data = try Data(contentsOf: Fixtures.url("GSHEET-001/expected.json"))
         let cases = try #require(JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
-        #expect(cases.count == 13)
+        #expect(cases.count == 15)
         for (file, want) in cases {
             let (output, order) = try await analyze(at: Fixtures.url("GSHEET-001/\(file)"))
             let report = output.report
@@ -84,6 +84,12 @@ private func kinds(_ formula: String, isExport: Bool = true) -> [GoogleKind] {
             try await codes("pos_frozen.xlsx") == [
                 "frozenFormulas warning frozenFormulas", "frozenErrors warning frozenErrors", "origin info origin",
             ])
+        #expect(
+            try await codes("pos_wont_open_places.xlsx") == [
+                "mayNotOpen warning mayNotOpenInPlaces", "unknownFunctions warning unknownInPlaces",
+                "mayNotOpen warning mayNotOpenInPlaces", "unknownFunctions warning unknownInPlaces",
+                "origin info origin",
+            ])
         #expect(try await codes("pos_wont_open.xlsx").first == "mayNotOpen warning mayNotOpen")
     }
 }
@@ -113,6 +119,8 @@ extension GoogleFixtureTests {
         ("LAMBDA(a,c,a+c)(1,2)", [.parameterName]), ("LAMBDA(a,r)(1)", [.noPrefix]),
         ("LET(x,1,r,2,x+r)", [.parameterName]),
         ("LET(x,r,x)", [.noPrefix]), ("LAMBDA(r1c1,1)(1)", [.parameterName]), ("LAMBDA([r],1)()", [.parameterName]),
+        ("LAMBDA(rc,1)(1)", [.parameterName]), ("LAMBDA(R5C,1)(1)", [.parameterName]),
+        ("LAMBDA(rc5,1)(1)", [.noPrefix]), ("LAMBDA(c5,1)(1)", [.noPrefix]),
         ("LAMBDA(x1,r5,1)(1,2)", [.noPrefix]), ("_xlfn.LAMBDA(a,a)(1)", [.parameterNoPrefix]),
         ("_xlfn.LAMBDA(_xlpm.r,_xlpm.r)(1)", []), ("_xlfn.LET(_xlpm.x,f(1,2),_xlpm.x)", []),
         ("SUM({A2:A3;A6:A7})", [.rangeInBraces]), ("SUM({1,-2;\"a\",TRUE})", []), ("SUM({#N/A,1.5E+3})", []),

@@ -111,6 +111,17 @@
   "origin": null,
   "places": {}
  },
+ "pos_chart_lost_link.xlsx": {
+  "cells": {},
+  "note": "Excel opens it and draws the saved values",
+  "origin": null,
+  "places": {
+   "chart": {
+    "link": 1,
+    "lostLink": 1
+   }
+  }
+ },
  "pos_data_table.xlsx": {
   "cells": {
    "brokenRef": {
@@ -199,6 +210,26 @@
   "note": "the reference tells, not the function around it; an escaped heading is a heading",
   "origin": null,
   "places": {}
+ },
+ "pos_lost_in_names.xlsx": {
+  "cells": {
+   "brokenName": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A2"
+     ]
+    }
+   }
+  },
+  "note": "Excel opens neither, used or not; a good link, an escaped heading and a deleted cell do not count",
+  "origin": null,
+  "places": {
+   "name": {
+    "lostColumn": 1,
+    "lostLink": 2
+   }
+  }
  },
  "pos_places.xlsx": {
   "cells": {},

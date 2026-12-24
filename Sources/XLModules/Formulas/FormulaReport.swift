@@ -8,7 +8,8 @@ public enum FormulaKind: String, Codable, Sendable, CaseIterable {
     case brokenRef
     /// A name with `#REF!`, directly or through other names.
     case brokenName
-    /// `[N]` without a link of that number, or a link without its part: Excel does not open the workbook.
+    /// `[N]` without a link of that number, or a link without its part: Excel does not open the workbook when it stands
+    /// in a cell or a name; a chart shows its saved values.
     case lostLink
     /// `Table1[#REF!]`: Excel does not open a workbook with it, and does not write it itself.
     case lostColumn
@@ -25,6 +26,8 @@ public enum FormulaKind: String, Codable, Sendable, CaseIterable {
 /// Formulas outside the cells.
 public enum FormulaPlace: String, Codable, Sendable, CaseIterable {
     case rule, validation, chart, sparkline, table, shape, control, pivot
+    /// The body of a defined name. Only what keeps the workbook from opening: A-02 tells of the other broken names.
+    case name
 }
 
 /// The value of a cell of type `e`, as the file writes it.

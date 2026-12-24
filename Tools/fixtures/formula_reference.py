@@ -53,7 +53,7 @@ LOST_COLUMN = re.compile(r"\[#REF!\](?![\w.: ]*!|')", re.I)                 # Ta
 PATH = re.compile(r"\[[^\[\]]*\.xl\w+\]", re.I)
 WHOLE = re.compile(r"(?<![\w.$:])(?:\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d+:\$?\d+)(?![\w.(:])", re.I)
 CELLS = re.compile(r"(?<![\w.$\\?])\$?[A-Z]{1,3}\$?\d{1,7}(?![\w.(\\?])", re.I)
-ROW_COLUMN = re.compile(r"(?:[rc]|r\d*c\d*)$", re.I)                       # an R1C1 address that is no A1 address; r5 is both
+ROW_COLUMN = re.compile(r"(?:[rc]|rc|r\d+c\d*)$", re.I)                    # an R1C1 address that is no A1 address; r5, c5, rc5 are both
 BRACES = re.compile(r"\{([^{}]*)\}")
 PLAIN = re.compile(r'""|#[A-Z/0-9]+[!?]?|[-+]?[\d.]+(?:E[-+]?\d+)?|TRUE|FALSE|[\s,;]', re.I)
 CELL_F = (rb"<%sc\b([^>]*)>\s*<%sf\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)(?:/>|>([^<]*)</%sf\s*>)"
@@ -231,6 +231,7 @@ class Book:
         self.reason, self.links, self.functions = collections.Counter(), collections.Counter(), collections.Counter()
         self.speed, self.attrs, self.other = collections.Counter(), collections.Counter(), collections.Counter()
         self.formulas = 0
+        self.lost_names()
         self.texts = self.error_texts()
         for i, part in self.sheets:
             self.sheet(i, pkg.parts_ci[part.lower()])
@@ -238,6 +239,14 @@ class Book:
         for part in sorted(pkg.parts):
             if part.lower() not in done and part != main and N.how_to_read(pkg, part) in ("office", "vml"):
                 self.outside(part, b"".join(R.entry_chunks(pkg, part)), None)
+
+    def lost_names(self):
+        """Names that keep Excel from opening the book, used or not: a link that is not there, a lost column of a table."""
+        for n in self.names.names:
+            for kind, found in (("lostLink", any(x not in self.live for x in n.uses.links)),
+                                ("lostColumn", LOST_COLUMN.search(bare(n.body)))):
+                if found:
+                    self.places["name", kind] += 1
 
     def error_texts(self):
         """Indexes of the shared strings that are nothing but the text of an error."""
