@@ -69,7 +69,7 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
     @Test func everyNumberOfTheCard() async throws {
         let data = try Data(contentsOf: Fixtures.url("A-08/expected.json"))
         let cases = try #require(JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
-        #expect(cases.count == 13)
+        #expect(cases.count == 14)
         for (file, want) in cases {
             let url = Fixtures.url("A-08/\(file)")
             let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
