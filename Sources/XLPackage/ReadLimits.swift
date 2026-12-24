@@ -16,6 +16,9 @@ public struct ReadLimits: Codable, Sendable {
     public var xmlChunkBytes = 64 << 10
     public var maxBytesAfterXMLError: Int64 = 64 << 20  // read on to find a CRC or inflate error
     public var maxXMLDepth = 256  // libxml2 does not limit nesting in SAX mode
+    // ADR-0009, item 1: libxml2 reads a tag in one call and compares its attributes pairwise
+    public var maxXMLTagBytes = 4 << 20  // of UTF-16: characters
+    public var maxXMLTagAttributes = 1_000  // namespace declarations are counted
     public var maxUnknownNamespaces = 4_096  // distinct URIs outside the vocabulary, per part
     public var maxConcurrentPartReads = 4  // min(4, cores) at runtime (A2-5)
     // Macros (design 4.2, section 8). Past any of them the project counts as not read.
