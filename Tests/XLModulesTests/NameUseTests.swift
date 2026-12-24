@@ -116,7 +116,7 @@ private func numbers(_ action: PartAction) -> LinkNumbers? {
                 }
             }
         }
-        #expect(compared == 62)
+        #expect(compared == 83)
     }
 
     @Test func namesLeftForOthers() async throws {
@@ -154,9 +154,13 @@ private struct Book {
     var sheet = ""
     /// Path, relationship type, XML; each is a part of the workbook.
     var parts: [(path: String, type: String, text: String)] = []
+    /// Path in the package, XML; the workbook has a relationship `customXml` to each.
+    var data: [(path: String, text: String)] = []
     var relationships = ""
     var overrides = ""
     var inWorkbook = ""
+    /// After the sheet `S`.
+    var sheets = ""
     /// Whether the other parts are written in UTF-16.
     var isUTF16 = false
 
@@ -174,6 +178,10 @@ private struct Book {
             own += relationship("p\(index)", part.type, part.path)
             let utf16: [UInt8] = [0xFF, 0xFE] + part.text.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
             files.append(PackagePart("xl/\(part.path)", bytes: isUTF16 ? utf16 : Array(part.text.utf8)))
+        }
+        for (index, part) in data.enumerated() {
+            own += relationship("d\(index)", "customXml", "/" + part.path)
+            files.append(PackagePart(part.path, part.text))
         }
         for link in 0..<links {
             own += relationship("l\(link)", "externalLink", "externalLinks/externalLink\(link).xml")
@@ -200,7 +208,7 @@ private struct Book {
             PackagePart(
                 "xl/workbook.xml",
                 "<workbook xmlns=\"\(main)\" xmlns:r=\"\(office)\">"
-                    + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"s1\"/></sheets>"
+                    + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"s1\"/>\(sheets)</sheets>"
                     + (links > 0 ? "<externalReferences>\(references)</externalReferences>" : "")
                     + (names.isEmpty ? "" : "<definedNames>\(names)</definedNames>") + inWorkbook + "</workbook>"),
             PackagePart("xl/_rels/workbook.xml.rels", list(own)),
@@ -431,6 +439,21 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
         #expect(use.unreadable == [PartName(rawValue: "/xl/charts/c.xml")])
     }
 
+    /// Not a single byte mentions nothing; what is broken may have mentioned something.
+    @Test(arguments: ["customXml/item1.xml", "customXml/item1.dat", "data/item1.dat"])
+    func anEmptyItemOfData(path: String) async throws {
+        let part = PartName(rawValue: "/" + path)
+        let empty = try #require(try await Book(names: name("Rate", "#REF!"), data: [(path, "")]).open().use)
+        #expect(empty.obstacles == [] && empty.unreadable == [] && empty.names?.reasons == [nil])
+        for text in ["<a><b></a>", "<!DOCTYPE a [<!ENTITY b \"c\">]><a/>"] {
+            let broken = try #require(try await Book(names: name("Rate", "#REF!"), data: [(path, text)]).open().use)
+            #expect(broken.obstacles.contains(.unreadablePart) && broken.unreadable == [part], "\(text)")
+        }
+        // a part of the workbook has to be there
+        let chart = try await Book(names: name("Rate", "#REF!"), parts: [("charts/c.xml", "chart", "")]).open()
+        #expect(try #require(chart.use).obstacles == [.unreadablePart])
+    }
+
     /// The workbook has no such list then, and positions would mean nothing.
     @Test func aNameOutsideItsList() async throws {
         let book = try await Book(names: name("a", "1"), inWorkbook: "<x><y>\(name("b", "1"))</y></x>").open()
@@ -481,6 +504,26 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
         // a name with `EVALUATE` is a macro
         let own: NameUse.Reason = NameBody.callsXLM(formula) ? .macro : .mentioned
         #expect(inName.names?.reasons == [nil, .indirect, own] && inName.warnings == [.indirect])
+    }
+
+    /// The relationship to `M` is of a type nobody knows: the part says what it is.
+    @Test(arguments: [
+        ("vnd.ms-excel.macrosheet+xml", true), ("vnd.ms-excel.intlMacrosheet+xml", true),
+        ("vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml", false),
+    ])
+    func aMacroSheetByItsContentType(type: String, isMacro: Bool) async throws {
+        let book = try await Book(
+            names: name("Dead", "#REF!") + name("Run", "M!$A$1") + name("Free", "S!$A$1"),
+            parts: [
+                (
+                    "other/sheet1.xml", "unknown",
+                    "<xm:macrosheet xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"/>"
+                )
+            ],
+            overrides: "<Override PartName=\"/xl/other/sheet1.xml\" ContentType=\"application/\(type)\"/>",
+            sheets: "<sheet name=\"M\" sheetId=\"2\" r:id=\"p0\"/>"
+        ).open()
+        #expect(try #require(book.use?.names).reasons == [nil, isMacro ? .macro : nil, nil])
     }
 
     /// Functions of macros count in formulas, not in loose texts.

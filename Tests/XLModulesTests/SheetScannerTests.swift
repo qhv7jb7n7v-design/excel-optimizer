@@ -401,6 +401,24 @@ private func utf16(_ text: String) -> [UInt8] {
             ])
     }
 
+    /// The formula of a threshold stands in an attribute, and counts in a rule nobody edits too.
+    @Test(arguments: ["colorScale", "dataBar", "iconSet"]) func thresholdsThatReadAFormat(rule: String) throws {
+        func outside(_ formula: String, _ wrapper: (String) -> String = { $0 }) throws -> [String] {
+            let block =
+                "<conditionalFormatting sqref=\"A1\"><cfRule type=\"\(rule)\" priority=\"1\"><\(rule)>"
+                + "<cfvo type=\"min\"/><cfvo type=\"formula\" val=\"\(formula)\"/></\(rule)></cfRule></conditionalFormatting>"
+            return try Array(scan("", after: wrapper(block)).formatFormulasOutsideCells)
+        }
+        let formula = "CELL(&quot;format&quot;,B5)"
+        #expect(try outside(formula) == ["CELL(\"format\",B5)"])
+        #expect(try outside("B5") == [])
+        #expect(
+            try outside(formula) {
+                "<mc:AlternateContent><mc:Choice Requires=\"x\">\($0)</mc:Choice></mc:AlternateContent>"
+            }
+                == ["CELL(\"format\",B5)"])
+    }
+
     @Test func pairWithAnExtendedRule() throws {
         let scan = try scan(
             "",
@@ -670,6 +688,7 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
 @Suite struct SheetScannerWordTests {
     /// Every sheet of the fixtures as `read_sheet` of `Tools/name001_measure.py` reads it; `counts` are by hand.
     @Test func fixtures() async throws {
+        let everyPlace = [Mentioned(["incell", "incf", "indv", "inlink", "inx14"])]
         let expected: [String: [Mentioned]] = [
             "LINK-001/neg_column_heading_moves.xlsx": [Mentioned(held: [5], counts: [5: 1])],
             "LINK-001/neg_ole_link_moves.xlsx": [Mentioned(held: [2], fixed: [2])],
@@ -679,9 +698,11 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
             "LINK-001/neg_used_everywhere.xlsx": [Mentioned(held: [1], counts: [1: 1])],
             "LINK-001/neg_utf16_sheet.xlsx": [Mentioned(held: [2], fixed: [2])],
             "LINK-001/pos_after_names.xlsx": [Mentioned(["live"], held: [3], counts: [3: 1])],
+            "LINK-001/pos_chart_shift.xlsx": [Mentioned(held: [2, 3], counts: [2: 1, 3: 1])],
             "LINK-001/pos_column_heading.xlsx": [Mentioned(held: [5], counts: [5: 1])],
             "LINK-001/pos_groups_link_held.xlsx": [Mentioned(["text"], held: [3], counts: [3: 1])],
             "LINK-001/pos_ole_link.xlsx": [Mentioned(held: [1], fixed: [1])],
+            "LINK-001/pos_printer_plist.xlsx": [Mentioned(held: [2], counts: [2: 1])],
             "LINK-001/pos_renumber_forms.xlsx": [Mentioned(held: [2, 3], counts: [2: 3, 3: 3])],
             "LINK-001/pos_structured_column.xlsx": [Mentioned(held: [2, 3, 4], counts: [4: 1])],
             "LINK-001/pos_unused_last.xlsx": [Mentioned(held: [1], counts: [1: 1])],
@@ -689,17 +710,21 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
             "NAME-001/neg_case.xlsx": [Mentioned(["used", "моёимя"])],
             "NAME-001/neg_column_quotes.xlsx": [Mentioned(["rate", "target"])],
             "NAME-001/neg_evaluate.xlsm": [Mentioned(["calc"])],
-            "NAME-001/neg_every_place.xlsx": [Mentioned(["incell", "incf", "indv", "inlink", "inx14"])],
+            "NAME-001/neg_every_place.xlsx": everyPlace,
             "NAME-001/neg_indirect.xlsx": [Mentioned(["bytext"], indirect: "computed")],
             "NAME-001/neg_indirect_constant.xlsx": [Mentioned(["rate", "total"], indirect: "constant")],
             "NAME-001/neg_indirect_in_name.xlsx": [Mentioned(["calc"])],
             "NAME-001/neg_indirect_in_rule.xlsx": [Mentioned(indirect: "computed")],
             "NAME-001/neg_name_to_sheet.xlsx": [Mentioned(["sheet1", "start", "start1", "start2"])],
+            "NAME-001/neg_places_custom_xml.xlsx": everyPlace, "NAME-001/neg_places_custom_xml_data.xlsx": everyPlace,
+            "NAME-001/neg_places_data.xlsx": everyPlace, "NAME-001/neg_places_data_blanks.xlsx": everyPlace,
+            "NAME-001/neg_places_data_strict.xlsx": everyPlace, "NAME-001/neg_places_data_utf16.xlsx": everyPlace,
             "NAME-001/neg_string_literal.xlsx": [Mentioned(["mentioned"])],
             "NAME-001/neg_unicode_form.xlsx": [Mentioned(["café", "йод"])],
             "NAME-001/neg_unusual_case.xlsx": [Mentioned(["id", "strasse"])],
             "NAME-001/pos_chain.xlsx": [Mentioned(["top"])],
             "NAME-001/pos_hyperlink_constant.xlsx": [Mentioned(["named"])],
+            "NAME-001/pos_printer_plist.xlsx": [Mentioned(["used"])],
             "NAME-001/pos_ref_error.xlsx": [Mentioned(["badused"])],
             "NAME-001/pos_scope.xlsx": [Mentioned(["rate"]), Mentioned(["rate"]), Mentioned(["other", "third"])],
             "NAME-001/pos_unused.xlsx": [Mentioned(["used"])],
@@ -718,7 +743,7 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
                 compared += 1
             }
         }
-        #expect(compared == 62)
+        #expect(compared == 83)
     }
 
     @Test func aBookWithoutNamesAndLinksIsNotSearched() async throws {

@@ -21,18 +21,24 @@ enum DeletedPartCheck {
         else {
             return false
         }
-        return pictures.contains { start.starts(with: $0) }
+        return isPicture(start)
+    }
+
+    private static func isPicture(_ start: [UInt8]) -> Bool {
+        pictures.contains { start.starts(with: $0) }
             || start.starts(with: [1, 0, 0, 0]) && start.dropFirst(40).starts(with: " EMF".utf8)
     }
 
-    /// The content type; the content is a driver's own, but no part of a workbook in XML. A property list may be
-    /// printer settings of a Mac (not checked against a file: there is none in the corpora).
+    /// The content type; the content is a driver's own, but no part of a workbook in XML, no picture, and no OLE
+    /// object or package. A property list may be printer settings of a Mac (not checked against a file: there is
+    /// none in the corpora).
     static func isPrinterSettings(
         _ part: PartName, _ package: any ReadOnlyPackage, _ context: AnalysisContext
     ) throws -> Bool {
         guard type(of: part, context) == "application/vnd.openxmlformats-officedocument.spreadsheetml.printersettings",
             let start = try start(of: part, package)
         else { return false }
+        if isPicture(start) || embedded.contains(where: { start.starts(with: $0) }) { return false }
         let text = start.drop { [0, 0x09, 0x0A, 0x0D, 0x20, 0xEF, 0xBB, 0xBF, 0xFE, 0xFF].contains($0) }
         return text.first != UInt8(ascii: "<") || String(decoding: text, as: UTF8.self).contains("<plist")
     }
@@ -41,6 +47,13 @@ enum DeletedPartCheck {
     private static let pictures: [[UInt8]] = [
         [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], [0xFF, 0xD8, 0xFF], Array("GIF8".utf8), Array("BM".utf8),
         [0x49, 0x49, 0x2A, 0], [0x4D, 0x4D, 0, 0x2A], [0xD7, 0xCD, 0xC6, 0x9A], [1, 0, 9, 0], [2, 0, 9, 0],
+    ]
+
+    /// What else stands in a part of its own: a compound file (an OLE object, macros), a ZIP package (its first
+    /// entry, or the end of an empty one), pictures that no thumbnail is: HD Photo, and EMF or WMF in gzip.
+    private static let embedded: [[UInt8]] = [
+        [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1], [0x50, 0x4B, 3, 4], [0x50, 0x4B, 5, 6],
+        [0x49, 0x49, 0xBC, 1], [0x1F, 0x8B, 8],
     ]
 
     /// Up to 1 KiB; nil: the part cannot be read.

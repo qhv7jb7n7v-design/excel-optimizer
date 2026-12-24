@@ -1,4 +1,15 @@
 {
+ "neg_chart_data_utf16.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "the same in UTF-16: the number is read, not edited",
+  "removedLinks": [],
+  "removedNames": [],
+  "renumber": {},
+  "warnings": [
+   "linkNumberInUnknownPlace"
+  ]
+ },
  "neg_column_heading_moves.xlsx": {
   "blockers": [],
   "keptNames": [],
@@ -102,6 +113,17 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_user_data.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "a formula among the data of the user: no number is edited there",
+  "removedLinks": [],
+  "removedNames": [],
+  "renumber": {},
+  "warnings": [
+   "linkNumberInUnknownPlace"
+  ]
+ },
  "neg_utf16_sheet.xlsx": {
   "blockers": [],
   "keptNames": [],
@@ -150,6 +172,64 @@
   ],
   "removedNames": [],
   "renumber": {},
+  "warnings": []
+ },
+ "pos_chart_custom_xml.xlsx": {
+  "blockers": [],
+  "contains": {
+   "customXml/chart1.xml": [
+    "[1]Data!$A$1</c:f>"
+   ]
+  },
+  "keptNames": [],
+  "note": "a chart in customXml, by its relationship",
+  "removedLinks": [
+   1
+  ],
+  "removedNames": [],
+  "renumber": {
+   "2": 1
+  },
+  "warnings": []
+ },
+ "pos_chart_data.xlsx": {
+  "blockers": [],
+  "contains": {
+   "xl/data/chart.dat": [
+    "[1]Data!$A$1</c:f>"
+   ]
+  },
+  "keptNames": [],
+  "note": "a chart called binary",
+  "removedLinks": [
+   1
+  ],
+  "removedNames": [],
+  "renumber": {
+   "2": 1
+  },
+  "warnings": []
+ },
+ "pos_chart_shift.xlsx": {
+  "blockers": [],
+  "contains": {
+   "customXml/chart1.xml": [
+    "[1]Data!$A$1</c:f>"
+   ],
+   "xl/worksheets/sheet1.xml": [
+    "[1]Data!A1+[2]Data!A1"
+   ]
+  },
+  "keptNames": [],
+  "note": "an old number in the chart would lead to another book",
+  "removedLinks": [
+   1
+  ],
+  "removedNames": [],
+  "renumber": {
+   "2": 1,
+   "3": 2
+  },
   "warnings": []
  },
  "pos_column_heading.xlsx": {
@@ -208,6 +288,24 @@
   ],
   "removedNames": [],
   "renumber": {},
+  "warnings": []
+ },
+ "pos_printer_plist.xlsx": {
+  "blockers": [],
+  "contains": {
+   "xl/worksheets/sheet1.xml": [
+    "[1]Data!A1"
+   ]
+  },
+  "keptNames": [],
+  "note": "settings of a printer as a property list of a Mac",
+  "removedLinks": [
+   1
+  ],
+  "removedNames": [],
+  "renumber": {
+   "2": 1
+  },
   "warnings": []
  },
  "pos_renumber_forms.xlsx": {

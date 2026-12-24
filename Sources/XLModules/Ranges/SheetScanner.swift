@@ -244,6 +244,8 @@ private struct SheetIDs {
     let formatting = Self.id(SheetNames.formatting)
     let rule = Self.id(SheetNames.rule)
     let ruleFormula = Self.id(SheetNames.ruleFormula)
+    let threshold = Self.id(SheetNames.threshold)
+    let thresholdValue = Self.id("val")
     let extensions = Self.id(SheetNames.extensions)
     let extendedFormatting = Self.id(SheetNames.extendedFormatting)
     let extendedRule = Self.id(SheetNames.extendedRule)
@@ -902,6 +904,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             }
             return .proceed
         }
+        // the threshold of a color scale, data bar or icon set: a formula in an attribute; x14 has it in `xm:f`
+        if element.name == ids.threshold, let value = element.text(ids.thresholdValue) { noteOutside(value) }
         if element.name != nil { countFormat(element) }
         if inRule { return startInRule(element) }
         switch element.name {

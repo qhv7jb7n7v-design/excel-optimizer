@@ -533,17 +533,29 @@ extension L2Formula {
     }
 }
 
-/// How L2 folds a name: lower case, with the accents joined (NFC), as Excel takes `й` for `й` written as two marks.
+/// How L2 folds a name: without case, with the accents joined (NFC), as Excel takes `й` for `й` written as two marks.
 enum L2Fold {
     static func of(_ text: String) -> String {
-        joined(text.lowercased())
+        joined(caseless(text))
     }
 
     /// For the text of a binary part: as it is and joined, as noise behind a name may look like an accent.
     static func ofBinary(_ text: String) -> String {
-        let apart = text.lowercased()
+        let apart = caseless(text)
         let joined = joined(apart)
         return apart.utf8.elementsEqual(joined.utf8) ? apart : apart + "\0" + joined
+    }
+
+    /// Lower case alone tells `ß` from `SS` and `ς` from `σ`: the way goes through the capitals, and `ẞ`, a capital
+    /// already, is made small first. `İ` is taken for `i`, with the dot that is left over: Excel tells them apart, but
+    /// whoever removes names may not.
+    private static func caseless(_ text: String) -> String {
+        let small = text.lowercased()
+        guard small.utf8.contains(where: { $0 >= 0x80 }) else { return small }
+        let folded = small.uppercased().lowercased()
+        guard folded.utf8.contains(0xCC) else { return folded }
+        // by bytes: as a character, `i` with a dot and one more accent would be another letter
+        return String(decoding: Array(folded.utf8).replacing([0x69, 0xCC, 0x87], with: [0x69]), as: UTF8.self)
     }
 
     /// Nothing is joined below U+0300, whose first byte is 0xCC.
@@ -552,7 +564,7 @@ enum L2Fold {
     }
 }
 
-/// The names a plan removes, by a hash of their text in lower case and in the form NFC: 8 bytes a name. Two texts with
+/// The names a plan removes, by a hash of their text by `L2Fold`: 8 bytes a name. Two texts with
 /// one hash could only refuse a copy, never let one pass.
 struct RemovedNames: Sendable {
     private var hashes: Set<UInt64> = []

@@ -327,6 +327,7 @@ def iterative_calc(pkg):
     if pkg.main is None or pkg.main not in pkg.parts:
         return None
     data = pkg.read(pkg.main)
+    found = []                                            # of two settings nobody knows which one is in force
     if pkg.is_xlsb():
         i = 0
         while i < len(data):
@@ -344,13 +345,13 @@ def iterative_calc(pkg):
                 if not c & 0x80:
                     break
             if t == 157:                                  # BrtCalcProp
-                return bool(data[i + 24] & 0x04) if n >= 26 else None
+                found.append(bool(data[i + 24] & 0x04) if n >= 26 else None)
             i += n
-        return False
+        return found[0] if len(found) == 1 else None if found else False
     for ns, local, a in parse_xml(data):
         if local == "calcPr" and ns in NS_MAIN:
-            return a.get("iterate") in ("1", "true")
-    return False
+            found.append({"0": False, "false": False, "1": True, "true": True}.get(a.get("iterate", "0")))
+    return found[0] if len(found) == 1 else None if found else False
 
 
 def is_calc_chain(pkg, part):
@@ -376,7 +377,11 @@ def is_picture(pkg, part):
 
 
 def is_printer_settings(pkg, part):
-    """The content type, and no XML but a property list."""
+    """The content type; no XML but a property list, no picture, OLE object or package."""
+    head = pkg.read(part)[:1024]
+    if head.startswith(PICTURES) or head[:4] == b"\1\0\0\0" and head[40:44] == b" EMF" or head.startswith(
+            (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", b"PK\3\4", b"PK\5\6", b"II\xbc\1", b"\x1f\x8b\x08")):
+        return False
     start = pkg.read(part)[:1024].lstrip(b"\0\t\n\r \xef\xbb\xbf\xfe\xff")
     return (pkg.content_type(part) or "").lower() == \
         "application/vnd.openxmlformats-officedocument.spreadsheetml.printersettings" and (

@@ -167,6 +167,36 @@ private func stringMap(_ value: JSONValue?) -> [String: String] {
 }
 
 @Suite struct META001PrinterSettingsTests {
+    /// Both the type and the relationship call the part printer settings; its first bytes do not.
+    @Test(arguments: disguises.indices) func dataUnderTheNameOfPrinterSettings(index: Int) async throws {
+        #expect(try await isOffered(startingWith: disguises[index].start) == false, "\(disguises[index].name)")
+    }
+
+    /// `DEVMODEW` starts with the name of the printer in UTF-16; a Mac may write a property list.
+    @Test func settingsOfAnyDriver() async throws {
+        for name in ["PK", "BM", "GIF8", "II*"] {
+            let wide = name.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+            #expect(try await isOffered(startingWith: wide), "\(name)")
+        }
+        for start in [Array("bplist00".utf8), Array("<?xml?><plist>".utf8), [0, 0], [1, 0, 0, 0]] {
+            #expect(try await isOffered(startingWith: start), "\(start)")
+        }
+    }
+
+    private func isOffered(startingWith start: [UInt8]) async throws -> Bool {
+        let settings = "xl/printerSettings/printerSettings1.bin"
+        let source = Fixtures.url("META-001/pos_printer_settings.xlsx")
+        let book = try await rebuilt(source, part: settings) { _ in start + [UInt8](repeating: 0, count: 600) }
+        return try await withFile(book, extension: "xlsx") { url in
+            let gate = await preflight(url, limits: ReadLimits(), log: QuietLog())
+            let context = try #require(gate.context)
+            let output = try await MetadataOptimizer().propose(try #require(gate.package), context: context)
+            let isOffered = output.opportunities.contains { $0.id.rawValue == "META-001.printerSettings" }
+            #expect(keptReasons(output) == (isOffered ? [:] : [settings: "notPrinterSettings"]))
+            return isOffered
+        }
+    }
+
     @Test func printerSettingsMatchTheReference() async throws {
         let rows = try expectations("META-001")
         var checked = 0

@@ -88,10 +88,21 @@ enum UseScanner {
         try await addSheets(to: &mentions, package, context)
 
         let sheets = Set(worksheets(context))
-        let others = context.index.parts.filter { mayMention($0, context) && $0 != workbook && !sheets.contains($0) }
+        let kinds = MentionParts(package, context)
+        var others: [PartName] = []
+        var data: Set<PartName> = []
+        for part in context.index.parts where part != workbook && !sheets.contains(part) {
+            try Task.checkCancellation()
+            guard let reading = try kinds.reading(of: part) else { continue }
+            others.append(part)
+            if reading == .data { data.insert(part) }
+        }
+        let ofUser = data
         let limits = context.limits
         let reads = try await forEachPart(others, width: limits.maxConcurrentPartReads) { part in
-            try read(part, package) { try PartPass.read(part, of: package, limits: limits, search: search).use }
+            try read(part, package) {
+                try PartPass.read(part, of: package, limits: limits, search: search, isData: ofUser.contains(part)).use
+            }
         }
         for (part, read) in zip(others, reads) {
             guard let read else {
@@ -123,7 +134,7 @@ enum UseScanner {
 
         try addLocations(to: &mentions, search, package, context)
         if let names = search.names {
-            try addQueries(to: &mentions, names, package, context)
+            try addQueries(to: &mentions, names, package, context, others.filter(MentionParts.isCustomXML))
             try addMacros(to: &mentions, names, package, context)
         }
         try addControls(to: &mentions, search.names, package, context)
@@ -146,11 +157,26 @@ enum UseScanner {
 
     // MARK: sheets
 
-    /// The keys of their titles.
+    /// The keys of their titles. The type of the relationship says it, or that of the part: in a damaged workbook
+    /// either can be wrong, and the directory gives no part behind a relationship it does not know.
     private static func macroSheets(_ context: AnalysisContext) -> Set<[UInt8]> {
-        Set(
+        var typed: Set<String> = []
+        for relationship in context.format.mainPart.map(context.graph.relationships(from:)) ?? [] {
+            guard case .part(let part) = relationship.target,
+                let type = context.graph.contentTypes.contentType(of: part)?.lowercased()
+            else { continue }
+            if type.hasPrefix("application/vnd.ms-excel.macrosheet")
+                || type.hasPrefix("application/vnd.ms-excel.intlmacrosheet")
+            {
+                typed.insert(relationship.id)
+            }
+        }
+        return Set(
             context.sheets.entries.compactMap { entry in
-                guard entry.kind == .macrosheet || entry.kind == .intlMacrosheet, case .value(let title) = entry.name
+                guard
+                    entry.kind == .macrosheet || entry.kind == .intlMacrosheet
+                        || entry.relationshipId.map(typed.contains) == true,
+                    case .value(let title) = entry.name
                 else { return nil }
                 return NameKey.of(title.value)
             })
@@ -192,19 +218,6 @@ enum UseScanner {
     }
 
     // MARK: other parts
-
-    /// XML and VML by the extension or the content type. Which of them hold no names is said by the root of a part
-    /// (`PartPass.silent`), not by words of the file about it. `customXml` is data of its own; queries in it have a
-    /// reader.
-    private static func mayMention(_ part: PartName, _ context: AnalysisContext) -> Bool {
-        let name = part.asciiLowercased
-        guard part.relationshipsSource == nil, name != PartName.contentTypes.asciiLowercased,
-            !name.hasPrefix("/customxml/")
-        else { return false }
-        if ["xml", "vml"].contains(part.opcExtension) { return true }
-        let type = (context.graph.contentTypes.contentType(of: part) ?? "").lowercased()
-        return (type.hasSuffix("xml") && !type.hasPrefix("image/")) || type.contains("vmldrawing")
-    }
 
     /// `Target="#Name"` of any relationship except those of the links: a "#" in the path of another book is no name.
     private static func addLocations(
@@ -250,10 +263,10 @@ enum UseScanner {
 
     private static func addQueries(
         to mentions: inout BookMentions, _ names: NameTable, _ package: any ReadOnlyPackage,
-        _ context: AnalysisContext
+        _ context: AnalysisContext, _ customXML: [PartName]
     ) throws {
         let collector = WordCollector(WordSearch(names: names, hasLinks: false))
-        // another program may keep them outside `customXml`: the relationship tells
+        // whatever they are called there; another program may keep them outside `customXml`: the relationship tells
         let linked = Set(
             context.graph.relationships.compactMap { relationship -> PartName? in
                 guard relationship.kind.rawValue == "customXml", case .part(let part) = relationship.target else {
@@ -261,7 +274,7 @@ enum UseScanner {
                 }
                 return part
             })
-        for part in context.index.parts where MashupReader.isCandidate(part) || linked.contains(part) {
+        for part in linked.union(customXML).sorted() {
             try Task.checkCancellation()
             switch MashupReader.read(part, in: package, limits: context.limits, budget: context.budget) {
             case .absent: break
@@ -316,12 +329,22 @@ enum UseScanner {
         mentions.macros.formUnion(collector.finish().texts)
     }
 
-    /// `activeXN.bin`, the saved state of a control: searched as the designer of a form.
+    /// The saved state of a control, by the name `activeXN.bin`, the content type or the relationship: searched as the
+    /// designer of a form.
     private static func addControls(
         to mentions: inout BookMentions, _ names: NameTable?, _ package: any ReadOnlyPackage,
         _ context: AnalysisContext
     ) throws {
+        let linked = Set(
+            context.graph.relationships.compactMap { relationship in
+                relationship.kind.rawValue == "ms:activeXControlBinary" ? relationship.target.partName : nil
+            })
         let controls = context.index.parts.filter { part in
+            if linked.contains(part)
+                || context.graph.contentTypes.contentType(of: part)?.lowercased() == "application/vnd.ms-office.activex"
+            {
+                return true
+            }
             let name = part.asciiLowercased
             guard let start = name.range(of: "activex", options: .backwards), name.hasSuffix(".bin") else {
                 return false
@@ -397,6 +420,7 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     )
 
     private let isWorkbook: Bool
+    private let isData: Bool
     private let knowsBytes: Bool
     /// Formulas, and what is loose outside VML.
     private let words: WordCollector
@@ -409,6 +433,9 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     private let search: WordSearch
 
     private var isVML = false
+    /// Data of the user under a root that is none of Office: only its formulas and its elements of Office count, and
+    /// no number in it is edited, for a number among the data would not be seen.
+    private var isForeign = false
     private var isCustomProperties = false
     private var formulaDepth: Int?
     private var nameDepth: Int?
@@ -416,10 +443,13 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     private var use = PartUse()
     private var workbook = WorkbookUse()
 
-    private init(_ search: WordSearch, isWorkbook: Bool, macroSheets: Set<[UInt8]>, knowsBytes: Bool) {
+    private init(
+        _ search: WordSearch, isWorkbook: Bool, isData: Bool, macroSheets: Set<[UInt8]>, knowsBytes: Bool
+    ) {
         workbook.bodies = NameBodies(macroSheets: macroSheets)
         self.search = search
         self.isWorkbook = isWorkbook
+        self.isData = isData
         self.knowsBytes = knowsBytes
         words = WordCollector(search)
         withoutNumbers = WordCollector(WordSearch(names: search.names, hasLinks: false))
@@ -429,9 +459,10 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
 
     static func read(
         _ part: PartName, of package: any ReadOnlyPackage, limits: ReadLimits, search: WordSearch,
-        isWorkbook: Bool = false, macroSheets: Set<[UInt8]> = []
+        isWorkbook: Bool = false, isData: Bool = false, macroSheets: Set<[UInt8]> = []
     ) throws -> (use: PartUse, workbook: WorkbookUse, knowsBytes: Bool) {
-        let pass = PartPass(search, isWorkbook: isWorkbook, macroSheets: macroSheets, knowsBytes: true)
+        let pass = PartPass(
+            search, isWorkbook: isWorkbook, isData: isData, macroSheets: macroSheets, knowsBytes: true)
         do throws(SpliceError) {
             _ = try XMLTagWalk.run(
                 pass, over: try stream(part, package), vocabulary: vocabulary, tracked: tracked, limits: limits)
@@ -441,7 +472,8 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
             case .read(let error): throw error
             case .cancelled: throw CancellationError()
             case .unsupportedEncoding, .desync, .overlap, .matchCount:
-                let pass = PartPass(search, isWorkbook: isWorkbook, macroSheets: macroSheets, knowsBytes: false)
+                let pass = PartPass(
+                    search, isWorkbook: isWorkbook, isData: isData, macroSheets: macroSheets, knowsBytes: false)
                 _ = try readXML(package.stream(part), vocabulary: vocabulary, limits: limits, handler: pass)
                 return pass.finish()
             }
@@ -467,7 +499,7 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
 
     // MARK: events
 
-    var wantsTextRuns: Bool { nameDepth == nil && !isCustomProperties }
+    var wantsTextRuns: Bool { nameDepth == nil && !isCustomProperties && (!isForeign || formulaDepth != nil) }
 
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
         let wasOpen = formulaDepth != nil || nameDepth != nil
@@ -489,6 +521,11 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
         _ element: borrowing XMLStartElement, depth: Int, isPlain: () -> Bool
     ) -> XMLDirective {
         let name = element.name
+        if depth == 0 { isForeign = isData && Self.isForeign(element) }
+        if isForeign {
+            guard !Self.isForeign(element) else { return .proceed }
+            return startElsewhere(element, name, depth: depth) { false }
+        }
         if depth == 0, let name {
             isVML = name == Self.ids.vml
             isCustomProperties = name == Self.ids.customProperties
@@ -507,6 +544,25 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
             return .proceed
         }
         if isWorkbook, let directive = startInWorkbook(element, name, depth: depth) { return directive }
+        return startElsewhere(element, name, depth: depth, isPlain: isPlain)
+    }
+
+    /// Of a namespace that is none of Office; the root of VML has none at all.
+    private static func isForeign(_ element: borrowing XMLStartElement) -> Bool {
+        switch element.namespace {
+        case .other?: true
+        case nil: element.name == nil || element.name != ids.vml
+        default: false
+        }
+    }
+
+    private func startElsewhere(
+        _ element: borrowing XMLStartElement, _ name: XMLNameID?, depth: Int, isPlain: () -> Bool
+    ) -> XMLDirective {
+        guard let name else {
+            loose.attributes(of: element, Self.places, isPlain: isPlain)
+            return .proceed
+        }
         if Self.columnIDs.contains(name) {
             heading(element, name, isPlain)
         } else {
@@ -537,7 +593,11 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     private var loose: WordCollector { isVML ? withoutNumbers : words }
 
     func textRun(_ value: String, depth: Int) -> XMLDirective {
-        if formulaDepth == depth { words.formula(value, knowsBytes ? .pending : .closed) } else { loose.other(value) }
+        if formulaDepth == depth {
+            words.formula(value, knowsBytes && !isForeign ? .pending : .closed)
+        } else {
+            loose.other(value)
+        }
         return .proceed
     }
 

@@ -82,7 +82,6 @@ ATTR_VALUE = re.compile(rb"\sxmlns(?::[\w.\-]+)?\s*=\s*(?:\"[^\"]*\"|'[^']*')|=\
 # the heading of a column only looks like a name (В-7); formulas of tables and pivots count as before
 HEADING = re.compile(rb"(<(?:[\w.\-]+:)?(?:tableColumn|queryTableField|cacheField)\b[^>]*?)\sname\s*=\s*(\"[^\"]*\"|'[^']*')")
 LINK_TARGET = re.compile(rb"\slinkTarget\s*=\s*(?:\"([^\"]*)\"|'([^']*)')")
-CUSTOM_PROPERTIES = "docprops/custom.xml"
 TEXT_NODE = re.compile(rb">([^<>]+)<")
 CELL_TEXT = re.compile(rb"<(?:[\w.\-]+:)?[vt]\b[^>]*>([^<]*[^<0-9.\-+E][^<]*)<")
 # attributes that hold a formula or a macro reference
@@ -101,8 +100,81 @@ BUILTIN = {"print_area", "print_titles", "criteria", "extract", "database"}    #
 MACRO_FLAGS = ("function", "vbProcedure", "xlm")
 MACRO_MARKS = ("shortcutKey", "functionGroupId")                                # whatever the value
 WVU = re.compile(r"z_([0-9a-f]{8}(?:_[0-9a-f]{4}){3}_[0-9a-f]{12})_\.wvu\.", re.I)
-SKIP = re.compile(r"(?:^|/)(?:sharedstrings|styles|calcchain|theme\d*|comments\d*|threadedcomment\d*|person\d*"
-                  r"|pivotcacherecords\d*|externallink\d+)\.xml$|^docprops/|/externallinks/|/comments/|/theme/|/persons/", re.I)
+# a part is chosen by its root: neither its name nor its type can take it away from the search
+SILENT_ROOTS = {"sst", "styleSheet", "calcChain", "comments", "pivotCacheRecords", "externalLink", "theme", "ThreadedComments",
+                "personList", "coreProperties"}
+# what Excel does not load as a part of the workbook: data of the user, its properties, pictures
+RT_DATA = {RT + x for RT in (P.RT_T, P.RT_S) for x in ("customXml", "customXmlProps", "customProperty", "image")} | {
+    "http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail"}
+OPEN_T, OPEN_S = "http://schemas.openxmlformats.org/", "http://purl.oclc.org/ooxml/"
+OFFICE_NS = {OPEN_T + x for x in (
+    "spreadsheetml/2006/main", "officeDocument/2006/relationships", "drawingml/2006/main", "drawingml/2006/spreadsheetDrawing",
+    "drawingml/2006/chart", "drawingml/2006/picture", "officeDocument/2006/extended-properties",
+    "officeDocument/2006/custom-properties", "officeDocument/2006/docPropsVTypes", "package/2006/content-types",
+    "package/2006/relationships", "package/2006/metadata/core-properties", "package/2006/digital-signature",
+    "markup-compatibility/2006")} | {OPEN_S + x for x in (
+        "spreadsheetml/main", "officeDocument/relationships", "drawingml/main", "drawingml/spreadsheetDrawing", "drawingml/chart",
+        "drawingml/picture", "officeDocument/extendedProperties", "officeDocument/customProperties",
+        "officeDocument/docPropsVTypes")} | {"urn:schemas-microsoft-com:" + x for x in ("vml", "office:office", "office:excel")} | {
+    "http://schemas.microsoft.com/office/" + x for x in (
+        "drawing/2016/SVG/main", "drawing/2010/main", "spreadsheetml/2009/9/main", "spreadsheetml/2010/11/main",
+        "spreadsheetml/2018/threadedcomments", "drawing/2012/chart", "drawing/2014/chartex", "excel/2006/main")}
+FORMULA_TAG = re.compile(r"f|formula|formula1|formula2|Fmla\w+|calculatedColumnFormula|totalsRowFormula|definedName")
+FIRST_TAG = re.compile(r"<(?:([\w.\-]+):)?([\w.\-]+)((?:[^<>\"']|\"[^\"]*\"|'[^']*')*)")
+HEAD = 4096
+CT_PRINTER = "application/vnd.openxmlformats-officedocument.spreadsheetml.printersettings"
+
+
+def head_text(pkg, part):
+    """The first characters, whatever the encoding; None: nothing there looks like XML."""
+    head = b""
+    for chunk in R.entry_chunks(pkg, part):
+        head += chunk
+        if len(head) >= HEAD:
+            break
+    full, head = len(head) >= HEAD, head[:HEAD]
+    marks = ((b"\xff\xfe\0\0", "utf-32-le"), (b"\0\0\xfe\xff", "utf-32-be"), (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be"),
+             (b"\xef\xbb\xbf", "utf-8"))
+    for mark, name in (*marks, *((b"", n) for n in ("utf-8", "utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be"))):
+        if head.startswith(mark):
+            text = head[len(mark):].decode(name, "replace")
+            tail = text.lstrip(" \t\r\n")
+            if re.match(r"<(?:[?!_:A-Za-z\x80-\U0010ffff]|$)", tail) or not tail and text and full:
+                return text
+    return None
+
+
+def how_to_read(pkg, part):
+    """None: no name and no link can stand there; "office": every word counts; "data": data of the user, only what is
+    spelled as Office spells it; "properties": only linkTarget; "vml"."""
+    low = part.lower()
+    if low == "[content_types].xml" or low.endswith(".rels"):
+        return None                                              # a word of a MIME type is no mention
+    kind = (pkg.content_type(part) or "").lower()
+    to = {r[3] for r in pkg.rels if not r[5] and (r[4] or "").lower() == low}
+    if to and to <= P.RT_PRINTER and kind == CT_PRINTER:
+        return None                                              # for the driver of a printer, not for Excel
+    called = low.endswith((".xml", ".vml")) or kind.endswith("xml") and not kind.startswith("image/") or "vmldrawing" in kind
+    loaded = any(not r[5] and (r[4] or "").lower() == low and r[3] not in RT_DATA for r in pkg.rels)
+    text = head_text(pkg, part)
+    if text is None and not called:
+        return None
+    is_data = not loaded and (low.startswith("customxml/") or not called)
+    if is_data and re.search(r"<!DOCTYPE\s+svg", text or ""):
+        return None                                              # a drawing of another program
+    m = FIRST_TAG.search(re.sub(r"<!--.*?-->|<\?.*?\?>", " ", text or "", flags=re.S))
+    if not m:
+        return "data" if is_data else "office"
+    prefix, root, attrs = m[1], m[2], m[3]
+    ns = re.search(rf"\sxmlns{':' + re.escape(prefix) if prefix else ''}\s*=\s*[\"']([^\"']*)", attrs)
+    ns = ns[1] if ns else None
+    if ns is None and root == "xml":
+        return "vml"
+    if ns in OFFICE_NS:
+        if root in SILENT_ROOTS or root == "Properties" and "xtended" in ns:
+            return None
+        return "properties" if root == "Properties" else "office"
+    return "data" if is_data else "office"
 
 
 def unescape(b):
@@ -473,18 +545,24 @@ def macros(pkg):
         return None
 
 
+def control_parts(pkg):
+    """Saved ActiveX controls, by name (activeXN.bin), type or relationship."""
+    linked = {(r[4] or "").lower() for r in pkg.rels if r[3].endswith("/activeXControlBinary")}
+    return [p for p in sorted(pkg.parts) if re.search(r"activex\d*\.bin$", p, re.I) or p.lower() in linked
+            or (pkg.content_type(p) or "").lower() == "application/vnd.ms-office.activex"]
+
+
 def controls(pkg):
-    """Saved ActiveX controls (activeXN.bin), read as the designers of forms: single bytes and UTF-16."""
+    """The controls read as the designers of forms: single bytes and UTF-16."""
     out = []
 
     def add(s):
         s = s.casefold()                                          # also as it is: an accent that is noise must not join a name
         out.extend((s, fold(s)))
-    for part in sorted(pkg.parts):
-        if re.search(r"activex\d*\.bin$", part, re.I):
-            s = pkg.read(part, MAX_PART)
-            for text in (s.decode("latin-1"), *(s[k:].decode("utf-16-le", "replace") for k in (0, 1))):
-                add(text)
+    for part in control_parts(pkg):
+        s = pkg.read(part, MAX_PART)
+        for text in (s.decode("latin-1"), *(s[k:].decode("utf-16-le", "replace") for k in (0, 1))):
+            add(text)
     return Macros(forms=out)
 
 
@@ -570,12 +648,12 @@ def takes_any_name(m):
 
 def mashup(pkg):
     """Power Query (MS-QDEFF): (parts found, words of the M source, may use any name). Excel keeps the queries in
-    customXml/item*.xml, another program in any part there or in a part with a relationship of custom XML: the root
-    of the part tells."""
+    customXml/item*.xml, another program in any part there, whatever it is called, or in a part with a relationship of
+    custom XML: the root of the part tells."""
     found, words, whole = 0, set(), False
     linked = {(r[4] or "").lower() for r in pkg.rels if r[3] in RT_CUSTOM_XML and not r[5]}
     for part in sorted(pkg.parts):
-        if part.lower() not in linked and not re.match(r"customxml/(?!(?:.*/)?itemprops[^/]*$).*\.xml$", part, re.I):
+        if part.lower() not in linked and not (part.lower().startswith("customxml/") and how_to_read(pkg, part)):
             continue
         raw = pkg.read(part, MAX_PART)
         text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "replace")
@@ -615,16 +693,21 @@ class Book:
         self.addresses = None                                      # address_words, read only when needed
         for part in sorted(pkg.parts):
             low = part.lower()
-            if low in strings or low == main or low.startswith("customxml/") or low == "[content_types].xml":
-                continue                                         # a word of a MIME type is no mention
-            if low.endswith(".rels"):
+            if low in strings or low == main:
                 continue
-            if low == CUSTOM_PROPERTIES:                         # a property linked to a name; the rest is no mention
+            how = how_to_read(pkg, part)
+            if how is None:
+                continue
+            if how == "data":
+                try:
+                    self.read_data(part)
+                except (ValueError, expat.ExpatError) as e:
+                    self.bad.append((part, str(e)[:40]))
+                continue
+            if how == "properties":                              # a property linked to a name; the rest is no mention
                 for x, y in LINK_TARGET.findall(pkg.read(part, MAX_PART)):
                     self.loose.add(unescape(x or y), formula=False)
                     self.unknown |= {int(n) for n in ANY_INDEX.findall(unescape(x or y))}
-                continue
-            if not low.endswith((".xml", ".vml")) or SKIP.search(low):
                 continue
             before = set(self.other.loose), set(self.loose.loose)
             try:
@@ -633,10 +716,10 @@ class Book:
                 elif low.startswith("xl/macrosheets/"):
                     read_sheet(pkg, part, self.other, self.loose, self.unknown)
                 else:
-                    self.read_other(part)
+                    self.read_other(part, how)
             except ValueError as e:
                 self.bad.append((part, str(e)[:40]))
-            if low.endswith(".vml"):                               # "window [65]" is a colour, not a link
+            if how == "vml":                                       # "window [65]" is a colour, not a link
                 self.other.loose, self.loose.loose = before
             if part not in {x for x, _ in self.bad} and utf16(pkg, part):    # its numbers cannot be edited
                 own = Uses()
@@ -654,12 +737,41 @@ class Book:
             self.mashups, self.m_words, self.m_whole = 1, set(), True
         self.indirect = [0, 0]                                     # set by decide
 
-    def read_other(self, part):
+    def read_data(self, part):
+        """Formulas and elements of Office among the data of the user. No number is edited there."""
+        texts, formulas, now, p = [], [], [], expat.ParserCreate(namespace_separator=" ")
+
+        def start(tag, a):
+            ns, _, t = tag.rpartition(" ")
+            now.append([] if ns in OFFICE_NS and FORMULA_TAG.fullmatch(t) else None)
+            if ns in OFFICE_NS:
+                texts.extend(a.values())
+                if t == "queryTable":
+                    self.queries.add(fold(re.sub(r"\W", "_", a.get("name", ""))))
+
+        def text(t):
+            if now and now[-1] is not None:
+                now[-1].append(t)
+
+        def end(_tag):
+            t = now.pop()
+            if t:
+                formulas.append("".join(t))
+
+        def dtd(*_a):
+            raise ValueError("DTD is forbidden")
+        p.StartElementHandler, p.CharacterDataHandler, p.EndElementHandler, p.StartDoctypeDeclHandler = start, text, end, dtd
+        p.Parse(self.pkg.read(part, MAX_PART), True)
+        self.other.add("\n".join(formulas))
+        self.loose.add("\n".join(texts), formula=False)
+        self.unknown |= {int(n) for x in formulas + texts for n in ANY_INDEX.findall(x)}
+
+    def read_other(self, part, how):
         own, headings = Uses(), set()
         for b in pieces(self.pkg, part):
             words = HEADING.sub(rb"\1", b)
             headings |= {int(n) for _, x in HEADING.findall(b) for n in ANY_INDEX.findall(unescape(x))}
-            if not part.lower().endswith(".vml"):
+            if how != "vml":
                 self.unknown |= outside_formulas(words)
                 self.loose.loose |= outside_formulas(words)
             t = {unescape(x) for x in TEXT_NODE.findall(words)} | {unescape(x or y) for x, y in ATTR_VALUE.findall(words)}
@@ -965,7 +1077,7 @@ def plan(path, groups=GROUPS, links=True):
                    for n in unused if group(n) in groups and id(n) not in gone]
     for flag, code in ((b.indirect[1], "indirect"), (b.vba is None, "vbaUnreadable"),
                        (any(r[3] in R.RT_VBA for r in pkg.rels), "vba"), (b.mashups, "powerQuery"),
-                       (any(re.search(r"activex\d*\.bin$", x, re.I) for x in pkg.parts), "activeXBinary")):
+                       (control_parts(pkg), "activeXBinary")):
         if flag:
             out["warnings"].append(code)
     if links:
@@ -1049,7 +1161,7 @@ def apply(path, p):
             new["[Content_Types].xml"] = P.splice_out(pkg.read("[Content_Types].xml"), "Override", "PartName", over)
         if p["renumber"]:
             for part in sorted(pkg.parts - dropped - {main}):
-                if part.lower().endswith((".xml", ".vml")) and not SKIP.search(part) and part not in new:
+                if part not in new and how_to_read(pkg, part) in ("office", "vml") and not utf16(pkg, part):
                     old = pkg.read(part)
                     data = renumber_part(old, p["renumber"])
                     if data != old:
@@ -1076,7 +1188,7 @@ def verify(path, result_path, p, groups=GROUPS):
         x, y = src.read(part), dst.read(part)
         if part in (P.rels_name(src.main), "[Content_Types].xml") or part.lower() == src.main.lower():
             continue
-        if x == y and (not p["renumber"] or SKIP.search(part) or not part.lower().endswith((".xml", ".vml"))):
+        if x == y and (not p["renumber"] or how_to_read(src, part) not in ("office", "vml") or utf16(src, part)):
             continue
         fx, fy = ([unescape(v) for v in F_TEXT.findall(d)] + [unescape(v or w) for v, w in F_ATTR.findall(d)] for d in (x, y))
         back = {v: k for k, v in table.items()}

@@ -389,7 +389,9 @@ private func replacing(_ find: String, with put: String, in name: String) -> Exe
         let missing = replacing { $0.removeAll { $0.name == "xl/worksheets/sheet1.xml" } }
         #expect(try await Book().refusal(plan, hooks: missing) == [both[0]])
         let styles = replacing("<cellXfs", with: "<cellXfz", in: "xl/styles.xml")
-        #expect(try await Book().refusal(plan, hooks: styles) == both)
+        #expect(
+            try await Book().refusal(plan, hooks: styles)
+                == [L2Difference(part: PartName(rawValue: "/xl/styles.xml"), check: .unreadable)])
         var garbage = replacing { _ in }
         garbage.written = { try? Data("not an archive".utf8).write(to: $0) }
         #expect(try await Book().refusal(plan, hooks: garbage) == both)
@@ -399,6 +401,37 @@ private func replacing(_ find: String, with put: String, in name: String) -> Exe
             parts[index].crc = 1
         }
         #expect(try await Book().refusal(plan, hooks: crc) == [both[0]])
+    }
+
+    /// Each of the operations that can change a look needs the styles, also on its own.
+    @Test func anyChangeOfLooksReadsTheStyles() async throws {
+        let whole = try Rule().edit()
+        let alone = [
+            SheetEdit(basis: whole.basis, cells: whole.cells), SheetEdit(basis: whole.basis, lines: whole.lines),
+            SheetEdit(basis: whole.basis, formats: whole.formats),
+        ]
+        let hooks = replacing("<cellXfs", with: "<cellXfz", in: "xl/styles.xml")
+        for (index, edit) in alone.enumerated() {
+            #expect(
+                try await Book().refusal(Book.plan([(first, edit)]), hooks: hooks)
+                    == [L2Difference(part: PartName(rawValue: "/xl/styles.xml"), check: .unreadable)], "\(index)")
+        }
+    }
+
+    /// The part that is to blame is named, not the sheets.
+    @Test func stylesWithTwoRelationshipsAreNamed() async throws {
+        var parts = parts()
+        let index = try #require(parts.firstIndex { $0.name == "xl/_rels/workbook.xml.rels" })
+        let text = String(decoding: parts[index].data, as: UTF8.self)
+        parts[index].data = Array(
+            text.replacing(
+                "</Relationships>",
+                with: "<Relationship Id=\"r9\" Type=\"\(main)officeDocument/2006/relationships/styles\" "
+                    + "Target=\"styles.xml\"/></Relationships>"
+            ).utf8)
+        #expect(
+            try await Book(parts).refusal(Book.plan([(first, try Rule().edit())]))
+                == [L2Difference(part: PartName(rawValue: "/xl/_rels/workbook.xml.rels"), check: .unreadable)])
     }
 
     /// Another look of the same style number: the styles of the copy are read from the copy.

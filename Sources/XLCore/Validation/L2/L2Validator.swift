@@ -22,12 +22,19 @@ enum L2Validator {
         let work = Work(plan)
         guard !work.isEmpty else { return nil }
         let sheets = work.sheets.count
-        guard let books = Books(result: result, source: source, readsLooks: !work.sheets.isEmpty) else {
+        let books: Books
+        do throws(Books.Unreadable) {
+            books = try Books(result: result, source: source, readsLooks: work.changesLooks)
+        } catch {
             // a cancelled read is no sign of damage
             if Task.isCancelled { throw .cancelled }
-            let parts =
-                work.sheets.map(\.part) + work.styles
-                + (work.changesBook ? [source.format.mainPart ?? .contentTypes] : [])
+            let parts: [PartName] =
+                switch error {
+                case .styles(let part): [part]
+                case .package:
+                    work.sheets.map(\.part) + work.styles
+                        + (work.changesBook ? [source.format.mainPart ?? .contentTypes] : [])
+                }
             return L2Report(
                 sheetsChecked: sheets, differences: parts.map { L2Difference(part: $0, check: .unreadable) })
         }
@@ -129,6 +136,11 @@ enum L2Validator {
             }
         }
 
+        /// New numbers and cuts by selector leave every cell its style, whatever the style is.
+        var changesLooks: Bool {
+            sheets.contains { $0.edit.cells != nil || $0.edit.lines != nil || !$0.edit.formats.isEmpty }
+        }
+
         var changesBook: Bool { !parts.isEmpty || !names.isEmpty || !links.isEmpty || changesNumbers }
         var isEmpty: Bool { sheets.isEmpty && styles.isEmpty && !changesBook }
     }
@@ -211,18 +223,24 @@ enum L2Validator {
         let result: L2Package
         let workbook: PartName
         let graph: PackageGraph
-        /// Read only if sheets are compared: `L2Styles` stops at markup that is no matter to anything else.
+        /// Read only if cells, lines or rules go: `L2Styles` stops at markup that is no matter to anything else.
         let sourceStyles: L2Styles
         let resultStyles: L2Styles
         let limits: ReadLimits
         let mentions: CopyMentions
         let macroSheets: [String]
 
-        /// nil: one of them cannot be opened, or its styles cannot be read.
-        init?(result: ReadOnlyFile, source: PreflightResult, readsLooks: Bool) {
+        enum Unreadable: Error {
+            /// One of the books cannot be opened.
+            case package
+            /// The styles cannot be read; the part that is to blame.
+            case styles(PartName)
+        }
+
+        init(result: ReadOnlyFile, source: PreflightResult, readsLooks: Bool) throws(Unreadable) {
             guard let package = source.package as? ZipPackage, let context = source.context,
                 let mainPart = source.format.mainPart
-            else { return nil }
+            else { throw .package }
             limits = context.limits
             macroSheets = ReservedNames.macroSheets(context)
             graph = context.graph
@@ -232,14 +250,20 @@ enum L2Validator {
                 let written = L2Package.written(index, from: package.index)
                 self.source = L2Package(package.file, package.index, limits: limits, written: written, isCopy: false)
                 self.result = L2Package(result, index, limits: limits, written: written, isCopy: true)
-                let part = readsLooks ? try L2Styles.part(graph: context.graph, mainPart: mainPart) : nil
-                sourceStyles = try Self.styles(part, in: self.source, limits: limits)
-                resultStyles = try Self.styles(part, in: self.result, limits: limits)
                 mentions = CopyMentions(
                     source: self.source, copy: self.result, workbook: mainPart,
                     graph: context.graph, limits: limits)
             } catch {
-                return nil
+                throw .package
+            }
+            var blamed = mainPart.relationshipsPart
+            do {
+                let part = readsLooks ? try L2Styles.part(graph: context.graph, mainPart: mainPart) : nil
+                if let part { blamed = part }
+                sourceStyles = try Self.styles(part, in: self.source, limits: limits)
+                resultStyles = try Self.styles(part, in: self.result, limits: limits)
+            } catch {
+                throw .styles(blamed)
             }
         }
 

@@ -1,4 +1,7 @@
 import Foundation
+import Testing
+
+@testable import XLModules
 
 // Synthetic packages for cases no fixture has. The same builder as in XLCoreTests: test targets share no code.
 
@@ -89,3 +92,31 @@ func withFile<Result>(
     defer { try? FileManager.default.removeItem(at: url) }
     return try await body(url)
 }
+
+private struct SilentLog: CoreLog {
+    func debug(_ message: @autoclosure () -> String) {}
+    func warning(_ message: @autoclosure () -> String) {}
+}
+
+/// The workbook at `url` with other bytes in one part, named without the leading "/".
+func rebuilt(_ url: URL, part changed: String, _ change: ([UInt8]) throws -> [UInt8]) async throws -> [UInt8] {
+    let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
+    let package = try #require(gate.package)
+    let parts = try #require(gate.context).index.parts
+    try #require(parts.contains { $0.rawValue == "/" + changed })
+    return zip(
+        try parts.map { part in
+            let bytes = try package.stream(part).readAll(maxBytes: 1 << 20)
+            let name = String(part.rawValue.dropFirst())
+            return PackagePart(name, bytes: name == changed ? try change(bytes) : bytes)
+        })
+}
+
+/// The beginning of what is no printer settings, whatever the type and the relationship say.
+let disguises: [(name: String, start: [UInt8])] = [
+    ("compound file", [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), ("ZIP", [0x50, 0x4B, 3, 4]),
+    ("empty ZIP", [0x50, 0x4B, 5, 6]), ("PNG", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]),
+    ("JPEG", [0xFF, 0xD8, 0xFF, 0xE0]), ("GIF", Array("GIF89a".utf8)), ("BMP", Array("BM".utf8)),
+    ("TIFF", [0x49, 0x49, 0x2A, 0]), ("HD Photo", [0x49, 0x49, 0xBC, 1]), ("WMF", [0xD7, 0xCD, 0xC6, 0x9A]),
+    ("EMF", [1, 0, 0, 0] + [UInt8](repeating: 0, count: 36) + Array(" EMF".utf8)), ("EMZ", [0x1F, 0x8B, 8, 0]),
+]

@@ -31,28 +31,44 @@ enum CalcSettingsReader {
     }
 
     private static func xmlFlag(_ stream: PartStream, limits: ReadLimits) throws -> IterativeCalculation {
-        var found: IterativeCalculation = .off
-        let handler = ElementStream(vocabulary: names.vocabulary) { depth, element in
-            guard depth == 1 else { return depth == 0 ? .proceed : .skipChildren }
-            guard element.name == names[calcPr] else { return .skipChildren }
-            let value = names.attribute(iterate, of: element).flatMap(XMLValues.boolean)
-            found = value == true ? .on : .off
-            return .stop  // the first `calcPr` decides, as in the reference
+        let settings = Settings()
+        _ = try readXML(stream, vocabulary: names.vocabulary, limits: limits, handler: settings)
+        return settings.found ?? .off
+    }
+
+    /// `calcPr` at any depth: which branch of `mc:AlternateContent` counts depends on the reader. Of two, nobody
+    /// knows which one is in force.
+    private final class Settings: XMLEventHandler {
+        private(set) var found: IterativeCalculation?
+
+        func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+            guard let name = element.name, name == names[calcPr] else { return .proceed }
+            guard found == nil else {
+                found = .unknown
+                return .stop
+            }
+            found =
+                switch names.attribute(iterate, of: element) {
+                case nil, "0", "false": .off
+                case "1", "true": .on
+                default: .unknown
+                }
+            return .proceed
         }
-        _ = try readXML(stream, vocabulary: names.vocabulary, limits: limits, handler: handler)
-        return found
     }
 
     private static func binaryFlag(_ stream: PartStream, limits: ReadLimits) throws(PartReadError)
         -> IterativeCalculation
     {
         var reader = XLSBRecordReader(stream, maxRecordBytes: Int(clamping: limits.maxMetadataPartBytes))
+        var found: IterativeCalculation?
         while let record = try reader.next() {
             guard record.type == calcProp else { continue }
+            guard found == nil else { return .unknown }
             // a shorter record (25 bytes in one public-corpus book) has no flag byte we can trust
             guard record.payload.count >= flagsOffset + 2 else { return .unknown }
-            return record.payload[flagsOffset] & fIter != 0 ? .on : .off
+            found = record.payload[flagsOffset] & fIter != 0 ? .on : .off
         }
-        return .off
+        return found ?? .off
     }
 }
