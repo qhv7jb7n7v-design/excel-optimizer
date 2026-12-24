@@ -242,7 +242,7 @@ private enum MergeReference {
         let formula = "Sheet1!$A$1:$B$" + String(repeating: "1", count: 200)
         let count = ReadLimits().maxTextAccumulationBytes / formula.utf8.count + 100
         let names = (0..<count).map { "<definedName name=\"n\($0)\">\(formula)</definedName>" }.joined()
-        for (last, isOffered) in [("S!$A$1", true), ("GET&#46;CELL(40,S!$A$1)", false)] {
+        for (last, isOffered) in [("S!$A$1", true), ("Get&#46;cell(40,S!$A$1)", false)] {
             let workbook =
                 "<workbook xmlns=\"\(main)spreadsheetml/2006/main\" "
                 + "xmlns:r=\"\(main)officeDocument/2006/relationships\"><sheets><sheet name=\"S\" sheetId=\"1\" "

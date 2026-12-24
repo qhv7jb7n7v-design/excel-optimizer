@@ -249,7 +249,7 @@ package struct NameBody: Equatable, Sendable {
     }
 
     /// Whether `bytes` hold `word`, a lower case ASCII text, without regard to case.
-    private static func holds(_ bytes: UnsafeBufferPointer<UInt8>, _ word: StaticString) -> Bool {
+    package static func holds(_ bytes: UnsafeBufferPointer<UInt8>, _ word: StaticString) -> Bool {
         let count = word.utf8CodeUnitCount
         guard bytes.count >= count else { return false }
         return word.withUTF8Buffer { wanted in

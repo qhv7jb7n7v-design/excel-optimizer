@@ -222,8 +222,6 @@ extension StyleGraph {
 /// Whether a formula may ask for the name of a style: what L2 looks for in the bytes, and the same word in the values
 /// and the texts as the reader gives them, so that the module is never the laxer of the two.
 enum StyleMacroReader {
-    private static let word = "GET.CELL"
-
     static func reads(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> Bool {
         let main = context.graph.relationships(from: nil).first { $0.kind == .officeDocument }
         guard let zip = package as? ZipPackage, case .part(let workbook) = main?.target else { return true }
@@ -235,7 +233,7 @@ enum StyleMacroReader {
         }
         for part in function.parts {
             let vocabulary = XMLVocabulary([])
-            let finder = StyleWordFinder(word)
+            let finder = StyleFunctionFinder()
             do {
                 _ = try readXML(package.stream(part), vocabulary: vocabulary, limits: context.limits, handler: finder)
             } catch let error as PartReadError {
@@ -248,15 +246,10 @@ enum StyleMacroReader {
     }
 }
 
-/// Looks for a word in every value and in every text between two tags. The texts are not joined: a workbook with tens of
-/// thousands of names holds more of them than one text may be long.
-private final class StyleWordFinder: XMLEventHandler {
-    private let word: String
+/// Looks for `GET.CELL`, in either case, in every value and in every text between two tags. The texts are not joined: a
+/// workbook with tens of thousands of names holds more of them than one text may be long.
+private final class StyleFunctionFinder: XMLEventHandler {
     private(set) var found = false
-
-    init(_ word: String) {
-        self.word = word
-    }
 
     var wantsTextRuns: Bool { true }
 
@@ -271,7 +264,8 @@ private final class StyleWordFinder: XMLEventHandler {
     }
 
     private func look(_ text: String) {
-        if text.uppercased().contains(word) { found = true }
+        var text = text
+        if text.withUTF8({ NameBody.holds($0, "get.cell") }) { found = true }
     }
 }
 
