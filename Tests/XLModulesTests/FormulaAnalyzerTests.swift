@@ -54,7 +54,9 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
     var found: [String: [String: Hit]] = [:]
     for sheet in report.sheets {
         guard let index = order.firstIndex(of: sheet.part) else { continue }
-        for kind in sheet.kinds { found[kind.kind.rawValue, default: [:]]["\(index + 1)"] = Hit(count: kind.count, first: kind.first) }
+        for kind in sheet.kinds {
+            found[kind.kind.rawValue, default: [:]]["\(index + 1)"] = Hit(count: kind.count, first: kind.first)
+        }
         for saved in sheet.saved {
             found["saved.\(saved.error.rawValue)", default: [:]]["\(index + 1)"] = Hit(
                 count: saved.own + saved.computed, first: saved.first)
@@ -83,7 +85,9 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
             #expect(cells(report, order) == expected, "\(file)")
 
             var places: [String: [String: Int]] = [:]
-            for place in report.places { places[place.place.rawValue, default: [:]][place.kind.rawValue, default: 0] += place.count }
+            for place in report.places {
+                places[place.place.rawValue, default: [:]][place.kind.rawValue, default: 0] += place.count
+            }
             #expect(places == want["places"] as? [String: [String: Int]], "\(file)")
 
             let links = Dictionary(uniqueKeysWithValues: report.links.map { ("\($0.number)", $0.cells) })
@@ -99,7 +103,9 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
     }
 
     @Test func whatIsSaidOfTheFixtures() async throws {
-        func said(_ file: String) async throws -> [String] { lines(try await analyze(at: Fixtures.url("A-08/\(file)"))) }
+        func said(_ file: String) async throws -> [String] {
+            lines(try await analyze(at: Fixtures.url("A-08/\(file)")))
+        }
         #expect(
             try await said("pos_saved_errors.xlsx") == [
                 "A-08.brokenReferences | warning | 1 | A2", "A-08.errorConstants | info | 1 | A5",

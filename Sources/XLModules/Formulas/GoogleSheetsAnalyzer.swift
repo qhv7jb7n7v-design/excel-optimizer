@@ -85,7 +85,9 @@ private struct GoogleRun {
     }
 
     private static func ordered(_ functions: [String: Int]) -> [GoogleFunction] {
-        functions.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map { GoogleFunction(name: $0.key, cells: $0.value) }
+        functions.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map {
+            GoogleFunction(name: $0.key, cells: $0.value)
+        }
     }
 
     private mutating func addOrigin(_ isExport: Bool) {
@@ -117,7 +119,8 @@ private struct GoogleRun {
             guard hits.count > 0 else { return }
             let addresses = TextArgument.literal(hits.first.map(\.text).joined(separator: ", "))
             findings.append(
-                finding(code, code, severity, [name, integer(hits.count)] + arguments + [addresses], [.sheet(.part(part))]))
+                finding(
+                    code, code, severity, [name, integer(hits.count)] + arguments + [addresses], [.sheet(.part(part))]))
         }
         let reasons = GoogleKind.allCases.filter { count($0) > 0 && GoogleMarks.wontOpen.contains(GoogleMarks($0)) }
         add(

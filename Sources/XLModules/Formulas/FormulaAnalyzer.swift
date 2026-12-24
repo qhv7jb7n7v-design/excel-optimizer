@@ -31,7 +31,9 @@ private struct FormulaRun {
         }
         let context = context
         let search = try await FormulaSearch.load(from: package, context: context)
-        if let failure = search.failure, let main = context.format.mainPart { unreadable(main, failure.unavailableReason) }
+        if let failure = search.failure, let main = context.format.mainPart {
+            unreadable(main, failure.unavailableReason)
+        }
 
         var seen: Set<PartName> = []
         let entries = context.sheets.entries.filter { entry in

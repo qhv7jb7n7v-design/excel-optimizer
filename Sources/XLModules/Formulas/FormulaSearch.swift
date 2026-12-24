@@ -144,7 +144,9 @@ struct QualifiedName: Sendable, Hashable {
                 book = text(token)
                 title = nil
             case .sheetName: title = text(token)
-            case .syntax, .op where !isAfterPrefix: break
+            case .syntax,
+                .op where !isAfterPrefix:
+                break
             default:
                 book = nil
                 title = nil
@@ -214,7 +216,10 @@ final class FormulaJudge {
     }
 
     func verdict(of formula: String) -> FormulaVerdict {
-        guard search.isGoogleExport || Self.mayTell(formula) || search.names?.mayStand(in: formula, scratch: &scratch) == true else {
+        guard
+            search.isGoogleExport || Self.mayTell(formula)
+                || search.names?.mayStand(in: formula, scratch: &scratch) == true
+        else {
             return FormulaVerdict()
         }
         let tokens = FormulaLexer.tokens(of: formula)
@@ -282,7 +287,8 @@ final class FormulaJudge {
     }
 
     /// Without regard to case; `word` in lower case.
-    private static func holds<Bytes: RandomAccessCollection>(_ bytes: Bytes, _ word: StaticString, at start: Int) -> Bool
+    private static func holds<Bytes: RandomAccessCollection>(_ bytes: Bytes, _ word: StaticString, at start: Int)
+        -> Bool
     where Bytes.Element == UInt8, Bytes.Index == Int {
         guard start + word.utf8CodeUnitCount <= bytes.endIndex else { return false }
         return word.withUTF8Buffer { word in

@@ -41,7 +41,9 @@ private func kinds(_ formula: String, isExport: Bool = true) -> [GoogleKind] {
             var cells: [String: [String: Hit]] = [:]
             for sheet in report.sheets {
                 let number = "\(try #require(order.firstIndex(of: sheet.part)) + 1)"
-                for kind in sheet.kinds { cells[kind.kind.rawValue, default: [:]][number] = Hit(count: kind.count, first: kind.first) }
+                for kind in sheet.kinds {
+                    cells[kind.kind.rawValue, default: [:]][number] = Hit(count: kind.count, first: kind.first)
+                }
             }
             var expected: [String: [String: Hit]] = [:]
             for (kind, sheets) in want["cells"] as? [String: [String: [String: Any]]] ?? [:] {
@@ -54,7 +56,9 @@ private func kinds(_ formula: String, isExport: Bool = true) -> [GoogleKind] {
             #expect(cells == expected, "\(file)")
 
             var places: [String: [String: Int]] = [:]
-            for place in report.places { places[place.place.rawValue, default: [:]][place.kind.rawValue, default: 0] += place.count }
+            for place in report.places {
+                places[place.place.rawValue, default: [:]][place.kind.rawValue, default: 0] += place.count
+            }
             let wanted = (want["places"] as? [String: [String: Int]] ?? [:]).mapValues { kinds in
                 Dictionary(uniqueKeysWithValues: kinds.map { ($0.key.replacing("gs.", with: ""), $0.value) })
             }
@@ -106,15 +110,18 @@ extension GoogleFixtureTests {
     private static let formulas: [(String, [GoogleKind])] = [
         ("SORT(A1:A3)", [.xlwsNoPrefix]), ("SUM(filter(A1:A3,B1:B3))", [.xlwsNoPrefix]),
         ("_xlfn._xlws.SORT(A1:A3)", []), ("BYROW(A1:B2,LAMBDA(r,SUM(r)))", [.parameterName]),
-        ("LAMBDA(a,c,a+c)(1,2)", [.parameterName]), ("LAMBDA(a,r)(1)", [.noPrefix]), ("LET(x,1,r,2,x+r)", [.parameterName]),
+        ("LAMBDA(a,c,a+c)(1,2)", [.parameterName]), ("LAMBDA(a,r)(1)", [.noPrefix]),
+        ("LET(x,1,r,2,x+r)", [.parameterName]),
         ("LET(x,r,x)", [.noPrefix]), ("LAMBDA(r1c1,1)(1)", [.parameterName]), ("LAMBDA([r],1)()", [.parameterName]),
         ("LAMBDA(x1,r5,1)(1,2)", [.noPrefix]), ("_xlfn.LAMBDA(a,a)(1)", [.parameterNoPrefix]),
         ("_xlfn.LAMBDA(_xlpm.r,_xlpm.r)(1)", []), ("_xlfn.LET(_xlpm.x,f(1,2),_xlpm.x)", []),
         ("SUM({A2:A3;A6:A7})", [.rangeInBraces]), ("SUM({1,-2;\"a\",TRUE})", []), ("SUM({#N/A,1.5E+3})", []),
-        ("\"{A1}\"&A1", []), ("UNIQUE(A1:A3)", [.noPrefix]), ("\"UNIQUE(\"&A1", []), ("REGEXMATCH(A1,\"a\")", [.googleOnly]),
+        ("\"{A1}\"&A1", []), ("UNIQUE(A1:A3)", [.noPrefix]), ("\"UNIQUE(\"&A1", []),
+        ("REGEXMATCH(A1,\"a\")", [.googleOnly]),
         ("TEXT(A1,\"yyyy-mm\")", [.textLetters]), ("TEXT(A1,\"0.00\")", [.textError]),
         ("TEXT(A1,\"#,##0\")", [.textSilent]), ("TEXT(A1,\"General\")", [.textError]), ("TEXT(A1,\"0%\")", []),
-        ("TEXT(A1,\"0\"\" d\"\"\")", []), ("TEXT(A1,\"[h]0\")", []), ("TEXT(A1,\"\\d0\")", []), ("TEXT(A1,\"ГГГГ\")", []),
+        ("TEXT(A1,\"0\"\" d\"\"\")", []), ("TEXT(A1,\"[h]0\")", []), ("TEXT(A1,\"\\d0\")", []),
+        ("TEXT(A1,\"ГГГГ\")", []),
         ("TEXT(A1,B1)", []), ("TEXT(A1,\"0.0\"&B1)", []), ("TEXT(MAX(A1,A2),\"0.0\")", [.textError]),
         ("IFERROR(__xludf.DUMMYFUNCTION(\"SORT(A1:A3)\"),5)", [.frozen]),
         ("IFERROR(__xludf.DUMMYFUNCTION(\"\"\"COMPUTED_VALUE\"\"\"),5)", [.frozenRest]),
