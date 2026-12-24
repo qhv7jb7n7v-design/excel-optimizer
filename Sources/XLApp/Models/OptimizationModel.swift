@@ -118,6 +118,8 @@ public final class OptimizationModel {
     /// Changes with every new estimate request and at shutdown: older answers are dropped.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var isShutDown = false
+    /// What the analysis said about the workbook not opening in Excel; said once more before a copy is saved.
+    @ObservationIgnored private let opening: [Finding]
     @ObservationIgnored private var granted: Set<WriteConfirmation> = []
     @ObservationIgnored private var writeRun = 0
     /// proposals → source check; tests wait for it.
@@ -128,8 +130,9 @@ public final class OptimizationModel {
 
     public init(
         service: any OptimizationService, source: SourceMark, analyzed: AnalyzedRanges = AnalyzedRanges(),
-        debounce: Duration = .milliseconds(250)
+        debounce: Duration = .milliseconds(250), opening: [Finding] = []
     ) {
+        self.opening = opening
         self.service = service
         self.source = source
         self.analyzed = analyzed
@@ -282,13 +285,20 @@ public final class OptimizationModel {
 
     // MARK: Save
 
-    /// "Save a copy…": the confirmations first, if the selection needs any; then the panel.
+    /// nil: nothing says the workbook may not open.
+    func openingWarning(language: ReportLanguage) -> OpeningWarning? {
+        OpeningWarning(
+            opening, localizer: Localizer(language: language), redaction: Redaction(profile: .interface, key: nil))
+    }
+
+    /// "Save a copy…": the sheet first, if the selection needs confirmations or there is a notice; then the panel.
+    /// A sheet with a notice only is `.confirming([])`.
     public func requestSave() {
         guard !isShutDown, canSave else { return }
         notice = nil
         let required = requiredConfirmations
         granted = []  // what was ticked before is not valid for this selection
-        phase = required.isEmpty ? .choosingTarget : .confirming(required)
+        phase = required.isEmpty && opening.isEmpty ? .choosingTarget : .confirming(required)
     }
 
     /// The user ticked every confirmation of the sheet. Anything missing keeps the sheet.

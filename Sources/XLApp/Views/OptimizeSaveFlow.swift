@@ -227,7 +227,8 @@ struct OptimizeFlow: ViewModifier {
                         presentation: ConfirmationPresenter(language: session.language).presentation(
                             of: required, sheets: proposal.printerSheetCount(for: model.writeSelection),
                             warnings: ConfirmationPresenter(language: session.language).warnings(
-                                of: proposal, selection: model.writeSelection)),
+                                of: proposal, selection: model.writeSelection),
+                            opening: model.openingWarning(language: session.language)),
                         text: ReportText(language: session.language),
                         proceed: { model.confirm($0) }, cancel: { model.backToPlan() })
                 }
