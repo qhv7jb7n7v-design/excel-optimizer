@@ -562,13 +562,14 @@ final class SheetCutPass: XMLTagHandler {
     private func coverColumns() {
         columnCodes = [UInt8?](repeating: nil, count: XMLCellAddress.maxColumn + 1)
         inputColumns = [Bool](repeating: false, count: XMLCellAddress.maxColumn + 1)
+        var free = FreeColumns(count: columnCodes.count)
         for area in areas where area.area.lastColumn > maxColumn {
-            for column in Self.columns(of: area.area) ?? 0...0 where columnCodes[column] == nil {
-                columnCodes[column] = Self.code(area.reason)
-            }
+            let code = Self.code(area.reason)
+            free.take(Self.columns(of: area.area) ?? 0...0) { columnCodes[$0] = code }
         }
+        free = FreeColumns(count: inputColumns.count)
         for area in input where area.lastColumn > maxColumn {
-            for column in Self.columns(of: area) ?? 0...0 { inputColumns[column] = true }
+            free.take(Self.columns(of: area) ?? 0...0) { inputColumns[$0] = true }
         }
     }
 

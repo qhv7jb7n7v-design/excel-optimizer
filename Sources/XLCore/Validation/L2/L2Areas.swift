@@ -187,8 +187,11 @@ struct L2AreaCursor {
     private var row = 0
     /// By column; empty until the first area is reached.
     private var lastRows: [Int32] = []
+    /// By 128 columns, for areas that hold all of them: many wide areas cost no more than their text.
+    private var lastRowsOfBlocks: [Int32] = []
+    private static let blockShift = 7
     private var lastRowOfAll = 0
-    /// Columns written so far: what the areas cost.
+    /// Columns and blocks written so far: what the areas cost.
     private(set) var steps = 0
 
     init(_ areas: [CellArea]) {
@@ -208,20 +211,36 @@ struct L2AreaCursor {
         let first = max(area.firstColumn, 1)
         let last = min(area.lastColumn, L2Reference.lastColumn)
         guard first <= last else { return }
-        if lastRows.isEmpty { lastRows = [Int32](repeating: 0, count: L2Reference.lastColumn + 1) }
-        let end = Int32(clamping: area.lastRow)
-        lastRows.withUnsafeMutableBufferPointer { rows in
-            for column in first...last where rows[column] < end { rows[column] = end }
+        if lastRows.isEmpty {
+            lastRows = [Int32](repeating: 0, count: L2Reference.lastColumn + 1)
+            lastRowsOfBlocks = [Int32](repeating: 0, count: L2Reference.lastColumn >> Self.blockShift + 1)
         }
-        steps += last - first + 1
+        let end = Int32(clamping: area.lastRow)
+        // the blocks from the first that begins inside the area to the last that ends inside it
+        let firstBlock = (first + (1 << Self.blockShift) - 1) >> Self.blockShift
+        let endBlock = (last + 1) >> Self.blockShift
+        if firstBlock < endBlock {
+            write(end, first..<firstBlock << Self.blockShift)
+            for block in firstBlock..<endBlock { lastRowsOfBlocks[block] = max(lastRowsOfBlocks[block], end) }
+            write(end, endBlock << Self.blockShift..<last + 1)
+            steps += endBlock - firstBlock
+        } else {
+            write(end, first..<last + 1)
+        }
         lastRowOfAll = max(lastRowOfAll, Int(end))
+    }
+
+    private mutating func write(_ end: Int32, _ columns: Range<Int>) {
+        for column in columns { lastRows[column] = max(lastRows[column], end) }
+        steps += columns.count
     }
 
     /// Nothing is covered in the row.
     var isEmpty: Bool { lastRowOfAll < row }
 
     func covers(_ column: Int) -> Bool {
-        lastRows.indices.contains(column) && Int(lastRows[column]) >= row
+        lastRows.indices.contains(column)
+            && (Int(lastRows[column]) >= row || Int(lastRowsOfBlocks[column >> Self.blockShift]) >= row)
     }
 
     /// The columns of all areas, sorted and disjoint, whatever their rows.
