@@ -60,6 +60,20 @@ private let reportFiles = [
         }
     }
 
+    /// The promise and the button fit the smallest window: at its width the view needs no more than its height.
+    @Test(arguments: ReportLanguage.allCases)
+    func theEmptyWindowFitsTheSmallestWindow(language: ReportLanguage) throws {
+        let localizer = Localizer(language: language)
+        for notice in [IntakeNotice?.none] + notices {
+            let view = IntakeEmptyView(localizer: localizer, notice: notice, choose: {}, dismiss: {})
+                .frame(width: WindowMetrics.minimumWidth)
+                .fixedSize(horizontal: false, vertical: true)
+            let image = try #require(rendered(view))
+
+            #expect(Double(image.height) <= WindowMetrics.minimumHeight)
+        }
+    }
+
     @Test(arguments: ReportLanguage.allCases)
     func everyStageOfARunningAnalysis(language: ReportLanguage) {
         for progress in progressStates() {
