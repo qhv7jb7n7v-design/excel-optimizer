@@ -1,6 +1,6 @@
 import XLPackage
 
-enum L2Error: Error, Sendable, Equatable {
+package enum L2Error: Error, Sendable, Equatable {
     case cancelled
 }
 

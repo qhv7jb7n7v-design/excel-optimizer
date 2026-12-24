@@ -304,6 +304,11 @@ def apply_named(parts, plan):
 
 # --------------------------------------------------------------------------- STYLE-002, named styles
 
+def asks_style_names(parts):
+    """GET.CELL in the workbook part or on a macro sheet of Excel 4: a formula may tell the name of a cell's style."""
+    return any(b"get.cell" in plain(d).lower() for n, d in parts.items()
+               if n == "xl/workbook.xml" or "/macrosheets/" in "/" + n.lower())
+
 def plan_merge(parts, macros=False):
     """Named styles whose samples look the same become one. Run after apply_named when STYLE-003 is selected too."""
     none = {"offered": False, "removed": [], "into": {}, "flags": {"macrosMayUseStyleNames": False}}
@@ -314,24 +319,41 @@ def plan_merge(parts, macros=False):
     n = len(L["cellStyleXfs"])
     if any(int(x.get("xfId", "0")) >= n for x in L["cellXfs"] + L["cellStyles"]):
         return {**none, "blockers": ["invalidReference"]}
-    held = held_names(parts)
+    try:
+        held = held_names(parts)
+    except xml.parsers.expat.ExpatError:
+        return {**none, "blockers": ["unreadableTable"]}
+    twice = repeated_guids(parts)
+    odd_names, odd_samples = odd_styles(parts)
+    bearers = [forms(s.get("name")) for s in L["cellStyles"]]
     groups = {}
     for order, s in enumerate(L["cellStyles"]):
-        if has_extension(s) or s.get("builtinId") in OUTLINE_BUILTINS:
+        x = int(s.get("xfId", "0"))
+        xf = L["cellStyleXfs"][x]
+        repeated = any(bearers[order] & other for j, other in enumerate(bearers) if j != order)
+        if (has_extension(s) or has_unknown(xf) or order in odd_names or x in odd_samples or repeated
+                or s.get("builtinId") in OUTLINE_BUILTINS or "BAD" in resolved(L, xf).split("|")):
             continue
-        xf = L["cellStyleXfs"][int(s.get("xfId", "0"))]
         groups.setdefault(resolved(L, xf), []).append((order, s))
     into, move = {}, {}
     for members in groups.values():
+        is_held = lambda m: bool(forms(m[1].get("name")) & held)
         rank = lambda m: (m[1].get("hidden") in ("1", "true"), m[1].get("builtinId") is None,
-                          m[1].get("name").lower() not in held, len(m[1].get("name")), m[0])
+                          not is_held(m), len(m[1].get("name")), m[0])
         best = min(members, key=rank)[1]
-        for _, s in members:
-            name = s.get("name")
-            if s is best or s.get("builtinId") is not None or name.lower() in held:
+        for m in members:
+            _, s = m
+            x = int(s.get("xfId", "0"))
+            # the sample 0 is that of every cell format without a number: its names stay (K-1)
+            if (s is best or s.get("builtinId") is not None or x == 0 or is_held(m)
+                    or s.get(REVISION_UID, "").strip("{}").lower().encode() in twice):
                 continue
-            into[name] = best.get("name")
-            move[int(s.get("xfId", "0"))] = int(best.get("xfId", "0"))
+            into[s.get("name")] = best.get("name")
+            move[x] = int(best.get("xfId", "0"))
+    if into and asks_style_names(parts):
+        return {**none, "blockers": ["macroFunction"]}
+    if into and not any(s.get("builtinId") == "0" for s in L["cellStyles"]):
+        return {**none, "blockers": ["unexpectedMarkup"]}
     return {"offered": bool(into), "blockers": [], "removed": sorted(into), "into": into,
             "move": move, "flags": {"macrosMayUseStyleNames": bool(macros and into)}}
 

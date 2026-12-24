@@ -100,7 +100,8 @@ private struct Unexpected: Error {}
     /// What the module says about the merge does not change this operation.
     @Test func twinsAreLeftAlone() throws {
         let twin = StyleTwin(look: 0, rank: 0, canGo: true)
-        let basis = basis([1, 2, 0], [name(0), name(1, twin: twin), name(2, unused: true, twin: twin)])
+        let other = StyleTwin(look: 0, rank: 1, canGo: true)
+        let basis = basis([1, 2, 0], [name(0), name(1, twin: twin), name(2, unused: true, twin: other)])
         #expect(
             try edit(basis)
                 == StyleSheetEdit(

@@ -26,6 +26,55 @@
   "note": "a style with an extension is neither taken away nor taken into",
   "offered": false
  },
+ "neg_merge_get_cell.xlsx": {
+  "blockers": [
+   "macroFunction"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {},
+  "note": "a formula asks for the name of a style",
+  "offered": false
+ },
+ "neg_merge_no_normal.xlsx": {
+  "blockers": [
+   "unexpectedMarkup"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {},
+  "note": "nobody says which style is Normal",
+  "offered": false
+ },
+ "neg_merge_outline.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {},
+  "note": "nothing goes into an outline style: it is not in the gallery",
+  "offered": false
+ },
+ "neg_merge_sample_unknown.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {},
+  "note": "a sample with content nobody knows stays with its name",
+  "offered": false
+ },
+ "neg_merge_sample_zero.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {},
+  "note": "a name on the sample 0 stays (K-1)",
+  "offered": false
+ },
  "neg_merge_two_table_names.xlsx": {
   "blockers": [],
   "flags": {
@@ -107,6 +156,18 @@
   "offered": true,
   "samplesAfter": 2
  },
+ "pos_merge_repeated_name.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {
+   "Beta 2": "Beta"
+  },
+  "note": "two names Same: neither goes nor takes another in",
+  "offered": true,
+  "samplesAfter": 4
+ },
  "pos_merge_revision_uid.xlsx": {
   "blockers": [],
   "flags": {
@@ -119,6 +180,18 @@
   "offered": true,
   "samplesAfter": 2
  },
+ "pos_merge_sample_zero.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {
+   "Twin": "Normal"
+  },
+  "note": "a name on the sample 0 stays; the one on its own sample goes into Normal",
+  "offered": true,
+  "samplesAfter": 1
+ },
  "pos_merge_shared_sample.xlsx": {
   "blockers": [],
   "flags": {
@@ -128,6 +201,18 @@
    "Alpha 2": "Alpha"
   },
   "note": "two names of one sample: the name goes, the sample stays",
+  "offered": true,
+  "samplesAfter": 2
+ },
+ "pos_merge_table_in_custom_xml.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "into": {
+   "Alpha": "Alpha 2"
+  },
+  "note": "a table holds a name wherever it lies",
   "offered": true,
   "samplesAfter": 2
  },

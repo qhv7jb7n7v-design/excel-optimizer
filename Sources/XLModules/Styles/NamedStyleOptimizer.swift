@@ -50,12 +50,12 @@ public struct NamedStyleOptimizer: Optimizer {
         var bytes: Int64 = 0
         for change in plan.changes {
             guard case .editStyles(let edit) = change.action else { continue }
-            switch try Self.locate(edit, in: change.part, package, context.limits) {
+            switch try StyleCutCheck.locate(edit, in: change.part, package, context.limits, merging: false) {
             case .success(let tally): bytes += tally.names.reduce(0, +) + tally.samples.reduce(0, +)
             case .failure(let refusal): return OptimizerOutput(findings: [finding(refusal)])
             }
         }
-        let saved = compressed(bytes, of: basis.part, context)
+        let saved = StyleCutCheck.compressed(bytes, of: basis.part, context)
         guard declined.isDisjoint(with: confirmations) else {
             let isHeavy = unused.count >= Self.manyStyles || saved * 100 >= packedSize(context)
             return OptimizerOutput(findings: [
@@ -77,19 +77,28 @@ public struct NamedStyleOptimizer: Optimizer {
         return factory.finding(refusal.rawValue, isOrdinary ? .info : .warning)
     }
 
-    private enum Outcome {
+    private func packedSize(_ context: AnalysisContext) -> Int64 {
+        context.index.parts.reduce(0) { $0 + (context.index.entry(for: $1)?.compressedSize ?? 0) }
+    }
+}
+
+/// What STYLE-003 and STYLE-002 ask before they offer a cut.
+enum StyleCutCheck {
+    enum Outcome {
         case success(StyleSheetTally)
         case failure(StyleRefusal)
     }
 
     /// Whether the cutter takes the edit and L2 the result: both answer here as they will at the write. Throws `PartReadError.io` and
     /// `CancellationError` only.
-    private static func locate(
-        _ edit: StyleSheetEdit, in part: PartName, _ package: any ReadOnlyPackage, _ limits: ReadLimits
+    static func locate(
+        _ edit: StyleSheetEdit, in part: PartName, _ package: any ReadOnlyPackage, _ limits: ReadLimits,
+        merging: Bool
     ) throws -> Outcome {
         do {
             let cut = try StyleSheetCutter.locate(edit, in: package.stream(part), limits: limits)
-            let isAccepted = try StyleSheetRehearsal.accepts(cut, limits: limits) { () throws(PartReadError) in
+            let isAccepted = try StyleSheetRehearsal.accepts(cut, merging: merging, limits: limits) {
+                () throws(PartReadError) in
                 try package.stream(part)
             }
             try Task.checkCancellation()
@@ -110,12 +119,8 @@ public struct NamedStyleOptimizer: Optimizer {
     }
 
     /// `bytes` of the text of a part at the compression of the whole part: a figure to show before the dry run.
-    private func compressed(_ bytes: Int64, of part: PartName, _ context: AnalysisContext) -> Int64 {
+    static func compressed(_ bytes: Int64, of part: PartName, _ context: AnalysisContext) -> Int64 {
         guard bytes > 0, let entry = context.index.entry(for: part), entry.uncompressedSize > 0 else { return 0 }
         return Int64(Double(bytes) * Double(entry.compressedSize) / Double(entry.uncompressedSize))
-    }
-
-    private func packedSize(_ context: AnalysisContext) -> Int64 {
-        context.index.parts.reduce(0) { $0 + (context.index.entry(for: $1)?.compressedSize ?? 0) }
     }
 }

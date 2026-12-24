@@ -43,13 +43,10 @@ struct StyleSheetScan: Sendable {
     /// Values of `*CellStyle` attributes in this part, by `StyleNameForms`.
     var mentioned: Set<String> = []
 
-    /// What has to be looked for in the other parts, nil when no style can go and no name can be held: nothing
-    /// outside this part matters then.
+    /// What has to be looked for in the other parts, nil when no style can go, neither unused nor into an equal
+    /// one: nothing outside this part matters then.
     var search: StyleSearch? {
-        let used = Set(formatSamples)
-        guard styles.contains(where: { !$0.isBuiltin && !used.contains(UInt32(clamping: $0.sample)) }) else {
-            return nil
-        }
+        guard styles.contains(where: { !$0.isBuiltin && $0.sample != 0 }) else { return nil }
         return StyleSearch(guids: styles.compactMap(\.guid))
     }
 

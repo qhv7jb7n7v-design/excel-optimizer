@@ -40,7 +40,7 @@ public struct HeuristicEstimate: Sendable, Hashable {
     public let confidence: Fixed1
 }
 
-/// Whose saving alone, and the names it was measured with (the links only).
+/// Whose saving alone, and what it was measured with: the links with names, the merge of styles with the unused ones.
 private struct SeparateKey: Hashable {
     let id: OpportunityID
     let with: Set<OpportunityID>
@@ -66,6 +66,9 @@ public actor DryRun {
     /// The operation that removes links, the groups of names, and the one basis of them.
     private let links: OpportunityID?
     private let names: Set<OpportunityID>
+    /// STYLE-003 and STYLE-002: the merge is measured with the unused names gone, if they are selected.
+    private let unusedStyles: OpportunityID?
+    private let equalStyles: OpportunityID?
     private let basis: BookBasis?
 
     /// Compressions so far, in order, one entry per part and action: for tests and diagnostics.
@@ -85,6 +88,8 @@ public actor DryRun {
         self.planner = planner
         links = planner.opportunities.first(where: \.removesLinks)?.id
         names = Set(planner.opportunities.filter { $0.changeSet.book != nil && !$0.removesLinks }.map(\.id))
+        unusedStyles = planner.opportunities.first { $0.changeSet.styles?.part == .unusedNames }?.id
+        equalStyles = planner.opportunities.first { $0.changeSet.styles?.part == .equalNames }?.id
         basis = planner.opportunities.lazy.compactMap(\.changeSet.book).first?.basis
         self.bufferLimit = bufferLimit
         xmlLimits = context.limits
@@ -218,7 +223,10 @@ public actor DryRun {
     }
 
     private func separateKey(_ id: OpportunityID, _ selection: Set<OpportunityID>) -> SeparateKey {
-        SeparateKey(id: id, with: id == links ? names.intersection(selection) : [])
+        var with: Set<OpportunityID> = []
+        if id == links { with = names.intersection(selection) }
+        if id == equalStyles, let unusedStyles, selection.contains(unusedStyles) { with = [unusedStyles] }
+        return SeparateKey(id: id, with: with)
     }
 
     /// What the cache knows of `r(orig)` for this plan, by `asciiLowercased` part name: the write does not measure it

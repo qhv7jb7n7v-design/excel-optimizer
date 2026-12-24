@@ -192,38 +192,9 @@ public struct StyleAnalyzer: Analyzer {
             unused: isCounted || isEmpty ? unused.count : nil, heldByTables: isEmpty ? 0 : held,
             duplicateGroups: groups.values.count { $0 > 1 },
             duplicateExtra: groups.values.reduce(0) { $0 + $1 - 1 },
-            mergeable: isCounted ? mergeable(graph, lists, keys) : isEmpty ? 0 : nil,
+            // what STYLE-002 would take once STYLE-003 is done
+            mergeable: isCounted ? (graph.readsStyleNames ? 0 : graph.mergeable.count) : isEmpty ? 0 : nil,
             sampleNames: unused.prefix(5).map { SensitiveText(value: $0.name, sensitivity: .userName) })
-    }
-
-    /// The names STYLE-002 takes once STYLE-003 is done (card O-06, 2.4): of the names that look the same one stays;
-    /// a custom one that no table holds goes.
-    private func mergeable(_ graph: StyleGraph, _ lists: StyleLists, _ keys: [String?]) -> Int {
-        let styles = graph.scan.styles
-        var groups: [String: [Int]] = [:]
-        for (index, style) in styles.enumerated() {
-            guard let kept = graph.kept[index], kept != .hasExtension, !style.hasExtension,
-                !graph.scan.extendedSamples.contains(style.sample), let key = keys[index]
-            else { continue }
-            // RowLevel_n and ColLevel_n are not in the gallery
-            if lists.builtinNumbers.indices.contains(index), [1, 2].contains(lists.builtinNumbers[index]) { continue }
-            groups[key, default: []].append(index)
-        }
-        func isHeld(_ index: Int) -> Bool { graph.mentioned.contains(styles[index].name.lowercased()) }
-        func rank(_ index: Int) -> (Int, Int, Int, Int, Int) {
-            (
-                styles[index].isHidden ? 1 : 0, styles[index].isBuiltin ? 0 : 1, isHeld(index) ? 0 : 1,
-                styles[index].name.unicodeScalars.count, index
-            )
-        }
-        return groups.values.reduce(0) { sum, members in
-            guard members.count > 1, let best = members.min(by: { rank($0) < rank($1) }) else { return sum }
-            return sum
-                + members.count { index in
-                    // the sample of "Normal" stays with its names (K-1)
-                    index != best && !styles[index].isBuiltin && !isHeld(index) && styles[index].sample != 0
-                }
-        }
     }
 
     private func dxfs(_ graph: DxfGraph) -> DxfStats {

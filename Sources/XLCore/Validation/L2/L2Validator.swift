@@ -261,16 +261,25 @@ enum L2Validator {
             let removal: L2StyleRemoval?
             do throws(SheetFormError) {
                 let old = try L2StyleSheet.read(open(part, in: source), limits: limits)
-                removal = old.removal(in: try L2StyleSheet.read(open(part, in: result), limits: limits))
+                removal = old.removal(
+                    in: try L2StyleSheet.read(open(part, in: result), limits: limits),
+                    merging: outcome.mergedNames > 0)
             } catch {
                 if case .cancelled = error { throw .cancelled }
                 if Task.isCancelled { throw .cancelled }
                 return found(.unreadable)
             }
             guard let removal else { return found(.styles) }
-            guard removal.names == outcome.unusedNames, removal.samples == outcome.removedSamples,
-                outcome.mergedNames == 0
+            guard removal.names == outcome.unusedNames + outcome.mergedNames,
+                removal.samples == outcome.removedSamples, removal.moved <= outcome.mergedNames,
+                removal.lonely <= outcome.unusedNames
             else { return found(.counts) }
+            // a formula of Excel 4 may tell the name of the style of a cell, and a merge changes it
+            if outcome.mergedNames > 0 {
+                let function = L2StyleNameFunction(
+                    source.package(of: part), graph: graph, workbook: workbook, limits: limits)
+                if try function.isThere() { return found(.styles) }
+            }
             let mentions = L2StyleMentions(source.package(of: part), contentTypes: graph.contentTypes, limits: limits)
             let answer = try await mentions.search(for: removal)
             return (answer.isUsed ? found(.styles) : [])
