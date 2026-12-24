@@ -18,7 +18,7 @@ public enum OptimizationCounts {
     /// for every other operation. `withUnused`: STYLE-003 is selected, so STYLE-002 gets what it leaves.
     public static func removed(by opportunity: OptimizationOpportunity, withUnused: Bool = true) -> [Removed] {
         if let styles = opportunity.changeSet.styles, styles.part == .equalNames {
-            let merged = merged(styles.basis, withUnused: withUnused)
+            let merged = Int64(styles.basis.mergedNames(withUnused: withUnused))
             return merged > 0
                 ? [Removed(what: .mergedStyles, number: merged, sheets: [], total: Int64(styles.basis.names.count))]
                 : []
@@ -50,17 +50,6 @@ public enum OptimizationCounts {
             Removed(what: .columns, number: columns, sheets: []),
             Removed(what: .rules, number: rules, sheets: ruledSheets),
         ].filter { $0.number > 0 }
-    }
-
-    /// The names that have a twin to go into: of each look all but the one of the lowest rank, as far as they may go.
-    private static func merged(_ basis: StyleBasis, withUnused: Bool) -> Int64 {
-        let names = basis.names.filter { !(withUnused && $0.isUnused) }
-        var best: [UInt32: UInt32] = [:]
-        for name in names {
-            guard let twin = name.twin else { continue }
-            best[twin.look] = min(best[twin.look] ?? twin.rank, twin.rank)
-        }
-        return Int64(names.count { name in name.twin.map { $0.canGo && $0.rank != best[$0.look] } ?? false })
     }
 
     /// The counts of one opportunity for a selection: only those of STYLE-002 depend on it.

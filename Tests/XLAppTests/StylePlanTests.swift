@@ -222,6 +222,11 @@ private struct ManyStyles: Optimizer {
             return
         }
         #expect(asked == [.namedStyleMerge])
+        // add-ins, macros and Ctrl+End are said before the word is given
+        let question = ConfirmationPresenter(language: language).item(.namedStyleMerge, sheets: 0).text
+        for word in ru ? ["Надстройки", "молча", "Ctrl+End"] : ["Add-ins", "silently", "Ctrl+End"] {
+            #expect(question.contains(word), "\(word)")
+        }
 
         let folder = try Workfolder()
         defer { folder.remove() }

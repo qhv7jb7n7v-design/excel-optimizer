@@ -2458,13 +2458,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "identical styles become one; editing that style will change all its cells at once"
+            "value": "identical styles become one; editing that style will change all its cells at once; add-ins and macros that look a style up by name may not find it or get another answer; after a merge into Normal, Ctrl+End may stop earlier"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "одинаковые стили станут одним; правка этого стиля изменит все его ячейки сразу"
+            "value": "одинаковые стили станут одним; правка этого стиля изменит все его ячейки сразу; надстройки и макросы, ищущие стиль по имени, могут его не найти или получить другой ответ; после объединения с «Обычным» Ctrl+End может останавливаться ближе"
           }
         }
       }

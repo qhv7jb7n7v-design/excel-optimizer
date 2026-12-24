@@ -538,13 +538,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Identical styles become one. Cells will look the same, but editing that style will change all of them at once."
+            "value": "Identical styles become one. Cells will look the same, but editing that style will change all of them at once. Add-ins and macros that look a style up by name may not find it, or may silently get another answer. After a merge into the Normal style, Ctrl+End may stop earlier."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Одинаковые стили станут одним. Ячейки будут выглядеть так же, но правка этого стиля изменит их все сразу."
+            "value": "Одинаковые стили станут одним. Ячейки будут выглядеть так же, но правка этого стиля изменит их все сразу. Надстройки и макросы, которые ищут стиль по имени, могут его не найти или молча получить другой ответ. После объединения со стилем «Обычный» Ctrl+End может останавливаться ближе."
           }
         }
       }

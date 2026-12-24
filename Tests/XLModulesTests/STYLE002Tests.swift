@@ -187,6 +187,9 @@ private enum MergeReference {
             let merge = try #require(planner.opportunities.first { $0.id == operation })
             #expect(OptimizationCounts.removed(by: merge).map(\.number) == [1])
             #expect(OptimizationCounts.removed(by: merge, withUnused: false).map(\.number) == [41])
+            // the number of the plan itself
+            #expect(try planner.plan(selection: [operation]).styles?.mergedNames == 41)
+            #expect(try planner.plan(selection: [operation, unused]).styles?.mergedNames == 1)
             // and so do the counts of a report: of 43 names, one or forty-one go
             for (selection, after) in [([operation], 2), ([operation, unused], 42)] {
                 let counts = OptimizationCounts.counts(
