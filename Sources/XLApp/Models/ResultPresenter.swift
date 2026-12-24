@@ -7,10 +7,13 @@ import XLReport
 public struct ResultPresenter: Sendable {
     private let localizer: Localizer
     private let wording: ResultWording
+    /// An operation is called here as on its card.
+    private let titles: PlanPresenter
 
     public init(language: ReportLanguage) {
         localizer = Localizer(language: language)
         wording = ResultWording(language: language)
+        titles = PlanPresenter(language: language)
     }
 
     /// The checks of the writes of 0.2; the two of the rewriting (anonymizer) belong to another report.
@@ -55,6 +58,7 @@ public struct ResultPresenter: Sendable {
                 : localizer.string(UIKey.optimizeResultVerifiedFailed.rawValue),
             verificationPassed: verified,
             semantics: semantics(report), semanticsPassed: Self.comparedPassed(report.l2),
+            notExcel: localizer.string(UIKey.optimizeResultNotExcel.rawValue),
             checksTitle: localizer.string(
                 UIKey.optimizeResultSectionChecks.rawValue, [.integer(Int64(Self.shownChecks.count))]),
             checks: Self.shownChecks.map {
@@ -91,7 +95,7 @@ public struct ResultPresenter: Sendable {
                     OptimizationCounts.arguments(count, localizer))
             }
             return ResultRow(
-                id: saving.id.rawValue, name: opportunityName(saving.id), bytes: saving.bytes,
+                id: saving.id.rawValue, name: titles.cardTitle(saving.id), bytes: saving.bytes,
                 text: signed(saving: saving.bytes),
                 detail: done.isEmpty
                     ? plan?.cards.first { $0.id == saving.id }?.sheets : done.joined(separator: " "),
@@ -193,19 +197,28 @@ public struct ResultPresenter: Sendable {
         var notes: [ResultNote] = []
         // the sheets without data that stay are named one by one: a line for the operation would say it twice
         let namesSheets = plan.notDone.contains { $0.code == "RANGE-001.tailNoData" }
-        for card in plan.cards
-        where !report.selected.contains(card.id) && !(card.id == RangeTrimOptimizer.noDataID && namesSheets) {
-            notes.append(
-                ResultNote(
-                    id: notes.count + 1,
-                    text: localizer.string(UIKey.optimizeResultNotSelected.rawValue, [.literal(card.title)]),
-                    details: []))
+        for card in plan.cards where !(card.id == RangeTrimOptimizer.noDataID && namesSheets) {
+            for name in notSelected(card, report) {
+                notes.append(
+                    ResultNote(
+                        id: notes.count + 1,
+                        text: localizer.string(UIKey.optimizeResultNotSelected.rawValue, [.literal(name)]),
+                        details: []))
+            }
         }
         for note in plan.notOffered + plan.notDone {
             notes.append(
                 ResultNote(id: notes.count + 1, text: note.text, details: [note.code] + note.objects))
         }
         return notes
+    }
+
+    /// The card of the names is not an operation, its groups are: the report knows only them. Without any it is the
+    /// card that was not selected, otherwise the groups that were left, by the names of the table.
+    private func notSelected(_ card: PlanCard, _ report: ExecutionReport) -> [String] {
+        guard !card.groups.isEmpty else { return report.selected.contains(card.id) ? [] : [card.title] }
+        let left = card.groups.filter { !report.selected.contains($0.id) }
+        return left.count == card.groups.count ? [card.title] : left.map { titles.cardTitle($0.id) }
     }
 
     // MARK: Nothing to optimize
@@ -218,7 +231,7 @@ public struct ResultPresenter: Sendable {
             explanation: localizer.string(UIKey.optimizeResultNothingText.rawValue),
             fileName: nil, path: nil, bars: [], savedText: "", savedBytes: 0,
             operationHeader: "", savedHeader: "", rows: [], verification: "", verificationPassed: false,
-            semantics: "", semanticsPassed: nil, checksTitle: "", checks: [],
+            semantics: "", semanticsPassed: nil, notExcel: nil, checksTitle: "", checks: [],
             notDoneTitle: localizer.string(
                 UIKey.optimizeResultSectionNotDone.rawValue, [.integer(Int64(notDone.count))]),
             notDone: notDone, detailsTitle: "",
@@ -229,11 +242,6 @@ public struct ResultPresenter: Sendable {
     }
 
     // MARK: Words
-
-    private func opportunityName(_ id: OpportunityID) -> String {
-        let key = "md.optimize.opname.\(id.rawValue)"
-        return localizer.hasText(for: key) ? localizer.string(key) : TextSafety.line(id.rawValue)
-    }
 
     /// "−2.9 MB" for a saving, "+1.0 KB" for a result that grew.
     private func signed(saving bytes: Int64) -> String {

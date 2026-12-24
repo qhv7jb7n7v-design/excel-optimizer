@@ -73,7 +73,8 @@ private struct DamagedLate: OptimizationService {
         #expect(macros.model.requiredConfirmations.contains(.usedRangeChange))
         let chosen = try screen(macros.model, .ru)
         #expect(
-            chosen.risk == .medium && chosen.riskText == "Риск выбранного: средний риск", "\(chosen.riskText ?? "-")")
+            chosen.risk == .medium && chosen.riskText == ReportText(language: .ru)(.optimizeSelectionConsent),
+            "\(chosen.riskText ?? "-")")
         #expect(planRawKeys(in: chosen) == [])
     }
 

@@ -46,8 +46,8 @@ public struct PlanPresenter: Sendable {
                     kind: .warning,
                     text: localizer.string(
                         UIKey.optimizeBannerModuleFailed.rawValue,
-                        [.literal(proposal.failedModules.map { safe($0.rawValue) }.joined(separator: ", "))]),
-                    details: []))
+                        [.literal(moduleNames(proposal.failedModules))]),
+                    details: codes(proposal.failedModules)))
         }
 
         let offered = proposal.opportunities.filter { !hidden.contains($0.id) }
@@ -94,10 +94,8 @@ public struct PlanPresenter: Sendable {
                 (proposal.findings + reasons(input, selection: selection)).filter { !Self.isBookWarning($0) }),
             total: total,
             risk: risk,
-            riskText: risk.map {
-                localizer.string(
-                    UIKey.optimizeSelectionRisk.rawValue,
-                    [.literal(localizer.string("ui.optimize.risk.\($0.rawValue)"))])
+            riskText: risk.flatMap {
+                $0 == .low ? nil : localizer.string(UIKey.optimizeSelectionConsent.rawValue)
             },
             isLocked: isDamaged || isChecking || !writable,
             canSave: writable && canSave,
@@ -130,8 +128,7 @@ public struct PlanPresenter: Sendable {
         status: PlanEstimateStatus, locked: Bool
     ) -> PlanCard {
         let selected = selection.contains(opportunity.id)
-        let title = opportunityName(opportunity.id)
-        let risk = localizer.string("ui.optimize.risk.\(opportunity.risk.rawValue)")
+        let title = cardTitle(opportunity.id)
         let counts = OptimizationCounts.adjusted(
             input.counts[opportunity.id] ?? [], of: opportunity, among: input.proposal.opportunities, selection)
         let sized = cardFigure(opportunity, input: input, selected: selected, status: status)
@@ -163,8 +160,8 @@ public struct PlanPresenter: Sendable {
         let state = localizer.string(
             (selected ? UIKey.optimizeCardSelected : UIKey.optimizeCardNotSelected).rawValue)
         let warning = warnings.isEmpty ? nil : warnings.joined(separator: " ")
-        var spoken = localizer.string(
-            UIKey.optimizeCardSpoken.rawValue, [.literal(title), .literal(risk), .literal(figure.spoken)])
+        let consent = consentLabel(opportunity.risk)
+        var spoken = PlanCard.spoken(title: title, consent: consent, figure: figure.spoken, localizer)
         if let detail { spoken += ". " + detail }
         let names = sheetNames(opportunity, input)
         let sheetLine = sheetLine(names)
@@ -173,7 +170,7 @@ public struct PlanPresenter: Sendable {
         for note in notes { spoken += ". " + note }
         var card = PlanCard(
             id: opportunity.id, title: title, summary: summary(opportunity.id), risk: opportunity.risk,
-            riskLabel: risk, isSelected: selected, isEnabled: !locked, figure: figure, detail: detail,
+            riskLabel: consent, isSelected: selected, isEnabled: !locked, figure: figure, detail: detail,
             counts: counts, warning: warning, sheets: sheetLine,
             allSheets: names.count > Self.namedSheets ? names : [],
             code: safe(opportunity.id.rawValue), spoken: spoken, spokenState: state)
@@ -262,15 +259,14 @@ public struct PlanPresenter: Sendable {
         let warning = warnings.isEmpty ? nil : warnings.joined(separator: " ")
         let title = localizer.string(UIKey.optimizeNamesTitle.rawValue)
         let risk = opportunities.map(\.risk).max() ?? .medium
-        let riskLabel = localizer.string("ui.optimize.risk.\(risk.rawValue)")
+        let consent = consentLabel(risk)
         let state = localizer.string(
             (selected ? UIKey.optimizeCardSelected : UIKey.optimizeCardNotSelected).rawValue)
-        var spoken = localizer.string(
-            UIKey.optimizeCardSpoken.rawValue, [.literal(title), .literal(riskLabel), .literal(words)])
+        var spoken = PlanCard.spoken(title: title, consent: consent, figure: words, localizer)
         for line in [size, warning].compactMap(\.self) + notes { spoken += ". " + line }
         var card = PlanCard(
             id: NameCardID.card, title: title, summary: localizer.string(UIKey.optimizeOpName001Summary.rawValue),
-            risk: risk, riskLabel: riskLabel, isSelected: selected,
+            risk: risk, riskLabel: consent, isSelected: selected,
             isEnabled: !locked && !(ticked.isEmpty && !selected),
             figure: figure, detail: size, counts: [], warning: warning,
             code: safe(NameCardID.card.rawValue), spoken: spoken, spokenState: state)
@@ -451,6 +447,52 @@ public struct PlanPresenter: Sendable {
         return localizer.hasText(for: key) ? localizer.string(key) : safe(id.rawValue)
     }
 
+    /// What a card is called: by what it does for the workbook. The result says the same; the reports
+    /// keep `opportunityName`.
+    func cardTitle(_ id: OpportunityID) -> String {
+        let key: UIKey? =
+            switch id.rawValue {
+            case "PKG-001": .optimizeOpPkg001Title
+            case "PKG-003": .optimizeOpPkg003Title
+            case "META-001.thumbnail": .optimizeOpMeta001ThumbnailTitle
+            case "META-001.printerSettings": .optimizeOpMeta001PrinterSettingsTitle
+            case "RANGE-001": .optimizeOpRange001Title
+            case "RANGE-001.noData": .optimizeOpRange001NoDataTitle
+            case "RANGE-002": .optimizeOpRange002Title
+            case "RANGE-003": .optimizeOpRange003Title
+            case "LINK-001": .optimizeOpLink001Title
+            case "STYLE-002": .optimizeOpStyle002Title
+            case "STYLE-003": .optimizeOpStyle003Title
+            default: nil
+            }
+        return key.map { localizer.string($0.rawValue) } ?? opportunityName(id)
+    }
+
+    /// What a module that failed would have offered, by the names of its cards; the code is in the details.
+    private func moduleNames(_ modules: [ModuleID]) -> String {
+        modules.flatMap { module -> [String] in
+            switch module.rawValue {
+            case "META-001": ["META-001.thumbnail", "META-001.printerSettings"].map(title)
+            case "RANGE-001": ["RANGE-001", "RANGE-001.noData"].map(title)
+            case NameCardID.card.rawValue: [localizer.string(UIKey.optimizeNamesTitle.rawValue)]
+            default: [title(module.rawValue)]
+            }
+        }
+        .map(quoted).joined(separator: ", ")
+    }
+
+    private func title(_ id: String) -> String { cardTitle(OpportunityID(rawValue: id)) }
+
+    /// "Code: PKG-001"
+    private func codes(_ modules: [ModuleID]) -> [String] {
+        modules.map { localizer.string(UIKey.findingsCode.rawValue) + ": " + safe($0.rawValue) }
+    }
+
+    /// Empty for LOW: nothing is asked about it.
+    private func consentLabel(_ risk: RiskLevel) -> String {
+        risk == .low ? "" : localizer.string(UIKey.optimizeCardNeedsConsent.rawValue)
+    }
+
     /// A line for the card; none for an operation of a later release.
     private func summary(_ id: OpportunityID) -> String? {
         let key: UIKey? =
@@ -580,11 +622,14 @@ public struct PlanPresenter: Sendable {
         } else if !proposal.failedModules.isEmpty {
             text = localizer.string(
                 UIKey.optimizeUnavailableModuleFailed.rawValue,
-                [.literal(proposal.failedModules.map { safe($0.rawValue) }.joined(separator: ", "))])
+                [.literal(moduleNames(proposal.failedModules))])
         } else {
             text = localizer.string(UIKey.optimizeUnavailableEmpty.rawValue)
         }
-        return PlanBanner(kind: proposal.blockers.isEmpty ? .warning : .info, text: text, details: reasons)
+        return PlanBanner(
+            kind: proposal.blockers.isEmpty ? .warning : .info, text: text,
+            details: reasons
+                + (proposal.blockers.isEmpty && proposal.problem == nil ? codes(proposal.failedModules) : []))
     }
 
     private func notOffered(_ input: PlanInput, hidden: Set<OpportunityID>) -> [PlanNote] {
@@ -594,7 +639,7 @@ public struct PlanPresenter: Sendable {
                 PlanNote(
                     id: notes.count + 1,
                     text: localizer.string(
-                        UIKey.optimizeNotOfferedNothingToGain.rawValue, [.literal(opportunityName(opportunity.id))]),
+                        UIKey.optimizeNotOfferedNothingToGain.rawValue, [.literal(cardTitle(opportunity.id))]),
                     code: safe(opportunity.id.rawValue), objects: []))
         }
         for finding in input.proposal.findings where finding.code.rawValue == Self.nothingToGainCode {

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import XLCore
 import XLModules
+import XLPackage
 import XLReport
 
 @testable import XLApp
@@ -20,11 +21,8 @@ import XLReport
         #expect(planRawKeys(in: screen) == [])
         let chain = try #require(screen.cards.first { $0.id == opportunityID("PKG-003") })
         #expect(chain.isSelected && chain.isEnabled)
-        #expect(chain.riskLabel == (language == .ru ? "низкий риск" : "low risk"))
-        #expect(
-            chain.title
-                == (language == .ru
-                    ? "Удаление цепочки вычислений (calcChain)" : "Removal of the calculation chain (calcChain)"))
+        #expect(chain.risk == .low && chain.riskLabel.isEmpty && screen.riskText == nil)
+        #expect(chain.title == Localizer(language: language).t(.optimizeOpPkg003Title))
         #expect(chain.summary != nil)
         #expect(chain.figure.isApproximate && chain.figure.text.hasPrefix("≈"))
         let total = try #require(screen.total)
@@ -141,6 +139,42 @@ import XLReport
         #expect(screen.total.map { $0.status } != nil || screen.cards.allSatisfy { !$0.isSelected })
     }
 
+    /// One list under the cards: what will not be done first, every line with a number of its own.
+    @Test(arguments: languages)
+    func whatStaysIsOneList(language: ReportLanguage) async throws {
+        let book = try await PlannedBook("META-001/neg_printer_settings_shared.xlsx")
+        let size = try #require(book.size)
+        let useless = try #require(book.proposal.opportunities.first).id
+        let full = try nothingToGainEstimate([useless.rawValue], sourceSize: size)
+        let screen = PlanPresenter(language: language).screen(await book.input(separate: measured(full)))
+
+        try #require(!screen.notDone.isEmpty && !screen.notOffered.isEmpty)
+        #expect(screen.kept.map(\.text) == (screen.notDone + screen.notOffered).map(\.text))
+        #expect(screen.kept.map(\.code) == (screen.notDone + screen.notOffered).map(\.code))
+        #expect(screen.kept.map(\.id) == Array(1...screen.kept.count))
+    }
+
+    /// Every operation of the app has a name for its card: other than that of the reports, in both languages,
+    /// without the words of the file format.
+    @Test(arguments: languages)
+    func theCardsAreNamedByWhatTheyDo(language: ReportLanguage) {
+        let presenter = PlanPresenter(language: language)
+        let ids = [
+            "PKG-001", "PKG-003", "META-001.thumbnail", "META-001.printerSettings", "RANGE-001", "RANGE-001.noData",
+            "RANGE-002", "RANGE-003", "STYLE-002", "STYLE-003", "LINK-001",
+        ]
+        let titles = ids.map { presenter.cardTitle(opportunityID($0)) }
+        #expect(Set(titles).count == ids.count && planRawKeys(in: titles) == [])
+        for (id, title) in zip(ids, titles) {
+            #expect(title != presenter.localizer.string("md.optimize.opname.\(id)"), "\(id)")
+            for word in [id, "calcChain", "пакет", "package"] { #expect(!title.contains(word), "\(title)") }
+        }
+        // an operation without a name of its own keeps that of the reports
+        #expect(
+            presenter.cardTitle(opportunityID("NAME-001.broken"))
+                == presenter.localizer.string("md.optimize.opname.NAME-001.broken"))
+    }
+
     // MARK: Risk, confirmations, signature
 
     @Test(arguments: languages)
@@ -150,7 +184,11 @@ import XLReport
 
         let printer = try #require(screen.cards.first { $0.id == opportunityID("META-001.printerSettings") })
         #expect(printer.risk == .medium && !printer.isSelected)
-        #expect(printer.riskLabel == (language == .ru ? "средний риск" : "medium risk"))
+        #expect(printer.riskLabel == Localizer(language: language).t(.optimizeCardNeedsConsent))
+        #expect(printer.spoken.contains(printer.riskLabel))
+        #expect(screen.riskText == nil)  // it is not selected
+        let chosen = PlanPresenter(language: language).screen(await book.input(selection: [printer.id]))
+        #expect(chosen.riskText == Localizer(language: language).t(.optimizeSelectionConsent))
         let warning = try #require(printer.warning)
         #expect(warning.contains(language == .ru ? "драйвера принтера" : "Printer driver"))
         #expect(printer.spoken.contains(warning))
@@ -255,6 +293,36 @@ import XLReport
         #expect(banner.kind == .info && !banner.details.isEmpty)
     }
 
+    /// The banner of a module that failed names what it would have offered; its code is in the details.
+    @Test(arguments: languages)
+    func aFailedModuleIsNamedByItsOperations(language: ReportLanguage) async throws {
+        let words = Localizer(language: language)
+        let modules: [(id: String, titles: [UIKey])] = [
+            ("PKG-003", [.optimizeOpPkg003Title]), ("NAME-001", [.optimizeNamesTitle]),
+            ("META-001", [.optimizeOpMeta001ThumbnailTitle, .optimizeOpMeta001PrinterSettingsTitle]),
+            ("RANGE-001", [.optimizeOpRange001Title, .optimizeOpRange001NoDataTitle]),
+        ]
+        for module in modules {
+            let failing = FailingOptimizer(id: ModuleID(rawValue: module.id))
+            let partly = try await PlannedBook(
+                "PKG-003/pos_calcchain.xlsx", optimizers: [failing, PackageRecompression()])
+            let whole = try await PlannedBook("PKG-003/pos_calcchain.xlsx", optimizers: [failing])
+            let plan = PlanPresenter(language: language).screen(await partly.input())
+            guard
+                case .unavailable(let nothing) = PlanPresenter(language: language).screen(await whole.input())
+                    .availability
+            else {
+                Issue.record("a plan without operations")
+                return
+            }
+            for banner in [try #require(plan.banners.first), nothing] {
+                #expect(module.titles.allSatisfy { banner.text.contains(words.t($0)) }, "\(banner.text)")
+                #expect(!banner.text.contains(module.id), "\(banner.text)")
+                #expect(banner.details == [words.t(.findingsCode) + ": " + module.id])
+            }
+        }
+    }
+
     // MARK: Findings
 
     @Test(arguments: languages)
@@ -336,6 +404,14 @@ struct PlannedBook {
             proposal: proposal, source: PlanSource(name: url.lastPathComponent, size: size), selection: selected,
             status: status, chosen: chosen, separate: separate, selected: alone, gross: gross,
             heuristic: await session.heuristic(selection: selected), integrity: integrity, counts: counts)
+    }
+}
+
+private struct FailingOptimizer: Optimizer {
+    let id: ModuleID
+
+    func propose(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> OptimizerOutput {
+        throw PlannedBookError.noPackage(id.rawValue)
     }
 }
 

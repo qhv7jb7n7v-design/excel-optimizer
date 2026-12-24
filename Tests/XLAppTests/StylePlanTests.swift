@@ -106,7 +106,7 @@ private struct ManyStyles: Optimizer {
         let plan = try #require(model.planScreen(source: source, language: language))
         let card = try #require(plan.cards.first { $0.id == styles })
         #expect(card.isSelected && card.risk == .low && card.warning == nil && card.summary != nil)
-        #expect(card.title == (ru ? "Удаление неиспользуемых стилей ячеек" : "Removal of unused cell styles"))
+        #expect(card.title == ReportText(language: language)(.optimizeOpStyle003Title))
         #expect(card.figure.bytes != nil)
         let text = ReportText(language: language)
         #expect(
@@ -208,8 +208,7 @@ private struct ManyStyles: Optimizer {
         let plan = try #require(model.planScreen(source: source, language: language))
         let card = try #require(plan.cards.first { $0.id == equal })
         #expect(!card.isSelected && card.risk == .medium)
-        #expect(
-            card.title == (ru ? "Объединение одинаковых стилей ячеек" : "Merging of identical cell styles"))
+        #expect(card.title == ReportText(language: language)(.optimizeOpStyle002Title))
         #expect(
             card.summary
                 == (ru

@@ -128,6 +128,9 @@ import XLReport
         let explanation = try #require(nothing.explanation)
         #expect(explanation.contains(language == .ru ? "не изменён" : "not changed"))
         #expect(nothing.fileName == nil && nothing.path == nil)  // there is no copy
+        // and nothing to look at in Excel; of a copy it is said that Excel has not opened it
+        #expect(nothing.notExcel == nil)
+        #expect(saved.notExcel == Localizer(language: language).t(.optimizeResultNotExcel))
         #expect(nothing.rows.isEmpty && nothing.bars.isEmpty && nothing.checks.isEmpty)
         #expect(planRawKeys(in: nothing) == [])
     }
@@ -154,9 +157,13 @@ import XLReport
         let en = ResultPresenter(language: .en).screen(report, outcome: .saved, plan: nil)
         #expect(ru.headline == "Копия сохранена и проверена")
         #expect(en.headline == "The copy is saved and checked")
-        #expect(
-            ru.rows.first?.name == "Удаление цепочки вычислений (calcChain)"
-                || ru.rows.first?.name == "Пересжатие частей пакета")
+        // an operation is called as on its card
+        for (language, screen) in [(ReportLanguage.ru, ru), (.en, en)] {
+            let names = screen.rows.filter { !$0.isService }.map(\.name)
+            #expect(names == report.savings.map { PlanPresenter(language: language).cardTitle($0.id) })
+            let title = Localizer(language: language).t(.optimizeOpPkg003Title)
+            #expect(screen.rows.first { $0.id == "PKG-003" }?.name == title)
+        }
         #expect(ru.rows.first?.name != en.rows.first?.name)
         #expect(ru.spoken.hasPrefix("Копия сохранена") && en.spoken.hasPrefix("The copy is saved"))
     }

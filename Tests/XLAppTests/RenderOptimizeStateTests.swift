@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import Testing
 import XLCore
@@ -45,6 +46,35 @@ private struct HeldAtProposals: OptimizationService {
         try await inner.execute(selection, granted: granted, to: target, progress: progress)
     }
     func cancel() async { await inner.cancel() }
+}
+
+/// The view in a window that is never shown, with the real controls of AppKit.
+@MainActor private func hosted(_ view: some View, size: CGSize, dark: Bool = false) -> NSWindow {
+    let host = NSHostingView(rootView: view.background(Color(.windowBackgroundColor)))
+    let window = NSWindow(
+        contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    window.contentView = host
+    window.setContentSize(size)
+    host.layoutSubtreeIfNeeded()
+    return window
+}
+
+/// With XLOPT_PLAN_SNAPSHOTS=<folder> the picture is written there, to be looked at.
+@MainActor private func picture(of window: NSWindow, _ name: String) throws {
+    let view = try #require(window.contentView)
+    view.layoutSubtreeIfNeeded()
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+    let picture = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.cacheDisplay(in: view.bounds, to: picture)
+    guard let folder = ProcessInfo.processInfo.environment["XLOPT_PLAN_SNAPSHOTS"] else { return }
+    try #require(picture.representation(using: .png, properties: [:]))
+        .write(to: URL(filePath: folder).appending(path: "\(name).png"))
+}
+
+@MainActor private func scroller(in view: NSView) -> NSScrollView? {
+    (view as? NSScrollView) ?? view.subviews.lazy.compactMap { scroller(in: $0) }.first
 }
 
 private let failures: [OptimizeFailure] = [
@@ -130,6 +160,129 @@ private let failures: [OptimizeFailure] = [
             return
         }
         await model.settle()
+        _ = session
+    }
+
+    /// In the smallest window: a card with the consent takes more room than without it, and the figures behind the
+    /// total and the one list open under their titles.
+    @Test(arguments: ReportLanguage.allCases)
+    func thePlanInTheSmallestWindow(language: ReportLanguage) async throws {
+        let (session, found) = await openedSession(AnalysisFixtures.url("META-001/pos_printer_settings.xlsx"))
+        let model = try #require(found)
+        await model.settle()
+        let text = ReportText(language: language)
+        let screen = try #require(
+            model.planScreen(source: PlanSource(name: "pos_printer_settings.xlsx", size: 40_000), language: language))
+        let view = OptimizePlanView(screen: screen, text: text).padding(24)
+        expectThemed(view)
+        #expect(rendered(view.frame(width: WindowMetrics.minimumWidth))?.width == Int(WindowMetrics.minimumWidth))
+
+        let card = try #require(screen.cards.first { $0.risk == .medium })
+        func height(_ label: String) throws -> Int {
+            let shown = PlanCard(
+                id: card.id, title: card.title, summary: card.summary, risk: card.risk, riskLabel: label,
+                isSelected: card.isSelected, isEnabled: card.isEnabled, figure: card.figure, detail: card.detail,
+                counts: card.counts, warning: card.warning, code: card.code, spoken: card.spoken,
+                spokenState: card.spokenState)
+            let drawn = OptimizeCard(card: shown, text: text, isEnabled: true, toggle: {})
+            return try #require(rendered(drawn.frame(width: WindowMetrics.minimumWidth))).height
+        }
+        #expect(try height(card.riskLabel) > height(""))
+
+        // the line about the confirmation is on the screen when a MEDIUM operation is selected, over the button
+        model.toggle(card.id)
+        await model.settle()
+        let chosen = try #require(
+            model.planScreen(source: PlanSource(name: "pos_printer_settings.xlsx", size: 40_000), language: language))
+        #expect(chosen.riskText == text(.optimizeSelectionConsent))
+        let silent = PlanScreen(
+            availability: chosen.availability, sourceLine: chosen.sourceLine, banners: chosen.banners,
+            signedNote: chosen.signedNote, cards: chosen.cards, notOffered: chosen.notOffered,
+            notDone: chosen.notDone, total: chosen.total, risk: chosen.risk, riskText: nil, isLocked: chosen.isLocked,
+            canSave: chosen.canSave, saveHint: chosen.saveHint)
+        let lines = try [chosen, silent].map {
+            let plan = OptimizePlanView(screen: $0, text: text).frame(width: WindowMetrics.minimumWidth)
+            return try #require(rendered(plan)).height
+        }
+        #expect(lines[0] > lines[1], "\(lines)")
+
+        let total = try #require(screen.total)
+        let heights = try [false, true].map {
+            try #require(rendered(OptimizeTotal(total: total, text: text, isExpanded: $0).frame(width: 600))).height
+        }
+        #expect(heights[1] > heights[0], "\(heights)")
+        _ = session
+    }
+
+    /// The card of the names, and the total with "How it is counted" open.
+    @Test(arguments: ReportLanguage.allCases)
+    func theNamesAndTheOpenTotal(language: ReportLanguage) async throws {
+        let (session, found) = await openedSession(AnalysisFixtures.url("NAME-001/pos_groups_all.xlsx"))
+        let model = try #require(found)
+        await model.settle()
+        model.toggle(NameCardID.card)
+        await model.settle()
+        let screen = try #require(
+            model.planScreen(source: PlanSource(name: "a.xlsx", size: 40_000), language: language))
+        let text = ReportText(language: language)
+        let names = try #require(screen.cards.first { $0.id == NameCardID.card })
+        let total = try #require(screen.total)
+        #expect(names.riskLabel == text(.optimizeCardNeedsConsent) && names.isSelected)
+        #expect(total.selectedText != nil || total.sharedNote != nil)
+        let view = VStack(spacing: 16) {
+            OptimizeCard(card: names, text: text, isEnabled: true, toggle: {})
+            OptimizeTotal(total: total, text: text, isExpanded: true)
+        }
+        .padding(24).frame(width: 530)
+        let height = try #require(rendered(view)).height
+        for dark in [false, true] {
+            try picture(
+                of: hosted(view, size: CGSize(width: 530, height: height), dark: dark),
+                "names-total-\(language.rawValue)-\(dark ? "dark" : "light")")
+        }
+        _ = session
+    }
+
+    /// The page of the result as the window shows it, beside the sidebar and without it, 480 pt high: it scrolls
+    /// from the headline to the last button.
+    @Test(arguments: ReportLanguage.allCases)
+    func theResultScrollsInTheSmallestWindow(language: ReportLanguage) async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (session, found) = await openedSession(try folder.copy("RANGE-002/pos_row_style.xlsx"))
+        let model = try #require(found)
+        await model.settle()
+        model.toggle(opportunityID("RANGE-002"))
+        await model.settle()
+        model.requestSave()
+        if case .confirming(let asked) = model.phase { model.confirm(Set(asked)) }
+        model.save(to: folder.url.appending(path: "copy.xlsx"))
+        await model.writeTask?.value
+        #expect(model.phase.stage == .result)
+        var shown = context(model, "pos_row_style.xlsx")
+        shown.excel = ExcelOpener(application: { URL(filePath: "/Excel.app") }, launch: { _, _ in nil })
+        let text = ReportText(language: language)
+        let page = OptimizeSection(context: shown, text: text).reportPage()
+            .environment(
+                \.optimizationExport,
+                OptimizationExport(localizer: text.localizer, action: ReportExportAction { _ in }))
+        for width in [WindowMetrics.minimumWidth - 190, WindowMetrics.minimumWidth] {
+            let whole = try #require(rendered(page.frame(width: width))).height
+            for dark in [false, true] {
+                let window = hosted(
+                    ScrollView { page }, size: CGSize(width: width, height: WindowMetrics.minimumHeight), dark: dark)
+                let scroll = try #require(window.contentView.flatMap(scroller))
+                let document = try #require(scroll.documentView)
+                let name = "result-page-\(language.rawValue)-\(Int(width))-\(dark ? "dark" : "light")"
+                try picture(of: window, name + "-top")
+                // all of it is in the scroll, no wider than the window
+                #expect(document.frame.height == Double(whole) && document.frame.width == width, "\(document.frame)")
+                #expect(document.frame.height > WindowMetrics.minimumHeight)
+                document.scroll(NSPoint(x: 0, y: document.frame.height))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                try picture(of: window, name + "-bottom")
+            }
+        }
         _ = session
     }
 
