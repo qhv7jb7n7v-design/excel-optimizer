@@ -1,7 +1,7 @@
 import Foundation
 import Testing
-@testable import XLModules
 
+@testable import XLModules
 @testable import XLReport
 
 private let hostileName = "a|b*c`d<script>e\nf\u{1B}[31mg\u{202E}h_i[j](k)#"

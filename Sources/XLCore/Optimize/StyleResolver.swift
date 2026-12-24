@@ -103,7 +103,8 @@ struct StyleResolver: Sendable {
         }
         return Resolution(
             changes: changes,
-            outcome: StyleOutcome(unusedNames: unusedCut.count, mergedNames: mergedCut.count, removedSamples: gone.count))
+            outcome: StyleOutcome(
+                unusedNames: unusedCut.count, mergedNames: mergedCut.count, removedSamples: gone.count))
     }
 
     /// The position of the name that stays of each look, among those `unused` leaves.

@@ -609,7 +609,8 @@ private final class L2StyleSheetHandler: XMLTagHandler {
                 open.isBuiltIn = true
                 open.isNormal = L2Tag.integer(attribute.value, in: bytes) == 0
             } else if isCalled("hidden") {
-                open.isHidden = !(L2Tag.equals(attribute.value, in: bytes, "0")
+                open.isHidden =
+                    !(L2Tag.equals(attribute.value, in: bytes, "0")
                     || L2Tag.equals(attribute.value, in: bytes, "false"))
             } else if isCalled("name") || isCalled("xfId") || isCalled("customBuiltin") || isCalled("iLevel") {
                 continue

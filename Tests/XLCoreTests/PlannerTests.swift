@@ -782,7 +782,8 @@ private let unusedStylesEdit = StyleSheetEdit(
                     StyleSheetEdit(
                         names: IndexedCut(total: 4, indices: [1, 3]), samples: IndexedCut(total: 4, indices: [1, 3]),
                         sampleMoves: NumberMoves(
-                            moves: [NumberMove(old: 2, new: 1), NumberMove(old: 3, new: 1, isMerge: true)], expected: 6)))
+                            moves: [NumberMove(old: 2, new: 1), NumberMove(old: 3, new: 1, isMerge: true)], expected: 6)
+                    ))
             ])
         let alone = try Planner(policy: policy(), opportunities: [unused, equal]).plan(selection: [equal.id])
         #expect(alone.styles == StyleOutcome(unusedNames: 0, mergedNames: 1, removedSamples: 1))
