@@ -18,6 +18,12 @@ extension Localizer {
             { code in hasText(for: prefix + code) ? string(prefix + code) : nil }
         }
 
+        /// The names of functions stay, `other` gets a word.
+        func functions(_ names: String) -> String {
+            names.split(separator: ", ").map { $0 == "other" ? string("md.gsheet.function.other") : String($0) }
+                .joined(separator: ", ")
+        }
+
         switch text.key {
         case "finding.F-01.formatRejected":
             // a failure of the disk is not a property of the file
@@ -41,6 +47,20 @@ extension Localizer {
                 let errors = codes.split(separator: ", ").map { CellError(rawValue: String($0)) ?? .other }
                 return errors.map(ReportWording(self).cellError).joined(separator: ", ")
             }
+        case "finding.GSHEET-001.origin", "finding.GSHEET-001.originClean":
+            word(0, named("md.gsheet.origin."))
+        case "finding.GSHEET-001.mayNotOpen":
+            word(2) { codes in
+                codes.split(separator: ", ").map { string("md.gsheet.kind.\($0)") }.joined(separator: "; ")
+            }
+        case "finding.GSHEET-001.unknownFunctions", "finding.GSHEET-001.googleFunctions",
+            "finding.GSHEET-001.unknownSaved":
+            word(2, functions)
+        case "finding.GSHEET-001.unknownInPlaces":
+            word(1, named("md.a08.place."))
+            word(3, functions)
+        case "finding.GSHEET-001.frozenFormulas":
+            word(3, functions)
         case "finding.RANGE-003.limitExceeded":
             word(1, named("md.ruleLimit."))
         case "finding.PKG-001.partSkipped":
@@ -61,7 +81,7 @@ extension Localizer {
                 let title = [
                     "A-01": "ui.section.weightMap", "A-02": "ui.section.structure", "A-03": "ui.section.images",
                     "A-04": "ui.section.styles", "A-06": "ui.module.names", "A-07": "ui.module.links",
-                    "A-08": "md.module.A-08",
+                    "A-08": "md.module.A-08", "GSHEET-001": "md.module.GSHEET-001",
                 ][code]
                 return title.map { string($0) }
             }

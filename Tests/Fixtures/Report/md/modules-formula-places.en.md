@@ -15,7 +15,7 @@
 ## Summary
 
 - Errors: 0, warnings: 3, notes: 3
-- Modules completed: 8, failed: 0, skipped: 0
+- Modules completed: 9, failed: 0, skipped: 0
 
 ## Problems
 
@@ -260,3 +260,9 @@ Completed
   - Objects: /xl/worksheets/sheet1.xml
 - `A-08.brokenPlaces` — Sheet1, sparkline: formulas with a lost reference: 1.
   - Objects: /xl/worksheets/sheet1.xml
+
+### GSHEET-001
+
+Completed
+
+No findings.

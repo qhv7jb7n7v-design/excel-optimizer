@@ -161,6 +161,8 @@ struct FormulaSearch: Sendable {
     let sheets: SheetTitles
     /// By number less one: whether the link has its part. nil: the list of links could not be read.
     let links: [Bool]?
+    /// The workbook comes from Google Sheets as it is (GSHEET-001).
+    var isGoogleExport = false
     /// Why names and links are not known.
     let failure: PartReadError?
 
@@ -173,7 +175,7 @@ struct FormulaSearch: Sendable {
                 let parts = Set(targets.compactMap { if case .part = $0.target { $0.id } else { nil } })
                 return FormulaSearch(
                     names: names.marks, sheets: sheets, links: names.links.map { $0.map(parts.contains) ?? false },
-                    failure: nil)
+                    isGoogleExport: Self.isGoogleExport(names, context), failure: nil)
             } catch let error as PartReadError {
                 if case .io = error { throw error }
                 return FormulaSearch(names: nil, sheets: sheets, links: nil, failure: error)
@@ -181,6 +183,21 @@ struct FormulaSearch: Sendable {
                 return FormulaSearch(names: nil, sheets: sheets, links: nil, failure: .limitExceeded(.items))
             }
         }
+    }
+}
+
+extension FormulaSearch {
+    /// Google writes no name of its own into a file. Its root declares the namespaces of Excel for Mac, and there are no
+    /// properties of an application, which Excel for Mac always writes (card GSHEET-001, 2.1).
+    private static func isGoogleExport(_ names: WorkbookNames, _ context: AnalysisContext) -> Bool {
+        let mac = [
+            "urn:schemas-microsoft-com:mac:vml", "http://schemas.microsoft.com/office/mac/excel/2008/main",
+        ]
+        return mac.allSatisfy(names.rootNamespaces.contains)
+            && !context.graph.relationships(from: nil).contains {
+                // Transitional and Strict
+                $0.kind.rawValue == "extended-properties" || $0.kind.rawValue == "extendedProperties"
+            }
     }
 }
 
@@ -197,7 +214,7 @@ final class FormulaJudge {
     }
 
     func verdict(of formula: String) -> FormulaVerdict {
-        guard Self.mayTell(formula) || search.names?.mayStand(in: formula, scratch: &scratch) == true else {
+        guard search.isGoogleExport || Self.mayTell(formula) || search.names?.mayStand(in: formula, scratch: &scratch) == true else {
             return FormulaVerdict()
         }
         let tokens = FormulaLexer.tokens(of: formula)
@@ -226,6 +243,7 @@ final class FormulaJudge {
                 verdict.marks.formUnion(names.marks(of: name, on: sheet, search.sheets))
             }
         }
+        verdict.google = GoogleForms.verdict(tokens, bytes, isExport: search.isGoogleExport)
         return verdict
     }
 
@@ -243,7 +261,7 @@ final class FormulaJudge {
         return text.indices.contains { holds(text, ".xl", at: $0) }
     }
 
-    /// A test before the lexer: `#REF!`, `[` with a digit after it, or `[` and `.xl` somewhere.
+    /// A test before the lexer: `_xludf.`, `#REF!`, `[` with a digit after it, or `[` and `.xl` somewhere.
     private static func mayTell(_ formula: String) -> Bool {
         var formula = formula
         return formula.withUTF8 { bytes in
@@ -251,6 +269,7 @@ final class FormulaJudge {
             for index in bytes.indices {
                 switch bytes[index] {
                 case UInt8(ascii: "#"): if holds(bytes, "#ref!", at: index) { return true }
+                case UInt8(ascii: "_"): if holds(bytes, "_xludf.", at: index) { return true }
                 case UInt8(ascii: "["):
                     if index + 1 < bytes.count, bytes[index + 1] &- 48 < 10 { return true }
                     hasBracket = true

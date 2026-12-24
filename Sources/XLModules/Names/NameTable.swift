@@ -187,14 +187,14 @@ struct NameTable: Sendable {
     }
 
     /// Reads the names of the main part; `each` sees every definition in the order of the part, `link` the `r:id` of
-    /// every `externalReference`.
+    /// every `externalReference`, `root` the namespaces the root declares.
     ///
     /// - Throws: `PartReadError`, also when the names are past `KeptLimits.definedNames`.
     static func read(
         _ source: some ByteSource, limits: ReadLimits, link: @escaping (String?) -> Void = { _ in },
-        each: @escaping (Definition) -> Void = { _ in }
+        root: @escaping ([String]) -> Void = { _ in }, each: @escaping (Definition) -> Void = { _ in }
     ) throws -> NameTable {
-        let handler = DefinedNamesHandler(each: each, link: link)
+        let handler = DefinedNamesHandler(each: each, link: link, root: root)
         _ = try readXML(source, vocabulary: DefinedNamesHandler.vocabulary, limits: limits, handler: handler)
         if handler.isOverLimit { throw PartReadError.limitExceeded(.items) }
         return handler.builder.finished()
@@ -232,9 +232,14 @@ private final class DefinedNamesHandler: XMLEventHandler {
     private var held = Kept()
     private let each: (NameTable.Definition) -> Void
     private let link: (String?) -> Void
+    private let root: ([String]) -> Void
 
-    init(each: @escaping (NameTable.Definition) -> Void, link: @escaping (String?) -> Void) {
+    init(
+        each: @escaping (NameTable.Definition) -> Void, link: @escaping (String?) -> Void,
+        root: @escaping ([String]) -> Void
+    ) {
         self.each = each
+        self.root = root
         self.link = link
     }
 
@@ -247,6 +252,7 @@ private final class DefinedNamesHandler: XMLEventHandler {
     }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        if element.depth == 0 { root(element.rootNamespaces) }
         guard let found = element.name else { return .proceed }
         if found == Self.vocabulary.id(of: Self.externalReference) { link(attribute(Self.relationshipID, of: element)) }
         guard found == Self.vocabulary.id(of: Self.definedName) else { return .proceed }

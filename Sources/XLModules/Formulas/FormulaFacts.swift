@@ -31,8 +31,9 @@ struct FormulaVerdict: Hashable, Sendable {
     var marks: FormulaMarks = []
     /// The links it goes to, each once.
     var links: [UInt32] = []
+    var google = GoogleVerdict()
 
-    var isEmpty: Bool { marks.isEmpty && links.isEmpty }
+    var isEmpty: Bool { marks.isEmpty && links.isEmpty && google.isEmpty }
 }
 
 /// Cells of one kind: how many, and the first of them in the order of the file.
@@ -62,11 +63,19 @@ struct PlaceFacts: Sendable, Equatable {
     private(set) var counts: [FormulaPlace: [FormulaKind: Int]] = [:]
     /// `#REF!` in rules of `extLst`: RANGE-003 counts those of the main list only.
     var brokenExtendedRules = 0
+    private(set) var google: [FormulaPlace: [GoogleKind: Int]] = [:]
+    private(set) var googleFunctions: [FormulaPlace: Set<String>] = [:]
 
-    mutating func add(_ marks: FormulaMarks, at place: FormulaPlace) {
-        guard !marks.isEmpty else { return }
-        for (kind, mark) in FormulaMarks.all where marks.contains(mark) {
+    mutating func add(_ verdict: FormulaVerdict, at place: FormulaPlace) {
+        guard !verdict.isEmpty else { return }
+        for (kind, mark) in FormulaMarks.all where verdict.marks.contains(mark) {
             counts[place, default: [:]][kind, default: 0] += 1
+        }
+        for (kind, mark) in GoogleMarks.all where verdict.google.marks.contains(mark) {
+            google[place, default: [:]][kind, default: 0] += 1
+        }
+        if !verdict.google.functions.isEmpty {
+            googleFunctions[place, default: []].formUnion(verdict.google.functions)
         }
     }
 }
@@ -83,6 +92,7 @@ struct SheetFormulaFacts: Sendable, Equatable {
     /// Cells by the number of the link.
     var links: [UInt32: Int] = [:]
     var places = PlaceFacts()
+    var google = SheetGoogleFacts()
 
     mutating func add(_ verdict: FormulaVerdict, at cell: XMLCellAddress) {
         for (kind, mark) in FormulaMarks.all where verdict.marks.contains(mark) {
@@ -90,6 +100,7 @@ struct SheetFormulaFacts: Sendable, Equatable {
         }
         if !verdict.marks.isDisjoint(with: .external) { external.add(cell) }
         for link in verdict.links { links[link, default: 0] += 1 }
+        if !verdict.google.isEmpty { google.add(verdict.google, at: cell) }
     }
 
     mutating func addSaved(_ error: CellError, own: Bool, at cell: XMLCellAddress) {
@@ -97,6 +108,28 @@ struct SheetFormulaFacts: Sendable, Equatable {
         hits.all.add(cell)
         if own { hits.own += 1 } else { hits.computed.add(cell) }
         saved[error] = hits
+    }
+}
+
+/// What GSHEET-001 says of the cells of a sheet.
+struct SheetGoogleFacts: Sendable, Equatable {
+    private(set) var kinds: [GoogleKind: CellHits] = [:]
+    /// Cells of any of `GoogleMarks.wontOpen`, of `textFormats`, each once.
+    private(set) var wontOpen = CellHits()
+    private(set) var textFormats = CellHits()
+    /// An error that Google saved as a text: `IFERROR` does not see it.
+    var frozenErrors = CellHits()
+    /// Cells by the function that is the reason; names of our lists only.
+    private(set) var functions: [GoogleKind: [String: Int]] = [:]
+
+    mutating func add(_ verdict: GoogleVerdict, at cell: XMLCellAddress) {
+        for (kind, mark) in GoogleMarks.all where verdict.marks.contains(mark) {
+            kinds[kind, default: CellHits()].add(cell)
+            guard kind.namesFunctions else { continue }
+            for function in verdict.functions { functions[kind, default: [:]][function, default: 0] += 1 }
+        }
+        if !verdict.marks.isDisjoint(with: .wontOpen) { wontOpen.add(cell) }
+        if !verdict.marks.isDisjoint(with: .textFormats) { textFormats.add(cell) }
     }
 }
 

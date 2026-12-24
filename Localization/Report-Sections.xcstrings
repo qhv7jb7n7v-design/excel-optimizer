@@ -3281,6 +3281,22 @@
         }
       }
     },
+    "md.column.function": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Function"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Функция"
+          }
+        }
+      }
+    },
     "md.column.group": {
       "localizations": {
         "en": {
@@ -3809,6 +3825,326 @@
         }
       }
     },
+    "md.gsheet.forms": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas from Google Sheets"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы из Google Sheets"
+          }
+        }
+      }
+    },
+    "md.gsheet.frozenErrors": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "errors saved as text"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ошибки, сохранённые текстом"
+          }
+        }
+      }
+    },
+    "md.gsheet.function.other": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "other"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "другая"
+          }
+        }
+      }
+    },
+    "md.gsheet.functions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Functions of the frozen formulas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Функции застывших формул"
+          }
+        }
+      }
+    },
+    "md.gsheet.kind.frozen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "frozen formula"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "застывшая формула"
+          }
+        }
+      }
+    },
+    "md.gsheet.kind.frozenRest": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "other cells of the results of frozen formulas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "остальные ячейки результата застывших формул"
+          }
+        }
+      }
+    },
+    "md.gsheet.kind.googleOnly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "function only Google Sheets has"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "функция, которая есть только в Google Sheets"
+          }
+        }
+      }
+    },
+    "md.gsheet.kind.noPrefix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "newer function without the service prefix (#NAME?)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "новая функция без служебной приставки (#ИМЯ?)"
+          }
+        }
+      }
+    },
+    "md.gsheet.kind.parameterName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAMBDA or LET parameter named like an address: r, c, r1c1"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "параметр LAMBDA или LET с именем как адрес: r, c, r1c1"
+          }
+        }
+      }
+    },
+    "md.gsheet.kind.parameterNoPrefix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LAMBDA or LET parameter without the service prefix"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "параметр LAMBDA или LET без служебной приставки"
+          }
+        }
+      }
+    },
+    "md.gsheet.kind.rangeInBraces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "reference inside {…}"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ссылка внутри {…}"
+          }
+        }
+      }
+    },
+    "md.gsheet.kind.textError": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TEXT: #VALUE! (Russian Excel)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ТЕКСТ: #ЗНАЧ! (русский Excel)"
+          }
+        }
+      }
+    },
+    "md.gsheet.kind.textLetters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TEXT: the code itself instead of a date (Russian Excel)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ТЕКСТ: сам код вместо даты (русский Excel)"
+          }
+        }
+      }
+    },
+    "md.gsheet.kind.textSilent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TEXT: another number without an error (Russian Excel)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ТЕКСТ: другое число без ошибки (русский Excel)"
+          }
+        }
+      }
+    },
+    "md.gsheet.kind.unknownSaved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "function Excel did not recognize when saving (#NAME?)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "функция, которую Excel не узнал при сохранении (#ИМЯ?)"
+          }
+        }
+      }
+    },
+    "md.gsheet.kind.xlwsNoPrefix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SORT or FILTER without the service prefix"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SORT или FILTER без служебной приставки"
+          }
+        }
+      }
+    },
+    "md.gsheet.origin.export": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook was downloaded from Google Sheets."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книга выгружена из Google Sheets."
+          }
+        }
+      }
+    },
+    "md.gsheet.origin.trace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook was downloaded from Google Sheets and then saved by another program."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книга выгружена из Google Sheets, а потом сохранена другой программой."
+          }
+        }
+      }
+    },
+    "md.gsheet.places": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas from Google Sheets outside the cells"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы из Google Sheets вне ячеек"
+          }
+        }
+      }
+    },
+    "md.gsheet.unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Functions Excel does not recognize"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Функции, которые Excel не узнает"
+          }
+        }
+      }
+    },
     "md.imageFormat.unknown": {
       "localizations": {
         "en": {
@@ -4189,6 +4525,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Формулы"
+          }
+        }
+      }
+    },
+    "md.module.GSHEET-001": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workbook from Google Sheets"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книга из Google Sheets"
           }
         }
       }
@@ -6733,6 +7085,230 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ошибка пришла из другой ячейки или возникла при вычислении. После пересчёта она может исчезнуть."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.frozenErrors.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check these cells in Google Sheets: often the source spreadsheet cannot be reached."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте эти ячейки в Google Sheets: часто нет доступа к исходной таблице."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.frozenErrors.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For Excel this is plain text: IFERROR and ISERROR do not notice it, and an error will appear somewhere else."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для Excel это обычный текст: ЕСЛИОШИБКА и ЕОШИБКА его не замечают, и ошибка появится в другом месте."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.frozenFormulas.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace these formulas with Excel formulas, or update the data in Google Sheets and download the workbook again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Замените эти формулы формулами Excel или обновляйте данные в Google Sheets и выгружайте книгу снова."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.frozenFormulas.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cell looks ordinary and shows no error, but it stays the same when the data change."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ячейка выглядит обычной и ошибки не показывает, но при изменении данных останется прежней."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.mayNotOpen.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the spreadsheet in Google Sheets, replace these formulas with their values or with other formulas, and download it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте таблицу в Google Sheets, замените эти формулы их значениями или другими формулами и выгрузите её снова."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.mayNotOpen.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Sheets writes these formulas in a way Excel does not accept. In our check Excel did not open workbooks with such formulas."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Sheets записывает эти формулы не так, как требует Excel. Книги с такими формулами Excel в нашей проверке не открывал."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.origin.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If no other compatibility problems are listed, there is nothing to do."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если рядом нет других замечаний о совместимости, делать ничего не нужно."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.origin.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not every formula of Google Sheets works in Excel."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не все формулы Google Sheets работают в Excel."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.textFormats.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the workbook is opened in a Russian Excel, use the Russian codes: \"ДД.ММ.ГГГГ\", \"0,00\"."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если книгу открывают в русском Excel, замените коды русскими: \"ДД.ММ.ГГГГ\", \"0,00\"."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.textFormats.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The result depends on the language of Excel. The case without an error is the most dangerous one: the number just looks different. Checked only in Excel with Russian settings."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Результат зависит от языка Excel. Опаснее всего случай без ошибки: число просто выглядит иначе. Проверено только в Excel с русскими настройками."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.unknownFunctions.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a newer function in the cell again, and Excel will spell it correctly. Replace a function only Google Sheets has with another formula."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите новую функцию в ячейке заново: Excel запишет её правильно. Функцию, которая есть только в Google Sheets, замените другой формулой."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.unknownFunctions.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After a recalculation Excel shows an error instead of the result, and a rule or a validation with such a function does not work."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После пересчёта Excel вместо результата покажет ошибку, а правило или проверка с такой функцией не сработает."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.unknownSaved.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the formula in the cell again. If the function belongs to an add-in or a macro, make that available."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите формулу в ячейке заново. Если функция из надстройки или макроса, подключите их."
+          }
+        }
+      }
+    },
+    "problem.GSHEET-001.unknownSaved.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The formula does not work: Excel saved the function as an unknown one."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формула не работает: Excel записал функцию как неизвестную."
           }
         }
       }

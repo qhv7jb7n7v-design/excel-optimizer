@@ -705,6 +705,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
                 if name == ids.value, depth == 4 {
                     hot.pointee.hasValue = true
                     if hot.pointee.isError, judge != nil { return collect(.cellError) }
+                    if hot.pointee.isText, verdict.google.marks.contains(.init(.frozen)) { return collect(.cellError) }
                 }
                 if name == ids.formula {
                     return startFormula(element, at: XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column))
@@ -987,7 +988,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             } else if !hot.pointee.hasValue, !hot.pointee.isText {
                 facts.withoutValue += 1
             }
+            if !error.isEmpty, !isError, CellError(error) != .other { facts.google.frozenErrors.add(cell) }
             verdict = FormulaVerdict()
+            error = ""
         } else if isError {
             facts.kinds[.errorConstant, default: CellHits()].add(cell)
         }
@@ -995,9 +998,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
 
     private func judgePlace(_ formula: String, _ place: FormulaPlace?) {
         guard let judge, let place else { return }
-        let marks = judge.verdict(of: formula).marks
-        facts.places.add(marks, at: place)
-        if place == .rule, placeIsExtended, marks.contains(.brokenRef) { facts.places.brokenExtendedRules += 1 }
+        let verdict = judge.verdict(of: formula)
+        facts.places.add(verdict, at: place)
+        if place == .rule, placeIsExtended, verdict.marks.contains(.brokenRef) { facts.places.brokenExtendedRules += 1 }
     }
 
     /// An element outside `sheetData`: which place it belongs to, and the formulas in its attributes.

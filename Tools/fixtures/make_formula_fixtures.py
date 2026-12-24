@@ -124,11 +124,13 @@ def build_a08():
 
 def build_gsheet():
     c = "GSHEET-001"
-    fx(c, "pos_frozen.xlsx", google(M.book([formulas(
-        frozen('QUERY(B1:C7,"select B",1)', '"Name"'), frozen('"COMPUTED_VALUE"', "10.0"), "SUM(B1:B7)",
-        frozen("FILTER(B1:B7,C1:C7>8)", '"#N/A"'))])),
+    lost = B.cell("A4", f=frozen("FILTER(B1:B7,C1:C7>8)", '"#N/A"'), v=1).replace('r="A4"', 'r="A4" t="str"').replace("<v>1<", "<v>#N/A<")
+    fx(c, "pos_frozen.xlsx", google(M.book([raw_sheet(
+        [B.cell(f"A{i}", f=f, v=1) for i, f in enumerate((frozen('QUERY(B1:C7,"select B",1)', '"Name"'),
+                                                          frozen('"COMPUTED_VALUE"', "10.0"), "SUM(B1:B7)"), 1)] + [lost])])),
        {"gs.frozen": {"1": at(2, "A1", "A4")}, "gs.frozenRest": {"1": at(1, "A2")}},
-       "two formulas and one more cell of a result", origin="export", functions={"QUERY": 1, "FILTER": 1})
+       "two formulas and one more cell of a result; the error is a text", origin="export", functions={"QUERY": 1, "FILTER": 1},
+       other={"frozenErrorText": 1, "textLikeError": 1})
     fx(c, "pos_no_prefix.xlsx", google(M.book([formulas(
         "UNIQUE(B1:B7)", "MINIFS(B1:B7,C1:C7,1)", "_xlfn.XLOOKUP(1,B1:B7,C1:C7)", "ROWS(UNIQUE(B1:B7))+1", "SUMIFS(B1:B7,C1:C7,1)")])),
        {"gs.noPrefix": {"1": at(3, "A1", "A2", "A4")}}, "XLOOKUP is written right", origin="export")

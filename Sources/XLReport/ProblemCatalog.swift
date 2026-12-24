@@ -21,7 +21,7 @@ public struct ProblemKind: Sendable, Equatable {
 /// `problem.<code>.why` and `problem.<code>.advice`.
 public enum ProblemCatalog {
     public static let kinds: [ProblemKind] =
-        kinds(.opening, [("A-08.lostLinks", nil)])
+        kinds(.opening, [("A-08.lostLinks", nil), ("GSHEET-001.mayNotOpen", nil)])
         + kinds(
             .formulas,
             [
@@ -29,7 +29,13 @@ public enum ProblemCatalog {
                 ("A-08.savedErrors", nil), ("A-08.errorConstants", nil), ("A-08.noSavedValues", nil),
                 ("A-02.definedNamesWithRefError", "NAME-001.broken"), ("RANGE-003.brokenReferences", nil),
             ])
-        + kinds(.compatibility, [("A-02.mixedConformance", nil)])
+        + kinds(
+            .compatibility,
+            [
+                ("GSHEET-001.frozenFormulas", nil), ("GSHEET-001.frozenErrors", nil),
+                ("GSHEET-001.unknownFunctions", nil), ("GSHEET-001.unknownSaved", nil),
+                ("GSHEET-001.textFormats", nil), ("GSHEET-001.origin", nil), ("A-02.mixedConformance", nil),
+            ])
         + kinds(
             .links,
             [

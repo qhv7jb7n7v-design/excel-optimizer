@@ -82,7 +82,7 @@ private final class PlacePass: XMLEventHandler {
         if !formulas.isEmpty {
             element.forEachAttribute { attribute, _, value in
                 if formulas.contains(where: { $0.name == attribute }) {
-                    facts.add(judge.verdict(of: value).marks, at: place)
+                    facts.add(judge.verdict(of: value), at: place)
                 }
             }
         }
@@ -90,7 +90,7 @@ private final class PlacePass: XMLEventHandler {
     }
 
     func textRun(_ value: String, depth: Int) -> XMLDirective {
-        if let open, open.depth == depth { facts.add(judge.verdict(of: value).marks, at: open.place) }
+        if let open, open.depth == depth { facts.add(judge.verdict(of: value), at: open.place) }
         return .proceed
     }
 

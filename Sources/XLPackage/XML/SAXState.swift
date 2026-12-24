@@ -46,6 +46,8 @@ final class SAXState {
     var stopped: Bool { hot.pointee.stopped }
     private(set) var rootName: XMLName?
     private(set) var rootConformance: Conformance?
+    /// What the root declares, with or without a prefix.
+    fileprivate private(set) var rootNamespaces: [String] = []
 
     /// The handler's methods bound to its concrete type: calling through `any XMLEventHandler` on every
     /// element is measurably slower.
@@ -415,9 +417,16 @@ final class SAXState {
             state.hot.pointee.failure = .dtdForbidden
             state.stopParser()
         }
-        sax.startElementNs = { raw, local, _, uri, _, _, attributeCount, _, attributes in
+        sax.startElementNs = { raw, local, _, uri, namespaceCount, namespaces, attributeCount, _, attributes in
             guard let raw, let local else { return }
-            SAXState.state(raw).startElement(
+            let state = SAXState.state(raw)
+            if state.hot.pointee.depth == 0, let namespaces {
+                // two pointers per declaration: the prefix and the URI
+                state.rootNamespaces = (0..<Int(namespaceCount)).compactMap { index in
+                    namespaces[index * 2 + 1].map { String(cString: $0) }
+                }
+            }
+            state.startElement(
                 local: local, uri: uri, attributeCount: Int(attributeCount), attributes: attributes)
         }
         sax.endElementNs = { raw, local, _, uri in
@@ -469,6 +478,9 @@ public struct XMLStartElement: ~Copyable {
         self.attributeCount = attributeCount
         self.attributes = attributes
     }
+
+    /// The namespaces the root of the part declares, used or not.
+    package var rootNamespaces: [String] { state.takeUnretainedValue().rootNamespaces }
 
     /// Copies the value. A value that is not UTF-8 gives nil and fails the parse.
     public func attribute(_ name: XMLNameID) -> String? {

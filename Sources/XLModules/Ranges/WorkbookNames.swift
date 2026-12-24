@@ -32,6 +32,8 @@ struct WorkbookNames: Sendable {
     private(set) var marks: NameMarks?
     /// `r:id` of the `externalReference` elements in order, up to `LinkUse.limit` of them.
     private(set) var links: [String?] = []
+    /// The namespaces the root of the main part declares.
+    private(set) var rootNamespaces: [String] = []
     private var seeds: [Int: FormulaMarks] = [:]
     private var uses: [NameMarks.Use] = []
     /// `GET.*` or `EVALUATE` in a name, a name with `xlm`, or a macro sheet (RANGE-001, 2.8, item 7).
@@ -142,7 +144,11 @@ struct WorkbookNames: Sendable {
                 names.define(name.name, localSheetId: name.localSheetId, isXLM: name.isXLM, body: name.body)
                 names.judge(name.index, name.body)
             },
-            do: { try NameTable.read(source, limits: limits, link: { names.add(link: $0) }, each: $0) })
+            do: { each in
+                try NameTable.read(
+                    source, limits: limits, link: { names.add(link: $0) }, root: { names.rootNamespaces = $0 },
+                    each: each)
+            })
         names.finish(table, sheets)
         return names
     }
