@@ -670,6 +670,7 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
 @Suite struct SheetScannerWordTests {
     /// Every sheet of the fixtures as `read_sheet` of `Tools/name001_measure.py` reads it; `counts` are by hand.
     @Test func fixtures() async throws {
+        let everyPlace = [Mentioned(["incell", "incf", "indv", "inlink", "inx14"])]
         let expected: [String: [Mentioned]] = [
             "LINK-001/neg_column_heading_moves.xlsx": [Mentioned(held: [5], counts: [5: 1])],
             "LINK-001/neg_ole_link_moves.xlsx": [Mentioned(held: [2], fixed: [2])],
@@ -689,12 +690,15 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
             "NAME-001/neg_case.xlsx": [Mentioned(["used", "моёимя"])],
             "NAME-001/neg_column_quotes.xlsx": [Mentioned(["rate", "target"])],
             "NAME-001/neg_evaluate.xlsm": [Mentioned(["calc"])],
-            "NAME-001/neg_every_place.xlsx": [Mentioned(["incell", "incf", "indv", "inlink", "inx14"])],
+            "NAME-001/neg_every_place.xlsx": everyPlace,
             "NAME-001/neg_indirect.xlsx": [Mentioned(["bytext"], indirect: "computed")],
             "NAME-001/neg_indirect_constant.xlsx": [Mentioned(["rate", "total"], indirect: "constant")],
             "NAME-001/neg_indirect_in_name.xlsx": [Mentioned(["calc"])],
             "NAME-001/neg_indirect_in_rule.xlsx": [Mentioned(indirect: "computed")],
             "NAME-001/neg_name_to_sheet.xlsx": [Mentioned(["sheet1", "start", "start1", "start2"])],
+            "NAME-001/neg_places_custom_xml.xlsx": everyPlace, "NAME-001/neg_places_custom_xml_data.xlsx": everyPlace,
+            "NAME-001/neg_places_data.xlsx": everyPlace, "NAME-001/neg_places_data_blanks.xlsx": everyPlace,
+            "NAME-001/neg_places_data_strict.xlsx": everyPlace, "NAME-001/neg_places_data_utf16.xlsx": everyPlace,
             "NAME-001/neg_string_literal.xlsx": [Mentioned(["mentioned"])],
             "NAME-001/neg_unicode_form.xlsx": [Mentioned(["café", "йод"])],
             "NAME-001/neg_unusual_case.xlsx": [Mentioned(["id", "strasse"])],
@@ -718,7 +722,7 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
                 compared += 1
             }
         }
-        #expect(compared == 62)
+        #expect(compared == 74)
     }
 
     @Test func aBookWithoutNamesAndLinksIsNotSearched() async throws {
