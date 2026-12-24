@@ -147,6 +147,8 @@ Some of the unused:
 
 In the file: 380 B; before compression: 1.1 KB; share of the file: 17.7%.
 
+Before compression, by section:
+
 | Item | Uncompressed |
 | --- | ---: |
 | Formats of cell styles | 304 B |

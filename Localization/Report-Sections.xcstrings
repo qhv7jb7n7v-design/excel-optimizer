@@ -641,6 +641,22 @@
         }
       }
     },
+    "md.a04.bySection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before compression, by section:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без сжатия, по разделам:"
+          }
+        }
+      }
+    },
     "md.a04.examples": {
       "localizations": {
         "en": {
@@ -1286,13 +1302,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With 1,000 cell styles or more Excel takes noticeably longer to save a workbook."
+            "value": "Every thousand cell styles adds about 0.2 s to saving a workbook in Excel (measured on one Mac)."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Если стилей ячеек 1 000 и больше, Excel заметно дольше сохраняет книгу."
+            "value": "Каждая тысяча стилей ячеек прибавляет к сохранению книги в Excel около 0,2 с (замер на одном Mac)."
           }
         }
       }

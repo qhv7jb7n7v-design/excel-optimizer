@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import XLPackage
+import XLReport
 
 @testable import XLCore
 @testable import XLModules
@@ -96,7 +97,30 @@ private func codes(_ findings: [Finding]) -> [String: Severity] {
         let found = codes(output.findings)["A-04.unusedNamedStyles"]
         // the small ones are a large share of a tiny file: only the counts are fixed here
         if count < 100 || count >= 1_000 { #expect(found == severity) } else { #expect(found != nil) }
-        #expect(output.report.slowsSaving == (count + 1 >= 1_000))
+        #expect(!output.report.slowsSaving)  // under three thousand names
+    }
+
+    /// A-02 and A-04 both see hundreds of custom styles: Markdown says it once, JSON keeps both.
+    @Test func manyCustomStylesAreSaidOnce() async throws {
+        let part = Array("<styleSheet xmlns=\"\(main)\">\(unusedStyles(600))</styleSheet>".utf8)
+        try await withFile(book(part), extension: "xlsx") { url in
+            let runner = AnalysisRunner(analyzers: ModuleCatalog.release01, limits: ReadLimits(), log: SilentLog())
+            let result = try await runner.run(url)
+            let report = AnalysisReport(
+                snapshot: result.snapshot, file: result.file, profile: .userJSON, corpusKeyID: nil,
+                xloptVersion: "0")
+            let redaction = Redaction.random(profile: .userJSON)
+            let json = String(decoding: try ReportExport.encode(report, redaction: redaction), as: UTF8.self)
+            #expect(json.contains("A-02.manyCustomCellStyles"))
+            let markdown = MarkdownRenderer(language: .en, sections: ReportSections.release01)
+                .render(report, redaction: redaction)
+            #expect(!markdown.contains("A-02.manyCustomCellStyles") && markdown.contains("A-04.unusedNamedStyles"))
+            // the summary counts what is listed
+            let listed = markdown.components(separatedBy: "\n").count { $0.hasPrefix("- `") }
+            let counted = report.summary.findings
+            #expect(listed == counted.info + counted.warning + counted.error - 1)
+            #expect(markdown.contains("notes: \(counted.info - 1)"), "\(markdown.prefix(600))")
+        }
     }
 
     @Test func manyStylesAreAWarningMergeAndSample() async throws {

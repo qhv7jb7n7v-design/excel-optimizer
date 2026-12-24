@@ -24,6 +24,7 @@ public struct ReportPresenter: Sendable {
         let preflight = rows(snapshot.preflightFindings, module: formatModule, &nextID)
 
         var all = preflight
+        let counted = FindingOverlap.hasStyleCounts(snapshot.modules.map(\.report))
         var weight: ReportModule<ReportWeightMap>?
         var structure: ReportModule<ReportStructure>?
         var images: ReportModule<ReportImages>?
@@ -31,7 +32,8 @@ public struct ReportPresenter: Sendable {
         var heaviest: [ReportCategoryRow] = []
         for entry in snapshot.modules {
             let title = moduleTitle(entry.module)
-            let found = rows(entry.findings, module: title, &nextID)
+            let shown = entry.findings.filter { !FindingOverlap.isCovered($0.code, byStyleCounts: counted) }
+            let found = rows(shown, module: title, &nextID)
             all += found
             switch entry.module.rawValue {
             case "A-01":

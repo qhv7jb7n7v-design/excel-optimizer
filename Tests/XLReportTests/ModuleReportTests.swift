@@ -148,16 +148,28 @@ private func report(of url: URL) async throws -> AnalysisReport {
         }
     }
 
+    /// A-02's "many custom styles" is shown once, by A-04: not in Markdown and its counts, still in JSON.
+    @Test func manyCustomStylesAreSaidOnce() async throws {
+        #expect(FindingOverlap.isCovered(FindingCode(rawValue: "A-02.manyCustomCellStyles"), byStyleCounts: true))
+        #expect(!FindingOverlap.isCovered(FindingCode(rawValue: "A-02.manyCustomCellStyles"), byStyleCounts: false))
+        #expect(!FindingOverlap.isCovered(FindingCode(rawValue: "A-02.manyCellFormats"), byStyleCounts: true))
+    }
+
     /// Too many styles are said in words; no counts, no rows.
     @Test(arguments: ReportLanguage.allCases)
     func theSlowNoteAndTheReasonForNoCountsAreWorded(language: ReportLanguage) {
         let localizer = Localizer(language: language)
-        var report = StyleReport()
-        report.namedStyles = NamedStyleStats(
-            total: 1_000, builtin: 1, custom: 999, unused: nil, heldByTables: nil, duplicateGroups: 0,
-            duplicateExtra: 0, mergeable: nil, sampleNames: [])
-        let digest = StylesDigest(report, localizer: localizer) { $0.value }
-        #expect(digest.slowNote?.contains("1") == true && digest.unavailable == nil)
+        func styles(_ total: Int) -> StyleReport {
+            var report = StyleReport()
+            report.namedStyles = NamedStyleStats(
+                total: total, builtin: 1, custom: total - 1, unused: nil, heldByTables: nil, duplicateGroups: 0,
+                duplicateExtra: 0, mergeable: nil, sampleNames: [])
+            return report
+        }
+        // half a second of saving, not less
+        #expect(StylesDigest(styles(2_999), localizer: localizer) { $0.value }.slowNote == nil)
+        let digest = StylesDigest(styles(3_000), localizer: localizer) { $0.value }
+        #expect(digest.slowNote?.contains(language == .ru ? "0,2" : "0.2") == true && digest.unavailable == nil)
         #expect(digest.named.first { $0.id == "unused" }?.value == "—")
 
         for reason in [

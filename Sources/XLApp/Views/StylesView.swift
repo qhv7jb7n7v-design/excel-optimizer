@@ -35,6 +35,7 @@ struct StylesView: View {
             if let line = styles.weightLine {
                 block("md.a04.weightHeading") {
                     Text(line).fixedSize(horizontal: false, vertical: true)
+                    if !styles.weights.isEmpty { Text(text.shared("md.a04.bySection")) }
                     facts(styles.weights)
                 }
             }

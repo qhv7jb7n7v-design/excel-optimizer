@@ -23,10 +23,14 @@ public struct MarkdownRenderer: Sendable {
         var lines = ["# " + text("md.title"), ""]
         lines += file(report, redaction)
         lines += verdict(report)
-        lines += summary(report.summary)
+        let counted = FindingOverlap.hasStyleCounts(report.modules.map(\.report))
+        let covered = report.modules.flatMap(\.findings).filter {
+            FindingOverlap.isCovered($0.code, byStyleCounts: counted)
+        }
+        lines += summary(report.summary, without: covered)
         lines += ["## " + text("md.section.findings"), ""]
         lines += findings(report.findings, level: "###", redaction)
-        lines += modules(report.modules, redaction)
+        lines += modules(report.modules, redaction, counted: counted)
         return lines.joined(separator: "\n")
     }
 
@@ -65,15 +69,19 @@ public struct MarkdownRenderer: Sendable {
         return lines
     }
 
-    private func summary(_ summary: ReportSummary) -> [String] {
+    /// The counts are of what the report lists: `covered` findings are not in it.
+    private func summary(_ summary: ReportSummary, without covered: [Finding]) -> [String] {
         let found = summary.findings
+        func count(_ severity: Severity, _ all: Int) -> TextArgument {
+            .integer(Int64(all - covered.count { $0.severity == severity }))
+        }
         let ran = summary.modules
         return [
             "## " + text("md.section.summary"), "",
             "- "
                 + text(
                     "md.summary.findings",
-                    [.integer(Int64(found.error)), .integer(Int64(found.warning)), .integer(Int64(found.info))]),
+                    [count(.error, found.error), count(.warning, found.warning), count(.info, found.info)]),
             "- "
                 + text(
                     "md.summary.modules",
@@ -82,7 +90,7 @@ public struct MarkdownRenderer: Sendable {
         ]
     }
 
-    private func modules(_ modules: [ModuleEntry], _ redaction: Redaction) -> [String] {
+    private func modules(_ modules: [ModuleEntry], _ redaction: Redaction, counted: Bool) -> [String] {
         var lines = ["## " + text("md.section.modules"), ""]
         if modules.isEmpty { return lines + [text("md.modules.none"), ""] }
         for entry in modules {
@@ -97,7 +105,8 @@ public struct MarkdownRenderer: Sendable {
                 let body = section.lines(for: report, localizer: localizer, redaction: redaction)
                 if !body.isEmpty { lines += body + [""] }
             }
-            lines += findings(entry.findings, level: "####", redaction)
+            let shown = entry.findings.filter { !FindingOverlap.isCovered($0.code, byStyleCounts: counted) }
+            lines += findings(shown, level: "####", redaction)
         }
         return lines
     }

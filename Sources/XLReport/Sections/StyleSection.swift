@@ -20,7 +20,7 @@ public struct StylesDigest: Sendable {
     public let named: [Item]
     /// The names of the first unused styles, as the caller lets them out.
     public let examples: [String]
-    /// Said from a thousand styles on: the workbook takes longer to save (card A-04).
+    /// Said from `StyleReport.slowSavingStyles` styles on: the workbook takes longer to save (card A-04).
     public let slowNote: String?
     public let lists: [List]
     public let weightLine: String?
@@ -124,6 +124,7 @@ public struct StylesSection: ModuleSection {
             writer.heading("md.a04.weightHeading")
             writer.paragraph(line)
             if !digest.weights.isEmpty {
+                writer.paragraph(writer.string("md.a04.bySection"))
                 writer.table(
                     ["item", "uncompressed"], textColumns: 1, rows: digest.weights.map { [$0.label, $0.value] })
             }

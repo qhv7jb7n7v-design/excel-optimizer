@@ -62,8 +62,9 @@ public struct DxfStats: Codable, Sendable {
 public struct StyleReport: AnalyzerReport {
     public static let schemaVersion = 1
 
-    /// From this many named styles Excel takes noticeably longer to save the workbook (card A-04, "Быстродействие").
-    public static let slowSavingStyles = 1_000
+    /// From this many named styles saving in Excel takes at least half a second longer: about 0.17 s for every
+    /// thousand (card A-04, "Быстродействие").
+    public static let slowSavingStyles = 3_000
 
     public var part: StylePartWeight?
     /// In the order of `StyleSection`, those that are there only.

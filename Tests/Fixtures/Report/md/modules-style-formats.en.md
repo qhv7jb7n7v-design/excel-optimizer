@@ -145,6 +145,8 @@ Completed
 
 In the file: 453 B; before compression: 1.1 KB; share of the file: 13.2%.
 
+Before compression, by section:
+
 | Item | Uncompressed |
 | --- | ---: |
 | Formats of cell styles | 92 B |
