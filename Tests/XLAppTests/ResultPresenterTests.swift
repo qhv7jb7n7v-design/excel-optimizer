@@ -152,8 +152,8 @@ import XLReport
         let (report, _) = try await Self.written("PKG-003/pos_calcchain.xlsx")
         let ru = ResultPresenter(language: .ru).screen(report, outcome: .saved, plan: nil)
         let en = ResultPresenter(language: .en).screen(report, outcome: .saved, plan: nil)
-        #expect(ru.headline == "Оптимизированная копия сохранена, проверка файла пройдена")
-        #expect(en.headline == "The optimized copy is saved, the file check passed")
+        #expect(ru.headline == "Копия сохранена и проверена")
+        #expect(en.headline == "The copy is saved and checked")
         #expect(
             ru.rows.first?.name == "Удаление цепочки вычислений (calcChain)"
                 || ru.rows.first?.name == "Пересжатие частей пакета")

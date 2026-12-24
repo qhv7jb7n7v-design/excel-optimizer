@@ -49,6 +49,22 @@
         }
       }
     },
+    "ui.analyze.looking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking at what takes up space…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Смотрим, что занимает место…"
+          }
+        }
+      }
+    },
     "ui.analyze.module": {
       "localizations": {
         "en": {
@@ -134,13 +150,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag an Excel file here"
+            "value": "Drag an Excel workbook here"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Перетащите файл Excel"
+            "value": "Перетащите книгу Excel"
           }
         }
       }
@@ -225,6 +241,22 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "ui.intake.promise": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We show what is not needed in it and save an optimized copy. The original file will not change. Your data stays on this Mac."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Покажем, что в ней лишнего, и сохраним оптимизированную копию. Исходный файл не изменится. Данные не покидают этот Mac."
           }
         }
       }

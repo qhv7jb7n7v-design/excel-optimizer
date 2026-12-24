@@ -657,6 +657,70 @@
         }
       }
     },
+    "ui.overview.mayNotOpen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may not open this workbook. See Problems for details."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может не открыть эту книгу. Подробности – в разделе «Проблемы»."
+          }
+        }
+      }
+    },
+    "ui.overview.optimize.button": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optimize the Workbook…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оптимизировать книгу…"
+          }
+        }
+      }
+    },
+    "ui.overview.optimize.gain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook can be made about %1$@ smaller."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книгу можно уменьшить примерно на %1$@."
+          }
+        }
+      }
+    },
+    "ui.overview.showProblems": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Problems"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать проблемы"
+          }
+        }
+      }
+    },
     "ui.overview.signed": {
       "localizations": {
         "en": {
@@ -1238,13 +1302,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Analysis only"
+            "value": "This workbook can only be inspected: an optimized copy cannot be saved"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Только анализ"
+            "value": "Книгу можно только посмотреть: оптимизированную копию сохранить нельзя"
           }
         }
       }
@@ -1318,13 +1382,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supported at package level: sheets are analyzed no deeper than their structure"
+            "value": "For this format only tighter packing of the file is available"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Поддерживается на уровне пакета: листы не анализируются глубже структуры"
+            "value": "Для этого формата доступно только сжатие файла"
           }
         }
       }
