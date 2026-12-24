@@ -12,6 +12,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Actions are pinned by commit and the image by digest: a moved tag changes nothing here. To update one, take the
+# commit of its new tag with `gh api repos/actions/<name>/commits/<tag> --jq .sha` and correct the version beside it.
 jobs:
   macos:
     name: macOS arm64 — build, test, lint
@@ -21,7 +23,7 @@ jobs:
       HEAVY_TESTS: "HeavyNamesTests|CombinationTests"
       CLOCK_TESTS: "AnalyzerLoadTests|LinearTime"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Toolchain
         run: swift --version
       - name: Import allow-list (ADR-0004)
@@ -66,14 +68,14 @@ jobs:
           Tools/openxml-check/make-pairs.sh \
             "$(swift build -c release --arch arm64 --show-bin-path)/xlopt" openxml-pairs
       - name: Keep the pairs for the schema check
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: openxml-pairs
           path: openxml-pairs/
           if-no-files-found: error
           retention-days: 7
       - name: Keep the release files for macOS 15
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: release-files
           path: dist/
@@ -89,8 +91,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: release-files
           path: dist
@@ -180,12 +182,12 @@ jobs:
     name: Linux — XLPackage and XLCore (ADR-0004)
     runs-on: ubuntu-latest
     # Same minor version as the default Xcode of the macOS runner (Xcode 26.x ships Swift 6.3).
-    container: swift:6.3
+    container: swift:6.3@sha256:d537278870c89bf370127584b7953f11885b9255b64970e681f7473a7cebfbc6
     timeout-minutes: 30
     steps:
       - name: System libraries
         run: apt-get update && apt-get install -y --no-install-recommends libxml2-dev zlib1g-dev pkg-config python3
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Toolchain
         run: swift --version
       - name: Import allow-list (ADR-0004)
@@ -202,7 +204,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Check
         run: |
           set -e
@@ -228,11 +230,11 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73  # v6.1.0
         with:
           dotnet-version: "10.0.x"
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: openxml-pairs
           path: openxml-pairs
