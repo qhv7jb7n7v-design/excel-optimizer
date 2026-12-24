@@ -681,7 +681,7 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
                 for bytes in [Array(whole.utf8), utf16(whole), utf16(whole, bigEndian: true)] {
                     var search = L2StyleSearch(ids: [], chunk: chunk)
                     try search.read(Pieces(bytes, chunk))
-                    #expect(search.asksStyleName == isCall, "\(text) \(lead)")
+                    #expect(search.mayAskStyleName == isCall, "\(text) \(lead)")
                 }
             }
         }
@@ -697,8 +697,28 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
                 for bytes in [Array(whole.utf8), utf16(whole), utf16(whole, bigEndian: true)] {
                     var search = L2StyleSearch(ids: [wanted], chunk: chunk)
                     try search.read(Pieces(bytes, chunk))
-                    #expect(search.asksStyleName == isCall, "\(word) \(count)")
+                    #expect(search.mayAskStyleName == isCall, "\(word) \(count)")
                     #expect(search.counts == [wanted: 2], "\(word) \(count)")
+                }
+            }
+        }
+    }
+
+    /// A call that the bytes do not show is suspected wherever a chunk ends; what every book has is not.
+    @Test(arguments: [1, 2, 7, 33, 70, 71, 1_000])
+    func aHiddenCallIsSuspected(chunk: Int) throws {
+        for (text, isSuspected) in [
+            ("EVALUATE&#40;", true), ("EV&#65;LUATE(", true), ("get&#x2E;cell(", true), ("&#x0000000000000045;V", true),
+            ("evaluate&#10;(", true), ("evaluate \n&#x20;", true), ("EVAL<!-- x -->UATE(", true),
+            ("EVALUATE<![CDATA[(]]>", true), ("EVALUATE<?x y?>(", true), ("<?xmlx?>", true),
+            ("<?xml version=\"1.0\"?>", false), ("a&#10;(b&#xD;)", false), ("Sheet1!A1?&amp;&#8230;&#1040;", false),
+        ] {
+            for lead in [0, 1, 8, 65, 70] {
+                let whole = String(repeating: "-", count: lead) + text + "<a/>"
+                for bytes in [Array(whole.utf8), utf16(whole), utf16(whole, bigEndian: true)] {
+                    var search = L2StyleSearch(ids: [], chunk: chunk)
+                    try search.read(Pieces(bytes, chunk))
+                    #expect(search.mayAskStyleName == isSuspected, "\(text) \(lead)")
                 }
             }
         }
@@ -933,6 +953,61 @@ private func merged(_ old: StyleSheetText, to target: Int) -> StyleSheetText {
                 try await differences(from: twins, to: merged(twins, to: 1), extras: [table, part], outcome: oneMerged)
                     == (isRefused ? refused : []))
         }
+    }
+
+    private static let main = "xmlns=\"\(sheetML)\""
+
+    /// The words are the same, the place tells a formula from a text; what hides a word does not matter.
+    @Test(arguments: [
+        ("<worksheet \(main)><c><f>#</f></c></worksheet>", true),
+        ("<worksheet \(main)><c><v>#</v></c></worksheet>", false),
+        ("<worksheet \(main)><c><is><t>#</t></is></c></worksheet>", false),
+        ("<sst \(main)><si><t>#</t></si></sst>", false),
+        ("<sst \(main)><si><r><t>#</t></r></si></sst>", false), ("<sst \(main)><si>#<t/></si></sst>", true),
+        ("<x:sst xmlns:x=\"\(sheetML)\"><x:t>#</x:t></x:sst>", false), ("<a><t>#</t><v>#</v></a>", true),
+        ("<sst \(main)><t>x</t><f>#</f></sst>", true), ("<sst \(main)><t a=\"#\"/></sst>", true),
+        ("<worksheet \(main)><cfRule><formula>#</formula></cfRule></worksheet>", true),
+        ("<worksheet \(main)><dataValidation><formula1>#</formula1></dataValidation></worksheet>", true),
+        ("<workbook \(main)><definedName>#</definedName></workbook>", true),
+    ])
+    func thePlaceDecides(text: String, isRefused: Bool) async throws {
+        for call in [
+            "EVALUATE(A1)", "EVALUATE&#40;A1)", "EV&#65;LUATE(A1)", "EV&#x0041;LUATE &#10;(A1)",
+            "evaluate<![CDATA[(A1)]]>",
+            "G<![CDATA[ET.C]]>ELL(40,A1)", "EVAL<!-- x -->UATE(A1)", "EVALUATE<?x y?>(A1)",
+        ] {
+            if text.contains("\"#\""), call.contains("<") { continue }
+            let text = text.replacing("#", with: call)
+            for bytes in [Array(text.utf8), utf16(text)] {
+                let part = StyleBookPart("xl/odd/part.xml", "application/xml", bytes: bytes)
+                #expect(
+                    try await differences(
+                        from: twins, to: merged(twins, to: 1), extras: [table, part], outcome: oneMerged)
+                        == (isRefused ? refused : []), "\(call)")
+            }
+        }
+    }
+
+    /// A macro may run what stands in a cell.
+    @Test func aTextCountsWhereMacrosAre() async throws {
+        let text = StyleBookPart(
+            "xl/sharedStrings.xml", "application/xml", "<sst xmlns=\"\(sheetML)\"><t>How to evaluate(plan)</t></sst>")
+        let sheet = StyleBookPart("xl/odd.xml", "application/xml", "<macrosheet xmlns=\"\(sheetML)\"/>")
+        let project = StyleBookPart(
+            "xl/odd.bin", "application/octet-stream", bytes: [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0])
+        for (extras, expected) in [([text], []), ([sheet], []), ([sheet, text], refused), ([text, project], refused)] {
+            #expect(
+                try await differences(
+                    from: twins, to: merged(twins, to: 1), extras: [table] + extras, outcome: oneMerged) == expected)
+        }
+    }
+
+    /// Without its end nobody knows what a suspicious part says.
+    @Test func aBrokenPartMayAsk() async throws {
+        let part = StyleBookPart("xl/odd.xml", "application/xml", "<a><t>evaluate(</t>")
+        #expect(
+            try await differences(from: twins, to: merged(twins, to: 1), extras: [table, part], outcome: oneMerged)
+                == refused)
     }
 
     @Test func moreNamesThanDeclaredAreRefused() async throws {

@@ -1084,7 +1084,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "С #REF! в формуле"
+            "value": "С #ССЫЛКА! в формуле"
           }
         }
       }
