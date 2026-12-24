@@ -1,6 +1,7 @@
 // The named styles of a workbook and what may happen to each (STYLE-003, 2 and 14; STYLE-002, O-06 2.4; design 5.2,
 // 4.1 and 5). It holds names of the workbook: never print it, never put it into a report as it is.
 
+import Foundation
 import XLCore
 import XLPackage
 
@@ -25,6 +26,8 @@ struct StyleGraph: Sendable {
     var twins: [StyleTwin?] = []
     /// Whether the macros were searched for the names; nil: there are none.
     var macroSearch: StyleMacroText.Search?
+    /// Of the parts in UTF-8 that were read to their end: how often `dxfid` stands there.
+    var dxfWords: [PartName: Int] = [:]
     /// A formula of Excel 4 asks for the name of a style: no name may change.
     var readsStyleNames = false
 
@@ -106,33 +109,17 @@ struct StyleGraph: Sendable {
             }
             graph.mentioned = mentions.names
             graph.macroSearch = mentions.macroSearch
+            graph.dxfWords = mentions.dxfWords
             if let refusal = mentions.refusal {
                 graph.refusal = refusal
                 return graph
             }
-            var timesNamed: [String: Int] = [:]
-            for style in scan.styles {
-                for form in StyleNameForms.of(style.name) { timesNamed[form, default: 0] += 1 }
-            }
-            /// What keeps a style whatever the cells are on; nil: nothing but the cells.
-            func hold(_ style: StyleEntry) -> Kept? {
-                let forms = StyleNameForms.of(style.name)
-                if style.isBuiltin { return .builtin }
-                if style.sample == 0 { return .normal }
-                if !mentions.names.isDisjoint(with: forms) { return .referencedByTable }
-                if !mentions.macroNames.isDisjoint(with: forms) { return .referencedByMacro }
-                // which of them Excel takes for the name is not known
-                if forms.contains(where: { timesNamed[$0, default: 0] > 1 }) { return .repeatedName }
-                if style.hasExtension || scan.extendedSamples.contains(style.sample) { return .hasExtension }
-                if let guid = style.guid, mentions.guids.contains(guid) { return .hasExtension }
-                return nil
-            }
-            graph.kept = scan.styles.map { style in
+            let holds = StyleHold.all(scan, mentions)
+            graph.kept = zip(scan.styles, holds).map { style, hold in
                 if !style.isBuiltin, style.sample != 0, samples[style.sample] > 0 { return .referencedByCellXf }
-                return hold(style)
+                return hold.kept
             }
-            graph.twins = try await twins(
-                scan, mentions: mentions, timesNamed: timesNamed, hold: hold, package, context)
+            graph.twins = try await twins(scan, holds: holds, package, context)
             if graph.twins.contains(where: { $0 != nil }) {
                 graph.readsStyleNames =
                     try StyleCallReader.reads(
@@ -152,12 +139,64 @@ struct StyleGraph: Sendable {
     }
 }
 
+/// What the name of a style and the words of the package say of it, whatever the cells are on.
+private struct StyleHold {
+    /// nil: nothing but the cells keeps it.
+    let kept: StyleGraph.Kept?
+    /// A table or a macro speaks of the name.
+    let isMentioned: Bool
+    /// Another style bears it too.
+    let isRepeated: Bool
+
+    /// By `cellStyles` entry.
+    static func all(_ scan: StyleSheetScan, _ mentions: StyleUses) -> [StyleHold] {
+        let forms = scan.styles.map { StyleNameForms($0.name) }
+        // by name: the last style that has it
+        var owners: [String: Int] = [:]
+        owners.reserveCapacity(forms.count)
+        var isRepeated = [Bool](repeating: false, count: forms.count)
+        for (index, names) in forms.enumerated() {
+            for name in [names.plain, names.resolved] {
+                guard let name else { continue }
+                if let owner = owners.updateValue(index, forKey: name) {
+                    isRepeated[owner] = true
+                    isRepeated[index] = true
+                }
+            }
+        }
+        return scan.styles.indices.map { index in
+            let style = scan.styles[index]
+            let isInTable = forms[index].isIn(mentions.names)
+            let isInMacro = forms[index].isIn(mentions.macroNames)
+            let kept: StyleGraph.Kept? =
+                if style.isBuiltin {
+                    .builtin
+                } else if style.sample == 0 {
+                    .normal
+                } else if isInTable {
+                    .referencedByTable
+                } else if isInMacro {
+                    .referencedByMacro
+                } else if isRepeated[index] {
+                    // which of them Excel takes for the name is not known
+                    .repeatedName
+                } else if style.hasExtension || scan.extendedSamples.contains(style.sample)
+                    || style.guid.map(mentions.guids.contains) == true
+                {
+                    .hasExtension
+                } else {
+                    nil
+                }
+            return StyleHold(kept: kept, isMentioned: isInTable || isInMacro, isRepeated: isRepeated[index])
+        }
+    }
+}
+
 extension StyleGraph {
     /// Which names look the same, and in what order they are preferred (card O-06, 2.4): visible, built-in, held by a
     /// table or a macro, short, early. Empty when the lists cannot be told apart.
     fileprivate static func twins(
-        _ scan: StyleSheetScan, mentions: StyleUses, timesNamed: [String: Int], hold: (StyleEntry) -> Kept?,
-        _ package: any ReadOnlyPackage, _ context: AnalysisContext
+        _ scan: StyleSheetScan, holds: [StyleHold], _ package: any ReadOnlyPackage, _ context: AnalysisContext
     ) async throws -> [StyleTwin?] {
         // a name can go by the merge only if it is a custom one on a sample of its own
         guard scan.styles.contains(where: { !$0.isBuiltin && $0.sample != 0 }), let part = scan.part,
@@ -206,18 +245,17 @@ extension StyleGraph {
         }
         var members: [Member] = []
         for (index, style) in scan.styles.enumerated() {
-            let forms = StyleNameForms.of(style.name)
+            let hold = holds[index]
             // RowLevel_n and ColLevel_n are not in the gallery; a name that another bears may be either of them
             guard !style.hasExtension,
                 ![1, 2].contains(lists.builtinNumbers[index]),
-                !forms.contains(where: { timesNamed[$0, default: 0] > 1 }), let look = lookOfSample[style.sample]
+                !hold.isRepeated, let look = lookOfSample[style.sample]
             else { continue }
-            let isHeld = !mentions.names.isDisjoint(with: forms) || !mentions.macroNames.isDisjoint(with: forms)
             members.append(
                 Member(
-                    index: index, look: look, canGo: hold(style) == nil,
+                    index: index, look: look, canGo: hold.kept == nil,
                     order: (
-                        style.isHidden ? 1 : 0, style.isBuiltin ? 0 : 1, isHeld ? 0 : 1,
+                        style.isHidden ? 1 : 0, style.isBuiltin ? 0 : 1, hold.isMentioned ? 0 : 1,
                         style.name.unicodeScalars.count, index
                     )))
         }
@@ -305,8 +343,10 @@ struct StyleUses: Sendable {
     /// Markup that may hold a `StyleNameCall`, by its bytes.
     var askingParts: [PartName] = []
     /// GUIDs that stand somewhere besides their own style.
-    var guids: Set<String> = []
+    var guids: Set<StyleGUID> = []
     var refusal: StyleRefusal?
+    /// As in `StyleGraph`.
+    var dxfWords: [PartName: Int] = [:]
 
     /// What one part gave.
     private struct PartUse: Sendable {
@@ -314,6 +354,7 @@ struct StyleUses: Sendable {
         var hits = StyleMentionHits()
         var refusal: StyleRefusal?
         var macros: StyleMacroText.Kind?
+        var dxfWords: Int?
     }
 
     static func gather(
@@ -357,11 +398,14 @@ struct StyleUses: Sendable {
             if case .part(let part) = relationship.target { tables.insert(part) }
         }
         let found = tables
+        let macroSheets = StyleMacroText.relatedSheets(context)
         let others = try await forEachPart(rest, width: width) { part -> PartUse in
             var use = PartUse()
             let isTable = found.contains(part) || isTable(part, context)
             do {
-                let source = StyleMentionSource(try package.stream(part), search)
+                // the bytes go by once for A-04 as well
+                let words = DxfWordSource(try package.stream(part))
+                let source = StyleMentionSource(words, search)
                 var head: [UInt8] = []
                 var root = StyleRootFinder()
                 var isXML = isTable || isCalledXML(part, context)
@@ -378,7 +422,9 @@ struct StyleUses: Sendable {
                     if !isXML { isXML = looksLikeXML(head) }
                     if count == 0 || (!isXML && isImage(part, context)) { break }
                 }
-                use.macros = StyleMacroText.kind(of: part, head: head, isXML: isXML, root: root, context)
+                if XMLEncodingSniffer.isUTF8OrUTF16(head), !DxfGraph.isWide(head) { use.dxfWords = words.count }
+                use.macros = StyleMacroText.kind(
+                    of: part, head: head, isXML: isXML, root: root, related: macroSheets, context)
                 // the word in what is no XML is no attribute
                 guard isXML || !isImage(part, context) else { return use }
                 use.hits = source.hits
@@ -405,6 +451,7 @@ struct StyleUses: Sendable {
             uses.add(use, &none)
             if part != scan.part { hits.add(use.hits) }
             if use.hits.mayAskStyleName { uses.askingParts.append(part) }
+            uses.dxfWords[part] = use.dxfWords
         }
         let macros = zip(rest, others).compactMap { part, use in use.macros.map { (part, $0) } }
         uses.hasMacros = !macros.isEmpty
@@ -426,7 +473,7 @@ struct StyleUses: Sendable {
         // in its own part a GUID stands once, in its style
         for (guid, number) in search.guids
         where hits.guids[number] != nil || own.guids[number, default: 0] > 1 {
-            uses.guids.insert(String(decoding: guid, as: UTF8.self))
+            uses.guids.insert(guid)
         }
         return uses
     }
@@ -491,6 +538,46 @@ struct StyleUses: Sendable {
     }
 }
 
+extension StyleElement {
+    /// nil: something in it is not known, it equals itself only.
+    fileprivate var content: String? { isOpaque ? nil : canonical }
+}
+
+/// One list of `styles.xml`: thousands of items, and most of them are written alike. Each writing is kept once.
+struct StyleItems: Sendable {
+    /// The items that differ in how they are written, in the order of the part. Two may still say the same.
+    private(set) var distinct: [StyleElement] = []
+    /// By the number of an item: its place in `distinct`.
+    private(set) var places: [UInt32] = []
+
+    var count: Int { places.count }
+
+    /// Adds an item written like the one at `place`, or a new one; its place.
+    mutating func append(_ item: @autoclosure () -> StyleElement, like place: UInt32?) -> UInt32 {
+        let place = place ?? UInt32(distinct.count)
+        if place == distinct.count { distinct.append(item()) }
+        places.append(place)
+        return place
+    }
+
+    /// By the number of an item; `body` sees each writing once.
+    func map<Value>(_ body: (StyleElement) -> Value) -> [Value] {
+        let values = distinct.map(body)
+        return places.map { values[Int($0)] }
+    }
+
+    /// How many items there are above one of each content; `content` nil: the item is its own.
+    func duplicates(_ content: (StyleElement) -> String?) -> Int {
+        var seen: Set<String> = []
+        let isKnown = distinct.map { item in
+            guard let content = content(item) else { return false }
+            seen.insert(content)
+            return true
+        }
+        return places.count { isKnown[Int($0)] } - seen.count
+    }
+}
+
 /// What A-04 counts in `styles.xml` and STYLE-002 compares: the content of every item of its lists. One reading.
 struct StyleLists: Sendable {
     static let memoKey = MemoKey<StyleLists>("STYLE.lists")
@@ -500,11 +587,11 @@ struct StyleLists: Sendable {
     var sections: [StyleSection: Int] = [:]
     /// `numFmt` in the order of the part.
     var numberFormats: [(id: Int, code: String)] = []
-    var fonts: [StyleElement] = []
-    var fills: [StyleElement] = []
-    var borders: [StyleElement] = []
-    var samples: [StyleElement] = []
-    var formats: [StyleElement] = []
+    var fonts = StyleItems()
+    var fills = StyleItems()
+    var borders = StyleItems()
+    var samples = StyleItems()
+    var formats = StyleItems()
     /// By `cellStyle`: its `builtinId`.
     var builtinNumbers: [Int?] = []
     var tableStyles = 0
@@ -518,9 +605,9 @@ struct StyleLists: Sendable {
 
         init(_ lists: StyleLists) {
             codes = Dictionary(lists.numberFormats.map { ($0.id, $0.code) }, uniquingKeysWith: { _, last in last })
-            fonts = lists.fonts.map { $0.isOpaque ? nil : $0.canonical }
-            fills = lists.fills.map { $0.isOpaque ? nil : $0.canonical }
-            borders = lists.borders.map { $0.isOpaque ? nil : $0.canonical }
+            fonts = lists.fonts.map(\.content)
+            fills = lists.fills.map(\.content)
+            borders = lists.borders.map(\.content)
         }
 
         private static let indices: Set<String> = ["numFmtId", "fontId", "fillId", "borderId", "xfId"]
@@ -609,9 +696,20 @@ private final class StyleListsPass: XMLTagHandler {
     private var names: [XMLNameID: String] = [:]
     private let slicerStyle: XMLNameID?
     private var section: String?
+    private var isPlainSection = false
     /// The open elements of an item, the item (at depth 2) first.
     private var open: [StyleElement] = []
     private var elements = 0
+    /// The tags of this section by their bytes, with their numbers. A tag that declares a namespace, or stands below
+    /// one that does, is not among them.
+    private var tags: [[UInt8]: (number: UInt32, element: StyleElement)] = [:]
+    /// Items of this section by the numbers of their tags, 0 for an end; the value is a place in `StyleItems`.
+    private var places: [[UInt32]: UInt32] = [:]
+    /// The key of the open item; nil: it has something that `tags` does not.
+    private var writing: [UInt32]? = []
+
+    /// No more different tags are kept: a book with that many has little that repeats.
+    private static let tagLimit = 1 << 12
 
     init() {
         for local in Self.locals {
@@ -629,6 +727,9 @@ private final class StyleListsPass: XMLTagHandler {
             lists.isStyleSheet = local == "styleSheet"
         case 1:
             section = local
+            tags = [:]
+            places = [:]
+            isPlainSection = window.withBytes(tag.range) { !Self.declaresNamespace($0) } ?? false
         default:
             guard lists.isStyleSheet, let section, let item = Self.itemNames[section] else { break }
             guard depth == 2 ? local == item : open.count == depth - 2 else { break }
@@ -637,11 +738,8 @@ private final class StyleListsPass: XMLTagHandler {
                 isOverLimit = true
                 return .stop
             }
-            var found = StyleElement(name: local)
-            element.forEachNamedAttribute { name, uri, value in
-                found.attributes.append((uri.map { "\($0) \(name)" } ?? name, value))
-            }
-            open.append(found)
+            if depth == 2 { writing = isPlainSection ? [] : nil }
+            open.append(read(element, local, tag, window))
         }
         return .proceed
     }
@@ -654,6 +752,7 @@ private final class StyleListsPass: XMLTagHandler {
             section = nil
         } else if element.depth >= 2, open.count == element.depth - 1, let finished = open.popLast() {
             if !open.isEmpty {
+                writing?.append(0)
                 open[open.count - 1].children.append(finished)
             } else {
                 add(finished)
@@ -665,8 +764,43 @@ private final class StyleListsPass: XMLTagHandler {
     var wantsTextRuns: Bool { !open.isEmpty }
 
     func textRun(_ value: String, depth: Int) -> XMLDirective {
-        if !open.isEmpty, value.contains(where: { !$0.isWhitespace }) { open[open.count - 1].hasText = true }
+        if !open.isEmpty, value.contains(where: { !$0.isWhitespace }) {
+            open[open.count - 1].hasText = true
+            writing = nil
+        }
         return .proceed
+    }
+
+    private func read(
+        _ element: borrowing XMLStartElement, _ local: String?, _ tag: XMLTagSpan, _ window: XMLTagWindow
+    ) -> StyleElement {
+        let bytes = writing == nil ? nil : window.bytes(tag.range)
+        if let bytes, let known = tags[bytes] {
+            writing?.append(known.number)
+            return known.element
+        }
+        var found = StyleElement(name: local)
+        element.forEachNamedAttribute { name, uri, value in
+            found.attributes.append((uri.map { "\($0) \(name)" } ?? name, value))
+        }
+        if let bytes, tags.count < Self.tagLimit, !bytes.withUnsafeBufferPointer(Self.declaresNamespace) {
+            let number = UInt32(tags.count + 1)
+            tags[bytes] = (number, found)
+            writing?.append(number)
+        } else {
+            writing = nil
+        }
+        return found
+    }
+
+    /// Or may do so: the word is somewhere in the tag.
+    private static func declaresNamespace(_ tag: UnsafeBufferPointer<UInt8>) -> Bool {
+        memmem(tag.baseAddress, tag.count, "xmlns", 5) != nil
+    }
+
+    private func add(_ item: StyleElement, to list: WritableKeyPath<StyleLists, StyleItems>) {
+        let place = lists[keyPath: list].append(item, like: writing.flatMap { places[$0] })
+        if let writing { places[writing] = place }
     }
 
     private func add(_ item: StyleElement) {
@@ -674,11 +808,11 @@ private final class StyleListsPass: XMLTagHandler {
         case "numFmts":
             lists.numberFormats.append(
                 (StyleLists.number(item, "numFmtId"), item.attribute("formatCode") ?? ""))
-        case "fonts": lists.fonts.append(item)
-        case "fills": lists.fills.append(item)
-        case "borders": lists.borders.append(item)
-        case "cellStyleXfs": lists.samples.append(item)
-        case "cellXfs": lists.formats.append(item)
+        case "fonts": add(item, to: \.fonts)
+        case "fills": add(item, to: \.fills)
+        case "borders": add(item, to: \.borders)
+        case "cellStyleXfs": add(item, to: \.samples)
+        case "cellXfs": add(item, to: \.formats)
         case "cellStyles": lists.builtinNumbers.append(item.attribute("builtinId").flatMap { Int($0) })
         case "tableStyles": lists.tableStyles += 1
         default: break

@@ -326,6 +326,8 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
     /// Collections the file has twice: which one Excel takes is not known, and the numbers of fonts with it.
     private var repeated: Set<String> = []
     private var items: [String: [StyleElement]] = [:]
+    /// What is kept of a sample, by its `fontId`.
+    private var samples: [String?: StyleElement] = [:]
     private var elements = 0
 
     init() {
@@ -372,13 +374,32 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
         return local != nil
     }
 
+    /// Of the named styles and their samples there may be tens of thousands. `normalFont` asks for the font of a
+    /// sample and for the style of number 0: nothing else is kept.
+    private mutating func keep(_ item: StyleElement, in collection: String) {
+        switch collection {
+        case "cellStyles":
+            if item.attribute("builtinId") != "0" { return }
+        case "cellStyleXfs":
+            let font = item.attribute("fontId")
+            let sample =
+                samples[font]
+                ?? StyleElement(name: item.name, attributes: item.attributes.filter { $0.name == "fontId" })
+            samples[font] = sample
+            items[collection, default: []].append(sample)
+            return
+        default: break
+        }
+        items[collection, default: []].append(item)
+    }
+
     /// Ends the open elements at `depth` and below.
     mutating func close(toDepth depth: Int) {
         while !open.isEmpty, open.count + 1 >= depth, let finished = open.popLast() {
             if !open.isEmpty {
                 open[open.count - 1].children.append(finished)
             } else if let collection {
-                items[collection, default: []].append(finished)
+                keep(finished, in: collection)
             }
         }
     }

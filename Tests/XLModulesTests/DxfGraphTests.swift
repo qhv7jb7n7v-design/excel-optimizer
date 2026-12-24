@@ -162,6 +162,32 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
         #expect(found.references == [.table: 1])
     }
 
+    /// With a custom style the parts are read for its name, and not again for the references.
+    @Test(arguments: [false, true])
+    func partsReadForTheStyles(hasCustomStyle: Bool) async throws {
+        let name = hasCustomStyle ? "<cellStyle name=\"Foo\" xfId=\"1\"/>" : ""
+        let styles =
+            "<cellStyleXfs><xf/><xf/></cellStyleXfs><cellXfs><xf xfId=\"0\"/></cellXfs>"
+            + "<cellStyles><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>\(name)</cellStyles>\(formats)"
+            + "<tableStyles><tableStyle name=\"dxfId\"><tableStyleElement type=\"x\" dxfId=\"1\"/></tableStyle></tableStyles>"
+        func table(_ inside: String) -> [PackagePart] {
+            [
+                PackagePart("xl/tables/table1.xml", "<table xmlns=\"\(main)\" dataDxfId=\"0\">\(inside)</table>"),
+                PackagePart("xl/tables/table2.xml", "<table xmlns=\"\(main)\"/>"),
+            ]
+        }
+        let clean = try await graph(sheet(), styles: styles, extra: table("<a>dxfId</a>"))
+        #expect(clean.refusal == nil)
+        #expect(clean.references == [.table: 1, .tableStyle: 1])
+        #expect(clean.unused.isEmpty)
+        // an attribute nobody knows, beside one in its place
+        let odd = try await graph(sheet(), styles: styles, extra: table("<a fooDxfId=\"1\"/>"))
+        #expect(odd.refusal == .unknownReference)
+        #expect(odd.references == [.table: 1, .tableStyle: 1])
+        let own = styles.replacingOccurrences(of: "<tableStyle name", with: "<tableStyle oddDxfId=\"1\" name")
+        #expect(try await graph(sheet(), styles: own, extra: table("")).refusal == .unknownReference)
+    }
+
     /// `customXml` and document properties are data of their own.
     @Test func otherPeoplesData() async throws {
         let part = PackagePart("customXml/item1.xml", "<a fooDxfId=\"1\"/>")

@@ -10,6 +10,45 @@ enum StyleRefusal: String, Sendable {
     case binaryWorkbook
 }
 
+/// A GUID in either case, as a number.
+struct StyleGUID: Sendable, Hashable {
+    /// `XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX`.
+    static let length = 36
+
+    private let high: UInt64
+    private let low: UInt64
+
+    /// nil: the text is something else.
+    init?(_ text: some RandomAccessCollection<UInt8>) {
+        guard text.count == Self.length else { return nil }
+        var (high, low): (UInt64, UInt64) = (0, 0)
+        for (index, byte) in text.enumerated() {
+            if index == 8 || index == 13 || index == 18 || index == 23 {
+                guard byte == UInt8(ascii: "-") else { return nil }
+                continue
+            }
+            let digit: UInt8
+            switch byte {
+            case 0x30...0x39: digit = byte - 0x30
+            case 0x41...0x46: digit = byte - 0x41 + 10
+            case 0x61...0x66: digit = byte - 0x61 + 10
+            default: return nil
+            }
+            high = high << 4 | low >> 60
+            low = low << 4 | UInt64(digit)
+        }
+        (self.high, self.low) = (high, low)
+    }
+
+    /// As `xr:uid` has it: in braces.
+    init?(braced text: String) {
+        let bytes = Array(text.utf8)
+        guard bytes.count == Self.length + 2, bytes.first == UInt8(ascii: "{"), bytes.last == UInt8(ascii: "}")
+        else { return nil }
+        self.init(bytes[1...Self.length])
+    }
+}
+
 /// One `cellStyle`.
 struct StyleEntry: Sendable, Equatable {
     var name = ""
@@ -20,8 +59,7 @@ struct StyleEntry: Sendable, Equatable {
     var isHidden = false
     /// A child, text, or an attribute nobody knows: the style stays.
     var hasExtension = false
-    /// `xr:uid` without braces, in lower case.
-    var guid: String?
+    var guid: StyleGUID?
 }
 
 struct StyleSheetScan: Sendable {
@@ -40,15 +78,15 @@ struct StyleSheetScan: Sendable {
     var styles: [StyleEntry] = []
     /// Samples with a child or an attribute nobody knows: a cut would take it along (НФТ-3).
     var extendedSamples: Set<Int> = []
+    /// The references to `dxfs` in this part; nil when it was not read to its end.
+    var dxfUses: DxfUses?
     /// Values of `*CellStyle` attributes in this part, by `StyleNameForms`.
     var mentioned: Set<String> = []
 
     /// What has to be looked for in the other parts, nil when no style can go, neither unused nor into an equal
     /// one: nothing outside this part matters then.
-    var search: StyleSearch? {
-        guard styles.contains(where: { !$0.isBuiltin && $0.sample != 0 }) else { return nil }
-        return StyleSearch(guids: styles.compactMap(\.guid))
-    }
+    /// Built once, with the scan: every sheet asks for it.
+    private(set) var search: StyleSearch?
 
     /// The scan of the workbook, read once per `context`. Throws `PartReadError.io` and `CancellationError` only:
     /// anything else that goes wrong is a `refusal`.
@@ -88,6 +126,11 @@ struct StyleSheetScan: Sendable {
         }
     }
 
+    fileprivate mutating func prepareSearch() {
+        guard styles.contains(where: { !$0.isBuiltin && $0.sample != 0 }) else { return }
+        search = StyleSearch(guids: styles.lazy.compactMap(\.guid))
+    }
+
     static func read<Source: ByteSource>(
         _ part: PartName?, limits: ReadLimits, open: () throws -> Source
     ) throws -> StyleSheetScan {
@@ -101,10 +144,12 @@ struct StyleSheetScan: Sendable {
             } catch {
                 throw SpliceError.cancelled
             }
-            _ = try XMLTagWalk.run(
+            let summary = try XMLTagWalk.run(
                 pass, over: source, vocabulary: StyleNames.vocabulary, tracked: StyleNames.tracked,
                 detailed: StyleNames.tracked, limits: limits)
+            if summary.stoppedEarly { pass.forgetDxfs() }
         } catch {
+            pass.forgetDxfs()
             switch error {
             case .read(.io(let code)): throw PartReadError.io(errno: code)
             case .cancelled: throw CancellationError()
@@ -129,7 +174,8 @@ private enum StyleNames {
     static let protection = main("protection")
     static let tracked = [format, style]
     static let vocabulary = XMLVocabulary(
-        [styleSheet, sampleList, nameList, formatList, format, style, alignment, protection, sampleNumber])
+        [styleSheet, sampleList, nameList, formatList, format, style, alignment, protection, sampleNumber]
+            + DxfPlaces.styleElements)
 
     /// What ECMA-376 Part 1 has for an `xf` of `cellStyleXfs` (§18.8.45, §18.8.1, §18.8.33).
     static let sampleAttributes: Set<String> = [
@@ -157,6 +203,9 @@ private final class StylePass: XMLTagHandler {
     private var inSample = false
     private var hasStyleSheet = false
     private var text = StyleItemText()
+    private var dxfUses: DxfUses? = DxfUses()
+    /// Tags of samples by their bytes: whether all their attributes are known. Thousands are written alike.
+    private var checkedTags: [[UInt8]: Bool] = [:]
 
     private let styleSheet = StyleNames.vocabulary.id(of: StyleNames.styleSheet)
     private let sampleList = StyleNames.vocabulary.id(of: StyleNames.sampleList)
@@ -175,7 +224,7 @@ private final class StylePass: XMLTagHandler {
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
         let depth = element.depth
         let name = element.name
-        noteMentions(element)
+        noteAttributes(element, tag, window)
         if inStyle || inSample, !text.pass(tag.range, window) { extendItem() }
         if depth == 0 {
             hasStyleSheet = name != nil && name == styleSheet
@@ -203,7 +252,7 @@ private final class StylePass: XMLTagHandler {
                 if let sampleNumber, element.hasAttribute(sampleNumber) { refuse(.unexpectedMarkup) }
                 inSample = true
                 scan.sampleCount += 1
-                checkSample(element, StyleNames.sampleAttributes)
+                checkSample(element, tag, window, StyleNames.sampleAttributes)
             case .formats:
                 let written = number(element, tag, window)
                 if written == nil { scan.formatsWithoutSample += 1 }
@@ -223,9 +272,9 @@ private final class StylePass: XMLTagHandler {
         if inStyle { extendStyle() }
         if inSample {
             if depth == 3, name != nil, name == alignment {
-                checkSample(element, StyleNames.alignmentAttributes)
+                checkSample(element, tag, window, StyleNames.alignmentAttributes)
             } else if depth == 3, name != nil, name == protection {
-                checkSample(element, StyleNames.protectionAttributes)
+                checkSample(element, tag, window, StyleNames.protectionAttributes)
             } else {
                 extendSample()
             }
@@ -245,8 +294,12 @@ private final class StylePass: XMLTagHandler {
         return .proceed
     }
 
+    func forgetDxfs() { dxfUses = nil }
+
     func finish() -> StyleSheetScan {
+        scan.dxfUses = dxfUses
         if hasStyleSheet, scan.sampleCount == 0 || scan.styles.isEmpty { refuse(.noStyleSheet) }
+        scan.prepareSearch()
         let samples = scan.sampleCount
         if scan.formatSamples.contains(where: { Int($0) >= samples })
             || scan.styles.contains(where: { $0.sample >= samples })
@@ -265,12 +318,20 @@ private final class StylePass: XMLTagHandler {
         if !scan.styles.isEmpty { scan.styles[scan.styles.count - 1].hasExtension = true }
     }
 
-    private func checkSample(_ element: borrowing XMLStartElement, _ known: Set<String>) {
-        guard element.attributeCount > 0 else { return }
+    private func checkSample(
+        _ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow, _ known: Set<String>
+    ) {
+        guard element.attributeCount > 0, let bytes = window.bytes(tag.range) else { return }
+        // the name of the element is in the bytes, and `known` goes with it
+        if let isKnown = checkedTags[bytes] {
+            if !isKnown { extendSample() }
+            return
+        }
         var isKnown = true
         element.forEachNamedAttribute { local, uri, _ in
             if uri != nil || !known.contains(local) { isKnown = false }
         }
+        if checkedTags.count < 1 << 12 { checkedTags[bytes] = isKnown }
         if !isKnown { extendSample() }
     }
 
@@ -306,7 +367,7 @@ private final class StylePass: XMLTagHandler {
             case (nil, "hidden"): entry.isHidden = XMLValues.boolean(value) != false
             case (nil, "xfId"), (nil, "customBuiltin"), (nil, "iLevel"): break
             case (Self.revision, "uid"):
-                if let guid = Self.guid(value) { entry.guid = guid } else { entry.hasExtension = true }
+                if let guid = StyleGUID(braced: value) { entry.guid = guid } else { entry.hasExtension = true }
             default: entry.hasExtension = true
             }
         }
@@ -314,25 +375,24 @@ private final class StylePass: XMLTagHandler {
         return entry
     }
 
-    private func noteMentions(_ element: borrowing XMLStartElement) {
+    /// An attribute that names a style or a differential format. The bytes tell the few tags that may have one: a
+    /// name is written there as it is.
+    private func noteAttributes(
+        _ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow
+    ) {
         guard element.attributeCount > 0 else { return }
-        element.forEachNamedAttribute { local, _, value in
-            if StyleGraph.namesStyle(local) { scan.mentioned.formUnion(StyleNameForms.of(value)) }
+        let signs = window.withBytes(tag.range) { bytes in
+            // behind the name of the element, `cellStyle` itself
+            let name = bytes.firstIndex { $0 <= 0x20 } ?? bytes.count
+            let attributes = UnsafeRawBufferPointer(rebasing: UnsafeRawBufferPointer(bytes)[name...])
+            return (AnchoredWord.cellStyle.isIn(attributes), AnchoredWord.dxfID.isIn(attributes))
         }
-    }
-
-    /// `{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}` in lower case without the braces; nil for anything else.
-    private static func guid(_ text: String) -> String? {
-        let bytes = Array(text.utf8)
-        guard bytes.count == 38, bytes.first == UInt8(ascii: "{"), bytes.last == UInt8(ascii: "}") else { return nil }
-        let inner = bytes[1..<37]
-        for (index, byte) in inner.enumerated() {
-            if [8, 13, 18, 23].contains(index) {
-                guard byte == UInt8(ascii: "-") else { return nil }
-            } else {
-                guard Character(UnicodeScalar(byte)).isHexDigit else { return nil }
+        guard let signs else { return }
+        if signs.0 {
+            element.forEachNamedAttribute { local, _, value in
+                if StyleGraph.namesStyle(local) { scan.mentioned.formUnion(StyleNameForms.of(value)) }
             }
         }
-        return String(decoding: inner, as: UTF8.self).lowercased()
+        if signs.1 { dxfUses?.add(element, root: .styles, in: StyleNames.vocabulary) }
     }
 }

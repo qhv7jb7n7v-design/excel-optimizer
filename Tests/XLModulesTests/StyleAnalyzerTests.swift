@@ -171,6 +171,27 @@ private func codes(_ findings: [Finding]) -> [String: Severity] {
     }
 
     /// A sheet that is not read to its end leaves the use of cell formats unknown.
+    /// Items written alike are read once. The same bytes may still say something else.
+    @Test func samplesWrittenAlike() async throws {
+        let wrapped = "<xf><alignment wrapText=\"1\"/></xf>"
+        let samples = [
+            "<xf fontId=\"0\"/>", "<xf fontId=\"0\"/>", "<xf fontId=\"0\"></xf>", "<xf fontId=\"0\">text</xf>",
+            "<xf fontId=\"0\"/>", wrapped, wrapped, "<xf xmlns:a=\"\(main)\"><a:alignment wrapText=\"1\"/></xf>",
+            "<xf xmlns:a=\"urn:a\"><a:alignment wrapText=\"1\"/></xf>",
+        ]
+        let styles =
+            "<cellStyleXfs>\(samples.joined())</cellStyleXfs>"
+            + "<cellXfs><xf fontId=\"0\"/><xf xfId=\"1\"/><xf fontId=\"0\"/></cellXfs>"
+            + "<cellStyles><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>"
+        let report = try await analyze(styles).report
+        // four of the first writing and three of the second; the text and the foreign child are their own
+        #expect(report.samples?.total == 9)
+        #expect(report.samples?.duplicates == 5)
+        #expect(report.samples?.unused == 7)
+        #expect(report.cellFormats?.total == 3)
+        #expect(report.cellFormats?.duplicates == 1)
+    }
+
     @Test func unreadSheetLeavesUseUnknown() async throws {
         let report = try await analyze("<cellXfs><xf/></cellXfs>", sheet: "<worksheet xmlns=\"\(main)\"><x").report
         #expect(report.cellFormats == StyleListStats(total: 1, unused: nil, duplicates: 0))

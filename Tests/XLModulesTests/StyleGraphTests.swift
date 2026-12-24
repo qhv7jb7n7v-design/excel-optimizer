@@ -530,7 +530,7 @@ private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long 
     }
 
     private static func hits(_ bytes: [UInt8], step: Int) -> StyleMentionHits {
-        var scanner = StyleMentionScanner(StyleSearch(guids: [bare.lowercased()]))
+        var scanner = StyleMentionScanner(StyleSearch(guids: [StyleGUID(Array(bare.utf8))].compactMap { $0 }))
         var start = 0
         while start < bytes.count {
             let end = min(start + step, bytes.count)

@@ -219,6 +219,10 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         let second = "<cellStyle name=\"n\" xfId=\"1\" builtinId=\"0\"/>"
         #expect(try fonts(three, normal(second))[0..<2].allSatisfy { $0 == .quiet })
         #expect(try fonts(three, normal("<cellStyle name=\"n\" xfId=\"1\" builtinId=\"3\"/>"))[1] != .quiet)
+        // named twice for one sample; a sample that names no font has the first; no style of number 0
+        #expect(try fonts(three, normal(second + second))[0..<2].allSatisfy { $0 == .quiet })
+        #expect(try fonts(three, normal(second, "<xf/><xf numFmtId=\"1\"/>")) == fonts(three))
+        #expect(try fonts(three, normal("<cellStyle name=\"n\" xfId=\"1\"/>")) == fonts(three))
         // which one it is cannot be told: no font raises nothing for certain
         for styles in [
             normal(second + "<cellStyle name=\"m\" xfId=\"0\" builtinId=\"0\"/>"),
@@ -561,6 +565,18 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         #expect(found.lookup("two", localSheetId: nil) == .missing)
         #expect(!found.usesXLM)
         #expect(found.formulas.isEmpty)
+    }
+
+    /// The bytes are searched in either case; no letter of another script stands for one of these words.
+    @Test func textsThatMayReadFormatting() {
+        for text in [
+            "CELL(\"color\",A1)", "cElL(1)", "Я+Cell(1)", "GET.CELL(38,A1)", "gEt.DOCUMENT(1)", "CELL\u{301}(1)",
+        ] {
+            #expect(WorkbookNames.mayReadFormatting(text), "\(text)")
+        }
+        for text in ["", "CEL", "C ELL(1)", "GET(1)", "ЯЧЕЙКА(1)", "СELL(1)", "CE\u{212A}L(1)", "GE\u{130}T."] {
+            #expect(!WorkbookNames.mayReadFormatting(text), "\(text)")
+        }
     }
 
     @Test func xlmBlocks() async throws {

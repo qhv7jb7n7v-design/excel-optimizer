@@ -60,8 +60,11 @@ struct WorkbookNames: Sendable {
 
     /// The test before the lexer (design 3.2, 3.2): only such a text can read formatting.
     static func mayReadFormatting(_ formula: String) -> Bool {
-        let lower = formula.lowercased()
-        return lower.contains("cell") || lower.contains("get.")
+        var formula = formula
+        return formula.withUTF8 { bytes in
+            let raw = UnsafeRawBufferPointer(bytes)
+            return AnchoredWord.cell.isIn(raw) || AnchoredWord.get.isIn(raw)
+        }
     }
 
     /// The sheet of a title, without case; nil: no such sheet, or two of them.
