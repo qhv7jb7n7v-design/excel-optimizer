@@ -214,8 +214,20 @@ enum StyleMacroText {
         let isRelated = context.graph.relationships.contains {
             ($0.kind == .xlMacrosheet || $0.kind == .xlIntlMacrosheet) && $0.target.partName == part
         }
-        let letters = head.filter { $0 != 0 }.map { (0x41...0x5A).contains($0) ? $0 | 0x20 : $0 }
-        return isRelated || letters.contains(sheetWord) ? .sheet : nil
+        return isRelated || hasSheetWord(head) ? .sheet : nil
+    }
+
+    /// Without the zeros of UTF-16, in either case. By hand: this is asked of every part, and `contains` of the
+    /// library costs hundreds of steps a byte.
+    private static func hasSheetWord(_ head: [UInt8]) -> Bool {
+        // the first byte of the word stands in it once, so a failed match can only begin anew at this very byte
+        var matched = 0
+        for byte in head where byte != 0 {
+            let letter = byte | 0x20
+            matched = letter == sheetWord[matched] ? matched + 1 : letter == sheetWord[0] ? 1 : 0
+            if matched == sheetWord.count { return true }
+        }
+        return false
     }
 
     /// Those of `names` that some macro says, by `StyleNameForms`. Throws `PartReadError.io` and `CancellationError`
@@ -223,6 +235,7 @@ enum StyleMacroText {
     static func names(
         _ names: [String], in parts: [(PartName, Kind)], of package: any ReadOnlyPackage, limits: ReadLimits
     ) throws -> Set<String> {
+        guard !names.isEmpty else { return [] }
         var keys: [String] = []
         var owners: [Int] = []
         for (index, name) in names.enumerated() {

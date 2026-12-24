@@ -524,6 +524,8 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
             true
         ),
         ("xl/macrosheets/a.xml", "<a>Foo</a>", true),
+        ("xl/odd.xml", "<macrom:macrosheet xmlns:macrom=\"urn:x\"><f>Foo</f></macrom:macrosheet>", true),
+        ("xl/odd.xml", "<macroshee><f>Foo</f></macroshee>", false),
         ("xl/odd.xml", "<macrosheet><f>Fo</f><f>o</f></macrosheet>", false),
         ("xl/odd.xml", "<sheet><f>Foo</f></sheet>", false),
     ])

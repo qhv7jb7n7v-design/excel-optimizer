@@ -555,6 +555,7 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
         ("<x:macrosheet xmlns:x=\"urn:x\"><a><b>used </b><v>Used<!-- --> once</v></a></x:macrosheet>", true),
         ("<macrosheet><f>APPLY.STYLE(&quot;Used&quot;)</f></macrosheet>", false),
         ("<macrosheet><f a=\"Old\">1</f></macrosheet>", false),
+        ("<macrom:macrosheet xmlns:macrom=\"urn:x\"><f>Old</f></macrom:macrosheet>", true),
         ("<note about=\"macrosheet\">Old</note>", false), ("<macrosheets>Old</macrosheets>", false),
         ("<macrosheet><f>1</f>", false),
     ])

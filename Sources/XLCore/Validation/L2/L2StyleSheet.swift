@@ -785,9 +785,9 @@ package struct L2StyleNameFunction: Sendable {
 // MARK: - who says a name
 
 /// Looks through all of the source for the names that went and for the GUIDs of `xr:uid`. The name of a style stands in
-/// the text of a macro (`L2StyleMacros`) and in attributes such as `dataCellStyle`, whatever part they are in and whatever its type says: only a picture that does
-/// not begin as markup is left out. Every other part is unpacked, and parsed only if it is markup with the bytes
-/// `CellStyle` in it.
+/// the text of a macro (`L2StyleMacros`) and in attributes such as `dataCellStyle`, whatever part they are in and
+/// whatever its type says: only a picture that does not begin as markup is left out. Every other part is unpacked, and
+/// parsed only if it is markup with the bytes `CellStyle` in it.
 struct L2StyleMentions: Sendable {
     /// With a budget of its own: this is one more reading of the whole book.
     let package: ZipPackage
@@ -938,7 +938,13 @@ struct L2StyleSearch {
 
     /// The name of the root of a macro sheet stands near the start; whether it is the root, a reader has to say.
     var mayBeMacroSheet: Bool {
-        String(decoding: head.lazy.filter { $0 != 0 }, as: UTF8.self).contains("macrosheet")
+        // the first letter stands in the word once: a match that fails begins anew at that byte or not at all
+        let word = Array("macrosheet".utf8)
+        var matched = 0
+        for byte in head where byte != 0 && matched < word.count {
+            matched = byte == word[matched] ? matched + 1 : byte == word[0] ? 1 : 0
+        }
+        return matched == word.count
     }
 
     init(ids: Set<L2StyleID>, chunk: Int = 256 << 10) {
