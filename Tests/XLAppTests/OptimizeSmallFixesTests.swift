@@ -122,8 +122,8 @@ import XLReport
 
     @Test func onlyASheetThatClosesIsInTheWay() {
         final class Window: NSWindow {
-            var sheet: NSWindow?
-            override var attachedSheet: NSWindow? { sheet }
+            var closing: NSWindow?
+            override var attachedSheet: NSWindow? { closing }
         }
         func window() -> Window {
             let window = Window(
@@ -135,7 +135,7 @@ import XLReport
         let main = window()
         #expect(!AppSavePanel.isSheetInTheWay(of: nil))
         #expect(!AppSavePanel.isSheetInTheWay(of: main))
-        main.sheet = window()
+        main.closing = window()
         #expect(AppSavePanel.isSheetInTheWay(of: main))
         // the list of names is the parent of the panel itself
         let list = window()
