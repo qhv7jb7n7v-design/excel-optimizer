@@ -122,6 +122,37 @@ private func screen(_ model: OptimizationModel, _ language: ReportLanguage = .en
         let json = String(decoding: try session.exportOptimization(.json).data, as: UTF8.self)
         #expect(json.contains("\"book\""))
     }
+
+    /// Without the names that hold it no link goes: nothing to ask, and the copy is written without the operation.
+    @Test func aLinkThatStaysIsNotAskedAbout() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (_, model) = try await opened("LINK-001/pos_after_names.xlsx", in: folder)
+        model.toggle(links)
+        await model.settle()
+        try #require(model.selection.contains(links) && model.selection.count > 1)
+        #expect(model.removal?.removedLinks.isEmpty == true)
+        #expect(!model.writeSelection.contains(links))
+        #expect(!model.requiredConfirmations.contains(.externalLinkRemoval))
+
+        // with the names ticked the link goes, and is asked about
+        model.toggle(card)
+        await model.settle()
+        #expect(model.writeSelection.contains(links))
+        #expect(model.requiredConfirmations.contains(.externalLinkRemoval))
+        model.toggle(card)
+        await model.settle()
+
+        model.requestSave()
+        model.confirm(Set(model.requiredConfirmations))
+        model.save(to: folder.url.appending(path: "copy.xlsx"))
+        await model.writeTask?.value
+        guard case .result(let report) = model.phase else {
+            Issue.record("phase \(model.phase)")
+            return
+        }
+        #expect(!report.selected.contains(links) && !report.selected.isEmpty)
+    }
 }
 
 @MainActor
@@ -173,8 +204,29 @@ private func screen(_ model: OptimizationModel, _ language: ReportLanguage = .en
 
         let address = String(row.title.dropFirst(4))
         let file = String(decoding: try await list.file(language: .en), as: UTF8.self)
-        #expect(file.split(separator: "\n").count == 2)
+        #expect(file.split(separator: "\n").count > 1 + list.linkCount)  // the names too
         #expect(!file.contains(address))
+    }
+
+    /// The file is named after names and links: it holds both, whatever the list shows now.
+    @Test func theFileHoldsTheWholeList() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (list, _) = try await self.list("LINK-001/pos_after_names.xlsx", in: folder)
+        try #require(list.nameCount > 0 && list.linkCount > 0)
+        // without the hashes: an address is hashed with a new key for each file
+        func file() async throws -> [String] {
+            String(decoding: try await list.file(language: .en), as: UTF8.self)
+                .replacing(/[0-9a-f]{16}/, with: "#").split(separator: "\n").map(String.init)
+        }
+        let whole = try await file()
+        #expect(whole.count == 1 + list.nameCount + list.linkCount)
+        list.show(.links)
+        #expect(try await file() == whole)
+        list.show(.names, group: .broken)
+        list.search("no such name anywhere")
+        await list.searchTask?.value
+        #expect(try await file() == whole)
     }
 
     @Test func aRowSaysWhatTheNameRefersTo() async throws {

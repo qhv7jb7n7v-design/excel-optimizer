@@ -341,6 +341,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case optimizeResultSemanticsPassed = "ui.optimize.result.semantics.passed"
     case optimizeResultSemanticsPrinterSettings = "ui.optimize.result.semantics.printerSettings"
     case optimizeResultSemanticsStyles = "ui.optimize.result.semantics.styles"
+    case optimizeResultSemanticsUnchanged = "ui.optimize.result.semantics.unchanged"
     case optimizeResultService = "ui.optimize.result.service"
     case optimizeResultSpoken = "ui.optimize.result.spoken"
     case optimizeResultSpokenLarger = "ui.optimize.result.spoken.larger"

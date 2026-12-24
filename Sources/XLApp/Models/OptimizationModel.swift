@@ -169,11 +169,20 @@ public final class OptimizationModel {
         PlanPresenter.notOffered(separate)
     }
 
+    /// What the copy is written from: the selection, without the links when the dry run found none of them goes
+    /// with these names. There is nothing to ask about then, and the write asks for every operation it is given.
+    var writeSelection: Set<OpportunityID> {
+        guard let removal, removal.removedLinks.isEmpty else { return selection }
+        let links = proposal?.opportunities.filter { $0.changeSet.book?.part == .links }.map(\.id) ?? []
+        let rest = selection.subtracting(links)
+        return rest.isEmpty ? selection : rest
+    }
+
     /// The confirmations the copy needs: those of the format and of the selected operations.
     public var requiredConfirmations: [WriteConfirmation] {
         guard let proposal else { return [] }
         var all = Set(proposal.confirmations)
-        for opportunity in proposal.opportunities where selection.contains(opportunity.id) {
+        for opportunity in proposal.opportunities where writeSelection.contains(opportunity.id) {
             all.formUnion(opportunity.confirmations)
         }
         return all.sorted()
@@ -475,7 +484,7 @@ public final class OptimizationModel {
     // MARK: Write
 
     private func write(to target: URL) {
-        let chosen = selection
+        let chosen = writeSelection
         let confirmed = granted
         writtenPlan = planInput(source: PlanSource(name: "", size: nil))
         writeRun += 1

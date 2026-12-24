@@ -2481,6 +2481,22 @@
         }
       }
     },
+    "ui.optimize.result.semantics.unchanged": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sheets are copied unchanged."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листы скопированы без изменений."
+          }
+        }
+      }
+    },
     "ui.optimize.result.service": {
       "localizations": {
         "en": {

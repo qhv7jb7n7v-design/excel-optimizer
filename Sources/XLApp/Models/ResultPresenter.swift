@@ -54,7 +54,7 @@ public struct ResultPresenter: Sendable {
                     UIKey.optimizeResultVerifiedPassed.rawValue, [.integer(Int64(report.l1.partsChecked))])
                 : localizer.string(UIKey.optimizeResultVerifiedFailed.rawValue),
             verificationPassed: verified,
-            semantics: semantics(report), semanticsPassed: report.l2?.passed,
+            semantics: semantics(report), semanticsPassed: Self.comparedPassed(report.l2),
             checksTitle: localizer.string(
                 UIKey.optimizeResultSectionChecks.rawValue, [.integer(Int64(Self.shownChecks.count))]),
             checks: Self.shownChecks.map {
@@ -106,13 +106,20 @@ public struct ResultPresenter: Sendable {
         return rows
     }
 
+    /// nil when there was nothing to compare: no sheet and no other part was changed by rule.
+    private static func comparedPassed(_ l2: L2Report?) -> Bool? {
+        guard let l2, !(l2.passed && l2.sheetsChecked == 0 && l2.partsChecked == 0) else { return nil }
+        return l2.passed
+    }
+
     /// Without a sheet changed by rule L2 did not run: that is not "passed".
     private func semantics(_ report: ExecutionReport) -> String {
-        guard let l2 = report.l2 else {
+        guard let l2 = report.l2, Self.comparedPassed(l2) != nil else {
             // without L2 only META-001 edits a sheet: it drops the reference to the settings of a printer
             let key: UIKey =
                 report.parts.contains(where: Self.isEditedSheet)
-                ? .optimizeResultSemanticsPrinterSettings : .optimizeResultSemanticsNotNeeded
+                ? .optimizeResultSemanticsPrinterSettings
+                : report.l2 == nil ? .optimizeResultSemanticsNotNeeded : .optimizeResultSemanticsUnchanged
             return localizer.string(key.rawValue)
         }
         guard l2.passed else { return localizer.string(UIKey.optimizeResultSemanticsFailed.rawValue) }
@@ -121,7 +128,7 @@ public struct ResultPresenter: Sendable {
             $0 == NamedStyleOptimizer.opportunityID || $0 == NamedStyleMergeOptimizer.opportunityID
         }
         var lines: [String] = []
-        if l2.sheetsChecked > 0 || l2.partsChecked == 0 {
+        if l2.sheetsChecked > 0 {
             lines.append(
                 localizer.string(
                     UIKey.optimizeResultSemanticsPassed.rawValue, [.integer(Int64(l2.sheetsChecked))]))
