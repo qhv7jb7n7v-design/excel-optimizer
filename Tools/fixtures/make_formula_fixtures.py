@@ -61,8 +61,13 @@ def frozen(source, value):
 def build_a08():
     c = "A-08"
     fx(c, "pos_broken_ref.xlsx", M.book([formulas(f"{REF}+1", f"SUM(Sheet1!{REF})", "B1+1", f"SUM(Table1[{REF}])", f"IFERROR({REF},0)")]),
-       {"brokenRef": {"1": at(4, "A1", "A2", "A4", "A5")}},
+       {"brokenRef": {"1": at(3, "A1", "A2", "A5")}, "lostColumn": {"1": at(1, "A4")}},
        "a deleted cell, a deleted sheet, a deleted column of a table; IFERROR hides the error and not the loss")
+    fx(c, "pos_lost_column.xlsx", M.book([formulas(
+        f"Table1[{REF}]*2", f"SUM(Table1[[#Data],[{REF}]])", f"SUM(Table1[[{REF}]:[b]])", f"AVERAGE(Table1[{REF}])+{REF}",
+        "SUM(Table1[b])", f"SUM(Table1['{REF}])", f"COUNTIF(Table1[b],Table1[[#This Row],[{REF}]])")]),
+       {"lostColumn": {"1": at(5, "A1", "A2", "A3", "A4", "A7")}, "brokenRef": {"1": at(1, "A4")}},
+       "the reference tells, not the function around it; an escaped heading is a heading")
     fx(c, "pos_shared_formula.xlsx", M.book([raw_sheet(
         [f'<c r="A1"><f t="shared" ref="A1:A7" si="0">{REF}*2</f><v>1</v></c>']
         + [f'<c r="A{i}"><f t="shared" si="0"/><v>1</v></c>' for i in range(2, 8)])]),
@@ -134,6 +139,10 @@ def build_gsheet():
     fx(c, "pos_no_prefix.xlsx", google(M.book([formulas(
         "UNIQUE(B1:B7)", "MINIFS(B1:B7,C1:C7,1)", "_xlfn.XLOOKUP(1,B1:B7,C1:C7)", "ROWS(UNIQUE(B1:B7))+1", "SUMIFS(B1:B7,C1:C7,1)")])),
        {"gs.noPrefix": {"1": at(3, "A1", "A2", "A4")}}, "XLOOKUP is written right", origin="export")
+    fx(c, "pos_dotted.xlsx", google(M.book([formulas(
+        "NORM.DIST(B1,0,1,TRUE)", "STDEV.S(B1:B7)", "_xlfn.VAR.S(B1:B7)", "NETWORKDAYS.INTL(B1,B2)", "CEILING.MATH(B1)", "NORMDIST(B1,0,1,TRUE)",
+        "WORKDAY.INTL(B1,5)", "REGEXTEST(B1,C1)")])),
+       {"gs.noPrefix": {"1": at(4, "A1", "A2", "A5", "A8")}}, "NETWORKDAYS.INTL and WORKDAY.INTL are written without a prefix", origin="export")
     fx(c, "pos_wont_open.xlsx", google(M.book([formulas(
         "SUM(SORT(B1:B7))", "BYROW(B1:B7,LAMBDA(r,SUM(r)))", "{B1:B2;B5:B6}", "BYROW(B1:B7,LAMBDA(q,SUM(q)))", "SUM({1,2;3,4})", '{"a";TRUE}',
         "MAP(B1:B7,LAMBDA(v,B1))", "LET(x,1,x+1)", "_xlfn._xlws.SORT(B1:B7)",

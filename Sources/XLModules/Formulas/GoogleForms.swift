@@ -26,22 +26,45 @@ struct GoogleVerdict: Hashable, Sendable {
 }
 
 enum GoogleForms {
-    /// Functions of Excel that a file has to spell with `_xlfn.` ([MS-XLSX] 2.2.2, Functions). Those checked in Excel are
-    /// named in the card; statistical ones with a dot (`NORM.DIST`) are not here, how Google writes them is not known.
-    static let future: Set<String> = [
-        "AGGREGATE", "ANCHORARRAY", "ARRAYTOTEXT", "BYCOL", "BYROW", "CHOOSECOLS", "CHOOSEROWS", "CONCAT", "DROP",
-        "EXPAND", "FILTER", "FORMULATEXT", "HSTACK", "IFNA", "IFS", "IMAGE", "ISFORMULA", "LAMBDA", "LET", "MAKEARRAY",
-        "MAP", "MAXIFS", "MINIFS", "RANDARRAY", "REDUCE", "SCAN", "SEQUENCE", "SHEET", "SHEETS", "SORT", "SORTBY",
-        "SWITCH", "TAKE", "TEXTAFTER", "TEXTBEFORE", "TEXTJOIN", "TEXTSPLIT", "TOCOL", "TOROW", "UNIQUE",
-        "VALUETOTEXT", "VSTACK", "WRAPCOLS", "WRAPROWS", "XLOOKUP", "XMATCH", "XOR",
+    /// Functions of Excel that a file has to spell with `_xlfn.`: the table of [MS-XLSX] 2.2.3, whole. Four of that table
+    /// are spelled without it and are not here: `NETWORKDAYS.INTL`, `WORKDAY.INTL`, `ECMA.CEILING`, `ISO.CEILING`.
+    static let future = tabled.union(untabled)
+    private static let tabled: Set<String> = [
+        "ACOT", "ACOTH", "AGGREGATE", "ARABIC", "BASE", "BETA.DIST", "BETA.INV", "BINOM.DIST",
+        "BINOM.DIST.RANGE", "BINOM.INV", "BITAND", "BITLSHIFT", "BITOR", "BITRSHIFT", "BITXOR", "BYCOL",
+        "BYROW", "CEILING.MATH", "CEILING.PRECISE", "CHISQ.DIST", "CHISQ.DIST.RT", "CHISQ.INV",
+        "CHISQ.INV.RT", "CHISQ.TEST", "CHOOSECOLS", "CHOOSEROWS", "COMBINA", "CONCAT", "CONFIDENCE.NORM",
+        "CONFIDENCE.T", "COT", "COTH", "COVARIANCE.P", "COVARIANCE.S", "CSC", "CSCH", "DAYS", "DECIMAL",
+        "DROP", "ERF.PRECISE", "ERFC.PRECISE", "EXPAND", "EXPON.DIST", "F.DIST", "F.DIST.RT", "F.INV",
+        "F.INV.RT", "F.TEST", "FIELDVALUE", "FILTER", "FILTERXML", "FLOOR.MATH", "FLOOR.PRECISE",
+        "FORECAST.ETS", "FORECAST.ETS.CONFINT", "FORECAST.ETS.SEASONALITY", "FORECAST.ETS.STAT",
+        "FORECAST.LINEAR", "FORMULATEXT", "GAMMA", "GAMMA.DIST", "GAMMA.INV", "GAMMALN.PRECISE", "GAUSS",
+        "HSTACK", "HYPGEOM.DIST", "IFNA", "IFS", "IMCOSH", "IMCOT", "IMCSC", "IMCSCH", "IMSEC", "IMSECH",
+        "IMSINH", "IMTAN", "ISFORMULA", "ISOMITTED", "ISOWEEKNUM", "LAMBDA", "LET", "LOGNORM.DIST",
+        "LOGNORM.INV", "MAKEARRAY", "MAP", "MAXIFS", "MINIFS", "MODE.MULT", "MODE.SNGL", "MUNIT",
+        "NEGBINOM.DIST", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "NUMBERVALUE", "PDURATION",
+        "PERCENTILE.EXC", "PERCENTILE.INC", "PERCENTRANK.EXC", "PERCENTRANK.INC", "PERMUTATIONA", "PHI",
+        "POISSON.DIST", "PQSOURCE", "PY", "PYTHON_STR", "PYTHON_TYPE", "PYTHON_TYPENAME", "QUARTILE.EXC",
+        "QUARTILE.INC", "QUERYSTRING", "RANDARRAY", "RANK.AVG", "RANK.EQ", "REDUCE", "RRI", "SCAN", "SEC",
+        "SECH", "SEQUENCE", "SHEET", "SHEETS", "SKEW.P", "SORT", "SORTBY", "STDEV.P", "STDEV.S", "SWITCH",
+        "T.DIST", "T.DIST.2T", "T.DIST.RT", "T.INV", "T.INV.2T", "T.TEST", "TAKE", "TEXTAFTER",
+        "TEXTBEFORE", "TEXTJOIN", "TEXTSPLIT", "TOCOL", "TOROW", "UNICHAR", "UNICODE", "UNIQUE", "VAR.P",
+        "VAR.S", "VSTACK", "WEBSERVICE", "WEIBULL.DIST", "WRAPCOLS", "WRAPROWS", "XLOOKUP", "XOR", "Z.TEST",
+    ]
+    /// Newer than that table: the list of functions of Microsoft Support gives them a year (card GSHEET-001, 2.3).
+    /// `ANCHORARRAY` is how a file spells `A1#`.
+    private static let untabled: Set<String> = [
+        "ANCHORARRAY", "ARRAYTOTEXT", "DETECTLANGUAGE", "ENCODEURL", "GROUPBY", "IMAGE", "PERCENTOF",
+        "PIVOTBY", "REGEXEXTRACT", "REGEXREPLACE", "REGEXTEST", "TRANSLATE", "TRIMRANGE", "VALUETOTEXT",
+        "XMATCH",
     ]
     static let googleOnly: Set<String> = [
         "ARRAYFORMULA", "ARRAY_CONSTRAIN", "COUNTUNIQUE", "COUNTUNIQUEIFS", "FLATTEN", "GOOGLEFINANCE",
-        "GOOGLETRANSLATE", "DETECTLANGUAGE", "IMPORTDATA", "IMPORTFEED", "IMPORTHTML", "IMPORTRANGE", "IMPORTXML",
+        "GOOGLETRANSLATE", "IMPORTDATA", "IMPORTFEED", "IMPORTHTML", "IMPORTRANGE", "IMPORTXML",
         "ISEMAIL", "ISURL", "ISDATE", "JOIN", "QUERY", "REGEXMATCH", "SORTN", "SPARKLINE", "SPLIT",
     ]
     /// Those that stand in a frozen formula; any other name may be the user's and is not repeated.
-    private static let frozenNames = future.union(googleOnly).union(["REGEXEXTRACT", "REGEXREPLACE"])
+    private static let frozenNames = future.union(googleOnly)
     static let otherFunction = "other"
 
     /// - Parameter isExport: the workbook comes from Google as it is; otherwise only `_xludf.` says something.

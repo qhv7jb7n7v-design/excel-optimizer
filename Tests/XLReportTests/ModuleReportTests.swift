@@ -33,7 +33,7 @@ private let moduleCodes: [String: [String]] = [
     "A-07": ["unusedLinks", "heldByNames", "linkNumberInUnknownPlace"],
     // A-08 (0.5): formulas
     "A-08": [
-        "lostLinks", "brokenReferences", "brokenNames", "brokenPlaces", "savedErrors", "errorConstants",
+        "lostLinks", "lostColumns", "brokenReferences", "brokenNames", "brokenPlaces", "savedErrors", "errorConstants",
         "externalFormulas", "noSavedValues", "binaryWorkbook", "limitExceeded", "partUnreadable",
     ],
     // GSHEET-001 (0.5): what Google Sheets wrote

@@ -10,6 +10,8 @@ public enum FormulaKind: String, Codable, Sendable, CaseIterable {
     case brokenName
     /// `[N]` without a link of that number, or a link without its part: Excel does not open the workbook.
     case lostLink
+    /// `Table1[#REF!]`: Excel does not open a workbook with it, and does not write it itself.
+    case lostColumn
     /// A formula on another workbook, and the same through a name.
     case link, linkName
     /// Another workbook by its path, not by its number.

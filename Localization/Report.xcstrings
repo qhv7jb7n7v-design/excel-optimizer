@@ -1153,6 +1153,22 @@
         }
       }
     },
+    "finding.A-08.lostColumns": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: formulas with a lost table column: %2$lld. The workbook may not open in Excel. First addresses: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: формул с потерянным столбцом таблицы – %2$lld. Книга может не открыться в Excel. Первые адреса: %3$@."
+          }
+        }
+      }
+    },
     "finding.A-08.lostLinks": {
       "localizations": {
         "en": {
