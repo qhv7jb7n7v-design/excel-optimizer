@@ -189,6 +189,10 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
 
 @Suite struct FormulaJudgeTests {
     private func marks(_ formula: String, names: [(String, Int?, String)] = [], on sheet: Int? = nil) -> FormulaMarks {
+        FormulaJudge(search(names), sheet: sheet).verdict(of: formula).marks
+    }
+
+    private func search(_ names: [(String, Int?, String)]) -> FormulaSearch {
         var builder = NameTable.Builder()
         var seeds: [Int: FormulaMarks] = [:]
         var uses: [NameMarks.Use] = []
@@ -204,10 +208,57 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
                 relationshipId: nil, part: nil, kind: .worksheet, state: .absent)
         }
         let titles = SheetTitles(SheetDirectory(source: .workbookXML, orderKnown: true, entries: entries))
-        let search = FormulaSearch(
+        return FormulaSearch(
             names: NameMarks(builder.finished(), seeds: seeds, uses: uses, sheets: titles), sheets: titles,
             links: [true, false], failure: nil)
-        return FormulaJudge(search, sheet: sheet).verdict(of: formula).marks
+    }
+
+    /// The tests before the lexer only save time: with them and without, alone and with what `WordCollector` has seen,
+    /// a formula says the same. The formulas are made of pieces that make the tests stumble; `#` and `?` before a word are left out, for
+    /// `NameBody` reads them in its own way and Excel writes no such formula.
+    @Test func theShortcutsLoseNothing() {
+        let names: [(String, Int?, String)] = [
+            ("Rate", nil, "#REF!"), ("E", nil, "Data!#REF!"), ("Far", nil, "[1]Data!$A$1"), ("Ставка", nil, "#REF!"),
+            ("a.b", nil, "#REF!"), ("Fine", nil, "1"),
+        ]
+        let pieces = [
+            "Rate", "E", "Far", "Ставка", "a.b", "Fine", "$", ":", "E:E", "$E:$F", "A1", "E5", "(", ")", "[", "]", "'",
+            "\"", "!", ",", "+", " ", "\u{A0}", "#REF!", "[1]", "[2]", "[0]!", "One!", "'It''s'!", "Table1[", "@",
+            "[Book.xlsx]", ".xl", "SUM(", "_xlfn.SORT(", "_xludf.", "1", "\\", "{", "}", ";", "\"\"",
+        ]
+        let fast = search(names)
+        var full = fast
+        full.isGoogleExport = true  // always reads the tokens
+        var random = SplitMix(state: 24)
+        var marked = 0
+        for _ in 0..<60_000 {
+            let formula = (0..<Int(random.next() % 8 + 1)).map { _ in pieces[Int(random.next() % UInt64(pieces.count))]
+            }
+            .joined()
+            let judge = FormulaJudge(fast, sheet: 0)
+            let want = FormulaJudge(full, sheet: 0).verdict(of: formula)
+            let collector = WordCollector(WordSearch(names: fast.names?.table, hasLinks: true), watched: judge.watched)
+            let alone = judge.verdict(of: formula)
+            let shared = judge.verdict(of: formula, seen: collector.formula(formula, .closed))
+            #expect(alone.marks == want.marks && alone.links == want.links, "\(formula)")
+            #expect(shared == alone, "\(formula)")
+            #expect(
+                alone.google.marks.contains(GoogleMarks(.unknownSaved))
+                    == want.google.marks.contains(GoogleMarks(.unknownSaved)), "\(formula)")
+            if !want.marks.isEmpty { marked += 1 }
+        }
+        #expect(marked > 10_000)
+    }
+
+    private struct SplitMix: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var mixed = state
+            mixed = (mixed ^ (mixed >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            mixed = (mixed ^ (mixed >> 27)) &* 0x94D0_49BB_1331_11EB
+            return mixed ^ (mixed >> 31)
+        }
     }
 
     private static let texts: [(String, FormulaMarks)] = [

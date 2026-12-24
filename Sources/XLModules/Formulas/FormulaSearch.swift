@@ -22,7 +22,7 @@ struct NameMarks: Sendable {
     private let definitions: [Key: Int]
     private let marks: [Int: FormulaMarks]
     /// Bits by the number of a text in `table`.
-    private let words: [UInt64]
+    let words: [UInt64]
     let table: NameTable
 
     /// nil: no name is broken or leads outside, so formulas need not be searched for names.
@@ -62,14 +62,101 @@ struct NameMarks: Sendable {
         definitions = all.filter { words[$0.key.text >> 6] & 1 << UInt64($0.key.text & 63) != 0 }
     }
 
-    /// Whether some word of the formula may be a marked name: a test before the lexer.
+    /// Whether some word of the formula may be a marked name: a test before the lexer, which may say yes too often
+    /// and never no. Headings of columns in `[…]`, strings, `E` of `$E:$E` and functions are not names; in large books
+    /// they stand in most formulas.
     func mayStand(in formula: String, scratch: inout [UInt8]) -> Bool {
-        var isFound = false
-        NameBody.words(of: formula) { word in
-            guard !isFound, let text = table.text(ofWord: word, scratch: &scratch) else { return }
-            isFound = words[text >> 6] & 1 << UInt64(text & 63) != 0
+        var formula = formula
+        return formula.withUTF8 { bytes in
+            var index = 0
+            var depth = 0
+            while index < bytes.count {
+                let byte = bytes[index]
+                if depth > 0 {
+                    switch byte {
+                    case UInt8(ascii: "'"): index += 1  // the next one stands for itself
+                    case UInt8(ascii: "["): depth += 1
+                    case UInt8(ascii: "]"): depth -= 1
+                    default: break
+                    }
+                    index += 1
+                    continue
+                }
+                if byte == UInt8(ascii: "\"") || byte == UInt8(ascii: "'") {
+                    guard let close = bytes[(index + 1)...].firstIndex(of: byte) else { return true }
+                    index = close + 1
+                    // a title with nothing after it is none
+                    if byte == UInt8(ascii: "'"), index == bytes.count || !"!'".utf8.contains(bytes[index]) {
+                        return true
+                    }
+                    continue
+                }
+                guard FormulaLexer.isNameByte(byte) else {
+                    if byte == UInt8(ascii: "[") { depth = 1 }
+                    index += 1
+                    continue
+                }
+                let start = index
+                while index < bytes.count, FormulaLexer.isNameByte(bytes[index]) {
+                    // C2, E1…E3: a blank of Unicode may end the word
+                    if bytes[index] == 0xC2 || 0xE1...0xE3 ~= bytes[index] { return true }
+                    index += 1
+                }
+                if index < bytes.count, bytes[index] == UInt8(ascii: "(") { continue }
+                if Self.isColumn(start..<index, bytes) { continue }
+                let word = UnsafeBufferPointer(rebasing: bytes[start..<index])
+                if let text = table.text(ofWord: word, scratch: &scratch),
+                    words[text >> 6] & 1 << UInt64(text & 63) != 0
+                {
+                    return true
+                }
+            }
+            // a bracket left open: whatever the lexer says
+            return depth > 0
         }
-        return isFound
+    }
+
+    /// A side of `$E:$E` or `E:F`, with nothing around that could make it something else.
+    private static func isColumn(_ word: Range<Int>, _ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        let dollar = UInt8(ascii: "$")
+        let colon = UInt8(ascii: ":")
+        func isLetters(_ word: Range<Int>) -> Bool {
+            1...3 ~= word.count && bytes[word].allSatisfy { ($0 | 0x20) &- 97 < 26 }
+        }
+        /// The word that starts, or ends, at `edge`.
+        func after(_ edge: Int) -> Range<Int> {
+            var end = edge
+            while end < bytes.count, FormulaLexer.isNameByte(bytes[end]) { end += 1 }
+            return edge..<end
+        }
+        func before(_ edge: Int) -> Range<Int> {
+            var start = edge
+            while start > 0, FormulaLexer.isNameByte(bytes[start - 1]) { start -= 1 }
+            return start..<edge
+        }
+        func withDollar(_ word: Range<Int>) -> Int {
+            word.lowerBound > 0 && bytes[word.lowerBound - 1] == dollar ? word.lowerBound - 1 : word.lowerBound
+        }
+        guard isLetters(word) else { return false }
+        let first: Range<Int>
+        let second: Range<Int>
+        if word.upperBound < bytes.count, bytes[word.upperBound] == colon {
+            let next = word.upperBound + 1
+            first = word
+            second = after(next < bytes.count && bytes[next] == dollar ? next + 1 : next)
+            guard isLetters(second) else { return false }
+        } else {
+            let start = withDollar(word)
+            guard start > 0, bytes[start - 1] == colon else { return false }
+            first = before(start - 1)
+            second = word
+            guard isLetters(first) else { return false }
+        }
+        let start = withDollar(first)
+        return
+            (start == 0
+            || !(FormulaLexer.isNameByte(bytes[start - 1]) || ":#$'\"]".utf8.contains(bytes[start - 1])))
+            && (second.upperBound == bytes.count || !":!([$#'\"".utf8.contains(bytes[second.upperBound]))
     }
 
     /// - Parameter sheet: the `localSheetId` of the sheet the formula stands on; nil: none, or not known.
@@ -215,16 +302,22 @@ final class FormulaJudge {
         self.sheet = sheet
     }
 
-    func verdict(of formula: String) -> FormulaVerdict {
+    /// The texts of names that tell something, for `WordCollector` to watch: it takes every formula apart anyway.
+    var watched: [UInt64] { search.names?.words ?? [] }
+
+    /// - Parameter seen: what `WordCollector` found out about this formula.
+    func verdict(of formula: String, seen: WordCollector.Seen? = nil) -> FormulaVerdict {
         guard
             search.isGoogleExport || Self.mayTell(formula)
-                || search.names?.mayStand(in: formula, scratch: &scratch) == true
+                || (seen?.mayName != false && search.names?.mayStand(in: formula, scratch: &scratch) == true)
         else {
             return FormulaVerdict()
         }
-        let tokens = FormulaLexer.tokens(of: formula)
+        let tokens = seen?.tokens ?? FormulaLexer.tokens(of: formula)
         let bytes = Array(formula.utf8)
         var verdict = FormulaVerdict()
+        /// `_xludf.` and the wrapper of Google both start with `_`.
+        var mayBeGoogle = search.isGoogleExport
         for (index, token) in tokens.enumerated() {
             switch token.kind {
             case .error where Self.isLostReference(bytes[token.range]),
@@ -239,6 +332,9 @@ final class FormulaJudge {
                     verdict.marks.insert(.lostLink)
                 }
             case .externalPath: verdict.marks.insert(.linkByPath)
+            case .function where bytes[token.range.lowerBound] == UInt8(ascii: "_"):
+                let text = bytes[token.range]
+                if text.indices.contains(where: { Self.holds(text, "_xludf.", at: $0) }) { mayBeGoogle = true }
             case .structuredColumn where Self.isBook(tokens, index, bytes): verdict.marks.insert(.linkByPath)
             default: break
             }
@@ -248,7 +344,7 @@ final class FormulaJudge {
                 verdict.marks.formUnion(names.marks(of: name, on: sheet, search.sheets))
             }
         }
-        verdict.google = GoogleForms.verdict(tokens, bytes, isExport: search.isGoogleExport)
+        if mayBeGoogle { verdict.google = GoogleForms.verdict(tokens, bytes, isExport: search.isGoogleExport) }
         return verdict
     }
 
@@ -266,24 +362,43 @@ final class FormulaJudge {
         return text.indices.contains { holds(text, ".xl", at: $0) }
     }
 
-    /// A test before the lexer: `_xludf.`, `#REF!`, `[` with a digit after it, or `[` and `.xl` somewhere.
+    /// A test before the lexer: `_xludf.`, `#REF!`, `[` with a digit after it, or `.xl` between `[` and `]`.
     private static func mayTell(_ formula: String) -> Bool {
         var formula = formula
         return formula.withUTF8 { bytes in
             var hasBracket = false
-            for index in bytes.indices {
+            for index in firstSign(in: bytes)..<bytes.count {
                 switch bytes[index] {
                 case UInt8(ascii: "#"): if holds(bytes, "#ref!", at: index) { return true }
                 case UInt8(ascii: "_"): if holds(bytes, "_xludf.", at: index) { return true }
                 case UInt8(ascii: "["):
                     if index + 1 < bytes.count, bytes[index + 1] &- 48 < 10 { return true }
                     hasBracket = true
+                case UInt8(ascii: "]"): hasBracket = false
                 case UInt8(ascii: ".") where hasBracket: if holds(bytes, ".xl", at: index) { return true }
                 default: break
                 }
             }
             return false
         }
+    }
+
+    /// Where the first `#`, `[` or `_` may stand, or the end: most formulas have none, and a book has millions of them.
+    private static func firstSign(in bytes: UnsafeBufferPointer<UInt8>) -> Int {
+        let raw = UnsafeRawBufferPointer(bytes)
+        let width = SIMD16<UInt8>.scalarCount
+        func isSign(_ byte: UInt8) -> Bool {
+            byte == UInt8(ascii: "#") || byte == UInt8(ascii: "[") || byte == UInt8(ascii: "_")
+        }
+        var index = 0
+        while index + width <= raw.count {
+            let part = raw.loadUnaligned(fromByteOffset: index, as: SIMD16<UInt8>.self)
+            let signs = part .== UInt8(ascii: "#") .| part .== UInt8(ascii: "[") .| part .== UInt8(ascii: "_")
+            if any(signs) { return index }
+            index += width
+        }
+        while index < bytes.count, !isSign(bytes[index]) { index += 1 }
+        return index
     }
 
     /// Without regard to case; `word` in lower case.

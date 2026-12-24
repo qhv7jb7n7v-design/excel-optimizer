@@ -379,7 +379,8 @@ private struct SharedFormulas {
 /// problem, never an empty cell.
 private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private enum TextTarget {
-        case cellFormula, cellError, cellValue, ruleFormula, otherFormula, extendedArea, validationArea, identifier, inRule
+        case cellFormula, cellError, cellValue, ruleFormula, otherFormula, extendedArea, validationArea, identifier,
+            inRule
     }
 
     private struct OpenFormula {
@@ -469,6 +470,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private var error = ""
     /// The shared formulas that say something, by `si`. Excel writes the one with the text before its users.
     private var sharedVerdicts: [Int: FormulaVerdict] = [:]
+    /// Of the open formula of a cell.
+    private var seen: WordCollector.Seen?
     private var place: FormulaPlace?
     private var placeIsExtended = false
 
@@ -486,7 +489,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
 
     init(limit: MemoCost, knowsBytes: Bool, search: WordSearch, judge: FormulaJudge?) {
         self.judge = judge
-        words = search.isEmpty ? nil : WordCollector(search)
+        words = search.isEmpty ? nil : WordCollector(search, watched: judge?.watched ?? [])
         self.limit = limit
         self.knowsBytes = knowsBytes
         hot = .allocate(capacity: 1)
@@ -525,6 +528,10 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     }
 
     func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
+        // `<v/>` is no value
+        if element.depth == 4, element.contentStart == element.contentEnd, name == ids.value {
+            hot.pointee.hasValue = false
+        }
         let directive = end(depth: element.depth, length: element.end - element.start)
         if let words, formulaDepth == element.depth {
             if words.hasWaiting { words.settle(window.bytes(element.content), at: element.contentStart) }
@@ -570,8 +577,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     }
 
     func textRun(_ value: String, depth: Int) -> XMLDirective {
-        if formulaDepth == depth { words?.formula(value, spelling) } else { words?.other(value) }
-        if hot.pointee.placeDepth == depth { judgePlace(value, place) }
+        var seen: WordCollector.Seen?
+        if formulaDepth == depth { seen = words?.formula(value, spelling) } else { words?.other(value) }
+        if hot.pointee.placeDepth == depth { judgePlace(value, place, seen: seen) }
         return .proceed
     }
 
@@ -593,7 +601,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         target = nil
         switch wanted {
         case .cellFormula:
-            words?.formula(value, spelling)
+            seen = words?.formula(value, spelling)
             endFormula(value)
         case .cellError: error = value
         case .cellValue: hot.pointee.hasValue = !value.isEmpty
@@ -707,8 +715,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
                     hot.pointee.hasValue = true
                     if hot.pointee.isError, judge != nil { return collect(.cellError) }
                     if hot.pointee.isText, verdict.google.marks.contains(.init(.frozen)) { return collect(.cellError) }
-                    // `<v/>` is no value
-                    if hot.pointee.hasFormula, !hot.pointee.isText { return collect(.cellValue) }
+                    // with bytes the end of the element tells an empty one, without collecting every value
+                    if !knowsBytes, hot.pointee.hasFormula, !hot.pointee.isText { return collect(.cellValue) }
                 }
                 if name == ids.formula {
                     return startFormula(element, at: XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column))
@@ -967,7 +975,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             verdict = open.number.flatMap { sharedVerdicts[$0] } ?? FormulaVerdict()
             if open.hasLostInput { verdict.marks.insert(.brokenRef) }
         } else {
-            verdict = judge?.verdict(of: text) ?? FormulaVerdict()
+            verdict = judge?.verdict(of: text, seen: seen) ?? FormulaVerdict()
             if open.kind == .shared, let number = open.number {
                 if !verdict.isEmpty {
                     sharedVerdicts[number] = verdict
@@ -1001,9 +1009,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         error = ""
     }
 
-    private func judgePlace(_ formula: String, _ place: FormulaPlace?) {
+    private func judgePlace(_ formula: String, _ place: FormulaPlace?, seen: WordCollector.Seen? = nil) {
         guard let judge, let place else { return }
-        let verdict = judge.verdict(of: formula)
+        let verdict = judge.verdict(of: formula, seen: seen)
         facts.places.add(verdict, at: place)
         if place == .rule, placeIsExtended, verdict.marks.contains(.brokenRef) { facts.places.brokenExtendedRules += 1 }
     }

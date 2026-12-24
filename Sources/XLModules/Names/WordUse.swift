@@ -132,8 +132,13 @@ final class WordCollector {
     private var fixed: Set<UInt32> = []
     private var counts: [UInt32: Int] = [:]
     private var waiting: [(text: String, numbers: [BracketNumber])] = []
+    /// Texts of `names` somebody else looks for, by number; empty: none.
+    private let watched: [UInt64]
+    private var metWatched = false
+    private var tokens: [FormulaToken]?
 
-    init(_ search: WordSearch) {
+    init(_ search: WordSearch, watched: [UInt64] = []) {
+        self.watched = watched
         names = search.names
         hasLinks = search.hasLinks
         met = [UInt64](repeating: 0, count: ((search.names?.textCount ?? 0) + 63) >> 6)
@@ -142,14 +147,30 @@ final class WordCollector {
     var readsLinks: Bool { hasLinks }
     var hasWaiting: Bool { !waiting.isEmpty }
 
+    /// What was found out about one formula, so that its other reader does not take it apart again.
+    struct Seen {
+        /// Whether a word of it may be a watched name; nil: names are not looked for.
+        let mayName: Bool?
+        /// nil: they were not needed.
+        let tokens: [FormulaToken]?
+    }
+
     /// The text of a formula, wherever formulas stand.
-    func formula(_ text: String, _ spelling: Spelling) {
+    @discardableResult
+    func formula(_ text: String, _ spelling: Spelling) -> Seen {
+        metWatched = false
+        tokens = nil
+        add(text, spelling)
+        return Seen(mayName: names == nil ? nil : metWatched, tokens: tokens)
+    }
+
+    private func add(_ text: String, _ spelling: Spelling) {
         if names != nil {
             NameBody.words(of: text, note)
             noteCalls(text, isFormula: true)
         }
         guard hasLinks else { return }
-        let numbers = BracketNumber.all(in: text).filter { 1...LinkUse.limit ~= $0.number }
+        let numbers = BracketNumber.all(in: text, tokens: &tokens).filter { 1...LinkUse.limit ~= $0.number }
         guard !numbers.isEmpty else { return }
         var pending: [BracketNumber] = []
         for number in numbers {
@@ -217,6 +238,7 @@ final class WordCollector {
     private func note(_ word: UnsafeBufferPointer<UInt8>) {
         guard let text = names?.text(ofWord: word, scratch: &scratch) else { return }
         met[text >> 6] |= 1 << UInt64(text & 63)
+        if !watched.isEmpty, watched[text >> 6] & 1 << UInt64(text & 63) != 0 { metWatched = true }
     }
 
     /// `[` and digits and `]`, whatever stands around.
