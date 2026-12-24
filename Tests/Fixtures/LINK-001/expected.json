@@ -210,6 +210,28 @@
   },
   "warnings": []
  },
+ "pos_chart_shift.xlsx": {
+  "blockers": [],
+  "contains": {
+   "customXml/chart1.xml": [
+    "[1]Data!$A$1</c:f>"
+   ],
+   "xl/worksheets/sheet1.xml": [
+    "[1]Data!A1+[2]Data!A1"
+   ]
+  },
+  "keptNames": [],
+  "note": "an old number in the chart would lead to another book",
+  "removedLinks": [
+   1
+  ],
+  "removedNames": [],
+  "renumber": {
+   "2": 1,
+   "3": 2
+  },
+  "warnings": []
+ },
  "pos_column_heading.xlsx": {
   "blockers": [],
   "keptNames": [],
@@ -266,6 +288,24 @@
   ],
   "removedNames": [],
   "renumber": {},
+  "warnings": []
+ },
+ "pos_printer_plist.xlsx": {
+  "blockers": [],
+  "contains": {
+   "xl/worksheets/sheet1.xml": [
+    "[1]Data!A1"
+   ]
+  },
+  "keptNames": [],
+  "note": "settings of a printer as a property list of a Mac",
+  "removedLinks": [
+   1
+  ],
+  "removedNames": [],
+  "renumber": {
+   "2": 1
+  },
   "warnings": []
  },
  "pos_renumber_forms.xlsx": {

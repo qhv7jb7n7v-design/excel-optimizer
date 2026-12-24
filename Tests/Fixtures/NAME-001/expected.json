@@ -597,6 +597,38 @@
    "powerQuery"
   ]
  },
+ "neg_printer_by_relationship.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InChart"
+  ],
+  "mustCatch": [
+   "InChart"
+  ],
+  "note": "a chart: only the relationship speaks of a printer",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_printer_by_type.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InChart"
+  ],
+  "mustCatch": [
+   "InChart"
+  ],
+  "note": "a chart: only the type speaks of a printer",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "neg_property_link.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -903,6 +935,20 @@
   "removedNames": [
    "DeadLink",
    "Whole"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_printer_plist.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "Used"
+  ],
+  "note": "settings of a printer as a property list of a Mac, with a DTD",
+  "removedLinks": [],
+  "removedNames": [
+   "InPlist",
+   "Plain"
   ],
   "renumber": {},
   "warnings": []

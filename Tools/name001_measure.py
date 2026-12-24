@@ -122,6 +122,7 @@ OFFICE_NS = {OPEN_T + x for x in (
 FORMULA_TAG = re.compile(r"f|formula|formula1|formula2|Fmla\w+|calculatedColumnFormula|totalsRowFormula|definedName")
 FIRST_TAG = re.compile(r"<(?:([\w.\-]+):)?([\w.\-]+)((?:[^<>\"']|\"[^\"]*\"|'[^']*')*)")
 HEAD = 4096
+CT_PRINTER = "application/vnd.openxmlformats-officedocument.spreadsheetml.printersettings"
 
 
 def head_text(pkg, part):
@@ -150,6 +151,9 @@ def how_to_read(pkg, part):
     if low == "[content_types].xml" or low.endswith(".rels"):
         return None                                              # a word of a MIME type is no mention
     kind = (pkg.content_type(part) or "").lower()
+    to = {r[3] for r in pkg.rels if not r[5] and (r[4] or "").lower() == low}
+    if to and to <= P.RT_PRINTER and kind == CT_PRINTER:
+        return None                                              # for the driver of a printer, not for Excel
     called = low.endswith((".xml", ".vml")) or kind.endswith("xml") and not kind.startswith("image/") or "vmldrawing" in kind
     loaded = any(not r[5] and (r[4] or "").lower() == low and r[3] not in RT_DATA for r in pkg.rels)
     text = head_text(pkg, part)

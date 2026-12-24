@@ -680,9 +680,11 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
             "LINK-001/neg_used_everywhere.xlsx": [Mentioned(held: [1], counts: [1: 1])],
             "LINK-001/neg_utf16_sheet.xlsx": [Mentioned(held: [2], fixed: [2])],
             "LINK-001/pos_after_names.xlsx": [Mentioned(["live"], held: [3], counts: [3: 1])],
+            "LINK-001/pos_chart_shift.xlsx": [Mentioned(held: [2, 3], counts: [2: 1, 3: 1])],
             "LINK-001/pos_column_heading.xlsx": [Mentioned(held: [5], counts: [5: 1])],
             "LINK-001/pos_groups_link_held.xlsx": [Mentioned(["text"], held: [3], counts: [3: 1])],
             "LINK-001/pos_ole_link.xlsx": [Mentioned(held: [1], fixed: [1])],
+            "LINK-001/pos_printer_plist.xlsx": [Mentioned(held: [2], counts: [2: 1])],
             "LINK-001/pos_renumber_forms.xlsx": [Mentioned(held: [2, 3], counts: [2: 3, 3: 3])],
             "LINK-001/pos_structured_column.xlsx": [Mentioned(held: [2, 3, 4], counts: [4: 1])],
             "LINK-001/pos_unused_last.xlsx": [Mentioned(held: [1], counts: [1: 1])],
@@ -704,6 +706,7 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
             "NAME-001/neg_unusual_case.xlsx": [Mentioned(["id", "strasse"])],
             "NAME-001/pos_chain.xlsx": [Mentioned(["top"])],
             "NAME-001/pos_hyperlink_constant.xlsx": [Mentioned(["named"])],
+            "NAME-001/pos_printer_plist.xlsx": [Mentioned(["used"])],
             "NAME-001/pos_ref_error.xlsx": [Mentioned(["badused"])],
             "NAME-001/pos_scope.xlsx": [Mentioned(["rate"]), Mentioned(["rate"]), Mentioned(["other", "third"])],
             "NAME-001/pos_unused.xlsx": [Mentioned(["used"])],
@@ -722,7 +725,7 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
                 compared += 1
             }
         }
-        #expect(compared == 78)
+        #expect(compared == 83)
     }
 
     @Test func aBookWithoutNamesAndLinksIsNotSearched() async throws {
