@@ -2474,13 +2474,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Identical cell styles are not merged: a formula of Excel 4 (GET.CELL) may ask for the name of a style."
+            "value": "Identical cell styles are not merged: a formula of Excel 4 (GET.CELL or EVALUATE) may ask for the name of a style."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Одинаковые стили ячеек не объединяются: формула Excel 4 (GET.CELL) может запрашивать имя стиля."
+            "value": "Одинаковые стили ячеек не объединяются: формула Excel 4 (GET.CELL или EVALUATE) может запрашивать имя стиля."
           }
         }
       }
@@ -4097,6 +4097,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Пропущен"
+          }
+        }
+      }
+    },
+    "finding.STYLE-002.vba": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The macros were searched for the names of the styles: the styles found there stay. A name composed by a macro from pieces is not found."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена стилей искались в тексте макросов: найденные там стили остаются. Имя, которое макрос составляет из частей, не находится."
+          }
+        }
+      }
+    },
+    "finding.STYLE-002.vbaUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The macros could not be read: the names of the styles were not checked in them."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Макросы прочитать не удалось, имена стилей в них не проверены."
+          }
+        }
+      }
+    },
+    "finding.STYLE-003.vba": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The macros were searched for the names of the styles: the styles found there stay. A name composed by a macro from pieces is not found."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена стилей искались в тексте макросов: найденные там стили остаются. Имя, которое макрос составляет из частей, не находится."
+          }
+        }
+      }
+    },
+    "finding.STYLE-003.vbaUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The macros could not be read: the names of the styles were not checked in them."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Макросы прочитать не удалось, имена стилей в них не проверены."
           }
         }
       }

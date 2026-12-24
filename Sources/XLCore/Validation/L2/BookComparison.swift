@@ -728,18 +728,8 @@ private final class BookComparisonRun {
         } catch {
             throw CancellationError()
         }
-        var isUsed = answer.isUsed
         // a formula of Excel 4 may tell the name of the style of a cell, and a merge changes it
-        if removal.moved > 0, !isUsed {
-            let function = L2StyleNameFunction(
-                old.package, graph: old.graph, workbook: old.mainPart, limits: old.limits)
-            do throws(L2Error) {
-                isUsed = try function.isThere()
-            } catch {
-                throw CancellationError()
-            }
-        }
-        if isUsed {
+        if answer.isUsed || answer.asksStyleName && removal.moved > 0 {
             differs(part, .changed)
         } else {
             removedStyles = removal.names - removal.moved

@@ -295,15 +295,11 @@ enum L2Validator {
             }
             guard let removal else { return found(.styles) }
             guard removal.matches(outcome) else { return found(.counts) }
-            // a formula of Excel 4 may tell the name of the style of a cell, and a merge changes it
-            if outcome.mergedNames > 0 {
-                let function = L2StyleNameFunction(
-                    source.package(of: part), graph: graph, workbook: workbook, limits: limits)
-                if try function.isThere() { return found(.styles) }
-            }
             let mentions = L2StyleMentions(source.package(of: part), contentTypes: graph.contentTypes, limits: limits)
             let answer = try await mentions.search(for: removal)
-            return (answer.isUsed ? found(.styles) : [])
+            // a formula of Excel 4 may tell the name of the style of a cell, and a merge changes it
+            let isAsked = answer.asksStyleName && outcome.mergedNames > 0
+            return (answer.isUsed || isAsked ? found(.styles) : [])
                 + answer.unreadable.map { L2Difference(part: $0, check: .unreadable) }
         }
 

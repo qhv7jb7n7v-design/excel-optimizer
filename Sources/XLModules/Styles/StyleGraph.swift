@@ -23,6 +23,8 @@ struct StyleGraph: Sendable {
     /// By `cellStyles` entry: its place among the names that look like it; nil: it takes no part in the merge. Empty
     /// when `refusal` is set or the looks cannot be told.
     var twins: [StyleTwin?] = []
+    /// Whether the macros were searched for the names; nil: there are none.
+    var macroSearch: StyleMacroText.Search?
     /// A formula of Excel 4 asks for the name of a style: no name may change.
     var readsStyleNames = false
 
@@ -51,6 +53,11 @@ struct StyleGraph: Sendable {
     /// Names of unused styles, in the order of `cellStyles`.
     var removed: [StyleEntry] {
         zip(scan.styles, kept).compactMap { style, kept in kept == nil ? style : nil }
+    }
+
+    /// Tells the user whether the macros were searched for the names of the styles. Stands with what is offered.
+    func macroFindings(_ factory: FindingFactory) -> [Finding] {
+        macroSearch.map { [factory.finding($0.rawValue, $0 == .vba ? .info : .warning)] } ?? []
     }
 
     /// The samples that lose their last name and that no cell format points at.
@@ -98,6 +105,7 @@ struct StyleGraph: Sendable {
                 mentions = try await StyleUses.gather(search, scan: scan, package: package, context: context)
             }
             graph.mentioned = mentions.names
+            graph.macroSearch = mentions.macroSearch
             if let refusal = mentions.refusal {
                 graph.refusal = refusal
                 return graph
@@ -126,7 +134,9 @@ struct StyleGraph: Sendable {
             graph.twins = try await twins(
                 scan, mentions: mentions, timesNamed: timesNamed, hold: hold, package, context)
             if graph.twins.contains(where: { $0 != nil }) {
-                graph.readsStyleNames = try await StyleMacroReader.reads(package, context: context)
+                graph.readsStyleNames =
+                    try mentions.asksStyleName
+                    || StyleMacroReader.reads(package, macroSheets: mentions.macroSheets, context: context)
             }
             // nobody says which style is Normal: it might be one of those that would go, and the heights of the rows
             // and the widths of the columns with it
@@ -219,23 +229,16 @@ extension StyleGraph {
     }
 }
 
-/// Whether a formula may ask for the name of a style: what L2 looks for in the bytes, and the same word in the values
-/// and the texts as the reader gives them, so that the module is never the laxer of the two.
+/// Reads the workbook part and the macro sheets for a `StyleNameCall` that is written with references to characters:
+/// the search in the bytes does not see those.
 enum StyleMacroReader {
-    static func reads(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> Bool {
-        let main = context.graph.relationships(from: nil).first { $0.kind == .officeDocument }
-        guard let zip = package as? ZipPackage, case .part(let workbook) = main?.target else { return true }
-        let function = L2StyleNameFunction(zip, graph: context.graph, workbook: workbook, limits: context.limits)
-        do throws(L2Error) {
-            if try function.isThere() { return true }
-        } catch {
-            throw CancellationError()
-        }
-        for part in function.parts {
-            let vocabulary = XMLVocabulary([])
+    static func reads(_ package: any ReadOnlyPackage, macroSheets: [PartName], context: AnalysisContext) throws -> Bool
+    {
+        for part in [context.format.mainPart].compactMap(\.self) + macroSheets {
             let finder = StyleFunctionFinder()
             do {
-                _ = try readXML(package.stream(part), vocabulary: vocabulary, limits: context.limits, handler: finder)
+                _ = try readXML(
+                    package.stream(part), vocabulary: XMLVocabulary([]), limits: context.limits, handler: finder)
             } catch let error as PartReadError {
                 if case .io = error { throw error }
                 return true  // what cannot be read may ask
@@ -246,7 +249,7 @@ enum StyleMacroReader {
     }
 }
 
-/// Looks for `GET.CELL`, in either case, in every value and in every text between two tags. The texts are not joined: a
+/// Looks for a `StyleNameCall` in every value and in every text between two tags. The texts are not joined: a
 /// workbook with tens of thousands of names holds more of them than one text may be long.
 private final class StyleFunctionFinder: XMLEventHandler {
     private(set) var found = false
@@ -265,7 +268,7 @@ private final class StyleFunctionFinder: XMLEventHandler {
 
     private func look(_ text: String) {
         var text = text
-        if text.withUTF8({ NameBody.holds($0, "get.cell") }) { found = true }
+        if text.withUTF8({ StyleNameCall.isIn($0) }) { found = true }
     }
 }
 
@@ -275,6 +278,11 @@ struct StyleUses: Sendable {
     var names: Set<String>
     /// The names that stand in the text of a macro, by `StyleNameForms`.
     var macroNames: Set<String> = []
+    var macroSheets: [PartName] = []
+    /// nil: no macros.
+    var macroSearch: StyleMacroText.Search?
+    /// `StyleNameCall` in a part that is markup.
+    var asksStyleName = false
     /// GUIDs that stand somewhere besides their own style.
     var guids: Set<String> = []
     var refusal: StyleRefusal?
@@ -333,11 +341,13 @@ struct StyleUses: Sendable {
             do {
                 let source = StyleMentionSource(try package.stream(part), search)
                 var head: [UInt8] = []
+                var root = StyleRootFinder()
                 var isXML = isTable || isCalledXML(part, context)
                 var buffer = [UInt8](repeating: 0, count: limits.xmlChunkBytes)
                 while true {
                     try Task.checkCancellation()
                     let count = try buffer.withUnsafeMutableBytes { try source.read(into: $0) }
+                    if !root.isDone { root.feed(buffer[..<count]) }
                     if count > 0, head.count < XMLEncodingSniffer.headBytes {
                         head += buffer[..<min(count, XMLEncodingSniffer.headBytes - head.count)]
                         if head.count < XMLEncodingSniffer.headBytes { continue }
@@ -346,10 +356,12 @@ struct StyleUses: Sendable {
                     if !isXML { isXML = looksLikeXML(head) }
                     if count == 0 || (!isXML && isImage(part, context)) { break }
                 }
-                use.macros = StyleMacroText.kind(of: part, head: head, isXML: isXML, context)
+                use.macros = StyleMacroText.kind(of: part, head: head, isXML: isXML, root: root, context)
                 // the word in what is no XML is no attribute
                 guard isXML || !isImage(part, context) else { return use }
                 use.hits = source.hits
+                // a program in Basic may have a function of that name
+                if !isXML { use.hits.asksStyleName = false }
                 guard isXML, part != scan.part else { return use }
                 // the search for the word knows no other encoding, and neither does L2
                 guard XMLEncodingSniffer.isUTF8OrUTF16(head), XMLByteEncoding.sniff(head) != .unsupported else {
@@ -371,10 +383,23 @@ struct StyleUses: Sendable {
             uses.add(use, &none)
             if part != scan.part { hits.add(use.hits) }
         }
+        uses.asksStyleName = hits.asksStyleName || own.asksStyleName
         let macros = zip(rest, others).compactMap { part, use in use.macros.map { (part, $0) } }
+        uses.macroSheets = macros.filter { $0.1 == .sheet }.map(\.0)
         if !macros.isEmpty {
             let names = scan.styles.filter { !$0.isBuiltin && $0.sample != 0 }.map(\.name)
-            uses.macroNames = try StyleMacroText.names(names, in: macros, of: package, limits: limits)
+            let found = try StyleMacroText.names(names, in: macros, of: package, limits: limits)
+            uses.macroNames = found.said
+            let known = macros.filter { $0.1 == .sheet || StyleMacroText.isCalledProject($0.0, context) }.map(\.0)
+            if !known.isEmpty {
+                uses.macroSearch = found.unreadable.isDisjoint(with: known) ? .vba : .vbaUnreadable
+            }
+        }
+        // a project the package speaks of, and there is none
+        if context.graph.relationships.contains(where: {
+            $0.kind.rawValue == "ms:vbaProject" && $0.target.partName == nil
+        }) {
+            uses.macroSearch = .vbaUnreadable
         }
         // in its own part a GUID stands once, in its style
         for (guid, number) in search.guids

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import XLPackage
+import XLReport
 
 @testable import XLCore
 @testable import XLModules
@@ -45,6 +46,13 @@ private func book(_ names: [String], head: String = "", extra: [PackagePart] = [
             head + "<styleSheet xmlns=\"\(main)\"><cellStyleXfs>" + String(repeating: "<xf/>", count: names.count + 1)
                 + "</cellStyleXfs><cellXfs><xf xfId=\"0\"/></cellXfs><cellStyles>"
                 + "<cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>\(styles)</cellStyles></styleSheet>"))
+    let types = extra.filter { $0.name.hasSuffix(".bin") }
+        .map { "<Override PartName=\"/\($0.name)\" ContentType=\"application/octet-stream\"/>" }.joined()
+    parts = parts.map { part in
+        guard part.name == "[Content_Types].xml" else { return part }
+        let text = String(decoding: part.data, as: UTF8.self)
+        return PackagePart(part.name, text.replacing("</Types>", with: types + "</Types>"))
+    }
     return zip(parts + extra)
 }
 
@@ -205,6 +213,39 @@ private enum StyleReference {
         let output = try await withFile(book(["Foo"], extra: [sheet]), extension: "xlsx") { try await propose($0) }
         #expect(output.opportunities.map(\.risk) == [.medium])
         #expect(output.opportunities.first?.confirmations == [.macrosMayUseStyleNames])
+    }
+
+    /// The user hears whether the macros were searched for the names.
+    @Test(arguments: [
+        ("pos_macro_says_name.xlsm", "vba", Severity.info), ("pos_macro_unreadable.xlsm", "vbaUnreadable", .warning),
+    ])
+    func whatTheSearchOfTheMacrosGave(_ file: String, _ code: String, _ severity: Severity) async throws {
+        let output = try await propose(fixture(file))
+        #expect(output.opportunities.map(\.id) == [operation])
+        #expect(output.findings.map(\.code.rawValue) == ["STYLE-003.\(code)"])
+        #expect(output.findings.map(\.severity) == [severity])
+        for language in [ReportLanguage.ru, .en] {
+            let localizer = Localizer(language: language)
+            for module in ["STYLE-002", "STYLE-003"] {
+                #expect(localizer.hasText(for: "finding.\(module).\(code)"))
+            }
+        }
+    }
+
+    /// An object of another program is a compound file too, and it has no macros to read.
+    @Test func whichPartsAreMacros() async throws {
+        let compound: [UInt8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0]
+        let cases: [(PackagePart, [String])] = [
+            (PackagePart("xl/embeddings/oleObject1.bin", bytes: compound), []),
+            (PackagePart("xl/vbaProject.bin", bytes: compound), ["STYLE-003.vbaUnreadable"]),
+            (PackagePart("xl/macrosheets/sheet1.xml", "<macrosheet><f>1</f></macrosheet>"), ["STYLE-003.vba"]),
+            (PackagePart("xl/macrosheets/sheet1.xml", "<macrosheet><f>1</macrosheet>"), ["STYLE-003.vbaUnreadable"]),
+        ]
+        for (part, codes) in cases {
+            let output = try await withFile(book(["Foo"], extra: [part]), extension: "xlsx") { try await propose($0) }
+            #expect(output.opportunities.count == 1, "\(part.name)")
+            #expect(output.findings.map(\.code.rawValue) == codes, "\(part.name)")
+        }
     }
 
     @Test func nothingUnusedIsNotAFinding() async throws {

@@ -93,6 +93,7 @@ public struct NamedStyleMergeOptimizer: Optimizer {
                     Self.opportunityID, .equalNames, estimate(alone),
                     after: afterUnused.map { SizeEstimateAfter(NamedStyleOptimizer.opportunityID, estimate($0)) })
             ],
+            findings: graph.macroFindings(factory),
             examples: [
                 Self.opportunityID: merged.prefix(OperationExample.limit).map {
                     OperationExample(name: graph.scan.styles[$0].name)

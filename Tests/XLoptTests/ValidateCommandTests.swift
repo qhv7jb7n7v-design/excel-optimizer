@@ -106,12 +106,6 @@ private let confirmations =
             let outcome = await run(["optimize", source, "--out", copy, "--confirm", confirmations])
             guard outcome.exitCode == 0, FileManager.default.fileExists(atPath: copy) else { continue }
             let seen = try await validate(source, copy)
-            if ["neg_styles_relationship_repeated.xlsx", "neg_styles_related_twice.xlsx"].contains(name) {
-                // two relationships to styles: it is not known which styles the sheet has, and the report says so
-                #expect(seen.code == 2 && seen.outcome == "incomplete", "\(seen)")
-                #expect(seen.sheets + seen.parts == [], "\(seen)")
-                continue
-            }
             #expect(seen.code == 0 && seen.outcome == "same", "\(name): \(seen)")
             #expect(seen.sheets + seen.parts + seen.unreadable == [], "\(name)")
             absent.formUnion(seen.expected)
@@ -235,6 +229,35 @@ private let confirmations =
         let asks = fixture("STYLE-002/neg_merge_get_cell.xlsx")
         let renamed = try await validate(asks, try folder.tampered(asks, Self.merge(onto: 1), as: "asks.xlsx"))
         #expect(renamed.code == 6 && renamed.parts == ["changed /xl/styles.xml"], "\(renamed)")
+    }
+
+    /// Unused styles go whatever a formula asks: the cells keep the names they have.
+    @Test func aFormulaThatAsksForAStyleHoldsNoUnusedOne() async throws {
+        let folder = try Folder()
+        let names = "<definedNames><definedName name=\"q\">GET.CELL(40,Sheet1!$A$1)</definedName></definedNames>"
+        let source = try folder.tampered(
+            fixture("STYLE-003/pos_basic.xlsx"), "swap('xl/workbook.xml', '</workbook>', '\(names)</workbook>')",
+            as: "source.xlsx")
+        let copy = folder.path("written.xlsx")
+        #expect(await run(["optimize", source, "--out", copy, "--only", "STYLE-003"]).exitCode == 0)
+        let seen = try await validate(source, copy)
+        #expect(seen.code == 0 && seen.stylesRemoved > 0, "\(seen)")
+    }
+
+    /// Two relationships to one part say one thing, two parts of styles two: then nobody knows which the sheet has.
+    @Test func whichStylesTheSheetHasMustBeKnown() async throws {
+        let folder = try Folder()
+        let twice = fixture("STYLE-003/neg_styles_related_twice.xlsx")
+        let known = try await validate(twice, try folder.tampered(twice, "pass", as: "known.xlsx"))
+        #expect(known.code == 0 && known.outcome == "same", "\(known)")
+        let another =
+            "p['xl/styles2.xml'] = p['xl/styles.xml']; rels = 'xl/_rels/workbook.xml.rels'; "
+            + "head, tail = p[rels].decode().rsplit('styles.xml', 1); p[rels] = (head + 'styles2.xml' + tail).encode(); "
+            + "swap('[Content_Types].xml', '</Types>', '<Override PartName=\"/xl/styles2.xml\" "
+            + "ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/></Types>'); "
+        let two = try folder.tampered(twice, another, as: "two.xlsx")
+        let unknown = try await validate(two, try folder.tampered(two, "swap(sheet, '<sheetData>', '<sheetData >')"))
+        #expect(unknown.code == 2 && unknown.outcome == "incomplete", "\(unknown)")
     }
 
     @Test func differentWorkbooksDiffer() async throws {

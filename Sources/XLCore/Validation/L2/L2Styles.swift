@@ -112,11 +112,14 @@ struct L2Styles: Sendable, Equatable {
         return L2Styles(handler.tables)
     }
 
-    /// The styles part of the main part. Two of them, or a relationship to nothing, cannot be decided.
+    /// The styles part of the main part. Two of them, or a relationship to nothing, cannot be decided; two
+    /// relationships to one part can.
     static func part(graph: PackageGraph, mainPart: PartName) throws(PartReadError) -> PartName? {
         let found = graph.relationships(from: mainPart).filter { $0.kind.rawValue == "styles" }
         guard let first = found.first else { return nil }
-        guard found.count == 1, case .part(let part) = first.target else { throw .missing }
+        guard case .part(let part) = first.target,
+            found.allSatisfy({ $0.target.partName?.asciiLowercased == part.asciiLowercased })
+        else { throw .missing }
         return part
     }
 

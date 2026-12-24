@@ -254,7 +254,7 @@ selected names.
 
 `STYLE-003`, low risk; medium in workbooks with macros, confirmation `macrosMayUseStyleNames`. Removes custom cell styles
 that no cell uses and no table refers to by name. Built-in styles of Excel are not removed. A style whose name stands in the
-text of a macro stays. Cells look the same.
+text of a macro stays; if the macros could not be read, the program says so. Cells look the same.
 
 **What you risk:** a style name that a macro composes from pieces or takes from a cell is not seen, and such a macro will
 stop with an error. Other workbooks and add-ins that take a style of this workbook by name cannot be checked.
@@ -270,7 +270,7 @@ stays. Cells look the same, but some of them will have another style name.
 not find it or may get another answer. After a merge into the Normal style, Ctrl+End may stop earlier.
 
 **When not to select it:** styles that look alike differ in meaning and you are going to change them separately. The operation
-is not offered if the workbook has a `GET.CELL` formula of Excel 4 macros.
+is not offered if the workbook has a `GET.CELL` or `EVALUATE` formula of Excel 4 macros.
 
 ## Special cases
 
