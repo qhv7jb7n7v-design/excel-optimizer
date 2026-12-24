@@ -541,6 +541,35 @@ private func expected(_ card: String) throws -> [String: Expected] {
         }
     }
 
+    /// Names and new numbers leave the styles of the cells alone, whether or not anybody can read them.
+    @Test(arguments: ["UTF-16", "twice", "another root"]) func stylesThatCannotBeRead(how: String) async throws {
+        var parts = try changed(parts(), "xl/worksheets/sheet1.xml", #"<c r="A1">"#, #"<c r="A1" s="1">"#)
+        let relationship = #"<Relationship Id="ID" Type="\#(officeRels)/styles" Target="styles.xml"/>"#
+        for id in how == "twice" ? ["y1", "y2"] : ["y1"] {
+            parts = try changed(
+                parts, "xl/_rels/workbook.xml.rels", "</Relationships>",
+                relationship.replacing("ID", with: id) + "</Relationships>")
+        }
+        parts = try changed(
+            parts, "[Content_Types].xml", "</Types>", override("styles.xml", "spreadsheetml.styles") + "</Types>")
+        let text = #"<styleSheet xmlns="\#(spreadsheet)"><cellXfs count="2"><xf/><xf/></cellXfs></styleSheet>"#
+        let wide: [UInt8] = [0xFF, 0xFE] + text.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+        let bytes: [UInt8] =
+            how == "UTF-16"
+            ? wide : Array(text.replacing("styleSheet", with: how == "another root" ? "sst" : "styleSheet").utf8)
+        var styles = PackagePart("xl/styles.xml", "")
+        styles.data = bytes
+        parts.append(styles)
+        try await withBook(parts) { book in
+            let plan = try book.plan(names: ["Dead"], links: [1])
+            #expect(plan.changes.contains { if case .editSheet = $0.action { true } else { false } })
+            #expect(try await book.write(plan).differences == [])
+            // a cell of another style is still seen
+            let other = damage("xl/worksheets/sheet1.xml", #"<c r="A1" s="1">"#, #"<c r="A1" s="2">"#)
+            #expect(try await book.write(plan, hooks: other).passed == false)
+        }
+    }
+
     /// The plan says other names and links than the parts lost.
     @Test func thePlanMustSayWhatGoes() async throws {
         try await withBook { book in
@@ -822,6 +851,17 @@ private func expected(_ card: String) throws -> [String: Expected] {
                 #expect(result.outcome == (isRefused ? .different : .same))
                 #expect(result.nameDifferences.map(\.kind) == (isRefused ? [.used] : []))
             }
+        }
+    }
+
+    /// Lower case alone does not make these equal.
+    @Test(arguments: [("Straße", "STRASSE"), ("STRASSE", "Straße"), ("λόγος", "ΛΌΓΟΣ")])
+    func capitalsOfTheSameName(name: String, used: String) async throws {
+        let parts = try changed(try book(formula: "\(used)+1"), "xl/workbook.xml", "\"Dead\"", "\"\(name)\"")
+        try await withBook(parts) { book in
+            let plan = try book.plan(names: [name], links: [])
+            #expect(try await book.write(plan).differences == [L2Difference(part: sheet, check: .definedNames)])
+            #expect(try await comparison(book, plan).result.nameDifferences.map(\.kind) == [.used])
         }
     }
 
@@ -1216,7 +1256,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
         #expect(Set(FormulaPlaces.attributes.map(\.name)).isSubset(of: L2Places.attributes))
     }
 
-    @Test func namesCompareAsLowercased() {
+    @Test func namesCompareWithoutCase() {
         func contains(_ name: String, _ text: String) -> Bool {
             RemovedNames([RemovedNames.hash(of: name)]).areMentioned(in: text)
         }
@@ -1229,7 +1269,38 @@ private func expected(_ card: String) throws -> [String: Expected] {
         #expect(contains("МоёИмя", "x = МОЁИМЯ + 1"))
         #expect(contains("Rate", "Range(\"RATE\")"))
         #expect(!contains("Rate", "Rates RateX"))
-        #expect(!contains("Straße", "STRASSE"))
+        for (name, text) in [
+            ("Straße", "STRASSE"), ("STRASSE", "straße"), ("STRAẞE", "Strasse"), ("Λόγος", "ΛΌΓΟΣ"),
+            ("λόγοσ", "Λόγος"), ("İl", "il"),
+        ] {
+            #expect(contains(name, text), "\(name) \(text)")
+        }
+        #expect(!contains("Straße", "Strase"))
+    }
+
+    /// The same names are one for the module and for L2: were L2 weaker, a mistake of the module would pass; were it
+    /// stronger, it would refuse a right copy. Bytes are compared: two strings in Swift are equal if they only look so.
+    @Test func foldsAsTheModule() {
+        var seen: [[UInt8]: [UInt8]] = [:]
+        var back: [[UInt8]: [UInt8]] = [:]
+        for scalar in (0x20..<0x1_FFFF).compactMap(Unicode.Scalar.init) {
+            for text in ["\(scalar)", "i\(scalar)\u{301}"] {
+                for form in [text, text.uppercased(), text.lowercased()] {
+                    let folds = [
+                        (NameKey.of(form), Array("\(L2Fold.of(form)) \(RemovedNames.hash(of: form))".utf8)),
+                        ([0] + NameKey.ofBinary(form), [0] + Array(L2Fold.ofBinary(form).utf8)),
+                    ]
+                    for (key, fold) in folds {
+                        if seen.updateValue(fold, forKey: key) ?? fold != fold {
+                            Issue.record("weaker \(scalar.value)")
+                        }
+                        if back.updateValue(key, forKey: fold) ?? key != key {
+                            Issue.record("stronger \(scalar.value)")
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // MARK: translation
