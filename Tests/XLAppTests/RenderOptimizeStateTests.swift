@@ -267,7 +267,6 @@ private let failures: [OptimizeFailure] = [
                 \.optimizationExport,
                 OptimizationExport(localizer: text.localizer, action: ReportExportAction { _ in }))
         for width in [WindowMetrics.minimumWidth - 190, WindowMetrics.minimumWidth] {
-            let whole = try #require(rendered(page.frame(width: width))).height
             for dark in [false, true] {
                 let window = hosted(
                     ScrollView { page }, size: CGSize(width: width, height: WindowMetrics.minimumHeight), dark: dark)
@@ -275,8 +274,11 @@ private let failures: [OptimizeFailure] = [
                 let document = try #require(scroll.documentView)
                 let name = "result-page-\(language.rawValue)-\(Int(width))-\(dark ? "dark" : "light")"
                 try picture(of: window, name + "-top")
-                // all of it is in the scroll, no wider than the window
-                #expect(document.frame.height == Double(whole) && document.frame.width == width, "\(document.frame)")
+                // all of it is in the scroll, no wider than the window; bars that are always shown (a Mac with
+                // a mouse, the runner) take some of the width
+                let visible = scroll.contentSize.width
+                let whole = try #require(rendered(page.frame(width: visible))).height
+                #expect(document.frame.height == Double(whole) && document.frame.width == visible, "\(document.frame)")
                 #expect(document.frame.height > WindowMetrics.minimumHeight)
                 document.scroll(NSPoint(x: 0, y: document.frame.height))
                 scroll.reflectScrolledClipView(scroll.contentView)
