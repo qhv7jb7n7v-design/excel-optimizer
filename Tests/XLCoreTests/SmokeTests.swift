@@ -1,7 +1,8 @@
 import Crypto
 import Foundation
 import Testing
-import XLCore
+
+@testable import XLCore
 
 private struct Probe: Codable {
     let present, missing, unread: Observed<Int>

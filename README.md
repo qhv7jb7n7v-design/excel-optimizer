@@ -169,9 +169,20 @@ xlopt analyze Книга.xlsx --format json --out Книга.report.json
 ```
 
 Все опции и коды возврата — `xlopt analyze --help`. Код 0 — отчёт готов, 2 — файл отклонён (отчёт всё равно выводится),
-3 — один из модулей анализа завершился с ошибкой, 64 — неверные аргументы, 73 — отчёт не записан. Файл, указанный в
-`--out`, команда `analyze` заменяет без вопроса, как и все команды — файл в `--report`. `anonymize` описана выше,
+3 — один из модулей анализа завершился с ошибкой, 64 — неверные аргументы, 73 — отчёт не записан. `anonymize` описана выше,
 `optimize` и `validate` — ниже.
+
+Общее для всех команд:
+
+- Существующий файл — копия, отчёт или список — заменяется только с `--overwrite`. Без него команда ответит кодом 73 ещё
+  до начала работы. Так же и с папкой, в которую нельзя записать.
+- Ctrl+C, SIGTERM и закрытие окна терминала прерывают работу: недописанных файлов не остаётся, код 130, 143 или 129. Если
+  копия уже записана, она остаётся, и отчёт о ней дописывается.
+- Код 73 у `optimize` и `anonymize` значит, что копии нет. Код 74 — копия записана, а отчёт или список удалённого нет:
+  команда назовёт, где лежит копия.
+- У копии книги права исходного файла, но не шире, и та же отметка macOS «файл из интернета». Списки доступа (ACL) и
+  другие атрибуты не переносятся. Если перенести не удалось, команда предупредит, но копию запишет.
+- Язык: `--lang ru|en`, в том числе `xlopt --help --lang ru`.
 
 #### `xlopt optimize`
 
@@ -194,6 +205,9 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 названа в `--only` или книга подписана); 6 — проверка результата не пройдена, файл не записан; 64 — неверные аргументы;
 70 — внутренняя ошибка; 73 — цель отклонена или не записана; 130 — прервано. Отчёт выводится и при кодах 2, 4, 5, 6. Все
 опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги и имена листов в находках.
+
+Если книга может не открыться в Excel, `optimize` до записи копии предупредит об этом в потоке ошибок, теми же словами,
+что и приложение. На код возврата это не влияет.
 
 Операции с листами:
 
@@ -266,7 +280,8 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm blankSheetF
 #### `xlopt validate`
 
 Сравнивает исходный файл и копию: значения, формулы, видимое оформление, ширину столбцов, высоту строк, условное
-форматирование и остальные части. Обе книги только читаются:
+форматирование и остальные части. Форматы, которых сейчас не видно, например числовой формат пустой ячейки, не
+сравниваются: данные, введённые туда позже, могут выглядеть иначе. Обе книги только читаются:
 
 ```bash
 xlopt validate Книга.xlsx Книга.small.xlsx --lang ru
@@ -640,8 +655,20 @@ xlopt analyze Book.xlsx --format json --out Book.report.json
 
 All options and exit codes: `xlopt analyze --help`. Exit code 0 — the report is made, 2 — the file is rejected (the
 report is still printed), 3 — one of the analysis modules ended with an error, 64 — wrong arguments, 73 — the report was
-not written. `analyze` replaces the file named in `--out` without asking, and so do all commands with the file in
-`--report`. `anonymize` is described above, `optimize` and `validate` below.
+not written. `anonymize` is described above, `optimize` and `validate` below.
+
+The same for all commands:
+
+- An existing file (a copy, a report or a list) is replaced only with `--overwrite`. Without it the command ends with
+  code 73 before it begins to work. The same for a folder that cannot be written to.
+- Ctrl+C, SIGTERM and closing the terminal window interrupt the work: no unfinished file is left, and the code is 130, 143
+  or 129. If the copy is already written, it stays, and its report is still written.
+- Code 73 of `optimize` and `anonymize` means that there is no copy. Code 74: the copy is written, but the report or the
+  list of what was removed is not; the command says where the copy is.
+- A copy of a workbook has the permissions of the original file, never wider ones, and the same macOS mark of a file from
+  the Internet. Access lists (ACL) and other attributes are not carried over. If something could not be carried over, the
+  command warns you and still writes the copy.
+- Language: `--lang ru|en`, also `xlopt --help --lang en`.
 
 ##### `xlopt optimize`
 
@@ -665,6 +692,9 @@ operation is named in `--only`, or the workbook is signed); 6 — validation of 
 — wrong arguments; 70 — internal error; 73 — the target is refused or not written; 130 — interrupted. The report is
 printed with codes 2, 4, 5 and 6 too. All options: `xlopt optimize --help`. The report contains the SHA-256 of the
 workbook and the names of sheets in its findings.
+
+If the workbook may not open in Excel, `optimize` says so on standard error before it writes the copy, in the same words
+as the app. The exit code does not depend on it.
 
 Operations on sheets:
 
@@ -737,7 +767,8 @@ exact size of the copy, but the savings of operations taken alone may be approxi
 ##### `xlopt validate`
 
 Compares the original file with a copy: values, formulas, visible formatting, column widths, row heights, conditional
-formatting and the other parts. Both workbooks are only read:
+formatting and the other parts. Formats that show nothing now, such as a number format of an empty cell, are not
+compared: data entered there later may look different. Both workbooks are only read:
 
 ```bash
 xlopt validate Book.xlsx Book.small.xlsx --lang en

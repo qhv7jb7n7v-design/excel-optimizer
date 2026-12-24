@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 import Testing
 import XLPackage
 import XLReport
@@ -93,6 +94,104 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
             #expect(text.hasPrefix("# Excel Optimizer optimization report\n"))
             #expect(names(in: folder) == ["out.xlsx", "report.md"])
         }
+    }
+
+    @Test func anExistingReportIsReplacedOnlyWithOverwrite() async throws {
+        try await withFolder { folder in
+            let out = folder.appending(path: "out.xlsx")
+            let report = folder.appending(path: "report.md")
+            try Data("mine".utf8).write(to: report)
+            let refused = await run([calcChain, "--out", out.path, "--report", report.path])
+            #expect(refused.exitCode == 73)
+            #expect(refused.errors == ["xlopt: --report \(report.path) already exists; use --overwrite to replace it"])
+            #expect(names(in: folder) == ["report.md"] && bytes(report) == Data("mine".utf8))
+            let dryRun = await run([calcChain, "--dry-run", "--report", report.path, "--overwrite"])
+            #expect(dryRun.exitCode == 0 && bytes(report) != Data("mine".utf8))
+            let replaced = await run([calcChain, "--out", out.path, "--report", report.path, "--overwrite"])
+            #expect(replaced.exitCode == 0 && names(in: folder) == ["out.xlsx", "report.md"])
+        }
+    }
+
+    /// The name is taken while the copy is made: the report does not replace the file, the copy stays and is named.
+    @Test func aReportThatAppearsDuringTheWorkIsNotReplaced() async throws {
+        try await withFolder { folder in
+            let report = folder.appending(path: "report.md")
+            var options = OptimizeOptions(file: calcChain)
+            options.out = folder.appending(path: "out.xlsx").path
+            options.report = report.path
+            var command = OptimizeCommand(options: options, messages: Messages(.en), diagnostics: { _ in })
+            command.write = { request, source, integrity, progress async throws(ExecutionError) in
+                try? Data("mine".utf8).write(to: report)
+                return try await Executor.execute(
+                    request, source: source, integrity: integrity, progress: progress)
+            }
+            let outcome = await command.run()
+            #expect(outcome.exitCode == 74)
+            #expect(outcome.errors.count == 2)
+            #expect(outcome.errors.last == "xlopt: the copy is written: \(options.out ?? "")")
+            #expect(bytes(report) == Data("mine".utf8))
+            #expect(names(in: folder) == ["out.xlsx", "report.md"])
+        }
+    }
+
+    /// A folder that takes no report is told of before the work, so there is no copy without a report.
+    @Test func aClosedFolderForTheReportIsRefusedBeforeTheWork() async throws {
+        try await withFolder { folder in
+            let closed = folder.appending(path: "closed")
+            try FileManager.default.createDirectory(at: closed, withIntermediateDirectories: false)
+            #expect(chmod(closed.path, 0o500) == 0)
+            defer { chmod(closed.path, 0o700) }
+            for option in ["--report", "--removed-list"] {
+                let outcome = await run([
+                    calcChain, "--out", folder.appending(path: "out.xlsx").path, option,
+                    closed.appending(path: "x.txt").path,
+                ])
+                #expect(outcome.exitCode == 73)
+                #expect(outcome.errors == ["xlopt: cannot write to the folder \(closed.path)"])
+                #expect(names(in: folder) == ["closed"])
+            }
+        }
+    }
+
+    @Test func whatTheCopyCouldNotTakeOverIsAWarning() async throws {
+        try await withFolder { folder in
+            var options = OptimizeOptions(file: calcChain)
+            options.out = folder.appending(path: "out.xlsx").path
+            var command = OptimizeCommand(options: options, messages: Messages(.en), diagnostics: { _ in })
+            command.write = { request, source, integrity, progress async throws(ExecutionError) in
+                var report = try await Executor.execute(
+                    request, source: source, integrity: integrity, progress: progress)
+                report.protectionLosses = ProtectionLoss.allCases
+                return report
+            }
+            let outcome = await command.run()
+            #expect(outcome.exitCode == 0 && !outcome.output.isEmpty)
+            #expect(outcome.errors.count == 2 && outcome.errors.allSatisfy { $0.hasPrefix("xlopt: warning: ") })
+        }
+    }
+
+    @Test(arguments: [
+        ("A-08/pos_lost_column.xlsx", true), ("A-08/pos_lost_in_names.xlsx", true),
+        ("PKG-003/pos_calcchain.xlsx", false),
+    ])
+    func aWorkbookThatMayNotOpenIsToldOf(path: String, isTold: Bool) async throws {
+        let lines = Mutex<[String]>([])
+        let outcome = await CommandLineInterface.run(
+            arguments: ["optimize", fixture(path).path, "--dry-run", "--lang", "ru"], environment: [:],
+            diagnostics: { line in lines.withLock { $0.append(line) } })
+        #expect(outcome.exitCode == 0)
+        let told = lines.withLock { $0 }
+        #expect(told.isEmpty == !isTold)
+        if isTold {
+            #expect(told.first == "xlopt: предупреждение: Книга может не открыться в Excel")
+            #expect(told.count >= 3)
+        }
+    }
+
+    @Test func theAnalyzersOfTheWarningAreFound() {
+        let command = OptimizeCommand(
+            options: OptimizeOptions(file: ""), messages: Messages(.en), diagnostics: { _ in })
+        #expect(command.openingAnalyzers.map(\.id.rawValue) == ["A-08", "GSHEET-001"])
     }
 
     @Test func aConfirmedMediumOperationChoosesItself() async throws {
@@ -505,7 +604,8 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
                 #expect(localizer.hasText(for: "md.optimize.skip.\(reason)"))
             }
             for reason in [
-                "unsupportedEncoding", "malformed", "repeatedOverride", "repeatedRelationship", "partMissing",
+                "unsupportedEncoding", "malformed", "repeatedOverride", "unexpectedMarkup", "repeatedRelationship",
+                "partMissing",
             ] {
                 #expect(localizer.hasText(for: "md.reason.\(reason)"))
             }

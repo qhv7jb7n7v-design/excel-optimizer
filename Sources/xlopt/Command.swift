@@ -18,6 +18,8 @@ struct Outcome: Equatable {
     var exitCode: Int32
     var output = Data()  // standard output: the report or the help
     var errors: [String] = []  // standard error
+    /// For standard error when standard output does not take `output`: the report is lost, but there is a copy.
+    var outputErrors: [String] = []
 }
 
 enum ExitCode {
@@ -30,8 +32,10 @@ enum ExitCode {
     static let validationFailed: Int32 = 6
     static let usage: Int32 = 64  // EX_USAGE
     static let software: Int32 = 70  // EX_SOFTWARE
-    static let cannotCreate: Int32 = 73  // EX_CANTCREAT
-    static let interrupted: Int32 = 130
+    static let cannotCreate: Int32 = 73  // EX_CANTCREAT: `optimize`, `anonymize`: there is no copy
+    /// EX_IOERR; `optimize`, `anonymize`: the copy is written, the report or the list is not.
+    static let reportLost: Int32 = 74
+    static let interrupted: Int32 = 130  // by SIGINT; `Interrupts` puts in the number of another signal
 }
 
 /// The words of the CLI in one language, and the errors made of them.
@@ -72,14 +76,14 @@ enum CommandLineInterface {
         guard let first = arguments.first else {
             return messages.usageError(UsageError("cli.error.noCommand"))
         }
-        if first == "--help" || first == "-h" || first == "--version" {
-            if let extra = arguments.dropFirst().first {
-                return messages.usageError(UsageError("cli.error.extraArgument", extra))
+        do throws(UsageError) {
+            switch try ArgumentParser.general(arguments) {
+            case .help: return messages.help("cli.usage")
+            case .version: return Outcome(exitCode: ExitCode.success, output: Data("xlopt \(xloptVersion)\n".utf8))
+            case nil: break
             }
-            if first == "--version" {
-                return Outcome(exitCode: ExitCode.success, output: Data("xlopt \(xloptVersion)\n".utf8))
-            }
-            return messages.help("cli.usage")
+        } catch {
+            return messages.usageError(error)
         }
         guard let command = Command(rawValue: first) else {
             let key = first.hasPrefix("-") ? "cli.error.unknownOption" : "cli.error.unknownCommand"

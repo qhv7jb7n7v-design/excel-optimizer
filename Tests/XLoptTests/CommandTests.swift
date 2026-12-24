@@ -44,10 +44,16 @@ private func names(in folder: URL) throws -> [String] {
         #expect(output(await run(["analyze", "--help", "--lang", "ru"])).hasPrefix("Использование"))
         #expect(output(await run(["--help"], locale: "ru_RU.UTF-8")).hasPrefix("Использование"))
         #expect(output(await run(["--version"])) == "xlopt \(xloptVersion)\n")
+        #expect(output(await run(["--version", "--lang", "ru"])) == "xlopt \(xloptVersion)\n")
+        for arguments in [["--help", "--lang", "ru"], ["-h", "--lang=ru"], ["--lang", "ru", "--help"]] {
+            #expect(output(await run(arguments)).hasPrefix("Использование: xlopt <команда>"), "\(arguments)")
+        }
     }
 
     @Test(arguments: [
         [], ["shrink"], ["validate"], ["--bogus"], ["--help", "x"], ["--version", "x"],
+        ["--help", "--lang"], ["--help", "--lang", "de"], ["--help", "--version"], ["--lang", "ru"],
+        ["--help", "--bogus"],
         ["analyze"], ["analyze", minimal, minimal], ["analyze", "--bogus", minimal], ["analyze", "-v", minimal],
         ["analyze", minimal, "--format", "xml"], ["analyze", minimal, "--format"], ["analyze", minimal, "--out="],
         ["analyze", minimal, "--out", "--verbose"], ["analyze", minimal, "--lang", "de"],
@@ -148,11 +154,15 @@ private func names(in folder: URL) throws -> [String] {
         }
     }
 
-    @Test func outIsWrittenWholeAndMayReplaceAFile() async throws {
+    @Test func outIsWrittenWholeAndReplacesAFileOnlyWithOverwrite() async throws {
         try await withFolder { folder in
             let out = folder.appending(path: "report.json")
             try Data("old".utf8).write(to: out)
-            let outcome = await run(["analyze", minimal, "--format=json", "--out", out.path])
+            let refused = await run(["analyze", minimal, "--format=json", "--out", out.path])
+            #expect(refused.exitCode == 73)
+            #expect(refused.errors.first?.contains("already exists; use --overwrite") == true)
+            #expect(try String(contentsOf: out, encoding: .utf8) == "old")
+            let outcome = await run(["analyze", minimal, "--format=json", "--out", out.path, "--overwrite"])
             #expect(outcome == Outcome(exitCode: 0))
             #expect(try String(contentsOf: out, encoding: .utf8).hasPrefix("{\n"))
             try #expect(names(in: folder) == ["report.json"])
@@ -191,7 +201,7 @@ private func names(in folder: URL) throws -> [String] {
             #expect(directory.exitCode == 73)
             let missing = await run(["analyze", minimal, "--out", folder.appending(path: "no/report.md").path])
             #expect(missing.exitCode == 73)
-            #expect(missing.errors.first?.contains("was not written") == true)
+            #expect(missing.errors == ["xlopt: cannot write to the folder \(folder.appending(path: "no").path)"])
             #expect(await run(["analyze", minimal, "--out", "/dev/null"]).exitCode == 73)
         }
     }
@@ -225,22 +235,6 @@ private func names(in folder: URL) throws -> [String] {
             #expect(try KeyFile.read(key).isOpenToOthers == false)
             try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: key)
             #expect(try KeyFile.read(key).isOpenToOthers)
-        }
-    }
-}
-
-/// In a process of its own: the signal goes to the whole process.
-@Suite struct InterruptTests {
-    @Test func sigintCancelsTheWork() async {
-        await #expect(processExitsWith: .exitCode(130)) {
-            let work = Task {
-                try? await Task.sleep(for: .seconds(30))
-                return Outcome(exitCode: Task.isCancelled ? ExitCode.interrupted : ExitCode.success)
-            }
-            let source = Interrupts.cancel(work)
-            kill(getpid(), SIGINT)
-            let outcome = await work.value
-            withExtendedLifetime(source) { exit(outcome.exitCode) }
         }
     }
 }

@@ -480,14 +480,24 @@ xlopt validate Book.xlsx Book.small.xlsx --lang en
 ```
 
 `validate` is meant for copies written by Excel Optimizer. If you save the copy again in Excel, the command may find
-many differences: Excel renumbers styles and shared strings. It does not compare `.xlsb` workbooks.
+many differences: Excel renumbers styles and shared strings. It does not compare `.xlsb` workbooks. Nor
+does it compare formats that show nothing now, such as a number format of an empty cell: data entered there later may look
+different.
 
 With `--removed-list <file>` the command also writes the list of removed names and links; an existing file is replaced
 only with `--overwrite`.
 
-**A report replaces an existing file without asking.** This is so for `--out` of `analyze` and `--report` of the other
-commands: do not name a file there that you need. The copy of the workbook and the list of what was removed are not
-replaced without `--overwrite`.
+**No command replaces an existing file without `--overwrite`:** not a copy of the workbook, not a report, not the list of
+what was removed. It ends with code 73 before it begins to work. The same if the folder cannot be written to.
+
+**If you interrupt a command** (Ctrl+C, closing the terminal window), no unfinished file is left. If the copy is already
+written by then, it stays, and its report is still written.
+
+**Who can open the copy.** The copy gets the permissions of the original file, never wider ones. The macOS mark of a file
+from the Internet is carried over too. Access lists (ACL) and other attributes are not. If something could not be carried
+over, `xlopt` warns you.
+
+If the workbook may not open in Excel, `optimize` warns you before it writes the copy. The exit code does not depend on it.
 
 If the confirmation of an operation is not given, `optimize` just leaves the operation out. Code 5 appears when the
 operation is named in `--only` or the workbook is signed.
@@ -504,8 +514,9 @@ Exit codes:
 | 6 | `optimize`: the check failed, no copy was written; `validate`: the workbooks differ |
 | 64 | wrong arguments |
 | 70 | internal error |
-| 73 | the copy, the list or the report was not written: a copy or a list with this name already exists, the original file was named, `--out` has a different extension from the original, or there was a disk error |
-| 130 | interrupted |
+| 73 | the copy, the list or the report was not written: a file with this name already exists and `--overwrite` was not given; the original file was named, `--out` has a different extension from the original, or there was a disk error |
+| 74 | `optimize`, `anonymize`: the copy is written, but the report or the list of what was removed is not; `xlopt` says where the copy is |
+| 130 | interrupted from the keyboard (Ctrl+C); 143 by SIGTERM, 129 by closing the terminal (SIGHUP) |
 
 In scripts, check not only for code 0 but also that the copy exists: if there is nothing to reduce, no file is created.
 

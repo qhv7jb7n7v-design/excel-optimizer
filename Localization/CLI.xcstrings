@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "cli.copyIsWritten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the copy is written: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "копия записана: %1$@"
+          }
+        }
+      }
+    },
     "cli.error.badFormat": {
       "localizations": {
         "en": {
@@ -93,6 +109,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "лишний аргумент: %1$@"
+          }
+        }
+      }
+    },
+    "cli.error.folderNotWritable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cannot write to the folder %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в эту папку нельзя записать: %1$@"
           }
         }
       }
@@ -273,6 +305,22 @@
         }
       }
     },
+    "cli.error.outputFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the report was not written to standard output"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "отчёт не выведен в стандартный вывод"
+          }
+        }
+      }
+    },
     "cli.error.repeatedOption": {
       "localizations": {
         "en": {
@@ -285,6 +333,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "опция указана дважды: %1$@"
+          }
+        }
+      }
+    },
+    "cli.error.reportExists": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--report %1$@ already exists; use --overwrite to replace it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--report %1$@ уже есть; чтобы заменить, добавьте --overwrite"
           }
         }
       }
@@ -358,13 +422,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usage: xlopt <command> [options]\n\nCommands:\n  analyze <file>    report on a workbook; the file is only read\n  optimize <file>   optimized copy of a workbook; the original is not changed\n  anonymize <file>  anonymized copy of a workbook: the values are replaced\n  validate <source> <copy>\n                    compare two workbooks; both are only read\n\nOptions:\n  -h, --help        this help\n  --version         the version of xlopt\n\nOptions of a command: xlopt <command> --help"
+            "value": "Usage: xlopt <command> [options]\n\nCommands:\n  analyze <file>    report on a workbook; the file is only read\n  optimize <file>   optimized copy of a workbook; the original is not changed\n  anonymize <file>  anonymized copy of a workbook: the values are replaced\n  validate <source> <copy>\n                    compare two workbooks; both are only read\n\nOptions:\n  -h, --help        this help\n  --version         the version of xlopt\n  --lang ru|en      language of this help (default: from locale)\n\nOptions of a command: xlopt <command> --help"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Использование: xlopt <команда> [опции]\n\nКоманды:\n  analyze <файл>    отчёт о книге; файл только читается\n  optimize <файл>   оптимизированная копия книги; исходный файл не изменяется\n  anonymize <файл>  обезличенная копия книги: значения заменены\n  validate <исходник> <копия>\n                    сравнить две книги; обе только читаются\n\nОпции:\n  -h, --help        эта справка\n  --version         версия xlopt\n\nОпции команды: xlopt <команда> --help"
+            "value": "Использование: xlopt <команда> [опции]\n\nКоманды:\n  analyze <файл>    отчёт о книге; файл только читается\n  optimize <файл>   оптимизированная копия книги; исходный файл не изменяется\n  anonymize <файл>  обезличенная копия книги: значения заменены\n  validate <исходник> <копия>\n                    сравнить две книги; обе только читаются\n\nОпции:\n  -h, --help        эта справка\n  --version         версия xlopt\n  --lang ru|en      язык этой справки (по умолчанию из локали)\n\nОпции команды: xlopt <команда> --help"
           }
         }
       }
@@ -374,13 +438,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Usage: xlopt analyze <file> [options]\n\nThe file is only read. The report goes to standard output or to --out.\n\n  --format md|json    report format (default: md)\n  --lang ru|en        language of report and messages (default: from locale)\n  --out <path>        write the report to a file; never the analyzed one\n  --corpus            hash addresses and names with a permanent key\n                      (needs --format json)\n  --key-file <path>   the key of --corpus: a file of exactly 32 bytes\n  --verbose           stages and durations on standard error\n  -h, --help          this help\n\nExit codes: 0 report made; 2 the file is rejected; 3 a module failed;\n64 wrong arguments; 70 internal error;\n73 the report was not written; 130 interrupted."
+            "value": "Usage: xlopt analyze <file> [options]\n\nThe file is only read. The report goes to standard output or to --out.\n\n  --format md|json    report format (default: md)\n  --lang ru|en        language of report and messages (default: from locale)\n  --out <path>        write the report to a file; never the analyzed one\n  --overwrite         replace --out if it exists (otherwise it is refused)\n  --corpus            hash addresses and names with a permanent key\n                      (needs --format json)\n  --key-file <path>   the key of --corpus: a file of exactly 32 bytes\n  --verbose           stages and durations on standard error\n  -h, --help          this help\n\nExit codes: 0 report made; 2 the file is rejected; 3 a module failed;\n64 wrong arguments; 70 internal error;\n73 the report was not written; 130 interrupted (143 and 129: by SIGTERM and SIGHUP)."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Использование: xlopt analyze <файл> [опции]\n\nФайл только читается. Отчёт выводится в стандартный вывод или в --out.\n\n  --format md|json    формат отчёта (по умолчанию md)\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --out <путь>        записать отчёт в файл; анализируемый файл — никогда\n  --corpus            хешировать адреса и имена постоянным ключом\n                      (нужен --format json)\n  --key-file <путь>   ключ для --corpus: файл ровно из 32 байт\n  --verbose           этапы и длительности в поток ошибок\n  -h, --help          эта справка\n\nКоды возврата: 0 отчёт создан; 2 файл отклонён;\n3 модуль завершился с ошибкой; 64 неверные аргументы; 70 внутренняя ошибка;\n73 отчёт не записан; 130 прервано."
+            "value": "Использование: xlopt analyze <файл> [опции]\n\nФайл только читается. Отчёт выводится в стандартный вывод или в --out.\n\n  --format md|json    формат отчёта (по умолчанию md)\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --out <путь>        записать отчёт в файл; анализируемый файл — никогда\n  --overwrite         заменить --out, если он есть (иначе отказ)\n  --corpus            хешировать адреса и имена постоянным ключом\n                      (нужен --format json)\n  --key-file <путь>   ключ для --corpus: файл ровно из 32 байт\n  --verbose           этапы и длительности в поток ошибок\n  -h, --help          эта справка\n\nКоды возврата: 0 отчёт создан; 2 файл отклонён;\n3 модуль завершился с ошибкой; 64 неверные аргументы; 70 внутренняя ошибка;\n73 отчёт не записан; 130 прервано (143 и 129 — сигналом SIGTERM и SIGHUP)."
           }
         }
       }
@@ -433,6 +497,38 @@
         }
       }
     },
+    "cli.warning.copy.permissions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "warning: the permissions of the original file could not be set on the copy; only you can open it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "предупреждение: не удалось перенести на копию права исходного файла; открыть её можете только вы"
+          }
+        }
+      }
+    },
+    "cli.warning.copy.quarantine": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "warning: the copy is not marked as a file from the Internet, although the original is"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "предупреждение: на копии нет отметки «файл из интернета», хотя на исходном файле она есть"
+          }
+        }
+      }
+    },
     "cli.warning.keyPermissions": {
       "localizations": {
         "en": {
@@ -445,6 +541,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "предупреждение: файл ключа доступен другим, выполните: chmod 600 %1$@"
+          }
+        }
+      }
+    },
+    "cli.warning.opening": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "warning: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "предупреждение: %1$@"
           }
         }
       }

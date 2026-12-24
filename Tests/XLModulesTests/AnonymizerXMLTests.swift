@@ -1,9 +1,9 @@
 import Crypto
 import Foundation
 import Testing
-import XLCore
 import XLPackage
 
+@testable import XLCore
 @testable import XLModules
 
 // Design 2.6 T5: the rules of F-07 for XML parts, the policy of unknown XML, `Anonymizer.plan`. End to end over

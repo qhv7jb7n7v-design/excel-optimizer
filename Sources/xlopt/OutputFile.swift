@@ -12,8 +12,10 @@ struct OutputFile {
         case isWorkbook
         /// The copy of a workbook must keep the extension of the source, or Excel may not open it.
         case wrongExtension(expected: String)
-        /// The target exists and `--overwrite` was not given (design 2.2, Р-7).
+        /// The target exists and `--overwrite` was not given (design 2.2, Р-7): the copy, the report and the list alike.
         case exists
+        /// Nothing can be created in the folder: told before the work, not after a copy is written.
+        case noFolder(String)
     }
 
     /// The temporary file being written, for the handler of a second SIGINT.
@@ -30,10 +32,10 @@ struct OutputFile {
     /// - Parameters:
     ///   - workbook: the optimized workbook `--out` names, when this file is `--report`.
     ///   - keepsExtension: this file is the copy of `input` and needs its extension, as in the App (`CopyTarget`).
-    ///   - overwrite: an existing regular file may be replaced; `xlopt optimize --out` says no unless asked.
+    ///   - overwrite: an existing regular file may be replaced.
     init(
         path: String, input: String, keyFile: String?, workbook: String? = nil, keepsExtension: Bool = false,
-        overwrite: Bool = true
+        overwrite: Bool
     ) {
         self.path = path
         self.input = input
@@ -58,12 +60,24 @@ struct OutputFile {
     }
 
     func check() throws(Refusal) {
+        try checkName()
+        let folder = URL(filePath: path).deletingLastPathComponent().path
+        guard access(folder, W_OK | X_OK) == 0 else { throw .noFolder(folder) }
+    }
+
+    private func checkName() throws(Refusal) {
         // the same spelling counts even when there is no such file yet
         func standard(_ path: String) -> String { URL(filePath: path).standardizedFileURL.path }
         if standard(path) == standard(input) { throw .isInput }
         if let keyFile, standard(path) == standard(keyFile) { throw .isKey }
         if let workbook, standard(path) == standard(workbook) { throw .isWorkbook }
-        guard let target = FileIdentity(path: path) else { return try checkExtension() }
+        guard let target = FileIdentity(path: path) else {
+            try checkExtension()
+            // a link that leads nowhere is a name too
+            var status = stat()
+            if !overwrite, lstat(path, &status) == 0 { throw .exists }
+            return
+        }
         if target == inputAtStart || target == FileIdentity(path: input) { throw .isInput }
         if let keyFile, target == FileIdentity(path: keyFile) { throw .isKey }
         if let workbook, target == FileIdentity(path: workbook) { throw .isWorkbook }
@@ -74,8 +88,8 @@ struct OutputFile {
     }
 
     /// A temporary file in the same folder, then `rename`; throws `POSIXError` when that fails.
-    /// Throws `Refusal` if the path has meanwhile become one of the files that were read, and
-    /// `CancellationError` if the task was cancelled before the rename.
+    /// Throws `Refusal` if the path has meanwhile become one of the files that were read or, without `overwrite`, has
+    /// been taken, and `CancellationError` if the task was cancelled before the rename.
     func write(_ data: Data) throws {
         let folder = URL(filePath: path).deletingLastPathComponent()
         let temporary = folder.appending(path: ".xlopt-\(UUID().uuidString).tmp").path
@@ -94,7 +108,19 @@ struct OutputFile {
         }
         try Task.checkCancellation()
         try check()
-        guard rename(temporary, path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        let (from, to) = (URL(filePath: temporary), URL(filePath: path))
+        do throws(OutputFileError) {
+            if overwrite {
+                try FileCommit.replace(to, with: from)
+            } else {
+                try FileCommit.moveExclusive(from, to: to)
+            }
+        } catch {
+            switch error {
+            case .exists: throw Refusal.exists
+            case .io(let code): throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+            }
+        }
         renamed = true
     }
 }

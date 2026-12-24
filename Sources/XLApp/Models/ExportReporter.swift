@@ -237,9 +237,7 @@ extension ReportExporter {
         case .markdown:
             data = Data(OptimizationRenderer(language: language).render(report, redaction: redaction).utf8)
         case .json:
-            var encoded = try ReportExport.makeEncoder(redaction, topics: ProblemCatalog.topics).encode(report)
-            encoded.append(0x0A)
-            data = encoded
+            data = try ReportExport.document(report, redaction: redaction, topics: ProblemCatalog.topics)
         }
         let suffix = " (" + Localizer(language: language).string(UIKey.optimizeExportFileSuffix.rawValue) + ")"
         return ReportFile(
