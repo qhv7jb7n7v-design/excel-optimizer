@@ -102,6 +102,8 @@ public struct OptimizationCount: Codable, Sendable, Hashable {
         case rules
         /// Named styles of cells: all of them before, without the unused ones after.
         case styles
+        /// Named styles of cells: all of them before, without those merged into one of the same look after.
+        case mergedStyles
     }
 
     public let what: What

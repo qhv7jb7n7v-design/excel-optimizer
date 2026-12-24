@@ -107,4 +107,35 @@ private let macroBook = "pos_macro_book.xlsm"
         }
         #expect(localizer.string("cli.usage.optimize").contains("macrosMayUseStyleNames"))
     }
+
+    /// STYLE-002 is MEDIUM: done with its confirmation only, and `validate` says the number `optimize` said.
+    @Test(arguments: ["en_US.UTF-8", "ru_RU.UTF-8"])
+    func equalStylesAreMergedWithTheConfirmationOnly(_ locale: String) async throws {
+        let folder = try Folder()
+        let source = fixtures.deletingLastPathComponent().appending(path: "STYLE-002/pos_merge_basic.xlsx").path
+        let ru = locale.hasPrefix("ru")
+        let merged = ru ? "Объединено стилей ячеек с такими же: 1" : "Cell styles merged with identical ones: 1"
+
+        let without = output(await run(["optimize", source, "--out", folder.path("a.xlsx")], locale: locale))
+        #expect(!without.contains(merged), "\(without)")
+        let planned =
+            ru
+            ? "Стилей ячеек, которые выглядят так же, как другие: 1 из 3"
+            : "Cell styles that look like another one: 1 of 3"
+        let dry = output(await run(["optimize", source, "--dry-run"], locale: locale))
+        #expect(dry.contains(planned), "\(dry)")
+
+        let copy = folder.path("b.xlsx")
+        let outcome = await run(
+            ["optimize", source, "--out", copy, "--only", "STYLE-002", "--confirm", "namedStyleMerge"], locale: locale)
+        #expect(outcome.exitCode == 0, "\(outcome.errors)")
+        let report = output(outcome)
+        let name = ru ? "Объединение одинаковых стилей ячеек" : "Merging of identical cell styles"
+        #expect(report.contains(name) && report.contains(merged), "\(report)")
+        #expect(report.contains(ru ? "Стили проверены: у каждого формата" : "Styles checked: every cell format"))
+        #expect(!report.contains("md.") && !report.contains("Alpha"), "\(report)")
+
+        let checked = await run(["validate", source, copy], locale: locale)
+        #expect(checked.exitCode == 0 && output(checked).contains(merged), "\(output(checked))")
+    }
 }

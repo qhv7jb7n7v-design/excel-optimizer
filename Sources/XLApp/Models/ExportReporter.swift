@@ -172,7 +172,10 @@ extension ReportExporter {
                 id: opportunity.id, risk: opportunity.risk, confirmations: opportunity.confirmations,
                 selected: selection.contains(opportunity.id), heuristic: opportunity.heuristic,
                 estimate: written ? nil : saving?.bytes, actual: written ? saving?.bytes : nil,
-                verdict: saving.map { verdict($0.verdict) }, counts: counts[opportunity.id])
+                verdict: saving.map { verdict($0.verdict) },
+                counts: counts[opportunity.id].map {
+                    OptimizationCounts.adjusted($0, of: opportunity, among: proposal.opportunities, selection)
+                })
         }
         let required = proposal.requiredConfirmations(for: selection)
         return OptimizationReport(

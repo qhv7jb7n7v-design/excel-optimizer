@@ -127,3 +127,14 @@ public struct StyleOutcome: Codable, Sendable, Hashable {
         self.removedSamples = removedSamples
     }
 }
+
+extension StyleBasis {
+    /// `StyleOutcome.mergedNames` of a plan with STYLE-002: without STYLE-003 (`withUnused` false) the merge takes the
+    /// unused twins too.
+    public func mergedNames(withUnused: Bool) -> Int {
+        let selection = StyleSelection(
+            basis: self, unusedNames: withUnused ? OpportunityID(rawValue: "STYLE-003") : nil,
+            equalNames: OpportunityID(rawValue: "STYLE-002"))
+        return StyleResolver(selection)?.resolve().outcome.mergedNames ?? 0
+    }
+}

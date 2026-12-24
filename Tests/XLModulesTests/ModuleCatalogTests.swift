@@ -33,8 +33,8 @@ private struct QuietLog: CoreLog {
 
     @Test func theCatalogOf05AddsTheStyles() {
         let modules = ModuleCatalog.optimizers05.map(\.id.rawValue)
-        #expect(modules.contains("STYLE-003") && modules.last == "PKG-001")
-        #expect(modules.filter { $0 != "STYLE-003" } == ModuleCatalog.optimizers04.map(\.id.rawValue))
+        #expect(modules.contains("STYLE-003") && modules.contains("STYLE-002") && modules.last == "PKG-001")
+        #expect(modules.filter { !$0.hasPrefix("STYLE-") } == ModuleCatalog.optimizers04.map(\.id.rawValue))
     }
 
     /// The support code of the three modules' tests reads every reference table.

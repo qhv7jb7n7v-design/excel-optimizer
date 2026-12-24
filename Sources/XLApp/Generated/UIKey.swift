@@ -297,6 +297,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case optimizeOpRange001NoDataSummary = "ui.optimize.op.range001NoData.summary"
     case optimizeOpRange002Summary = "ui.optimize.op.range002.summary"
     case optimizeOpRange003Summary = "ui.optimize.op.range003.summary"
+    case optimizeOpStyle002Summary = "ui.optimize.op.style002.summary"
     case optimizeOpStyle003Summary = "ui.optimize.op.style003.summary"
     case optimizePanelMessage = "ui.optimize.panel.message"
     case optimizePanelPrompt = "ui.optimize.panel.prompt"

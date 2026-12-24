@@ -117,7 +117,8 @@ struct StyleGraph: Sendable {
                 if !style.isBuiltin, style.sample != 0, samples[style.sample] > 0 { return .referencedByCellXf }
                 return hold(style)
             }
-            graph.twins = try await twins(scan, mentions: mentions, timesNamed: timesNamed, hold: hold, package, context)
+            graph.twins = try await twins(
+                scan, mentions: mentions, timesNamed: timesNamed, hold: hold, package, context)
             if graph.twins.contains(where: { $0 != nil }) {
                 graph.readsStyleNames = try await StyleMacroReader.reads(package, context: context)
             }
@@ -167,11 +168,13 @@ extension StyleGraph {
         var numbers: [String: UInt32] = [:]
         let lookOfSample: [UInt32?] = lists.samples.map { xf in
             // a number past its list shows nobody knows what
-            let inside = [("fontId", lists.fonts.count), ("fillId", lists.fills.count), ("borderId", lists.borders.count)]
-                .allSatisfy { name, count in
-                    let index = StyleLists.number(xf, name)
-                    return index >= 0 && (index < count || (index == 0 && count == 0))
-                }
+            let inside = [
+                ("fontId", lists.fonts.count), ("fillId", lists.fills.count), ("borderId", lists.borders.count),
+            ]
+            .allSatisfy { name, count in
+                let index = StyleLists.number(xf, name)
+                return index >= 0 && (index < count || (index == 0 && count == 0))
+            }
             guard inside, StyleLists.number(xf, "numFmtId") >= 0, let key = looks.key(xf) else { return nil }
             if let number = numbers[key] { return number }
             let number = UInt32(numbers.count)

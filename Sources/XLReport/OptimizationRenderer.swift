@@ -198,7 +198,9 @@ public struct OptimizationRenderer: Sendable {
     }
 
     private func l2Lines(_ l2: OptimizationL2, _ report: OptimizationReport) -> [String] {
-        let styles = report.selected.contains(NamedStyleOptimizer.opportunityID)
+        let styles = report.selected.contains {
+            $0 == NamedStyleOptimizer.opportunityID || $0 == NamedStyleMergeOptimizer.opportunityID
+        }
         if l2.passed {
             var lines: [String] = []
             // names and links alone change no sheet: "0 sheets" would say that nothing was checked

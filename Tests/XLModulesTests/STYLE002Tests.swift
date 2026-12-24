@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import XLPackage
+import XLReport
 
 @testable import XLCore
 @testable import XLModules
@@ -157,6 +158,43 @@ private enum MergeReference {
                     #expect(answers.first?.problems == [], "\(selection)")
                     #expect(answers.first?.gone.sorted() == ["Also", "Spare", "Twin 2"], "\(selection)")
                 }
+            }
+        }
+    }
+
+    /// Alone the merge takes the unused twins too; with the unused names gone it has one name left. Its own saving and
+    /// its count follow the selection (design 5.2, section 5).
+    @Test func theSavingOfTheMergeIsMeasuredWithTheUnusedNamesGone() async throws {
+        let names = (1...40).map { ("Spare \($0)", 1) } + [("One", 1), ("Another one", 1)]
+        try await withFile(book(names, used: [41, 42]), extension: "xlsx") { url in
+            let source = try await RangeSource(url, optimizers: [NamedStyleOptimizer(), NamedStyleMergeOptimizer()])
+            let planner = try Planner(policy: source.gate.policy, opportunities: source.opportunities)
+            let dryRun = try DryRun(source: source.gate, planner: planner)
+            func saved(_ selection: Set<OpportunityID>) async throws -> Int64 {
+                try await dryRun.estimate(selection: selection).savings.reduce(0) { $0 + $1.bytes }
+            }
+            let alone = try await saved([operation])
+            let added = try await saved([operation, unused]) - (try await saved([unused]))
+            #expect(alone > added, "\(alone) \(added)")
+
+            try await dryRun.measureSeparately(operation)
+            try await dryRun.measureSeparately(operation, in: [unused])
+            let without = await dryRun.measured(in: [])[operation]?.bytes
+            let with = await dryRun.measured(in: [unused])[operation]?.bytes
+            #expect(without == alone)
+            #expect(with == max(0, added))
+
+            let merge = try #require(planner.opportunities.first { $0.id == operation })
+            #expect(OptimizationCounts.removed(by: merge).map(\.number) == [1])
+            #expect(OptimizationCounts.removed(by: merge, withUnused: false).map(\.number) == [41])
+            // the number of the plan itself
+            #expect(try planner.plan(selection: [operation]).styles?.mergedNames == 41)
+            #expect(try planner.plan(selection: [operation, unused]).styles?.mergedNames == 1)
+            // and so do the counts of a report: of 43 names, one or forty-one go
+            for (selection, after) in [([operation], 2), ([operation, unused], 42)] {
+                let counts = OptimizationCounts.counts(
+                    of: planner.opportunities, sheets: [], selected: Set(selection))
+                #expect(counts[operation]?.map(\.after) == [Int64(after)], "\(selection)")
             }
         }
     }

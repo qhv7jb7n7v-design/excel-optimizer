@@ -153,6 +153,9 @@ public struct ComparisonRenderer: Sendable {
         if result.removedStyleCount > 0 {
             lines.append("- " + text("md.validate.removed.styles", [.literal(number(result.removedStyleCount))]))
         }
+        if result.mergedStyleCount > 0 {
+            lines.append("- " + text("md.validate.removed.mergedStyles", [.literal(number(result.mergedStyleCount))]))
+        }
         if names > 0 { lines += ["", text("md.validate.removed.outside")] }
         return lines
     }

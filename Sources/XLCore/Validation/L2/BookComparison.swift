@@ -141,11 +141,13 @@ public struct BookComparisonResult: Codable, Sendable, Hashable {
     public let partsSearched: Int
     /// Cell styles the copy lacks and nothing used. Not a difference. 0 if one of those that went is in use.
     public let removedStyleCount: Int
+    /// Cell styles whose formats are on a style of the same look now. Not a difference either.
+    public let mergedStyleCount: Int
 
     init(
         partsCompared: Int, sheetsCompared: Int, sheetDifferences: Set<L2Difference>,
         partDifferences: Set<BookPartDifference>, expectedAbsences: Set<BookExpectedAbsence>,
-        unreadable: Set<BookUnreadablePart>, names: BookComparisonNames, removedStyles: Int
+        unreadable: Set<BookUnreadablePart>, names: BookComparisonNames, removedStyles: Int, mergedStyles: Int
     ) {
         func shown<Item: Comparable>(_ items: Set<Item>) -> [Item] { Array(items.sorted().prefix(Self.listLimit)) }
         self.partsCompared = partsCompared
@@ -168,6 +170,7 @@ public struct BookComparisonResult: Codable, Sendable, Hashable {
         removedLinkCount = names.linkCount
         partsSearched = names.partsSearched
         removedStyleCount = removedStyles
+        mergedStyleCount = mergedStyles
         outcome =
             !sheetDifferences.isEmpty || !partDifferences.isEmpty || !names.differences.isEmpty
             ? .different : unreadable.isEmpty ? .same : .incomplete
@@ -286,6 +289,7 @@ private final class BookComparisonRun {
     /// By OPC key: the style sheet, if it is that of the source without some names and their samples.
     private var matchedStyles: String?
     private var removedStyles = 0
+    private var mergedStyles = 0
 
     init(old: Book, new: Book) {
         self.old = old
@@ -296,7 +300,7 @@ private final class BookComparisonRun {
         BookComparisonResult(
             partsCompared: parts, sheetsCompared: sheets, sheetDifferences: sheetDifferences,
             partDifferences: partDifferences, expectedAbsences: expected, unreadable: unreadable, names: names,
-            removedStyles: removedStyles)
+            removedStyles: removedStyles, mergedStyles: mergedStyles)
     }
 
     private func checkCancellation() throws(CancellationError) {
@@ -706,8 +710,11 @@ private final class BookComparisonRun {
         let removal: L2StyleRemoval
         do throws(SheetFormError) {
             let before = try L2StyleSheet.read(try stream(part, old), limits: old.limits)
-            guard let found = before.removal(in: try L2StyleSheet.read(try stream(twin, new), limits: old.limits))
-            else { return false }
+            let after = try L2StyleSheet.read(try stream(twin, new), limits: old.limits)
+            // only unused names gone, or some merged too: the second rule takes what the first does not
+            guard let found = before.removal(in: after) ?? before.removal(in: after, merging: true) else {
+                return false
+            }
             removal = found
         } catch {
             try checkCancellation()
@@ -721,10 +728,22 @@ private final class BookComparisonRun {
         } catch {
             throw CancellationError()
         }
-        if answer.isUsed {
+        var isUsed = answer.isUsed
+        // a formula of Excel 4 may tell the name of the style of a cell, and a merge changes it
+        if removal.moved > 0, !isUsed {
+            let function = L2StyleNameFunction(
+                old.package, graph: old.graph, workbook: old.mainPart, limits: old.limits)
+            do throws(L2Error) {
+                isUsed = try function.isThere()
+            } catch {
+                throw CancellationError()
+            }
+        }
+        if isUsed {
             differs(part, .changed)
         } else {
-            removedStyles = removal.names
+            removedStyles = removal.names - removal.moved
+            mergedStyles = removal.moved
         }
         for part in answer.unreadable {
             unreadable.insert(BookUnreadablePart(part: part, side: .source, reason: .unclear))

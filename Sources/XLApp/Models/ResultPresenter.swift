@@ -117,7 +117,9 @@ public struct ResultPresenter: Sendable {
         }
         guard l2.passed else { return localizer.string(UIKey.optimizeResultSemanticsFailed.rawValue) }
         // "0 sheets" would say that nothing was checked
-        let styles = report.selected.contains(NamedStyleOptimizer.opportunityID)
+        let styles = report.selected.contains {
+            $0 == NamedStyleOptimizer.opportunityID || $0 == NamedStyleMergeOptimizer.opportunityID
+        }
         var lines: [String] = []
         if l2.sheetsChecked > 0 || l2.partsChecked == 0 {
             lines.append(

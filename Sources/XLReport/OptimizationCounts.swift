@@ -14,9 +14,15 @@ public enum OptimizationCounts {
         var total: Int64?
     }
 
-    /// The rows, columns and rules RANGE-002 and RANGE-003 take away, and the styles STYLE-003 does; empty for every
-    /// other operation.
-    public static func removed(by opportunity: OptimizationOpportunity) -> [Removed] {
+    /// The rows, columns and rules RANGE-002 and RANGE-003 take away, and the styles STYLE-003 and STYLE-002 do; empty
+    /// for every other operation. `withUnused`: STYLE-003 is selected, so STYLE-002 gets what it leaves.
+    public static func removed(by opportunity: OptimizationOpportunity, withUnused: Bool = true) -> [Removed] {
+        if let styles = opportunity.changeSet.styles, styles.part == .equalNames {
+            let merged = Int64(styles.basis.mergedNames(withUnused: withUnused))
+            return merged > 0
+                ? [Removed(what: .mergedStyles, number: merged, sheets: [], total: Int64(styles.basis.names.count))]
+                : []
+        }
         if let styles = opportunity.changeSet.styles, styles.part == .unusedNames {
             let names = styles.basis.names
             let unused = Int64(names.count { $0.isUnused })
@@ -46,14 +52,34 @@ public enum OptimizationCounts {
         ].filter { $0.number > 0 }
     }
 
+    /// The counts of one opportunity for a selection: only those of STYLE-002 depend on it.
+    public static func adjusted(
+        _ counts: [OptimizationCount], of opportunity: OptimizationOpportunity,
+        among offered: [OptimizationOpportunity], _ selected: Set<OpportunityID>
+    ) -> [OptimizationCount] {
+        guard opportunity.changeSet.styles?.part == .equalNames else { return counts }
+        let found = removed(by: opportunity, withUnused: unusedIsSelected(offered, selected))
+        return found.map {
+            let total = $0.total ?? 0
+            return OptimizationCount(what: $0.what, before: total, after: total - $0.number)
+        }
+    }
+
+    public static func unusedIsSelected(
+        _ offered: [OptimizationOpportunity], _ selected: Set<OpportunityID>
+    ) -> Bool {
+        offered.contains { $0.changeSet.styles?.part == .unusedNames && selected.contains($0.id) }
+    }
+
     /// How many there are now, from the report of A-05, against what the plan takes. An analysis that counts fewer
     /// than the plan removes is wrong: no "was N" is made of it.
     public static func counts(
-        of offered: [OptimizationOpportunity], sheets: [RangeSheet]
+        of offered: [OptimizationOpportunity], sheets: [RangeSheet], selected: Set<OpportunityID>? = nil
     ) -> [OpportunityID: [OptimizationCount]] {
+        let withUnused = selected.map { unusedIsSelected(offered, $0) } ?? true
         var found: [OpportunityID: [OptimizationCount]] = [:]
         for opportunity in offered {
-            let counts = removed(by: opportunity).compactMap { removed -> OptimizationCount? in
+            let counts = removed(by: opportunity, withUnused: withUnused).compactMap { removed -> OptimizationCount? in
                 let total = removed.total ?? total(removed, sheets)
                 guard total >= removed.number else { return nil }
                 return OptimizationCount(what: removed.what, before: total, after: total - removed.number)
@@ -70,14 +96,15 @@ public enum OptimizationCounts {
         case .columns: sheets.reduce(0) { $0 + Int64($1.tail?.formattedColumns ?? 0) }
         case .rules:
             sheets.filter { removed.sheets.contains($0.part) }.reduce(0) { $0 + Int64($1.rules?.total ?? 0) }
-        case .styles: removed.total ?? 0
+        case .styles, .mergedStyles: removed.total ?? 0
         }
     }
 
     /// What the texts `md.optimize.count.*` take: "was N, will be M"; of the styles how many go, out of how many.
     public static func arguments(_ count: OptimizationCount, _ localizer: Localizer) -> [TextArgument] {
         let numbers =
-            count.what == .styles ? [count.before - count.after, count.before] : [count.before, count.after]
+            count.what == .styles || count.what == .mergedStyles
+            ? [count.before - count.after, count.before] : [count.before, count.after]
         return numbers.map { .literal(localizer.integer($0)) }
     }
 
@@ -95,7 +122,9 @@ public enum OptimizationCounts {
         "LINK-001.linkNumberInUnknownPlace", "LINK-001.notExternalLink", "LINK-001.relationshipUsed",
         "STYLE-003.binaryWorkbook", "STYLE-003.noStyleSheet", "STYLE-003.unexpectedMarkup",
         "STYLE-003.invalidReference", "STYLE-003.limitExceeded", "STYLE-003.unsupportedEncoding",
-        "STYLE-003.unreadableTable",
+        "STYLE-003.unreadableTable", "STYLE-002.binaryWorkbook", "STYLE-002.noStyleSheet",
+        "STYLE-002.unexpectedMarkup", "STYLE-002.invalidReference", "STYLE-002.limitExceeded",
+        "STYLE-002.unsupportedEncoding", "STYLE-002.unreadableTable", "STYLE-002.macroFunction",
     ]
 
     /// What the findings say once this selection is known. A sheet without data stays as it is until

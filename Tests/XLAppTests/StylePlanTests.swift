@@ -12,6 +12,7 @@ import XLReport
 // The card of STYLE-003 and its result (design 5.2, 4.6). With XLOPT_PLAN_SNAPSHOTS=<folder> the pictures are written.
 
 private let styles = NamedStyleOptimizer.opportunityID
+private let equal = NamedStyleMergeOptimizer.opportunityID
 private let source = PlanSource(name: "book.xlsx", size: 40_000)
 
 /// As many unused styles as asked, whatever the book holds: for the card only.
@@ -179,6 +180,68 @@ private struct ManyStyles: Optimizer {
         let new = try #require(try await service.run(done.copy) { _ in }.preflight)
         let answer = try #require(try await BookComparison.answer(source: old, copy: new))
         #expect(answer.result.removedStyleCount == 2)
+    }
+
+    /// STYLE-002 is MEDIUM, not ticked, asks for its own word and promises no speed (design 5.2, 5).
+    @Test(arguments: ReportLanguage.allCases)
+    func theCardAndTheResultOfTheMerge(language: ReportLanguage) async throws {
+        let ru = language == .ru
+        let model = try await settled(AnalysisFixtures.url("STYLE-002/pos_merge_basic.xlsx"))
+        let plan = try #require(model.planScreen(source: source, language: language))
+        let card = try #require(plan.cards.first { $0.id == equal })
+        #expect(!card.isSelected && card.risk == .medium)
+        #expect(
+            card.title == (ru ? "Объединение одинаковых стилей ячеек" : "Merging of identical cell styles"))
+        #expect(
+            card.summary
+                == (ru
+                    ? "Вид ячеек не изменится, у части ячеек сменится имя стиля."
+                    : "Cells will look the same; some will have another style name."))
+        #expect(
+            card.warning
+                == (ru
+                    ? "Правка общего стиля изменит все его ячейки." : "Editing a merged style changes all its cells."))
+        #expect(
+            OptimizeCard.planned(card.counts, ReportText(language: language))
+                == [
+                    ru
+                        ? "Стилей ячеек, которые выглядят так же, как другие: 1 из 3"
+                        : "Cell styles that look like another one: 1 of 3"
+                ])
+        #expect(card.notes == [ru ? "Например: «Alpha 2»" : "For example: “Alpha 2”"])
+        #expect(planRawKeys(in: plan) == [])
+        try snapshot(
+            OptimizePlanView(screen: plan, text: ReportText(language: language)).padding(24),
+            "card-merge-\(language.rawValue)")
+
+        model.toggle(equal)
+        await model.settle()
+        model.requestSave()
+        guard case .confirming(let asked) = model.phase else {
+            Issue.record("nothing was asked: \(model.phase)")
+            return
+        }
+        #expect(asked == [.namedStyleMerge])
+        // add-ins, macros and Ctrl+End are said before the word is given
+        let question = ConfirmationPresenter(language: language).item(.namedStyleMerge, sheets: 0).text
+        for word in ru ? ["Надстройки", "молча", "Ctrl+End"] : ["Add-ins", "silently", "Ctrl+End"] {
+            #expect(question.contains(word), "\(word)")
+        }
+
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let done = try await written("STYLE-002/pos_merge_basic.xlsx", only: [equal], language, in: folder)
+        let row = try #require(done.result.rows.first { $0.id == equal.rawValue })
+        #expect(
+            row.detail
+                == (ru ? "Объединено стилей ячеек с такими же: 1" : "Cell styles merged with identical ones: 1"))
+        #expect(
+            done.result.semantics
+                == (ru
+                    ? "Стили проверены: у каждого формата ячейки тот же вид."
+                    : "Styles checked: every cell format looks the same."))
+        #expect(planRawKeys(in: done.result) == [])
+        try snapshot(resultView(done.result, language), "result-merge-\(language.rawValue)")
     }
 
     /// Names alone change no sheet either.

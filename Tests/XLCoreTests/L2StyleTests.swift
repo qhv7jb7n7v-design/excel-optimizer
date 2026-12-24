@@ -845,10 +845,12 @@ private func merged(_ old: StyleSheetText, to target: Int) -> StyleSheetText {
     /// Fonts of different numbers may be one font, and a format of one number one code.
     @Test func theLookIsOfWhatTheNumbersPointTo() async throws {
         var old = twins
-        old.fonts = "<fonts count=\"3\"><font><sz val=\"11\"/></font><font><sz val=\"12\"/></font><font><sz val=\"12\"/></font></fonts>"
+        old.fonts =
+            "<fonts count=\"3\"><font><sz val=\"11\"/></font><font><sz val=\"12\"/></font><font><sz val=\"12\"/></font></fonts>"
         old.samples[2] = sample(2)
         #expect(try await differences(from: old, to: merged(old, to: 1), outcome: oneMerged) == [])
-        old.fonts = "<fonts count=\"3\"><font><sz val=\"11\"/></font><font><sz val=\"12\"/></font><font><sz val=\"13\"/></font></fonts>"
+        old.fonts =
+            "<fonts count=\"3\"><font><sz val=\"11\"/></font><font><sz val=\"12\"/></font><font><sz val=\"13\"/></font></fonts>"
         #expect(try await differences(from: old, to: merged(old, to: 1), outcome: oneMerged) == refused)
     }
 }

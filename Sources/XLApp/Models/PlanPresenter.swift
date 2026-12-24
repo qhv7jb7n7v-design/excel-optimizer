@@ -126,11 +126,14 @@ public struct PlanPresenter: Sendable {
         let selected = selection.contains(opportunity.id)
         let title = opportunityName(opportunity.id)
         let risk = localizer.string("ui.optimize.risk.\(opportunity.risk.rawValue)")
-        let counts = input.counts[opportunity.id] ?? []
+        let counts = OptimizationCounts.adjusted(
+            input.counts[opportunity.id] ?? [], of: opportunity, among: input.proposal.opportunities, selection)
         let sized = cardFigure(opportunity, input: input, selected: selected, status: status)
         // a tidy operation is measured in things: they come first, the bytes under them
         // the plan alone says what goes, so the card has a number even when the analysis gave no "was N"
-        let removed = OptimizationCounts.removed(by: opportunity)
+        let offered = input.proposal.opportunities
+        let removed = OptimizationCounts.removed(
+            by: opportunity, withUnused: OptimizationCounts.unusedIsSelected(offered, selection))
         let counted = opportunity.benefit == .tidy && !removed.isEmpty
         let figure = counted ? countFigure(removed, counts, ifSelected: !selected) : sized
         var detail = counted ? sizeChange(sized) : cells(opportunity)
@@ -383,7 +386,7 @@ public struct PlanPresenter: Sendable {
                     UIKey.optimizeFigureRules.rawValue,
                     [.literal(localizer.integer(count.before)), .literal(localizer.integer(count.after))])
             // the figure of its card is the saving
-            case .styles: return localizer.integer(item.number)
+            case .styles, .mergedStyles: return localizer.integer(item.number)
             }
         }.joined(separator: ", ")
         return PlanFigure(
@@ -452,6 +455,7 @@ public struct PlanPresenter: Sendable {
             case "RANGE-002": .optimizeOpRange002Summary
             case "RANGE-003": .optimizeOpRange003Summary
             case "LINK-001": .optimizeOpLink001Summary
+            case "STYLE-002": .optimizeOpStyle002Summary
             case "STYLE-003": .optimizeOpStyle003Summary
             default: nil
             }
