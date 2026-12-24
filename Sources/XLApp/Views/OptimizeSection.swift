@@ -11,6 +11,7 @@ struct OptimizeContext {
     var reopen: @MainActor () -> Void = {}
     /// Shows the copy in Finder. The file was chosen by the user in the save panel, so the sandbox allows it.
     var showInFinder: @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
+    var excel = ExcelOpener.system
 }
 
 /// The section "Optimization": the plan, the write, the result or the error of the model (design 2.7 §3).
@@ -37,6 +38,7 @@ struct OptimizeSection: View {
                 OptimizeResultView(
                     screen: Self.resultScreen(report, outcome: .saved, context: context, language: language),
                     showInFinder: { context.showInFinder(report.target) },
+                    openInExcel: Self.openInExcel(report.target, excel: context.excel, text: text),
                     toPlan: { backToPlan() }, toPlanLabel: text(.optimizeResultToPlan),
                     finderLabel: text(.optimizeResultFinder),
                     checkWords: (text(.optimizeA11yCheckPassed), text(.optimizeA11yCheckFailed)))
@@ -73,6 +75,15 @@ struct OptimizeSection: View {
         .onChange(of: model.phase.stage) { _, stage in
             if stage != .plan { focusPlan = false }
         }
+    }
+
+    static func openInExcel(_ copy: URL, excel: ExcelOpener, text: ReportText) -> OpenInExcel? {
+        guard excel.isAvailable else { return nil }
+        let localizer = text.localizer
+        return OpenInExcel(
+            label: text(.optimizeResultExcel),
+            hint: ExcelOpener.isTemplate(copy) ? text(.optimizeResultExcelTemplate) : nil,
+            open: { await excel.open(copy).map { ExcelOpener.message($0, localizer: localizer) } })
     }
 
     private func backToPlan() {

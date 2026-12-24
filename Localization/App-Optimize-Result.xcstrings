@@ -2209,6 +2209,86 @@
         }
       }
     },
+    "ui.optimize.result.excel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open in Excel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть в Excel"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.excel.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel could not open the copy: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel не смог открыть копию: %1$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.result.excel.fileMissing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the file is no longer there: it was deleted or moved."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файла нет на месте: его удалили или переместили."
+          }
+        }
+      }
+    },
+    "ui.optimize.result.excel.notFound": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel was not found on this Mac."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel не найден на этом Mac."
+          }
+        }
+      }
+    },
+    "ui.optimize.result.excel.template": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel opens a template as a new workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаблон Excel открывает как новую книгу."
+          }
+        }
+      }
+    },
     "ui.optimize.result.finder": {
       "localizations": {
         "en": {

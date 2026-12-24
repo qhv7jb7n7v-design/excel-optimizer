@@ -1,5 +1,14 @@
 import SwiftUI
 
+/// The button "Open in Excel" of a saved copy.
+struct OpenInExcel {
+    let label: String
+    /// For a template: Excel makes a new workbook of it.
+    let hint: String?
+    /// The message of a failure; nil when the copy was handed over.
+    let open: @MainActor () async -> String?
+}
+
 /// The report "before / after" (design 2.7 §3.6): what was saved, by which operation, and what the check said.
 /// The bars repeat the figures as text; colour is not the only carrier of meaning.
 struct OptimizeResultView: View {
@@ -8,6 +17,10 @@ struct OptimizeResultView: View {
     let screen: ResultScreen
     /// nil when the sandbox does not let the app reveal the file (design 2.7 §3.6): the button is not shown.
     var showInFinder: (() -> Void)?
+    /// nil without a copy and without Excel on this Mac: the button is not shown.
+    var openInExcel: OpenInExcel?
+    /// Why the last click did not open the copy.
+    @State private var excelFailure: String?
     let toPlan: () -> Void
     let toPlanLabel: String
     let finderLabel: String
@@ -52,11 +65,31 @@ struct OptimizeResultView: View {
                 HStack {
                     Text(name).font(.headline).textSelection(.enabled)
                     Spacer()
+                    if let openInExcel {
+                        Button(openInExcel.label) { open(openInExcel) }
+                            .help(openInExcel.hint ?? "")
+                    }
                     if let showInFinder {
                         Button(finderLabel, action: showInFinder)
                     }
                 }
+                if let hint = openInExcel?.hint {
+                    Text(hint).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let excelFailure {
+                    Label(excelFailure, systemImage: "exclamationmark.triangle")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
             }
+        }
+    }
+
+    private func open(_ button: OpenInExcel) {
+        Task { @MainActor in
+            excelFailure = await button.open()
+            if let excelFailure { Announcement.post(excelFailure) }
         }
     }
 
