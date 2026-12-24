@@ -100,6 +100,13 @@ import XLReport
         #expect(AppSavePanel.parentWindow(main: main, key: list) === list)
         #expect(AppSavePanel.parentWindow(main: main, key: main) === list)
         #expect(AppSavePanel.parentWindow(main: nil, key: list) === list)
+        // the list was closed and ⌘S pressed at once: it is a closing sheet now, and the panel waits for it
+        #expect(!AppSavePanel.isSheetInTheWay(of: list))
+        let mark = NamesSheetWindow()
+        mark.window = list
+        mark.closes()
+        #expect(AppSavePanel.parentWindow(main: main, key: main) === main)
+        #expect(AppSavePanel.isSheetInTheWay(of: main))
         // any other sheet is the closing confirmation: the panel stays on the window under it
         main.listSheet = window()
         #expect(AppSavePanel.parentWindow(main: main, key: main.listSheet) === main)

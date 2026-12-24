@@ -22,6 +22,17 @@ struct OptimizePlanView: View {
     private struct ListSheet: Identifiable {
         let id = UUID()
         let model: NamesListModel
+        let mark = NamesSheetWindow()
+    }
+
+    /// Closed by the button or by Esc: ⌘S pressed at once must not give the panel to the sheet on its way out.
+    private var listSheet: Binding<ListSheet?> {
+        Binding(
+            get: { list },
+            set: { sheet in
+                if sheet == nil { list?.mark.closes() }
+                list = sheet
+            })
     }
 
     @AccessibilityFocusState private var headingFocused: Bool
@@ -52,8 +63,10 @@ struct OptimizePlanView: View {
             guard now, !was else { return }
             Task { @MainActor in saveFocused = true }
         }
-        .sheet(item: $list) { sheet in
-            NamesListView(model: sheet.model, text: text, isSource: isSource, close: { list = nil })
+        .sheet(item: listSheet) { sheet in
+            NamesListView(
+                model: sheet.model, text: text, isSource: isSource, mark: sheet.mark,
+                close: { listSheet.wrappedValue = nil })
         }
     }
 

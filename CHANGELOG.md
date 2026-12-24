@@ -5,6 +5,42 @@
 
 All notable changes by version. Full release notes (RU/EN) are in [docs/release-notes/](docs/release-notes/).
 
+## [0.5.0] — не выпущена / unreleased
+
+«Диагностика»: программа показывает, что в книге не так, и убирает лишние стили ячеек. / “Diagnostics”: the app shows
+what is wrong in a workbook and removes unneeded cell styles.
+
+- Раздел «Проблемы» вместо «Находок»: по темам, с «чем грозит» / «почему важно» и «что делать»; в JSON — тема каждой
+  проблемы. / “Problems” instead of “Findings”: by topic, with what it can lead to (or why it matters) and what to do; the
+  topic of each is in the JSON.
+- STYLE-003: удаление неиспользуемых стилей ячеек; в книгах с макросами — с подтверждением `macrosMayUseStyleNames`,
+  имена из текста макросов остаются. / STYLE-003: removal of unused cell styles; in workbooks with macros it needs the
+  confirmation `macrosMayUseStyleNames`, and names found in the text of macros stay.
+- STYLE-002: объединение одинаковых стилей ячеек, подтверждение `namedStyleMerge`. / STYLE-002: merging of identical cell
+  styles, confirmation `namedStyleMerge`.
+- Анализ стилей (A-04), формул (A-08) и книг из Google Sheets (GSHEET-001). Формулы программа не исправляет. / Analysis of
+  styles (A-04), formulas (A-08) and workbooks from Google Sheets (GSHEET-001). Formulas are not repaired.
+- Предупреждение перед сохранением, если книга может не открыться в Excel. / A notice before saving if the workbook may
+  not open in Excel.
+- «Открыть в Excel» на экране результата; «Новые версии…» в меню и строка о версии старше 60 дней; сама программа в сеть
+  не ходит. / “Open in Excel” on the result screen; “New Versions…” in the menu and a line about a version older than 60
+  days; the app itself does not go online.
+- Окна сохранения копии и отчёта ждут, пока закроется список имён или другой лист, и только потом открываются. / The
+  windows that save a copy or a report wait until the list of names or another sheet has closed.
+- Сохранённый список имён содержит все имена и связи, а не только показанные. Связи, которые остаются, не спрашивают
+  подтверждения. / The saved list of names holds all names and links, not only those shown. Links that stay are not asked
+  about.
+- Меньше лишних отказов при удалении имён и связей и при проверке копии. / Fewer needless refusals when names and links
+  are removed and when a copy is checked.
+- Строже: цепочка вычислений спрашивает подтверждение и тогда, когда настройки расчёта не читаются ясно; пороги
+  условного форматирования учитываются как формулы; другие части файла не принимаются за настройки принтера; листы
+  макросов Excel 4 узнаются надёжнее. / Stricter: the calculation chain asks for a confirmation also when the calculation
+  settings cannot be read clearly; thresholds of conditional formats count as formulas; other parts of the file are not
+  taken for printer settings; Excel 4 macro sheets are recognized more reliably.
+- `xlopt anonymize` (экспериментальная): копии реже повреждаются, разные имена остаются разными, переписывается больше
+  служебных мест; файл с комментариями в ZIP отклоняется. / `xlopt anonymize` (experimental): fewer damaged copies,
+  different names stay different, more places are rewritten; a file with comments in its ZIP is refused.
+
 ## [0.4.0]
 
 «Имена и связи»: удаление имён и внешних связей, которыми в книге ничто не пользуется. Исправления, готовившиеся как

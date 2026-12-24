@@ -11,6 +11,8 @@ struct NamesListView: View {
     /// The opened file by name, a link or a hard link: never written over (НФТ-1).
     var isSource: (URL) -> Bool = { _ in false }
     var panel: any SavePanel = AppSavePanel()
+    /// Gets the window of the sheet, for the one that presents it.
+    var mark = NamesSheetWindow()
     let close: () -> Void
 
     @State private var failure: String?
@@ -43,7 +45,7 @@ struct NamesListView: View {
         .padding(20)
         .frame(width: 640, height: WindowMetrics.minimumHeight - 80)
         .accessibilityElement(children: .contain)
-        .background(SheetMark().accessibilityHidden(true))
+        .background(SheetMark(sheet: mark).accessibilityHidden(true))
         .onDisappear {
             // a panel still open over this sheet goes with it
             saving?.cancel()
@@ -165,15 +167,34 @@ struct NamesListView: View {
     }
 }
 
-/// Names the window of the sheet, so that a panel is attached to it and not to the window under it.
+/// The window of the sheet of names. While the list is up, a panel is attached to it and not to the window under
+/// it; once it is closing it is a sheet like any other, and a panel waits until it has gone.
+@MainActor final class NamesSheetWindow {
+    weak var window: NSWindow?
+
+    func closes() {
+        window?.identifier = nil
+    }
+}
+
 private struct SheetMark: NSViewRepresentable {
     final class Mark: NSView {
+        var sheet: NamesSheetWindow?
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             window?.identifier = AppSavePanel.namesListWindow
+            sheet?.window = window
         }
     }
 
-    func makeNSView(context: Context) -> Mark { Mark() }
+    let sheet: NamesSheetWindow
+
+    func makeNSView(context: Context) -> Mark {
+        let mark = Mark()
+        mark.sheet = sheet
+        return mark
+    }
+
     func updateNSView(_ view: Mark, context: Context) {}
 }
