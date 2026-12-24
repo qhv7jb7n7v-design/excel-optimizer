@@ -84,6 +84,7 @@ public struct NamedStyleMergeOptimizer: Optimizer {
                     Self.opportunityID, .equalNames,
                     SizeEstimate(bytes: saved, confidence: Fixed1(rounding: 0.5)))
             ],
+            findings: graph.macroFindings(factory),
             examples: [
                 Self.opportunityID: merged.prefix(OperationExample.limit).map {
                     OperationExample(name: graph.scan.styles[$0].name)

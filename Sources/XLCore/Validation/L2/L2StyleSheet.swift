@@ -711,83 +711,12 @@ private final class L2StyleSheetHandler: XMLTagHandler {
     }
 }
 
-// MARK: - who asks for a name
-
-/// Whether the book has `GET.CELL` in its workbook part or on a macro sheet of Excel 4, in any case: with it a formula
-/// may tell what style a cell has, and the merge of styles changes that (card O-06, 2.4). The bytes of those parts are
-/// looked through, not their elements.
-package struct L2StyleNameFunction: Sendable {
-    private static let word = Array("get.cell".utf8)
-
-    private let package: ZipPackage
-    /// The workbook part and the macro sheets.
-    package let parts: [PartName]
-
-    package init(_ package: ZipPackage, graph: PackageGraph, workbook: PartName, limits: ReadLimits) {
-        self.package = ZipPackage(
-            file: package.file, index: package.index, limits: limits,
-            budget: DecompressionBudget(limit: limits.maxTotalUncompressedBytes))
-        var parts: Set<PartName> = [workbook]
-        for relationship in graph.relationships(from: workbook)
-        where relationship.kind == .xlMacrosheet || relationship.kind == .xlIntlMacrosheet {
-            if case .part(let part) = relationship.target { parts.insert(part) }
-        }
-        for part in package.index.parts {
-            let type = graph.contentTypes.contentType(of: part)?.lowercased() ?? ""
-            if part.asciiLowercased.contains("/macrosheets/") || type.hasSuffix("macrosheet+xml") {
-                parts.insert(part)
-            }
-        }
-        self.parts = parts.sorted()
-    }
-
-    /// A part that cannot be read may have it.
-    package func isThere() throws(L2Error) -> Bool {
-        for part in parts {
-            do throws(PartReadError) {
-                if try has(try package.stream(part)) { return true }
-            } catch {
-                if Task.isCancelled { throw .cancelled }
-                return true
-            }
-        }
-        return false
-    }
-
-    /// The zero bytes are left out, so that UTF-16 of either order reads as UTF-8 does for these letters.
-    private func has(_ source: any ByteSource) throws(PartReadError) -> Bool {
-        var buffer = [UInt8](repeating: 0, count: 64 << 10)
-        var matched = 0
-        while true {
-            var outcome: Result<Int, PartReadError> = .success(0)
-            buffer.withUnsafeMutableBytes { bytes in
-                do throws(PartReadError) {
-                    outcome = .success(try source.read(into: bytes))
-                } catch {
-                    outcome = .failure(error)
-                }
-            }
-            let count = try outcome.get()
-            if count == 0 { return false }
-            for byte in buffer[..<count] where byte != 0 {
-                let folded = byte >= 0x41 && byte <= 0x5A ? byte | 0x20 : byte
-                if folded == Self.word[matched] {
-                    matched += 1
-                    if matched == Self.word.count { return true }
-                } else {
-                    matched = folded == Self.word[0] ? 1 : 0
-                }
-            }
-        }
-    }
-}
-
 // MARK: - who says a name
 
 /// Looks through all of the source for the names that went and for the GUIDs of `xr:uid`. The name of a style stands in
 /// the text of a macro (`L2StyleMacros`) and in attributes such as `dataCellStyle`, whatever part they are in and
 /// whatever its type says: only a picture that does not begin as markup is left out. Every other part is unpacked, and
-/// parsed only if it is markup with the bytes `CellStyle` in it.
+/// parsed only if it is markup: to its root, to its end if that is a macro sheet or it has the bytes `CellStyle`.
 struct L2StyleMentions: Sendable {
     /// With a budget of its own: this is one more reading of the whole book.
     let package: ZipPackage
@@ -805,6 +734,8 @@ struct L2StyleMentions: Sendable {
     struct Answer: Sendable {
         /// Something else in the book says one of the names or GUIDs.
         var isUsed = false
+        /// A formula may ask for the name of the style of a cell: a merge changes the answer.
+        var asksStyleName = false
         /// Such a part may say anything.
         var unreadable: [PartName] = []
     }
@@ -814,6 +745,7 @@ struct L2StyleMentions: Sendable {
     private struct PartAnswer: Sendable {
         let part: PartName
         var saysName = false
+        var asksStyleName = false
         var ids: [L2StyleID: Int] = [:]
         var isUnreadable = false
     }
@@ -834,6 +766,7 @@ struct L2StyleMentions: Sendable {
                 switch done {
                 case .success(let found):
                     if found.saysName { answer.isUsed = true }
+                    if found.asksStyleName { answer.asksStyleName = true }
                     if found.isUnreadable { answer.unreadable.append(found.part) }
                     ids.merge(found.ids, uniquingKeysWith: +)
                 case .failure(let error):
@@ -874,12 +807,13 @@ struct L2StyleMentions: Sendable {
             answer.ids = search.counts
             if declared == .markup || search.beginsAsMarkup {
                 if !search.isEncodingKnown { throw .unreadable(row: nil) }
+                answer.asksStyleName = search.asksStyleName
                 if search.saysCellStyle {
                     let reader = L2StyleAttributeReader(texts: removal.texts)
                     try reader.read(try open(part), limits: limits)
                     answer.saysName = reader.found
                 }
-                if !answer.saysName, search.mayBeMacroSheet {
+                if !answer.saysName {
                     answer.saysName = try macros.areSaid(bySheet: try open(part), limits)
                 }
             }
@@ -907,6 +841,7 @@ struct L2StyleSearch {
     /// the end of a chunk is whole in the next look. One that was whole already is not counted again, see `seen`.
     private static let carry = 2 * L2StyleID.length - 2
     private static let word = Array("cellstyle".utf8)
+    private static let nameFunctions = [Array("get.cell".utf8), Array("evaluate".utf8)]
     /// Where `y` is in the word, the rarest of its letters in the markup of a sheet.
     private static let mark = 6
 
@@ -914,6 +849,8 @@ struct L2StyleSearch {
     private let chunk: Int
     private(set) var counts: [L2StyleID: Int] = [:]
     private(set) var saysCellStyle = false
+    /// `GET.CELL(` or `EVALUATE(`, which may call it.
+    private(set) var asksStyleName = false
     private var head: [UInt8] = []
 
     /// Of a part that is XML.
@@ -935,17 +872,6 @@ struct L2StyleSearch {
 
     /// OLE objects and projects of macros, by the signature of [MS-CFB] 2.2.
     var isCompoundFile: Bool { head.starts(with: [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) }
-
-    /// The name of the root of a macro sheet stands near the start; whether it is the root, a reader has to say.
-    var mayBeMacroSheet: Bool {
-        // the first letter stands in the word once: a match that fails begins anew at that byte or not at all
-        let word = Array("macrosheet".utf8)
-        var matched = 0
-        for byte in head where byte != 0 && matched < word.count {
-            matched = byte == word[matched] ? matched + 1 : byte == word[0] ? 1 : 0
-        }
-        return matched == word.count
-    }
 
     init(ids: Set<L2StyleID>, chunk: Int = 256 << 10) {
         self.ids = ids
@@ -989,6 +915,7 @@ struct L2StyleSearch {
     /// `seen`: the bytes at the start that an earlier call had too.
     private mutating func look(_ bytes: UnsafeBufferPointer<UInt8>, seen: Int) {
         if !saysCellStyle { saysCellStyle = Self.hasWord(bytes) }
+        if !asksStyleName { asksStyleName = Self.hasNameFunction(bytes) }
         guard !ids.isEmpty else { return }
         Self.each(UInt8(ascii: "-"), in: bytes) { dash in
             for stride in [1, 2] {
@@ -1011,6 +938,31 @@ struct L2StyleSearch {
                 found = isWord(bytes, at: index - mark, stride: 1) || isWord(bytes, at: index - 2 * mark, stride: 2)
                 return !found
             }
+        }
+        return found
+    }
+
+    /// Of any case, with a few blanks before the bracket.
+    private static func hasNameFunction(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        var found = false
+        each(UInt8(ascii: "("), in: bytes) { bracket in
+            for stride in [1, 2] where !found {
+                var end = bracket - stride
+                var blanks = 0
+                while end >= 0, blanks < 8, bytes[end] <= 0x20, bytes[end] != 0 {
+                    end -= stride
+                    blanks += 1
+                }
+                found = nameFunctions.contains { function in
+                    let start = end - (function.count - 1) * stride
+                    guard start >= 0 else { return false }
+                    return function.indices.reversed().allSatisfy { index in
+                        let byte = bytes[start + index * stride]
+                        return (byte &- 0x41 < 26 ? byte + 0x20 : byte) == function[index]
+                    }
+                }
+            }
+            return !found
         }
         return found
     }
@@ -1114,7 +1066,7 @@ struct L2StyleMacros: Sendable {
     }
 }
 
-/// Every text of a part whose root is a `macrosheet`, in any namespace.
+/// Every text of a part whose root is a `macrosheet`, in any namespace; of any other part nothing but the root.
 private final class L2MacroSheetReader: XMLTagHandler {
     private let macros: L2StyleMacros
     private(set) var found = false

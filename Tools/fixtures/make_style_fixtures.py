@@ -380,6 +380,10 @@ def build_style002():
         "</workbook>", '<definedNames><definedName name="q">GET.CELL(40,Sheet1!$A$1)</definedName></definedNames></workbook>')
     assert "GET.CELL" in asks["xl/workbook.xml"]
     s2("neg_merge_get_cell.xlsx", asks, blockers=["macroFunction"], note="a formula asks for the name of a style")
+    works = book(styles(twins, cellxfs=USED), TWO)
+    works["xl/workbook.xml"] = works["xl/workbook.xml"].replace(
+        "</workbook>", '<definedNames><definedName name="q">EVALUATE(Sheet1!$D$1)</definedName></definedNames></workbook>')
+    s2("neg_merge_evaluate.xlsx", works, blockers=["macroFunction"], note="EVALUATE may ask for the name of a style")
 
 
 # ------------------------------------------------------------------ O-06

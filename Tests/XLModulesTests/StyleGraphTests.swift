@@ -438,7 +438,49 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
     }
 }
 
+/// Longer than the first bytes that are kept of a part.
+private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long ", count: 2_000) + "-->"
+
+@Suite struct StyleRootFinderTests {
+    @Test(arguments: [
+        ("<macrosheet>", true), ("<macrosheet a=\"1\">", true), ("<macrosheet/>", true), ("<x:macrosheet\n>", true),
+        ("<?xml version=\"1.0\"?>\n<!-- a - b -> c --><?p <q ?><macrosheet>", true),
+        ("<!---> <a> --><macrosheet>", true), ("<!-- <macrosheet> --><a>", false), ("<?p <macrosheet> ?><a>", false),
+        ("<macrosheets>", false), ("<macroshee>", false), ("<macrosheet:a>", false), ("<Macrosheet>", false),
+        ("<a><macrosheet>", false), ("<!DOCTYPE a><macrosheet>", false), ("macrosheet", false), ("<macrosheet", false),
+    ])
+    func theRoot(text: String, isMacroSheet: Bool) {
+        for bytes in [Array(text.utf8), utf16(text)] {
+            for step in [1, 3, 1_000] {
+                var finder = StyleRootFinder()
+                var rest = bytes[...]
+                while !rest.isEmpty {
+                    finder.feed(rest.prefix(step))
+                    rest = rest.dropFirst(step)
+                }
+                #expect(finder.isMacroSheet == isMacroSheet, "\(text) \(step)")
+            }
+        }
+    }
+}
+
 @Suite struct StyleMentionScannerTests {
+    /// A call is found wherever a piece ends, with blanks before the bracket and in either case.
+    @Test(arguments: [1, 2, 7, 24, 25, 35, 64, 1_000])
+    func aCallAcrossPieces(step: Int) {
+        for (text, isCall) in [
+            ("GET.CELL(", true), ("evaluate   (", true), ("Evaluate\u{20}\n(", true), ("GETCELL(", false),
+            ("VALUATE(", false), ("EVALUATE)(", false), ("get.cell", false), ("(evaluate", false),
+        ] {
+            for lead in 0...3 {
+                let whole = String(repeating: "(", count: lead) + "abcdefgh" + text + " tail"
+                for bytes in [Array(whole.utf8), utf16(whole)] {
+                    #expect(Self.hits(bytes, step: step).asksStyleName == isCall, "\(text) \(lead)")
+                }
+            }
+        }
+    }
+
     private static func hits(_ bytes: [UInt8], step: Int) -> StyleMentionHits {
         var scanner = StyleMentionScanner(StyleSearch(guids: [bare.lowercased()]))
         var start = 0
@@ -528,6 +570,8 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
         ("xl/odd.xml", "<macroshee><f>Foo</f></macroshee>", false),
         ("xl/odd.xml", "<macrosheet><f>Fo</f><f>o</f></macrosheet>", false),
         ("xl/odd.xml", "<sheet><f>Foo</f></sheet>", false),
+        ("xl/odd.xml", "\(longHead)<macrosheet><f>Foo</f></macrosheet>", true),
+        ("xl/odd.xml", "\(longHead)<sheet a=\"macrosheet\"><f>Foo</f></sheet>", false),
     ])
     func aMacroSheet(path: String, text: String, isHeld: Bool) async throws {
         for bytes in [Array(text.utf8), utf16(text)] {

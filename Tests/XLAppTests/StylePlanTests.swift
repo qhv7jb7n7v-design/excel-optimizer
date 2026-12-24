@@ -129,6 +129,24 @@ private struct ManyStyles: Optimizer {
             "card-macros-\(language.rawValue)")
     }
 
+    /// The card and the sheet of confirmations say whether the macros were searched for the names.
+    @Test(arguments: [
+        ("pos_macro_says_name.xlsm", "vba", ["искались в тексте макросов", "were searched"]),
+        ("pos_macro_unreadable.xlsm", "vbaUnreadable", ["имена стилей в них не проверены", "could not be read"]),
+    ])
+    func whatTheSearchOfTheMacrosGave(file: String, code: String, words: [String]) async throws {
+        let model = try await settled(AnalysisFixtures.url("STYLE-003/\(file)"))
+        for (language, word) in zip([ReportLanguage.ru, .en], words) {
+            let plan = try #require(model.planScreen(source: source, language: language))
+            let card = try #require(plan.cards.first { $0.id == styles })
+            #expect(card.warning?.contains(word) == true, "\(card.warning ?? "")")
+            #expect(!plan.notDone.contains { $0.code == "STYLE-003.\(code)" })
+            let sheet = ConfirmationPresenter(language: language)
+                .presentation(proposal: try #require(model.proposal), selection: [styles])
+            #expect(sheet.warnings.contains { $0.contains(word) }, "\(sheet.warnings)")
+        }
+    }
+
     /// From 1 000 styles on the card promises a faster save; a long or broken name keeps to its line.
     @Test(arguments: ReportLanguage.allCases)
     func aGreatManyStyles(language: ReportLanguage) async throws {

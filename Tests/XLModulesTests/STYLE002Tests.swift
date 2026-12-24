@@ -29,11 +29,12 @@ private func fixture(_ name: String) -> URL { Fixtures.url("STYLE-002/\(name)") 
 /// `samples`: the sample of each name, when some share one; `fonts`: more of them after the two.
 private func book(
     _ names: [(String, font: Int)], used: [Int], fonts: String = "", samples numbers: [Int]? = nil,
-    workbook: String? = nil
+    workbook: String? = nil, sheet: String? = nil, extra: [PackagePart] = []
 ) -> [UInt8] {
     let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-    var parts = smallWorkbook(workbook: workbook, sheet: "<worksheet xmlns=\"\(main)\"><sheetData/></worksheet>")
+    let empty = "<worksheet xmlns=\"\(main)\"><sheetData/></worksheet>"
+    var parts = smallWorkbook(workbook: workbook, sheet: sheet ?? empty)
         .filter { $0.name != "xl/_rels/workbook.xml.rels" }
     parts.append(
         PackagePart(
@@ -57,7 +58,14 @@ private func book(
                 + "<cellStyleXfs count=\"\(count)\">\(samples)</cellStyleXfs>"
                 + "<cellXfs count=\"\(used.count + 1)\">\(formats)</cellXfs><cellStyles count=\"\(names.count + 1)\">"
                 + "<cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>\(styles)</cellStyles></styleSheet>"))
-    return zip(parts)
+    let types = extra.filter { $0.name.hasSuffix(".bin") }
+        .map { "<Override PartName=\"/\($0.name)\" ContentType=\"application/octet-stream\"/>" }.joined()
+    parts = parts.map { part in
+        guard part.name == "[Content_Types].xml" else { return part }
+        let text = String(decoding: part.data, as: UTF8.self)
+        return PackagePart(part.name, text.replacing("</Types>", with: types + "</Types>"))
+    }
+    return zip(parts + extra)
 }
 
 /// What `verify_named` of `Tools/fixtures/style_reference.py` finds wrong with each copy, and the names that are gone.
@@ -255,6 +263,43 @@ private enum MergeReference {
                 #expect(output.findings.map(\.code.rawValue) == (isOffered ? [] : ["STYLE-002.macroFunction"]))
             }
         }
+    }
+
+    /// A formula that may ask for the name of a style, in a name, a cell or a rule: no name changes.
+    @Test(arguments: [
+        ("GET.CELL(40,S!$A$1)", false), ("EVALUATE(S!$D$1)", false), ("1+evaluate (S!$D$1)", false),
+        ("EVALUATE(&quot;1+1&quot;)", false), ("SUM(S!$A$1)", true), ("VALUE(S!$A$1)", true), ("Evaluate+1", true),
+    ])
+    func aFormulaThatMayAskForAStyle(formula: String, isOffered: Bool) async throws {
+        let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        let sheets = [
+            "<sheetData><row r=\"1\"><c r=\"A1\"><f>\(formula)</f></c></row></sheetData>",
+            "<sheetData/><conditionalFormatting sqref=\"A1\"><cfRule type=\"expression\" priority=\"1\">"
+                + "<formula>\(formula)</formula></cfRule></conditionalFormatting>",
+        ].map { "<worksheet xmlns=\"\(main)\">\($0)</worksheet>" }
+        let workbook =
+            "<workbook xmlns=\"\(main)\" "
+            + "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets>"
+            + "<sheet name=\"S\" sheetId=\"1\" r:id=\"r1\"/></sheets><definedNames><definedName name=\"q\">"
+            + "\(formula)</definedName></definedNames></workbook>"
+        let names = [("Alpha", font: 1), ("Alpha 2", font: 1)]
+        let books =
+            [book(names, used: [1, 2], workbook: workbook)] + sheets.map { book(names, used: [1, 2], sheet: $0) }
+        for (index, bytes) in books.enumerated() {
+            try await withFile(bytes, extension: "xlsx") { url in
+                let output = try await propose(url)
+                #expect(output.opportunities.isEmpty != isOffered, "\(index)")
+                #expect(output.findings.map(\.code.rawValue) == (isOffered ? [] : ["STYLE-002.macroFunction"]))
+            }
+        }
+    }
+
+    /// Basic has a function of that name, and it is no formula.
+    @Test func aProgramIsNotAFormula() async throws {
+        let code = PackagePart("xl/other.bin", "x = Application.Evaluate(\"A1\")")
+        let bytes = book([("Alpha", 1), ("Alpha 2", 1)], used: [1, 2], extra: [code])
+        let output = try await withFile(bytes, extension: "xlsx") { try await propose($0) }
+        #expect(output.opportunities.map(\.id) == [operation])
     }
 
     /// It is asked only where cells go to `Normal`.

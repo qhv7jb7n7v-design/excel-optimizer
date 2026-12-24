@@ -21,6 +21,19 @@
   "note": "two built-in styles of one look both stay",
   "offered": false
  },
+ "neg_merge_evaluate.xlsx": {
+  "blockers": [
+   "macroFunction"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
+  },
+  "into": {},
+  "mergesIntoNormal": false,
+  "note": "EVALUATE may ask for the name of a style",
+  "offered": false
+ },
  "neg_merge_extension.xlsx": {
   "blockers": [],
   "flags": {

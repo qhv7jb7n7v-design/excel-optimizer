@@ -369,9 +369,9 @@ def apply_named(parts, plan):
 # --------------------------------------------------------------------------- STYLE-002, named styles
 
 def asks_style_names(parts):
-    """GET.CELL in the workbook part or on a macro sheet of Excel 4: a formula may tell the name of a cell's style."""
-    return any(b"get.cell" in plain(d).lower() for n, d in parts.items()
-               if n == "xl/workbook.xml" or "/macrosheets/" in "/" + n.lower())
+    """GET.CELL( or EVALUATE( anywhere in the markup: a formula may tell the name of a cell's style."""
+    return any(re.search(rb"(get\.cell|evaluate)[ \t\r\n]*\(", plain(d).lower()) for n, d in parts.items()
+               if plain(d).lstrip(b"\xef\xbb\xbf\xfe\xff \t\r\n").startswith(b"<"))
 
 def plan_merge(parts, macros=False):
     """Named styles whose samples look the same become one. Run after apply_named when STYLE-003 is selected too."""

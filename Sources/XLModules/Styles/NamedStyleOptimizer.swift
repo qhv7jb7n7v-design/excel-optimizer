@@ -67,6 +67,7 @@ public struct NamedStyleOptimizer: Optimizer {
         }
         return OptimizerOutput(
             opportunities: [opportunity(SizeEstimate(bytes: saved, confidence: Fixed1(rounding: 0.5)))],
+            findings: graph.macroFindings(factory),
             examples: [
                 Self.opportunityID: unused.prefix(OperationExample.limit).map { OperationExample(name: $0.name) }
             ])

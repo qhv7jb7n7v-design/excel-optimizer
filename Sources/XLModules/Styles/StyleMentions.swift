@@ -1,7 +1,7 @@
 // The byte search for the places that can hold a named style outside `styles.xml` (design 5.2, 4.1): an attribute
 // that ends in `CellStyle`, and the GUID of `xr:uid`. No XML is read here. Every doubt goes one way: a part that
-// matches is read properly, a GUID that matches keeps its style. The text of the macros is searched for the names
-// themselves: `StyleMacroText`.
+// matches is read properly, a GUID that matches keeps its style. The same pass looks for a formula that may tell the
+// name of a style. The text of the macros is searched for the names themselves: `StyleMacroText`.
 
 import Foundation
 import XLCore
@@ -25,10 +25,116 @@ struct StyleMentionHits: Sendable, Equatable {
     var mayNameStyle = false
     /// By the number of a GUID, how often it was seen.
     var guids: [Int: Int] = [:]
+    /// `StyleNameCall` in the bytes.
+    var asksStyleName = false
 
     mutating func add(_ other: StyleMentionHits) {
         mayNameStyle = mayNameStyle || other.mayNameStyle
+        asksStyleName = asksStyleName || other.asksStyleName
         for (number, count) in other.guids { guids[number, default: 0] += count }
+    }
+}
+
+/// `GET.CELL(`, a function of Excel 4 that may give the name of the style of a cell, and `EVALUATE(`, which works out
+/// any text. A formula with either may give another name after a merge.
+enum StyleNameCall {
+    /// Up to so many blanks may stand before the bracket.
+    static let maxBlanks = 16
+    /// How far a call may reach.
+    static let length = 8 + maxBlanks + 1
+
+    /// In either case, anywhere, also in a string. `first`: the first place where the bracket may stand.
+    static func isIn(_ bytes: UnsafeBufferPointer<UInt8>, from first: Int = 0) -> Bool {
+        guard let base = bytes.baseAddress else { return false }
+        var next = first
+        while next < bytes.count,
+            let found = memchr(base + next, Int32(UInt8(ascii: "(")), bytes.count - next)
+        {
+            let open = UnsafeRawPointer(base).distance(to: UnsafeRawPointer(found))
+            next = open + 1
+            var end = open
+            while end > 0, open - end < maxBlanks, [0x20, 0x09, 0x0A, 0x0D].contains(bytes[end - 1]) { end -= 1 }
+            guard end >= 8 else { continue }
+            let word = UnsafeBufferPointer(rebasing: bytes[(end - 8)..<end])
+            // the last letters differ from those of nearly every function
+            switch word[7] | 0x20 {
+            case UInt8(ascii: "l"): if NameBody.holds(word, "get.cell") { return true }
+            case UInt8(ascii: "e"): if NameBody.holds(word, "evaluate") { return true }
+            default: break
+            }
+        }
+        return false
+    }
+}
+
+/// Finds the name of the root in the bytes of a part, however much stands before it. Zero bytes are dropped, as in
+/// `StyleMentionScanner`.
+struct StyleRootFinder {
+    private enum Place {
+        case outside, open, instruction, declaration, comment, name, done
+    }
+
+    private static let macroSheet = Array("macrosheet".utf8)
+    private var place = Place.outside
+    /// The last two bytes, for the ends of what is skipped.
+    private var last: (UInt8, UInt8) = (0, 0)
+    /// How much of the word the name has matched since its colon; nil: it is another name.
+    private var matched: Int? = 0
+
+    /// The root is a `macrosheet`, in any namespace.
+    private(set) var isMacroSheet = false
+    var isDone: Bool { place == .done }
+
+    mutating func feed(_ bytes: some Sequence<UInt8>) {
+        for byte in bytes where byte != 0 {
+            if place == .done { return }
+            let before = last
+            last = (last.1, byte)
+            take(byte, after: before)
+        }
+    }
+
+    private mutating func take(_ byte: UInt8, after before: (UInt8, UInt8)) {
+        switch place {
+        case .done: break
+        case .outside: if byte == UInt8(ascii: "<") { place = .open }
+        case .open:
+            switch byte {
+            case UInt8(ascii: "?"): place = .instruction
+            case UInt8(ascii: "!"): place = .declaration
+            default:
+                place = .name
+                name(byte)
+            }
+        case .instruction:
+            if byte == UInt8(ascii: ">"), before.1 == UInt8(ascii: "?") { place = .outside }
+        case .declaration:
+            // only a comment may stand here: a DTD is not read at all
+            if byte != UInt8(ascii: "-") {
+                place = .done
+            } else if before.1 == byte {
+                place = .comment
+                last = (0, 0)
+            }
+        case .comment:
+            if byte == UInt8(ascii: ">"), before == (UInt8(ascii: "-"), UInt8(ascii: "-")) { place = .outside }
+        case .name: name(byte)
+        }
+    }
+
+    private mutating func name(_ byte: UInt8) {
+        switch byte {
+        case UInt8(ascii: ":"): matched = 0
+        case 0x20, 0x09, 0x0A, 0x0D, UInt8(ascii: "/"), UInt8(ascii: ">"):
+            isMacroSheet = matched == Self.macroSheet.count
+            place = .done
+        default:
+            guard let count = matched, count < Self.macroSheet.count, byte == Self.macroSheet[count] else {
+                matched = nil
+                return
+            }
+            matched = count + 1
+        }
     }
 }
 
@@ -59,6 +165,9 @@ struct StyleMentionScanner {
         append(bytes)
         if !hits.mayNameStyle { findWord(from: max(carried - Self.word.count + 1, 0)) }
         if !search.guids.isEmpty { findGUIDs(after: carried) }
+        if !hits.asksStyleName {
+            hits.asksStyleName = window.withUnsafeBufferPointer { StyleNameCall.isIn($0, from: carried) }
+        }
         if window.count > Self.overlap { window.removeFirst(window.count - Self.overlap) }
     }
 
@@ -190,8 +299,13 @@ enum StyleNameForms {
 /// The names of styles in the text of the macros: `Range.Style = "Name"`, `APPLY.STYLE("Name")`. A name has spaces and
 /// signs in it, so it is no word of the program: found anywhere, in a comment or inside another word too, it counts.
 /// Macros that cannot be read say nothing here, and neither does a name put together from pieces: for both the user is
-/// asked (`macrosMayUseStyleNames`).
+/// asked (`macrosMayUseStyleNames`), and told whether the macros were read.
 enum StyleMacroText {
+    /// What became of the search, for the user.
+    enum Search: String, Sendable {
+        case vba, vbaUnreadable
+    }
+
     enum Kind: Sendable {
         /// A compound file: only `VBAReader` can tell whether it is a project.
         case project
@@ -200,42 +314,42 @@ enum StyleMacroText {
     }
 
     private static let compoundFile: [UInt8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
-    private static let sheetWord = Array("macrosheet".utf8)
     /// Texts of a sheet are searched together, for a search costs the same for one cell as for thousands.
     private static let batch = 1 << 20
 
-    /// By the first bytes of a part, whatever it is called. A sheet also by its name, its type or its relationship, and
-    /// by the word alone: L2 looks at the root, and it must not know more macro sheets than this.
-    static func kind(of part: PartName, head: [UInt8], isXML: Bool, _ context: AnalysisContext) -> Kind? {
+    /// By the first bytes of a part, whatever it is called. A sheet by its root; also by its name, its type or its
+    /// relationship.
+    static func kind(
+        of part: PartName, head: [UInt8], isXML: Bool, root: StyleRootFinder, _ context: AnalysisContext
+    ) -> Kind? {
         if head.starts(with: compoundFile) { return .project }
         guard isXML else { return nil }
+        if root.isMacroSheet { return .sheet }
         let type = context.graph.contentTypes.contentType(of: part)?.lowercased() ?? ""
         if part.asciiLowercased.contains("/macrosheets/") || type.hasSuffix("macrosheet+xml") { return .sheet }
         let isRelated = context.graph.relationships.contains {
             ($0.kind == .xlMacrosheet || $0.kind == .xlIntlMacrosheet) && $0.target.partName == part
         }
-        return isRelated || hasSheetWord(head) ? .sheet : nil
+        return isRelated ? .sheet : nil
     }
 
-    /// Without the zeros of UTF-16, in either case. By hand: this is asked of every part, and `contains` of the
-    /// library costs hundreds of steps a byte.
-    private static func hasSheetWord(_ head: [UInt8]) -> Bool {
-        // the first byte of the word stands in it once, so a failed match can only begin anew at this very byte
-        var matched = 0
-        for byte in head where byte != 0 {
-            let letter = byte | 0x20
-            matched = letter == sheetWord[matched] ? matched + 1 : letter == sheetWord[0] ? 1 : 0
-            if matched == sheetWord.count { return true }
-        }
-        return false
+    /// Whether the package calls the part a project of VBA. Other compound files are mostly objects of other programs,
+    /// and of those nobody has to hear that they are no macros.
+    static func isCalledProject(_ part: PartName, _ context: AnalysisContext) -> Bool {
+        part.asciiLowercased.hasSuffix("/vbaproject.bin")
+            || context.graph.contentTypes.contentType(of: part)?.lowercased() == "application/vnd.ms-office.vbaproject"
+            || context.graph.relationships.contains {
+                $0.kind.rawValue == "ms:vbaProject" && $0.target.partName == part
+            }
     }
 
-    /// Those of `names` that some macro says, by `StyleNameForms`. Throws `PartReadError.io` and `CancellationError`
-    /// only.
+    /// Those of `names` that some macro says, by `StyleNameForms`, and the parts that could not be read. Throws
+    /// `PartReadError.io` and `CancellationError` only.
     static func names(
         _ names: [String], in parts: [(PartName, Kind)], of package: any ReadOnlyPackage, limits: ReadLimits
-    ) throws -> Set<String> {
-        guard !names.isEmpty else { return [] }
+    ) throws -> (said: Set<String>, unreadable: Set<PartName>) {
+        guard !names.isEmpty else { return ([], []) }
+        var unreadable: Set<PartName> = []
         var keys: [String] = []
         var owners: [Int] = []
         for (index, name) in names.enumerated() {
@@ -262,7 +376,7 @@ enum StyleMacroText {
                     for (key, isFound) in found.enumerated() where isFound { inBinary[key] = true }
                 case .unreadable(.cancelled): throw CancellationError()
                 case .unreadable(.io): throw PartReadError.io(errno: EIO)
-                case .unreadable: break
+                case .unreadable: unreadable.insert(part)
                 }
             case .sheet:
                 let texts = StyleMacroSheetTexts(batch: batch) { search.look(in: NameKey.ofBinary($0)) }
@@ -273,6 +387,7 @@ enum StyleMacroText {
                 } catch let error as PartReadError {
                     if case .io = error { throw error }
                     texts.flush()
+                    unreadable.insert(part)
                 }
                 try Task.checkCancellation()
             }
@@ -281,7 +396,7 @@ enum StyleMacroText {
         for (key, owner) in owners.enumerated() where search.found[key] || inBinary[key] {
             said.formUnion(StyleNameForms.of(names[owner]))
         }
-        return said
+        return (said, unreadable)
     }
 }
 

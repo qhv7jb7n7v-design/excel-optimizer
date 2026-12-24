@@ -558,6 +558,8 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
         ("<macrom:macrosheet xmlns:macrom=\"urn:x\"><f>Old</f></macrom:macrosheet>", true),
         ("<note about=\"macrosheet\">Old</note>", false), ("<macrosheets>Old</macrosheets>", false),
         ("<macrosheet><f>1</f>", false),
+        ("<!-- \(String(repeating: "long ", count: 2_000))--><macrosheet><f>Old</f></macrosheet>", true),
+        ("<!-- \(String(repeating: "long ", count: 2_000))--><note a=\"macrosheet\">Old</note>", false),
     ])
     func aNameOnAMacroSheet(text: String, isRefused: Bool) async throws {
         for bytes in [Array(text.utf8), utf16(text), utf16(text, bigEndian: true)] {
@@ -660,6 +662,20 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
                     try search.read(Pieces(bytes, chunk))
                     #expect(search.counts == [wanted: 2], "\(chunk) \(lead)")
                     #expect(search.saysCellStyle == (text != "x"), "\(chunk) \(lead)")
+                }
+            }
+        }
+    }
+
+    @Test(arguments: [1, 2, 7, 33, 34, 70, 71, 1_000])
+    func aCallOnTheSeamIsFound(chunk: Int) throws {
+        for (text, isCall) in [("GET.CELL(", true), ("evaluate  (", true), ("VALUATE(", false), ("Get.cell", false)] {
+            for lead in [0, 1, 8, 65, 70] {
+                let whole = String(repeating: "(", count: lead) + text + " y"
+                for bytes in [Array(whole.utf8), utf16(whole), utf16(whole, bigEndian: true)] {
+                    var search = L2StyleSearch(ids: [], chunk: chunk)
+                    try search.read(Pieces(bytes, chunk))
+                    #expect(search.asksStyleName == isCall, "\(text) \(lead)")
                 }
             }
         }
@@ -880,6 +896,20 @@ private func merged(_ old: StyleSheetText, to target: Int) -> StyleSheetText {
         lie.after(&new)
         #expect(
             try await differences(from: old, to: new, extras: [table] + lie.extras, outcome: lie.outcome) == refused)
+    }
+
+    /// In any part that is markup, whatever it is called; Basic has a function of that name.
+    @Test(arguments: [
+        ("<worksheet><f>EVALUATE(A1)</f></worksheet>", true), ("<a><formula>1+get.cell (40,A1)</formula></a>", true),
+        ("<a><f>VALUE(A1)</f></a>", false), ("<a>evaluate</a>", false), ("x = Evaluate(\"A1\")", false),
+    ])
+    func aFormulaThatMayAskForAStyle(text: String, isRefused: Bool) async throws {
+        for bytes in [Array(text.utf8), utf16(text), utf16(text, bigEndian: true)] {
+            let part = StyleBookPart("xl/odd/part.bin", "application/octet-stream", bytes: bytes)
+            #expect(
+                try await differences(from: twins, to: merged(twins, to: 1), extras: [table, part], outcome: oneMerged)
+                    == (isRefused ? refused : []))
+        }
     }
 
     @Test func moreNamesThanDeclaredAreRefused() async throws {
