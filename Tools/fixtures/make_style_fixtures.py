@@ -389,6 +389,21 @@ def build_style002():
     works["xl/workbook.xml"] = works["xl/workbook.xml"].replace(
         "</workbook>", '<definedNames><definedName name="q">EVALUATE(Sheet1!$D$1)</definedName></definedNames></workbook>')
     s2("neg_merge_evaluate.xlsx", works, blockers=["macroFunction"], note="EVALUATE may ask for the name of a style")
+    def in_cell(content, macros=False):
+        parts = book(styles(twins, cellxfs=USED), TWO, ext="xlsm" if macros else "xlsx")
+        old = parts["xl/worksheets/sheet1.xml"]
+        parts["xl/worksheets/sheet1.xml"] = old.replace("</row>", f'<c r="Z1" {content}</c></row>', 1)
+        assert parts["xl/worksheets/sheet1.xml"] != old
+        return with_macros(parts, vba_project({"Code": basic("x = 1")})) if macros else parts
+    text = 't="inlineStr"><is><t>How to evaluate(plan)</t></is>'
+    s2("pos_merge_text_of_a_cell.xlsx", in_cell(text), {"Alpha 2": "Alpha"}, samples_after=2,
+       note="the word stands in a text, not in a formula")
+    s2("neg_merge_text_and_macros.xlsm", in_cell(text, macros=True), blockers=["macroFunction"],
+       note="a macro may run the text of a cell")
+    s2("neg_merge_call_by_number.xlsx", in_cell("><f>EV&#65;LUATE&#40;D1)</f>"), blockers=["macroFunction"],
+       note="signs of the call are written by their numbers")
+    s2("neg_merge_call_in_pieces.xlsx", in_cell("><f>GET.<!-- a -->CELL<![CDATA[(40,A1)]]></f>"),
+       blockers=["macroFunction"], note="a comment and a CDATA section cut the call")
 
 
 # ------------------------------------------------------------------ O-06

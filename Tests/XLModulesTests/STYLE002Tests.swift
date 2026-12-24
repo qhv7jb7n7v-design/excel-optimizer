@@ -149,7 +149,7 @@ private enum MergeReference {
                 pairs.append([source.url.path, copy.path])
                 wanted.append((file, Array(into.keys)))
             }
-            #expect(pairs.count == 16, "\(pairs.count)")
+            #expect(pairs.count == 17, "\(pairs.count)")
             let answers = try #require(try MergeReference.answers(pairs), "the reference failed")
             for (answer, want) in Swift.zip(answers, wanted) {
                 #expect(answer.problems == [], "\(want.file)")
@@ -337,6 +337,43 @@ private enum MergeReference {
                 #expect(output.opportunities.isEmpty != isOffered, "\(index)")
                 #expect(output.findings.map(\.code.rawValue) == (isOffered ? [] : ["STYLE-002.macroFunction"]))
             }
+        }
+    }
+
+    /// The words are the same, the place tells a formula from a text; what hides a word does not matter.
+    @Test(arguments: [
+        ("<worksheet><c><f>#</f></c></worksheet>", false), ("<worksheet><c><v>#</v></c></worksheet>", true),
+        ("<worksheet><c><is><t>#</t></is></c></worksheet>", true), ("<sst><si><r><t>#</t></r></si></sst>", true),
+        ("<sst><si>#<t/></si></sst>", false), ("<sst><si><t/>#</si></sst>", false),
+        ("<sst><t>x</t><f>#</f></sst>", false), ("<sst><t>x<a/>#</t></sst>", true),
+        ("<a xmlns=\"urn:x\"><t>#</t></a>", false),
+        ("<a:p xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\"><a:t>#</a:t></a:p>", true),
+        ("<c:tx xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:v>#</c:v></c:tx>", true),
+        ("<c:tx xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:f>#</c:f></c:tx>", false),
+        ("<worksheet><dataValidation><formula1>#</formula1></dataValidation></worksheet>", false),
+    ])
+    func thePlaceDecides(text: String, isOffered: Bool) async throws {
+        let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        for call in [
+            "EVALUATE(A1)", "EVALUATE&#40;A1)", "EV&#x0041;LUATE &#10;(A1)", "G<![CDATA[ET.C]]>ELL(40,A1)",
+            "EVAL<!-- x -->UATE(A1)", "EVALUATE<?x y?>(A1)",
+        ] {
+            let end = try #require(text.firstIndex { $0 == ">" || $0 == " " })
+            let isNamed = text[end...].hasPrefix(" ")
+            let part = String(text[..<end]) + (isNamed ? "" : " xmlns=\"\(main)\"") + String(text[end...])
+            let extra = PackagePart("xl/odd.xml", part.replacing("#", with: call))
+            let bytes = book([("Alpha", 1), ("Alpha 2", 1)], used: [1, 2], extra: [extra])
+            let output = try await withFile(bytes, extension: "xlsx") { try await propose($0) }
+            #expect(output.opportunities.isEmpty != isOffered, "\(call)")
+        }
+    }
+
+    /// Without its end nobody knows what a suspicious part says; one that is not suspicious does not matter.
+    @Test func aBrokenPartMayAsk() async throws {
+        for (text, isOffered) in [("<a><b>evaluate(</b>", false), ("<a><b>evaluated(</b>", true)] {
+            let bytes = book([("Alpha", 1), ("Alpha 2", 1)], used: [1, 2], extra: [PackagePart("xl/odd.xml", text)])
+            let output = try await withFile(bytes, extension: "xlsx") { try await propose($0) }
+            #expect(output.opportunities.isEmpty != isOffered, "\(text)")
         }
     }
 

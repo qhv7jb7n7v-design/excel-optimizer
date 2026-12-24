@@ -734,7 +734,8 @@ struct L2StyleMentions: Sendable {
     struct Answer: Sendable {
         /// Something else in the book says one of the names or GUIDs.
         var isUsed = false
-        /// A formula may ask for the name of the style of a cell: a merge changes the answer.
+        /// A formula may ask for the name of the style of a cell: a merge changes the answer. In a book with macros a
+        /// text counts too: a macro may run it.
         var asksStyleName = false
         /// Such a part may say anything.
         var unreadable: [PartName] = []
@@ -745,7 +746,9 @@ struct L2StyleMentions: Sendable {
     private struct PartAnswer: Sendable {
         let part: PartName
         var saysName = false
-        var asksStyleName = false
+        var asks = L2StyleQuestions.Answer()
+        /// A sheet of macros, or a compound file: a project of macros is one.
+        var hasMacros = false
         var ids: [L2StyleID: Int] = [:]
         var isUnreadable = false
     }
@@ -762,11 +765,14 @@ struct L2StyleMentions: Sendable {
             for _ in 0..<Self.concurrentParts { startNext() }
             var answer = Answer()
             var ids: [L2StyleID: Int] = [:]
+            var (isAskedByText, hasMacros) = (false, false)
             while let done = await group.next() {
                 switch done {
                 case .success(let found):
                     if found.saysName { answer.isUsed = true }
-                    if found.asksStyleName { answer.asksStyleName = true }
+                    if found.asks.byFormula { answer.asksStyleName = true }
+                    if found.asks.byText { isAskedByText = true }
+                    if found.hasMacros { hasMacros = true }
                     if found.isUnreadable { answer.unreadable.append(found.part) }
                     ids.merge(found.ids, uniquingKeysWith: +)
                 case .failure(let error):
@@ -775,6 +781,7 @@ struct L2StyleMentions: Sendable {
                 }
                 startNext()
             }
+            if isAskedByText, hasMacros { answer.asksStyleName = true }
             // one is that of the style itself
             if ids.values.contains(where: { $0 > 1 }) { answer.isUsed = true }
             return .success(answer)
@@ -801,20 +808,23 @@ struct L2StyleMentions: Sendable {
         do throws(SheetFormError) {
             var search = L2StyleSearch(ids: removal.ids)
             let isRead = try search.read(try open(part), unlessPicture: declared == .picture)
+            answer.hasMacros = search.isCompoundFile
             if search.isCompoundFile { answer.saysName = try macros.areSaid(byProject: part, in: package, limits) }
             // a picture says nothing of styles, if it is one
             guard isRead else { return .success(answer) }
             answer.ids = search.counts
             if declared == .markup || search.beginsAsMarkup {
                 if !search.isEncodingKnown { throw .unreadable(row: nil) }
-                answer.asksStyleName = search.asksStyleName
+                if search.mayAskStyleName { answer.asks = try L2StyleQuestions.read(try open(part), limits: limits) }
                 if search.saysCellStyle {
                     let reader = L2StyleAttributeReader(texts: removal.texts)
                     try reader.read(try open(part), limits: limits)
                     answer.saysName = reader.found
                 }
                 if !answer.saysName {
-                    answer.saysName = try macros.areSaid(bySheet: try open(part), limits)
+                    let sheet = try macros.areSaid(bySheet: try open(part), limits)
+                    answer.saysName = sheet.isSaid
+                    if sheet.isMacroSheet { answer.hasMacros = true }
                 }
             }
         } catch {
@@ -844,6 +854,7 @@ struct L2StyleSearch {
     /// Of a longer run of blanks at the end of a chunk.
     private static let blanksKept = 8
     private static let nameFunctions = [Array("get.cell".utf8), Array("evaluate".utf8)]
+    private static let nameLetters = Set("get.cellevaluate(".utf8)
     /// Where `y` is in the word, the rarest of its letters in the markup of a sheet.
     private static let mark = 6
 
@@ -851,8 +862,8 @@ struct L2StyleSearch {
     private let chunk: Int
     private(set) var counts: [L2StyleID: Int] = [:]
     private(set) var saysCellStyle = false
-    /// `GET.CELL(` or `EVALUATE(`, which may call it.
-    private(set) var asksStyleName = false
+    /// `GET.CELL(` or `EVALUATE(`, or something such a call may be hidden in. `L2StyleQuestions` knows more.
+    private(set) var mayAskStyleName = false
     private var head: [UInt8] = []
 
     /// Of a part that is XML.
@@ -932,7 +943,9 @@ struct L2StyleSearch {
     /// `seen`: the bytes at the start that an earlier call had too.
     private mutating func look(_ bytes: UnsafeBufferPointer<UInt8>, seen: Int) {
         if !saysCellStyle { saysCellStyle = Self.hasWord(bytes) }
-        if !asksStyleName { asksStyleName = Self.hasNameFunction(bytes) }
+        if !mayAskStyleName {
+            mayAskStyleName = Self.hasNameFunction(bytes) || Self.hasBrokenText(bytes) || Self.hasLetterByNumber(bytes)
+        }
         guard !ids.isEmpty else { return }
         Self.each(UInt8(ascii: "-"), in: bytes) { dash in
             for stride in [1, 2] {
@@ -960,24 +973,88 @@ struct L2StyleSearch {
     }
 
     /// Of any case, with any blanks before the bracket: no two brackets have the same ones.
-    private static func hasNameFunction(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+    fileprivate static func hasNameFunction(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
         var found = false
         each(UInt8(ascii: "("), in: bytes) { bracket in
             for stride in [1, 2] where !found {
-                var end = bracket - stride
-                while end >= 0, bytes[end] <= 0x20, bytes[end] != 0 { end -= stride }
-                found = nameFunctions.contains { function in
-                    let start = end - (function.count - 1) * stride
-                    guard start >= 0 else { return false }
-                    return function.indices.reversed().allSatisfy { index in
-                        let byte = bytes[start + index * stride]
-                        return (byte &- 0x41 < 26 ? byte + 0x20 : byte) == function[index]
-                    }
-                }
+                found = isNameFunction(bytes, before: bracket, stride: stride)
             }
             return !found
         }
         return found
+    }
+
+    private static func isNameFunction(_ bytes: UnsafeBufferPointer<UInt8>, before place: Int, stride: Int) -> Bool {
+        var end = place - stride
+        while end >= 0, bytes[end] <= 0x20, bytes[end] != 0 { end -= stride }
+        return nameFunctions.contains { function in
+            let start = end - (function.count - 1) * stride
+            guard start >= 0 else { return false }
+            return function.indices.reversed().allSatisfy { index in
+                let byte = bytes[start + index * stride]
+                return (byte &- 0x41 < 26 ? byte + 0x20 : byte) == function[index]
+            }
+        }
+    }
+
+    /// A comment, a CDATA section or an instruction, but for `<?xml `: a word may go on behind it.
+    private static func hasBrokenText(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        var found = false
+        for sign in [UInt8(ascii: "!"), UInt8(ascii: "?")] where !found {
+            each(sign, in: bytes) { place in
+                for stride in [1, 2] where !found && place >= stride && bytes[place - stride] == UInt8(ascii: "<") {
+                    found = sign == UInt8(ascii: "!") || !isDeclaration(bytes, after: place, stride: stride)
+                }
+                return !found
+            }
+        }
+        return found
+    }
+
+    /// Also when the end of the bytes hides the answer: the next look has it.
+    private static func isDeclaration(_ bytes: UnsafeBufferPointer<UInt8>, after place: Int, stride: Int) -> Bool {
+        for (index, letter) in "xml ".utf8.enumerated() {
+            let next = place + (index + 1) * stride
+            guard next < bytes.count else { return true }
+            guard bytes[next] == letter || letter == 0x20 && bytes[next] <= 0x20 else { return false }
+        }
+        return true
+    }
+
+    /// A reference by number to a sign of the two words or to their bracket, or one right behind such a word: it may
+    /// be a blank. Leading zeros can go on for ever, and nobody writes them.
+    private static func hasLetterByNumber(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        var found = false
+        each(UInt8(ascii: "&"), in: bytes) { place in
+            for stride in [1, 2] where !found && place + stride < bytes.count {
+                guard bytes[place + stride] == UInt8(ascii: "#") else { continue }
+                found =
+                    isNameFunction(bytes, before: place, stride: stride)
+                    || isLetter(bytes, from: place + 2 * stride, stride: stride)
+            }
+            return !found
+        }
+        return found
+    }
+
+    private static func isLetter(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int, stride: Int) -> Bool {
+        var place = start
+        var base = 10
+        if place < bytes.count, bytes[place] == UInt8(ascii: "x") {
+            base = 16
+            place += stride
+        }
+        guard place < bytes.count, bytes[place] != UInt8(ascii: "0") else { return place < bytes.count }
+        var value = 0
+        while place < bytes.count, bytes[place] != UInt8(ascii: ";") {
+            guard let digit = Character(Unicode.Scalar(bytes[place])).hexDigitValue, digit < base, value < 0x80 else {
+                return false
+            }
+            value = value * base + digit
+            place += stride
+        }
+        guard place < bytes.count, let letter = UInt8(exactly: value) else { return false }
+        return nameLetters.contains(letter | (letter >= 0x41 ? 0x20 : 0))
     }
 
     /// `stride` 2: the low bytes of UTF-16, in either order.
@@ -1001,6 +1078,59 @@ struct L2StyleSearch {
             guard body(place) else { return }
             index = place + 1
         }
+    }
+}
+
+/// Reads a part for `GET.CELL(` and `EVALUATE(`, which may tell the name of a style: in every attribute and every text,
+/// with the references replaced and the pieces that a comment or a CDATA section cut joined.
+private final class L2StyleQuestions: XMLEventHandler {
+    struct Answer {
+        /// Where a formula may stand: anywhere but in the places below.
+        var byFormula = false
+        /// In a text or a value of a cell, of a drawing or of a chart, where Excel works nothing out.
+        var byText = false
+    }
+
+    private static let texts = XMLVocabulary([
+        XMLName(.spreadsheetML, "t"), XMLName(.spreadsheetML, "v"), XMLName(.drawingML, "t"), XMLName(.chart, "v"),
+    ])
+
+    private var answer = Answer()
+    /// By the depth: whether the open element is one of `texts`.
+    private var isText: [Bool] = []
+
+    /// A part nobody can read may ask.
+    static func read(_ source: any ByteSource, limits: ReadLimits) throws(SheetFormError) -> Answer {
+        let reader = L2StyleQuestions()
+        do throws(PartReadError) {
+            _ = try XMLReader(vocabulary: texts, limits: limits).parse(source, handler: reader)
+        } catch {
+            reader.answer.byFormula = true
+        }
+        if Task.isCancelled { throw .cancelled }
+        return reader.answer
+    }
+
+    var wantsTextRuns: Bool { true }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        isText.removeSubrange(min(element.depth, isText.count)...)
+        isText.append(element.name != nil)
+        element.forEachAttribute { _, _, value in
+            if Self.isQuestion(value) { answer.byFormula = true }
+        }
+        return answer.byFormula ? .stop : .proceed
+    }
+
+    func textRun(_ value: String, depth: Int) -> XMLDirective {
+        guard Self.isQuestion(value) else { return .proceed }
+        if isText.indices.contains(depth), isText[depth] { answer.byText = true } else { answer.byFormula = true }
+        return answer.byFormula ? .stop : .proceed
+    }
+
+    private static func isQuestion(_ text: String) -> Bool {
+        var text = text
+        return text.withUTF8 { L2StyleSearch.hasNameFunction($0) }
     }
 }
 
@@ -1034,7 +1164,9 @@ struct L2StyleMacros: Sendable {
         return found.contains(true)
     }
 
-    func areSaid(bySheet source: any ByteSource, _ limits: ReadLimits) throws(SheetFormError) -> Bool {
+    func areSaid(
+        bySheet source: any ByteSource, _ limits: ReadLimits
+    ) throws(SheetFormError) -> (isMacroSheet: Bool, isSaid: Bool) {
         let reader = L2MacroSheetReader(self)
         do throws(SpliceError) {
             _ = try XMLTagWalk.run(reader, over: L2MarkupAsUTF8(source), vocabulary: XMLVocabulary([]), limits: limits)
@@ -1042,7 +1174,7 @@ struct L2StyleMacros: Sendable {
             if error == .cancelled || Task.isCancelled { throw .cancelled }
         }
         if reader.isCancelled { throw .cancelled }
-        return reader.found
+        return (reader.isMacroSheet, reader.found)
     }
 
     func areSaid(in text: String) throws(SheetFormError) -> Bool {
@@ -1162,6 +1294,7 @@ private final class L2MacroSheetReader: XMLTagHandler {
     private let macros: L2StyleMacros
     private(set) var found = false
     private(set) var isCancelled = false
+    private(set) var isMacroSheet = false
 
     init(_ macros: L2StyleMacros) {
         self.macros = macros
@@ -1171,11 +1304,12 @@ private final class L2MacroSheetReader: XMLTagHandler {
 
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
         guard element.depth == 0 else { return .proceed }
-        let isMacroSheet = window.withBytes(tag.range) { bytes in
+        let isNamedSo = window.withBytes(tag.range) { bytes in
             let name = bytes.dropFirst().prefix { ![0x20, 0x09, 0x0A, 0x0D, 0x2F, 0x3E].contains($0) }
             return name.split(separator: UInt8(ascii: ":")).last?.elementsEqual("macrosheet".utf8) ?? false
         }
-        return isMacroSheet == true ? .proceed : .stop
+        isMacroSheet = isNamedSo == true
+        return isMacroSheet ? .proceed : .stop
     }
 
     func textRun(_ value: String, depth: Int) -> XMLDirective {

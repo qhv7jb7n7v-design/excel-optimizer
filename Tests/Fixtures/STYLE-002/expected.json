@@ -21,6 +21,32 @@
   "note": "two built-in styles of one look both stay",
   "offered": false
  },
+ "neg_merge_call_by_number.xlsx": {
+  "blockers": [
+   "macroFunction"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
+  },
+  "into": {},
+  "mergesIntoNormal": false,
+  "note": "signs of the call are written by their numbers",
+  "offered": false
+ },
+ "neg_merge_call_in_pieces.xlsx": {
+  "blockers": [
+   "macroFunction"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
+  },
+  "into": {},
+  "mergesIntoNormal": false,
+  "note": "a comment and a CDATA section cut the call",
+  "offered": false
+ },
  "neg_merge_evaluate.xlsx": {
   "blockers": [
    "macroFunction"
@@ -113,6 +139,19 @@
   "into": {},
   "mergesIntoNormal": false,
   "note": "a name on the sample 0 stays (K-1)",
+  "offered": false
+ },
+ "neg_merge_text_and_macros.xlsm": {
+  "blockers": [
+   "macroFunction"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
+  },
+  "into": {},
+  "mergesIntoNormal": false,
+  "note": "a macro may run the text of a cell",
   "offered": false
  },
  "neg_merge_two_table_names.xlsx": {
@@ -334,6 +373,20 @@
   },
   "mergesIntoNormal": false,
   "note": "a name a table uses is the one that stays",
+  "offered": true,
+  "samplesAfter": 2
+ },
+ "pos_merge_text_of_a_cell.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
+  },
+  "into": {
+   "Alpha 2": "Alpha"
+  },
+  "mergesIntoNormal": false,
+  "note": "the word stands in a text, not in a formula",
   "offered": true,
   "samplesAfter": 2
  },
