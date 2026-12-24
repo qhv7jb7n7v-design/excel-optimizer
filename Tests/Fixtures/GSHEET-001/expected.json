@@ -109,6 +109,21 @@
    }
   }
  },
+ "pos_saved_by_excel.xlsx": {
+  "cells": {
+   "unknownSaved": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A1"
+     ]
+    }
+   }
+  },
+  "note": "Excel saved a function it did not know; the export is not seen any more",
+  "origin": null,
+  "places": {}
+ },
  "pos_text_format.xlsx": {
   "cells": {
    "gs.textError": {
@@ -149,19 +164,22 @@
   "cells": {
    "gs.noPrefix": {
     "1": {
-     "count": 3,
+     "count": 4,
      "first": [
       "A4",
       "A7",
-      "A8"
+      "A8",
+      "A13"
      ]
     }
    },
    "gs.parameterName": {
     "1": {
-     "count": 1,
+     "count": 3,
      "first": [
-      "A2"
+      "A2",
+      "A11",
+      "A12"
      ]
     }
    },
@@ -173,16 +191,17 @@
      ]
     }
    },
-   "gs.sortNoPrefix": {
+   "gs.xlwsNoPrefix": {
     "1": {
-     "count": 1,
+     "count": 2,
      "first": [
-      "A1"
+      "A1",
+      "A10"
      ]
     }
    }
   },
-  "note": "the three formulas Excel refused to open; LAMBDA and LET with other names open and show #NAME?",
+  "note": "what Excel refused to open; LAMBDA and LET with other names, x1 too, open and show #NAME?",
   "origin": "export",
   "places": {}
  }
