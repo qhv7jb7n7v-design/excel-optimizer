@@ -1,8 +1,10 @@
 // The byte search for the places that can hold a named style outside `styles.xml` (design 5.2, 4.1): an attribute
 // that ends in `CellStyle`, and the GUID of `xr:uid`. No XML is read here. Every doubt goes one way: a part that
-// matches is read properly, a GUID that matches keeps its style.
+// matches is read properly, a GUID that matches keeps its style. The text of the macros is searched for the names
+// themselves: `StyleMacroText`.
 
 import Foundation
+import XLCore
 import XLPackage
 
 /// What is looked for in the bytes of the parts.
@@ -182,5 +184,131 @@ enum StyleNameForms {
             }
         }
         return value
+    }
+}
+
+/// The names of styles in the text of the macros: `Range.Style = "Name"`, `APPLY.STYLE("Name")`. A name has spaces and
+/// signs in it, so it is no word of the program: found anywhere, in a comment or inside another word too, it counts.
+/// Macros that cannot be read say nothing here, and neither does a name put together from pieces: for both the user is
+/// asked (`macrosMayUseStyleNames`).
+enum StyleMacroText {
+    enum Kind: Sendable {
+        /// A compound file: only `VBAReader` can tell whether it is a project.
+        case project
+        /// A macro sheet of Excel 4.
+        case sheet
+    }
+
+    private static let compoundFile: [UInt8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
+    private static let sheetWord = Array("macrosheet".utf8)
+    /// Texts of a sheet are searched together, for a search costs the same for one cell as for thousands.
+    private static let batch = 1 << 20
+
+    /// By the first bytes of a part, whatever it is called. A sheet also by its name, its type or its relationship, and
+    /// by the word alone: L2 looks at the root, and it must not know more macro sheets than this.
+    static func kind(of part: PartName, head: [UInt8], isXML: Bool, _ context: AnalysisContext) -> Kind? {
+        if head.starts(with: compoundFile) { return .project }
+        guard isXML else { return nil }
+        let type = context.graph.contentTypes.contentType(of: part)?.lowercased() ?? ""
+        if part.asciiLowercased.contains("/macrosheets/") || type.hasSuffix("macrosheet+xml") { return .sheet }
+        let isRelated = context.graph.relationships.contains {
+            ($0.kind == .xlMacrosheet || $0.kind == .xlIntlMacrosheet) && $0.target.partName == part
+        }
+        return isRelated || hasSheetWord(head) ? .sheet : nil
+    }
+
+    /// Without the zeros of UTF-16, in either case. By hand: this is asked of every part, and `contains` of the
+    /// library costs hundreds of steps a byte.
+    private static func hasSheetWord(_ head: [UInt8]) -> Bool {
+        // the first byte of the word stands in it once, so a failed match can only begin anew at this very byte
+        var matched = 0
+        for byte in head where byte != 0 {
+            let letter = byte | 0x20
+            matched = letter == sheetWord[matched] ? matched + 1 : letter == sheetWord[0] ? 1 : 0
+            if matched == sheetWord.count { return true }
+        }
+        return false
+    }
+
+    /// Those of `names` that some macro says, by `StyleNameForms`. Throws `PartReadError.io` and `CancellationError`
+    /// only.
+    static func names(
+        _ names: [String], in parts: [(PartName, Kind)], of package: any ReadOnlyPackage, limits: ReadLimits
+    ) throws -> Set<String> {
+        guard !names.isEmpty else { return [] }
+        var keys: [String] = []
+        var owners: [Int] = []
+        for (index, name) in names.enumerated() {
+            for form in StyleNameForms.of(name) {
+                // a quote inside a text constant is written twice, in Basic and in a formula
+                for text in Set([form, form.replacing("\"", with: "\"\"")]) {
+                    keys.append(String(decoding: NameKey.of(text), as: UTF8.self))
+                    owners.append(index)
+                }
+            }
+        }
+        var search = SubstringSearch(keys)
+        var inBinary = [Bool](repeating: false, count: keys.count)
+        for (part, kind) in parts {
+            switch kind {
+            case .project:
+                switch VBAReader.read(part, in: package, limits: limits) {
+                case .project(let project):
+                    for module in project.modules {
+                        guard search.look(in: NameKey.ofBinary(module)) else { throw CancellationError() }
+                    }
+                    let fold = { (text: String) in String(decoding: NameKey.ofBinary(text), as: UTF8.self) }
+                    guard let found = project.mentionedInForms(keys, fold: fold) else { throw CancellationError() }
+                    for (key, isFound) in found.enumerated() where isFound { inBinary[key] = true }
+                case .unreadable(.cancelled): throw CancellationError()
+                case .unreadable(.io): throw PartReadError.io(errno: EIO)
+                case .unreadable: break
+                }
+            case .sheet:
+                let texts = StyleMacroSheetTexts(batch: batch) { search.look(in: NameKey.ofBinary($0)) }
+                do {
+                    _ = try readXML(
+                        package.stream(part), vocabulary: XMLVocabulary([]), limits: limits, handler: texts)
+                    texts.flush()
+                } catch let error as PartReadError {
+                    if case .io = error { throw error }
+                    texts.flush()
+                }
+                try Task.checkCancellation()
+            }
+        }
+        var said: Set<String> = []
+        for (key, owner) in owners.enumerated() where search.found[key] || inBinary[key] {
+            said.formUnion(StyleNameForms.of(names[owner]))
+        }
+        return said
+    }
+}
+
+/// Every text of a macro sheet, whatever element it stands in, handed on in batches.
+private final class StyleMacroSheetTexts: XMLEventHandler {
+    private let batch: Int
+    /// false: the task was cancelled.
+    private let look: (String) -> Bool
+    private var waiting = ""
+
+    init(batch: Int, look: @escaping (String) -> Bool) {
+        self.batch = batch
+        self.look = look
+    }
+
+    var wantsTextRuns: Bool { true }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective { .proceed }
+
+    func textRun(_ value: String, depth: Int) -> XMLDirective {
+        waiting += value + "\0"
+        return waiting.utf8.count < batch || flush() ? .proceed : .stop
+    }
+
+    @discardableResult
+    func flush() -> Bool {
+        defer { waiting = "" }
+        return look(waiting)
     }
 }

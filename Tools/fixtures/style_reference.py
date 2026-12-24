@@ -10,10 +10,16 @@
 parts: {part name: bytes}, as read from the package. Nothing here writes a file.
 """
 import collections
+import os
 import re
+import struct
+import sys
 import xml.parsers.expat
 import zipfile
 import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import name001_measure as M  # noqa: E402  the reader of macros
 
 NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 ET.register_namespace("", NS)
@@ -105,6 +111,44 @@ def held_names(parts):
             p.StartElementHandler = start
             p.Parse(d, True)
     return out
+
+
+def project_texts(data):
+    """Every text of a VBA project, folded: sources with their comments, forms and compiled code. [] when it cannot be read."""
+    try:
+        streams = {n: s for n, s in M.cfb_streams(data)}
+        code = {n[-1].lower(): s for n, s in streams.items() if len(n) == 2 and n[0].lower() == "vba"}
+        page, modules = M.vba_modules(M.ovba_decompress(code.pop("dir")))
+        out, binary = [], [s for n, s in streams.items() if n[-1] == "f"]
+        for stream, offset in modules:
+            whole = code.pop(stream.lower())
+            text = M.ovba_decompress(whole[offset:]).decode(page, "strict" if page == "utf-8" else "replace")
+            if whole[offset:offset + 1] != b"\x01" or M.runs_without_source(whole[:offset], text):
+                return []
+            out.append(M.fold(text))
+            binary.append(whole[:offset])
+        for s in binary + list(code.values()):
+            out += M.binary_texts(s, page)
+        return out
+    except (ValueError, IndexError, KeyError, LookupError, struct.error):
+        return []
+
+
+def said_by_macros(parts):
+    """A test: whether a macro says the name of a style. A name is no word, so it counts at any place of the text."""
+    texts = []
+    for n, d in parts.items():
+        if d.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+            texts += project_texts(d)
+        elif is_markup(d) and b"macrosheet" in plain(d[:4096]):
+            try:
+                root = ET.fromstring(d)
+            except ET.ParseError:
+                continue
+            if LOC(root.tag) == "macrosheet":
+                texts += [M.fold(t) for t in root.itertext()]
+    # a quote inside a text is written twice
+    return lambda name: any(M.fold(x) in t for f in forms(name) if f for x in (f, f.replace('"', '""')) for t in texts)
 
 
 def repeated_guids(parts):
@@ -264,7 +308,7 @@ def plan_named(parts, macros=False):
         N = held_names(parts)
     except xml.parsers.expat.ExpatError:
         return refused("unreadableTable")
-    twice = repeated_guids(parts)
+    twice, is_said = repeated_guids(parts), said_by_macros(parts)
     removed, kept = [], []
     for i, s in enumerate(L["cellStyles"]):
         x, name = int(s.get("xfId", "0")), s.get("name")
@@ -276,6 +320,8 @@ def plan_named(parts, macros=False):
             kept.append([name, "referencedByCellXf"])
         elif bearers[i] & N:
             kept.append([name, "referencedByTable"])
+        elif is_said(name):
+            kept.append([name, "referencedByMacro"])
         elif any(bearing[n] > 1 for n in bearers[i]):
             kept.append([name, "repeatedName"])              # which of them Excel takes is not known
         elif has_extension(s) or has_unknown(L["cellStyleXfs"][x]) or i in odd_names or x in odd_samples:
@@ -342,7 +388,7 @@ def plan_merge(parts, macros=False):
         held = held_names(parts)
     except xml.parsers.expat.ExpatError:
         return {**none, "blockers": ["unreadableTable"]}
-    twice = repeated_guids(parts)
+    twice, is_said = repeated_guids(parts), said_by_macros(parts)
     odd_names, odd_samples = odd_styles(parts)
     bearers = [forms(s.get("name")) for s in L["cellStyles"]]
     bearing = bearer_counts(L["cellStyles"])
@@ -357,7 +403,7 @@ def plan_merge(parts, macros=False):
         groups.setdefault(resolved(L, xf), []).append((order, s))
     into, move = {}, {}
     for members in groups.values():
-        is_held = lambda m: bool(forms(m[1].get("name")) & held)
+        is_held = lambda m: bool(forms(m[1].get("name")) & held) or is_said(m[1].get("name"))
         rank = lambda m: (m[1].get("hidden") in ("1", "true"), m[1].get("builtinId") is None,
                           not is_held(m), len(m[1].get("name")), m[0])
         best = min(members, key=rank)[1]
@@ -434,8 +480,11 @@ def verify_named(old, new, merge=False):
         alike[resolved(Lb, Lb["cellStyleXfs"][int(t.get("xfId", "0"))])].append(t)
     texts = [plain(d) for d in old.values()]
     guids = collections.Counter(g for d in texts for g in GUID.findall(d))
+    is_said = said_by_macros(old)
     for n in set(names_a) - set(names_b):
         s = names_a[n]
+        if is_said(n):
+            problems.append(f"{n}: a macro says it")
         if s.get("builtinId") is not None or int(s.get("xfId", "0")) == 0:
             problems.append(f"{n}: builtin or Normal removed")
         look = resolved(La, La["cellStyleXfs"][int(s.get("xfId", "0"))])

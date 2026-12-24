@@ -45,6 +45,25 @@
   "offered": false,
   "removed": []
  },
+ "neg_macro_comment.xlsm": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Normal",
+    "builtin"
+   ],
+   [
+    "Old look",
+    "referencedByMacro"
+   ]
+  ],
+  "note": "only a comment names the style: it stays all the same",
+  "offered": false,
+  "removed": []
+ },
  "neg_no_style_lists.xlsx": {
   "blockers": [
    "noStyleSheet"
@@ -376,6 +395,114 @@
   ],
   "samplesAfter": 1
  },
+ "pos_macro_says_name.xlsm": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": true
+  },
+  "kept": [
+   [
+    "Big \"red\"",
+    "referencedByMacro"
+   ],
+   [
+    "In form",
+    "referencedByMacro"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ],
+   [
+    "_x0042_lue one",
+    "referencedByMacro"
+   ],
+   [
+    "Мой стиль",
+    "referencedByMacro"
+   ]
+  ],
+  "note": "a macro names a style in any case, with quotes, in a form: it stays, the others go",
+  "offered": true,
+  "removed": [
+   "Not said"
+  ],
+  "samplesAfter": 5
+ },
+ "pos_macro_says_name_data.xlsm": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": true
+  },
+  "kept": [
+   [
+    "Big \"red\"",
+    "referencedByMacro"
+   ],
+   [
+    "In form",
+    "referencedByMacro"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ],
+   [
+    "_x0042_lue one",
+    "referencedByMacro"
+   ],
+   [
+    "Мой стиль",
+    "referencedByMacro"
+   ]
+  ],
+  "note": "the same project in a part called data",
+  "offered": true,
+  "removed": [
+   "Not said"
+  ],
+  "samplesAfter": 5
+ },
+ "pos_macro_sheet_style.xlsm": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": true
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByMacro"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "a macro sheet of Excel 4 names Foo",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
+ },
+ "pos_macro_unreadable.xlsm": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": true
+  },
+  "kept": [
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "the code page is unknown: the macros cannot be read, the user is asked",
+  "offered": true,
+  "removed": [
+   "Foo"
+  ],
+  "samplesAfter": 1
+ },
  "pos_named_elsewhere.xlsx": {
   "blockers": [],
   "flags": {
@@ -397,6 +524,24 @@
    "Bar"
   ],
   "samplesAfter": 2
+ },
+ "pos_no_macros.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "no macros: a text in a cell that looks like one holds nothing",
+  "offered": true,
+  "removed": [
+   "Foo"
+  ],
+  "samplesAfter": 1
  },
  "pos_renumber.xlsx": {
   "blockers": [],

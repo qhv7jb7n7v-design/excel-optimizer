@@ -15,6 +15,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import make_range001_fixtures as F  # noqa: E402
+from make_name001_fixtures import vba_project  # noqa: E402
 import style_reference as R  # noqa: E402
 
 NS, NSR = F.NS_T, F.NSR_T
@@ -134,6 +135,23 @@ def table_at(parts, path, kind):
     return out
 
 
+def with_macros(parts, project, path="xl/vbaProject.bin"):
+    """Puts the project into a macro book, or into another part that the same relationship leads to."""
+    out = {path if n == "xl/vbaProject.bin" else n: d for n, d in parts.items()}
+    assert path in out
+    out[path] = project
+    if path != "xl/vbaProject.bin":
+        rel, ct = "xl/_rels/workbook.xml.rels", "[Content_Types].xml"
+        out[rel] = out[rel].replace('"vbaProject.bin"', f'"/{path}"')
+        out[ct] = out[ct].replace("</Types>", f'<Override PartName="/{path}" ContentType="application/octet-stream"/></Types>')
+        assert path in out[rel] and path in out[ct]
+    return out
+
+
+def basic(*lines):
+    return "Sub Paint()\r\n" + "".join(f"  {x}\r\n" for x in lines) + "End Sub\r\n"
+
+
 def add(card, name, parts, expected):
     FIX[card][name] = parts
     EXP[card][name] = expected
@@ -173,6 +191,33 @@ def build_style003():
        note="a cell format uses the sample: both names stay")
     s3("pos_macro_book.xlsm", book(styles([N("Foo"), N("Bar")]), ext="xlsm"), removed=["Foo", "Bar"], kept=[NORMAL],
        flags={"macrosMayUseStyleNames": True}, samples_after=1, note="macros: the operation asks to be confirmed")
+    ASKED, BY_MACRO = {"macrosMayUseStyleNames": True}, "referencedByMacro"
+    said = [N("Мой стиль"), N("Big &quot;red&quot;"), N("In form"), N("_x0042_lue one"), N("Not said")]
+    said_project = vba_project(
+        {"Code": basic('Range("A1").Style = "МОЙ СТИЛЬ"', 'Range("A2").Style = "Big ""red"""', 'Range("A3").Style = "Blue one"')},
+        forms={"Form": b"\0\2" + "In form".encode("utf-16-le") + b"\0\0"})
+    said_kept = [NORMAL, *([x, BY_MACRO] for x in ("Мой стиль", 'Big "red"', "In form", "_x0042_lue one"))]
+    s3("pos_macro_says_name.xlsm", with_macros(book(styles(said), ext="xlsm"), said_project), removed=["Not said"], kept=said_kept,
+       flags=ASKED, samples_after=5, note="a macro names a style in any case, with quotes, in a form: it stays, the others go")
+    s3("pos_macro_says_name_data.xlsm", with_macros(book(styles(said), ext="xlsm"), said_project, "customXml/macros.dat"),
+       removed=["Not said"], kept=said_kept, flags=ASKED, samples_after=5, note="the same project in a part called data")
+    s3("neg_macro_comment.xlsm",
+       with_macros(book(styles([N("Old look")]), ext="xlsm"), vba_project({"Code": basic("' was Old look before")})),
+       kept=[NORMAL, ["Old look", BY_MACRO]], note="only a comment names the style: it stays all the same")
+    s3("pos_macro_unreadable.xlsm",
+       with_macros(book(styles([N("Foo")]), ext="xlsm"),
+                   vba_project({"Code": basic('Range("A1").Style = "Foo"')}, page=10001, encoding="cp1251")),
+       removed=["Foo"], kept=[NORMAL], flags=ASKED, samples_after=1,
+       note="the code page is unknown: the macros cannot be read, the user is asked")
+    s3("pos_no_macros.xlsx",
+       book(styles([N("Foo")]), F.sheet_xml([F.row(1, [F.cell("A1", t="inlineStr").replace("/>", '><is><t>Range.Style = "Foo"</t></is></c>'), F.cell("B1", v=1)])])),
+       removed=["Foo"], kept=[NORMAL], samples_after=1, note="no macros: a text in a cell that looks like one holds nothing")
+    macro_sheet = (F.XML + f'<xm:macrosheet xmlns:xm="{F.NS_XM}" xmlns="{F.NS_T}"><sheetData>'
+                   + F.row(1, [F.cell("A1", f='APPLY.STYLE("Foo")', v=1)]) + "</sheetData></xm:macrosheet>")
+    s3("pos_macro_sheet_style.xlsm",
+       book(styles([N("Foo"), N("Bar")]), ext="xlsm",
+            extra={"xl/macrosheets/sheet1.xml": ("application/vnd.ms-excel.macrosheet+xml", macro_sheet)}),
+       removed=["Bar"], kept=[NORMAL, ["Foo", BY_MACRO]], flags=ASKED, samples_after=2, note="a macro sheet of Excel 4 names Foo")
     s3("neg_extension.xlsx", book(styles([N("Foo", ext=True), N("Bar")])), removed=["Bar"],
        kept=[NORMAL, ["Foo", "extension"]], samples_after=2, note="an element with an extension is left alone")
     s3("pos_revision_uid.xlsx", book(styles([N("Foo", uid=True), N("Bar", uid=True)], cellxfs=(0, 1)), sheet((0, 1))),
@@ -305,6 +350,14 @@ def build_style002():
 
 
     twins = [N("Alpha", font=1), N("Alpha 2", font=1)]
+    s2("pos_merge_macro_name.xlsm",
+       with_macros(book(styles([N("Alpha", font=1), N("Long name", font=1)], cellxfs=USED), TWO, ext="xlsm"),
+                   vba_project({"Code": basic('Range("A1").Style = "long name"')})),
+       {"Alpha": "Long name"}, macros=True, samples_after=2, note="a name in a macro is the one that stays")
+    s2("neg_merge_macro_names.xlsm",
+       with_macros(book(styles(twins, cellxfs=USED), TWO, ext="xlsm"),
+                   vba_project({"Code": basic('Range("A1").Style = "Alpha"', 'Range("A2").Style = "Alpha 2"')})),
+       note="a macro says both names")
     s2("neg_merge_sample_zero.xlsx", book(styles([N("Copy", xf=0)])), note="a name on the sample 0 stays (K-1)")
     s2("pos_merge_sample_zero.xlsx",
        book(styles([N("Copy", xf=0), N("Twin", font=0)], cellxfs=(0, 1)), sheet((0, 1))),

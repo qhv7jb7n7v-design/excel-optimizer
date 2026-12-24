@@ -7,7 +7,7 @@ import XLPackage
 struct StyleGraph: Sendable {
     /// Why a named style stays; the raw values are the codes of the card.
     enum Kept: String, Sendable {
-        case builtin, normal, referencedByCellXf, referencedByTable, repeatedName
+        case builtin, normal, referencedByCellXf, referencedByTable, referencedByMacro, repeatedName
         case hasExtension = "extension"
     }
 
@@ -112,6 +112,7 @@ struct StyleGraph: Sendable {
                 if style.isBuiltin { return .builtin }
                 if style.sample == 0 { return .normal }
                 if !mentions.names.isDisjoint(with: forms) { return .referencedByTable }
+                if !mentions.macroNames.isDisjoint(with: forms) { return .referencedByMacro }
                 // which of them Excel takes for the name is not known
                 if forms.contains(where: { timesNamed[$0, default: 0] > 1 }) { return .repeatedName }
                 if style.hasExtension || scan.extendedSamples.contains(style.sample) { return .hasExtension }
@@ -143,7 +144,7 @@ struct StyleGraph: Sendable {
 
 extension StyleGraph {
     /// Which names look the same, and in what order they are preferred (card O-06, 2.4): visible, built-in, held by a
-    /// table, short, early. Empty when the lists cannot be told apart.
+    /// table or a macro, short, early. Empty when the lists cannot be told apart.
     fileprivate static func twins(
         _ scan: StyleSheetScan, mentions: StyleUses, timesNamed: [String: Int], hold: (StyleEntry) -> Kept?,
         _ package: any ReadOnlyPackage, _ context: AnalysisContext
@@ -201,7 +202,7 @@ extension StyleGraph {
                 ![1, 2].contains(lists.builtinNumbers[index]),
                 !forms.contains(where: { timesNamed[$0, default: 0] > 1 }), let look = lookOfSample[style.sample]
             else { continue }
-            let isHeld = !mentions.names.isDisjoint(with: forms)
+            let isHeld = !mentions.names.isDisjoint(with: forms) || !mentions.macroNames.isDisjoint(with: forms)
             members.append(
                 Member(
                     index: index, look: look, canGo: hold(style) == nil,
@@ -221,8 +222,6 @@ extension StyleGraph {
 /// Whether a formula may ask for the name of a style: what L2 looks for in the bytes, and the same word in the values
 /// and the texts as the reader gives them, so that the module is never the laxer of the two.
 enum StyleMacroReader {
-    private static let word = "GET.CELL"
-
     static func reads(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> Bool {
         let main = context.graph.relationships(from: nil).first { $0.kind == .officeDocument }
         guard let zip = package as? ZipPackage, case .part(let workbook) = main?.target else { return true }
@@ -234,7 +233,7 @@ enum StyleMacroReader {
         }
         for part in function.parts {
             let vocabulary = XMLVocabulary([])
-            let finder = StyleWordFinder(word)
+            let finder = StyleFunctionFinder()
             do {
                 _ = try readXML(package.stream(part), vocabulary: vocabulary, limits: context.limits, handler: finder)
             } catch let error as PartReadError {
@@ -247,15 +246,10 @@ enum StyleMacroReader {
     }
 }
 
-/// Looks for a word in every value and in every text between two tags. The texts are not joined: a workbook with tens of
-/// thousands of names holds more of them than one text may be long.
-private final class StyleWordFinder: XMLEventHandler {
-    private let word: String
+/// Looks for `GET.CELL`, in either case, in every value and in every text between two tags. The texts are not joined: a
+/// workbook with tens of thousands of names holds more of them than one text may be long.
+private final class StyleFunctionFinder: XMLEventHandler {
     private(set) var found = false
-
-    init(_ word: String) {
-        self.word = word
-    }
 
     var wantsTextRuns: Bool { true }
 
@@ -270,7 +264,8 @@ private final class StyleWordFinder: XMLEventHandler {
     }
 
     private func look(_ text: String) {
-        if text.uppercased().contains(word) { found = true }
+        var text = text
+        if text.withUTF8({ NameBody.holds($0, "get.cell") }) { found = true }
     }
 }
 
@@ -278,6 +273,8 @@ private final class StyleWordFinder: XMLEventHandler {
 struct StyleUses: Sendable {
     /// By `StyleNameForms`.
     var names: Set<String>
+    /// The names that stand in the text of a macro, by `StyleNameForms`.
+    var macroNames: Set<String> = []
     /// GUIDs that stand somewhere besides their own style.
     var guids: Set<String> = []
     var refusal: StyleRefusal?
@@ -287,6 +284,7 @@ struct StyleUses: Sendable {
         var names: Set<String> = []
         var hits = StyleMentionHits()
         var refusal: StyleRefusal?
+        var macros: StyleMacroText.Kind?
     }
 
     static func gather(
@@ -348,6 +346,7 @@ struct StyleUses: Sendable {
                     if !isXML { isXML = looksLikeXML(head) }
                     if count == 0 || (!isXML && isImage(part, context)) { break }
                 }
+                use.macros = StyleMacroText.kind(of: part, head: head, isXML: isXML, context)
                 // the word in what is no XML is no attribute
                 guard isXML || !isImage(part, context) else { return use }
                 use.hits = source.hits
@@ -371,6 +370,11 @@ struct StyleUses: Sendable {
             var none = StyleMentionHits()
             uses.add(use, &none)
             if part != scan.part { hits.add(use.hits) }
+        }
+        let macros = zip(rest, others).compactMap { part, use in use.macros.map { (part, $0) } }
+        if !macros.isEmpty {
+            let names = scan.styles.filter { !$0.isBuiltin && $0.sample != 0 }.map(\.name)
+            uses.macroNames = try StyleMacroText.names(names, in: macros, of: package, limits: limits)
         }
         // in its own part a GUID stands once, in its style
         for (guid, number) in search.guids

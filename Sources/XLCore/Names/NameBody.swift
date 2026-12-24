@@ -54,7 +54,7 @@ package enum NameKey {
     /// What stands behind a name there may be noise that looks like an accent.
     package static func ofBinary(_ text: String) -> [UInt8] {
         let apart = general(text, joined: false)
-        let joined = general(text)
+        let joined = Self.joined(apart)
         return apart.utf8.elementsEqual(joined.utf8) ? Array(joined.utf8) : Array(apart.utf8) + [0] + joined.utf8
     }
 
@@ -68,9 +68,12 @@ package enum NameKey {
             if !(afterI && scalar == "\u{307}") { result.append(scalar) }
             afterI = scalar == "i"
         }
-        // below U+0300 there is nothing to join
-        guard joined, result.contains(where: { $0.value >= 0x300 }) else { return String(result) }
-        return String(result).precomposedStringWithCanonicalMapping
+        return joined ? Self.joined(String(result)) : String(result)
+    }
+
+    /// Below U+0300, whose first byte is 0xCC, there is nothing to join.
+    private static func joined(_ folded: String) -> String {
+        folded.utf8.contains { $0 >= 0xCC } ? folded.precomposedStringWithCanonicalMapping : folded
     }
 }
 
@@ -246,7 +249,7 @@ package struct NameBody: Equatable, Sendable {
     }
 
     /// Whether `bytes` hold `word`, a lower case ASCII text, without regard to case.
-    private static func holds(_ bytes: UnsafeBufferPointer<UInt8>, _ word: StaticString) -> Bool {
+    package static func holds(_ bytes: UnsafeBufferPointer<UInt8>, _ word: StaticString) -> Bool {
         let count = word.utf8CodeUnitCount
         guard bytes.count >= count else { return false }
         return word.withUTF8Buffer { wanted in

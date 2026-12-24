@@ -120,7 +120,7 @@ private enum StyleReference {
                 pairs.append([source.url.path, copy.path])
                 wanted.append((file, removed))
             }
-            #expect(pairs.count == 20, "\(pairs.count)")
+            #expect(pairs.count == 25, "\(pairs.count)")
             let answers = try #require(try StyleReference.answers(pairs), "the reference failed")
             #expect(answers.count == wanted.count)
             for (answer, want) in Swift.zip(answers, wanted) {

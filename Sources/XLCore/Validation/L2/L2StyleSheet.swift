@@ -137,6 +137,7 @@ struct L2StyleSheet: Sendable {
             }
             removal.names += 1
             removal.texts.formUnion(name.text.hashes)
+            removal.spellings += name.text.spellings
             if let id = name.id { removal.ids.insert(id) }
         }
         return removal
@@ -153,11 +154,12 @@ struct L2StyleSheet: Sendable {
 /// 22.9.2.19). By `RemovedNames.hash`: two texts with one hash can only refuse a copy.
 struct L2StyleText: Sendable {
     let hashes: Set<UInt64>
+    /// The texts themselves: a macro has no words to compare by a hash, its text is searched for them.
+    let spellings: [String]
 
     init(_ text: String) {
-        var hashes: Set = [RemovedNames.hash(of: text)]
-        if let read = Self.read(text) { hashes.insert(RemovedNames.hash(of: read)) }
-        self.hashes = hashes
+        spellings = [text] + (Self.read(text).map { [$0] } ?? [])
+        hashes = Set(spellings.map(RemovedNames.hash(of:)))
     }
 
     /// nil: nothing in it is an escape.
@@ -215,6 +217,8 @@ struct L2StyleRemoval: Sendable {
     var lonely = 0
     /// By `RemovedNames.hash`.
     fileprivate(set) var texts: Set<UInt64> = []
+    /// The same texts, for the macros. Never for a report.
+    fileprivate(set) var spellings: [String] = []
     fileprivate(set) var ids: Set<L2StyleID> = []
 
     fileprivate init(names: Int, samples: Int) {
@@ -781,9 +785,9 @@ package struct L2StyleNameFunction: Sendable {
 // MARK: - who says a name
 
 /// Looks through all of the source for the names that went and for the GUIDs of `xr:uid`. The name of a style stands in
-/// attributes such as `dataCellStyle`, whatever part they are in and whatever its type says: only a picture that does
-/// not begin as markup is left out. Every other part is unpacked, and parsed only if it is markup with the bytes
-/// `CellStyle` in it.
+/// the text of a macro (`L2StyleMacros`) and in attributes such as `dataCellStyle`, whatever part they are in and
+/// whatever its type says: only a picture that does not begin as markup is left out. Every other part is unpacked, and
+/// parsed only if it is markup with the bytes `CellStyle` in it.
 struct L2StyleMentions: Sendable {
     /// With a budget of its own: this is one more reading of the whole book.
     let package: ZipPackage
@@ -816,11 +820,12 @@ struct L2StyleMentions: Sendable {
 
     func search(for removal: L2StyleRemoval) async throws(L2Error) -> Answer {
         guard !removal.texts.isEmpty else { return Answer() }
+        let macros = L2StyleMacros(removal.spellings)
         let answer: Result<Answer, L2Error> = await withTaskGroup(of: Result<PartAnswer, L2Error>.self) { group in
             var waiting = package.index.parts[...]
             func startNext() {
                 guard let part = waiting.popFirst() else { return }
-                group.addTask { look(through: part, for: removal) }
+                group.addTask { look(through: part, for: removal, macros) }
             }
             for _ in 0..<Self.concurrentParts { startNext() }
             var answer = Answer()
@@ -855,13 +860,17 @@ struct L2StyleMentions: Sendable {
         return type.hasSuffix("xml") || type.hasSuffix("vmldrawing") ? .markup : .other
     }
 
-    private func look(through part: PartName, for removal: L2StyleRemoval) -> Result<PartAnswer, L2Error> {
+    private func look(
+        through part: PartName, for removal: L2StyleRemoval, _ macros: L2StyleMacros
+    ) -> Result<PartAnswer, L2Error> {
         var answer = PartAnswer(part: part)
         let declared = declared(part)
         do throws(SheetFormError) {
             var search = L2StyleSearch(ids: removal.ids)
+            let isRead = try search.read(try open(part), unlessPicture: declared == .picture)
+            if search.isCompoundFile { answer.saysName = try macros.areSaid(byProject: part, in: package, limits) }
             // a picture says nothing of styles, if it is one
-            guard try search.read(try open(part), unlessPicture: declared == .picture) else { return .success(answer) }
+            guard isRead else { return .success(answer) }
             answer.ids = search.counts
             if declared == .markup || search.beginsAsMarkup {
                 if !search.isEncodingKnown { throw .unreadable(row: nil) }
@@ -869,6 +878,9 @@ struct L2StyleMentions: Sendable {
                     let reader = L2StyleAttributeReader(texts: removal.texts)
                     try reader.read(try open(part), limits: limits)
                     answer.saysName = reader.found
+                }
+                if !answer.saysName, search.mayBeMacroSheet {
+                    answer.saysName = try macros.areSaid(bySheet: try open(part), limits)
                 }
             }
         } catch {
@@ -919,6 +931,20 @@ struct L2StyleSearch {
             }
         }
         return true
+    }
+
+    /// OLE objects and projects of macros, by the signature of [MS-CFB] 2.2.
+    var isCompoundFile: Bool { head.starts(with: [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) }
+
+    /// The name of the root of a macro sheet stands near the start; whether it is the root, a reader has to say.
+    var mayBeMacroSheet: Bool {
+        // the first letter stands in the word once: a match that fails begins anew at that byte or not at all
+        let word = Array("macrosheet".utf8)
+        var matched = 0
+        for byte in head where byte != 0 && matched < word.count {
+            matched = byte == word[matched] ? matched + 1 : byte == word[0] ? 1 : 0
+        }
+        return matched == word.count
     }
 
     init(ids: Set<L2StyleID>, chunk: Int = 256 << 10) {
@@ -1010,6 +1036,107 @@ struct L2StyleSearch {
             guard body(place) else { return }
             index = place + 1
         }
+    }
+}
+
+/// Whether a macro says one of the names that went: a project of VBA, wherever it lies and whatever it is called, or a
+/// sheet of Excel 4. A name has spaces and signs in it, so it is looked for at every place of the text, comments
+/// included. Macros nobody can read say nothing: the user was asked about them.
+struct L2StyleMacros: Sendable {
+    /// Folded, in the order of their bytes: at each place of a text the names that go on like it are a range of them.
+    private let names: [[UInt8]]
+    private let keys: [String]
+    /// The first of `names` that begins with this byte or a greater one.
+    private let starts: [Int]
+
+    init(_ spellings: [String]) {
+        // Basic and formulas write a quote inside a text twice
+        let texts = Set(spellings + spellings.map { $0.replacing("\"", with: "\"\"") }).subtracting([""])
+        keys = texts.map(L2Fold.of)
+        let sorted = keys.map { Array($0.utf8) }.sorted { $0.lexicographicallyPrecedes($1) }
+        names = sorted
+        starts = (0...256).map { byte in sorted.firstIndex { Int($0[0]) >= byte } ?? sorted.count }
+    }
+
+    func areSaid(
+        byProject part: PartName, in package: ZipPackage, _ limits: ReadLimits
+    ) throws(SheetFormError) -> Bool {
+        guard case .project(let project) = VBAReader.read(part, in: package, limits: limits) else {
+            if Task.isCancelled { throw .cancelled }
+            return false
+        }
+        for module in project.modules {
+            if Task.isCancelled { throw .cancelled }
+            if areSaid(in: module) { return true }
+        }
+        guard let found = project.mentionedInForms(keys, fold: L2Fold.ofBinary) else { throw .cancelled }
+        return found.contains(true)
+    }
+
+    func areSaid(bySheet source: any ByteSource, _ limits: ReadLimits) throws(SheetFormError) -> Bool {
+        let reader = L2MacroSheetReader(self)
+        do throws(SpliceError) {
+            _ = try XMLTagWalk.run(reader, over: L2MarkupAsUTF8(source), vocabulary: XMLVocabulary([]), limits: limits)
+        } catch {
+            if error == .cancelled || Task.isCancelled { throw .cancelled }
+        }
+        return reader.found
+    }
+
+    func areSaid(in text: String) -> Bool {
+        Array(L2Fold.ofBinary(text).utf8).withUnsafeBufferPointer { text in
+            text.indices.contains { isSaid(text, at: $0) }
+        }
+    }
+
+    private func isSaid(_ text: UnsafeBufferPointer<UInt8>, at start: Int) -> Bool {
+        var (low, high) = (starts[Int(text[start])], starts[Int(text[start]) + 1])
+        var length = 1
+        while low < high {
+            // of names with one beginning the shortest comes first
+            if names[low].count == length { return true }
+            guard start + length < text.count else { return false }
+            let byte = Int(text[start + length])
+            (low, high) = (first(byte, at: length, low, high), first(byte + 1, at: length, low, high))
+            length += 1
+        }
+        return false
+    }
+
+    /// The first name of a range whose byte at `place` is `byte` or greater; all of them are longer than `place`.
+    private func first(_ byte: Int, at place: Int, _ low: Int, _ high: Int) -> Int {
+        var (low, high) = (low, high)
+        while low < high {
+            let middle = (low + high) / 2
+            if Int(names[middle][place]) < byte { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+}
+
+/// Every text of a part whose root is a `macrosheet`, in any namespace.
+private final class L2MacroSheetReader: XMLTagHandler {
+    private let macros: L2StyleMacros
+    private(set) var found = false
+
+    init(_ macros: L2StyleMacros) {
+        self.macros = macros
+    }
+
+    var wantsTextRuns: Bool { true }
+
+    func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
+        guard element.depth == 0 else { return .proceed }
+        let isMacroSheet = window.withBytes(tag.range) { bytes in
+            let name = bytes.dropFirst().prefix { ![0x20, 0x09, 0x0A, 0x0D, 0x2F, 0x3E].contains($0) }
+            return name.split(separator: UInt8(ascii: ":")).last?.elementsEqual("macrosheet".utf8) ?? false
+        }
+        return isMacroSheet == true ? .proceed : .stop
+    }
+
+    func textRun(_ value: String, depth: Int) -> XMLDirective {
+        found = macros.areSaid(in: value)
+        return found ? .stop : .proceed
     }
 }
 

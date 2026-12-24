@@ -555,7 +555,21 @@ enum L2Fold {
         let folded = small.uppercased().lowercased()
         guard folded.utf8.contains(0xCC) else { return folded }
         // by bytes: as a character, `i` with a dot and one more accent would be another letter
-        return String(decoding: Array(folded.utf8).replacing([0x69, 0xCC, 0x87], with: [0x69]), as: UTF8.self)
+        return String(decoding: withoutDots(Array(folded.utf8)), as: UTF8.self)
+    }
+
+    /// U+0307 behind `i` is left out. By hand: `replacing` of the library costs hundreds of steps a byte, and the
+    /// compiled code of a project is all noise.
+    private static func withoutDots(_ bytes: [UInt8]) -> [UInt8] {
+        var out: [UInt8] = []
+        out.reserveCapacity(bytes.count)
+        var index = 0
+        while index < bytes.count {
+            out.append(bytes[index])
+            let hasDot = index + 2 < bytes.count && bytes[index + 1] == 0xCC && bytes[index + 2] == 0x87
+            index += bytes[index] == 0x69 && hasDot ? 3 : 1
+        }
+        return out
     }
 
     /// Nothing is joined below U+0300, whose first byte is 0xCC.
