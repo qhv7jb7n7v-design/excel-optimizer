@@ -25,13 +25,7 @@ An optimized copy cannot be saved because:
 
 ### File
 
-- The archive holds 777 B outside its parts (1 fragment). Analysis only.
-
-## File findings
-
-### Warnings
-
-- `F-02.unaccountedBytes` — The archive holds 777 B outside its parts (1 fragment). Analysis only.
+- Warning: `F-02.unaccountedBytes` — The archive holds 777 B outside its parts (1 fragment). Analysis only.
 
 ## Modules
 

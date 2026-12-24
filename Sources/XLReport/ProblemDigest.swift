@@ -1,0 +1,86 @@
+import XLCore
+
+/// "Problems" as the screen and the Markdown report both show them: by topic, the same ones of different sheets as
+/// one. The words are not escaped: each of the two does that in its own way.
+public struct ProblemDigest: Sendable {
+    /// Places of one problem that are named; the rest are counted.
+    public static let placeLimit = 100
+    /// Different wordings of one problem that are listed; the rest are counted.
+    public static let wordingLimit = 10
+
+    public struct Topic: Sendable {
+        public let topic: ProblemTopic
+        public let title: String
+        /// The most severe first.
+        public let problems: [Problem]
+    }
+
+    public struct Problem: Sendable {
+        public let code: FindingCode
+        public let severity: Severity
+        public let head: String
+        /// Empty when every finding says the same as `head`; ends with "and more" past the limit.
+        public let wordings: [String]
+        /// nil for a code the catalog does not know.
+        public let why, advice: String?
+        /// Each once; ends with "and more" past the limit.
+        public let places: [String]
+        /// The name of the operation that can fix it.
+        public let fix: String?
+    }
+
+    public let topics: [Topic]
+
+    public init(
+        _ findings: [Finding], localizer: Localizer, redaction: Redaction, describe: (ObjectRef) -> String
+    ) {
+        topics = ProblemTopic.allCases.compactMap { topic in
+            let here = findings.filter { ProblemCatalog.topic(of: $0) == topic }
+            if here.isEmpty { return nil }
+            let problems = Dictionary(grouping: here, by: \.code)
+                .map { code, findings in
+                    Self.problem(code, findings.inReportOrder, localizer, redaction, describe)
+                }
+                .sorted { $0.severity == $1.severity ? $0.code < $1.code : $0.severity > $1.severity }
+            return Topic(
+                topic: topic, title: localizer.string("md.problems.topic.\(topic.rawValue)"), problems: problems)
+        }
+    }
+
+    private static func problem(
+        _ code: FindingCode, _ findings: [Finding], _ localizer: Localizer, _ redaction: Redaction,
+        _ describe: (ObjectRef) -> String
+    ) -> Problem {
+        func more(_ count: Int) -> String {
+            localizer.string("md.problems.more", [.integer(Int64(count))])
+        }
+        var wordings: [String] = []
+        var said: Set<String> = []
+        for finding in findings {
+            let message = localizer.text(finding.message, redaction: redaction)
+            if said.insert(message).inserted { wordings.append(message) }
+        }
+        var head = wordings.first ?? code.rawValue
+        if findings.count > 1 {
+            head =
+                wordings.count == 1
+                ? head + " " + localizer.string("md.problems.times", [.integer(Int64(findings.count))])
+                : localizer.string("md.problems.cases", [.integer(Int64(findings.count))])
+        }
+        var listed = wordings.count > 1 ? Array(wordings.prefix(wordingLimit)) : []
+        if wordings.count > wordingLimit { listed.append(more(wordings.count - wordingLimit)) }
+
+        var subjects: [ObjectRef] = []
+        var seen: Set<ObjectRef> = []
+        for subject in findings.flatMap(\.subjects) where seen.insert(subject).inserted { subjects.append(subject) }
+        var places = subjects.prefix(placeLimit).map(describe)
+        if subjects.count > placeLimit { places.append(more(subjects.count - placeLimit)) }
+
+        let kind = ProblemCatalog.kind(of: code)
+        return Problem(
+            code: code, severity: findings.map(\.severity).max() ?? .info, head: head, wordings: listed,
+            why: kind.map { _ in localizer.string("problem.\(code.rawValue).why") },
+            advice: kind.map { _ in localizer.string("problem.\(code.rawValue).advice") }, places: places,
+            fix: kind?.operation.map { localizer.string("md.optimize.opname.\($0.rawValue)") })
+    }
+}

@@ -36,7 +36,7 @@ struct NamesListView: View {
                 Text(count).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                 Spacer()
                 Button(text(.optimizeListSave)) { saving = Task { await save() } }
-                    .disabled(model.rows.isEmpty)
+                    .disabled(model.nameCount + model.linkCount == 0)
                 Button(text(.optimizeListClose), action: close).keyboardShortcut(.defaultAction)
             }
         }

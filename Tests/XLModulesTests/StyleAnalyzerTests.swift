@@ -116,8 +116,10 @@ private func codes(_ findings: [Finding]) -> [String: Severity] {
                 .render(report, redaction: redaction)
             #expect(!markdown.contains("A-02.manyCustomCellStyles") && markdown.contains("A-04.unusedNamedStyles"))
             #expect(!markdown.contains("Many custom cell styles"))  // nor among the problems
-            // the summary counts what is listed
-            let listed = markdown.components(separatedBy: "\n").count { $0.hasPrefix("- `") }
+            // the summary counts what is listed, among the problems or among the notes
+            let listed = markdown.components(separatedBy: "\n").count { line in
+                ["- `", "- Warning: `", "- Error: `"].contains { line.hasPrefix($0) }
+            }
             let counted = report.summary.findings
             #expect(listed == counted.info + counted.warning + counted.error - 1)
             #expect(markdown.contains("notes: \(counted.info - 1)"), "\(markdown.prefix(600))")

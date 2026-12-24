@@ -30,8 +30,10 @@ public struct MarkdownRenderer: Sendable {
         lines += summary(report.summary, without: covered)
         // the place of "Problems" is this one line
         lines += ProblemSection(localizer: localizer).lines(report, redaction, without: covered, describe: describe)
-        lines += ["## " + text("md.section.findings"), ""]
-        lines += findings(report.findings, level: "###", redaction)
+        // what "Problems" lists is not listed again: the lists below hold the notes
+        let notes = report.findings.filter { ProblemCatalog.topic(of: $0) == nil }
+        let file = notes.isEmpty ? [] : findings(notes, level: "###", redaction)
+        if !file.isEmpty { lines += ["## " + text("md.section.findings"), ""] + file }
         lines += modules(report.modules, redaction, counted: counted)
         return lines.joined(separator: "\n")
     }
@@ -114,8 +116,10 @@ public struct MarkdownRenderer: Sendable {
     }
 
     /// Grouped by severity, the worst first; inside a group the order of the report.
-    private func findings(_ findings: [Finding], level: String, _ redaction: Redaction) -> [String] {
-        if findings.isEmpty { return [text("md.findings.none"), ""] }
+    /// Without the problems; nothing at all when they were all there is.
+    private func findings(_ all: [Finding], level: String, _ redaction: Redaction) -> [String] {
+        if all.isEmpty { return [text("md.findings.none"), ""] }
+        let findings = all.filter { ProblemCatalog.topic(of: $0) == nil }
         var lines: [String] = []
         for severity in [Severity.error, .warning, .info] {
             let group = findings.filter { $0.severity == severity }

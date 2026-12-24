@@ -21,10 +21,6 @@
 
 No problems found.
 
-## File findings
-
-No findings.
-
 ## Modules
 
 ### A-01

@@ -38,23 +38,14 @@
 
 ### Файл
 
-- stub.hostile (a\|b\*c\`d\<script\>e f�\[31mg�h\_i\[j\](k)\#, 144de3f02703e526)
+- Предупреждение: `X-01.hostile` — stub.hostile (a\|b\*c\`d\<script\>e f�\[31mg�h\_i\[j\](k)\#, 144de3f02703e526)
   - Объекты: /xl/worksheets/\<b\>\` \# x.xml; связь r�1 части /xl/worksheets/\<b\>\` \# x.xml; лист на вкладке 1; картинка r2 части /xl/worksheets/\<b\>\` \# x.xml
-
-## Находки по файлу
-
-Находок нет.
 
 ## Модули
 
 ### X-01
 
 Выполнен
-
-#### Предупреждения
-
-- `X-01.hostile` — stub.hostile (a\|b\*c\`d\<script\>e f�\[31mg�h\_i\[j\](k)\#, 144de3f02703e526)
-  - Объекты: /xl/worksheets/\<b\>\` \# x.xml; связь r�1 части /xl/worksheets/\<b\>\` \# x.xml; лист на вкладке 1; картинка r2 части /xl/worksheets/\<b\>\` \# x.xml
 
 #### Замечания
 

@@ -1,9 +1,9 @@
 import Foundation
 import Testing
-import XLCore
 import XLReport
 
 @testable import XLApp
+@testable import XLCore
 
 // The findings of the final review of 0.3 in the app (T36: В-3, М-1, М-2, М-5, М-6, М-7).
 
@@ -78,6 +78,25 @@ private let source = PlanSource(name: "book.xlsx", size: 40_000)
         let screen = ResultPresenter(language: language).screen(run.report, outcome: .saved, plan: nil)
         #expect(screen.semanticsPassed == nil)
         #expect(screen.semantics.contains(language == .ru ? "параметры принтера" : "printer settings"))
+    }
+
+    /// L2 that found nothing changed by rule says so, and ticks nothing.
+    @Test(arguments: ReportLanguage.allCases)
+    func nothingToCompareIsSaidPlainly(language: ReportLanguage) async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let report = try await written("PKG-003/pos_calcchain.xlsx", toggled: [], in: folder).report
+        let empty = ExecutionReport(
+            target: report.target, selected: report.selected, sourceSize: report.sourceSize,
+            resultSize: report.resultSize, sourceSHA256: report.sourceSHA256, parts: report.parts,
+            becameZip64: report.becameZip64, l1: report.l1,
+            l2: L2Report(sheetsChecked: 0, partsChecked: 0, differences: []), savings: report.savings,
+            overhead: report.overhead, codecs: report.codecs, durations: report.durations)
+        let screen = ResultPresenter(language: language).screen(empty, outcome: .saved, plan: nil)
+        #expect(screen.semanticsPassed == nil)
+        #expect(
+            screen.semantics
+                == (language == .ru ? "Листы скопированы без изменений." : "The sheets are copied unchanged."))
     }
 
     /// М-5: one operation shares its saving with nobody.

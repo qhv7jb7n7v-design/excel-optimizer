@@ -21,14 +21,10 @@
 
 ### Links
 
-- Links to other workbooks or sources: 2.
+- `A-02.externalLinksPresent` — Links to other workbooks or sources: 2.
   - What it can lead to: The workbook depends on other files; without them values may become stale.
   - What to do: Check that every link is still needed.
   - Objects: /xl/externalLinks/externalLink1.xml; /xl/externalLinks/externalLink2.xml
-
-## File findings
-
-No findings.
 
 ## Modules
 
@@ -99,11 +95,6 @@ Addresses are replaced by hashes.
 #### Styles
 
 The file has no styles part.
-
-#### Notes
-
-- `A-02.externalLinksPresent` — Links to other workbooks or sources: 2.
-  - Objects: /xl/externalLinks/externalLink1.xml; /xl/externalLinks/externalLink2.xml
 
 ### A-03
 

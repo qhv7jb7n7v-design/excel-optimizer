@@ -2,22 +2,7 @@ import SwiftUI
 import XLCore
 import XLReport
 
-/// The section "Findings": plain words, the worst first; the technical side on disclosure.
-struct FindingsList: View {
-    let groups: [ReportFindingGroup]
-    let text: ReportText
-
-    var body: some View {
-        ReportHeading(text(.sectionFindings))
-        if groups.isEmpty {
-            Text(text.shared("md.findings.none"))
-                .foregroundStyle(.secondary)
-        } else {
-            FindingsGroups(groups: groups, text: text)
-        }
-    }
-}
-
+/// Findings by severity: plain words, the worst first; the technical side on disclosure.
 struct FindingsGroups: View {
     let groups: [ReportFindingGroup]
     let text: ReportText

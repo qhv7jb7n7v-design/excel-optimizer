@@ -20,13 +20,7 @@
 
 ### File
 
-- The file is not analyzed: it is not an Excel workbook.
-
-## File findings
-
-### Errors
-
-- `F-01.formatRejected` — The file is not analyzed: it is not an Excel workbook.
+- Error: `F-01.formatRejected` — The file is not analyzed: it is not an Excel workbook.
 
 ## Modules
 

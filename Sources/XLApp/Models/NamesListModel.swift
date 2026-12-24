@@ -273,12 +273,12 @@ public final class NamesListModel {
 
     // MARK: the file
 
-    /// What the file holds: the rows of the list as it is filtered by group, not by the search. `CancellationError`
-    /// once the list is closed: half a list is not to be written.
+    /// What the file holds: every name and link the list offers, whatever tab is open, group chosen or words
+    /// searched: it is named after both (design 4.2: the whole list is a file). `CancellationError` once the list
+    /// is closed: half a list is not to be written.
     func file(language: ReportLanguage) async throws -> Data {
         guard !isClosed else { throw CancellationError() }
-        let values = shown().map(\.value)
-        let list = RemovedList(names: kind == .names ? values : [], links: kind == .links ? values : [])
+        let list = RemovedList(names: names.map(\.index), links: links)
         let source = source
         let task = Task.detached(priority: .userInitiated) {
             let data = try source.file(list, language: language)

@@ -3697,6 +3697,38 @@
         }
       }
     },
+    "md.problems.severity.error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка:"
+          }
+        }
+      }
+    },
+    "md.problems.severity.warning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warning:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Предупреждение:"
+          }
+        }
+      }
+    },
     "md.problems.times": {
       "localizations": {
         "en": {

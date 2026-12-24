@@ -3306,13 +3306,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "File findings"
+            "value": "File notes"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Находки по файлу"
+            "value": "Заметки по файлу"
           }
         }
       }

@@ -79,10 +79,13 @@ struct ReportExporting: ViewModifier {
                 }
             }
         }
-        if let window = NSApp.keyWindow {
-            panel.beginSheetModal(for: window, completionHandler: done)
-        } else {
-            panel.begin(completionHandler: done)
+        // a sheet may still be closing: a panel begun on it, or under it, is never shown
+        Task { @MainActor in
+            if await AppSavePanel.sheetGone(patience: .seconds(1)), let window = AppSavePanel.parentWindow() {
+                panel.beginSheetModal(for: window, completionHandler: done)
+            } else {
+                panel.begin(completionHandler: done)
+            }
         }
     }
 

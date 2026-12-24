@@ -209,6 +209,22 @@
         }
       }
     },
+    "ui.findings.notes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заметки: %1$lld"
+          }
+        }
+      }
+    },
     "ui.findings.objects": {
       "localizations": {
         "en": {
@@ -678,13 +694,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Findings"
+            "value": "Problems"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Находки"
+            "value": "Проблемы"
           }
         }
       }
