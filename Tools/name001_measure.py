@@ -541,20 +541,24 @@ def macros(pkg):
         return None
 
 
+def control_parts(pkg):
+    """Saved ActiveX controls, by name (activeXN.bin), type or relationship."""
+    linked = {(r[4] or "").lower() for r in pkg.rels if r[3].endswith("/activeXControlBinary")}
+    return [p for p in sorted(pkg.parts) if re.search(r"activex\d*\.bin$", p, re.I) or p.lower() in linked
+            or (pkg.content_type(p) or "").lower() == "application/vnd.ms-office.activex"]
+
+
 def controls(pkg):
-    """Saved ActiveX controls, by name (activeXN.bin), type or relationship, read as the designers of forms: single
-    bytes and UTF-16."""
-    out, linked = [], {(r[4] or "").lower() for r in pkg.rels if r[3].endswith("/activeXControlBinary")}
+    """The controls read as the designers of forms: single bytes and UTF-16."""
+    out = []
 
     def add(s):
         s = s.casefold()                                          # also as it is: an accent that is noise must not join a name
         out.extend((s, fold(s)))
-    for part in sorted(pkg.parts):
-        if (re.search(r"activex\d*\.bin$", part, re.I) or part.lower() in linked
-                or (pkg.content_type(part) or "").lower() == "application/vnd.ms-office.activex"):
-            s = pkg.read(part, MAX_PART)
-            for text in (s.decode("latin-1"), *(s[k:].decode("utf-16-le", "replace") for k in (0, 1))):
-                add(text)
+    for part in control_parts(pkg):
+        s = pkg.read(part, MAX_PART)
+        for text in (s.decode("latin-1"), *(s[k:].decode("utf-16-le", "replace") for k in (0, 1))):
+            add(text)
     return Macros(forms=out)
 
 
@@ -1069,7 +1073,7 @@ def plan(path, groups=GROUPS, links=True):
                    for n in unused if group(n) in groups and id(n) not in gone]
     for flag, code in ((b.indirect[1], "indirect"), (b.vba is None, "vbaUnreadable"),
                        (any(r[3] in R.RT_VBA for r in pkg.rels), "vba"), (b.mashups, "powerQuery"),
-                       (any(re.search(r"activex\d*\.bin$", x, re.I) for x in pkg.parts), "activeXBinary")):
+                       (control_parts(pkg), "activeXBinary")):
         if flag:
             out["warnings"].append(code)
     if links:

@@ -74,8 +74,13 @@ private struct Subject {
                 continue
             }
             let counter = NumberCounter()
-            _ = try XMLReader(vocabulary: NumberCounter.vocabulary, limits: ReadLimits())
-                .parse(try package.stream(part), handler: counter)
+            let reader = XMLReader(vocabulary: NumberCounter.vocabulary, limits: ReadLimits())
+            do {
+                _ = try reader.parse(try package.stream(part), handler: counter)
+            } catch {
+                // macros and controls called data
+                guard name.hasSuffix(".dat") else { throw error }
+            }
             var counts = counter.counts
             if part == workbook {
                 total = counter.names.count
@@ -301,7 +306,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
     }
 
     @Test func thereAreFixtures() {
-        #expect(Self.fixtures.count == 60)
+        #expect(Self.fixtures.count == 64)
     }
 
     @Test(arguments: fixtures)
@@ -353,6 +358,13 @@ private func expected(_ card: String) throws -> [String: Expected] {
         ("neg_power_query_elsewhere.xlsx", "InQuery", "/xl/queries/item1.xml"),
         ("neg_query_table.xlsx", "0!My_data", "/xl/queryTables/queryTable1.xml"),
         ("neg_power_query_list.xlsx", "Plain", "/customXml/item1.xml"),
+        ("neg_power_query_data.xlsx", "InQuery", "/customXml/item1.dat"),
+        ("neg_query_table_data.xlsx", "0!My_data", "/customXml/item1.dat"),
+        ("neg_vba_names_data.xlsm", "Rate", "/customXml/macros.dat"),
+        ("neg_activex_data.xlsx", "InControl", "/xl/data/one.dat"),
+        ("neg_activex_data.xlsx", "InOther", "/xl/data/two.dat"),
+        ("neg_new_part_data.xlsx", "InView", "/customXml/view.xml"),
+        ("pos_user_data.xlsx", "InWrapped", "/customXml/item1.xml"),
     ]
 
     /// The module missed a use; the plan and the copy agree, and L1 has nothing against it.

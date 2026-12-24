@@ -722,7 +722,7 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
                 compared += 1
             }
         }
-        #expect(compared == 74)
+        #expect(compared == 78)
     }
 
     @Test func aBookWithoutNamesAndLinksIsNotSearched() async throws {

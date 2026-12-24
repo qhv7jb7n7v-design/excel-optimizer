@@ -18,6 +18,26 @@
    "activeXBinary"
   ]
  },
+ "neg_activex_data.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InControl",
+   "InOther"
+  ],
+  "mustCatch": [
+   "InControl",
+   "InOther"
+  ],
+  "note": "the state of a control, by the relationship and by the type",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": [
+   "activeXBinary"
+  ]
+ },
  "neg_auto_macros.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -303,6 +323,23 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_new_part_data.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InText",
+   "InView"
+  ],
+  "mustCatch": [
+   "InView"
+  ],
+  "note": "a part of the workbook nobody knows yet: every word counts",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "neg_not_one_word.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -509,6 +546,24 @@
    "powerQuery"
   ]
  },
+ "neg_power_query_data.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InQuery"
+  ],
+  "mustCatch": [
+   "InQuery"
+  ],
+  "note": "queries called binary",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": [
+   "powerQuery"
+  ]
+ },
  "neg_power_query_elsewhere.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -672,6 +727,34 @@
    "Форма"
   ],
   "note": "names in the text of modules and forms stay, broken ones too; a name put together from pieces is not found: the warning stays",
+  "removedLinks": [],
+  "removedNames": [
+   "HalfName",
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": [
+   "vba"
+  ]
+ },
+ "neg_vba_names_data.xlsm": {
+  "blockers": [],
+  "keptNames": [
+   "InComment",
+   "InForm",
+   "Rate",
+   "Total",
+   "rates",
+   "Ставка",
+   "Форма"
+  ],
+  "mustCatch": [
+   "Rate",
+   "Ставка",
+   "InForm",
+   "Форма"
+  ],
+  "note": "macros, by the relationship",
   "removedLinks": [],
   "removedNames": [
    "HalfName",

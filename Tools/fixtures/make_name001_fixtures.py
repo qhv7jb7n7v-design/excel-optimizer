@@ -437,6 +437,30 @@ def build_names():
     asked = {"xl/queryTables/queryTable1.xml": ("customXml/item1.dat", None)}
     fx(c, "neg_query_table_data.xlsx", moved(query_part, asked), ["My_other"], ["0!My_data"], must_catch=[],
        note="a table of a query, called binary")
+    fx(c, "neg_vba_names_data.xlsm",
+       moved(FIX[c]["neg_vba_names.xlsm"], {"xl/vbaProject.bin": ("customXml/macros.dat", octets)}),
+       **{k: EXP[c]["neg_vba_names.xlsm"][x] for k, x in (("gone", "removedNames"), ("kept", "keptNames"), ("warnings", "warnings"),
+                                                         ("must_catch", "mustCatch"))}, note="macros, by the relationship")
+    fx(c, "neg_power_query_data.xlsx",
+       book([sheet("1")], dn("InQuery", a1) + dn("Plain", a1), extra_parts={"customXml/item1.dat": (octets, query["customXml/item1.xml"][1])}),
+       ["Plain"], ["InQuery"], warnings=["powerQuery"], must_catch=["InQuery"], note="queries called binary")
+    control_xml = (B.XML + '<ax:ocx xmlns:ax="http://schemas.microsoft.com/office/2006/activeX" xmlns:r="' + B.NSR_T + '" r:id="rId1"/>')
+    fx(c, "neg_activex_data.xlsx",
+       book([sheet("1")], dn("InControl", a1) + dn("InOther", a1) + dn("Plain", a1),
+            more_rels=[("rIdX", RT + "control", "activeX/activeX1.xml")],
+            extra_parts={"xl/activeX/activeX1.xml": ("application/vnd.ms-office.activeX+xml", control_xml),
+                         "xl/activeX/_rels/activeX1.xml.rels": (None, B.rels([
+                             ("rId1", "http://schemas.microsoft.com/office/2006/relationships/activeXControlBinary", "/xl/data/one.dat")])),
+                         "xl/data/one.dat": (octets, b"\0\2\x20\0InControl\0\0"),
+                         "xl/data/two.dat": ("application/vnd.ms-office.activeX", b"\0\2\x20\0InOther\0\0")}),
+       ["Plain"], ["InControl", "InOther"], warnings=["activeXBinary"], must_catch=["InControl", "InOther"],
+       note="the state of a control, by the relationship and by the type")
+    own = B.XML + '<view xmlns="http://schemas.microsoft.com/office/of/the/future" link="InView">InText</view>'
+    fx(c, "neg_new_part_data.xlsx",
+       book([sheet("1")], dn("InView", a1) + dn("InText", a1) + dn("Plain", a1),
+            more_rels=[("rIdV", "http://schemas.microsoft.com/office/2099/relationships/view", "../customXml/view.xml")],
+            extra_parts={"customXml/view.xml": ("application/xml", own)}),
+       ["Plain"], ["InText", "InView"], must_catch=["InView"], note="a part of the workbook nobody knows yet: every word counts")
     item = (B.XML + '<list xmlns="urn:example:data" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" location="InData">'
             '<f>InData</f><item link="InData" name="InData">see InData, [1]</item><c:ser><c:f>InWrapped</c:f></c:ser></list>')
     picture = ('<?xml version="1.0"?><!-- drawn --><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/'
