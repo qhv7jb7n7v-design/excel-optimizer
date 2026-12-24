@@ -41,12 +41,13 @@ public struct NamedStyleMergeOptimizer: Optimizer {
         let holdsMacros = MacroPresence.isLikely(in: context)
         var confirmations: [WriteConfirmation] =
             [.namedStyleMerge] + (holdsMacros ? [.macrosMayUseStyleNames] : [])
-        func opportunity(_ id: OpportunityID, _ part: StyleChangePart, _ heuristic: SizeEstimate?)
-            -> OptimizationOpportunity
-        {
+        func opportunity(
+            _ id: OpportunityID, _ part: StyleChangePart, _ heuristic: SizeEstimate?, after: SizeEstimateAfter? = nil
+        ) -> OptimizationOpportunity {
             OptimizationOpportunity(
                 id: id, module: self.id, risk: part == .equalNames ? .medium : .low,
                 confirmations: part == .equalNames ? confirmations : [], heuristic: heuristic,
+                heuristicAfter: after,
                 changeSet: ChangeSet([], styles: StyleChange(basis: basis, part: part)),
                 benefit: part == .equalNames ? .tidy : .size)
         }
@@ -54,7 +55,8 @@ public struct NamedStyleMergeOptimizer: Optimizer {
         // what the write would refuse is not offered: alone, and with the unused names gone before it
         let merge = opportunity(Self.opportunityID, .equalNames, nil)
         let unused = opportunity(NamedStyleOptimizer.opportunityID, .unusedNames, nil)
-        var bytes: Int64 = 0
+        var alone: Int64 = 0
+        var afterUnused: Int64?
         var mergesIntoNormal = false
         for selection in [[merge], graph.removed.isEmpty ? [] : [merge, unused]] where !selection.isEmpty {
             let plan = try Planner(policy: context.policy, opportunities: selection)
@@ -64,7 +66,11 @@ public struct NamedStyleMergeOptimizer: Optimizer {
                 guard case .editStyles(let edit) = change.action else { continue }
                 switch try StyleCutCheck.locate(edit, in: change.part, package, context.limits, outcome: plan.styles) {
                 case .success(let tally):
-                    if selection.count == 1 { bytes = tally.names.reduce(0, +) + tally.samples.reduce(0, +) }
+                    if selection.count == 1 {
+                        alone = tally.names.reduce(0, +) + tally.samples.reduce(0, +)
+                    } else {
+                        afterUnused = Self.bytesOfMerge(edit, tally, basis)
+                    }
                 case .failure(let refusal): return OptimizerOutput(findings: [finding(refusal.rawValue)])
                 }
             }
@@ -77,18 +83,35 @@ public struct NamedStyleMergeOptimizer: Optimizer {
                 factory.finding("duplicateNamedStyles", .info, arguments: arguments, subjects: subjects)
             ])
         }
-        let saved = StyleCutCheck.compressed(bytes, of: basis.part, context)
+        func estimate(_ bytes: Int64) -> SizeEstimate {
+            SizeEstimate(
+                bytes: StyleCutCheck.compressed(bytes, of: basis.part, context), confidence: Fixed1(rounding: 0.5))
+        }
         return OptimizerOutput(
             opportunities: [
                 opportunity(
-                    Self.opportunityID, .equalNames,
-                    SizeEstimate(bytes: saved, confidence: Fixed1(rounding: 0.5)))
+                    Self.opportunityID, .equalNames, estimate(alone),
+                    after: afterUnused.map { SizeEstimateAfter(NamedStyleOptimizer.opportunityID, estimate($0)) })
             ],
             examples: [
                 Self.opportunityID: merged.prefix(OperationExample.limit).map {
                     OperationExample(name: graph.scan.styles[$0].name)
                 }
             ])
+    }
+
+    /// Of an edit that takes the unused names too: the names that are merged, and the samples that go with them.
+    private static func bytesOfMerge(_ edit: StyleSheetEdit, _ tally: StyleSheetTally, _ basis: StyleBasis) -> Int64 {
+        var bytes: Int64 = 0
+        var samples: Set<UInt32> = []
+        for (index, size) in zip(edit.names?.indices ?? [], tally.names) where !basis.names[Int(index)].isUnused {
+            bytes += size
+            samples.insert(basis.names[Int(index)].sample)
+        }
+        for (index, size) in zip(edit.samples?.indices ?? [], tally.samples) where samples.contains(index) {
+            bytes += size
+        }
+        return bytes
     }
 
     private func finding(_ code: String, _ subjects: [ObjectRef] = []) -> Finding {

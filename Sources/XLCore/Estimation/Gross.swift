@@ -11,6 +11,9 @@
 // The removal of links (LINK-001) is the exception: hardly a link is free while the names that mention it stay, so
 // "alone" is what it adds to the groups of names selected now (design 4.2, section 6). Names and links never count one
 // byte twice. So Gross depends on the workbook and on the groups of names selected, and on no other tick.
+//
+// The merge of styles (STYLE-002) alone takes unused names too, those STYLE-003 is for. With STYLE-003 selected its
+// figure is what is left to merge; Gross always takes that one, or the unused names would be in it twice.
 
 /// A sum for the screen.
 public struct SavingsFigure: Sendable, Hashable {
@@ -70,7 +73,7 @@ public struct SavingsFigures: Sendable, Equatable {
     ) {
         var separate: [OpportunityID: SeparateSaving] = [:]
         for opportunity in opportunities {
-            let guess = max(0, opportunity.heuristic?.bytes ?? 0)
+            let guess = max(0, opportunity.heuristic(with: selection)?.bytes ?? 0)
             separate[opportunity.id] =
                 if let known = measured[opportunity.id] {
                     SeparateSaving(bytes: known.bytes, basis: .measured, waiting: known.waiting)
@@ -96,7 +99,14 @@ public struct SavingsFigures: Sendable, Equatable {
                 SavingsFigure(bytes: heuristic.bytes, isApproximate: true)
             }
         selected = sum(selection.compactMap { separate[$0] })
-        gross = sum(separate.values)
+        let offered = Set(opportunities.map(\.id))
+        gross = sum(
+            opportunities.compactMap { opportunity in
+                guard let alone = separate[opportunity.id], alone.basis != .measured,
+                    let guess = opportunity.heuristic(with: offered)
+                else { return separate[opportunity.id] }
+                return SeparateSaving(bytes: max(0, guess.bytes), basis: alone.basis)
+            })
     }
 }
 

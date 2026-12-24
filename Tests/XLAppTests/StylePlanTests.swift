@@ -245,6 +245,31 @@ private struct ManyStyles: Optimizer {
     }
 
     /// Names alone change no sheet either.
+    /// Without the cleanup of unused styles the merge takes them too, and with it only what is left: the card and the
+    /// total follow the tick, before and after the dry run; the cards stay where they are.
+    @Test func theFigureOfTheMergeFollowsTheOtherTick() async throws {
+        let model = try await settled(AnalysisFixtures.url("STYLE-002/pos_merge_into_normal_unused.xlsx"))
+        let text = Localizer(language: .en)
+        func plan() throws -> PlanScreen { try #require(model.planScreen(source: source, language: .en)) }
+        func size() throws -> String { try #require(plan().cards.first { $0.id == equal }?.detail) }
+        let offers = try #require(model.proposal).opportunities
+        let merge = try #require(offers.first { $0.id == equal })
+        let after = try #require(merge.heuristicAfter)
+        #expect(after.other == styles && after.estimate.bytes < (merge.heuristic?.bytes ?? 0))
+
+        #expect(model.selection.contains(styles) && !model.selection.contains(equal))
+        #expect(try size().contains(text.byteCount(after.estimate.bytes)))
+        let order = try plan().cards.map(\.id)
+        let gross = model.gross?.bytes
+
+        model.toggle(styles)
+        #expect(try plan().cards.map(\.id) == order)
+        await model.settle()
+        #expect(try size().contains(text.byteCount(merge.heuristic?.bytes ?? 0)))
+        #expect(try plan().cards.map(\.id) == order)
+        #expect(model.gross?.bytes == gross)
+    }
+
     @Test func namesAloneAreNotSheets() async throws {
         let folder = try Workfolder()
         defer { folder.remove() }

@@ -209,6 +209,46 @@ private enum MergeReference {
         }
     }
 
+    /// The rough figures follow the selection as the measured ones do: together the two operations promise the unused
+    /// names once, and so does the sum over all that is offered.
+    @Test func theRoughFigureOfTheMergeLeavesOutTheUnusedNames() async throws {
+        let names = (1...400).map { ("Spare \($0)", 1) } + [("One", 1), ("Another one", 1)]
+        try await withFile(book(names, used: [401, 402]), extension: "xlsx") { url in
+            let source = try await RangeSource(url, optimizers: [NamedStyleOptimizer(), NamedStyleMergeOptimizer()])
+            let planner = try Planner(policy: source.gate.policy, opportunities: source.opportunities)
+            let dryRun = try DryRun(source: source.gate, planner: planner)
+            func guess(_ selection: Set<OpportunityID>) async -> [OpportunityID: Int64] {
+                await dryRun.heuristic(selection: selection).perOpportunity.mapValues(\.bytes)
+            }
+            func fact(_ selection: Set<OpportunityID>) async throws -> [OpportunityID: Int64] {
+                let savings = try await dryRun.estimate(selection: selection).savings
+                return Dictionary(uniqueKeysWithValues: savings.map { ($0.id, $0.bytes) })
+            }
+            func isClose(_ guess: Int64, _ fact: Int64) -> Bool { abs(guess - fact) * 4 <= fact }
+
+            let alone = try #require(await guess([operation])[operation])
+            #expect(isClose(alone, try #require(try await fact([operation])[operation])), "\(alone)")
+            let both = await guess([operation, unused])
+            let measured = try await fact([operation, unused])
+            #expect(isClose(both.values.reduce(0, +), measured.values.reduce(0, +)), "\(both) \(measured)")
+            #expect(try #require(both[operation]) * 50 < alone, "\(both)")
+            let total = await dryRun.heuristic(selection: [operation, unused]).bytes
+            #expect(total == both.values.reduce(0, +))
+
+            // the plan screen: the card, the sum of the ticks, and the sum of all that is offered
+            for selection: Set<OpportunityID> in [[], [operation], [unused], [operation, unused]] {
+                let figures = SavingsFigures(
+                    selection: selection, opportunities: planner.opportunities, measured: [:], estimate: nil,
+                    heuristic: await dryRun.heuristic(selection: selection), failure: nil)
+                #expect(
+                    figures.separate[operation]?.bytes == (selection.contains(unused) ? both[operation] : alone),
+                    "\(selection)")
+                #expect(figures.selected.bytes == figures.expected.bytes, "\(selection)")
+                #expect(figures.gross.bytes == total, "\(selection)")
+            }
+        }
+    }
+
     @Test func aRefusedWordLeavesAFinding() async throws {
         let output = try await propose(fixture("pos_merge_basic.xlsx"), declined: [.namedStyleMerge])
         #expect(output.opportunities.isEmpty && output.examples.isEmpty)

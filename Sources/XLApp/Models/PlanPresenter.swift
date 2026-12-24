@@ -62,6 +62,12 @@ public struct PlanPresenter: Sendable {
         separate[NameCardID.card] = PlanSeparate(
             bytes: names.reduce(0) { $0 + (input.separate[$1.id]?.bytes ?? 0) }, isMeasured: false,
             isApproximate: false)
+        // a figure that hangs on another tick: the place of the card does not
+        let ids = Set(offered.map(\.id))
+        for opportunity in offered where opportunity.heuristicAfter != nil {
+            separate[opportunity.id] = PlanSeparate(
+                bytes: opportunity.heuristic(with: ids)?.bytes ?? 0, isMeasured: false, isApproximate: false)
+        }
         cards.sort(by: Self.ordered(separate: separate))
         // names and links stand side by side: the figure of the links changes with the names ticked, and the
         // cards are not to jump under the pointer for it
@@ -361,7 +367,7 @@ public struct PlanPresenter: Sendable {
         if !selected, let alone = input.separate[id] {
             return makeFigure(alone.bytes, approximate: alone.isApproximate, ifSelected: true)
         }
-        if let guess = opportunity.heuristic {
+        if let guess = opportunity.heuristic(with: input.selection) {
             return makeFigure(max(0, guess.bytes), approximate: true, ifSelected: !selected)
         }
         return PlanFigure(
