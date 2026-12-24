@@ -99,6 +99,8 @@ public struct RewriteReport: Codable, Sendable, Equatable {
     public let l1: L1Report
     public let codecs: String
     public let durations: PhaseDurations
+    /// As in `ExecutionReport`.
+    public var protectionLosses: [ProtectionLoss] = []
 }
 
 public struct RewrittenPart: Codable, Sendable, Hashable {
@@ -281,6 +283,7 @@ extension Executor {
         hooks.beforeCommit()
         guard FileIdentity(url: request.source) == sourceAtOpen else { throw .sourceChanged }
         try checkTarget(target, source: request.source, sourceAtOpen: sourceAtOpen, overwrite: overwrite)
+        let protectionLosses = FileProtection.carry(from: package.file, to: result)
         try temporary.commit(to: target, overwrite: overwrite)
         committed = true
         FileCommit.synchronizeFolder(folder)
@@ -298,7 +301,8 @@ extension Executor {
             durations: PhaseDurations(
                 verifyingSource: seconds(verifying, verified), writing: seconds(verified, wrote),
                 validating: seconds(wrote, validated), accounting: Fixed1(rounding: 0),
-                committing: seconds(validated, done)))
+                committing: seconds(validated, done)),
+            protectionLosses: protectionLosses)
     }
 
     /// The module's checks of the result, on the temporary file. An error of the audit itself fails closed.

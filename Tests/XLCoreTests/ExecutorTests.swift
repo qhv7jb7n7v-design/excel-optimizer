@@ -177,6 +177,28 @@ private let weak = "PKG-001/pos_weak_deflate.xlsx"
         #expect(reopened.format.kind == result.format.kind)
     }
 
+    @Test func theCopyIsAsClosedAsTheSource() async throws {
+        let space = try Workspace()
+        let source = try space.copy(weak)
+        #expect(chmod(source.path, 0o600) == 0)
+        let result = await open(source)
+        let plan = try plan(result, [try recompression(result)])
+        // no wider while it is written either
+        var hooks = Executor.Hooks()
+        hooks.written = { url in
+            #expect((try? FileManager.default.attributesOfItem(atPath: url.path))?[.posixPermissions] as? Int == 0o600)
+        }
+        for (name, destination) in [
+            ("cli.xlsx", OutputDestination.sibling(space.url("cli.xlsx"), overwrite: false)),
+            ("app.xlsx", .replacementDirectory(space.url("app.xlsx"))),
+        ] {
+            let report = try await run(source, result, plan: plan, to: destination, hooks: hooks)
+            #expect(report.protectionLosses == [])
+            let attributes = try FileManager.default.attributesOfItem(atPath: space.url(name).path)
+            #expect(attributes[.posixPermissions] as? Int == 0o600)
+        }
+    }
+
     @Test func twoRunsGiveTheSameBytes() async throws {
         let space = try Workspace()
         let source = Fixtures.url(weak)
