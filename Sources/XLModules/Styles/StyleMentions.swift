@@ -143,3 +143,44 @@ final class StyleMentionSource: ByteSource {
         return count
     }
 }
+
+/// The texts under which one name may stand in a book: as it is written and with `_xHHHH_` resolved (ST_Xstring,
+/// ECMA-376 Part 1, 22.9.2.19), both in lower case. Two names are taken for one when they share a text.
+enum StyleNameForms {
+    static func of(_ name: String) -> Set<String> {
+        let plain = name.lowercased()
+        guard plain.contains("_x") else { return [plain] }
+        return [plain, resolved(Array(plain.utf16)).lowercased()]
+    }
+
+    /// `units` are in lower case. One pass: `_x005f_x0042_` is the text `_x0042_`.
+    private static func resolved(_ units: [UInt16]) -> String {
+        var result: [UInt16] = []
+        var index = 0
+        while index < units.count {
+            let end = index + 7
+            if end <= units.count, units[index] == 0x5F, units[index + 1] == 0x78, units[end - 1] == 0x5F,
+                let unit = hexadecimal(units[(index + 2)..<(end - 1)])
+            {
+                result.append(unit)
+                index = end
+            } else {
+                result.append(units[index])
+                index += 1
+            }
+        }
+        return String(decoding: result, as: UTF16.self)
+    }
+
+    private static func hexadecimal(_ digits: ArraySlice<UInt16>) -> UInt16? {
+        var value: UInt16 = 0
+        for digit in digits {
+            switch digit {
+            case 0x30...0x39: value = value << 4 | (digit - 0x30)
+            case 0x61...0x66: value = value << 4 | (digit - 0x61 + 10)
+            default: return nil
+            }
+        }
+        return value
+    }
+}

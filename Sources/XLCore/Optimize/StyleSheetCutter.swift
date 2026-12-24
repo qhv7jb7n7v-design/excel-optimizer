@@ -59,6 +59,50 @@ package enum StyleSheetCutter {
     }
 }
 
+/// Watches the text between the tags of one element, byte by byte. SAX2 tells neither of a processing instruction nor of
+/// a space written as a reference, and what nobody told of must not go with the element.
+package struct StyleItemText {
+    private var end: Int64?
+
+    package init() {}
+
+    /// After the start tag of the element.
+    package mutating func open(at offset: Int64, _ window: XMLTagWindow) {
+        end = offset
+        window.hold(from: offset)
+    }
+
+    /// The next tag inside the element, or its end tag. False: more than white space and comments stands before it.
+    package mutating func pass(_ tag: Range<Int64>, _ window: XMLTagWindow) -> Bool {
+        guard let start = end, start <= tag.lowerBound else { return false }
+        let isBlank = window.withBytes(start..<tag.lowerBound) { Self.isBlank($0) } ?? false
+        end = tag.upperBound
+        window.hold(from: tag.upperBound)
+        return isBlank
+    }
+
+    package mutating func close(_ window: XMLTagWindow) {
+        end = nil
+        window.release()
+    }
+
+    private static func isBlank(_ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        var index = 0
+        while index < bytes.count {
+            if RawTag.isSpace(bytes[index]) {
+                index += 1
+                continue
+            }
+            guard bytes[index...].starts(with: "<!--".utf8) else { return false }
+            // SAX2 took the comment, so it has an end
+            index += 4
+            while index < bytes.count, !bytes[index...].starts(with: "-->".utf8) { index += 1 }
+            index += 3
+        }
+        return true
+    }
+}
+
 private final class StyleSheetPass: XMLTagHandler {
     private static let root = XMLName(.spreadsheetML, "styleSheet")
     private static let samples = XMLName(.spreadsheetML, "cellStyleXfs")
@@ -129,6 +173,7 @@ private final class StyleSheetPass: XMLTagHandler {
     private var openList: Kind?
     /// The entry the walk is in goes.
     private var isCutting = false
+    private var text = StyleItemText()
     /// The largest number read, 0 where none is written.
     private var highest: UInt32?
 
@@ -211,6 +256,7 @@ private final class StyleSheetPass: XMLTagHandler {
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
         let name = element.name
         if tag.depth == 0, name != rootID { fail(.unexpectedMarkup) }
+        if isCutting, !text.pass(tag.range, window) { fail(.unexpectedMarkup) }
         if let openList, tag.depth == listDepth + 1 {
             if name == lists[openList.rawValue].item {
                 startItem(openList, element, tag, window)
@@ -232,20 +278,15 @@ private final class StyleSheetPass: XMLTagHandler {
 
     func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
         guard let openList else { return directive }
+        if isCutting, !text.pass(element.contentEnd..<element.end, window) { fail(.unexpectedMarkup) }
         if element.depth == listDepth {
             self.openList = nil
         } else if element.depth == listDepth + 1, isCutting {
             isCutting = false
+            text.close(window)
             add(.element, element.range)
             lists[openList.rawValue].bytes.append(element.end - element.start)
         }
-        return directive
-    }
-
-    var wantsTextRuns: Bool { isCutting }
-
-    func textRun(_ value: String, depth: Int) -> XMLDirective {
-        if !value.utf8.allSatisfy(RawTag.isSpace) { fail(.unexpectedMarkup) }
         return directive
     }
 
@@ -282,6 +323,7 @@ private final class StyleSheetPass: XMLTagHandler {
         if lists[kind.rawValue].isNextCut {
             lists[kind.rawValue].next += 1
             isCutting = true
+            text.open(at: tag.end, window)
         }
         lists[kind.rawValue].found += 1
         guard let numberID else { return }

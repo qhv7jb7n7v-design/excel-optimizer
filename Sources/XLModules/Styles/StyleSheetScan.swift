@@ -15,6 +15,8 @@ struct StyleEntry: Sendable, Equatable {
     var name = ""
     var sample = 0
     var isBuiltin = false
+    /// `builtinId="0"`: the style that a cell without a format has.
+    var isNormal = false
     var isHidden = false
     /// A child, text, or an attribute nobody knows: the style stays.
     var hasExtension = false
@@ -38,7 +40,7 @@ struct StyleSheetScan: Sendable {
     var styles: [StyleEntry] = []
     /// Samples with a child or an attribute nobody knows: a cut would take it along (НФТ-3).
     var extendedSamples: Set<Int> = []
-    /// Values of `*CellStyle` attributes in this part, in lower case.
+    /// Values of `*CellStyle` attributes in this part, by `StyleNameForms`.
     var mentioned: Set<String> = []
 
     /// What has to be looked for in the other parts, nil when no style can go and no name can be held: nothing
@@ -61,14 +63,15 @@ struct StyleSheetScan: Sendable {
                 return absent
             }
             let main = context.graph.relationships(from: nil).first { $0.kind == .officeDocument }
-            var parts: Set<PartName> = []
+            var parts: [PartName] = []
             var isDangling = false
             if case .part(let workbook) = main?.target {
                 for relationship in context.graph.relationships(from: workbook)
                 where relationship.kind.rawValue == "styles" {
-                    if case .part(let part) = relationship.target { parts.insert(part) } else { isDangling = true }
+                    if case .part(let part) = relationship.target { parts.append(part) } else { isDangling = true }
                 }
             }
+            // two that lead to one part, too: L2 takes no book apart whose styles it finds twice
             guard parts.count <= 1 else {
                 absent.refusal = .unexpectedMarkup
                 return absent
@@ -156,6 +159,7 @@ private final class StylePass: XMLTagHandler {
     private var inStyle = false
     private var inSample = false
     private var hasStyleSheet = false
+    private var text = StyleItemText()
 
     private let styleSheet = StyleNames.vocabulary.id(of: StyleNames.styleSheet)
     private let sampleList = StyleNames.vocabulary.id(of: StyleNames.sampleList)
@@ -175,6 +179,7 @@ private final class StylePass: XMLTagHandler {
         let depth = element.depth
         let name = element.name
         noteMentions(element)
+        if inStyle || inSample, !text.pass(tag.range, window) { extendItem() }
         if depth == 0 {
             hasStyleSheet = name != nil && name == styleSheet
             if !hasStyleSheet { refuse(.unexpectedMarkup) }
@@ -214,6 +219,7 @@ private final class StylePass: XMLTagHandler {
                 refuse(.limitExceeded)
                 return .stop
             }
+            if inStyle || inSample { text.open(at: tag.end, window) }
             return .proceed
         }
         if name != nil, name == format || name == style { refuse(.unexpectedMarkup) }
@@ -230,22 +236,15 @@ private final class StylePass: XMLTagHandler {
         return .proceed
     }
 
-    func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
-        if depth == 2 { (inStyle, inSample) = (false, false) }
-        if depth == 1 { list = nil }
-        return .proceed
-    }
-
     func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
-        end(name, depth: element.depth)
-    }
-
-    var wantsTextRuns: Bool { inStyle || inSample }
-
-    func textRun(_ value: String, depth: Int) -> XMLDirective {
-        guard value.contains(where: { !$0.isWhitespace }) else { return .proceed }
-        if inStyle { extendStyle() }
-        if inSample { extendSample() }
+        if inStyle || inSample {
+            if !text.pass(element.contentEnd..<element.end, window) { extendItem() }
+            if element.depth == 2 {
+                text.close(window)
+                (inStyle, inSample) = (false, false)
+            }
+        }
+        if element.depth == 1 { list = nil }
         return .proceed
     }
 
@@ -258,6 +257,11 @@ private final class StylePass: XMLTagHandler {
             refuse(.invalidReference)
         }
         return scan
+    }
+
+    private func extendItem() {
+        if inStyle { extendStyle() }
+        if inSample { extendSample() }
     }
 
     private func extendStyle() {
@@ -299,7 +303,9 @@ private final class StylePass: XMLTagHandler {
             case (nil, "name"):
                 entry.name = value
                 hasName = true
-            case (nil, "builtinId"): entry.isBuiltin = true
+            case (nil, "builtinId"):
+                entry.isBuiltin = true
+                entry.isNormal = value == "0"
             case (nil, "hidden"): entry.isHidden = XMLValues.boolean(value) != false
             case (nil, "xfId"), (nil, "customBuiltin"), (nil, "iLevel"): break
             case (Self.revision, "uid"):
@@ -314,7 +320,7 @@ private final class StylePass: XMLTagHandler {
     private func noteMentions(_ element: borrowing XMLStartElement) {
         guard element.attributeCount > 0 else { return }
         element.forEachNamedAttribute { local, _, value in
-            if StyleGraph.namesStyle(local) { scan.mentioned.insert(value.lowercased()) }
+            if StyleGraph.namesStyle(local) { scan.mentioned.formUnion(StyleNameForms.of(value)) }
         }
     }
 

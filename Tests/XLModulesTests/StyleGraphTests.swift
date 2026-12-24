@@ -43,23 +43,31 @@ private func named(_ name: String = "Foo", _ attributes: String = "xfId=\"1\"", 
         + "</cellStyle>"
 }
 
-private func book(_ styles: String, sheet: String? = nil, extra: [PackagePart] = []) -> [UInt8] {
+private func book(
+    _ styles: String, sheet: String? = nil, extra: [PackagePart] = [], types: String = "", moreRelationships: String = ""
+) -> [UInt8] {
     let sheet = sheet ?? "<worksheet xmlns=\"\(main)\"><sheetData/></worksheet>"
     var parts = smallWorkbook(sheet: sheet).filter { $0.name != "xl/_rels/workbook.xml.rels" }
+    if !types.isEmpty, let index = parts.firstIndex(where: { $0.name == "[Content_Types].xml" }) {
+        let text = String(decoding: parts[index].data, as: UTF8.self)
+        parts[index].data = Array(text.replacingOccurrences(of: "</Types>", with: types + "</Types>").utf8)
+    }
     parts.append(
         PackagePart(
             "xl/_rels/workbook.xml.rels",
             "<Relationships xmlns=\"\(relationships)\">"
                 + "<Relationship Id=\"r1\" Type=\"\(office)/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
-                + "<Relationship Id=\"r2\" Type=\"\(office)/styles\" Target=\"styles.xml\"/></Relationships>"))
+                + "<Relationship Id=\"r2\" Type=\"\(office)/styles\" Target=\"styles.xml\"/>\(moreRelationships)</Relationships>"))
     parts.append(PackagePart("xl/styles.xml", styles))
     return zip(parts + extra)
 }
 
 private func graph(
-    _ styles: String, sheet: String? = nil, extra: [PackagePart] = [], limits: ReadLimits = ReadLimits()
+    _ styles: String, sheet: String? = nil, extra: [PackagePart] = [], types: String = "",
+    moreRelationships: String = "", limits: ReadLimits = ReadLimits()
 ) async throws -> StyleGraph {
-    try await withFile(book(styles, sheet: sheet, extra: extra), extension: "xlsx") {
+    let bytes = book(styles, sheet: sheet, extra: extra, types: types, moreRelationships: moreRelationships)
+    return try await withFile(bytes, extension: "xlsx") {
         try await graph(at: $0, limits: limits)
     }
 }
@@ -80,7 +88,7 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
 @Suite struct StyleGraphFixtureTests {
     @Test func namedStyleFixtures() async throws {
         let cases = try expected("STYLE-003")
-        #expect(cases.count == 20)
+        #expect(cases.count == 29)
         for (file, want) in cases {
             let found = try await graph(at: Fixtures.url("STYLE-003/\(file)"))
             let comment = Comment(rawValue: file)
@@ -168,6 +176,12 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
         #expect(found.refusal == .unsupportedEncoding)
     }
 
+    /// Two relationships, even to one part: L2 would refuse the copy.
+    @Test func relatedTwice() async throws {
+        let more = "<Relationship Id=\"r9\" Type=\"\(office)/styles\" Target=\"styles.xml\"/>"
+        #expect(try await graph(styleSheet(), moreRelationships: more).refusal == .unexpectedMarkup)
+    }
+
     @Test func noStylesPart() async throws {
         let found = try await withFile(zip(smallWorkbook()), extension: "xlsx") { try await graph(at: $0) }
         #expect(found.refusal == .noStyleSheet)
@@ -191,7 +205,7 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
         #expect(found.kept[1] == .hasExtension)
     }
 
-    @Test(arguments: ["<extLst/>", "text", "<x/>"])
+    @Test(arguments: ["<extLst/>", "text", "<x/>", "<?p x?>", "&#32;", "\u{A0}", "<![CDATA[ ]]>", "<!-- a --><?p x?>"])
     func contentKeeps(children: String) async throws {
         let found = try await graph(
             styleSheet(styles: named("Foo", "xfId=\"1\"", children) + "<cellStyle name=\"B\" xfId=\"1\"/>"))
@@ -202,6 +216,7 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
     @Test(arguments: [
         "<xf><extLst/></xf>", "<xf><x/></xf>", "<xf foo=\"1\"/>", "<xf xmlns:a=\"urn:a\" a:fontId=\"1\"/>",
         "<xf><alignment foo=\"1\"/></xf>", "<xf><protection><x/></protection></xf>", "<xf>text</xf>",
+        "<xf><?p x?></xf>", "<xf><alignment/><?p x?></xf>", "<xf><alignment>&#32;</alignment></xf>",
     ])
     func extendedSampleKeeps(sample: String) async throws {
         let found = try await graph(styleSheet(["Foo", "Bar"], samples: "<xf/>\(sample)<xf/>"))
@@ -211,7 +226,7 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
 
     @Test func ordinarySampleGoes() async throws {
         let sample =
-            "<xf numFmtId=\"1\" applyFont=\"1\" quotePrefix=\"1\">\n <alignment wrapText=\"1\"/>"
+            "<xf numFmtId=\"1\" applyFont=\"1\" quotePrefix=\"1\">\n<!-- a - <b> --> <alignment wrapText=\"1\"/>"
             + "<protection locked=\"0\"/></xf>"
         #expect(try await removed(graph(styleSheet(samples: "<xf/>\(sample)"))) == ["Foo"])
     }
@@ -244,11 +259,77 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
         #expect(try await removed(graph(styles)) == ["Bar"])
     }
 
-    /// Properties and `customXml` are data of their own.
-    @Test(arguments: ["docProps/custom.xml", "customXml/item1.xml"])
-    func otherPeoplesData(path: String) async throws {
-        let found = try await graph(styleSheet(), extra: [PackagePart(path, Self.table("dataCellStyle=\"Foo\""))])
+    /// Neither the place of a part nor its type says that it holds no name.
+    @Test(arguments: [
+        ("docProps/table1.xml", nil), ("customXml/table1.xml", nil), ("CUSTOMXML/t.xml", nil),
+        ("xl/tables/table1.dat", "application/octet-stream"), ("xl/media/image1.png", "image/png"),
+        ("xl/a.bin", "application/vnd.ms-office.activeX"),
+    ] as [(String, String?)])
+    func nameWhereNobodyExpectsIt(path: String, type: String?) async throws {
+        let types = type.map { "<Override PartName=\"/\(path)\" ContentType=\"\($0)\"/>" } ?? ""
+        let text = Self.table("dataCellStyle=\"Foo\"")
+        for bytes in [Array(text.utf8), Array((" \n" + text).utf8), utf16(text), [0xEF, 0xBB, 0xBF] + Array(text.utf8)] {
+            let part = PackagePart(path, bytes: bytes)
+            let found = try await graph(styleSheet(["Foo", "Bar"]), extra: [part], types: types)
+            #expect(removed(found) == ["Bar"])
+        }
+    }
+
+    /// The word alone holds nothing: in the text of an element, in what is no XML, in a picture.
+    @Test(arguments: [
+        ("customXml/item1.xml", "<a>dataCellStyle=\"Foo\"</a>", nil),
+        ("xl/a.bin", "\u{1}dataCellStyle=\"Foo\"", "application/octet-stream"),
+        ("xl/media/image1.png", "\u{1}dataCellStyle=\"Foo\"", "image/png"),
+    ] as [(String, String, String?)])
+    func theWordAlone(path: String, text: String, type: String?) async throws {
+        let types = type.map { "<Override PartName=\"/\(path)\" ContentType=\"\($0)\"/>" } ?? ""
+        let found = try await graph(styleSheet(), extra: [PackagePart(path, text)], types: types)
         #expect(removed(found) == ["Foo"])
+    }
+
+    /// It may hold a name, and nobody can read it.
+    @Test(arguments: [
+        "<a dataCellStyle=\"x\"", "<?xml version=\"1.0\" encoding=\"UTF-7\"?><a/>",
+        "<?xml version=\"1.0\" encoding=\"windows-1251\"?><a/>",
+    ])
+    func unreadableMarkupUnderAnotherType(text: String) async throws {
+        let types = "<Override PartName=\"/xl/t.dat\" ContentType=\"application/octet-stream\"/>"
+        let found = try await graph(styleSheet(), extra: [PackagePart("xl/t.dat", text)], types: types)
+        #expect(found.refusal == .unreadableTable)
+    }
+
+    /// `_xHHHH_` is another spelling of a character.
+    @Test(arguments: [
+        ("_x0042_x", "Bx"), ("Bx", "_x0042_x"), ("B_X0078_", "bx"), ("_xD83D__xDE00_", "😀"),
+        ("_x005F_x0042_x", "_x0042_x"),
+    ])
+    func escapedName(name: String, mention: String) async throws {
+        let part = PackagePart("xl/a.xml", Self.table("dataCellStyle=\"\(mention)\""))
+        let found = try await graph(styleSheet([name, "Bar"]), extra: [part])
+        #expect(removed(found) == ["Bar"])
+        #expect(StyleNameForms.of("_x004_ _x00G1_ _x0042") == ["_x004_ _x00g1_ _x0042"])
+    }
+
+    /// Which of several styles of one name Excel takes is not known.
+    @Test(arguments: ["Foo", "FOO", "F_x006F_o"])
+    func repeatedNameKeeps(twin: String) async throws {
+        let found = try await graph(
+            styleSheet(["Foo", twin, "Bar"], formats: "<xf xfId=\"0\"/><xf xfId=\"1\"/>"))
+        #expect(removed(found) == ["Bar"])
+        #expect(found.kept[2] == .repeatedName)
+    }
+
+    /// Without `builtinId="0"` any style may be Normal, whatever its name is in the language of the book.
+    @Test func normalNobodyNames() async throws {
+        for normal in ["", " builtinId=\"3\"", " builtinId=\"\""] {
+            let styles = "<cellStyle name=\"Обычный\" xfId=\"2\"\(normal)/><cellStyle name=\"B\" xfId=\"1\"/>"
+            let found = try await graph(styleSheet(samples: "<xf/><xf/><xf/>", styles: styles))
+            #expect(found.refusal == .unexpectedMarkup)
+        }
+        // nothing would go: there is nothing to refuse
+        let used = "<cellStyle name=\"Обычный\" xfId=\"0\"/><cellStyle name=\"B\" xfId=\"1\"/>"
+        let found = try await graph(styleSheet(styles: used, formats: "<xf xfId=\"1\"/>"))
+        #expect(found.refusal == nil && found.removed.isEmpty)
     }
 
     @Test func nameInASheet() async throws {

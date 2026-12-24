@@ -73,18 +73,28 @@ def plain(data):
     return data.replace(b"\0", b"").lower()
 
 
+def forms(name):
+    """The texts one name may stand under: as written and with _xHHHH_ resolved, in lower case."""
+    return {name.lower(), re.sub(r"(?i)_x([0-9a-f]{4})_", lambda m: chr(int(m.group(1), 16)), name).lower()}
+
+
+def is_markup(data):
+    """The first sign is <, in whatever encoding: neither the name of a part nor its type is asked."""
+    return plain(data).lstrip(b"\xef\xbb\xbf\xfe\xff \t\r\n").startswith(b"<")
+
+
 def held_names(parts):
-    """The value of every attribute whose name ends in CellStyle, in every part that is about the workbook.
-    Raises ExpatError when such a part cannot be read."""
+    """The value of every attribute whose name ends in CellStyle, in every part, wherever it lies and whatever it is
+    called. Raises ExpatError when such a part cannot be read."""
     out = set()
 
     def start(_tag, attrs):
-        out.update(v.lower() for k, v in attrs.items() if k.split(":")[-1].lower().endswith("cellstyle"))
+        for k, v in attrs.items():
+            if k.split(":")[-1].lower().endswith("cellstyle"):
+                out.update(forms(v))
     for n, d in parts.items():
         low = n.lower()
-        if not low.endswith((".xml", ".vml")) or low == "[content_types].xml" or low.startswith(("docprops/", "customxml/")):
-            continue
-        if low.startswith("xl/tables/") or b"cellstyle" in plain(d):
+        if low.startswith("xl/tables/") or b"cellstyle" in plain(d) and (low.endswith((".xml", ".vml")) or is_markup(d)):
             p = xml.parsers.expat.ParserCreate()
             p.StartElementHandler = start
             p.Parse(d, True)
@@ -188,6 +198,21 @@ def analyze(parts):
     }
 
 
+def odd_text(data, tag):
+    """The numbers of the elements `tag` with more than white space, comments and tags inside: a processing instruction,
+    a space written as a reference. ElementTree does not show them."""
+    item = re.compile(rb"<((?:[\w.-]+:)?" + tag + rb")(?=[\s/>])(?:[^>\"']|\"[^\"]*\"|'[^']*')*?(?:/>|>(.*?)</\1\s*>)", re.S)
+    return {i for i, m in enumerate(item.finditer(data))
+            if re.sub(rb"<!--.*?-->|<[^?!][^>]*>", b"", m.group(2) or b"", flags=re.S).strip(b" \t\r\n")}
+
+
+def odd_styles(parts):
+    """-> (numbers of cellStyle, numbers of samples) with such a text."""
+    d = parts[STYLES]
+    a = re.search(rb"<(?:[\w.-]+:)?cellStyleXfs[\s>].*?</(?:[\w.-]+:)?cellStyleXfs\s*>", d, re.S)
+    return odd_text(d, b"cellStyle"), odd_text(a.group(0), b"xf") if a else set()
+
+
 def has_extension(s):
     return bool(len(s) or (s.text or "").strip() or set(s.attrib) - STYLE_ATTRS)
 
@@ -208,8 +233,12 @@ def plan_named(parts, macros=False):
     if st is None or not st[1]["cellStyleXfs"]:
         return refused("noStyleSheet")
     root, L = st
+    if len(re.findall(rb'/relationships/styles"', parts.get("xl/_rels/workbook.xml.rels", b""))) > 1:
+        return refused("unexpectedMarkup")
     if any(int(x.get("xfId", "0")) >= len(L["cellStyleXfs"]) for x in L["cellXfs"] + L["cellStyles"]):
         return refused("invalidReference")
+    odd_names, odd_samples = odd_styles(parts)
+    bearers = [forms(s.get("name")) for s in L["cellStyles"]]
     R = {int(x.get("xfId", "0")) for x in L["cellXfs"]}
     try:
         N = held_names(parts)
@@ -217,7 +246,7 @@ def plan_named(parts, macros=False):
         return refused("unreadableTable")
     twice = repeated_guids(parts)
     removed, kept = [], []
-    for s in L["cellStyles"]:
+    for i, s in enumerate(L["cellStyles"]):
         x, name = int(s.get("xfId", "0")), s.get("name")
         if s.get("builtinId") is not None:
             kept.append([name, "builtin"])
@@ -225,15 +254,17 @@ def plan_named(parts, macros=False):
             kept.append([name, "normal"])
         elif x in R:
             kept.append([name, "referencedByCellXf"])
-        elif name.lower() in N:
+        elif bearers[i] & N:
             kept.append([name, "referencedByTable"])
-        elif has_extension(s) or has_unknown(L["cellStyleXfs"][x]):
+        elif any(bearers[i] & other for j, other in enumerate(bearers) if j != i):
+            kept.append([name, "repeatedName"])              # which of them Excel takes is not known
+        elif has_extension(s) or has_unknown(L["cellStyleXfs"][x]) or i in odd_names or x in odd_samples:
             kept.append([name, "extension"])
         elif s.get(REVISION_UID, "").strip("{}").lower().encode() in twice:
             kept.append([name, "extension"])
         else:
             removed.append(name)
-    if removed and not kept:                                 # what Excel makes of an empty cellStyles is not known
+    if removed and not any(s.get("builtinId") == "0" for s in L["cellStyles"]):   # any of them may be Normal
         return refused("unexpectedMarkup")
     return {"offered": bool(removed), "blockers": [], "removed": removed, "kept": kept,
             "flags": {"macrosMayUseStyleNames": bool(macros and removed)}}
@@ -337,6 +368,14 @@ def verify_named(old, new, merge=False):
     R, N = {int(x.get("xfId", "0")) for x in La["cellXfs"]}, held_names(old)
     if not names_b:
         problems.append("no named style is left")
+    if len(La["cellStyles"]) != len(Lb["cellStyles"]) and not any(s.get("builtinId") == "0" for s in La["cellStyles"]):
+        problems.append("nobody says which style is Normal, and one went")
+    count = lambda L: {n: sum(n in forms(s.get("name")) for s in L["cellStyles"]) for s in L["cellStyles"] for n in forms(s.get("name"))}
+    was_named, is_named = count(La), count(Lb)
+    if not merge and any(k > 1 and is_named.get(n, 0) != k for n, k in was_named.items()):
+        problems.append("one of several styles of one name went")
+    odd = {La["cellStyles"][i].get("name") for i in odd_styles(old)[0]}
+    odd |= {s.get("name") for s in La["cellStyles"] if int(s.get("xfId", "0")) in odd_styles(old)[1]}
     for n in set(names_a) - set(names_b):
         s = names_a[n]
         if s.get("builtinId") is not None or int(s.get("xfId", "0")) == 0:
@@ -348,9 +387,9 @@ def verify_named(old, new, merge=False):
             problems.append(f"{n}: a visible style gave way to hidden ones")
         if int(s.get("xfId", "0")) in R and not twins:
             problems.append(f"{n}: a cellXf uses it")
-        if n.lower() in N:
+        if forms(n) & N:
             problems.append(f"{n}: a table uses it by name")
-        if has_extension(s):
+        if has_extension(s) or not merge and n in odd:
             problems.append(f"{n}: has an extension")
         if not merge and has_unknown(La["cellStyleXfs"][int(s.get("xfId", "0"))]):
             problems.append(f"{n}: its sample has unknown content")

@@ -392,7 +392,7 @@ private let dropStyles = """
         (basic, "drop('Bar', 'Baz')", 2), (basic, "drop('Bar')", 1), (table, "drop('Bar')", 1),
         // another operation changed the sheet: it is compared by the look of its cells
         (basic, "drop('Baz'); swap(sheet, '</sheetData>', '<row r=\"9\"/></sheetData>')", 1),
-        (basic, "p['docProps/x.xml'] = b'<a dataCellStyle=\"Bar\"/>'; drop('Bar')", 1),
+        (basic, "p['docProps/x.xml'] = b'<a>dataCellStyle=\"Bar\"</a>'; drop('Bar')", 1),
     ])
     func unusedStylesAreNoDifference(name: String, change: String, count: Int) async throws {
         let folder = try Folder()
@@ -412,6 +412,9 @@ private let dropStyles = """
     @Test(arguments: [
         ("a format is on it", basic, "drop('Foo')"), ("a table holds it", table, "drop('Foo')"),
         ("a part nobody knows holds it", "STYLE-003/pos_named_elsewhere.xlsx", "drop('Foo')"),
+        ("a table under customXml holds it", "STYLE-003/pos_table_in_custom_xml.xlsx", "drop('Foo')"),
+        ("a table not called XML holds it", "STYLE-003/pos_table_not_called_xml.xlsx", "drop('Foo')"),
+        ("another has its name", "STYLE-003/neg_repeated_name.xlsx", "drop('foo')"),
         ("built-in", "STYLE-003/pos_builtin_kept.xlsx", "drop('Hyperlink')"),
         ("its uid is in custom XML", "STYLE-003/neg_revision_uid_elsewhere.xlsx", "drop('Foo')"),
         ("one of two may go", table, "drop('Foo', 'Bar')"),

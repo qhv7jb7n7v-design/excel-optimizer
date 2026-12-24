@@ -7,7 +7,7 @@ import XLPackage
 struct StyleGraph: Sendable {
     /// Why a named style stays; the raw values are the codes of the card.
     enum Kept: String, Sendable {
-        case builtin, normal, referencedByCellXf, referencedByTable
+        case builtin, normal, referencedByCellXf, referencedByTable, repeatedName
         case hasExtension = "extension"
     }
 
@@ -72,17 +72,25 @@ struct StyleGraph: Sendable {
                 graph.refusal = refusal
                 return graph
             }
+            var timesNamed: [String: Int] = [:]
+            for style in scan.styles {
+                for form in StyleNameForms.of(style.name) { timesNamed[form, default: 0] += 1 }
+            }
             graph.kept = scan.styles.map { style in
+                let forms = StyleNameForms.of(style.name)
                 if style.isBuiltin { return .builtin }
                 if style.sample == 0 { return .normal }
                 if samples[style.sample] > 0 { return .referencedByCellXf }
-                if mentions.names.contains(style.name.lowercased()) { return .referencedByTable }
+                if !mentions.names.isDisjoint(with: forms) { return .referencedByTable }
+                // which of them Excel takes for the name is not known
+                if forms.contains(where: { timesNamed[$0, default: 0] > 1 }) { return .repeatedName }
                 if style.hasExtension || scan.extendedSamples.contains(style.sample) { return .hasExtension }
                 if let guid = style.guid, mentions.guids.contains(guid) { return .hasExtension }
                 return nil
             }
-            // what Excel makes of an empty list of names is not known
-            if graph.kept.allSatisfy({ $0 == nil }) {
+            // nobody says which style is Normal: it might be one of those that would go, and the heights of the rows
+            // and the widths of the columns with it
+            if graph.kept.contains(where: { $0 == nil }), !scan.styles.contains(where: \.isNormal) {
                 graph.refusal = .unexpectedMarkup
                 graph.kept = []
             }
@@ -93,7 +101,7 @@ struct StyleGraph: Sendable {
 
 /// What the parts of the package say about the styles.
 struct StyleUses: Sendable {
-    /// Lower case.
+    /// By `StyleNameForms`.
     var names: Set<String>
     /// GUIDs that stand somewhere besides their own style.
     var guids: Set<String> = []
@@ -141,27 +149,41 @@ struct StyleUses: Sendable {
         }
 
         let rest = context.index.parts.filter { !done.contains($0) }
+        var tables: Set<PartName> = []
+        for relationship in context.graph.relationships where relationship.kind.rawValue == "table" {
+            if case .part(let part) = relationship.target { tables.insert(part) }
+        }
+        let found = tables
         let others = try await forEachPart(rest, width: width) { part -> PartUse in
             var use = PartUse()
-            let isXML = holdsStyleNames(part, context)
-            guard isXML || (!search.guids.isEmpty && !isImage(part, context)) else { return use }
+            let isTable = found.contains(part) || isTable(part, context)
             do {
                 let source = StyleMentionSource(try package.stream(part), search)
                 var head: [UInt8] = []
+                var isXML = isTable || isCalledXML(part, context)
                 var buffer = [UInt8](repeating: 0, count: limits.xmlChunkBytes)
                 while true {
                     try Task.checkCancellation()
                     let count = try buffer.withUnsafeMutableBytes { try source.read(into: $0) }
-                    if count == 0 { break }
-                    if head.count < XMLEncodingSniffer.headBytes {
+                    if count > 0, head.count < XMLEncodingSniffer.headBytes {
                         head += buffer[..<min(count, XMLEncodingSniffer.headBytes - head.count)]
+                        if head.count < XMLEncodingSniffer.headBytes { continue }
                     }
+                    // what a part is, its bytes say too: the type and the place may be wrong
+                    if !isXML { isXML = looksLikeXML(head) }
+                    if count == 0 || (!isXML && isImage(part, context)) { break }
                 }
+                // the word in what is no XML is no attribute
+                guard isXML || !isImage(part, context) else { return use }
                 use.hits = source.hits
+                guard isXML, part != scan.part else { return use }
+                // the search for the word knows no other encoding, and neither does L2
+                guard XMLEncodingSniffer.isUTF8OrUTF16(head), XMLByteEncoding.sniff(head) != .unsupported else {
+                    use.refusal = .unreadableTable
+                    return use
+                }
                 // a table is read in any case: one that cannot be read may hold a name
-                let mustRead =
-                    use.hits.mayNameStyle || isTable(part, context) || !XMLEncodingSniffer.isUTF8OrUTF16(head)
-                if isXML, mustRead, part != scan.part { try parse(part, package, limits: limits, into: &use) }
+                if use.hits.mayNameStyle || isTable { try parse(part, package, limits: limits, into: &use) }
             } catch let error as PartReadError {
                 if case .io = error { throw error }
                 use.refusal = .unreadableTable
@@ -196,7 +218,7 @@ struct StyleUses: Sendable {
         let vocabulary = XMLVocabulary([])
         let handler = ElementStream(vocabulary: vocabulary) { _, element in
             element.forEachNamedAttribute { local, _, value in
-                if StyleGraph.namesStyle(local) { names.insert(value.lowercased()) }
+                if StyleGraph.namesStyle(local) { names.formUnion(StyleNameForms.of(value)) }
             }
             return .proceed
         }
@@ -204,16 +226,23 @@ struct StyleUses: Sendable {
         use.names.formUnion(names)
     }
 
-    /// XML and VML by the extension or the content type, without the parts that are not about the styles of the
-    /// book: relationships, content types, document properties and `customXml`.
-    private static func holdsStyleNames(_ part: PartName, _ context: AnalysisContext) -> Bool {
-        let name = part.asciiLowercased
-        guard part.relationshipsSource == nil, name != PartName.contentTypes.asciiLowercased,
-            !name.hasPrefix("/docprops/"), !name.hasPrefix("/customxml/")
-        else { return false }
+    /// XML and VML by the extension or the content type. Where a part lies says nothing of what it holds: a table may
+    /// be under `customXml` as well.
+    private static func isCalledXML(_ part: PartName, _ context: AnalysisContext) -> Bool {
         if ["xml", "vml"].contains(part.opcExtension) { return true }
         let type = (context.graph.contentTypes.contentType(of: part) ?? "").lowercased()
         return (type.hasSuffix("xml") && !type.hasPrefix("image/")) || type.hasSuffix("vmldrawing")
+    }
+
+    /// The first character is `<`, in any encoding. Nothing but white space so far: it may be.
+    private static func looksLikeXML(_ head: [UInt8]) -> Bool {
+        if head.starts(with: [0x4C, 0x6F, 0xA7, 0x94]) { return true }  // `<?xm` in EBCDIC
+        var rest = head[...]
+        for mark in [[0xEF, 0xBB, 0xBF], [0xFE, 0xFF], [0xFF, 0xFE]] as [[UInt8]] where rest.starts(with: mark) {
+            rest = rest.dropFirst(mark.count)
+        }
+        let first = rest.first { ![0x00, 0x20, 0x09, 0x0A, 0x0D].contains($0) }
+        return first == nil || first == UInt8(ascii: "<")
     }
 
     private static func isImage(_ part: PartName, _ context: AnalysisContext) -> Bool {

@@ -204,6 +204,8 @@ private let sheetEdit = StyleSheetEdit(
         ("<xf/><xf/><xf/>", #"<xf/><xf/><xf/><xf xmlns="urn:c"/>"#, .unexpectedMarkup),
         ("<xf/><xf/><xf/>", #"<xf/><xf/><xf xfId="0"/>"#, .unexpectedMarkup),
         (#"<cellStyle xfId="1"/>"#, #"<cellStyle xfId="1"><extLst/></cellStyle>"#, .unexpectedMarkup),
+        (#"<cellStyle xfId="1"/>"#, #"<cellStyle xfId="1"><?p x?></cellStyle>"#, .unexpectedMarkup),
+        (#"<cellStyle xfId="1"/>"#, #"<cellStyle xfId="1">&#32;</cellStyle>"#, .unexpectedMarkup),
         ("styleSheet", "sheet", .unexpectedMarkup), (main, "urn:main", .unexpectedMarkup),
     ]
 
@@ -220,6 +222,7 @@ private let sheetEdit = StyleSheetEdit(
         "<xf><protection fontId=\"1\"/></xf>",
         "<xf><new/></xf>", "<xf><protection><alignment/></protection></xf>", "<xf>text</xf>",
         "<xf><n:alignment xmlns:n=\"urn:n\"/></xf>",
+        "<xf><?p x?></xf>", "<xf>&#32;</xf>", "<xf><alignment/><![CDATA[ ]]></xf>", "<xf><!-- a --><?p x?></xf>",
     ]
 
     /// It would be gone with the sample. A sample that stays may hold anything.

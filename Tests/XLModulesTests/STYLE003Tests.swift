@@ -27,7 +27,7 @@ private func propose(
 private func fixture(_ name: String) -> URL { Fixtures.url("STYLE-003/\(name)") }
 
 /// `Normal`, then a style of its own sample for every name.
-private func book(_ names: [String]) -> [UInt8] {
+private func book(_ names: [String], head: String = "", extra: [PackagePart] = []) -> [UInt8] {
     let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
     var parts = smallWorkbook(sheet: "<worksheet xmlns=\"\(main)\"><sheetData/></worksheet>")
@@ -42,10 +42,10 @@ private func book(_ names: [String]) -> [UInt8] {
     parts.append(
         PackagePart(
             "xl/styles.xml",
-            "<styleSheet xmlns=\"\(main)\"><cellStyleXfs>" + String(repeating: "<xf/>", count: names.count + 1)
+            head + "<styleSheet xmlns=\"\(main)\"><cellStyleXfs>" + String(repeating: "<xf/>", count: names.count + 1)
                 + "</cellStyleXfs><cellXfs><xf xfId=\"0\"/></cellXfs><cellStyles>"
                 + "<cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>\(styles)</cellStyles></styleSheet>"))
-    return zip(parts)
+    return zip(parts + extra)
 }
 
 /// What `verify_named` of `Tools/fixtures/style_reference.py` finds wrong with each copy, and the names that are gone.
@@ -120,7 +120,7 @@ private enum StyleReference {
                 pairs.append([source.url.path, copy.path])
                 wanted.append((file, removed))
             }
-            #expect(pairs.count == 13, "\(pairs.count)")
+            #expect(pairs.count == 20, "\(pairs.count)")
             let answers = try #require(try StyleReference.answers(pairs), "the reference failed")
             #expect(answers.count == wanted.count)
             for (answer, want) in Swift.zip(answers, wanted) {
@@ -179,6 +179,8 @@ private enum StyleReference {
 
     @Test(arguments: [
         ("neg_all_names_unused.xlsx", "unexpectedMarkup", Severity.warning),
+        ("neg_normal_unknown.xlsx", "unexpectedMarkup", .warning),
+        ("neg_styles_related_twice.xlsx", "unexpectedMarkup", .warning),
         ("neg_invalid_reference.xlsx", "invalidReference", .warning),
         ("neg_no_style_lists.xlsx", "noStyleSheet", .info),
     ])
@@ -187,6 +189,22 @@ private enum StyleReference {
         #expect(output.opportunities.isEmpty)
         #expect(output.findings.map(\.code.rawValue) == ["STYLE-003.\(code)"])
         #expect(output.findings.map(\.severity) == [severity])
+    }
+
+    /// The module and the cutter take a book that L2 cannot judge: its refusal is known before the write.
+    @Test func whatL2WouldRefuseIsAFinding() async throws {
+        let head = "<!-- " + String(repeating: "long ", count: 20_000) + "-->"
+        let output = try await withFile(book(["Foo"], head: head), extension: "xlsx") { try await propose($0) }
+        #expect(output.opportunities.isEmpty)
+        #expect(output.findings.map(\.code.rawValue) == ["STYLE-003.unexpectedMarkup"])
+    }
+
+    /// `APPLY.STYLE` on a macro sheet calls a style by its name, and the extension says nothing of such a sheet.
+    @Test func aMacroSheetAsksForTheWord() async throws {
+        let sheet = PackagePart("xl/macrosheets/sheet1.xml", "<macrosheet/>")
+        let output = try await withFile(book(["Foo"], extra: [sheet]), extension: "xlsx") { try await propose($0) }
+        #expect(output.opportunities.map(\.risk) == [.medium])
+        #expect(output.opportunities.first?.confirmations == [.macrosMayUseStyleNames])
     }
 
     @Test func nothingUnusedIsNotAFinding() async throws {
