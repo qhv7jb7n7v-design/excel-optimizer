@@ -28,6 +28,8 @@ public struct MarkdownRenderer: Sendable {
             FindingOverlap.isCovered($0.code, byStyleCounts: counted)
         }
         lines += summary(report.summary, without: covered)
+        // the place of "Problems" is this one line
+        lines += ProblemSection(localizer: localizer).lines(report, redaction, without: covered, describe: describe)
         lines += ["## " + text("md.section.findings"), ""]
         lines += findings(report.findings, level: "###", redaction)
         lines += modules(report.modules, redaction, counted: counted)
@@ -144,6 +146,8 @@ public struct MarkdownRenderer: Sendable {
             localizer.string("md.subject.relationship", [.literal(id), .part(source)])
         case .imageUsage(let source, let id):
             localizer.string("md.subject.image", [.literal(id), .part(source)])
+        case .cellRange(let key, let ref):
+            localizer.cellRange(key, ref)
         }
     }
 

@@ -40,6 +40,8 @@ struct ResultWording: Sendable {
             TextSafety.line(localizer.string("md.subject.relationship", [.literal(id), .part(source)]))
         case .imageUsage(let source, let id):
             TextSafety.line(localizer.string("md.subject.image", [.literal(id), .part(source)]))
+        case .cellRange(let key, let ref):
+            TextSafety.line(localizer.cellRange(key, ref))
         }
     }
 }

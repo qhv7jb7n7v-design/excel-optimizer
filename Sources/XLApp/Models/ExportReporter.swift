@@ -125,7 +125,7 @@ enum ReportExporter {
             let renderer = MarkdownRenderer(language: language, sections: ReportSections.release01)
             data = Data(renderer.render(report, redaction: redaction).utf8)
         case .json:
-            data = try ReportExport.encode(report, redaction: redaction)
+            data = try ReportExport.encode(report, redaction: redaction, topics: ProblemCatalog.topics)
         }
         return ReportFile(kind: kind, data: data, defaultName: defaultName(for: source, kind), source: mark)
     }
@@ -237,7 +237,7 @@ extension ReportExporter {
         case .markdown:
             data = Data(OptimizationRenderer(language: language).render(report, redaction: redaction).utf8)
         case .json:
-            var encoded = try ReportExport.makeEncoder(redaction).encode(report)
+            var encoded = try ReportExport.makeEncoder(redaction, topics: ProblemCatalog.topics).encode(report)
             encoded.append(0x0A)
             data = encoded
         }

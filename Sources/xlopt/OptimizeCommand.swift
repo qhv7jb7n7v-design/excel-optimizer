@@ -137,7 +137,7 @@ struct OptimizeCommand {
             data = Data(renderer.render(report, redaction: redaction).utf8)
         case .json:
             do {
-                var encoded = try ReportExport.makeEncoder(redaction).encode(report)
+                var encoded = try ReportExport.makeEncoder(redaction, topics: ProblemCatalog.topics).encode(report)
                 encoded.append(0x0A)
                 data = encoded
             } catch {

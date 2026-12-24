@@ -17,6 +17,15 @@
 - Errors: 0, warnings: 0, notes: 1
 - Modules completed: 7, failed: 0, skipped: 0
 
+## Problems
+
+### Links
+
+- Links to other workbooks or sources: 2.
+  - What it can lead to: The workbook depends on other files; without them values may become stale.
+  - What to do: Check that every link is still needed.
+  - Objects: /xl/externalLinks/externalLink1.xml; /xl/externalLinks/externalLink2.xml
+
 ## File findings
 
 No findings.

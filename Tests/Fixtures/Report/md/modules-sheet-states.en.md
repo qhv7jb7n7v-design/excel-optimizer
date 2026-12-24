@@ -17,6 +17,19 @@
 - Errors: 0, warnings: 0, notes: 2
 - Modules completed: 7, failed: 0, skipped: 0
 
+## Problems
+
+### Sheets
+
+- Hidden sheets: 1.
+  - What it can lead to: Hidden sheets may hold data you do not expect to pass on.
+  - What to do: Check them before sending the file.
+  - Objects: /xl/worksheets/sheet3.xml
+- “Very hidden” sheets (not listed by Excel’s Unhide command): 1.
+  - What it can lead to: Such sheets are not listed in Excel and may hold data you do not expect to pass on.
+  - What to do: Check them in the VBA editor before sending the file.
+  - Objects: /xl/worksheets/sheet4.xml
+
 ## File findings
 
 No findings.

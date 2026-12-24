@@ -52,7 +52,7 @@ struct AnalyzeCommand {
             data = Data(renderer.render(report, redaction: redaction).utf8)
         case .json:
             do {
-                data = try ReportExport.encode(report, redaction: redaction)
+                data = try ReportExport.encode(report, redaction: redaction, topics: ProblemCatalog.topics)
             } catch {
                 return Outcome(exitCode: ExitCode.software, errors: [messages.error("cli.error.encoding")])
             }

@@ -16,6 +16,12 @@
 - Errors: 1, warnings: 0, notes: 0
 - Modules completed: 0, failed: 0, skipped: 0
 
+## Problems
+
+### File
+
+- The file is not analyzed: it is not an Excel workbook.
+
 ## File findings
 
 ### Errors

@@ -3413,6 +3413,22 @@
         }
       }
     },
+    "md.subject.cellRange": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cells %1$@ (%2$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ячейки %1$@ (%2$@)"
+          }
+        }
+      }
+    },
     "md.subject.image": {
       "localizations": {
         "en": {

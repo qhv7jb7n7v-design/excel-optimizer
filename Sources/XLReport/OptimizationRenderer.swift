@@ -285,6 +285,8 @@ public struct OptimizationRenderer: Sendable {
         case .relationship(let source, let id):
             localizer.string("md.subject.relationship", [.literal(id), .part(source)])
         case .imageUsage(let source, let id): localizer.string("md.subject.image", [.literal(id), .part(source)])
+        case .cellRange(let key, let ref):
+            localizer.cellRange(key, ref)
         }
     }
 

@@ -44,7 +44,9 @@ public enum ObjectRef: Codable, Sendable, Hashable, Comparable {
     case relationship(source: PartName, id: String)
     case sheet(SheetKey)
     case imageUsage(source: PartName, relationshipId: String)
-    // 0.3+: .styleRecord(collection:index:), .cellRange(sheet:ref:), .definedName(scope:name:)
+    /// A range of one sheet, "B2" or "B2:C9" as the sheet writes it (design 5.2, section 9).
+    case cellRange(sheet: SheetKey, ref: String)
+    // later: .styleRecord(collection:index:), .definedName(scope:name:)
 
     /// Declaration order of the cases, then their values.
     public static func < (lhs: ObjectRef, rhs: ObjectRef) -> Bool {
@@ -57,6 +59,8 @@ public enum ObjectRef: Codable, Sendable, Hashable, Comparable {
             l < r
         case (.imageUsage(let ls, let li), .imageUsage(let rs, let ri)):
             (ls, li) < (rs, ri)
+        case (.cellRange(let ls, let lr), .cellRange(let rs, let rr)):
+            ls == rs ? lr < rr : ls < rs
         default:
             lhs.order < rhs.order
         }
@@ -68,14 +72,15 @@ public enum ObjectRef: Codable, Sendable, Hashable, Comparable {
         case .relationship: 1
         case .sheet: 2
         case .imageUsage: 3
+        case .cellRange: 4
         }
     }
 }
 
 /// JSON: `{"kind": <case name>, <named fields>}` (ADR-0008).
 extension ObjectRef {
-    private enum Kind: String, Codable { case part, relationship, sheet, imageUsage }
-    private enum CodingKeys: String, CodingKey { case kind, part, source, id, sheet, relationshipId }
+    private enum Kind: String, Codable { case part, relationship, sheet, imageUsage, cellRange }
+    private enum CodingKeys: String, CodingKey { case kind, part, source, id, sheet, relationshipId, ref }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -92,6 +97,10 @@ extension ObjectRef {
             self = .imageUsage(
                 source: try container.decode(PartName.self, forKey: .source),
                 relationshipId: try container.decode(String.self, forKey: .relationshipId))
+        case .cellRange:
+            self = .cellRange(
+                sheet: try container.decode(SheetKey.self, forKey: .sheet),
+                ref: try container.decode(String.self, forKey: .ref))
         }
     }
 
@@ -112,6 +121,10 @@ extension ObjectRef {
             try container.encode(Kind.imageUsage, forKey: .kind)
             try container.encode(source, forKey: .source)
             try container.encode(relationshipId, forKey: .relationshipId)
+        case .cellRange(let sheet, let ref):
+            try container.encode(Kind.cellRange, forKey: .kind)
+            try container.encode(sheet, forKey: .sheet)
+            try container.encode(ref, forKey: .ref)
         }
     }
 }
@@ -164,4 +177,38 @@ public struct Finding: Codable, Sendable, Hashable {
         self.message = message
         self.subjects = subjects.sorted()
     }
+
+    private enum CodingKeys: String, CodingKey { case code, severity, message, subjects }
+    private enum TopicKey: String, CodingKey { case topic }
+
+    /// As the synthesized form, and "topic" when the encoder was given `FindingTopics` that knows the finding.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(code, forKey: .code)
+        try container.encode(severity, forKey: .severity)
+        try container.encode(message, forKey: .message)
+        try container.encode(subjects, forKey: .subjects)
+        let topics = encoder.userInfo[.findingTopics] as? FindingTopics
+        var extra = encoder.container(keyedBy: TopicKey.self)
+        try extra.encodeIfPresent(topics?.topic(self), forKey: .topic)
+    }
+}
+
+/// Which section of "Problems" a finding belongs to. The catalog of codes is above Core (`ProblemCatalog` of
+/// XLReport); Core only writes what it is told into JSON.
+public struct FindingTopics: Sendable {
+    public let topic: @Sendable (Finding) -> String?
+
+    public init(_ topic: @escaping @Sendable (Finding) -> String?) {
+        self.topic = topic
+    }
+}
+
+extension CodingUserInfoKey {
+    public static let findingTopics: CodingUserInfoKey = {
+        guard let key = CodingUserInfoKey(rawValue: "findingTopics") else {
+            preconditionFailure("CodingUserInfoKey rejected a constant name")
+        }
+        return key
+    }()
 }

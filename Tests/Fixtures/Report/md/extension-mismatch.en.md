@@ -21,6 +21,12 @@ An optimized copy cannot be saved because:
 - Errors: 0, warnings: 1, notes: 0
 - Modules completed: 0, failed: 0, skipped: 0
 
+## Problems
+
+### File
+
+- The file holds: macro-enabled Excel workbook (.xlsm), but its extension says otherwise. No optimized copy can be saved until the file is renamed.
+
 ## File findings
 
 ### Warnings

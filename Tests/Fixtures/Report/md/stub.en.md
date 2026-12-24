@@ -34,6 +34,13 @@ Saving an optimized copy will need your confirmation:
 - Errors: 0, warnings: 1, notes: 1
 - Modules completed: 1, failed: 1, skipped: 0
 
+## Problems
+
+### File
+
+- stub.hostile (a\|b\*c\`d\<script\>e f�\[31mg�h\_i\[j\](k)\#, 144de3f02703e526)
+  - Objects: /xl/worksheets/\<b\>\` \# x.xml; relationship r�1 of /xl/worksheets/\<b\>\` \# x.xml; sheet at tab 1; image r2 of /xl/worksheets/\<b\>\` \# x.xml
+
 ## File findings
 
 No findings.

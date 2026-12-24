@@ -42,22 +42,25 @@ public struct WorkbookSnapshot: Sendable {
 public enum ReportExport {
     public static let reportFormatVersion = 1
 
-    public static func makeEncoder(_ redaction: Redaction) -> JSONEncoder {
+    public static func makeEncoder(_ redaction: Redaction, topics: FindingTopics? = nil) -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
         encoder.userInfo[.redaction] = redaction
+        if let topics { encoder.userInfo[.findingTopics] = topics }
         return encoder
     }
 
     /// The bytes of a JSON report, ending with a newline. The redaction must be of the profile the report
     /// names in `export`: a report cannot say "corpus" and carry names in clear.
-    public static func encode(_ report: AnalysisReport, redaction: Redaction) throws -> Data {
+    public static func encode(
+        _ report: AnalysisReport, redaction: Redaction, topics: FindingTopics? = nil
+    ) throws -> Data {
         guard report.export.profile == redaction.profile.rawValue else {
             throw EncodingError.invalidValue(
                 report.export.profile,
                 EncodingError.Context(codingPath: [], debugDescription: "Redaction of another export profile"))
         }
-        var data = try makeEncoder(redaction).encode(report)
+        var data = try makeEncoder(redaction, topics: topics).encode(report)
         data.append(0x0A)
         return data
     }

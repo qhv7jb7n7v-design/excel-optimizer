@@ -21,6 +21,12 @@ An optimized copy cannot be saved because:
 - Errors: 0, warnings: 1, notes: 0
 - Modules completed: 0, failed: 0, skipped: 0
 
+## Problems
+
+### File
+
+- The archive holds 777 B outside its parts (1 fragment). Analysis only.
+
 ## File findings
 
 ### Warnings

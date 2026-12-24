@@ -17,6 +17,10 @@
 - Errors: 0, warnings: 0, notes: 1
 - Modules completed: 7, failed: 0, skipped: 0
 
+## Problems
+
+No problems found.
+
 ## File findings
 
 No findings.

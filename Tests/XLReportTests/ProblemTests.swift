@@ -1,0 +1,143 @@
+import Foundation
+import Testing
+import XLReport
+
+@testable import XLModules
+
+private func finding(
+    _ code: String, _ severity: Severity, _ message: String = "finding.A-02.noVisibleSheet",
+    _ subjects: [ObjectRef] = []
+) -> Finding {
+    Finding(
+        code: FindingCode(rawValue: code), severity: severity, message: LocalizedText(key: message),
+        subjects: subjects)
+}
+
+private let sheet1 = PartName(rawValue: "/xl/worksheets/sheet1.xml")
+private let sheet2 = PartName(rawValue: "/xl/worksheets/sheet2.xml")
+
+/// A report of a real workbook whose findings are replaced by `findings`.
+private func report(_ findings: [Finding]) async throws -> AnalysisReport {
+    let runner = AnalysisRunner(analyzers: [], limits: ReadLimits(), log: QuietLog())
+    let result = try await runner.run(Fixtures.url("A-02/pos_sheet_states.xlsx"))
+    let snapshot = WorkbookSnapshot(
+        format: result.snapshot.format, policy: result.snapshot.policy, preflightFindings: findings, modules: [])
+    return AnalysisReport(
+        snapshot: snapshot, file: result.file, profile: .userJSON, corpusKeyID: nil, xloptVersion: "0")
+}
+
+/// The lines of "Problems" of the Markdown report.
+private func problems(_ findings: [Finding], _ language: ReportLanguage) async throws -> [String] {
+    let markdown = MarkdownRenderer(language: language).render(
+        try await report(findings), redaction: testRedaction(.userJSON))
+    let lines = markdown.components(separatedBy: "\n")
+    let title = language == .ru ? "## Проблемы" : "## Problems"
+    let start = try #require(lines.firstIndex(of: title))
+    let rest = lines[(start + 1)...]
+    return Array(rest.prefix { !$0.hasPrefix("## ") })
+}
+
+@Suite struct ProblemTests {
+    @Test(arguments: ReportLanguage.allCases)
+    func everyCodeOfTheCatalogIsWorded(language: ReportLanguage) {
+        let localizer = Localizer(language: language)
+        #expect(Set(ProblemCatalog.kinds.map(\.code)).count == ProblemCatalog.kinds.count)
+        for kind in ProblemCatalog.kinds {
+            for key in ["why", "advice"] {
+                let name = "problem.\(kind.code.rawValue).\(key)"
+                #expect(localizer.string(name) != name, "\(language) \(name)")
+            }
+            if let operation = kind.operation {
+                let name = "md.optimize.opname.\(operation.rawValue)"
+                #expect(localizer.string(name) != name, "\(language) \(name)")
+            }
+        }
+        for topic in ProblemTopic.allCases {
+            let name = "md.problems.topic.\(topic.rawValue)"
+            #expect(localizer.string(name) != name, "\(language) \(name)")
+        }
+    }
+
+    @Test func aWarningNobodyKnowsIsAProblemOfTheFileAndANoteIsNot() {
+        #expect(ProblemCatalog.topic(of: finding("X-09.new", .warning)) == .file)
+        #expect(ProblemCatalog.topic(of: finding("X-09.new", .error)) == .file)
+        #expect(ProblemCatalog.topic(of: finding("X-09.new", .info)) == nil)
+        #expect(ProblemCatalog.topic(of: finding("A-02.hiddenSheets", .info)) == .sheets)
+        #expect(ProblemCatalog.topic(of: finding("A-04.styleOverview", .info)) == nil)
+    }
+
+    /// The same problem of two sheets is one line with a count and both places.
+    @Test(arguments: ReportLanguage.allCases)
+    func theSameProblemIsOneLineWithItsPlaces(language: ReportLanguage) async throws {
+        let ru = language == .ru
+        let lines = try await problems(
+            [
+                finding("A-02.hiddenSheets", .info, "finding.A-02.noVisibleSheet", [.sheet(.part(sheet1))]),
+                finding(
+                    "A-02.hiddenSheets", .info, "finding.A-02.noVisibleSheet",
+                    [.cellRange(sheet: .part(sheet2), ref: "B2:C9")]),
+                finding("A-06.unusedNames", .info, "finding.A-02.noVisibleSheet"),
+                finding("A-04.styleOverview", .info),
+            ], language)
+        #expect(
+            lines.filter { $0.hasPrefix("### ") } == (ru ? ["### Имена", "### Листы"] : ["### Names", "### Sheets"]))
+        let heads = lines.filter { $0.hasPrefix("- ") }
+        #expect(heads.count == 2)
+        #expect(heads.last?.contains(ru ? "случаев: 2" : "cases: 2") == true, "\(heads)")
+        let places = try #require(lines.first { $0.contains("sheet1") })
+        #expect(places.contains("B2:C9") && places.contains("sheet2"), "\(places)")
+        #expect(lines.contains { $0.hasPrefix(ru ? "  - Чем грозит: " : "  - What it can lead to: ") })
+        let fix =
+            ru ? "  - Можно исправить: Удаление неиспользуемых имён" : "  - Can be fixed by: Removal of unused names"
+        #expect(lines.filter { $0 == fix }.count == 1, "\(lines)")
+    }
+
+    /// The most severe first; an unknown warning has no words of its own but is not lost.
+    @Test func theSevereComeFirstAndTheUnknownIsKept() async throws {
+        let lines = try await problems(
+            [
+                finding("A-01.orphanPart", .info), finding("X-09.broken", .error),
+                finding("F-09.odd", .warning, "finding.A-02.noVisibleSheet"),
+            ], .en)
+        #expect(lines.filter { $0.hasPrefix("### ") } == ["### File"])
+        #expect(lines.filter { $0.hasPrefix("- ") }.count == 3)
+        #expect(lines.filter { $0.hasPrefix("  - What it can lead to") }.count == 1)  // of the orphan part only
+        let orphan = try #require(lines.firstIndex { $0.hasPrefix("  - What it can lead to") })
+        #expect(orphan == lines.lastIndex { $0.hasPrefix("- ") }.map { $0 + 1 })
+    }
+
+    @Test(arguments: ReportLanguage.allCases)
+    func aReportWithNothingWrongSaysSo(language: ReportLanguage) async throws {
+        let lines = try await problems([finding("A-04.styleOverview", .info)], language)
+        #expect(lines.filter { !$0.isEmpty } == [language == .ru ? "Проблем не найдено." : "No problems found."])
+    }
+
+    /// JSON gets `topic` for a problem; a note has no such key, and without the catalog nothing changes.
+    @Test func jsonNamesTheTopicOfAProblem() async throws {
+        let findings = [finding("A-02.hiddenSheets", .info), finding("A-04.styleOverview", .info)]
+        let report = try await report(findings)
+        func rows(_ topics: FindingTopics?) throws -> [[String: Any]] {
+            let data = try ReportExport.encode(report, redaction: testRedaction(.userJSON), topics: topics)
+            let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            return try #require(root["findings"] as? [[String: Any]])
+        }
+        let with = try rows(ProblemCatalog.topics)
+        #expect(with.map { $0["topic"] as? String } == ["sheets", nil])
+        #expect(with.map { $0.keys.contains("topic") } == [true, false])
+        #expect(try rows(nil).allSatisfy { Set($0.keys) == ["code", "severity", "message", "subjects"] })
+    }
+
+    @Test func aRangeOfCellsGoesThroughJSONAndSortsByItsSheet() throws {
+        let ranges: [ObjectRef] = [
+            .cellRange(sheet: .part(sheet2), ref: "A1"), .cellRange(sheet: .part(sheet1), ref: "B2"),
+            .cellRange(sheet: .part(sheet1), ref: "A1:C3"), .cellRange(sheet: .tabIndex(0), ref: "A1"),
+            .part(sheet2),
+        ]
+        #expect(
+            ranges.sorted() == [ranges[4], ranges[2], ranges[1], ranges[0], ranges[3]])
+        let data = try JSONEncoder().encode(ranges)
+        #expect(try JSONDecoder().decode([ObjectRef].self, from: data) == ranges)
+        let localizer = Localizer(language: .ru)
+        #expect(localizer.cellRange(.tabIndex(1), "A1").contains("A1"))
+    }
+}

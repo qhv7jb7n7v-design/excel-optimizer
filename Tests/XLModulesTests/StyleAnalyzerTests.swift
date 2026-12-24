@@ -115,6 +115,7 @@ private func codes(_ findings: [Finding]) -> [String: Severity] {
             let markdown = MarkdownRenderer(language: .en, sections: ReportSections.release01)
                 .render(report, redaction: redaction)
             #expect(!markdown.contains("A-02.manyCustomCellStyles") && markdown.contains("A-04.unusedNamedStyles"))
+            #expect(!markdown.contains("Many custom cell styles"))  // nor among the problems
             // the summary counts what is listed
             let listed = markdown.components(separatedBy: "\n").count { $0.hasPrefix("- `") }
             let counted = report.summary.findings

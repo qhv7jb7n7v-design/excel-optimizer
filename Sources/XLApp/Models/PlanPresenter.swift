@@ -623,6 +623,8 @@ public struct PlanPresenter: Sendable {
             safe(localizer.string("md.subject.relationship", [.literal(id), .part(source)]))
         case .imageUsage(let source, let id):
             safe(localizer.string("md.subject.image", [.literal(id), .part(source)]))
+        case .cellRange(let key, let ref):
+            safe(localizer.cellRange(key, ref))
         }
     }
 
