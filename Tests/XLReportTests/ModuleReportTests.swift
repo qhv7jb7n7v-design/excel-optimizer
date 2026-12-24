@@ -178,7 +178,7 @@ private func report(of url: URL) async throws -> AnalysisReport {
         // half a second of saving, not less
         #expect(StylesDigest(styles(2_999), localizer: localizer) { $0.value }.slowNote == nil)
         let digest = StylesDigest(styles(3_000), localizer: localizer) { $0.value }
-        #expect(digest.slowNote?.contains(language == .ru ? "0,2" : "0.2") == true && digest.unavailable == nil)
+        #expect(digest.slowNote?.contains(language == .ru ? "дольше" : "longer") == true && digest.unavailable == nil)
         #expect(digest.named.first { $0.id == "unused" }?.value == "—")
 
         for reason in [

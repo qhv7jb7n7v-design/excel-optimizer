@@ -40,7 +40,7 @@ struct ProblemsView: View {
     }
 }
 
-private struct ProblemRow: View {
+struct ProblemRow: View {
     let problem: ReportProblemRow
     let text: ReportText
 
@@ -50,9 +50,10 @@ private struct ProblemRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: finding.severity.symbol)
                 .foregroundStyle(finding.severity.color)
-                .accessibilityLabel(text(finding.severity.spokenKey))
+                .accessibilityHidden(true)  // the message says it
             VStack(alignment: .leading, spacing: 4) {
                 line(finding.message)
+                    .accessibilityLabel(Self.spoken(problem, text: text))
                 ForEach(problem.wordings.indices, id: \.self) { index in
                     line(problem.wordings[index]).padding(.leading, 12)
                 }
@@ -65,6 +66,11 @@ private struct ProblemRow: View {
                 .foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// The head of a problem is one stop: how serious it is and what it is.
+    static func spoken(_ problem: ReportProblemRow, text: ReportText) -> String {
+        "\(text(problem.finding.severity.spokenKey)). \(problem.finding.message)"
     }
 
     private func labelled(_ fact: ReportFact) -> some View {

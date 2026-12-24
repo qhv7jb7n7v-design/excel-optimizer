@@ -89,6 +89,7 @@ enum OptimizeSpeech {
                     .literal(planned.joined(separator: ". ")),
                 ])
             if let detail = card.detail { words += ". " + detail }
+            for note in card.notes { words += ". " + note }
             if let warning = card.warning { words += ". " + warning }
         }
         return plain(words)

@@ -85,13 +85,13 @@ struct StyleListGrid: View {
                 }
                 .monospacedDigit()
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(spoken(row))
+                .accessibilityLabel(Self.spoken(row, text: text))
             }
         }
         .textSelection(.enabled)
     }
 
-    private func spoken(_ row: StylesDigest.List) -> String {
+    static func spoken(_ row: StylesDigest.List, text: ReportText) -> String {
         "\(row.name). \(text.shared("md.column.total")): \(row.total). "
             + "\(text.shared("md.column.unused")): \(row.unused). "
             + "\(text.shared("md.column.duplicates")): \(row.duplicates)."

@@ -870,13 +870,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Styles over one in each group"
+            "value": "Extra copies in these groups"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Стилей сверх одного в каждой группе"
+            "value": "Лишних повторов в этих группах"
           }
         }
       }
@@ -902,7 +902,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Held by a table only"
+            "value": "Needed by tables only"
           }
         },
         "ru": {
@@ -1302,13 +1302,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Every thousand cell styles adds about 0.2 s to saving a workbook in Excel (measured on one Mac)."
+            "value": "The more cell styles a workbook has, the longer Excel takes to save it."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Каждая тысяча стилей ячеек прибавляет к сохранению книги в Excel около 0,2 с (замер на одном Mac)."
+            "value": "Чем больше стилей ячеек, тем дольше Excel сохраняет книгу."
           }
         }
       }
@@ -3958,13 +3958,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "newer function without the service prefix (#NAME?)"
+            "value": "newer function spelled the way Excel does not (#NAME?)"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "новая функция без служебной приставки (#ИМЯ?)"
+            "value": "новая функция, записанная не так, как пишет Excel (#ИМЯ?)"
           }
         }
       }
@@ -3974,13 +3974,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "LAMBDA or LET parameter named like an address: r, c, r1c1"
+            "value": "LAMBDA or LET parameter name that looks like an address: r, c, r1c1"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "параметр LAMBDA или LET с именем как адрес: r, c, r1c1"
+            "value": "имя параметра LAMBDA или LET похоже на адрес: r, c, r1c1"
           }
         }
       }
@@ -3990,13 +3990,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "LAMBDA or LET parameter without the service prefix"
+            "value": "LAMBDA or LET parameter spelled the way Excel does not"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "параметр LAMBDA или LET без служебной приставки"
+            "value": "параметр LAMBDA или LET, записанный не так, как пишет Excel"
           }
         }
       }
@@ -4086,13 +4086,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "SORT or FILTER without the service prefix"
+            "value": "SORT or FILTER spelled the way Excel does not"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "SORT или FILTER без служебной приставки"
+            "value": "SORT или FILTER, записанные не так, как пишет Excel"
           }
         }
       }
@@ -6038,13 +6038,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file holds a VBA project its type does not allow."
+            "value": "The file holds macros, but its type does not allow them."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В файле лежит проект VBA, не положенный его типу."
+            "value": "В файле есть макросы, а его тип их не допускает."
           }
         }
       }
@@ -6246,13 +6246,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Compress pictures in Excel."
+            "value": "Compress the pictures in Excel (Compress Pictures)."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сожмите рисунки средствами Excel."
+            "value": "Сожмите картинки в Excel (команда «Сжать рисунки»)."
           }
         }
       }
@@ -6342,13 +6342,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing is needed: Excel tidies them up itself."
+            "value": "Nothing has to be done: Excel merges them itself."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ничего делать не нужно: Excel склеивает их сам."
+            "value": "Ничего делать не нужно: Excel объединяет их сам."
           }
         }
       }
@@ -7244,7 +7244,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Если рядом нет других замечаний о совместимости, делать ничего не нужно."
+            "value": "Если других проблем совместимости в списке нет, делать ничего не нужно."
           }
         }
       }

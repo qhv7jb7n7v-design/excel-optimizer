@@ -21,7 +21,7 @@
 
 ### The workbook may not open
 
-- Warning: `GSHEET-001.mayNotOpen` — Sheet Sheet1: formulas from Google Sheets that may keep Excel from opening the workbook: 6 (SORT or FILTER without the service prefix; LAMBDA or LET parameter named like an address: r, c, r1c1; reference inside {…}). First addresses: A1, A2, A3, A10, A11.
+- Warning: `GSHEET-001.mayNotOpen` — Sheet Sheet1: formulas from Google Sheets that Excel does not accept: 6 (SORT or FILTER spelled the way Excel does not; LAMBDA or LET parameter name that looks like an address: r, c, r1c1; reference inside {…}). First addresses: A1, A2, A3, A10, A11.
   - **What it can lead to**
     - Google Sheets writes these formulas in a way Excel does not accept. In our check Excel did not open workbooks with such formulas.
   - **What to do**
@@ -138,9 +138,9 @@ Completed
 | Built-in | 1 |
 | Custom | 0 |
 | Custom, used by no cell | 0 |
-| Held by a table only | 0 |
+| Needed by tables only | 0 |
 | Groups of styles with the same look | 0 |
-| Styles over one in each group | 0 |
+| Extra copies in these groups | 0 |
 | Can be merged once the unused are gone | 0 |
 
 #### Lists of the style table
@@ -224,10 +224,10 @@ Completed
 
 | Item | Cells | Sheets |
 | --- | ---: | ---: |
-| SORT or FILTER without the service prefix | 2 | 1 |
-| LAMBDA or LET parameter named like an address: r, c, r1c1 | 3 | 1 |
+| SORT or FILTER spelled the way Excel does not | 2 | 1 |
+| LAMBDA or LET parameter name that looks like an address: r, c, r1c1 | 3 | 1 |
 | reference inside {…} | 1 | 1 |
-| newer function without the service prefix (\#NAME?) | 4 | 1 |
+| newer function spelled the way Excel does not (\#NAME?) | 4 | 1 |
 
 #### Functions Excel does not recognize
 
