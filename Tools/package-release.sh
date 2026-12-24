@@ -3,7 +3,8 @@
 # Ad-hoc signature with Hardened Runtime, no notarization (distribution without Apple signing, see CLAUDE.md).
 #
 # Usage: Tools/package-release.sh [--release] [--out <dir>]
-#   --release   the release itself: clean working tree and the same version, without a suffix, in xlopt and the app
+#   --release   the release itself: clean working tree and the same version, without a suffix, in xlopt and the app;
+#               HEAD is in main on GitHub and its CI is green (needs the network and `gh`, signed in)
 #   --out       output folder (default: .build/dist/<version>), a full path or one from the root of the
 #               repository; it is emptied first
 # Without --release (CI): a dirty tree and an xlopt version like 0.2.0-dev are allowed.
@@ -32,6 +33,25 @@ die() {
     exit 1
 }
 
+# What is released has been pushed to main, and the CI of that very commit is green.
+check_published() {
+    local head run status conclusion url
+    head=$(git rev-parse HEAD)
+    command -v gh >/dev/null || die "--release needs GitHub CLI (gh) to look at the CI"
+    GIT_TERMINAL_PROMPT=0 git fetch --quiet origin main \
+        || die "cannot reach origin (GitHub): without the network a release cannot be checked"
+    git merge-base --is-ancestor "$head" FETCH_HEAD || die "commit ${head:0:12} is not in main of origin: push it first"
+    # the last run for this commit; a re-run keeps its place and replaces its result
+    run=$(gh api "repos/{owner}/{repo}/actions/workflows/ci.yml/runs?head_sha=$head&branch=main&event=push&per_page=1" \
+        --jq '.workflow_runs[0] // empty | [.status, .conclusion // "none", .html_url] | @tsv') \
+        || die "cannot ask GitHub about the CI: check the network and gh auth status"
+    [[ -n "$run" ]] || die "no CI run in main for commit ${head:0:12}: only the last commit of a push has one"
+    IFS=$'\t' read -r status conclusion url <<<"$run"
+    [[ "$status" == completed ]] || die "the CI of commit ${head:0:12} has not finished ($status): $url"
+    [[ "$conclusion" == success ]] || die "the CI of commit ${head:0:12} is not green ($conclusion): $url"
+    echo "package-release: commit ${head:0:12} is in main, its CI is green: $url"
+}
+
 # One version for the CLI and the app: Sources/XLReport/Version.swift and MARKETING_VERSION of the project.
 cli_version=$(sed -nE 's/^public let xloptVersion = "([^"]+)"$/\1/p' Sources/XLReport/Version.swift)
 [[ -n "$cli_version" ]] || die "no xloptVersion in Sources/XLReport/Version.swift"
@@ -41,6 +61,7 @@ version=$app_versions
 if [[ $release -eq 1 ]]; then
     [[ "$cli_version" == "$version" ]] || die "xlopt $cli_version, app $version: they must be equal for a release"
     [[ -z "$(git status --porcelain)" ]] || die "the working tree is not clean"
+    check_published
 else
     [[ "$cli_version" == "$version" || "$cli_version" == "$version-"* ]] || die "xlopt $cli_version, app $version"
 fi
