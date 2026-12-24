@@ -2433,6 +2433,22 @@
         }
       }
     },
+    "md.a08.kind.lostColumn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lost table column"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Потерян столбец таблицы"
+          }
+        }
+      }
+    },
     "md.a08.kind.lostLink": {
       "localizations": {
         "en": {
@@ -6989,6 +7005,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Если других книг нет на месте, формулы показывают последнее сохранённое значение."
+          }
+        }
+      }
+    },
+    "problem.A-08.lostColumns.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take the workbook from a backup, or create it again in the program it came from."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возьмите книгу из резервной копии или создайте её заново в программе, из которой она получена."
+          }
+        }
+      }
+    },
+    "problem.A-08.lostColumns.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A formula refers to a deleted column of a table: Table[#REF!]. In our check Excel did not open such a workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формула ссылается на удалённый столбец таблицы: Таблица[#ССЫЛКА!]. Книгу с такой формулой Excel в нашей проверке не открыл."
           }
         }
       }

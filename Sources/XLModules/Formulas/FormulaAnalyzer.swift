@@ -107,6 +107,7 @@ private struct FormulaRun {
                     subjects: [.sheet(.part(part))]))
         }
         add("lostLinks", .warning, facts.kinds[.lostLink])
+        add("lostColumns", .warning, facts.kinds[.lostColumn])
         add("brokenReferences", .warning, facts.kinds[.brokenRef])
         add("brokenNames", .warning, facts.kinds[.brokenName])
         add("errorConstants", .info, facts.kinds[.errorConstant])
@@ -197,7 +198,7 @@ private struct FormulaRun {
                 }
                 // `RANGE-003.brokenReferences` has told of the rules of the main list
                 let lost = place == .rule ? owner.brokenExtendedRules : kinds[.brokenRef] ?? 0
-                let broken = lost + (kinds[.brokenName] ?? 0) + (kinds[.lostLink] ?? 0)
+                let broken = lost + (kinds[.brokenName] ?? 0) + (kinds[.lostLink] ?? 0) + (kinds[.lostColumn] ?? 0)
                 guard broken > 0 else { continue }
                 findings.append(
                     factory.finding(

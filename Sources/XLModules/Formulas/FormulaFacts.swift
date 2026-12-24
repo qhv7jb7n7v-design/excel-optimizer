@@ -14,17 +14,19 @@ struct FormulaMarks: OptionSet, Hashable, Sendable {
     static let link = FormulaMarks(rawValue: 1 << 3)
     static let linkName = FormulaMarks(rawValue: 1 << 4)
     static let linkByPath = FormulaMarks(rawValue: 1 << 5)
+    static let lostColumn = FormulaMarks(rawValue: 1 << 6)
 
     static let all: [(kind: FormulaKind, mark: FormulaMarks)] = [
-        (.brokenRef, .brokenRef), (.brokenName, .brokenName), (.lostLink, .lostLink), (.link, .link),
+        (.brokenRef, .brokenRef), (.brokenName, .brokenName), (.lostLink, .lostLink), (.lostColumn, .lostColumn),
+        (.link, .link),
         (.linkName, .linkName), (.linkByPath, .linkByPath),
     ]
     /// The value comes from another workbook.
     static let external: FormulaMarks = [.link, .linkName, .linkByPath]
     /// An error of the cell has its cause in the cell itself.
-    static let ownCause: FormulaMarks = [.brokenRef, .brokenName]
+    static let ownCause: FormulaMarks = [.brokenRef, .brokenName, .lostColumn]
     /// What is wrong with a formula outside the cells.
-    static let broken: FormulaMarks = [.brokenRef, .brokenName, .lostLink]
+    static let broken: FormulaMarks = [.brokenRef, .brokenName, .lostLink, .lostColumn]
 }
 
 struct FormulaVerdict: Hashable, Sendable {

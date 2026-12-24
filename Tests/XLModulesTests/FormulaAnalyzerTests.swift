@@ -69,7 +69,7 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
     @Test func everyNumberOfTheCard() async throws {
         let data = try Data(contentsOf: Fixtures.url("A-08/expected.json"))
         let cases = try #require(JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
-        #expect(cases.count == 11)
+        #expect(cases.count == 12)
         for (file, want) in cases {
             let url = Fixtures.url("A-08/\(file)")
             let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
@@ -113,6 +113,7 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
                 "A-08.savedErrors | info | 1 | #DIV/0! | A1",
             ])
         #expect(try await said("pos_links.xlsx").first == "A-08.lostLinks | warning | 2 | A2, A3")
+        #expect(try await said("pos_lost_column.xlsx").first == "A-08.lostColumns | warning | 5 | A1, A2, A3, A4, A7")
         #expect(try await said("pos_links.xlsx").last == "A-08.externalFormulas | info | 5 | A1, A2, A3, A4, A5")
         // the rule is told of by RANGE-003
         #expect(
@@ -263,7 +264,8 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
 
     private static let texts: [(String, FormulaMarks)] = [
         ("#REF!+1", .brokenRef), ("'My sheet'!#REF!", .brokenRef), ("SUM(A1:#ref!)", .brokenRef),
-        ("Table1[#REF!]", .brokenRef), ("Table1['#REF!]", []), ("'#REF!'!A1", []), ("\"#REF!\"&A1", []),
+        ("Table1[#REF!]", .lostColumn), ("Table1[[#Data],[#ref!]]+#REF!", [.lostColumn, .brokenRef]),
+        ("Table1['#REF!]", []), ("'#REF!'!A1", []), ("\"#REF!\"&A1", []),
         ("A1#", []), ("NA()+#N/A", []), ("[1]Data!A1", .link), ("[0]!Total", []), ("'[1]My data'!A1", .link),
         ("[2]Data!A1", [.link, .lostLink]), ("[3]!Name", [.link, .lostLink]),
         ("[99999999999]Data!A1", [.link, .lostLink]), ("Table1[1]", []), ("\"[3]Data!A1\"", []),

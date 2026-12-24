@@ -320,9 +320,10 @@ final class FormulaJudge {
         var mayBeGoogle = search.isGoogleExport
         for (index, token) in tokens.enumerated() {
             switch token.kind {
-            case .error where Self.isLostReference(bytes[token.range]),
-                .structuredColumn where Self.isLostReference(bytes[token.range]):
-                verdict.marks.insert(.brokenRef)
+            case .error where Self.isLostReference(bytes[token.range]): verdict.marks.insert(.brokenRef)
+            case .structuredColumn where Self.isLostReference(bytes[token.range]):
+                // `[#REF!]Sheet1!A1` is a lost workbook, not a column
+                verdict.marks.insert(Self.hasSheet(tokens, after: index) ? .brokenRef : .lostColumn)
             case .externalIndex:
                 let number = UInt32(String(decoding: bytes[token.range], as: UTF8.self)) ?? .max
                 guard number > 0 else { continue }
@@ -353,11 +354,15 @@ final class FormulaJudge {
         text.count == 5 && holds(text, "#ref!", at: text.startIndex)
     }
 
+    /// A sheet after the `]` that closes the bracket of this token.
+    private static func hasSheet(_ tokens: [FormulaToken], after index: Int) -> Bool {
+        if index + 2 < tokens.count, case .sheetName = tokens[index + 2].kind { return true }
+        return false
+    }
+
     /// `[Book.xlsx]Sheet!A1`, which the lexer takes for a column without a table.
     private static func isBook(_ tokens: [FormulaToken], _ index: Int, _ bytes: [UInt8]) -> Bool {
-        guard index + 2 < tokens.count, case .sheetName = tokens[index + 2].kind,
-            index < 2 || tokens[index - 2].kind != .tableName
-        else { return false }
+        guard hasSheet(tokens, after: index), index < 2 || tokens[index - 2].kind != .tableName else { return false }
         let text = bytes[tokens[index].range]
         return text.indices.contains { holds(text, ".xl", at: $0) }
     }

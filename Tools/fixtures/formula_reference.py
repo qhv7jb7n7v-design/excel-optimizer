@@ -22,11 +22,23 @@ import range001_measure as R  # noqa: E402
 
 ERRORS = {"#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA"}
 # with _xlfn. in a file ([MS-XLSX] 2.2.2, Functions); the list is by memory, see the card
-FUTURE = set("""AGGREGATE ANCHORARRAY ARRAYTOTEXT BYCOL BYROW CHOOSECOLS CHOOSEROWS CONCAT DROP EXPAND FILTER FORMULATEXT
-HSTACK IFNA IFS IMAGE ISFORMULA LAMBDA LET MAKEARRAY MAP MAXIFS MINIFS RANDARRAY REDUCE SCAN SEQUENCE SHEET SHEETS SORT SORTBY
-SWITCH TAKE TEXTAFTER TEXTBEFORE TEXTJOIN TEXTSPLIT TOCOL TOROW UNIQUE VALUETOTEXT VSTACK WRAPCOLS WRAPROWS XLOOKUP
-XMATCH XOR""".split())
-GOOGLE_ONLY = set("""ARRAYFORMULA ARRAY_CONSTRAIN COUNTUNIQUE COUNTUNIQUEIFS FLATTEN GOOGLEFINANCE GOOGLETRANSLATE DETECTLANGUAGE
+# [MS-XLSX] 2.2.3, all that have _xlfn. there, and the newer ones by the list of functions of Microsoft Support
+FUTURE = set("""ACOT ACOTH AGGREGATE ARABIC BASE BETA.DIST BETA.INV BINOM.DIST BINOM.DIST.RANGE BINOM.INV BITAND BITLSHIFT BITOR
+BITRSHIFT BITXOR BYCOL BYROW CEILING.MATH CEILING.PRECISE CHISQ.DIST CHISQ.DIST.RT CHISQ.INV CHISQ.INV.RT CHISQ.TEST
+CHOOSECOLS CHOOSEROWS COMBINA CONCAT CONFIDENCE.NORM CONFIDENCE.T COT COTH COVARIANCE.P COVARIANCE.S CSC CSCH DAYS
+DECIMAL DROP ERF.PRECISE ERFC.PRECISE EXPAND EXPON.DIST F.DIST F.DIST.RT F.INV F.INV.RT F.TEST FIELDVALUE FILTER
+FILTERXML FLOOR.MATH FLOOR.PRECISE FORECAST.ETS FORECAST.ETS.CONFINT FORECAST.ETS.SEASONALITY FORECAST.ETS.STAT
+FORECAST.LINEAR FORMULATEXT GAMMA GAMMA.DIST GAMMA.INV GAMMALN.PRECISE GAUSS HSTACK HYPGEOM.DIST IFNA IFS IMCOSH IMCOT
+IMCSC IMCSCH IMSEC IMSECH IMSINH IMTAN ISFORMULA ISOMITTED ISOWEEKNUM LAMBDA LET LOGNORM.DIST LOGNORM.INV MAKEARRAY MAP
+MAXIFS MINIFS MODE.MULT MODE.SNGL MUNIT NEGBINOM.DIST NORM.DIST NORM.INV NORM.S.DIST NORM.S.INV NUMBERVALUE PDURATION
+PERCENTILE.EXC PERCENTILE.INC PERCENTRANK.EXC PERCENTRANK.INC PERMUTATIONA PHI POISSON.DIST PQSOURCE PY PYTHON_STR
+PYTHON_TYPE PYTHON_TYPENAME QUARTILE.EXC QUARTILE.INC QUERYSTRING RANDARRAY RANK.AVG RANK.EQ REDUCE RRI SCAN SEC SECH
+SEQUENCE SHEET SHEETS SKEW.P SORT SORTBY STDEV.P STDEV.S SWITCH T.DIST T.DIST.2T T.DIST.RT T.INV T.INV.2T T.TEST TAKE
+TEXTAFTER TEXTBEFORE TEXTJOIN TEXTSPLIT TOCOL TOROW UNICHAR UNICODE UNIQUE VAR.P VAR.S VSTACK WEBSERVICE WEIBULL.DIST
+WRAPCOLS WRAPROWS XLOOKUP XOR Z.TEST""".split())
+FUTURE |= set("""ANCHORARRAY ARRAYTOTEXT DETECTLANGUAGE ENCODEURL GROUPBY IMAGE PERCENTOF PIVOTBY REGEXEXTRACT REGEXREPLACE REGEXTEST
+TRANSLATE TRIMRANGE VALUETOTEXT XMATCH""".split())
+GOOGLE_ONLY = set("""ARRAYFORMULA ARRAY_CONSTRAIN COUNTUNIQUE COUNTUNIQUEIFS FLATTEN GOOGLEFINANCE GOOGLETRANSLATE
 IMPORTDATA IMPORTFEED IMPORTHTML IMPORTRANGE IMPORTXML ISEMAIL ISURL ISDATE JOIN QUERY REGEXMATCH SORTN SPARKLINE SPLIT""".split())
 WONT_OPEN = {"xlwsNoPrefix", "parameterName", "parameterNoPrefix", "rangeInBraces"}
 VOLATILE = {"NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT", "CELL", "INFO", "RANDARRAY"}
@@ -37,6 +49,7 @@ STRING = re.compile(r'"(?:[^"]|"")*"')
 QUOTED = re.compile(r"'(?:[^']|'')*'(?=!)")
 ESCAPED = re.compile(r"'[#\[\]'@]")                                       # in the heading of a column
 CALL = re.compile(r"(?<![\w.])((?:_xl\w*\.)*)([A-Za-z_][\w.]*)\(")
+LOST_COLUMN = re.compile(r"\[#REF!\](?![\w.: ]*!|')", re.I)                 # Table1[#REF!]; with a sheet after it, a lost book
 PATH = re.compile(r"\[[^\[\]]*\.xl\w+\]", re.I)
 WHOLE = re.compile(r"(?<![\w.$:])(?:\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d+:\$?\d+)(?![\w.(:])", re.I)
 CELLS = re.compile(r"(?<![\w.$\\?])\$?[A-Z]{1,3}\$?\d{1,7}(?![\w.(\\?])", re.I)
@@ -216,7 +229,9 @@ class Book:
 
     def classify(self, text, sheet):
         plain = bare(text)
-        out = {"brokenRef"} if "#REF!" in plain.upper() else set()
+        rest = LOST_COLUMN.sub("", plain)
+        out = {"lostColumn"} if rest != plain else set()
+        out |= {"brokenRef"} if "#REF!" in rest.upper() else set()
         if "[" in text:
             u = N.Uses()
             u.add(text)
@@ -240,7 +255,7 @@ class Book:
         if DUMMY in plain.upper() and "COMPUTED_VALUE" not in text:
             source = next((a[0] for a in arguments(text, DUMMY.replace(".", r"\."))), '""')
             inner = {n.upper() for _, n in CALL.findall(bare(source[1:-1].replace('""', '"')))}
-            out |= {("fn", f) for f in inner & (GOOGLE_ONLY | FUTURE | {"REGEXEXTRACT", "REGEXREPLACE"})} or {("fn", "other")}
+            out |= {("fn", f) for f in inner & (GOOGLE_ONLY | FUTURE)} or {("fn", "other")}
             out |= {("other", "longConstant")} if len(source) > 257 else set()
         out |= {("fn", f) for p, f in ((p, n.upper()) for p, n in calls) if not p and f in FUTURE and DUMMY not in plain.upper()}
         return out

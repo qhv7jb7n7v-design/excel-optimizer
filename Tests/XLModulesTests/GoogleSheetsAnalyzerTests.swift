@@ -32,7 +32,7 @@ private func kinds(_ formula: String, isExport: Bool = true) -> [GoogleKind] {
     @Test func everyNumberOfTheCard() async throws {
         let data = try Data(contentsOf: Fixtures.url("GSHEET-001/expected.json"))
         let cases = try #require(JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
-        #expect(cases.count == 12)
+        #expect(cases.count == 13)
         for (file, want) in cases {
             let (output, order) = try await analyze(at: Fixtures.url("GSHEET-001/\(file)"))
             let report = output.report

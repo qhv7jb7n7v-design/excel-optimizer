@@ -23,6 +23,24 @@
   "origin": null,
   "places": {}
  },
+ "pos_dotted.xlsx": {
+  "cells": {
+   "gs.noPrefix": {
+    "1": {
+     "count": 4,
+     "first": [
+      "A1",
+      "A2",
+      "A5",
+      "A8"
+     ]
+    }
+   }
+  },
+  "note": "NETWORKDAYS.INTL and WORKDAY.INTL are written without a prefix",
+  "origin": "export",
+  "places": {}
+ },
  "pos_frozen.xlsx": {
   "cells": {
    "gs.frozen": {

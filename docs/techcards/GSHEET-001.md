@@ -8,7 +8,7 @@ GSHEET-001 отвечает на вопрос «книгу выгрузили и
 
 Главное свойство (проверяется тестом и эталоном): **о книге без признаков Google модуль не говорит ничего, кроме функций, которые Excel сам пометил неизвестными (`_xludf.`); каждая находка называет ячейку и причину, и причина либо подтверждена книгой, открытой в Excel, либо помечена как предположение**.
 
-Эталон и проверка – общие с [A-08](A-08.md): `Tools/fixtures/formula_reference.py`, `python3 -I Tools/fixtures/make_formula_fixtures.py check Tests/Fixtures` – 23/23 (GSHEET-001 – 12).
+Эталон и проверка – общие с [A-08](A-08.md): `Tools/fixtures/formula_reference.py`, `python3 -I Tools/fixtures/make_formula_fixtures.py check Tests/Fixtures` – 25/25 (GSHEET-001 – 13).
 
 > Основания: «книга» – видно в файле из `corpus/public/gsheets/`; «Excel» – проверено 23.12.2026 в Excel 16.118 для Mac с русскими настройками (`docs/spikes/2026.12_gsheets_candidates.md`, раздел 8) и 24.12.2026 (режиссёр, свои книги, полный пересчёт); † – по памяти, не сверено.
 
@@ -83,9 +83,22 @@ Google выгружает `.xlsx`, который выглядит целым: �
 
 ### 2.3. Список новых функций
 
-Список – таблица «future functions» [MS-XLSX, Functions](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/5d1b6d44-6fc1-4ecd-8fef-0b27406cc2bf). В эталоне он записан по памяти† и неполон (нет статистических с точкой: `NORM.DIST` и подобных); перед кодом сверить со страницей и взять целиком.
+Сверено 24.12.2026. Список – таблица «future functions» из [MS-XLSX] 2.2.3, [Functions](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/5d1b6d44-6fc1-4ecd-8fef-0b27406cc2bf) (страница обновлена 20.02.2024), и функции новее неё.
 
-Приставки, которые Google пишет верно: XLOOKUP, XMATCH, NETWORKDAYS.INTL (книга, Excel).
+| Источник | Что взято |
+| --- | --- |
+| [MS-XLSX] 2.2.3 | все 155 имён с `_xlfn.`, в том числе с точкой: `NORM.DIST`, `STDEV.S`, `CEILING.MATH`, `FORECAST.ETS`. Из них было в списке по памяти 42 |
+| [MS-XLSX] 2.2.3, имена **без** приставки | `NETWORKDAYS.INTL`, `WORKDAY.INTL`, `ECMA.CEILING`, `ISO.CEILING` – в список **не входят**: без приставки они записаны верно |
+| [Функции Excel по алфавиту](https://support.microsoft.com/en-au/excel/excel-functions-alphabetical), поддержка Microsoft | есть с годом появления, а в [MS-XLSX] их нет: `ARRAYTOTEXT`, `DETECTLANGUAGE`, `ENCODEURL`, `GROUPBY`, `IMAGE`, `PERCENTOF`, `PIVOTBY`, `REGEXEXTRACT`, `REGEXREPLACE`, `REGEXTEST`, `TRANSLATE`, `TRIMRANGE`, `VALUETOTEXT`, `XMATCH`. Что им нужна `_xlfn.`, страница не говорит; `XMATCH` с ней видели в выгрузке, для `IMAGE` проверено `#ИМЯ?` без неё, остальное – **по аналогии** |
+| по памяти† | `ANCHORARRAY`: так в файле записан `A1#` |
+
+Прежнего списка `_xlfn` в поддержке Microsoft больше нет: его адрес ведёт на общую страницу об ошибках в формулах. Из алфавитного списка не взяты `DBCS`, `ENTITY`, `FORMATNUMBER`: нужна ли им приставка, неизвестно.
+
+`DETECTLANGUAGE` перешла из функций Google в новые функции Excel, `REGEXEXTRACT` и `REGEXREPLACE` добавлены: в Excel они теперь тоже есть. `REGEXMATCH` остаётся только у Google.
+
+Как Google пишет функции с точкой, в корпусе не видно. Правда ли они дают `#ИМЯ?`, проверят книги `l3-0.5/a08/40`–`46`; те, что считаются и без приставки, из списка убрать.
+
+Google сам ставит `_xlfn.` у XLOOKUP, XMATCH и NETWORKDAYS.INTL, и Excel такую запись принимает (книга, Excel), хотя последней по [MS-XLSX] приставка не нужна.
 
 ### 2.4. Чего по файлу не видно
 
@@ -204,7 +217,7 @@ public enum GoogleKind: String, Codable, Sendable {
 
 Код – `Sources/XLModules/Formulas/Google*.swift`; формулы судятся в том же чтении листов, что для A-08. Отличия от карты:
 
-- Список новых функций (п. 2.3) остался списком эталона. Со страницей [MS-XLSX] он **не сверен**, статистические функции с точкой (`NORM.DIST`) не добавлены: как их пишет Google, в корпусе не видно, а лишнее «будет `#ИМЯ?`» пугает зря.
+- Список новых функций сверен со страницей [MS-XLSX] отдельным шагом (п. 2.3); фикстура – `pos_dotted.xlsx`.
 - `googleOnly` ищется и в ячейках, не только вне их; находка та же, `unknownFunctions`.
 - Причины отказа вне ячеек (правило с `SORT` без приставки) показываются как «функция, которую Excel не узнает», а не как «может не открыться»: в Excel проверены только ячейки.
 - В отчёт идут имена функций только из двух наших списков; любое другое имя – «другая»: это может быть имя функции пользователя.

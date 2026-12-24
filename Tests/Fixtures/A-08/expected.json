@@ -55,12 +55,19 @@
   "cells": {
    "brokenRef": {
     "1": {
-     "count": 4,
+     "count": 3,
      "first": [
       "A1",
       "A2",
-      "A4",
       "A5"
+     ]
+    }
+   },
+   "lostColumn": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A4"
      ]
     }
    }
@@ -128,6 +135,33 @@
    "4": 1
   },
   "note": "link 2 has no part, link 4 is not in the list; a column named 1 is no link",
+  "origin": null,
+  "places": {}
+ },
+ "pos_lost_column.xlsx": {
+  "cells": {
+   "brokenRef": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A4"
+     ]
+    }
+   },
+   "lostColumn": {
+    "1": {
+     "count": 5,
+     "first": [
+      "A1",
+      "A2",
+      "A3",
+      "A4",
+      "A7"
+     ]
+    }
+   }
+  },
+  "note": "the reference tells, not the function around it; an escaped heading is a heading",
   "origin": null,
   "places": {}
  },
