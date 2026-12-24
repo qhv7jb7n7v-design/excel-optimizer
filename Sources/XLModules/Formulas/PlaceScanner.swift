@@ -1,0 +1,101 @@
+// Formulas in the parts other than the sheets (card A-08, 2.4): charts, tables, shapes, controls, pivots. The places are
+// those of `FormulaPlaces`; the element says which place it is, not the name or the type of the part.
+
+import XLCore
+import XLPackage
+
+/// What one part besides the sheets holds.
+struct PartFormulas: Sendable {
+    let part: PartName
+    /// nil: the part could not be read.
+    let facts: PlaceFacts?
+}
+
+enum PlaceScanner {
+    /// The parts with something to say and those that could not be read, in the order of the package.
+    static func load(from package: any ReadOnlyPackage, context: AnalysisContext) async throws -> [PartFormulas] {
+        try await context.memo.value(for: MemoKey<[PartFormulas]>("FORMULA.places")) {
+            let search = try await FormulaSearch.load(from: package, context: context)
+            let sheets = Set(UseScanner.worksheets(context))
+            let kinds = MentionParts(package, context)
+            let main = context.format.mainPart
+            let parts = try context.index.parts.filter { part in
+                try part != main && !sheets.contains(part) && kinds.reading(of: part) == .document
+            }
+            let limits = context.limits
+            return try await forEachPart(parts, width: limits.maxConcurrentPartReads) { part -> PartFormulas? in
+                let sheet: Int? =
+                    if case .sheet(let owner) = context.ownership.owner(of: part), context.sheets.orderKnown {
+                        context.sheets.entries.firstIndex { $0.part == owner }
+                    } else {
+                        nil
+                    }
+                let facts = try UseScanner.read(part, package) {
+                    let pass = PlacePass(FormulaJudge(search, sheet: sheet))
+                    _ = try readXML(
+                        package.stream(part), vocabulary: PlacePass.vocabulary, limits: limits, handler: pass)
+                    return pass.facts
+                }
+                return facts == PlaceFacts() ? nil : PartFormulas(part: part, facts: facts)
+            }.compactMap { $0 }
+        }
+    }
+}
+
+private final class PlacePass: XMLEventHandler {
+    static let vocabulary = XMLVocabulary(FormulaPlaces.names + UseScanner.silentRoots)
+    private static let lookup = FormulaPlaces.Lookup(vocabulary)
+    private static let silent = Set(UseScanner.silentRoots.compactMap(vocabulary.id(of:)))
+    /// A place for every element of `FormulaPlaces` that stands outside the sheets.
+    private static let places: [XMLNameID: FormulaPlace] = {
+        var places: [XMLNameID: FormulaPlace] = [:]
+        func place(of name: XMLName) -> FormulaPlace? {
+            switch (name.namespace, name.localName) {
+            case (.chart, _), (.chart2012, _), (.chartEx, _): .chart
+            case (.spreadsheetML, "calculatedColumnFormula"), (.spreadsheetML, "totalsRowFormula"): .table
+            case (.vmlExcel, _), (.spreadsheetML2009, "formControlPr"), (.spreadsheetML, "controlPr"): .control
+            case (.spreadsheetDrawing, _), (.chartDrawing, _): .shape
+            case (.spreadsheetML, "cacheField"), (.spreadsheetML, "calculatedItem"): .pivot
+            default: nil
+            }
+        }
+        for name in FormulaPlaces.texts + FormulaPlaces.elementsWithAttributes {
+            if let id = vocabulary.id(of: name) { places[id] = place(of: name) }
+        }
+        return places
+    }()
+
+    private(set) var facts = PlaceFacts()
+    private let judge: FormulaJudge
+    private var open: (depth: Int, place: FormulaPlace)?
+
+    init(_ judge: FormulaJudge) { self.judge = judge }
+
+    var wantsTextRuns: Bool { open != nil }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        guard let name = element.name else { return .proceed }
+        if element.depth == 0, Self.silent.contains(name) { return .stop }
+        guard let place = Self.places[name] else { return .proceed }
+        if Self.lookup.isText(name) { open = (element.depth, place) }
+        let formulas = Self.lookup.attributes(of: name).filter { $0.access == .edited }
+        if !formulas.isEmpty {
+            element.forEachAttribute { attribute, _, value in
+                if formulas.contains(where: { $0.name == attribute }) {
+                    facts.add(judge.verdict(of: value).marks, at: place)
+                }
+            }
+        }
+        return .proceed
+    }
+
+    func textRun(_ value: String, depth: Int) -> XMLDirective {
+        if let open, open.depth == depth { facts.add(judge.verdict(of: value).marks, at: open.place) }
+        return .proceed
+    }
+
+    func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
+        if open?.depth == depth { open = nil }
+        return .proceed
+    }
+}

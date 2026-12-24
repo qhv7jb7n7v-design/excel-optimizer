@@ -2033,6 +2033,598 @@
         }
       }
     },
+    "md.a08.cells": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas and errors in cells"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы и ошибки в ячейках"
+          }
+        }
+      }
+    },
+    "md.a08.error.blocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#BLOCKED!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#BLOCKED!"
+          }
+        }
+      }
+    },
+    "md.a08.error.busy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#BUSY!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#BUSY!"
+          }
+        }
+      }
+    },
+    "md.a08.error.calculation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#CALC!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#CALC!"
+          }
+        }
+      }
+    },
+    "md.a08.error.connection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#CONNECT!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#CONNECT!"
+          }
+        }
+      }
+    },
+    "md.a08.error.division": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#DIV/0!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#ДЕЛ/0!"
+          }
+        }
+      }
+    },
+    "md.a08.error.field": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#FIELD!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#FIELD!"
+          }
+        }
+      }
+    },
+    "md.a08.error.gettingData": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#GETTING_DATA"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#GETTING_DATA"
+          }
+        }
+      }
+    },
+    "md.a08.error.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#NAME?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#ИМЯ?"
+          }
+        }
+      }
+    },
+    "md.a08.error.notAvailable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#N/A"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#Н/Д"
+          }
+        }
+      }
+    },
+    "md.a08.error.null": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#NULL!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#ПУСТО!"
+          }
+        }
+      }
+    },
+    "md.a08.error.number": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#NUM!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#ЧИСЛО!"
+          }
+        }
+      }
+    },
+    "md.a08.error.other": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "other"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "другая"
+          }
+        }
+      }
+    },
+    "md.a08.error.ref": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#REF!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#ССЫЛКА!"
+          }
+        }
+      }
+    },
+    "md.a08.error.spill": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#SPILL!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#SPILL!"
+          }
+        }
+      }
+    },
+    "md.a08.error.unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#UNKNOWN!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#UNKNOWN!"
+          }
+        }
+      }
+    },
+    "md.a08.error.value": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#VALUE!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#ЗНАЧ!"
+          }
+        }
+      }
+    },
+    "md.a08.error.valueOrNewer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#VALUE! or a newer error"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "#ЗНАЧ! или более новая ошибка"
+          }
+        }
+      }
+    },
+    "md.a08.formulas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cells with formulas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ячеек с формулами"
+          }
+        }
+      }
+    },
+    "md.a08.kind.brokenName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name with a lost reference"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя с потерянной ссылкой"
+          }
+        }
+      }
+    },
+    "md.a08.kind.brokenRef": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lost reference (#REF! in the formula)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Потерянная ссылка (#ССЫЛКА! в формуле)"
+          }
+        }
+      }
+    },
+    "md.a08.kind.errorConstant": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error without a formula"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка без формулы"
+          }
+        }
+      }
+    },
+    "md.a08.kind.link": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reference to another workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ссылка на другую книгу"
+          }
+        }
+      }
+    },
+    "md.a08.kind.linkByPath": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reference to another workbook by its path"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ссылка на другую книгу по её пути"
+          }
+        }
+      }
+    },
+    "md.a08.kind.linkName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reference to another workbook through a name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ссылка на другую книгу через имя"
+          }
+        }
+      }
+    },
+    "md.a08.kind.lostLink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Link the workbook does not have"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Связи нет в книге"
+          }
+        }
+      }
+    },
+    "md.a08.place.chart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chart"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "диаграмма"
+          }
+        }
+      }
+    },
+    "md.a08.place.control": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "control"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "элемент управления"
+          }
+        }
+      }
+    },
+    "md.a08.place.pivot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pivot table"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "сводная таблица"
+          }
+        }
+      }
+    },
+    "md.a08.place.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "conditional formatting"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "условное форматирование"
+          }
+        }
+      }
+    },
+    "md.a08.place.shape": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "shape or text box"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "фигура или надпись"
+          }
+        }
+      }
+    },
+    "md.a08.place.sparkline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sparkline"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "спарклайн"
+          }
+        }
+      }
+    },
+    "md.a08.place.table": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "table"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "таблица"
+          }
+        }
+      }
+    },
+    "md.a08.place.validation": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "data validation"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "проверка данных"
+          }
+        }
+      }
+    },
+    "md.a08.places": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas outside the cells"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы вне ячеек"
+          }
+        }
+      }
+    },
+    "md.a08.saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Errors in the values of formulas when last saved"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибки в значениях формул при последнем сохранении"
+          }
+        }
+      }
+    },
+    "md.a08.withoutValue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without a saved value"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без сохранённого значения"
+          }
+        }
+      }
+    },
     "md.book.noCopy": {
       "localizations": {
         "en": {
@@ -2481,6 +3073,22 @@
         }
       }
     },
+    "md.column.cells": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cells"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ячеек"
+          }
+        }
+      }
+    },
     "md.column.charts": {
       "localizations": {
         "en": {
@@ -2509,6 +3117,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сжатый"
+          }
+        }
+      }
+    },
+    "md.column.computed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From other cells or the calculation"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пришла из других ячеек или вычисления"
           }
         }
       }
@@ -2589,6 +3213,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Их XML"
+          }
+        }
+      }
+    },
+    "md.column.error": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Error"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка"
           }
         }
       }
@@ -2753,6 +3393,22 @@
         }
       }
     },
+    "md.column.ownCause": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The formula itself is broken"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сломана сама формула"
+          }
+        }
+      }
+    },
     "md.column.part": {
       "localizations": {
         "en": {
@@ -2813,6 +3469,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Пиксели"
+          }
+        }
+      }
+    },
+    "md.column.place": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Место"
           }
         }
       }
@@ -2941,6 +3613,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Лист"
+          }
+        }
+      }
+    },
+    "md.column.sheets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheets"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листов"
           }
         }
       }
@@ -3489,6 +4177,22 @@
         }
       }
     },
+    "md.module.A-08": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы"
+          }
+        }
+      }
+    },
     "md.no": {
       "localizations": {
         "en": {
@@ -3837,6 +4541,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Имена"
+          }
+        }
+      }
+    },
+    "md.problems.topic.opening": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook may not open"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книга может не открыться"
           }
         }
       }
@@ -5761,6 +6481,262 @@
         }
       }
     },
+    "problem.A-08.brokenNames.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correct the name in the name manager: Formulas, Name Manager."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправьте имя в диспетчере имён: «Формулы» → «Диспетчер имён»."
+          }
+        }
+      }
+    },
+    "problem.A-08.brokenNames.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name the formula uses points to deleted cells."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя, которое использует формула, указывает на удалённые ячейки."
+          }
+        }
+      }
+    },
+    "problem.A-08.brokenPlaces.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the sheet and set the source of the data again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте указанный лист и задайте источник данных заново."
+          }
+        }
+      }
+    },
+    "problem.A-08.brokenPlaces.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A chart, a data validation, a table or a control refers to something that is no longer there."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диаграмма, проверка данных, таблица или элемент управления ссылается на то, чего уже нет."
+          }
+        }
+      }
+    },
+    "problem.A-08.brokenReferences.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The old address is not in the file: enter the reference again, or take the formula from an older copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прежнего адреса в файле нет: укажите ссылку заново или возьмите формулу из старой копии."
+          }
+        }
+      }
+    },
+    "problem.A-08.brokenReferences.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cell, sheet or column the formula referred to was deleted. Even when no error is shown, the result may be wrong."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ячейку, лист или столбец, на которые ссылалась формула, удалили. Даже если ошибки не видно, результат может быть неверным."
+          }
+        }
+      }
+    },
+    "problem.A-08.errorConstants.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the right value or a formula in these cells."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите в эти ячейки верное значение или формулу."
+          }
+        }
+      }
+    },
+    "problem.A-08.errorConstants.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cell holds the error itself: a formula was replaced with its result, or the cell is part of an array formula."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В ячейке осталась сама ошибка: формулу заменили её результатом, или это часть формулы массива."
+          }
+        }
+      }
+    },
+    "problem.A-08.externalFormulas.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the links: Data, Edit Links."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте связи: «Данные» → «Изменить связи»."
+          }
+        }
+      }
+    },
+    "problem.A-08.externalFormulas.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the other workbooks are not in place, the formulas show the last saved value."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если других книг нет на месте, формулы показывают последнее сохранённое значение."
+          }
+        }
+      }
+    },
+    "problem.A-08.lostLinks.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take the workbook from a backup, or create it again in the program it came from."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возьмите книгу из резервной копии или создайте её заново в программе, из которой она получена."
+          }
+        }
+      }
+    },
+    "problem.A-08.lostLinks.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A formula refers to a link to another workbook that is not in the file. In our check Excel did not open such a workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формула ссылается на связь с другой книгой, которой в файле нет. Такую книгу Excel в нашей проверке не открыл."
+          }
+        }
+      }
+    },
+    "problem.A-08.noSavedValues.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the workbook in Excel and save it: the values will appear and can be checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте книгу в Excel и сохраните: значения появятся, и анализ их проверит."
+          }
+        }
+      }
+    },
+    "problem.A-08.noSavedValues.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook was written by a program that does not calculate formulas. A viewer other than Excel may show empty cells."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книгу записала программа, которая не вычисляет формулы. Просмотр без Excel покажет пустые ячейки."
+          }
+        }
+      }
+    },
+    "problem.A-08.savedErrors.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correct the formulas with lost references first: some of these errors follow from them. #N/A is often intended."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сначала исправьте формулы с потерянными ссылками: часть этих ошибок – их следствие. #Н/Д часто задумана автором."
+          }
+        }
+      }
+    },
+    "problem.A-08.savedErrors.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The error came from another cell or from the calculation. It may be gone after the next calculation."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибка пришла из другой ячейки или возникла при вычислении. После пересчёта она может исчезнуть."
+          }
+        }
+      }
+    },
     "problem.RANGE-001.formatDependentFormulas.advice": {
       "localizations": {
         "en": {
@@ -5949,6 +6925,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Несколько стилей выглядят одинаково: трудно выбрать нужный."
+          }
+        }
+      }
+    },
+    "problem.opening.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cause is in the original workbook: formulas are not changed, so the copy will behave the same."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Причина в исходной книге: формулы мы не меняем, поэтому копия поведёт себя так же."
+          }
+        }
+      }
+    },
+    "problem.opening.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook may not open in Excel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книга может не открыться в Excel"
           }
         }
       }

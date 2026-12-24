@@ -31,6 +31,11 @@ private let moduleCodes: [String: [String]] = [
         "tooManyMentions", "indirect", "vba", "vbaUnreadable", "powerQuery", "activeXBinary",
     ],
     "A-07": ["unusedLinks", "heldByNames", "linkNumberInUnknownPlace"],
+    // A-08 (0.5): formulas
+    "A-08": [
+        "lostLinks", "brokenReferences", "brokenNames", "brokenPlaces", "savedErrors", "errorConstants",
+        "externalFormulas", "noSavedValues", "binaryWorkbook", "limitExceeded", "partUnreadable",
+    ],
     "RANGE-001": [
         "tail", "tailNoData", "noDataCleared", "formatDependentFormulas", "binaryWorkbook", "unreadableSheet",
         "unsupportedEncoding", "limitExceeded", "keptVisible", "keptProtected",
@@ -184,7 +189,7 @@ private func report(of url: URL) async throws -> AnalysisReport {
     }
 
     /// The text of every finding of the fixtures takes its arguments: the fallback of `Localizer` is the key.
-    @Test(arguments: ["A-01", "A-02", "A-03", "A-04"])
+    @Test(arguments: ["A-01", "A-02", "A-03", "A-04", "A-08"])
     func findingsOfTheFixturesAreWorded(set: String) async throws {
         for url in try Fixtures.files(set) {
             let report = try await report(of: url)
@@ -208,6 +213,9 @@ private func report(of url: URL) async throws -> AnalysisReport {
             ("A-01/pos_gap_between_entries.xlsx", "modules-weight-map"),
             ("A-04/pos_named_duplicates.xlsx", "modules-styles"),
             ("A-04/pos_dxf_kinds.xlsx", "modules-style-formats"),
+            ("A-08/pos_links.xlsx", "modules-formula-links"),
+            ("A-08/pos_places.xlsx", "modules-formula-places"),
+            ("A-08/pos_saved_errors.xlsx", "modules-formula-errors"),
         ], ReportLanguage.allCases)
     func golden(fixture: (path: String, name: String), language: ReportLanguage) async throws {
         let text = MarkdownRenderer(language: language, sections: ReportSections.release01).render(

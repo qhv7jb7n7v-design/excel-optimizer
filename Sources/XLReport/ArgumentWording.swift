@@ -28,11 +28,19 @@ extension Localizer {
             }
         case "finding.F-01.extensionMismatch":
             word(0, named("md.kind."))
-        case "finding.A-02.partUnreadable", "finding.A-03.partUnreadable", "finding.A-05.partUnreadable":
+        case "finding.A-02.partUnreadable", "finding.A-03.partUnreadable", "finding.A-05.partUnreadable",
+            "finding.A-08.partUnreadable":
             word(1, named("md.reason."))
         case "finding.RANGE-001.keptVisible", "finding.RANGE-001.keptProtected", "finding.RANGE-002.keptVisible",
             "finding.RANGE-002.keptProtected":
             word(0, named("md.kept."))
+        case "finding.A-08.brokenPlaces":
+            word(1, named("md.a08.place."))
+        case "finding.A-08.savedErrors":
+            word(2) { codes in
+                let errors = codes.split(separator: ", ").map { CellError(rawValue: String($0)) ?? .other }
+                return errors.map(ReportWording(self).cellError).joined(separator: ", ")
+            }
         case "finding.RANGE-003.limitExceeded":
             word(1, named("md.ruleLimit."))
         case "finding.PKG-001.partSkipped":
@@ -53,6 +61,7 @@ extension Localizer {
                 let title = [
                     "A-01": "ui.section.weightMap", "A-02": "ui.section.structure", "A-03": "ui.section.images",
                     "A-04": "ui.section.styles", "A-06": "ui.module.names", "A-07": "ui.module.links",
+                    "A-08": "md.module.A-08",
                 ][code]
                 return title.map { string($0) }
             }

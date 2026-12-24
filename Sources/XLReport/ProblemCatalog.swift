@@ -2,6 +2,9 @@ import XLCore
 
 /// The topics of "Problems" (design 5.2, section 9), in the order they are listed.
 public enum ProblemTopic: String, CaseIterable, Sendable {
+    /// The workbook may not open in Excel: before everything else, and once more before a copy is saved
+    /// (`OpeningWarning`).
+    case opening
     case formulas, compatibility, links, names, styles, formatting, sheets, file
 }
 
@@ -14,16 +17,23 @@ public struct ProblemKind: Sendable, Equatable {
 
 /// Which findings are problems. A finding is one when its code is here, or when it is a warning or an error: an
 /// unknown one goes under "file", so a new finding is not lost by a forgotten line. A new analyzer adds its codes
-/// here (topics `formulas` and `compatibility` are where A-08 and GSHEET-001 go) and two texts for each:
+/// here and two texts for each:
 /// `problem.<code>.why` and `problem.<code>.advice`.
 public enum ProblemCatalog {
     public static let kinds: [ProblemKind] =
-        kinds(.formulas, [("A-02.definedNamesWithRefError", "NAME-001.broken"), ("RANGE-003.brokenReferences", nil)])
+        kinds(.opening, [("A-08.lostLinks", nil)])
+        + kinds(
+            .formulas,
+            [
+                ("A-08.brokenReferences", nil), ("A-08.brokenNames", nil), ("A-08.brokenPlaces", nil),
+                ("A-08.savedErrors", nil), ("A-08.errorConstants", nil), ("A-08.noSavedValues", nil),
+                ("A-02.definedNamesWithRefError", "NAME-001.broken"), ("RANGE-003.brokenReferences", nil),
+            ])
         + kinds(.compatibility, [("A-02.mixedConformance", nil)])
         + kinds(
             .links,
             [
-                ("A-07.unusedLinks", "LINK-001"), ("A-07.heldByNames", "NAME-001"),
+                ("A-08.externalFormulas", nil), ("A-07.unusedLinks", "LINK-001"), ("A-07.heldByNames", "NAME-001"),
                 ("A-02.externalLinksPresent", nil), ("A-02.externalReferenceMismatch", nil),
                 ("A-03.externalImage", nil), ("A-07.linkNumberInUnknownPlace", nil),
             ])

@@ -96,6 +96,14 @@
      ]
     }
    },
+   "linkByPath": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A5"
+     ]
+    }
+   },
    "linkName": {
     "1": {
      "count": 1,

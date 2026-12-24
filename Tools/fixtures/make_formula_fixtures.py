@@ -83,7 +83,8 @@ def build_a08():
     links["[Content_Types].xml"] = links["[Content_Types].xml"].replace(
         f'<Override PartName="/xl/externalLinks/externalLink2.xml" ContentType="{B.CT}externalLink+xml"/>', "")
     fx(c, "pos_links.xlsx", links,
-       {"link": {"1": at(3, "A1", "A2", "A3")}, "lostLink": {"1": at(2, "A2", "A3")}, "linkName": {"1": at(1, "A4")}},
+       {"link": {"1": at(3, "A1", "A2", "A3")}, "lostLink": {"1": at(2, "A2", "A3")}, "linkName": {"1": at(1, "A4")},
+        "linkByPath": {"1": at(1, "A5")}},
        "link 2 has no part, link 4 is not in the list; a column named 1 is no link", links={"1": 2, "2": 1, "4": 1})
     fx(c, "pos_saved_errors.xlsx", M.book([raw_sheet([
         '<c r="A1" t="e"><f>1/0</f><v>#DIV/0!</v></c>', f'<c r="A2" t="e"><f>{REF}+1</f><v>{REF}</v></c>',

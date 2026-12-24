@@ -625,6 +625,31 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-08",
+      "report" : {
+        "formulas" : 0,
+        "links" : [
+
+        ],
+        "places" : [
+
+        ],
+        "sheets" : [
+
+        ],
+        "unreadable" : [
+
+        ],
+        "withoutValue" : 0
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -645,7 +670,7 @@
       "warning" : 3
     },
     "modules" : {
-      "completed" : 7,
+      "completed" : 8,
       "failed" : 0,
       "skipped" : 0
     },

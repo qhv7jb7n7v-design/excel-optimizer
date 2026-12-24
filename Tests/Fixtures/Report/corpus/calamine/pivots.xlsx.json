@@ -1257,6 +1257,149 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
+          "code" : "A-08.savedErrors",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "sensitive",
+                "text" : {
+                  "sensitivity" : "userName",
+                  "value" : "DataSheet"
+                }
+              },
+              {
+                "kind" : "integer",
+                "value" : 2
+              },
+              {
+                "kind" : "literal",
+                "token" : "#DIV/0!"
+              },
+              {
+                "kind" : "literal",
+                "token" : "J5, G8"
+              }
+            ],
+            "key" : "finding.A-08.savedErrors"
+          },
+          "severity" : "info",
+          "subjects" : [
+            {
+              "kind" : "sheet",
+              "sheet" : {
+                "kind" : "part",
+                "part" : "/xl/worksheets/sheet5.xml"
+              }
+            }
+          ]
+        },
+        {
+          "code" : "A-08.savedErrors",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "sensitive",
+                "text" : {
+                  "sensitivity" : "userName",
+                  "value" : "DataSheet2"
+                }
+              },
+              {
+                "kind" : "integer",
+                "value" : 2
+              },
+              {
+                "kind" : "literal",
+                "token" : "#DIV/0!"
+              },
+              {
+                "kind" : "literal",
+                "token" : "J5, G8"
+              }
+            ],
+            "key" : "finding.A-08.savedErrors"
+          },
+          "severity" : "info",
+          "subjects" : [
+            {
+              "kind" : "sheet",
+              "sheet" : {
+                "kind" : "part",
+                "part" : "/xl/worksheets/sheet6.xml"
+              }
+            }
+          ]
+        }
+      ],
+      "module" : "A-08",
+      "report" : {
+        "formulas" : 22,
+        "links" : [
+
+        ],
+        "places" : [
+
+        ],
+        "sheets" : [
+          {
+            "formulas" : 11,
+            "kinds" : [
+
+            ],
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "DataSheet"
+            },
+            "part" : "/xl/worksheets/sheet5.xml",
+            "saved" : [
+              {
+                "computed" : 2,
+                "error" : "#DIV/0!",
+                "first" : [
+                  "J5",
+                  "G8"
+                ],
+                "own" : 0
+              }
+            ],
+            "withoutValue" : 0
+          },
+          {
+            "formulas" : 11,
+            "kinds" : [
+
+            ],
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "DataSheet2"
+            },
+            "part" : "/xl/worksheets/sheet6.xml",
+            "saved" : [
+              {
+                "computed" : 2,
+                "error" : "#DIV/0!",
+                "first" : [
+                  "J5",
+                  "G8"
+                ],
+                "own" : 0
+              }
+            ],
+            "withoutValue" : 0
+          }
+        ],
+        "unreadable" : [
+
+        ],
+        "withoutValue" : 0
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -1273,11 +1416,11 @@
   "summary" : {
     "findings" : {
       "error" : 0,
-      "info" : 1,
+      "info" : 3,
       "warning" : 0
     },
     "modules" : {
-      "completed" : 7,
+      "completed" : 8,
       "failed" : 0,
       "skipped" : 0
     },

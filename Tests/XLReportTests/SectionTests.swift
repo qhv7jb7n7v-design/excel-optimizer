@@ -114,7 +114,7 @@ private let link = ExternalLinkInfo(
     }
 
     @Test(
-        arguments: ["A-01", "A-02", "A-03"], ReportLanguage.allCases)
+        arguments: ["A-01", "A-02", "A-03", "A-08"], ReportLanguage.allCases)
     func everyFixtureGivesSectionsWithoutKeys(set: String, language: ReportLanguage) async throws {
         for url in try Fixtures.files(set) {
             let runner = AnalysisRunner(analyzers: ModuleCatalog.release01, limits: ReadLimits(), log: QuietLog())
@@ -125,7 +125,10 @@ private let link = ExternalLinkInfo(
                 let lines = section.lines(
                     for: report, localizer: Localizer(language: language), redaction: testRedaction(.userJSON))
                 // a workbook without names has no section about them, one without links none about links
-                let hasNothing = (report as? NameReport)?.total == 0 || (report as? LinkReport)?.total == 0
+                let formulas = report as? FormulaReport
+                let hasNothing =
+                    (report as? NameReport)?.total == 0 || (report as? LinkReport)?.total == 0
+                    || (formulas?.formulas == 0 && formulas?.sheets.isEmpty == true && formulas?.places.isEmpty == true)
                 #expect(lines.isEmpty == hasNothing, "\(url.lastPathComponent) \(module.module.rawValue)")
                 #expect(!lines.contains { $0.contains("md.") }, "\(url.lastPathComponent)")
             }

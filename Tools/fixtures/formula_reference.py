@@ -195,7 +195,7 @@ class Book:
             self.sheet(i, pkg.parts_ci[part.lower()])
         done = {p.lower() for _, p in self.sheets}
         for part in sorted(pkg.parts):
-            if part.lower() not in done and re.search(r"\.(xml|vml)$", part, re.I) and part != main and not N.SKIP.search(part):
+            if part.lower() not in done and part != main and N.how_to_read(pkg, part) in ("office", "vml"):
                 self.outside(part, b"".join(R.entry_chunks(pkg, part)), None)
 
     def error_texts(self):
@@ -210,14 +210,14 @@ class Book:
     def classify(self, text, sheet):
         plain = bare(text)
         out = {"brokenRef"} if "#REF!" in plain.upper() else set()
-        if "[" in plain:
+        if "[" in text:
             u = N.Uses()
             u.add(text)
             for n in u.links:
                 out.add(("link", n))
                 if n not in self.live:
                     out.add("lostLink")
-            if PATH.search(plain):
+            if PATH.search(plain) or any(PATH.search(q) for q in QUOTED.findall(STRING.sub('""', text))):
                 out.add("linkByPath")
             if u.links:
                 out.add("link")

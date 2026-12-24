@@ -15,7 +15,7 @@
 ## Summary
 
 - Errors: 0, warnings: 0, notes: 2
-- Modules completed: 7, failed: 0, skipped: 0
+- Modules completed: 8, failed: 0, skipped: 0
 
 ## Problems
 
@@ -141,6 +141,12 @@ Completed
 No findings.
 
 ### A-07
+
+Completed
+
+No findings.
+
+### A-08
 
 Completed
 

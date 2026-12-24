@@ -521,6 +521,13 @@ public struct XMLStartElement: ~Copyable {
         return state.takeUnretainedValue().attributeIndex(name, count: attributeCount, attributes: attributes) != nil
     }
 
+    /// The bytes of a short value as one number, the first byte highest, without a copy: `str` is 0x737472. 0: it is
+    /// empty or longer than eight bytes; nil: there is no such attribute.
+    package func shortCode(_ name: XMLNameID) -> UInt64? {
+        guard let bytes = rawValue(name) else { return nil }
+        return bytes.count > 8 ? 0 : bytes.reduce(0) { $0 << 8 | UInt64($1) }
+    }
+
     /// A non-negative whole number, read without a copy of the value.
     package func integer(_ name: XMLNameID) -> XMLAttributeValueOf<Int> {
         guard let bytes = rawValue(name) else { return .absent }
