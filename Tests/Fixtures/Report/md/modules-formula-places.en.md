@@ -21,28 +21,30 @@
 
 ### Formulas
 
-- Cases: 3
+- Warning: `A-08.brokenPlaces` — Cases: 3
   - Sheet1, data validation: formulas with a lost reference: 1.
   - Sheet1, chart: formulas with a lost reference: 1.
   - Sheet1, sparkline: formulas with a lost reference: 1.
-  - What it can lead to: A chart, a data validation, a table or a control refers to something that is no longer there.
-  - What to do: Open the sheet and set the source of the data again.
+  - **What it can lead to**
+    - A chart, a data validation, a table or a control refers to something that is no longer there.
+  - **What to do**
+    - Open the sheet and set the source of the data again.
   - Objects: /xl/worksheets/sheet1.xml
-- Sheet “Sheet1”: conditional formatting rules with \#REF! in a formula: 1. They probably never apply.
-  - What it can lead to: The rule does not work as intended.
-  - What to do: Check the rule in the conditional formatting manager.
+- `RANGE-003.brokenReferences` — Sheet “Sheet1”: conditional formatting rules with \#REF! in a formula: 1. They probably never apply.
+  - **Why it matters**
+    - The rule does not work as intended.
+  - **What to do**
+    - Check the rule in the conditional formatting manager.
   - Objects: /xl/worksheets/sheet1.xml
 
 ### Links
 
-- Links to other workbooks or sources: 1.
-  - What it can lead to: The workbook depends on other files; without them values may become stale.
-  - What to do: Check that every link is still needed.
+- `A-02.externalLinksPresent` — Links to other workbooks or sources: 1.
+  - **Why it matters**
+    - The workbook depends on other files; without them values may become stale.
+  - **What to do**
+    - Check that every link is still needed.
   - Objects: /xl/externalLinks/externalLink1.xml
-
-## File findings
-
-No findings.
 
 ## Modules
 
@@ -128,11 +130,6 @@ Addresses are replaced by hashes.
 | Custom cell styles | 0 |
 | Custom table styles | 0 |
 
-#### Notes
-
-- `A-02.externalLinksPresent` — Links to other workbooks or sources: 1.
-  - Objects: /xl/externalLinks/externalLink1.xml
-
 ### A-03
 
 Completed
@@ -207,11 +204,6 @@ No empty cells or formats set in advance past the data on the checked sheets.
 | --- | ---: | ---: | ---: |
 | Sheet1 | 1 | 0 | 1 |
 
-#### Notes
-
-- `RANGE-003.brokenReferences` — Sheet “Sheet1”: conditional formatting rules with \#REF! in a formula: 1. They probably never apply.
-  - Objects: /xl/worksheets/sheet1.xml
-
 ### A-06
 
 Completed
@@ -251,15 +243,6 @@ Completed
 | data validation | Reference to another workbook | 1 |
 | chart | Lost reference (\#REF! in the formula) | 1 |
 | sparkline | Lost reference (\#REF! in the formula) | 1 |
-
-#### Warnings
-
-- `A-08.brokenPlaces` — Sheet1, data validation: formulas with a lost reference: 1.
-  - Objects: /xl/worksheets/sheet1.xml
-- `A-08.brokenPlaces` — Sheet1, chart: formulas with a lost reference: 1.
-  - Objects: /xl/worksheets/sheet1.xml
-- `A-08.brokenPlaces` — Sheet1, sparkline: formulas with a lost reference: 1.
-  - Objects: /xl/worksheets/sheet1.xml
 
 ### GSHEET-001
 

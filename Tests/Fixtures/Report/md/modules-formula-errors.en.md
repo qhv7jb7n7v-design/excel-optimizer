@@ -21,24 +21,26 @@
 
 ### Formulas
 
-- Sheet Sheet1: formulas with a lost reference (\#REF!): 1. First addresses: A2.
-  - What it can lead to: The cell, sheet or column the formula referred to was deleted. Even when no error is shown, the result may be wrong.
-  - What to do: The old address is not in the file: enter the reference again, or take the formula from an older copy.
+- Warning: `A-08.brokenReferences` — Sheet Sheet1: formulas with a lost reference (\#REF!): 1. First addresses: A2.
+  - **What it can lead to**
+    - The cell, sheet or column the formula referred to was deleted. Even when no error is shown, the result may be wrong.
+  - **What to do**
+    - The old address is not in the file: enter the reference again, or take the formula from an older copy.
   - Objects: /xl/worksheets/sheet1.xml
-- Cases: 2
+- Warning: `A-08.savedErrors` — Cases: 2
   - Sheet Sheet1: cells whose formula gave an error when the workbook was last saved: 1 (\#DIV/0!). First addresses: A1.
   - Sheet Sheet1: cells whose formula gave an error when the workbook was last saved: 2 (\#REF!, \#NAME?). First addresses: A3, A4.
-  - What it can lead to: The error came from another cell or from the calculation. It may be gone after the next calculation.
-  - What to do: Correct the formulas with lost references first: some of these errors follow from them. \#N/A is often intended.
+  - **What it can lead to**
+    - The error came from another cell or from the calculation. It may be gone after the next calculation.
+  - **What to do**
+    - Correct the formulas with lost references first: some of these errors follow from them. \#N/A is often intended.
   - Objects: /xl/worksheets/sheet1.xml
-- Sheet Sheet1: cells with an error and no formula: 1. First addresses: A5.
-  - What it can lead to: The cell holds the error itself: a formula was replaced with its result, or the cell is part of an array formula.
-  - What to do: Enter the right value or a formula in these cells.
+- `A-08.errorConstants` — Sheet Sheet1: cells with an error and no formula: 1. First addresses: A5.
+  - **Why it matters**
+    - The cell holds the error itself: a formula was replaced with its result, or the cell is part of an array formula.
+  - **What to do**
+    - Enter the right value or a formula in these cells.
   - Objects: /xl/worksheets/sheet1.xml
-
-## File findings
-
-No findings.
 
 ## Modules
 
@@ -221,20 +223,6 @@ Completed
 | \#REF! | 1 | 1 |
 | \#NAME? | 0 | 1 |
 | \#DIV/0! | 0 | 1 |
-
-#### Warnings
-
-- `A-08.brokenReferences` — Sheet Sheet1: formulas with a lost reference (\#REF!): 1. First addresses: A2.
-  - Objects: /xl/worksheets/sheet1.xml
-- `A-08.savedErrors` — Sheet Sheet1: cells whose formula gave an error when the workbook was last saved: 2 (\#REF!, \#NAME?). First addresses: A3, A4.
-  - Objects: /xl/worksheets/sheet1.xml
-
-#### Notes
-
-- `A-08.errorConstants` — Sheet Sheet1: cells with an error and no formula: 1. First addresses: A5.
-  - Objects: /xl/worksheets/sheet1.xml
-- `A-08.savedErrors` — Sheet Sheet1: cells whose formula gave an error when the workbook was last saved: 1 (\#DIV/0!). First addresses: A1.
-  - Objects: /xl/worksheets/sheet1.xml
 
 ### GSHEET-001
 

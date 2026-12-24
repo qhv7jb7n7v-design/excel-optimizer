@@ -25,41 +25,49 @@ An optimized copy cannot be saved because:
 
 ### The workbook may not open
 
-- Sheet Sheet1: formulas with a link the workbook does not have: 2. The workbook may not open in Excel. First addresses: A2, A3.
-  - What it can lead to: A formula refers to a link to another workbook that is not in the file. In our check Excel did not open such a workbook.
-  - What to do: Take the workbook from a backup, or create it again in the program it came from.
+- Warning: `A-08.lostLinks` — Sheet Sheet1: formulas with a link the workbook does not have: 2. The workbook may not open in Excel. First addresses: A2, A3.
+  - **What it can lead to**
+    - A formula refers to a link to another workbook that is not in the file. In our check Excel did not open such a workbook.
+  - **What to do**
+    - Take the workbook from a backup, or create it again in the program it came from.
   - Objects: /xl/worksheets/sheet1.xml
 
 ### Links
 
-- The list of external links in the workbook does not match the links in the file.
-  - What it can lead to: Excel may repair the workbook when it opens it.
-  - What to do: Open the workbook in Excel and check its links.
-- Links to other workbooks or sources: 2.
-  - What it can lead to: The workbook depends on other files; without them values may become stale.
-  - What to do: Check that every link is still needed.
+- Warning: `A-02.externalReferenceMismatch` — The list of external links in the workbook does not match the links in the file.
+  - **What it can lead to**
+    - Excel may repair the workbook when it opens it.
+  - **What to do**
+    - Open the workbook in Excel and check its links.
+- `A-02.externalLinksPresent` — Links to other workbooks or sources: 2.
+  - **Why it matters**
+    - The workbook depends on other files; without them values may become stale.
+  - **What to do**
+    - Check that every link is still needed.
   - Objects: /xl/externalLinks/externalLink1.xml; /xl/externalLinks/externalLink3.xml
-- Sheet Sheet1: formulas that take data from other workbooks: 5. First addresses: A1, A2, A3, A4, A5.
-  - What it can lead to: When the other workbooks are not in place, the formulas show the last saved value.
-  - What to do: Check the links: Data, Edit Links.
+- `A-08.externalFormulas` — Sheet Sheet1: formulas that take data from other workbooks: 5. First addresses: A1, A2, A3, A4, A5.
+  - **Why it matters**
+    - When the other workbooks are not in place, the formulas show the last saved value.
+  - **What to do**
+    - Check the links: Data, Edit Links.
   - Objects: /xl/worksheets/sheet1.xml
 
 ### Names
 
-- Names and links are not removed: the list of external links is damaged.
-  - What it can lead to: Unused names and links cannot be removed from this workbook.
-  - What to do: Open the workbook in Excel and check its links.
+- Warning: `A-06.linkListBroken` — Names and links are not removed: the list of external links is damaged.
+  - **What it can lead to**
+    - Unused names and links cannot be removed from this workbook.
+  - **What to do**
+    - Open the workbook in Excel and check its links.
 
 ### File
 
-- A relationship from /xl/workbook.xml points to a part that is not in the file.
-  - What it can lead to: Excel may repair the workbook when it opens it.
-  - What to do: Open the workbook in Excel and save it again.
+- Warning: `A-01.brokenRelationship` — A relationship from /xl/workbook.xml points to a part that is not in the file.
+  - **What it can lead to**
+    - Excel may repair the workbook when it opens it.
+  - **What to do**
+    - Open the workbook in Excel and save it again.
   - Objects: relationship rIdL2 of /xl/workbook.xml
-
-## File findings
-
-No findings.
 
 ## Modules
 
@@ -100,11 +108,6 @@ Completed
 | Sheet1 | 454 B | 699 B |
 
 Unaccounted bytes: 0 B
-
-#### Warnings
-
-- `A-01.brokenRelationship` — A relationship from /xl/workbook.xml points to a part that is not in the file.
-  - Objects: relationship rIdL2 of /xl/workbook.xml
 
 ### A-02
 
@@ -147,15 +150,6 @@ Addresses are replaced by hashes.
 | Built-in cell styles | 1 |
 | Custom cell styles | 0 |
 | Custom table styles | 0 |
-
-#### Warnings
-
-- `A-02.externalReferenceMismatch` — The list of external links in the workbook does not match the links in the file.
-
-#### Notes
-
-- `A-02.externalLinksPresent` — Links to other workbooks or sources: 2.
-  - Objects: /xl/externalLinks/externalLink1.xml; /xl/externalLinks/externalLink3.xml
 
 ### A-03
 
@@ -250,10 +244,6 @@ Nothing is offered for removal:
 
 A copy of this workbook with these removals cannot be written (see the verdict above).
 
-#### Warnings
-
-- `A-06.linkListBroken` — Names and links are not removed: the list of external links is damaged.
-
 ### A-07
 
 Completed
@@ -280,16 +270,6 @@ Completed
 | Reference to another workbook | 3 | 1 |
 | Reference to another workbook through a name | 1 | 1 |
 | Reference to another workbook by its path | 1 | 1 |
-
-#### Warnings
-
-- `A-08.lostLinks` — Sheet Sheet1: formulas with a link the workbook does not have: 2. The workbook may not open in Excel. First addresses: A2, A3.
-  - Objects: /xl/worksheets/sheet1.xml
-
-#### Notes
-
-- `A-08.externalFormulas` — Sheet Sheet1: formulas that take data from other workbooks: 5. First addresses: A1, A2, A3, A4, A5.
-  - Objects: /xl/worksheets/sheet1.xml
 
 ### GSHEET-001
 

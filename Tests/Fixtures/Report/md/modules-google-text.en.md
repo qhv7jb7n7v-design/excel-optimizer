@@ -21,17 +21,17 @@
 
 ### Compatibility
 
-- The workbook was downloaded from Google Sheets.
-  - What it can lead to: Not every formula of Google Sheets works in Excel.
-  - What to do: If no other compatibility problems are listed, there is nothing to do.
-- Sheet Sheet1: TEXT formulas with a format code that Excel with Russian settings reads differently: 8 (another number without an error: 1, the code itself instead of a date: 3, \#VALUE!: 4). First addresses: A1, A2, A3, A4, A5.
-  - What it can lead to: The result depends on the language of Excel. The case without an error is the most dangerous one: the number just looks different. Checked only in Excel with Russian settings.
-  - What to do: If the workbook is opened in a Russian Excel, use the Russian codes: "ДД.ММ.ГГГГ", "0,00".
+- `GSHEET-001.origin` — The workbook was downloaded from Google Sheets.
+  - **Why it matters**
+    - Not every formula of Google Sheets works in Excel.
+  - **What to do**
+    - If no other compatibility problems are listed, there is nothing to do.
+- `GSHEET-001.textFormats` — Sheet Sheet1: TEXT formulas with a format code that Excel with Russian settings reads differently: 8 (another number without an error: 1, the code itself instead of a date: 3, \#VALUE!: 4). First addresses: A1, A2, A3, A4, A5.
+  - **Why it matters**
+    - The result depends on the language of Excel. The case without an error is the most dangerous one: the number just looks different. Checked only in Excel with Russian settings.
+  - **What to do**
+    - If the workbook is opened in a Russian Excel, use the Russian codes: "ДД.ММ.ГГГГ", "0,00".
   - Objects: /xl/worksheets/sheet1.xml
-
-## File findings
-
-No findings.
 
 ## Modules
 
@@ -220,9 +220,3 @@ Completed
 | TEXT: the code itself instead of a date (Russian Excel) | 3 | 1 |
 | TEXT: \#VALUE! (Russian Excel) | 4 | 1 |
 | TEXT: another number without an error (Russian Excel) | 1 | 1 |
-
-#### Notes
-
-- `GSHEET-001.origin` — The workbook was downloaded from Google Sheets.
-- `GSHEET-001.textFormats` — Sheet Sheet1: TEXT formulas with a format code that Excel with Russian settings reads differently: 8 (another number without an error: 1, the code itself instead of a date: 3, \#VALUE!: 4). First addresses: A1, A2, A3, A4, A5.
-  - Objects: /xl/worksheets/sheet1.xml

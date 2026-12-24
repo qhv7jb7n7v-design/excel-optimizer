@@ -21,21 +21,23 @@
 
 ### Compatibility
 
-- Sheet Sheet1: errors that Google Sheets saved as text: 1. First addresses: A4.
-  - What it can lead to: For Excel this is plain text: IFERROR and ISERROR do not notice it, and an error will appear somewhere else.
-  - What to do: Check these cells in Google Sheets: often the source spreadsheet cannot be reached.
+- Warning: `GSHEET-001.frozenErrors` — Sheet Sheet1: errors that Google Sheets saved as text: 1. First addresses: A4.
+  - **What it can lead to**
+    - For Excel this is plain text: IFERROR and ISERROR do not notice it, and an error will appear somewhere else.
+  - **What to do**
+    - Check these cells in Google Sheets: often the source spreadsheet cannot be reached.
   - Objects: /xl/worksheets/sheet1.xml
-- Sheet Sheet1: frozen formulas from Google Sheets: 2, other cells of their results: 1 (functions: FILTER, QUERY). Excel shows the values as they were when the file was downloaded and will not update them. First addresses: A1, A4.
-  - What it can lead to: The cell looks ordinary and shows no error, but it stays the same when the data change.
-  - What to do: Replace these formulas with Excel formulas, or update the data in Google Sheets and download the workbook again.
+- Warning: `GSHEET-001.frozenFormulas` — Sheet Sheet1: frozen formulas from Google Sheets: 2, other cells of their results: 1 (functions: FILTER, QUERY). Excel shows the values as they were when the file was downloaded and will not update them. First addresses: A1, A4.
+  - **What it can lead to**
+    - The cell looks ordinary and shows no error, but it stays the same when the data change.
+  - **What to do**
+    - Replace these formulas with Excel formulas, or update the data in Google Sheets and download the workbook again.
   - Objects: /xl/worksheets/sheet1.xml
-- The workbook was downloaded from Google Sheets.
-  - What it can lead to: Not every formula of Google Sheets works in Excel.
-  - What to do: If no other compatibility problems are listed, there is nothing to do.
-
-## File findings
-
-No findings.
+- `GSHEET-001.origin` — The workbook was downloaded from Google Sheets.
+  - **Why it matters**
+    - Not every formula of Google Sheets works in Excel.
+  - **What to do**
+    - If no other compatibility problems are listed, there is nothing to do.
 
 ## Modules
 
@@ -229,14 +231,3 @@ Completed
 | --- | ---: |
 | FILTER | 1 |
 | QUERY | 1 |
-
-#### Warnings
-
-- `GSHEET-001.frozenErrors` — Sheet Sheet1: errors that Google Sheets saved as text: 1. First addresses: A4.
-  - Objects: /xl/worksheets/sheet1.xml
-- `GSHEET-001.frozenFormulas` — Sheet Sheet1: frozen formulas from Google Sheets: 2, other cells of their results: 1 (functions: FILTER, QUERY). Excel shows the values as they were when the file was downloaded and will not update them. First addresses: A1, A4.
-  - Objects: /xl/worksheets/sheet1.xml
-
-#### Notes
-
-- `GSHEET-001.origin` — The workbook was downloaded from Google Sheets.

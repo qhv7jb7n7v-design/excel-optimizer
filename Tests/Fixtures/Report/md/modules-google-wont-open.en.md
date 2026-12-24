@@ -21,24 +21,26 @@
 
 ### The workbook may not open
 
-- Sheet Sheet1: formulas from Google Sheets that may keep Excel from opening the workbook: 6 (SORT or FILTER without the service prefix; LAMBDA or LET parameter named like an address: r, c, r1c1; reference inside {…}). First addresses: A1, A2, A3, A10, A11.
-  - What it can lead to: Google Sheets writes these formulas in a way Excel does not accept. In our check Excel did not open workbooks with such formulas.
-  - What to do: Open the spreadsheet in Google Sheets, replace these formulas with their values or with other formulas, and download it again.
+- Warning: `GSHEET-001.mayNotOpen` — Sheet Sheet1: formulas from Google Sheets that may keep Excel from opening the workbook: 6 (SORT or FILTER without the service prefix; LAMBDA or LET parameter named like an address: r, c, r1c1; reference inside {…}). First addresses: A1, A2, A3, A10, A11.
+  - **What it can lead to**
+    - Google Sheets writes these formulas in a way Excel does not accept. In our check Excel did not open workbooks with such formulas.
+  - **What to do**
+    - Open the spreadsheet in Google Sheets, replace these formulas with their values or with other formulas, and download it again.
   - Objects: /xl/worksheets/sheet1.xml
 
 ### Compatibility
 
-- Sheet Sheet1: formulas with a newer Excel function spelled the way Excel does not: 4 (BYROW, LAMBDA, LET, MAP). The cells will show \#NAME?. First addresses: A4, A7, A8, A13.
-  - What it can lead to: After a recalculation Excel shows an error instead of the result, and a rule or a validation with such a function does not work.
-  - What to do: Enter a newer function in the cell again, and Excel will spell it correctly. Replace a function only Google Sheets has with another formula.
+- Warning: `GSHEET-001.unknownFunctions` — Sheet Sheet1: formulas with a newer Excel function spelled the way Excel does not: 4 (BYROW, LAMBDA, LET, MAP). The cells will show \#NAME?. First addresses: A4, A7, A8, A13.
+  - **What it can lead to**
+    - After a recalculation Excel shows an error instead of the result, and a rule or a validation with such a function does not work.
+  - **What to do**
+    - Enter a newer function in the cell again, and Excel will spell it correctly. Replace a function only Google Sheets has with another formula.
   - Objects: /xl/worksheets/sheet1.xml
-- The workbook was downloaded from Google Sheets.
-  - What it can lead to: Not every formula of Google Sheets works in Excel.
-  - What to do: If no other compatibility problems are listed, there is nothing to do.
-
-## File findings
-
-No findings.
+- `GSHEET-001.origin` — The workbook was downloaded from Google Sheets.
+  - **Why it matters**
+    - Not every formula of Google Sheets works in Excel.
+  - **What to do**
+    - If no other compatibility problems are listed, there is nothing to do.
 
 ## Modules
 
@@ -237,14 +239,3 @@ Completed
 | FILTER | 1 |
 | MAP | 1 |
 | SORT | 1 |
-
-#### Warnings
-
-- `GSHEET-001.mayNotOpen` — Sheet Sheet1: formulas from Google Sheets that may keep Excel from opening the workbook: 6 (SORT or FILTER without the service prefix; LAMBDA or LET parameter named like an address: r, c, r1c1; reference inside {…}). First addresses: A1, A2, A3, A10, A11.
-  - Objects: /xl/worksheets/sheet1.xml
-- `GSHEET-001.unknownFunctions` — Sheet Sheet1: formulas with a newer Excel function spelled the way Excel does not: 4 (BYROW, LAMBDA, LET, MAP). The cells will show \#NAME?. First addresses: A4, A7, A8, A13.
-  - Objects: /xl/worksheets/sheet1.xml
-
-#### Notes
-
-- `GSHEET-001.origin` — The workbook was downloaded from Google Sheets.
