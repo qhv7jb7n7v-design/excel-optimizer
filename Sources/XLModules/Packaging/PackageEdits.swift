@@ -12,6 +12,8 @@ enum PackageEdits {
         /// Several `Override` elements for one part, which OPC forbids (ECMA-376 Part 2, Content Types). Which of
         /// them counts is up to the reader, so none is cut.
         case repeatedOverride
+        /// Not damaged: a comment or an element this version does not know stands where the cut would take it along.
+        case unexpectedMarkup
     }
 
     /// Each relationship once; `ids` must not repeat.

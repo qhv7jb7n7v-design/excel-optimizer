@@ -106,6 +106,7 @@ enum BookEdits {
         } catch let error as FormulaPartCutError {
             switch error {
             case .splice(.unsupportedEncoding): return .failure(.unsupportedEncoding)
+            case .unexpectedMarkup: return .failure(.unexpectedMarkup)
             case .splice(.cancelled): throw CancellationError()
             case .splice(.read(.io(let code))): throw PartReadError.io(errno: code)
             default: return .failure(.malformed)
