@@ -42,7 +42,8 @@ public struct WorkbookSnapshot: Sendable {
 public enum ReportExport {
     public static let reportFormatVersion = 1
 
-    public static func makeEncoder(_ redaction: Redaction, topics: FindingTopics? = nil) -> JSONEncoder {
+    /// Reports are written by `document`; this alone leaves some characters as they are.
+    static func makeEncoder(_ redaction: Redaction, topics: FindingTopics? = nil) -> JSONEncoder {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]
         encoder.userInfo[.redaction] = redaction
@@ -60,7 +61,14 @@ public enum ReportExport {
                 report.export.profile,
                 EncodingError.Context(codingPath: [], debugDescription: "Redaction of another export profile"))
         }
-        var data = try makeEncoder(redaction, topics: topics).encode(report)
+        return try document(report, redaction: redaction, topics: topics)
+    }
+
+    /// Any report as the bytes of a JSON file, ending with a newline and safe to print in a terminal.
+    public static func document(
+        _ report: some Encodable, redaction: Redaction, topics: FindingTopics? = nil
+    ) throws -> Data {
+        var data = JSONSafety.escaped(try makeEncoder(redaction, topics: topics).encode(report))
         data.append(0x0A)
         return data
     }

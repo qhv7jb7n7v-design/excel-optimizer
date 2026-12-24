@@ -23,7 +23,9 @@ struct AnalyzeCommand {
                 diagnostics(messages.error("cli.warning.keyPermissions", [path]))
             }
         }
-        let output = options.out.map { OutputFile(path: $0, input: options.file, keyFile: options.keyFile) }
+        let output = options.out.map {
+            OutputFile(path: $0, input: options.file, keyFile: options.keyFile, overwrite: options.overwrite)
+        }
         // refused before the work, and checked once more before the rename
         do throws(OutputFile.Refusal) {
             try output?.check()
@@ -116,8 +118,10 @@ struct AnalyzeCommand {
             switch refusal {
             case .isInput: messages.error("cli.error.outIsInput")
             case .isKey: messages.error("cli.error.outIsKey")
-            // only `optimize` asks for the last three; the report of `analyze` may replace a file
-            case .notFile, .isWorkbook, .wrongExtension, .exists:
+            case .exists: messages.error("cli.error.outExists", [options.out ?? ""])
+            case .noFolder(let path): messages.error("cli.error.folderNotWritable", [path])
+            // there is no other output file, and any extension will do
+            case .notFile, .isWorkbook, .wrongExtension:
                 messages.error("cli.error.outNotFile", [options.out ?? ""])
             }
         return Outcome(exitCode: ExitCode.cannotCreate, errors: [message])

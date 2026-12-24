@@ -57,11 +57,11 @@ package final class OutputFile: PositionalByteSink {
     package private(set) var bytesWritten: Int64 = 0
     private var descriptor: Int32
 
-    /// Creates the file; mode 0644, minus the umask.
+    /// Creates the file for its owner alone (0600): `FileProtection` opens it as far as the source is, at the end.
     package init(creating url: URL) throws(OutputFileError) {
         let descriptor = url.withUnsafeFileSystemRepresentation { path -> Int32 in
             guard let path else { return -1 }
-            return open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o644)
+            return open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
         }
         guard descriptor >= 0 else {
             let code = errno
@@ -202,7 +202,7 @@ package enum FileCommit {
                 errno = ENAMETOOLONG
                 return -1
             }
-            return open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+            return open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         }
         guard descriptor >= 0 else {
             let code = errno

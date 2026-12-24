@@ -39,9 +39,10 @@ public struct ProblemDigest: Sendable {
         topics = ProblemTopic.allCases.compactMap { topic in
             let here = findings.filter { ProblemCatalog.topic(of: $0) == topic }
             if here.isEmpty { return nil }
-            let problems = Dictionary(grouping: here, by: \.code)
-                .map { code, findings in
-                    Self.problem(code, findings.inReportOrder, localizer, redaction, describe)
+            // a note does not go under the heading of a warning, though both have one code
+            let problems = Dictionary(grouping: here) { Group(code: $0.code, severity: $0.severity) }
+                .map { group, findings in
+                    Self.problem(group, findings.inReportOrder, localizer, redaction, describe)
                 }
                 .sorted { $0.severity == $1.severity ? $0.code < $1.code : $0.severity > $1.severity }
             return Topic(
@@ -49,10 +50,16 @@ public struct ProblemDigest: Sendable {
         }
     }
 
+    private struct Group: Hashable {
+        let code: FindingCode
+        let severity: Severity
+    }
+
     private static func problem(
-        _ code: FindingCode, _ findings: [Finding], _ localizer: Localizer, _ redaction: Redaction,
+        _ group: Group, _ findings: [Finding], _ localizer: Localizer, _ redaction: Redaction,
         _ describe: (ObjectRef) -> String
     ) -> Problem {
+        let (code, severity) = (group.code, group.severity)
         func more(_ count: Int) -> String {
             localizer.string("md.problems.more", [.integer(Int64(count))])
         }
@@ -80,7 +87,6 @@ public struct ProblemDigest: Sendable {
 
         let kind = ProblemCatalog.kind(of: code)
         let advice = findings.allSatisfy(ProblemCatalog.isInNames) ? "adviceNames" : "advice"
-        let severity = findings.map(\.severity).max() ?? .info
         return Problem(
             code: code, severity: severity, head: head, wordings: listed,
             whyLabel: localizer.string(severity == .info ? "md.problems.whyNote" : "md.problems.why"),

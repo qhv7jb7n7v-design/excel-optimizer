@@ -9,7 +9,8 @@ import XLReport
 /// saves a byte, leaves no file ("nothing to optimize").
 ///
 /// Every way out has an exit code of section 7: 0 done / dry run / nothing to optimize, 2 rejected, 4 the book
-/// may not be written, 5 a confirmation is missing, 6 L1 or L2 refused the result, 64 usage, 70 internal, 73 target,
+/// may not be written, 5 a confirmation is missing, 6 L1 or L2 refused the result, 64 usage, 70 internal, 73 target, 74 the copy is there but
+/// not its report or list,
 /// 130 interrupted. The codes 2, 4, 5, 6 also carry the report.
 struct OptimizeCommand {
     let options: OptimizeOptions
@@ -21,6 +22,17 @@ struct OptimizeCommand {
     var analyzeRanges: @Sendable (any ReadOnlyPackage, AnalysisContext) async throws -> AnalyzerOutput<RangeReport> = {
         try await RangeAnalyzer().analyze($0, context: $1)
     }
+    /// Those whose findings say that the workbook may not open in Excel.
+    var openingAnalyzers: [any Analyzer] = ModuleCatalog.release01.filter { analyzer in
+        ProblemCatalog.kinds.contains { $0.topic == .opening && $0.code.rawValue.hasPrefix(analyzer.id.rawValue + ".") }
+    }
+    /// The write; tests interrupt it.
+    var write:
+        @Sendable (ExecutionRequest, PreflightResult, SourceIntegrityReport, any ExecutionProgress)
+            async throws(ExecutionError) -> ExecutionReport = {
+                request, source, integrity, progress async throws(ExecutionError) in
+                try await Executor.execute(request, source: source, integrity: integrity, progress: progress)
+            }
 
     /// The operations `--only` and `--skip` may name besides the module ids.
     static let knownOperations: Set<String> = [
@@ -41,7 +53,8 @@ struct OptimizeCommand {
                 overwrite: options.overwrite)
         }
         let reportFile = options.report.map {
-            OutputFile(path: $0, input: options.file, keyFile: nil, workbook: options.out)
+            OutputFile(
+                path: $0, input: options.file, keyFile: nil, workbook: options.out, overwrite: options.overwrite)
         }
         let listFiles = options.removedList.map { path in
             [options.out, options.report].map { other in
@@ -70,7 +83,24 @@ struct OptimizeCommand {
 
         let run = Run(command: self, start: start)
         let result = await run.execute()
-        if Task.isCancelled && result.exitCode != ExitCode.interrupted { return interrupted }
+        guard let written = result.written else {
+            if Task.isCancelled { return interrupted }
+            return finish(result, reportFile: reportFile, listFiles: nil)
+        }
+        // the copy is there, and a signal that comes now does not undo it: a task of its own is not cancelled with
+        // this one, so the list and the report are still written
+        var outcome = await Task { finish(result, reportFile: reportFile, listFiles: listFiles) }.value
+        let copy = messages.error("cli.copyIsWritten", [options.out ?? ""])
+        if outcome.exitCode != ExitCode.success {
+            outcome.exitCode = ExitCode.reportLost
+            outcome.errors.append(copy)
+        }
+        outcome.outputErrors = [messages.error("cli.error.outputFailed"), copy]
+        outcome.errors = written.losses.map { messages.error("cli.warning.copy.\($0.rawValue)") } + outcome.errors
+        return outcome
+    }
+
+    private func finish(_ result: RunResult, reportFile: OutputFile?, listFiles: [OutputFile]?) -> Outcome {
         guard let report = result.report else { return result.outcome }
         // one key: an address has one hash in the report and in the list
         let redaction = Redaction.random(profile: .userJSON)
@@ -78,7 +108,6 @@ struct OptimizeCommand {
         var listFailure: Outcome?
         if let written = result.written, let listFiles {
             listFailure = write(written, redaction, to: listFiles)
-            if Task.isCancelled { return interrupted }
         }
         if let listFailure {
             // the copy is there: the report still says what went into it
@@ -121,6 +150,7 @@ struct OptimizeCommand {
         case .isInput: messages.error("cli.optimize.error.listIsInput")
         case .isWorkbook: messages.error(isOut ? "cli.optimize.error.listIsOut" : "cli.validate.error.listIsReport")
         case .exists: messages.error("cli.optimize.error.listExists", [path])
+        case .noFolder(let path): messages.error("cli.error.folderNotWritable", [path])
         case .notFile, .isKey, .wrongExtension: messages.error("cli.validate.error.listNotFile", [path])
         }
     }
@@ -137,11 +167,10 @@ struct OptimizeCommand {
             data = Data(renderer.render(report, redaction: redaction).utf8)
         case .json:
             do {
-                var encoded = try ReportExport.makeEncoder(redaction, topics: ProblemCatalog.topics).encode(report)
-                encoded.append(0x0A)
-                data = encoded
+                data = try ReportExport.document(report, redaction: redaction, topics: ProblemCatalog.topics)
             } catch {
-                return Outcome(exitCode: ExitCode.software, errors: [messages.error("cli.error.encoding")])
+                return Outcome(
+                    exitCode: ExitCode.software, errors: result.errors + [messages.error("cli.error.encoding")])
             }
         }
         var outcome = result
@@ -154,11 +183,11 @@ struct OptimizeCommand {
         } catch is CancellationError {
             return interrupted
         } catch let refused as OutputFile.Refusal {
-            return Outcome(exitCode: ExitCode.cannotCreate, errors: [refusal(refused, option: "--report")])
+            outcome.exitCode = ExitCode.cannotCreate
+            outcome.errors.append(refusal(refused, option: "--report"))
         } catch {
-            return Outcome(
-                exitCode: ExitCode.cannotCreate,
-                errors: result.errors + [messages.error("cli.error.reportWriteFailed", [file.path])])
+            outcome.exitCode = ExitCode.cannotCreate
+            outcome.errors.append(messages.error("cli.error.reportWriteFailed", [file.path]))
         }
         return outcome
     }
@@ -176,8 +205,12 @@ struct OptimizeCommand {
         case .notFile:
             let path = (report ? options.report : options.out) ?? ""
             return messages.error(report ? "cli.error.reportNotFile" : "cli.error.outNotFile", [path])
+        case .noFolder(let path): return messages.error("cli.error.folderNotWritable", [path])
         case .wrongExtension(let expected): return messages.error("cli.error.outExtension", [".\(expected)"])
-        case .exists: return messages.error("cli.error.outExists", [options.out ?? ""])
+        case .exists:
+            return report
+                ? messages.error("cli.error.reportExists", [options.report ?? ""])
+                : messages.error("cli.error.outExists", [options.out ?? ""])
         }
     }
 
@@ -205,6 +238,7 @@ private struct RunResult {
 private struct Written {
     let removed: RemovedList
     let source: PreflightResult
+    let losses: [ProtectionLoss]
 }
 
 private struct SilentOrVerbose: CoreLog {
@@ -418,6 +452,10 @@ extension OptimizeCommand {
                 return done(Outcome(exitCode: failure.code, errors: failure.errors), draft)
             }
 
+            // before the write, as in the App: a fault of the source is not to be taken for a fault of the copy
+            await command.warnOfOpening(package, context)
+            if Task.isCancelled { return RunResult(outcome: command.interrupted) }
+
             // 7. Without --dry-run there is no dry run: the write itself measures (В-2, review 2.4–2.5), so every
             // part is compressed once. `--dry-run` goes through the session, which also measures every operation
             // alone (Gross, design 3.2, section 6).
@@ -456,9 +494,9 @@ extension OptimizeCommand {
                 source: URL(filePath: options.file), requireSaving: true)
             let executed: ExecutionReport
             do {
-                executed = try await Executor.execute(
-                    request, source: gate, integrity: integrity,
-                    progress: PhaseProgress(write: command.diagnostics, messages: messages, verbose: options.verbose))
+                executed = try await command.write(
+                    request, gate, integrity,
+                    PhaseProgress(write: command.diagnostics, messages: messages, verbose: options.verbose))
             } catch {
                 // nothing saves a byte: the copy was made, checked and thrown away; no file is left, exit 0
                 if case .nothingToGain(let measured) = error {
@@ -491,7 +529,9 @@ extension OptimizeCommand {
                     sha: executed.sourceSHA256, l1: executed.l1, codecs: executed.codecs, parts: executed.parts,
                     l2: executed.l2,
                     book: OptimizationBook(plan.book, waiting: command.waiting(plan.book, offered, context))))
-            result.written = Written(removed: RemovedList(plan) ?? RemovedList(names: [], links: []), source: gate)
+            result.written = Written(
+                removed: RemovedList(plan) ?? RemovedList(names: [], links: []), source: gate,
+                losses: executed.protectionLosses)
             return result
         }
 
@@ -537,6 +577,29 @@ extension OptimizeCommand {
 }
 
 extension OptimizeCommand {
+    /// "The workbook may not open in Excel", in the words of the App. A notice only: nothing depends on it, so an
+    /// analyzer that fails is left out.
+    func warnOfOpening(_ package: any ReadOnlyPackage, _ context: AnalysisContext) async {
+        var findings: [Finding] = []
+        for analyzer in openingAnalyzers {
+            findings += await Self.findings(of: analyzer, package, context)
+        }
+        guard
+            !Task.isCancelled,
+            let warning = OpeningWarning(
+                findings, localizer: messages.localizer, redaction: .random(profile: .userJSON))
+        else { return }
+        diagnostics(messages.error("cli.warning.opening", [warning.title]))
+        for reason in warning.reasons { diagnostics("xlopt:   - " + TextSafety.line(reason)) }
+        diagnostics("xlopt:   " + TextSafety.line(warning.note))
+    }
+
+    private static func findings(
+        of analyzer: some Analyzer, _ package: any ReadOnlyPackage, _ context: AnalysisContext
+    ) async -> [Finding] {
+        (try? await analyzer.analyze(package, context: context).findings) ?? []
+    }
+
     /// The links that wait for names, as the dry run measures them (`SavingsEstimate.waiting`): the written copy
     /// has no estimate, so they are counted from the source.
     func waiting(

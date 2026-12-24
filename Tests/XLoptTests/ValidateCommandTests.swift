@@ -339,6 +339,13 @@ private let confirmations =
             let refused = await run(["validate", source, copy, "--report", workbook])
             #expect(refused.exitCode == 73 && refused.output.isEmpty)
         }
+        let existing = folder.path("mine.md")
+        try Data("mine".utf8).write(to: URL(filePath: existing))
+        #expect(await run(["validate", source, copy, "--report", existing]).exitCode == 73)
+        #expect(try Data(contentsOf: URL(filePath: existing)) == Data("mine".utf8))
+        #expect(await run(["validate", source, copy, "--report", existing, "--overwrite"]).exitCode != 73)
+        #expect(try Data(contentsOf: URL(filePath: existing)) != Data("mine".utf8))
+        try FileManager.default.removeItem(atPath: existing)
         let outcome = await run(["validate", source, copy, "--report", folder.path("report.md")])
         #expect(outcome.exitCode == 6 && outcome.output.isEmpty && outcome.errors.isEmpty)
         #expect(folder.names == ["copy.xlsx", "report.md", "source.xlsx"])

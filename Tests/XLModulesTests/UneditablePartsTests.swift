@@ -123,6 +123,17 @@ extension [String: [UInt8]] {
         #expect(written.reasons == [reason])
     }
 
+    /// The list would be cut whole and the comment with it. The part is sound, and the reason must not say otherwise.
+    @Test func aCommentAmongTheNamesIsNotDamage() async throws {
+        var parts = try await parts(of: "NAME-001/pos_groups_all.xlsx")
+        try parts.replace("<definedNames>", with: "<definedNames><!-- x -->", in: "xl/workbook.xml")
+        let entries = parts.sorted { $0.key < $1.key }.map { PackagePart($0.key, bytes: $0.value) }
+        let names = try await withFile(zip(entries), extension: "xlsx") { try await NamesSource($0).names }
+        #expect(names.opportunities.isEmpty)
+        let finding = try #require(names.findings.first { $0.code.rawValue == "NAME-001.partUnreadable" })
+        #expect(finding.message.arguments.last == .literal("unexpectedMarkup"))
+    }
+
     @Test(arguments: [types, "xl/_rels/workbook.xml.rels"])
     func calcChainWithAPackagePartInUTF16(_ part: String) async throws {
         let written = try await writeAll("PKG-003/pos_calcchain.xlsx") { try $0.encodeAsUTF16(part) }

@@ -114,6 +114,27 @@ private func problems(_ findings: [Finding], _ language: ReportLanguage) async t
         #expect(!lines.contains { $0.contains(language == .ru ? "Почему важно" : "Why it matters") })
     }
 
+    /// `#DIV/0!` is a note and `#NAME?` a warning, both of one code: the note must not stand under "Warning".
+    @Test func aNoteDoesNotGoUnderTheWarningOfItsCode() {
+        let localizer = Localizer(language: .en)
+        func saved(_ error: String, _ severity: Severity) -> Finding {
+            Finding(
+                code: FindingCode(rawValue: "A-08.savedErrors"), severity: severity,
+                message: LocalizedText(
+                    key: "finding.A-08.savedErrors",
+                    arguments: [.literal("S"), .integer(1), .literal(error), .literal("A1")]),
+                subjects: [.sheet(.part(sheet1))])
+        }
+        let problems = ProblemDigest(
+            [saved("#DIV/0!", .info), saved("#NAME?", .warning)], localizer: localizer,
+            redaction: testRedaction(.userJSON), describe: { _ in "S" }
+        ).topics.flatMap(\.problems)
+        #expect(problems.map(\.severity) == [.warning, .info])
+        #expect(problems.first?.head.contains("#NAME?") == true && problems.first?.head.contains("DIV") == false)
+        #expect(problems.last?.head.contains("#DIV/0!") == true)
+        #expect(problems.last?.whyLabel == localizer.string("md.problems.whyNote"))
+    }
+
     @Test(arguments: ReportLanguage.allCases)
     func aReportWithNothingWrongSaysSo(language: ReportLanguage) async throws {
         let lines = try await problems([finding("A-04.styleOverview", .info)], language)

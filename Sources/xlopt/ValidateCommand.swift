@@ -14,7 +14,9 @@ struct ValidateCommand {
         let start = ContinuousClock.now
         // neither file replaces one of the two workbooks, nor the list the report
         let files = options.report.map { path in
-            [options.source, options.copy].map { OutputFile(path: path, input: $0, keyFile: nil) }
+            [options.source, options.copy].map {
+                OutputFile(path: path, input: $0, keyFile: nil, overwrite: options.overwrite)
+            }
         }
         let listFiles = options.removedList.map { path in
             [options.source, options.copy].map {
@@ -109,7 +111,7 @@ struct ValidateCommand {
             data = Data(renderer.render(report, redaction: redaction).utf8)
         case .json:
             do {
-                data = try ReportExport.makeEncoder(redaction).encode(report) + [0x0A]
+                data = try ReportExport.document(report, redaction: redaction)
             } catch {
                 return Outcome(exitCode: ExitCode.software, errors: [messages.error("cli.error.encoding")])
             }
@@ -146,6 +148,7 @@ struct ValidateCommand {
         case .isInput: messages.error("cli.validate.error.listIsInput")
         case .isWorkbook: messages.error("cli.validate.error.listIsReport")
         case .exists: messages.error("cli.optimize.error.listExists", [options.removedList ?? ""])
+        case .noFolder(let path): messages.error("cli.error.folderNotWritable", [path])
         case .notFile, .isKey, .wrongExtension:
             messages.error("cli.validate.error.listNotFile", [options.removedList ?? ""])
         }
@@ -155,8 +158,10 @@ struct ValidateCommand {
         switch refusal {
         case .isInput: messages.error("cli.validate.error.reportIsInput")
         // there is no key and no output workbook here
-        case .notFile, .isKey, .isWorkbook, .wrongExtension, .exists:
+        case .noFolder(let path): messages.error("cli.error.folderNotWritable", [path])
+        case .notFile, .isKey, .isWorkbook, .wrongExtension:
             messages.error("cli.error.reportNotFile", [options.report ?? ""])
+        case .exists: messages.error("cli.error.reportExists", [options.report ?? ""])
         }
     }
 }

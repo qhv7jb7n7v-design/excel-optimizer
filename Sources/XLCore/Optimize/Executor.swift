@@ -346,7 +346,9 @@ public enum Executor {
             let parts = (to - from).components
             return Fixed1(rounding: Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
         }
-        func makeReport(committedAt end: ContinuousClock.Instant) -> ExecutionReport {
+        func makeReport(
+            committedAt end: ContinuousClock.Instant, protectionLosses: [ProtectionLoss] = []
+        ) -> ExecutionReport {
             ExecutionReport(
                 target: target, selected: plan.selected, sourceSize: package.file.size, resultSize: written.size,
                 sourceSHA256: integrity.sha256, parts: parts, becameZip64: written.becameZip64, l1: l1, l2: l2,
@@ -354,7 +356,8 @@ public enum Executor {
                 durations: PhaseDurations(
                     verifyingSource: seconds(verifying, verified), writing: seconds(verified, wrote),
                     validating: seconds(wrote, validated), accounting: seconds(validated, accounted),
-                    committing: seconds(accounted, end)))
+                    committing: seconds(accounted, end)),
+                protectionLosses: protectionLosses)
         }
 
         // 7c. Nothing to gain: no commit, the temporary file goes (`defer`)
@@ -367,6 +370,7 @@ public enum Executor {
         hooks.beforeCommit()
         guard FileIdentity(url: request.source) == sourceAtOpen else { throw .sourceChanged }
         try checkTarget(target, source: request.source, sourceAtOpen: sourceAtOpen, overwrite: overwrite)
+        let protectionLosses = FileProtection.carry(from: package.file, to: result)
         try temporary.commit(to: target, overwrite: overwrite)
         committed = true
         FileCommit.synchronizeFolder(folder)
@@ -374,7 +378,7 @@ public enum Executor {
         let done = clock.now
 
         // 9. The report
-        return makeReport(committedAt: done)
+        return makeReport(committedAt: done, protectionLosses: protectionLosses)
     }
 
     // MARK: Gates

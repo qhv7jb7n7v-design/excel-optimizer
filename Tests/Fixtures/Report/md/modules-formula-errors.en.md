@@ -27,9 +27,7 @@
   - **What to do**
     - The old address is not in the file: enter the reference again, or take the formula from an older copy.
   - Objects: /xl/worksheets/sheet1.xml
-- Warning: `A-08.savedErrors` — Cases: 2
-  - Sheet Sheet1: cells whose formula gave an error when the workbook was last saved: 1 (\#DIV/0!). First addresses: A1.
-  - Sheet Sheet1: cells whose formula gave an error when the workbook was last saved: 2 (\#REF!, \#NAME?). First addresses: A3, A4.
+- Warning: `A-08.savedErrors` — Sheet Sheet1: cells whose formula gave an error when the workbook was last saved: 2 (\#REF!, \#NAME?). First addresses: A3, A4.
   - **What it can lead to**
     - The error came from another cell or from the calculation. It may be gone after the next calculation.
   - **What to do**
@@ -40,6 +38,12 @@
     - The cell holds the error itself: a formula was replaced with its result, or the cell is part of an array formula.
   - **What to do**
     - Enter the right value or a formula in these cells.
+  - Objects: /xl/worksheets/sheet1.xml
+- `A-08.savedErrors` — Sheet Sheet1: cells whose formula gave an error when the workbook was last saved: 1 (\#DIV/0!). First addresses: A1.
+  - **Why it matters**
+    - The error came from another cell or from the calculation. It may be gone after the next calculation.
+  - **What to do**
+    - Correct the formulas with lost references first: some of these errors follow from them. \#N/A is often intended.
   - Objects: /xl/worksheets/sheet1.xml
 
 ## Modules

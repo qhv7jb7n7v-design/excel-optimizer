@@ -5137,6 +5137,22 @@
         }
       }
     },
+    "md.reason.unexpectedMarkup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the list holds a comment or an element this version does not know"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в списке есть комментарий или элемент, которого эта версия не знает"
+          }
+        }
+      }
+    },
     "md.reason.unknownDisplaySize": {
       "localizations": {
         "en": {

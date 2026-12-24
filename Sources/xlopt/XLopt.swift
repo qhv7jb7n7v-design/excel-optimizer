@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 @main
@@ -12,13 +13,16 @@ enum XLopt {
         let interrupts = Interrupts.cancel(work)
         let outcome = await work.value
         for line in outcome.errors { writeError(line) }
-        var code = outcome.exitCode
+        var code = Interrupts.exitCode(of: outcome)
+        // a closed pipe must not end the process before it says that there is a copy
+        if !outcome.outputErrors.isEmpty { signal(SIGPIPE, SIG_IGN) }
         do {
             try FileHandle.standardOutput.write(contentsOf: outcome.output)
         } catch {
-            code = ExitCode.cannotCreate
+            code = outcome.outputErrors.isEmpty ? ExitCode.cannotCreate : ExitCode.reportLost
+            for line in outcome.outputErrors { writeError(line) }
         }
-        // alive to the end: a second SIGINT must work while the report is stuck in a pipe
+        // alive to the end: a second signal must work while the report is stuck in a pipe
         withExtendedLifetime(interrupts) { exit(code) }
     }
 

@@ -9,7 +9,8 @@ import XLReport
 /// names of parts, never a value of the book, a replacement, or the name of the source file.
 ///
 /// Exit codes as for `optimize`: 0 done, 2 rejected, 4 the copy cannot be made, 5 a confirmation is missing,
-/// 6 L1 or the audit refused the result, 64 usage, 70 internal, 73 target, 130 interrupted.
+/// 6 L1 or the audit refused the result, 64 usage, 70 internal, 73 target, 74 the copy is
+/// there but not its report, 130 interrupted.
 struct AnonymizeCommand {
     let options: AnonymizeArguments
     let messages: Messages
@@ -37,7 +38,9 @@ struct AnonymizeCommand {
             path: options.out, input: options.file, keyFile: options.keyFile, keepsExtension: true,
             overwrite: options.overwrite)
         let reportFile = options.report.map {
-            OutputFile(path: $0, input: options.file, keyFile: options.keyFile, workbook: options.out)
+            OutputFile(
+                path: $0, input: options.file, keyFile: options.keyFile, workbook: options.out,
+                overwrite: options.overwrite)
         }
         do throws(OutputFile.Refusal) {
             try workbook.check()
@@ -53,12 +56,22 @@ struct AnonymizeCommand {
         // a new key on every run unless --key-file: the copies of one book cannot be matched (design 2.6, 5)
         let key = keyFile?.key ?? SymmetricKey(size: .bits256)
         let result = await Run(command: self, key: key).execute()
-        if Task.isCancelled && result.outcome.exitCode != ExitCode.interrupted { return interrupted }
+        if Task.isCancelled && result.losses == nil { return interrupted }
         if options.verbose && result.outcome.exitCode == ExitCode.success {
             diagnostics(messages.error("cli.anonymize.verbose.total", [milliseconds(since: start)]))
         }
         guard let report = result.report else { return result.outcome }
-        return deliver(report, result: result.outcome, to: reportFile)
+        guard let losses = result.losses else { return deliver(report, result: result.outcome, to: reportFile) }
+        // as in `optimize`: a late signal does not undo the copy, so its report is still written
+        var outcome = await Task { deliver(report, result: result.outcome, to: reportFile) }.value
+        let copy = messages.error("cli.anonymize.copyIsWritten", [options.out])
+        if outcome.exitCode != ExitCode.success {
+            outcome.exitCode = ExitCode.reportLost
+            outcome.errors.append(copy)
+        }
+        outcome.outputErrors = [messages.error("cli.error.outputFailed"), copy]
+        outcome.errors = losses.map { messages.error("cli.warning.copy.\($0.rawValue)") } + outcome.errors
+        return outcome
     }
 
     // MARK: Output
@@ -70,11 +83,10 @@ struct AnonymizeCommand {
             data = Data(AnonymizationRenderer(language: messages.localizer.language).render(report).utf8)
         case .json:
             do {
-                var encoded = try ReportExport.makeEncoder(.random(profile: .userJSON)).encode(report)
-                encoded.append(0x0A)
-                data = encoded
+                data = try ReportExport.document(report, redaction: .random(profile: .userJSON))
             } catch {
-                return Outcome(exitCode: ExitCode.software, errors: [messages.error("cli.error.encoding")])
+                return Outcome(
+                    exitCode: ExitCode.software, errors: result.errors + [messages.error("cli.error.encoding")])
             }
         }
         var outcome = result
@@ -87,11 +99,11 @@ struct AnonymizeCommand {
         } catch is CancellationError {
             return interrupted
         } catch let refused as OutputFile.Refusal {
-            return Outcome(exitCode: ExitCode.cannotCreate, errors: [refusal(refused, option: "--report")])
+            outcome.exitCode = ExitCode.cannotCreate
+            outcome.errors.append(refusal(refused, option: "--report"))
         } catch {
-            return Outcome(
-                exitCode: ExitCode.cannotCreate,
-                errors: result.errors + [messages.error("cli.error.reportWriteFailed", [file.path])])
+            outcome.exitCode = ExitCode.cannotCreate
+            outcome.errors.append(messages.error("cli.error.reportWriteFailed", [file.path]))
         }
         return outcome
     }
@@ -109,8 +121,12 @@ struct AnonymizeCommand {
         case .notFile:
             let path = (report ? options.report : options.out) ?? ""
             return messages.error(report ? "cli.error.reportNotFile" : "cli.error.outNotFile", [path])
+        case .noFolder(let path): return messages.error("cli.error.folderNotWritable", [path])
         case .wrongExtension(let expected): return messages.error("cli.error.outExtension", [".\(expected)"])
-        case .exists: return messages.error("cli.error.outExists", [options.out])
+        case .exists:
+            return report
+                ? messages.error("cli.error.reportExists", [options.report ?? ""])
+                : messages.error("cli.error.outExists", [options.out])
         }
     }
 }
@@ -120,6 +136,8 @@ struct AnonymizeCommand {
 private struct RunResult {
     var outcome: Outcome
     var report: AnonymizationReport?
+    /// Set when a copy was written: what it could not take over from the source.
+    var losses: [ProtectionLoss]?
 }
 
 private struct Progress: ExecutionProgress {
@@ -253,8 +271,9 @@ extension AnonymizeCommand {
                 // the copy is there, but its hash cannot be read: not a state to hide
                 return RunResult(
                     outcome: Outcome(
-                        exitCode: ExitCode.cannotCreate,
-                        errors: [messages.error("cli.anonymize.error.io", [options.out])]))
+                        exitCode: ExitCode.reportLost,
+                        errors: [messages.error("cli.anonymize.error.io", [options.out])]),
+                    losses: written.protectionLosses)
             }
             return RunResult(
                 outcome: Outcome(exitCode: ExitCode.success),
@@ -262,7 +281,8 @@ extension AnonymizeCommand {
                     .written, counts: counts, replaced: Self.replaced(plan.values.result),
                     sizes: AnonymizationSizes(before: written.sourceSize, after: written.resultSize),
                     sourceSHA256: written.sourceSHA256, resultSHA256: resultSHA256, l1: written.l1,
-                    audit: plan.audit.result))
+                    audit: plan.audit.result),
+                losses: written.protectionLosses)
         }
 
         // MARK: Failures

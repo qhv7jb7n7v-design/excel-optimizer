@@ -101,5 +101,14 @@ private func report(of path: String) async throws -> AnalysisReport {
     @Test func controlCharacters() {
         #expect(TextSafety.sanitized("a\tb\nc\u{0}d\u{7F}e\u{9B}f\r") == "a\tb\nc\u{FFFD}d\u{FFFD}e\u{FFFD}f\u{FFFD}")
         #expect(TextSafety.line("a\tb\nc\u{2028}d") == "a b c d")
+        #expect(TextSafety.sanitized("a\u{200E}b\u{200F}c\u{61C}d") == "a\u{FFFD}b\u{FFFD}c\u{FFFD}d")
+    }
+
+    @Test func anAddressIsNoLinkByItself() {
+        #expect(TextSafety.markdown("https://a.example/b") == #"https\://a.example/b"#)
+        #expect(TextSafety.markdown("see www.a.example, WWW.b") == #"see www\.a.example, WWW\.b"#)
+        #expect(TextSafety.markdown("a: b/c, ww.x, 1:2, x:/y") == "a: b/c, ww.x, 1:2, x:/y")
+        #expect(TextSafety.markdown("://") == #"\://"#)
+        #expect(TextSafety.markdown("end:") == "end:")
     }
 }

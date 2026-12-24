@@ -5,6 +5,37 @@
 
 All notable changes by version. Full release notes (RU/EN) are in [docs/release-notes/](docs/release-notes/).
 
+## [1.0.0]
+
+- **`xlopt` не заменяет существующий файл без `--overwrite`: теперь и отчёт** (`--out` у `analyze`, `--report` у остальных).
+  Без опции — код 73 до начала работы. Сценарии, которые пишут отчёт на место старого, нужно дополнить. / **`xlopt` does
+  not replace an existing file without `--overwrite`, a report included** (`--out` of `analyze`, `--report` of the others).
+  Without the option the code is 73, before the work begins. Scripts that write a report over an old one need the option.
+- Копия книги получает права исходного файла, не шире; пока она пишется, её может открыть только владелец. `xlopt`
+  переносит и отметку macOS «файл из интернета». / A copy of a workbook gets the permissions of the original file, never
+  wider ones; while it is being written, only its owner can open it. `xlopt` also carries over the macOS mark of a file from
+  the Internet.
+- Ctrl+C после записи копии больше не говорит «файл не записан»: копия остаётся, отчёт и список удалённого дописываются. Если
+  отчёт записать нельзя, `xlopt` скажет, где лежит копия, и вернёт новый код 74, а не 73; папку отчёта он проверяет до
+  начала работы. / Ctrl+C after the copy is written no longer says that nothing was
+  written: the copy stays, and the report and the list of what was removed are still written. If the report cannot be
+  written, `xlopt` says where the copy is and returns the new code 74, not 73; it checks the folder of the report before
+  it begins to work.
+- SIGTERM и закрытие терминала прерывают `xlopt` так же, как Ctrl+C: временный файл убирается, коды 143 и 129. / SIGTERM and
+  closing the terminal interrupt `xlopt` as Ctrl+C does: the temporary file is removed, the codes are 143 and 129.
+- `xlopt optimize` предупреждает, если книга может не открыться в Excel. / `xlopt optimize` warns if the workbook may not
+  open in Excel.
+- Управляющие символы и символы направления текста из имён в книге: в JSON записываются как `\uXXXX`, в Markdown
+  заменяются. Адреса в именах не становятся ссылками в отчёте Markdown. / Control characters and characters that turn the
+  direction of text in names from the workbook: written as `\uXXXX` in JSON, replaced in Markdown. Addresses in names do not
+  become links in the Markdown report.
+- Тексты точнее. Справка `validate` говорит, что невидимые форматы пустых ячеек не сравниваются. Комментарий в списке имён
+  больше не называется повреждением части. `#ДЕЛ/0!` и подобные ошибки в «Проблемах» не стоят под «Предупреждением» вместе
+  с `#ИМЯ?`. / Texts say it better. The help of `validate` says that formats of empty cells that show nothing are not
+  compared. A comment in the list of names is no longer called damage. `#DIV/0!` and the like do not stand under "Warning"
+  together with `#NAME?` in "Problems".
+- `xlopt --help --lang ru` показывает справку на нужном языке. / `xlopt --help --lang ru` shows the help in that language.
+
 ## [0.5.0]
 
 «Диагностика»: программа показывает, что в книге не так, и убирает лишние стили ячеек. / “Diagnostics”: the app shows

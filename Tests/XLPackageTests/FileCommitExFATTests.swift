@@ -128,6 +128,29 @@ import Testing
             #expect(!FileManager.default.fileExists(atPath: free.path))
         }
 
+        /// The way of a copy on a flash drive: created, given the protection of the source, moved to its name.
+        @Test(.enabled(if: canMountImages, skipReason), arguments: ["ExFAT", "APFS"])
+        func aProtectedCopyIsWrittenOnTheVolume(fileSystem: String) throws {
+            guard let volume = Volume(fileSystem: fileSystem) else { return }
+            let source = FileManager.default.temporaryDirectory.appending(path: "xlopt-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: source) }
+            try Data("source".utf8).write(to: source)
+            let mark = "0083;5f000000;Safari;"
+            #expect(setxattr(source.path, "com.apple.quarantine", mark, mark.utf8.count, 0, 0) == 0)
+
+            let temporary = volume.root.appending(path: ".out.tmp")
+            let output = try OutputFile(creating: temporary)
+            try Array("new".utf8).withUnsafeBytes { try output.write($0) }
+            try output.synchronize()
+            try output.close()
+            let losses = FileProtection.carry(from: try ReadOnlyFile(url: source), to: try ReadOnlyFile(url: temporary))
+            #expect(losses == [])
+            let target = volume.root.appending(path: "out.xlsx")
+            try FileCommit.moveExclusive(temporary, to: target)
+            #expect(try volume.text(target) == "new")
+            #expect(getxattr(target.path, "com.apple.quarantine", nil, 0, 0, 0) == mark.utf8.count)
+        }
+
         @Test(.enabled(if: canMountImages, skipReason)) func exFATDoesNotSupportExclusiveRenameAndLinks() throws {
             // documents the premise of the fallback; if macOS ever supports them, the fallback is not needed
             guard let volume = Volume(fileSystem: "ExFAT") else { return }

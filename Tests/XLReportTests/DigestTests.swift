@@ -39,7 +39,7 @@ private struct Analyzed {
 
 /// A digest value in the shape it has in the JSON report.
 private func json(_ value: some Encodable) throws -> NSObject {
-    let data = try ReportExport.makeEncoder(testRedaction(.userJSON)).encode(value)
+    let data = try ReportExport.document(value, redaction: testRedaction(.userJSON))
     return try #require(try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) as? NSObject)
 }
 

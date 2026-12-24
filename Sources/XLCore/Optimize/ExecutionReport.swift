@@ -25,6 +25,8 @@ public struct ExecutionReport: Codable, Sendable, Equatable {
     /// "libdeflate 1.27 level 9; zlib <version> level 6 above 256 MiB".
     public let codecs: String
     public let durations: PhaseDurations
+    /// The permissions or the quarantine mark of the source that the copy did not get.
+    public var protectionLosses: [ProtectionLoss] = []
 
     public var saved: Int64 { sourceSize - resultSize }
 

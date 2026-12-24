@@ -19,8 +19,13 @@ struct AnalyzeOptions: Equatable {
     var file: String
     var format = ReportFormat.md
     var out: String?
+    var overwrite = false
     var keyFile: String?  // set = the corpus profile
     var verbose = false
+}
+
+enum GeneralInvocation: Equatable {
+    case help, version
 }
 
 enum AnalyzeInvocation: Equatable {
@@ -164,6 +169,19 @@ enum ArgumentParser {
         return items.filter { seen.insert($0).inserted }
     }
 
+    /// `--help` and `--version` without a command, in the language of `--lang`; nil: neither is asked for.
+    static func general(_ arguments: [String]) throws(UsageError) -> GeneralInvocation? {
+        let flags: Set<String> = ["--help", "-h", "--version"]
+        guard arguments.first?.hasPrefix("-") == true, arguments.contains(where: flags.contains) else { return nil }
+        let scanned = try scan(arguments, valued: ["--lang"], flags: flags)
+        _ = try reportFormat(scanned)
+        if let extra = scanned.files.first { throw UsageError("cli.error.extraArgument", extra) }
+        guard scanned.seen.isDisjoint(with: ["--version"]) || !scanned.seen.contains("--help") else {
+            throw UsageError("cli.error.extraArgument", "--version")
+        }
+        return scanned.seen.contains("--version") ? .version : .help
+    }
+
     static func optimize(_ arguments: [String]) throws(UsageError) -> OptimizeInvocation {
         let scanned = try scan(
             arguments,
@@ -186,7 +204,9 @@ enum ArgumentParser {
         let out = scanned.values["--out"]
         if dryRun {
             if out != nil { throw UsageError("cli.error.dryRunWithOut") }
-            if scanned.seen.contains("--overwrite") { throw UsageError("cli.error.dryRunWithOverwrite") }
+            if scanned.seen.contains("--overwrite"), scanned.values["--report"] == nil {
+                throw UsageError("cli.error.dryRunWithOverwrite")
+            }
             if scanned.values["--removed-list"] != nil { throw UsageError("cli.error.dryRunWithRemovedList") }
         } else if out == nil {
             throw UsageError("cli.error.outRequired")
@@ -247,7 +267,7 @@ enum ArgumentParser {
     static func analyze(_ arguments: [String]) throws(UsageError) -> AnalyzeInvocation {
         let scanned = try scan(
             arguments, valued: ["--format", "--lang", "--out", "--key-file"],
-            flags: ["--corpus", "--verbose", "--help", "-h"])
+            flags: ["--corpus", "--overwrite", "--verbose", "--help", "-h"])
         let values = scanned.values
         let seen = scanned.seen
         let files = scanned.files
@@ -266,7 +286,8 @@ enum ArgumentParser {
         }
         return .run(
             AnalyzeOptions(
-                file: file, format: format ?? .md, out: values["--out"], keyFile: keyFile,
+                file: file, format: format ?? .md, out: values["--out"], overwrite: seen.contains("--overwrite"),
+                keyFile: keyFile,
                 verbose: seen.contains("--verbose")))
     }
 }
