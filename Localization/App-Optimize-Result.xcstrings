@@ -246,13 +246,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The copy is not saved: your consent to one of the actions was missing. Press Confirm."
+            "value": "The copy is not saved: the confirmation of one of the operations was missing. Press Confirm."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Копия не сохранена: не хватило вашего согласия на одно из действий. Нажмите «Подтвердить»."
+            "value": "Копия не сохранена: не хватило подтверждения одной из операций. Нажмите «Подтвердить»."
           }
         }
       }
@@ -2454,13 +2454,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Values, formulas and the look of the sheets match the original workbook. Sheets compared: %1$lld"
+            "value": "The sheets of the copy show the same as the original workbook: values, formulas, look. Sheets compared: %1$lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Значения, формулы и вид листов совпадают с исходной книгой. Сравнили листов: %1$lld"
+            "value": "Листы копии показывают то же, что и в исходной книге: значения, формулы, вид. Сравнили листов: %1$lld"
           }
         }
       }
