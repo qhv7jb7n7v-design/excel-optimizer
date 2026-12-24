@@ -88,7 +88,7 @@ import XLReport
         #expect(answers == [true, false, false, true, false])
     }
 
-    /// A card is one element: its label names the operation, the risk and the saving; its value is the state.
+    /// A card is one element: its label names the operation, the consent it needs and the saving; its value is the state.
     @Test(arguments: ReportLanguage.allCases)
     func aCardIsOneElementWithAStateAndAMediumWarning(language: ReportLanguage) async throws {
         let (session, found) = await openedSession(AnalysisFixtures.url("META-001/pos_printer_settings.xlsx"))
@@ -97,8 +97,10 @@ import XLReport
         let screen = try #require(
             model.planScreen(source: PlanSource(name: "pos_printer_settings.xlsx", size: 40_000), language: language))
 
+        let consent = ReportText(language: language)(.optimizeCardNeedsConsent)
         for card in screen.cards {
-            #expect(card.spoken.contains(card.title) && card.spoken.contains(card.riskLabel))
+            #expect(card.spoken.contains(card.title))
+            #expect(card.spoken.contains(consent) == (card.risk == .medium), "\(card.spoken)")
             #expect(
                 card.spokenState
                     == ReportText(language: language)(

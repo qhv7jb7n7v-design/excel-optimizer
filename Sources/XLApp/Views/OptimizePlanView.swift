@@ -88,17 +88,11 @@ struct OptimizePlanView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(text(.optimizeA11yCards))
-        if !screen.notOffered.isEmpty {
+        let kept = screen.kept
+        if !kept.isEmpty {
             OptimizeNotes(
-                title: text.localizer.string(
-                    UIKey.optimizeNotOfferedTitle.rawValue, [.integer(Int64(screen.notOffered.count))]),
-                notes: screen.notOffered, text: text)
-        }
-        if !screen.notDone.isEmpty {
-            OptimizeNotes(
-                title: text.localizer.string(
-                    UIKey.optimizeNotDoneTitle.rawValue, [.integer(Int64(screen.notDone.count))]),
-                notes: screen.notDone, text: text)
+                title: text.localizer.string(UIKey.optimizeKeptTitle.rawValue, [.integer(Int64(kept.count))]),
+                notes: kept, text: text)
         }
         Divider()
         if let note = screen.signedNote {
@@ -186,7 +180,7 @@ struct OptimizeBanner: View {
     }
 }
 
-/// "Not offered" and "What will not be done": folded, a plain line each, the technical side below it.
+/// "What stays as it is, and why": folded, a plain line each, the technical side below it.
 struct OptimizeNotes: View {
     let title: String
     let notes: [PlanNote]
@@ -229,11 +223,19 @@ struct OptimizeNotes: View {
     }
 }
 
-/// The three figures (design 3.2, sections 6 and 7): what the file becomes with the selection, then the selected
-/// and all the offered operations, each alone. The first is what counts: it is large, and one element for VoiceOver.
+/// What the file becomes with the selection: one large figure, one element for VoiceOver. The other figures (design
+/// 3.2, sections 6 and 7: the selected and all the offered operations, each alone) are under "How it is counted".
 struct OptimizeTotal: View {
     let total: PlanTotal
     let text: ReportText
+    @State private var isExpanded: Bool
+
+    /// `isExpanded`: folded on the screen; the render tests draw what is under the title.
+    init(total: PlanTotal, text: ReportText, isExpanded: Bool = false) {
+        self.total = total
+        self.text = text
+        _isExpanded = State(initialValue: isExpanded)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -252,27 +254,33 @@ struct OptimizeTotal: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(OptimizeSpeech.plain(total.spoken))
-            // both lines keep their place while a figure is on its way: nothing under them moves
-            alone(total.selectedText)
-            alone(total.grossText)
-            if let note = total.sharedNote {
-                Text(note).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            if let overhead = total.overheadText {
-                DisclosureGroup(text(.details)) {
-                    Text(overhead).font(.callout).frame(maxWidth: .infinity, alignment: .leading)
+            // always there, so that nothing moves when the figures come
+            DisclosureGroup(text(.optimizeTotalHow), isExpanded: $isExpanded) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if hasNoFigures { line(total.statusText) }
+                    if let words = total.selectedText { alone(words) }
+                    if let words = total.grossText { alone(words) }
+                    if let note = total.sharedNote { line(note) }
+                    if let overhead = total.overheadText { line(overhead) }
                 }
-                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 4)
             }
+            .foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .contain)
     }
 
-    private func alone(_ words: String?) -> some View {
-        Text(words ?? " ")
-            .font(.callout.monospacedDigit())
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityLabel(words.map { OptimizeSpeech.alone($0, text: text) } ?? "")
-            .accessibilityHidden(words == nil)
+    private var hasNoFigures: Bool {
+        [total.selectedText, total.grossText, total.sharedNote, total.overheadText].allSatisfy { $0 == nil }
+    }
+
+    private func line(_ words: String) -> some View {
+        Text(words).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func alone(_ words: String) -> some View {
+        line(words).accessibilityLabel(OptimizeSpeech.alone(words, text: text))
     }
 }

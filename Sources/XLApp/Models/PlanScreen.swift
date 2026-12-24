@@ -106,14 +106,22 @@ public struct PlanScreen: Sendable {
     public let notDone: [PlanNote]
     /// nil: nothing is selected, or the size of the file is unknown.
     public let total: PlanTotal?
-    /// The highest risk of the selected operations and its line; nil: nothing selected.
+    /// The highest risk of the selected operations; nil: nothing selected.
     public let risk: RiskLevel?
+    /// "Before saving we ask you to confirm…": only with a MEDIUM operation in the selection.
     public let riskText: String?
     /// The checkboxes and the button are off: the source is damaged or is being checked for the first time.
     public let isLocked: Bool
     public let canSave: Bool
     /// Under the button when it is off: nothing selected, nothing to optimize, the check still runs.
     public let saveHint: String?
+
+    /// The one list under the cards: what will not be done, then what is not offered, numbered anew.
+    var kept: [PlanNote] {
+        (notDone + notOffered).enumerated().map { index, note in
+            PlanNote(id: index + 1, text: note.text, code: note.code, objects: note.objects)
+        }
+    }
 }
 
 public struct PlanBanner: Sendable, Equatable {
@@ -143,7 +151,7 @@ public struct PlanCard: Sendable, Equatable, Identifiable {
     public let title: String
     public let summary: String?
     public let risk: RiskLevel
-    /// "low risk"; a word as well as the icon.
+    /// "needs your consent" of a MEDIUM operation; empty for a LOW one, nothing is asked about it.
     public let riskLabel: String
     public let isSelected: Bool
     public let isEnabled: Bool
@@ -160,7 +168,7 @@ public struct PlanCard: Sendable, Equatable, Identifiable {
     public var allSheets: [String] = []
     /// The operation id for the disclosure: "PKG-001".
     public let code: String
-    /// One element for VoiceOver: "Recompression of parts, low risk, saving 2.9 MB".
+    /// One element for VoiceOver: "Pack the file more tightly, saving 2.9 MB".
     public let spoken: String
     /// "selected" / "not selected".
     public let spokenState: String
@@ -173,6 +181,14 @@ public struct PlanCard: Sendable, Equatable, Identifiable {
     public var notes: [String] = []
     /// The card has a list of names or links to look through.
     public var hasList = false
+
+    /// The name, the consent when it is needed, the figure.
+    static func spoken(title: String, consent: String, figure: String, _ localizer: Localizer) -> String {
+        consent.isEmpty
+            ? localizer.string(UIKey.optimizeCardSpokenPlain.rawValue, [.literal(title), .literal(figure)])
+            : localizer.string(
+                UIKey.optimizeCardSpoken.rawValue, [.literal(title), .literal(consent), .literal(figure)])
+    }
 }
 
 /// The card of the names is not an operation: its four groups are.

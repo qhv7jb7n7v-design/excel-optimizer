@@ -52,13 +52,13 @@ struct SteadyFigure: View {
     }
 }
 
-/// One operation of the plan (design 3.2, section 7): the checkbox, its figure with what stands under it, what will
-/// happen, "was N, will be M", the risk in words, and what will be lost.
-/// VoiceOver reads the card as one element ("…, low risk, saving 2.9 MB") with the state as its value; what
-/// happens and the code are its hint.
+/// One operation of the plan (design 3.2, section 7): the checkbox with its name and figure; under it, out of the
+/// reach of the click, what will happen, "was N, will be M", the consent it needs, and what will be lost.
+/// VoiceOver reads the card as one element ("…, needs your consent, saving 2.9 MB") with the state as its value;
+/// what happens and the code are its hint.
 struct OptimizeCard: View {
     /// One width for all the cards: the figures stand in a column, and the text beside them never wraps anew.
-    static let figureWidth: CGFloat = 170
+    @ScaledMetric private var figureWidth: CGFloat = 170
 
     let card: PlanCard
     let text: ReportText
@@ -84,33 +84,11 @@ struct OptimizeCard: View {
         let planned = Self.planned(card.counts, text)
         VStack(alignment: .leading, spacing: 4) {
             Toggle(isOn: Binding(get: { card.isSelected }, set: { _ in toggle() })) {
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(card.title).font(.headline)
-                            if let summary = card.summary {
-                                Text(summary).foregroundStyle(.secondary)
-                            }
-                        }
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(card.title).font(.headline)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        figure
-                    }
-                    if let sheets = card.sheets {
-                        Text(sheets).font(.callout).fixedSize(horizontal: false, vertical: true)
-                    }
-                    ForEach(planned, id: \.self) { line in
-                        Text(line).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
-                    }
-                    RiskLine(risk: card.risk, words: card.riskLabel).font(.callout)
-                    ForEach(card.notes, id: \.self) { line in
-                        Text(line).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
-                    }
-                    if let warning = card.warning {
-                        Text(warning)  // the sentence has its own ⚠
-                            .font(.callout)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    figure
                 }
             }
             .toggleStyle(.checkbox)
@@ -118,6 +96,7 @@ struct OptimizeCard: View {
             .accessibilityLabel(OptimizeSpeech.card(card, counts: planned, text: text))
             .accessibilityValue(card.spokenState)
             .accessibilityHint(OptimizeSpeech.hint(card, text: text))
+            explanation(planned)
             if !card.groups.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(card.groups) { group in
@@ -156,6 +135,35 @@ struct OptimizeCard: View {
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
     }
 
+    /// All of it is in the label and the hint of the checkbox, so it is not read again.
+    private func explanation(_ planned: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let summary = card.summary {
+                Text(summary).foregroundStyle(.secondary)
+            }
+            if let sheets = card.sheets {
+                Text(sheets).font(.callout)
+            }
+            ForEach(planned, id: \.self) { line in
+                Text(line).font(.callout.monospacedDigit())
+            }
+            if !card.riskLabel.isEmpty {
+                RiskLine(risk: card.risk, words: card.riskLabel).font(.callout)
+            }
+            ForEach(card.notes, id: \.self) { line in
+                Text(line).font(.callout.monospacedDigit())
+            }
+            if let warning = card.warning {
+                Text(warning).font(.callout)  // the sentence has its own ⚠
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, 20)
+        .accessibilityHidden(true)
+    }
+
     private var figure: some View {
         VStack(alignment: .trailing, spacing: 2) {
             Text(card.figure.text)
@@ -167,6 +175,6 @@ struct OptimizeCard: View {
         }
         .multilineTextAlignment(.trailing)
         .fixedSize(horizontal: false, vertical: true)
-        .frame(width: Self.figureWidth, alignment: .trailing)
+        .frame(width: figureWidth, alignment: .trailing)
     }
 }

@@ -126,9 +126,12 @@ private let books = [
         await model.settle()
         let screen = try #require(model.planScreen(source: source("x.xlsx"), language: language))
 
+        let consent = ReportText(language: language)(.optimizeCardNeedsConsent)
         #expect(!screen.cards.isEmpty)
         for card in screen.cards {
-            #expect(card.spoken.contains(card.title) && card.spoken.contains(card.riskLabel))
+            #expect(card.spoken.contains(card.title))
+            #expect(card.riskLabel == (card.risk == .low ? "" : consent))
+            #expect(card.riskLabel.isEmpty || card.spoken.contains(card.riskLabel))
             #expect(!card.spokenState.isEmpty)
         }
         let medium = try #require(screen.cards.first { $0.risk == .medium })
@@ -233,14 +236,13 @@ private let widePage = 900.0 - 190
             gross: PlanAmount(bytes: 8_100_000, isApproximate: rough),
             heuristic: book.proposal.heuristic, integrity: .sound))
     #expect(rough || base.total?.sharedNote != nil)
-    let risk = PlanPresenter(language: language).localizer
+    let localizer = PlanPresenter(language: language).localizer
     return PlanScreen(
         availability: .plan, sourceLine: base.sourceLine, banners: [],
-        signedNote: risk.string(UIKey.optimizeSignedNote.rawValue),
+        signedNote: localizer.string(UIKey.optimizeSignedNote.rawValue),
         cards: cards.sorted { $0.risk < $1.risk }, notOffered: base.notOffered, notDone: base.notDone,
         total: base.total, risk: .medium,
-        riskText: risk.string(
-            UIKey.optimizeSelectionRisk.rawValue, [.literal(risk.string("ui.optimize.risk.medium"))]),
+        riskText: localizer.t(.optimizeSelectionConsent),
         isLocked: false, canSave: true, saveHint: nil)
 }
 

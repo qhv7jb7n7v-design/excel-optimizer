@@ -133,6 +133,57 @@ private let failures: [OptimizeFailure] = [
         _ = session
     }
 
+    /// In the smallest window: a card with the consent takes more room than without it, and the figures behind the
+    /// total and the one list open under their titles.
+    @Test(arguments: ReportLanguage.allCases)
+    func thePlanInTheSmallestWindow(language: ReportLanguage) async throws {
+        let (session, found) = await openedSession(AnalysisFixtures.url("META-001/pos_printer_settings.xlsx"))
+        let model = try #require(found)
+        await model.settle()
+        let text = ReportText(language: language)
+        let screen = try #require(
+            model.planScreen(source: PlanSource(name: "pos_printer_settings.xlsx", size: 40_000), language: language))
+        let view = OptimizePlanView(screen: screen, text: text).padding(24)
+        expectThemed(view)
+        #expect(rendered(view.frame(width: WindowMetrics.minimumWidth))?.width == Int(WindowMetrics.minimumWidth))
+
+        let card = try #require(screen.cards.first { $0.risk == .medium })
+        func height(_ label: String) throws -> Int {
+            let shown = PlanCard(
+                id: card.id, title: card.title, summary: card.summary, risk: card.risk, riskLabel: label,
+                isSelected: card.isSelected, isEnabled: card.isEnabled, figure: card.figure, detail: card.detail,
+                counts: card.counts, warning: card.warning, code: card.code, spoken: card.spoken,
+                spokenState: card.spokenState)
+            let drawn = OptimizeCard(card: shown, text: text, isEnabled: true, toggle: {})
+            return try #require(rendered(drawn.frame(width: WindowMetrics.minimumWidth))).height
+        }
+        #expect(try height(card.riskLabel) > height(""))
+
+        // the line about the confirmation is on the screen when a MEDIUM operation is selected, over the button
+        model.toggle(card.id)
+        await model.settle()
+        let chosen = try #require(
+            model.planScreen(source: PlanSource(name: "pos_printer_settings.xlsx", size: 40_000), language: language))
+        #expect(chosen.riskText == text(.optimizeSelectionConsent))
+        let silent = PlanScreen(
+            availability: chosen.availability, sourceLine: chosen.sourceLine, banners: chosen.banners,
+            signedNote: chosen.signedNote, cards: chosen.cards, notOffered: chosen.notOffered,
+            notDone: chosen.notDone, total: chosen.total, risk: chosen.risk, riskText: nil, isLocked: chosen.isLocked,
+            canSave: chosen.canSave, saveHint: chosen.saveHint)
+        let lines = try [chosen, silent].map {
+            let plan = OptimizePlanView(screen: $0, text: text).frame(width: WindowMetrics.minimumWidth)
+            return try #require(rendered(plan)).height
+        }
+        #expect(lines[0] > lines[1], "\(lines)")
+
+        let total = try #require(screen.total)
+        let heights = try [false, true].map {
+            try #require(rendered(OptimizeTotal(total: total, text: text, isExpanded: $0).frame(width: 600))).height
+        }
+        #expect(heights[1] > heights[0], "\(heights)")
+        _ = session
+    }
+
     @Test(arguments: ReportLanguage.allCases)
     func writingResultNothingToOptimizeAndFailure(language: ReportLanguage) async throws {
         let folder = try Workfolder()

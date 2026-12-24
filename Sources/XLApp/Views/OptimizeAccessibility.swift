@@ -77,18 +77,15 @@ final class ThrottleBox {
 
 /// The words VoiceOver gets where what is drawn would not read well (design 2.7 §7, design 3.2 §7).
 enum OptimizeSpeech {
-    /// The label of a card, its one stop: the name, the risk, what goes and what will be lost. An operation counted
+    /// The label of a card, its one stop: the name, the consent it needs, what goes and what will be lost. An operation counted
     /// in things is said as "was N, will be M" in place of the short figure, so that nothing is heard twice.
     static func card(_ card: PlanCard, counts planned: [String], text: ReportText) -> String {
         var words = card.spoken
         if !planned.isEmpty {
-            words = text.localizer.string(
-                UIKey.optimizeCardSpoken.rawValue,
-                [
-                    .literal(card.title), .literal(card.riskLabel),
-                    .literal(planned.joined(separator: ". ")),
-                ])
+            words = PlanCard.spoken(
+                title: card.title, consent: card.riskLabel, figure: planned.joined(separator: ". "), text.localizer)
             if let detail = card.detail { words += ". " + detail }
+            if let sheets = card.sheets { words += ". " + sheets }
             for note in card.notes { words += ". " + note }
             if let warning = card.warning { words += ". " + warning }
         }
