@@ -16,8 +16,8 @@ what is wrong in a workbook and removes unneeded cell styles.
 - STYLE-003: удаление неиспользуемых стилей ячеек; в книгах с макросами — с подтверждением `macrosMayUseStyleNames`,
   имена из текста макросов остаются. / STYLE-003: removal of unused cell styles; in workbooks with macros it needs the
   confirmation `macrosMayUseStyleNames`, and names found in the text of macros stay.
-- STYLE-002: объединение одинаковых стилей ячеек, подтверждение `namedStyleMerge`. / STYLE-002: merging of identical cell
-  styles, confirmation `namedStyleMerge`.
+- STYLE-002: объединение одинаковых стилей ячеек, подтверждение `namedStyleMerge`, в книгах с макросами ещё и `macrosMayUseStyleNames`. / STYLE-002: merging of identical cell
+  styles, confirmation `namedStyleMerge`, in workbooks with macros `macrosMayUseStyleNames` as well.
 - Анализ стилей (A-04), формул (A-08) и книг из Google Sheets (GSHEET-001). Формулы программа не исправляет. / Analysis of
   styles (A-04), formulas (A-08) and workbooks from Google Sheets (GSHEET-001). Formulas are not repaired.
 - Предупреждение перед сохранением, если книга может не открыться в Excel. / A notice before saving if the workbook may

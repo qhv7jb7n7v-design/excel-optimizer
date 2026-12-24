@@ -265,7 +265,7 @@ stop with an error. Other workbooks and add-ins that take a style of this workbo
 
 ### Merging of identical cell styles
 
-`STYLE-002`, medium risk, confirmation `namedStyleMerge`. Cell styles that look the same become one. The built-in style
+`STYLE-002`, medium risk, confirmation `namedStyleMerge`, in workbooks with macros `macrosMayUseStyleNames` as well. Cell styles that look the same become one. The built-in style
 stays. Cells look the same, but some of them will have another style name.
 
 **What you risk:** editing a merged style changes all its cells at once. Add-ins and macros that look a style up by name may

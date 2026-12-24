@@ -319,8 +319,8 @@ public struct PlanPresenter: Sendable {
         return notes
     }
 
-    /// The names of the warnings of the search for names, links and styles: macros, `INDIRECT`, Power Query. They stand on the cards and in the
-    /// sheet of confirmations, not among what will not be done.
+    /// The names of the warnings of the search for names, links and styles: macros, `INDIRECT`, Power Query. They stand
+    /// on the cards and in the sheet of confirmations, not among what will not be done.
     static func isBookWarning(_ finding: Finding) -> Bool {
         let code = finding.code.rawValue
         guard ["NAME-001.", "LINK-001.", "STYLE-002.", "STYLE-003."].contains(where: code.hasPrefix) else {
