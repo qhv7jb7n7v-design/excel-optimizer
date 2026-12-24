@@ -99,6 +99,42 @@ private let source = PlanSource(name: "book.xlsx", size: 40_000)
                 == (language == .ru ? "Листы скопированы без изменений." : "The sheets are copied unchanged."))
     }
 
+    /// Enter goes on with the copy: Excel, without it Finder; without both, or without a copy, back to the plan.
+    @Test func enterOpensTheCopyInExcel() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let report = try await written("PKG-003/pos_calcchain.xlsx", toggled: [], in: folder).report
+        let excel = OpenInExcel(label: "Excel", hint: nil, open: { nil })
+        func button(
+            _ outcome: ResultScreen.Outcome, finder: Bool, excel: OpenInExcel?
+        ) -> OptimizeResultView.DefaultButton {
+            OptimizeResultView(
+                screen: ResultPresenter(language: .en).screen(report, outcome: outcome, plan: nil),
+                showInFinder: finder ? {} : nil, openInExcel: excel, toPlan: {}, toPlanLabel: "Plan",
+                finderLabel: "Finder"
+            ).defaultButton
+        }
+        #expect(button(.saved, finder: true, excel: excel) == .excel)
+        #expect(button(.saved, finder: true, excel: nil) == .finder)
+        #expect(button(.saved, finder: false, excel: nil) == .toPlan)
+        #expect(button(.nothingToOptimize, finder: true, excel: excel) == .toPlan)
+    }
+
+    /// The first line under the sizes is about values, formulas and the look, the second about the file.
+    @Test(arguments: ReportLanguage.allCases)
+    func theSheetsAreSaidBeforeTheFile(language: ReportLanguage) async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let report = try await written("RANGE-002/pos_row_style.xlsx", toggled: ["RANGE-002"], in: folder).report
+        let screen = ResultPresenter(language: language).screen(report, outcome: .saved, plan: nil)
+        let view = OptimizeResultView(screen: screen, toPlan: {}, toPlanLabel: "Plan", finderLabel: "Finder")
+        let words = Localizer(language: language).string(
+            UIKey.optimizeResultSemanticsPassed.rawValue, [.integer(Int64(report.l2?.sheetsChecked ?? 0))])
+
+        #expect(view.checkLines.map(\.words) == [words, screen.verification])
+        #expect(view.checkLines.map(\.symbol) == ["checkmark.circle", "checkmark.circle"])
+    }
+
     /// М-5: one operation shares its saving with nobody.
     @Test func theSharedPartIsSaidOfTwoOperationsOnly() async throws {
         let book = try await PlannedBook("PKG-003/pos_calcchain.xlsx")

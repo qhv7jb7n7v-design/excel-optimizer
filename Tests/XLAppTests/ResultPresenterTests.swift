@@ -128,6 +128,9 @@ import XLReport
         let explanation = try #require(nothing.explanation)
         #expect(explanation.contains(language == .ru ? "не изменён" : "not changed"))
         #expect(nothing.fileName == nil && nothing.path == nil)  // there is no copy
+        // and nothing to look at in Excel; of a copy it is said that Excel has not opened it
+        #expect(nothing.notExcel == nil)
+        #expect(saved.notExcel == Localizer(language: language).t(.optimizeResultNotExcel))
         #expect(nothing.rows.isEmpty && nothing.bars.isEmpty && nothing.checks.isEmpty)
         #expect(planRawKeys(in: nothing) == [])
     }

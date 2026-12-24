@@ -55,6 +55,7 @@ public struct ResultPresenter: Sendable {
                 : localizer.string(UIKey.optimizeResultVerifiedFailed.rawValue),
             verificationPassed: verified,
             semantics: semantics(report), semanticsPassed: Self.comparedPassed(report.l2),
+            notExcel: localizer.string(UIKey.optimizeResultNotExcel.rawValue),
             checksTitle: localizer.string(
                 UIKey.optimizeResultSectionChecks.rawValue, [.integer(Int64(Self.shownChecks.count))]),
             checks: Self.shownChecks.map {
@@ -218,7 +219,7 @@ public struct ResultPresenter: Sendable {
             explanation: localizer.string(UIKey.optimizeResultNothingText.rawValue),
             fileName: nil, path: nil, bars: [], savedText: "", savedBytes: 0,
             operationHeader: "", savedHeader: "", rows: [], verification: "", verificationPassed: false,
-            semantics: "", semanticsPassed: nil, checksTitle: "", checks: [],
+            semantics: "", semanticsPassed: nil, notExcel: nil, checksTitle: "", checks: [],
             notDoneTitle: localizer.string(
                 UIKey.optimizeResultSectionNotDone.rawValue, [.integer(Int64(notDone.count))]),
             notDone: notDone, detailsTitle: "",

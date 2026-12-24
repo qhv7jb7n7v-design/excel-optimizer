@@ -37,6 +37,8 @@ public struct ResultScreen: Sendable, Equatable {
     public let semantics: String
     /// nil: no sheet was changed by rule, so nothing was to check.
     public let semanticsPassed: Bool?
+    /// Under the checks: the copy was not opened in Excel, the user is to look at it. nil without a copy.
+    public let notExcel: String?
     public let checksTitle: String
     public let checks: [ResultCheck]
     public let notDoneTitle: String

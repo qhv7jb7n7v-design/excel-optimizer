@@ -32,8 +32,8 @@ struct OptimizeResultView: View {
             header
             if screen.outcome == .saved {
                 bars
-                rows
                 verification
+                rows
             }
             notDone
             if screen.outcome == .saved { details }
@@ -41,13 +41,23 @@ struct OptimizeResultView: View {
             HStack {
                 if let export, let action = export.action { exportMenu(export, action) }
                 Spacer()
-                Button(toPlanLabel, action: toPlan).keyboardShortcut(.defaultAction)
+                Button(toPlanLabel, action: toPlan)
+                    .keyboardShortcut(defaultButton == .toPlan ? .defaultAction : .cancelAction)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
         .accessibilityElement(children: .contain)
         .onAppear { Task { @MainActor in headlineFocused = true } }
+    }
+
+    enum DefaultButton { case excel, finder, toPlan }
+
+    /// What Enter does: the next step with the copy, or the way back when there is none. The first two buttons are
+    /// drawn beside the name of the copy.
+    var defaultButton: DefaultButton {
+        guard screen.fileName != nil else { return .toPlan }
+        return openInExcel != nil ? .excel : showInFinder != nil ? .finder : .toPlan
     }
 
     private var header: some View {
@@ -67,10 +77,12 @@ struct OptimizeResultView: View {
                     Spacer()
                     if let openInExcel {
                         Button(openInExcel.label) { open(openInExcel) }
+                            .keyboardShortcut(defaultButton == .excel ? .defaultAction : nil)
                             .help(openInExcel.hint ?? "")
                     }
                     if let showInFinder {
                         Button(finderLabel, action: showInFinder)
+                            .keyboardShortcut(defaultButton == .finder ? .defaultAction : nil)
                     }
                 }
                 if let hint = openInExcel?.hint {
@@ -139,17 +151,26 @@ struct OptimizeResultView: View {
         }
     }
 
-    /// The check of the package (L1) and, under it, that of what the sheets show (L2). Without a sheet changed by
-    /// rule there was nothing to compare: no tick.
+    /// First what the sheets show (L2), then the check of the package (L1). Without a sheet changed by rule there
+    /// was nothing to compare: no tick.
+    var checkLines: [(words: String, symbol: String)] {
+        [
+            (screen.semantics, Self.symbol(of: screen.semanticsPassed)),
+            (screen.verification, Self.symbol(of: screen.verificationPassed)),
+        ]
+    }
+
+    /// The first line is the large one; under both, what was not checked at all.
     private var verification: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(
-                screen.verification,
-                systemImage: screen.verificationPassed ? "checkmark.circle" : "exclamationmark.triangle"
-            )
-            .font(.headline)
-            Label(screen.semantics, systemImage: Self.symbol(of: screen.semanticsPassed))
-                .fixedSize(horizontal: false, vertical: true)
+            ForEach(Array(checkLines.enumerated()), id: \.offset) { index, line in
+                Label(line.words, systemImage: line.symbol)
+                    .font(index == 0 ? .headline : .body)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let notExcel = screen.notExcel {
+                Text(notExcel).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
