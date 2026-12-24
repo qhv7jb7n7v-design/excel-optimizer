@@ -81,16 +81,31 @@ enum DxfPlaces {
             (XMLName(.spreadsheetML2010, "timelineStyleElement"), [.styles], .timelineStyle, single),
         ]
 
+    /// What may point at a format in `styles.xml`.
+    static let styleElements = elements.filter { $0.roots.contains(.styles) }.map(\.name)
+
     private static let vocabulary = XMLVocabulary([worksheet, pivot, styleSheet] + elements.map(\.name))
 
     /// The references of one XML part. `isStyles`: the part the workbook names as its styles; the list of another
-    /// part with such a root is numbered apart.
+    /// part with such a root is numbered apart. `words`: how often `dxfid` stands in its bytes, if that is known.
     static func read(
-        _ part: PartName, of package: any ReadOnlyPackage, isStyles: Bool, limits: ReadLimits
+        _ part: PartName, of package: any ReadOnlyPackage, isStyles: Bool, words: Int?, limits: ReadLimits
+    ) throws -> DxfUses {
+        if let words {
+            if words == 0 { return DxfUses() }
+            // as many words as references in their places: there is no other one, and no need to look at the
+            // attributes of a million other elements
+            let uses = try read(part, of: package, isStyles: isStyles, onlyPlaces: true, limits: limits)
+            if uses.total == words { return uses }
+        }
+        return try read(part, of: package, isStyles: isStyles, onlyPlaces: false, limits: limits)
+    }
+
+    private static func read(
+        _ part: PartName, of package: any ReadOnlyPackage, isStyles: Bool, onlyPlaces: Bool, limits: ReadLimits
     ) throws -> DxfUses {
         var uses = DxfUses()
         var root: Root?
-        let ids = elements.map { vocabulary.id(of: $0.name) }
         let roots: [(XMLNameID?, Root)] = [
             (vocabulary.id(of: worksheet), .worksheet), (vocabulary.id(of: table), .table),
             (vocabulary.id(of: pivot), .pivotTable), (vocabulary.id(of: styleSheet), .styles),
@@ -100,27 +115,95 @@ enum DxfPlaces {
                 root = roots.first { $0.0 == name }?.1
                 if root == .styles, !isStyles { root = nil }
             }
-            guard element.attributeCount > 0 else { return .proceed }
-            let place = element.name.flatMap { name in ids.firstIndex(of: name) }.map { elements[$0] }
-            element.forEachNamedAttribute { local, uri, value in
-                guard names(local) else { return }
-                if uri == nil, let place, let root, place.roots.contains(root), place.attributes.contains(local) {
-                    uses.add(place.kind, value)
-                } else {
-                    uses.unknown += 1
-                }
+            if element.attributeCount > 0, !onlyPlaces || element.name != nil {
+                uses.add(element, root: root, in: vocabulary)
             }
             return .proceed
         }
         _ = try readXML(package.stream(part), vocabulary: vocabulary, limits: limits, handler: handler)
         return uses
     }
+
+    fileprivate static func place(
+        _ name: XMLNameID?, _ root: Root?, in vocabulary: XMLVocabulary
+    ) -> (kind: DxfReferenceKind, attributes: Set<String>)? {
+        guard let name, let root,
+            let place = elements.first(where: { vocabulary.id(of: $0.name) == name }), place.roots.contains(root)
+        else { return nil }
+        return (place.kind, place.attributes)
+    }
+}
+
+extension DxfUses {
+    /// The references of one element under `root`. `vocabulary`: the one its name was read with.
+    mutating func add(_ element: borrowing XMLStartElement, root: DxfPlaces.Root?, in vocabulary: XMLVocabulary) {
+        let name = element.name
+        element.forEachNamedAttribute { local, uri, value in
+            guard DxfPlaces.names(local) else { return }
+            if uri == nil, let place = DxfPlaces.place(name, root, in: vocabulary), place.attributes.contains(local) {
+                add(place.kind, value)
+            } else {
+                unknown += 1
+            }
+        }
+    }
+}
+
+/// A word in small letters looked for in either case. `memchr` goes to its rarest letter, the rest is compared there.
+struct AnchoredWord: Sendable {
+    /// An attribute that ends so names a style.
+    static let cellStyle = AnchoredWord("cellstyle", rarest: 6)
+    /// An attribute that ends so points at a differential format.
+    static let dxfID = AnchoredWord("dxfid", rarest: 1)
+
+    private let word: [UInt8]
+    private let anchor: Int
+
+    var count: Int { word.count }
+
+    private init(_ word: StaticString, rarest: Int) {
+        self.word = word.withUTF8Buffer { Array($0) }
+        anchor = rarest
+    }
+
+    func isIn(_ bytes: UnsafeRawBufferPointer, from first: Int = 0) -> Bool {
+        var found = false
+        forEach(in: bytes, from: first) {
+            found = true
+            return false
+        }
+        return found
+    }
+
+    func occurrences(in bytes: UnsafeRawBufferPointer) -> Int {
+        var found = 0
+        forEach(in: bytes, from: 0) {
+            found += 1
+            return true
+        }
+        return found
+    }
+
+    /// `body` answers whether to go on.
+    private func forEach(in bytes: UnsafeRawBufferPointer, from first: Int, _ body: () -> Bool) {
+        guard let base = bytes.baseAddress, bytes.count - first >= word.count else { return }
+        let last = bytes.count - word.count + anchor
+        for letter in [word[anchor], word[anchor] & ~0x20] {
+            var position = first + anchor
+            while position <= last, let next = memchr(base + position, Int32(letter), last - position + 1) {
+                position = base.distance(to: UnsafeRawPointer(next))
+                let begin = position - anchor
+                if word.indices.allSatisfy({ bytes[begin + $0] | 0x20 == word[$0] }), !body() { return }
+                position += 1
+            }
+        }
+    }
 }
 
 /// Counts `dxfid` in either case in the bytes of one part; zero bytes are dropped, so UTF-16 reads as UTF-8. Every
 /// attribute that ends in `DxfId` is one such place: a part with no more of them than known references has no other.
 struct DxfWordCounter {
-    private static let word = Array("dxfid".utf8)
+    private static let word = AnchoredWord.dxfID
     private static let kept = word.count - 1
 
     /// The last bytes seen, zeros dropped: a word may lie across two pieces.
@@ -141,29 +224,10 @@ struct DxfWordCounter {
         // the words that begin in the tail, then those that lie in the piece
         var joint = tail
         joint.append(contentsOf: bytes.prefix(Self.kept))
-        let across = joint.withUnsafeBytes { Self.words(in: $0) }
-        count += across + Self.words(in: bytes)
+        let across = joint.withUnsafeBytes { Self.word.occurrences(in: $0) }
+        count += across + Self.word.occurrences(in: bytes)
         tail.append(contentsOf: bytes.suffix(Self.kept))
         if tail.count > Self.kept { tail.removeFirst(tail.count - Self.kept) }
-    }
-
-    /// `f` is rare in the markup of a sheet: `memchr` goes to it, the rest is compared there.
-    private static func words(in raw: UnsafeRawBufferPointer) -> Int {
-        let anchor = 2
-        var found = 0
-        guard let base = raw.baseAddress, raw.count >= word.count else { return found }
-        let last = raw.count - word.count + anchor
-        for letter in [word[anchor], word[anchor] & ~0x20] {
-            var position = anchor
-            while position <= last {
-                guard let next = memchr(base + position, Int32(letter), last - position + 1) else { break }
-                position = base.distance(to: UnsafeRawPointer(next))
-                let begin = position - anchor
-                if word.indices.allSatisfy({ raw[begin + $0] | 0x20 == word[$0] }) { found += 1 }
-                position += 1
-            }
-        }
-        return found
     }
 }
 

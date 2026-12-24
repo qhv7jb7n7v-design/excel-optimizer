@@ -94,7 +94,8 @@ struct DxfGraph: Sendable {
     private mutating func readReferences(_ package: any ReadOnlyPackage, _ context: AnalysisContext) async throws {
         let limits = context.limits
         let width = limits.maxConcurrentPartReads
-        let styles = try await StyleSheetScan.load(from: package, context: context).part
+        let sheet = try await StyleSheetScan.load(from: package, context: context)
+        let styles = sheet.part
 
         let worksheets = UseScanner.worksheets(context)
         let sheets = try await forEachPart(worksheets, width: width) { part -> PartUse? in
@@ -107,7 +108,9 @@ struct DxfGraph: Sendable {
                 if sheet.refusal == nil, words == sheet.dxfUses.total {
                     use.uses = sheet.dxfUses
                 } else if words > 0 || sheet.refusal == .encoding {
-                    use.uses = try DxfPlaces.read(part, of: package, isStyles: false, limits: limits)
+                    use.uses = try DxfPlaces.read(
+                        part, of: package, isStyles: false, words: sheet.refusal == .encoding ? nil : words,
+                        limits: limits)
                 }
                 if sheet.refusal == .encoding, use.uses.total > 0 { use.refusal = .unsupportedEncoding }
                 // L2 does not take a sheet whose rules stand out of their place (design 5.2, 6.1)
@@ -127,10 +130,20 @@ struct DxfGraph: Sendable {
             add(use)
         }
 
+        // what was read for the named styles is not read again
+        if let styles, StyleUses.mayCountDxfs(styles, context), let own = sheet.dxfUses {
+            done.insert(styles)
+            uses.add(own)
+        }
+        let known = try await StyleGraph.load(from: package, context: context).dxfWords
         let rest = context.index.parts.filter { !done.contains($0) && StyleUses.mayCountDxfs($0, context) }
         let others = try await forEachPart(rest, width: width) { part -> PartUse in
             var use = PartUse()
             do {
+                if let words = known[part] {
+                    use.uses = try DxfPlaces.read(part, of: package, isStyles: false, words: words, limits: limits)
+                    return use
+                }
                 let source = DxfWordSource(try package.stream(part))
                 var head: [UInt8] = []
                 var buffer = [UInt8](repeating: 0, count: limits.xmlChunkBytes)
@@ -144,9 +157,9 @@ struct DxfGraph: Sendable {
                 }
                 let isForeign = !XMLEncodingSniffer.isUTF8OrUTF16(head)
                 guard source.count > 0 || isForeign else { return use }
-                use.uses = try DxfPlaces.read(part, of: package, isStyles: part == styles, limits: limits)
-                let isWide = head.starts(with: [0xFF, 0xFE]) || head.starts(with: [0xFE, 0xFF]) || head.contains(0)
-                if isWide, use.uses.total > 0 { use.refusal = .unsupportedEncoding }
+                use.uses = try DxfPlaces.read(
+                    part, of: package, isStyles: part == styles, words: isForeign ? nil : source.count, limits: limits)
+                if Self.isWide(head), use.uses.total > 0 { use.refusal = .unsupportedEncoding }
             } catch let error as PartReadError {
                 if case .io = error { throw error }
                 use.refusal = .unreadablePart
@@ -154,6 +167,11 @@ struct DxfGraph: Sendable {
             return use
         }
         for use in others { add(use) }
+    }
+
+    /// UTF-16, by the first bytes.
+    static func isWide(_ head: [UInt8]) -> Bool {
+        head.starts(with: [0xFF, 0xFE]) || head.starts(with: [0xFE, 0xFF]) || head.contains(0)
     }
 
     private mutating func add(_ use: PartUse) {

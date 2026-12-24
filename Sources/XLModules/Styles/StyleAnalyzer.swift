@@ -83,11 +83,12 @@ public struct StyleAnalyzer: Analyzer {
         report.cellFormats = StyleListStats(
             total: lists.formats.count,
             unused: used.map { used in
-                lists.formats.indices.count { $0 > 0 && !($0 < StyleNumberSet.limit && used.contains($0)) }
+                lists.formats.places.indices.count { $0 > 0 && !($0 < StyleNumberSet.limit && used.contains($0)) }
             },
-            duplicates: duplicates(
-                lists.formats.map { xf in looks.key(xf).map { "\($0)\u{4}\(StyleLists.number(xf, "xfId"))" } }))
-        let xfs = lists.formats + lists.samples
+            duplicates: lists.formats.duplicates { xf in
+                looks.key(xf).map { "\($0)\u{4}\(StyleLists.number(xf, "xfId"))" }
+            })
+        let xfs = lists.formats.distinct + lists.samples.distinct
         report.fonts = list(lists.fonts, referred: xfs, by: "fontId")
         // the first two fills and the first border are the ones Excel expects to be there
         report.fills = list(lists.fills, referred: xfs, by: "fillId", reserved: 2)
@@ -95,9 +96,8 @@ public struct StyleAnalyzer: Analyzer {
         report.numberFormats = numberFormats(lists, xfs)
 
         let graph = try await StyleGraph.load(from: package, context: context)
-        let sampleLooks = lists.samples.map { looks.key($0) }
-        report.samples = samples(lists, sampleLooks, namedBy: graph.scan.styles)
-        report.namedStyles = namedStyles(graph, lists, sampleLooks)
+        report.samples = samples(lists, looks, namedBy: graph.scan.styles)
+        report.namedStyles = namedStyles(graph, lists, looks)
         report.dxfs = dxfs(try await DxfGraph.load(from: package, context: context))
     }
 
@@ -127,32 +127,26 @@ public struct StyleAnalyzer: Analyzer {
         return all
     }
 
-    /// Items minus different contents; an item with unknown content is its own.
-    private func duplicates(_ keys: [String?]) -> Int {
-        let known = keys.compactMap { $0 }
-        return known.count - Set(known).count
-    }
-
     private func samples(
-        _ lists: StyleLists, _ looks: [String?], namedBy styles: [StyleEntry]
+        _ lists: StyleLists, _ looks: StyleLists.Looks, namedBy styles: [StyleEntry]
     ) -> StyleListStats {
         var referred: Set<Int> = []
-        for xf in lists.formats { referred.insert(StyleLists.number(xf, "xfId")) }
+        for xf in lists.formats.distinct { referred.insert(StyleLists.number(xf, "xfId")) }
         // an orphan is named by no style and no cell format
         for style in styles { referred.insert(style.sample) }
         return StyleListStats(
-            total: lists.samples.count, unused: lists.samples.indices.count { !referred.contains($0) },
-            duplicates: duplicates(looks))
+            total: lists.samples.count, unused: lists.samples.places.indices.count { !referred.contains($0) },
+            duplicates: lists.samples.duplicates(looks.key))
     }
 
     private func list(
-        _ items: [StyleElement], referred xfs: [StyleElement], by name: String, reserved: Int = 0
+        _ items: StyleItems, referred xfs: [StyleElement], by name: String, reserved: Int = 0
     ) -> StyleListStats {
         var referred = Set(0..<reserved)
         for xf in xfs { referred.insert(StyleLists.number(xf, name)) }
         return StyleListStats(
-            total: items.count, unused: items.indices.count { !referred.contains($0) },
-            duplicates: duplicates(items.map { $0.isOpaque ? nil : $0.canonical }))
+            total: items.count, unused: items.places.indices.count { !referred.contains($0) },
+            duplicates: items.duplicates { $0.isOpaque ? nil : $0.canonical })
     }
 
     /// The custom formats: numbers under 164 are built in (§18.8.30).
@@ -162,18 +156,27 @@ public struct StyleAnalyzer: Analyzer {
         for xf in xfs { referred.insert(StyleLists.number(xf, "numFmtId")) }
         return StyleListStats(
             total: custom.count, unused: custom.count { !referred.contains($0.id) },
-            duplicates: duplicates(custom.map { $0.code }))
+            duplicates: custom.count - Set(custom.map(\.code)).count)
     }
 
-    private func namedStyles(_ graph: StyleGraph, _ lists: StyleLists, _ looks: [String?]) -> NamedStyleStats {
+    private func namedStyles(_ graph: StyleGraph, _ lists: StyleLists, _ looks: StyleLists.Looks) -> NamedStyleStats {
         let styles = graph.scan.styles
         let builtin = styles.count { $0.isBuiltin }
-        let keys = styles.map { style in looks.indices.contains(style.sample) ? looks[style.sample] : nil }
-        var groups: [String: Int] = [:]
-        for case let key? in keys { groups[key, default: 0] += 1 }
+        var numbers: [String: Int] = [:]
+        let sampleLooks = lists.samples.map { xf in
+            looks.key(xf).map { key in
+                let number = numbers[key] ?? numbers.count
+                numbers[key] = number
+                return number
+            }
+        }
+        var groups: [Int: Int] = [:]
+        for style in styles where sampleLooks.indices.contains(style.sample) {
+            if let look = sampleLooks[style.sample] { groups[look, default: 0] += 1 }
+        }
 
         var named: Set<Int> = []
-        for xf in lists.formats { named.insert(StyleLists.number(xf, "xfId")) }
+        for xf in lists.formats.distinct { named.insert(StyleLists.number(xf, "xfId")) }
 
         let isCounted = graph.kept.count == styles.count && !styles.isEmpty
         let isEmpty = graph.refusal == .noStyleSheet && styles.isEmpty

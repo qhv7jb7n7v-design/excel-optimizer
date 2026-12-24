@@ -9,12 +9,12 @@ import XLPackage
 
 /// What is looked for in the bytes of the parts.
 struct StyleSearch: Sendable {
-    /// GUIDs of `xr:uid` without braces, in lower case, by their bytes; the value is the number of the GUID.
-    let guids: [[UInt8]: Int]
+    /// GUIDs of `xr:uid`; the value is the number of the GUID.
+    let guids: [StyleGUID: Int]
 
-    init(guids: [String]) {
-        var found: [[UInt8]: Int] = [:]
-        for guid in guids where found[Array(guid.utf8)] == nil { found[Array(guid.utf8)] = found.count }
+    init(guids: some Sequence<StyleGUID>) {
+        var found: [StyleGUID: Int] = [:]
+        for guid in guids where found[guid] == nil { found[guid] = found.count }
         self.guids = found
     }
 }
@@ -199,17 +199,10 @@ struct StyleRootFinder {
 /// Takes the bytes of one part in pieces. Zero bytes are dropped before the search, so ASCII text in UTF-16 of either
 /// byte order reads as in UTF-8, at any alignment.
 struct StyleMentionScanner {
-    private static let word = Array("cellstyle".utf8)
-    private static let guidLength = 36
+    private static let word = AnchoredWord.cellStyle
+    private static let guidLength = StyleGUID.length
     /// Enough of the end of a piece for both searches to find what crosses into the next one.
     private static let overlap = guidLength - 1
-    /// Horspool: how far the window may move by the folded byte under its last place.
-    private static let skips: [Int] = {
-        var table = [Int](repeating: word.count, count: 256)
-        for index in 0..<(word.count - 1) { table[Int(word[index])] = word.count - 1 - index }
-        return table
-    }()
-
     private let search: StyleSearch
     private var window: [UInt8] = []
     private(set) var hits = StyleMentionHits()
@@ -253,25 +246,7 @@ struct StyleMentionScanner {
     }
 
     private mutating func findWord(from first: Int) {
-        let length = Self.word.count
-        let found = window.withUnsafeBufferPointer { bytes in
-            Self.skips.withUnsafeBufferPointer { skips in
-                Self.word.withUnsafeBufferPointer { word in
-                    var index = first
-                    while index + length <= bytes.count {
-                        let last = bytes[index + length - 1] | 0x20
-                        if last == word[length - 1] {
-                            var matched = 0
-                            while matched < length - 1, bytes[index + matched] | 0x20 == word[matched] { matched += 1 }
-                            if matched == length - 1 { return true }
-                        }
-                        index += skips[Int(last)]
-                    }
-                    return false
-                }
-            }
-        }
-        if found { hits.mayNameStyle = true }
+        if window.withUnsafeBytes({ Self.word.isIn($0, from: first) }) { hits.mayNameStyle = true }
     }
 
     /// Anchored at the first hyphen of a GUID, eight bytes in. Only matches that end past `carried` count: the
@@ -289,10 +264,9 @@ struct StyleMentionScanner {
                 position = base.distance(to: UnsafeRawPointer(next))
                 if raw[position + 5] == hyphen, raw[position + 10] == hyphen, raw[position + 15] == hyphen {
                     let start = position - 8
-                    let text = raw[start..<(start + length)].map { byte in
-                        (UInt8(ascii: "A")...UInt8(ascii: "F")).contains(byte) ? byte | 0x20 : byte
+                    if let guid = StyleGUID(raw[start..<(start + length)]), let number = search.guids[guid] {
+                        found.append(number)
                     }
-                    if let number = search.guids[text] { found.append(number) }
                 }
                 position += 1
             }
@@ -324,11 +298,28 @@ final class StyleMentionSource: ByteSource {
 /// The texts under which one name may stand in a book: as it is written and with `_xHHHH_` resolved (ST_Xstring,
 /// ECMA-376 Part 1, 22.9.2.19), both as `NameKey` folds them: lower case alone tells `ß` from `SS` and `ς` from `σ`.
 /// Two names are taken for one when they share a text.
-enum StyleNameForms {
+struct StyleNameForms: Sendable {
+    let plain: String
+    /// nil: the same as `plain`.
+    let resolved: String?
+
+    init(_ name: String) {
+        plain = Self.folded(name)
+        guard plain.utf8.contains(UInt8(ascii: "_")), plain.contains("_x") else {
+            resolved = nil
+            return
+        }
+        let other = Self.folded(Self.resolved(Array(name.lowercased().utf16)))
+        resolved = other == plain ? nil : other
+    }
+
     static func of(_ name: String) -> Set<String> {
-        let plain = folded(name)
-        guard plain.contains("_x") else { return [plain] }
-        return [plain, folded(resolved(Array(name.lowercased().utf16)))]
+        let forms = StyleNameForms(name)
+        return forms.resolved.map { [forms.plain, $0] } ?? [forms.plain]
+    }
+
+    func isIn(_ names: Set<String>) -> Bool {
+        !names.isEmpty && (names.contains(plain) || resolved.map(names.contains) == true)
     }
 
     private static func folded(_ text: String) -> String { String(decoding: NameKey.of(text), as: UTF8.self) }
@@ -389,17 +380,25 @@ enum StyleMacroText {
     /// By the first bytes of a part, whatever it is called. A sheet by its root; also by its name, its type or its
     /// relationship.
     static func kind(
-        of part: PartName, head: [UInt8], isXML: Bool, root: StyleRootFinder, _ context: AnalysisContext
+        of part: PartName, head: [UInt8], isXML: Bool, root: StyleRootFinder, related: Set<PartName>,
+        _ context: AnalysisContext
     ) -> Kind? {
         if head.starts(with: compoundFile) { return .project }
         guard isXML else { return nil }
         if root.isMacroSheet { return .sheet }
         let type = context.graph.contentTypes.contentType(of: part)?.lowercased() ?? ""
         if part.asciiLowercased.contains("/macrosheets/") || type.hasSuffix("macrosheet+xml") { return .sheet }
-        let isRelated = context.graph.relationships.contains {
-            ($0.kind == .xlMacrosheet || $0.kind == .xlIntlMacrosheet) && $0.target.partName == part
+        return related.contains(part) ? .sheet : nil
+    }
+
+    /// The parts some relationship calls a macro sheet: `related` of `kind`.
+    static func relatedSheets(_ context: AnalysisContext) -> Set<PartName> {
+        var parts: Set<PartName> = []
+        for relationship in context.graph.relationships
+        where relationship.kind == .xlMacrosheet || relationship.kind == .xlIntlMacrosheet {
+            if let part = relationship.target.partName { parts.insert(part) }
         }
-        return isRelated ? .sheet : nil
+        return parts
     }
 
     /// Whether the package calls the part a project of VBA. Other compound files are mostly objects of other programs,
