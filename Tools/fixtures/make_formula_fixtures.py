@@ -111,6 +111,9 @@ def build_a08():
        note="a constant, a text in a cell, the name of a sheet, the heading of a column; #N/A in a formula is a value")
     fx(c, "neg_no_values.xlsx", M.book([raw_sheet(["<c r=\"A1\"><f>1/0</f></c>", '<c r="A2" t="str"><f>""</f></c>'])]),
        note="no saved value: the error cannot be seen; an empty text is a value", other={"noValue": 1})
+    fx(c, "neg_empty_values.xlsx", M.book([raw_sheet(['<c r="A1"><f>1/0</f><v></v></c>', '<c r="A2"><f>1/0</f><v/></c>',
+        '<c r="A3" t="e"><f>1/0</f><v></v></c>', '<c r="A4" t="str"><f>""</f><v></v></c>'])]),
+       note="an empty value is no value, in both spellings; an empty text is a value", other={"noValue": 3})
     after = (f'<conditionalFormatting sqref="B1"><cfRule type="expression" priority="1"><formula>{REF}&gt;1</formula></cfRule></conditionalFormatting>'
              f'<dataValidations count="2"><dataValidation type="list" sqref="C1"><formula1>{REF}</formula1></dataValidation>'
              f'<dataValidation type="list" sqref="C2"><formula1>[1]Data!$A$1:$A$3</formula1></dataValidation></dataValidations>'

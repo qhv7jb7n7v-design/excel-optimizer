@@ -14,6 +14,15 @@
   "origin": null,
   "places": {}
  },
+ "neg_empty_values.xlsx": {
+  "cells": {},
+  "note": "an empty value is no value, in both spellings; an empty text is a value",
+  "origin": null,
+  "other": {
+   "noValue": 3
+  },
+  "places": {}
+ },
  "neg_no_values.xlsx": {
   "cells": {},
   "note": "no saved value: the error cannot be seen; an empty text is a value",

@@ -348,11 +348,11 @@ class Book:
             elif re.search(rb"\bdel[12]\s*=\s*[\"'](?:1|true)", f):
                 kinds = frozenset({"brokenRef"})                     # a data table whose input cell was deleted
             error = None
-            if b"t=" in attrs and re.search(rb"\bt=[\"']e[\"']", attrs):
-                error = N.unescape(value or b"").strip()
+            if value and b"t=" in attrs and re.search(rb"\bt=[\"']e[\"']", attrs):
+                error = N.unescape(value).strip()
                 self.saved[error] += 1
                 self.other["errorWithMetadata"] += b" vm=" in attrs
-            elif value is None and not re.search(rb"\bt=[\"']str", attrs):
+            elif not value and not re.search(rb"\bt=[\"']str", attrs):
                 self.other["noValue"] += 1
             elif b"t=" in attrs and b'"str"' in attrs and value and value[:1] == b"#" and N.unescape(value).strip() in ERRORS:
                 self.other["textLikeError"] += 1
