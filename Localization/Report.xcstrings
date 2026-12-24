@@ -1169,6 +1169,22 @@
         }
       }
     },
+    "finding.A-08.lostColumnsInNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names with a lost table column: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имён с потерянным столбцом таблицы – %1$lld."
+          }
+        }
+      }
+    },
     "finding.A-08.lostLinks": {
       "localizations": {
         "en": {
@@ -1181,6 +1197,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Лист %1$@: формул со связью, которой нет в книге, – %2$lld. Первые адреса: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-08.lostLinksInNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names with a link the workbook does not have: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имён со связью, которой нет в книге, – %1$lld."
           }
         }
       }
@@ -1521,6 +1553,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Лист %1$@: формул Google Sheets, которые Excel не принимает, – %2$lld (%3$@). Первые адреса: %4$@."
+          }
+        }
+      }
+    },
+    "finding.GSHEET-001.mayNotOpenInPlaces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@: formulas from Google Sheets that Excel does not accept: %3$lld (%4$@)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@: формул Google Sheets, которые Excel не принимает, – %3$lld (%4$@)."
           }
         }
       }

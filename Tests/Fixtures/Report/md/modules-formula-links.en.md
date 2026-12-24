@@ -27,7 +27,7 @@ An optimized copy cannot be saved because:
 
 - Warning: `A-08.lostLinks` — Sheet Sheet1: formulas with a link the workbook does not have: 2. First addresses: A2, A3.
   - **What it can lead to**
-    - A formula refers to a link to another workbook that is not in the file. In our check Excel did not open such a workbook.
+    - A formula or a name refers to a link to another workbook that is not in the file. In our check Excel did not open such a workbook.
   - **What to do**
     - Take the workbook from a backup, or create it again in the program it came from.
   - Objects: /xl/worksheets/sheet1.xml

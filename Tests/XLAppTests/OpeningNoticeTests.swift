@@ -8,7 +8,12 @@ import Testing
 
 /// "The workbook may not open in Excel", said once more before a copy is saved (cards A-08 and GSHEET-001).
 @MainActor @Suite(.serialized) struct OpeningNoticeTests {
-    @Test(arguments: ["GSHEET-001/pos_wont_open.xlsx", "GSHEET-001/pos_half_prefixed.xlsx"])
+    @Test(
+        arguments: [
+            "GSHEET-001/pos_wont_open.xlsx", "GSHEET-001/pos_half_prefixed.xlsx",
+            "GSHEET-001/pos_wont_open_places.xlsx",
+            "A-08/pos_lost_column.xlsx", "A-08/pos_lost_in_names.xlsx",
+        ])
     func aNoticeAloneStillOpensTheSheet(fixture: String) async throws {
         let (session, found) = await openedSession(AnalysisFixtures.url(fixture))
         let model = try #require(found)
@@ -38,8 +43,13 @@ import Testing
         _ = session
     }
 
-    @Test func withoutANoticeAndConfirmationsThereIsNoSheet() async throws {
-        let (session, found) = await openedSession(AnalysisFixtures.url("GSHEET-001/pos_frozen.xlsx"))
+    @Test(
+        arguments: [
+            "GSHEET-001/pos_frozen.xlsx", "GSHEET-001/pos_rule.xlsx", "A-08/pos_chart_lost_link.xlsx",
+            "A-08/pos_broken_name.xlsx",
+        ])
+    func withoutANoticeAndConfirmationsThereIsNoSheet(fixture: String) async throws {
+        let (session, found) = await openedSession(AnalysisFixtures.url(fixture))
         let model = try #require(found)
         await model.settle()
         #expect(model.openingWarning(language: .en) == nil)

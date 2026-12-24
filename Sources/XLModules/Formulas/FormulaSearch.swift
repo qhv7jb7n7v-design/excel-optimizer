@@ -278,12 +278,27 @@ struct QualifiedName: Sendable, Hashable {
     }
 }
 
+/// What the body of one name says by itself.
+struct NameSeed: Sendable, Equatable {
+    var marks: FormulaMarks = []
+    /// The links it goes to, each once, by number.
+    var links: [UInt32] = []
+    var hasLostColumn = false
+}
+
+/// Names that keep Excel from opening the workbook, used or not (checked in Excel, 24.12.2026).
+struct LostNames: Sendable, Equatable {
+    var links = 0
+    var columns = 0
+}
+
 /// What formulas are judged against, one per workbook.
 struct FormulaSearch: Sendable {
     let names: NameMarks?
     let sheets: SheetTitles
     /// By number less one: whether the link has its part. nil: the list of links could not be read.
     let links: [Bool]?
+    var lostNames = LostNames()
     /// The workbook comes from Google Sheets as it is (GSHEET-001).
     var isGoogleExport = false
     /// Why names and links are not known.
@@ -296,8 +311,13 @@ struct FormulaSearch: Sendable {
                 let names = try await WorkbookNames.load(from: package, context: context)
                 let targets = context.format.mainPart.map(context.graph.relationships(from:)) ?? []
                 let parts = Set(targets.compactMap { if case .part = $0.target { $0.id } else { nil } })
+                let links = names.links.map { $0.map(parts.contains) ?? false }
+                var lost = LostNames(columns: names.lostColumns)
+                for (numbers, count) in names.linkNumbers where numbers.contains(where: { isLost($0, links) }) {
+                    lost.links += count
+                }
                 return FormulaSearch(
-                    names: names.marks, sheets: sheets, links: names.links.map { $0.map(parts.contains) ?? false },
+                    names: names.marks, sheets: sheets, links: links, lostNames: lost,
                     isGoogleExport: Self.isGoogleExport(names, context), failure: nil)
             } catch let error as PartReadError {
                 if case .io = error { throw error }
@@ -310,6 +330,11 @@ struct FormulaSearch: Sendable {
 }
 
 extension FormulaSearch {
+    /// Whether `[number]` leads nowhere; a number is never 0 here, that is the workbook itself.
+    static func isLost(_ number: UInt32, _ links: [Bool]) -> Bool {
+        number > links.count || !links[Int(number) - 1]
+    }
+
     /// Google writes no name of its own into a file. Its root declares the namespaces of Excel for Mac, and there are no
     /// properties of an application, which Excel for Mac always writes (card GSHEET-001, 2.1).
     private static func isGoogleExport(_ names: WorkbookNames, _ context: AnalysisContext) -> Bool {
@@ -372,7 +397,7 @@ final class FormulaJudge {
                 guard number > 0 else { continue }
                 verdict.marks.insert(.link)
                 if links.insert(number).inserted { verdict.links.append(number) }
-                if let links = search.links, number > links.count || !links[Int(number) - 1] {
+                if let links = search.links, FormulaSearch.isLost(number, links) {
                     verdict.marks.insert(.lostLink)
                 }
             case .externalPath: verdict.marks.insert(.linkByPath)
@@ -463,21 +488,26 @@ final class FormulaJudge {
     }
 
     /// What a body of a name says by itself.
-    static func seed(of body: String) -> FormulaMarks {
-        guard mayTell(body) else { return [] }
+    static func seed(of body: String) -> NameSeed {
+        guard mayTell(body) else { return NameSeed() }
         let tokens = FormulaLexer.tokens(of: body)
         let bytes = Array(body.utf8)
-        var marks: FormulaMarks = []
-        for token in tokens {
+        var seed = NameSeed()
+        var links: Set<UInt32> = []
+        for (index, token) in tokens.enumerated() {
             switch token.kind {
-            case .error where isLostReference(bytes[token.range]),
-                .structuredColumn where isLostReference(bytes[token.range]):
-                marks.insert(.brokenName)
-            case .externalIndex where bytes[token.range].contains { $0 != UInt8(ascii: "0") }: marks.insert(.linkName)
+            case .error where isLostReference(bytes[token.range]): seed.marks.insert(.brokenName)
+            case .structuredColumn where isLostReference(bytes[token.range]):
+                seed.marks.insert(.brokenName)
+                if !hasSheet(tokens, after: index) { seed.hasLostColumn = true }
+            case .externalIndex where bytes[token.range].contains { $0 != UInt8(ascii: "0") }:
+                seed.marks.insert(.linkName)
+                links.insert(UInt32(String(decoding: bytes[token.range], as: UTF8.self)) ?? .max)
             default: break
             }
         }
-        return marks
+        seed.links = links.sorted()
+        return seed
     }
 
     /// The names a body uses.

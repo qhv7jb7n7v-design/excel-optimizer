@@ -219,9 +219,11 @@ private func report(of url: URL) async throws -> AnalysisReport {
             ("A-04/pos_named_duplicates.xlsx", "modules-styles"),
             ("A-04/pos_dxf_kinds.xlsx", "modules-style-formats"),
             ("GSHEET-001/pos_wont_open.xlsx", "modules-google-wont-open"),
+            ("GSHEET-001/pos_wont_open_places.xlsx", "modules-google-places"),
             ("GSHEET-001/pos_frozen.xlsx", "modules-google-frozen"),
             ("GSHEET-001/pos_text_format.xlsx", "modules-google-text"),
             ("A-08/pos_links.xlsx", "modules-formula-links"),
+            ("A-08/pos_lost_in_names.xlsx", "modules-formula-names"),
             ("A-08/pos_places.xlsx", "modules-formula-places"),
             ("A-08/pos_saved_errors.xlsx", "modules-formula-errors"),
         ], ReportLanguage.allCases)

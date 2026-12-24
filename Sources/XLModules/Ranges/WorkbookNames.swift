@@ -34,6 +34,10 @@ struct WorkbookNames: Sendable {
     private(set) var links: [String?] = []
     /// The namespaces the root of the main part declares.
     private(set) var rootNamespaces: [String] = []
+    /// How many names lead to other workbooks, by the numbers of their links: whether a link is there is known later.
+    private(set) var linkNumbers: [[UInt32]: Int] = [:]
+    /// Names with `Table1[#REF!]`.
+    private(set) var lostColumns = 0
     private var seeds: [Int: FormulaMarks] = [:]
     /// `GET.*` or `EVALUATE` in a name, a name with `xlm`, or a macro sheet (RANGE-001, 2.8, item 7).
     private(set) var usesXLM: Bool
@@ -99,8 +103,10 @@ struct WorkbookNames: Sendable {
     }
 
     private mutating func judge(_ index: Int, _ body: String) {
-        let marks = FormulaJudge.seed(of: body)
-        if !marks.isEmpty { seeds[index] = marks }
+        let seed = FormulaJudge.seed(of: body)
+        if !seed.marks.isEmpty { seeds[index] = seed.marks }
+        if !seed.links.isEmpty { linkNumbers[seed.links, default: 0] += 1 }
+        if seed.hasLostColumn { lostColumns += 1 }
     }
 
     private mutating func add(link: String?) {

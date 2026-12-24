@@ -106,6 +106,34 @@
   "origin": "export",
   "places": {}
  },
+ "pos_parameter_names.xlsx": {
+  "cells": {
+   "gs.noPrefix": {
+    "1": {
+     "count": 4,
+     "first": [
+      "A4",
+      "A5",
+      "A6",
+      "A7"
+     ]
+    }
+   },
+   "gs.parameterName": {
+    "1": {
+     "count": 3,
+     "first": [
+      "A1",
+      "A2",
+      "A3"
+     ]
+    }
+   }
+  },
+  "note": "rc5 is a cell of the column RC, as r5 is one of the column R: Excel opens it",
+  "origin": "export",
+  "places": {}
+ },
  "pos_resaved.xlsx": {
   "cells": {
    "gs.frozen": {
@@ -226,5 +254,22 @@
   "note": "what Excel refused to open; LAMBDA and LET with other names, x1 too, open and show #NAME?",
   "origin": "export",
   "places": {}
+ },
+ "pos_wont_open_places.xlsx": {
+  "cells": {},
+  "note": "Excel does not open a book with SORT in a rule and opens one with UNIQUE",
+  "origin": "export",
+  "places": {
+   "chart": {
+    "gs.xlwsNoPrefix": 1
+   },
+   "rule": {
+    "gs.noPrefix": 1,
+    "gs.xlwsNoPrefix": 1
+   },
+   "validation": {
+    "gs.xlwsNoPrefix": 1
+   }
+  }
  }
 }

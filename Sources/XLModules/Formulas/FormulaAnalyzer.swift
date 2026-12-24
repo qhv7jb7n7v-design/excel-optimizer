@@ -73,6 +73,7 @@ private struct FormulaRun {
         if report.withoutValue > 0 {
             findings.append(factory.finding("noSavedValues", .info, arguments: [.integer(Int64(report.withoutValue))]))
         }
+        addNames(search.lostNames)
         addPlaces(zip(entries, reads).map { ($0, (try? $1.get())?.places) }, try await others(package))
         return AnalyzerOutput(report: report, findings: findings)
     }
@@ -154,6 +155,21 @@ private struct FormulaRun {
     }
 
     // MARK: outside the cells
+
+    /// The same problems as in the cells, so the same codes; a name belongs to no sheet.
+    private mutating func addNames(_ lost: LostNames) {
+        func add(_ kind: FormulaKind, _ code: String, _ text: String, _ count: Int) {
+            guard count > 0 else { return }
+            report.places.append(PlaceFormulas(place: .name, sheet: nil, kind: kind, count: count))
+            findings.append(
+                Finding(
+                    code: FindingCode(rawValue: "A-08.\(code)"), severity: .warning,
+                    message: LocalizedText(key: "finding.A-08.\(text)", arguments: [.integer(Int64(count))]),
+                    subjects: context.format.mainPart.map { [.part($0)] } ?? []))
+        }
+        add(.lostLink, "lostLinks", "lostLinksInNames", lost.links)
+        add(.lostColumn, "lostColumns", "lostColumnsInNames", lost.columns)
+    }
 
     private mutating func others(_ package: any ReadOnlyPackage) async throws -> [PartFormulas] {
         let parts = try await PlaceScanner.load(from: package, context: context)
