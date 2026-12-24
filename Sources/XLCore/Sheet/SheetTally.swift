@@ -199,7 +199,14 @@ struct KeptStyleCounter {
 
 /// Which protected area covers a column (or the whole line) at the current row. Areas come by first row, the rows
 /// ascend, so the last covered row is all there is to remember; the check of a cell takes constant time.
+///
+/// Areas are written out by columns up to `columnLimit`; what comes later is kept by groups of columns, so that many
+/// wide areas one upon another cost about as much as their text. The reason given is then the one of the area that
+/// reaches the farthest down, unless one written out still lasts.
 struct AreaCover {
+    /// Four thousand areas as wide as the sheet.
+    static let columnLimit = 1 << 26
+
     /// `row` is the last covered one; `code` tells the reason. Two are kept, so that the reason of the area met
     /// first is given while it lasts.
     private struct Slot {
@@ -210,14 +217,25 @@ struct AreaCover {
     }
 
     private var slots: [Slot]
+    private var columnsLeft: Int
+    private var later: GroupedCover?
 
-    init(count: Int) { slots = [Slot](repeating: Slot(), count: count) }
+    init(count: Int, columnLimit: Int = columnLimit) {
+        slots = [Slot](repeating: Slot(), count: count)
+        columnsLeft = columnLimit
+    }
 
     /// The area starts at `row` or above it, and lasts to `end`.
     mutating func cover(_ range: ClosedRange<Int>, from row: Int, to end: Int, code: UInt8) {
         let row = Int32(clamping: row)
         let end = Int32(clamping: end)
         guard end >= row else { return }
+        guard columnsLeft >= range.count else {
+            if later == nil { later = GroupedCover(count: slots.count) }
+            later?.cover(range, to: end, code: code)
+            return
+        }
+        columnsLeft -= range.count
         for index in range {
             if slots[index].firstEnd < row {
                 if slots[index].lastEnd >= row {
@@ -238,6 +256,75 @@ struct AreaCover {
     func code(at index: Int, row: Int) -> UInt8? {
         let slot = slots[index]
         if Int(slot.firstEnd) >= row { return slot.firstCode }
-        return Int(slot.lastEnd) >= row ? slot.lastCode : nil
+        if Int(slot.lastEnd) >= row { return slot.lastCode }
+        return later?.code(at: index, row: row)
+    }
+}
+
+/// The farthest area over every column. A group an area covers whole is written once, so an area costs at most the
+/// number of groups and two groups of columns.
+private struct GroupedCover {
+    private static let size = 128  // the root of the columns of a sheet
+
+    private struct End {
+        var row: Int32 = 0
+        var code: UInt8 = 0
+
+        mutating func reach(_ row: Int32, _ code: UInt8) {
+            if self.row < row { (self.row, self.code) = (row, code) }
+        }
+    }
+
+    private var columns: [End]
+    private var groups: [End]
+
+    init(count: Int) {
+        columns = [End](repeating: End(), count: count)
+        groups = [End](repeating: End(), count: count / Self.size + 1)
+    }
+
+    mutating func cover(_ range: ClosedRange<Int>, to end: Int32, code: UInt8) {
+        var index = range.lowerBound
+        while index <= range.upperBound {
+            if index.isMultiple(of: Self.size), range.upperBound - index >= Self.size - 1 {
+                groups[index / Self.size].reach(end, code)
+                index += Self.size
+            } else {
+                columns[index].reach(end, code)
+                index += 1
+            }
+        }
+    }
+
+    func code(at index: Int, row: Int) -> UInt8? {
+        let own = columns[index]
+        let group = groups[index / Self.size]
+        let end = own.row >= group.row ? own : group
+        return Int(end.row) >= row ? end.code : nil
+    }
+}
+
+/// Columns not taken yet: every one is given out once, however often the areas repeat it.
+struct FreeColumns {
+    /// Where to look for the next free one; itself if it is free. One more than there are columns: the end.
+    private var next: [Int]
+
+    init(count: Int) { next = Array(0...count) }
+
+    mutating func take(_ range: ClosedRange<Int>, _ body: (Int) -> Void) {
+        var column = free(from: range.lowerBound)
+        while column <= range.upperBound {
+            body(column)
+            next[column] = column + 1
+            column = free(from: column + 1)
+        }
+    }
+
+    private mutating func free(from start: Int) -> Int {
+        var end = start
+        while next[end] != end { end = next[end] }
+        var column = start
+        while next[column] != end, column != end { (column, next[column]) = (next[column], end) }
+        return end
     }
 }

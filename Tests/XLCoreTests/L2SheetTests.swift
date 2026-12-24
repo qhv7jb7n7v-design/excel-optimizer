@@ -1149,6 +1149,69 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
         #expect(cursor.isEmpty && !cursor.covers(2))
     }
 
+    /// Areas as wide as the sheet are written by blocks of columns.
+    @Test func wideAreasCostNoMoreThanNarrowOnes() {
+        let count = 50_000
+        var cursor = L2AreaCursor(
+            (1...count).map { CellArea(firstRow: 1, firstColumn: 2, lastRow: $0, lastColumn: 16_383) })
+        for row in 1...count {
+            cursor.move(to: row)
+            if row % 5_000 == 0 {
+                #expect([2, 127, 128, 8_000, 16_383].allSatisfy(cursor.covers))
+                #expect(!cursor.covers(1) && !cursor.covers(16_384))
+            }
+        }
+        #expect(cursor.steps <= count * 384)
+    }
+
+    /// Against a check of every area, across the edges of the blocks; the cover of the cutter with all areas written
+    /// out, some or none.
+    @Test func randomWideAreas() {
+        var numbers = SystemRandomNumberGenerator()
+        let columns = [1, 2, 126, 127, 128, 129, 255, 256, 257, 300, 16_255, 16_256, 16_383, 16_384]
+        for _ in 0..<200 {
+            let areas = (0..<Int.random(in: 0...12, using: &numbers)).map { _ in
+                let row = Int.random(in: 1...12, using: &numbers)
+                let ends = [columns, columns].map { $0.randomElement(using: &numbers) ?? 1 }.sorted()
+                return CellArea(
+                    firstRow: row, firstColumn: ends[0], lastRow: row + Int.random(in: 0...9, using: &numbers),
+                    lastColumn: ends[1])
+            }.sorted()
+            var cursor = L2AreaCursor(areas)
+            var covers = [AreaCover.columnLimit, 20_000, 0].map { AreaCover(count: 16_385, columnLimit: $0) }
+            var next = 0
+            for row in 1...22 {
+                cursor.move(to: row)
+                while next < areas.count, areas[next].firstRow <= row {
+                    let area = areas[next]
+                    for index in covers.indices {
+                        covers[index].cover(
+                            area.firstColumn...area.lastColumn, from: row, to: area.lastRow, code: UInt8(next))
+                    }
+                    next += 1
+                }
+                for column in columns {
+                    let here = areas.indices.filter {
+                        areas[$0].firstRow <= row && row <= areas[$0].lastRow && areas[$0].firstColumn <= column
+                            && column <= areas[$0].lastColumn
+                    }
+                    #expect(cursor.covers(column) == !here.isEmpty, "\(areas) \(row) \(column)")
+                    for cover in covers {
+                        let code = cover.code(at: column, row: row).map(Int.init)
+                        #expect(code.map(here.contains) ?? here.isEmpty, "\(areas) \(row) \(column)")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func freeColumnsAreGivenOnce() {
+        var free = FreeColumns(count: 21)
+        var given: [Int] = []
+        for range in [5...7, 6...10, 5...10, 1...20, 1...20] { free.take(range) { given.append($0) } }
+        #expect(given == [5, 6, 7, 8, 9, 10, 1, 2, 3, 4] + Array(11...20))
+    }
+
     /// The same by a check against every area, for areas of any shape.
     @Test func randomAreasRowByRow() {
         var numbers = SystemRandomNumberGenerator()

@@ -56,8 +56,10 @@ enum FormatRules {
             if found.last?.row != zone.row, !agree(zone, middle, rules, substituted: &substituted) {
                 found.append(L2Difference(part: part, check: .formatRules, row: zone.row))
             }
-            return substituted <= substitutionLimit
+            // one formula may hold thousands of addresses, which the sweep does not count
+            return substituted <= substitutionLimit && !Task.isCancelled
         }
+        if Task.isCancelled { throw .cancelled }
         switch ending {
         case .finished: return found
         case .cancelled: throw .cancelled
@@ -114,19 +116,18 @@ enum FormatRules {
     {
         let old = zone.owners[..<middle]
         let new = zone.owners[middle...]
-        // the same rules with the same base: substitution would give the same
-        if old.count == new.count,
-            zip(old, new).allSatisfy({
-                rules[$0].identity == rules[$1].identity && rules[$0].priority == rules[$1].priority
-            })
+        // a rule whose place in the order nobody knows: then no other may change its own
+        let hasUnordered = zone.owners.contains { rules[$0].priority == nil }
+        // the same rules with the same offsets from their bases: substitution would give the same
+        if effective(old, rules, keepsPriorities: hasUnordered, { [rules[$0].identity] })
+            == effective(new, rules, keepsPriorities: hasUnordered, { [rules[$0].identity] })
         {
             return true
         }
         for owner in zone.owners { substituted += rules[owner].addresses.count }
-        // a rule whose place in the order nobody knows: then no other may change its own
-        let hasUnordered = zone.owners.contains { rules[$0].priority == nil }
-        return effective(old, rules, zone, keepsPriorities: hasUnordered)
-            == effective(new, rules, zone, keepsPriorities: hasUnordered)
+        func seen(_ owner: Int) -> [Int] { rules[owner].seen(row: zone.row, column: zone.column) }
+        return effective(old, rules, keepsPriorities: hasUnordered, seen)
+            == effective(new, rules, keepsPriorities: hasUnordered, seen)
     }
 
     private struct Seen: Equatable {
@@ -136,16 +137,16 @@ enum FormatRules {
         let priority: Int?
     }
 
-    /// The rules a cell of the zone sees, a later repeat left out (RANGE-003 §2.3).
+    /// The rules a cell of the zone sees, a later repeat left out (RANGE-003 §2.3). `look`: what a rule is there.
     private static func effective(
-        _ owners: ArraySlice<Int>, _ rules: [Resolved], _ zone: FormatZones.Zone, keepsPriorities: Bool
+        _ owners: ArraySlice<Int>, _ rules: [Resolved], keepsPriorities: Bool, _ look: (Int) -> [Int]
     ) -> [Seen] {
         var known: Set<[Int]> = []
         var result: [Seen] = []
         var last: Int?
         for owner in owners {
             let rule = rules[owner]
-            let view = rule.seen(row: zone.row, column: zone.column)
+            let view = look(owner)
             guard known.insert(view).inserted else { continue }
             let isTied = !result.isEmpty && last == rule.priority
             result.append(Seen(rule: view, isTied: isTied, priority: keepsPriorities ? rule.priority : nil))

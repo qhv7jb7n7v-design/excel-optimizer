@@ -57,7 +57,7 @@ private struct Numbers: RandomNumberGenerator {
                 // apart from each other, as the ranges of one rule usually are
                 let first = numbers.area(rows: 16, columns: 6)
                 let more = [first] + numbers.area(rows: 16, columns: 6).subtracting(first)
-                for area in try set.missing(from: more, &work) { set.add(area) }
+                for area in try set.missing(from: more, &work) { try set.add(area, &work) }
                 expected.formUnion(cells(more))
                 #expect(cells(set.areas) == expected)
                 #expect(set.areas.reduce(0) { $0 + cells([$1]).count } == expected.count)
@@ -239,7 +239,8 @@ private func plan(
     let outcomes = formats.blocks.map { block in
         block.rules.map { maker.outcome(of: $0, in: block, pivotPriorities: pivots) }
     }
-    return try RuleMerger.plan(formats, outcomes, workLimit: workLimit)
+    var work = WorkBudget(workLimit)
+    return try RuleMerger.plan(formats, outcomes, &work)
 }
 
 /// The ranges of every rule that is left, by its number; the edits say so, or the source.
@@ -457,6 +458,59 @@ private func ranges(_ formats: SheetFormats, _ plan: RuleMergePlan) throws -> [I
         let plan = try plan(rows, workLimit: 3_000_000)
         #expect(plan.merged.count == 8_709 && plan.kept.map(\.reason) == [.tooManyRanges])
         #expect(throws: WorkBudget.Exceeded.self) { try XLModulesTests.plan(rows, workLimit: 1_000) }
+    }
+
+    /// The budget is the one of the workbook: the sheet it ends on is left alone, and so are those after it.
+    @Test func sheetsShareTheLimits() throws {
+        let rows = try sheet((0..<40).map { ("B\($0 * 2 + 1)", $0 + 1) })
+        let maker = ConditionalRuleKeyMaker(formats: SmallSheet.formats)
+        let outcomes = rows.blocks.map { block in
+            block.rules.map { maker.outcome(of: $0, in: block, pivotPriorities: []) }
+        }
+        let read = RuleMergeOptimizer.Read(
+            part: PartName(rawValue: "/xl/worksheets/sheet1.xml"), name: .literal("a"), formats: rows,
+            related: KeepAreas(), outcomes: outcomes, hasCellProblem: false)
+        func limits(_ limits: RuleMergeOptimizer.Limits) throws -> [RuleMergeOptimizer.LimitReason?] {
+            try RuleMergeOptimizer.merge([read, read, read], limits).map(\.limit)
+        }
+        var budget = WorkBudget(1_000_000)
+        let plan = try RuleMerger.plan(rows, outcomes, &budget)
+        let work = 1_000_000 - budget.left
+        #expect(plan.merged.count == 39)
+        #expect(try limits(.init()) == [nil, nil, nil])
+        #expect(try limits(.init(work: work * 3)) == [nil, nil, nil])
+        #expect(try limits(.init(work: work * 3 - 1)) == [nil, nil, .tooManyComparisons])
+        #expect(try limits(.init(work: work - 1)) == [.tooManyComparisons, .tooManyComparisons, .tooManyComparisons])
+        let pairs = try #require(RuleMergeOptimizer.merge([read], .init()).first).pairs(limit: .max)
+        #expect(try limits(.init(pairs: pairs * 2)) == [nil, nil, .tooManyZones])
+        #expect(try limits(.init(pairs: pairs - 1)) == [.tooManyZones, .tooManyZones, .tooManyZones])
+    }
+
+    /// Few rules, much to compare: the cancellation is seen where the budget is spent, and it is not a limit.
+    @Test func aCancelledComparisonStops() async throws {
+        let many = (0..<4_000).map { "\(["A", "C", "E", "G"][$0 % 4])\($0 / 4 * 2 + 1)" }.joined(separator: " ")
+        let rows = try sheet([(many, 1), (many.replacing("A", with: "I"), 2)])
+        let task = Task { () -> Bool in
+            while !Task.isCancelled { await Task.yield() }
+            var work = WorkBudget(50_000_000)
+            let error = #expect(throws: WorkBudget.Exceeded.self) {
+                while true { try work.spend(1_000) }
+            }
+            return error != nil && work.left > 49_000_000
+        }
+        task.cancel()
+        #expect(await task.value)
+        let merge = Task { () -> Bool in
+            while !Task.isCancelled { await Task.yield() }
+            do {
+                _ = try plan(rows)
+                return false
+            } catch {
+                return error is CancellationError
+            }
+        }
+        merge.cancel()
+        #expect(await merge.value)
     }
 }
 

@@ -597,6 +597,16 @@ private func compare(
         }
     }
 
+    /// Rules that stay the same are not written out for every zone.
+    @Test func longFormulasOverManyZones() throws {
+        let zones = (0..<4_000).map { "\(["A", "C", "E"][$0 % 3])\($0 + 1)" }.joined(separator: " ")
+        let formula = "SUM(" + (1...500).map { "A\($0)" }.joined(separator: ",") + ")&gt;5"
+        let source = (0..<200).map { rule(formula, $0 + 1) }
+        #expect(try compare([block(zones, source.joined())], [block(zones, source[0])]) == [])
+        let other = rule(formula.replacing("A500", with: "A501"), 1)
+        #expect(try !compare([block(zones, source.joined())], [block(zones, other)]).isEmpty)
+    }
+
     @Test func tooManyPairsAreRefused() throws {
         let rules = (1...20).map { block("A\($0):A\($0 + 20)", rule("A\($0)", $0)) }
         let areas = (1...20).map { [CellArea(firstRow: $0, firstColumn: 1, lastRow: $0 + 20, lastColumn: 1)] }
