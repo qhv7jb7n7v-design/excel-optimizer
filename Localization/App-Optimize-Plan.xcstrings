@@ -474,13 +474,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Iterative calculation is on in this workbook (or could not be determined). Excel rebuilds the calculation chain itself, but with iterations the order of recalculation can affect the results. Formulas and values in the copy do not change."
+            "value": "Iterative calculation is on in this workbook, or we could not check it. Excel rebuilds the calculation chain itself, but with iterations the order of recalculation can affect the results. Formulas and values in the copy do not change."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В книге включён итеративный расчёт (или его не удалось определить). Excel восстановит цепочку вычислений сам, но при итерациях порядок пересчёта может повлиять на результат. Формулы и значения в копии не меняются."
+            "value": "В книге включён итеративный расчёт, или мы не смогли это проверить. Excel восстановит цепочку вычислений сам, но при итерациях порядок пересчёта может повлиять на результат. Формулы и значения в копии не меняются."
           }
         }
       }
@@ -682,13 +682,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This workbook has macros, and the used range of its sheets may get smaller. UsedRange, SpecialCells(xlLastCell) and End(xlDown) over empty cells may see a smaller area, so a macro may go through fewer rows. A macro that reads the format of empty cells may get a different answer."
+            "value": "This workbook has macros, and the area of a sheet that holds data and formats may get smaller. A macro that looks for the last row, or reads the format of empty cells, may go through fewer rows or get another answer. Check the macros on the copy."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В книге есть макросы, а используемый диапазон листов может стать меньше. UsedRange, SpecialCells(xlLastCell) и End(xlDown) по пустым ячейкам могут увидеть меньшую область, и макрос пройдёт меньше строк. Макрос, который читает формат пустых ячеек, может получить другой ответ."
+            "value": "В книге есть макросы, а область листа с данными и форматами может стать меньше. Макрос, который ищет последнюю строку или читает формат пустых ячеек, может обработать меньше строк или получить другой ответ. Проверьте макросы на копии."
           }
         }
       }
@@ -1626,13 +1626,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The same data is compressed more tightly. The content of the parts does not change."
+            "value": "The same data is packed more tightly. The content does not change."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Те же данные сжимаются плотнее. Содержимое частей не меняется."
+            "value": "Те же данные упаковываются плотнее. Содержимое не меняется."
           }
         }
       }
@@ -1658,13 +1658,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empty cells past the data that show nothing are removed. Values, formulas and the look of the sheet do not change. Data entered there later may get the default format. Sheets without data are not changed."
+            "value": "Data entered there later may get the default format. These cells show nothing now; values, formulas and the look of the sheet do not change. Sheets without data are left alone."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Удаляются пустые ячейки за данными, в которых ничего не видно. Значения, формулы и вид листа не меняются. Данные, введённые туда позже, могут получить обычный формат. Листы без данных не меняются."
+            "value": "Данные, введённые туда позже, могут получить обычный формат. Сейчас в этих ячейках ничего не видно; значения, формулы и вид листа не меняются. Листы без данных не трогаем."
           }
         }
       }
@@ -2481,6 +2481,262 @@
           "stringUnit": {
             "state": "translated",
             "value": "Правка общего стиля изменит все его ячейки."
+          }
+        }
+      }
+    },
+    "ui.optimize.op.pkg001.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pack the file more tightly"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сжать файл плотнее"
+          }
+        }
+      }
+    },
+    "ui.optimize.op.pkg003.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the calculation chain"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать цепочку вычислений"
+          }
+        }
+      }
+    },
+    "ui.optimize.op.meta001Thumbnail.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the file preview image"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать картинку-превью файла"
+          }
+        }
+      }
+    },
+    "ui.optimize.op.meta001PrinterSettings.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset printer settings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить настройки принтера"
+          }
+        }
+      }
+    },
+    "ui.optimize.op.range001.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove empty cells past the data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать пустые ячейки за данными"
+          }
+        }
+      }
+    },
+    "ui.optimize.op.range001NoData.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean sheets without data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Очистить листы без данных"
+          }
+        }
+      }
+    },
+    "ui.optimize.op.range002.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove the format of empty rows and columns past the data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать формат пустых строк и столбцов за данными"
+          }
+        }
+      }
+    },
+    "ui.optimize.op.range003.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge identical conditional formatting rules"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объединить одинаковые правила условного форматирования"
+          }
+        }
+      }
+    },
+    "ui.optimize.op.style003.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove unused cell styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать неиспользуемые стили ячеек"
+          }
+        }
+      }
+    },
+    "ui.optimize.op.style002.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge identical cell styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Объединить одинаковые стили ячеек"
+          }
+        }
+      }
+    },
+    "ui.optimize.op.link001.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove unused external links"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать неиспользуемые внешние связи"
+          }
+        }
+      }
+    },
+    "ui.optimize.card.needsConsent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "needs confirmation"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нужно подтверждение"
+          }
+        }
+      }
+    },
+    "ui.optimize.card.spokenPlain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "ui.optimize.selection.consent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before saving we ask you to confirm the operations marked “needs confirmation”."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перед сохранением попросим подтвердить операции с пометкой «нужно подтверждение»."
+          }
+        }
+      }
+    },
+    "ui.optimize.total.how": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How it is counted"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Как посчитано"
+          }
+        }
+      }
+    },
+    "ui.optimize.kept.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What stays as it is, and why (%1$lld)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что останется как есть и почему (%1$lld)"
           }
         }
       }

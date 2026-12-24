@@ -166,13 +166,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Back to the plan"
+            "value": "Change the Selection"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "К плану"
+            "value": "Изменить выбор"
           }
         }
       }
@@ -246,13 +246,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A risky operation was not confirmed. This is a program error: open the plan and try again."
+            "value": "The copy is not saved: the confirmation of one of the operations was missing. Press Confirm."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Рискованная операция не подтверждена. Это ошибка программы: откройте план и попробуйте снова."
+            "value": "Копия не сохранена: не хватило подтверждения одной из операций. Нажмите «Подтвердить»."
           }
         }
       }
@@ -2305,6 +2305,22 @@
         }
       }
     },
+    "ui.optimize.result.notExcel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We did not open the copy in Excel. Look at the main sheets before you replace the original with it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Excel мы копию не открывали. Посмотрите на главные листы, прежде чем заменять ею оригинал."
+          }
+        }
+      }
+    },
     "ui.optimize.result.notSelected": {
       "localizations": {
         "en": {
@@ -2438,13 +2454,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The sheets show the same as in the original file. Sheets checked: %1$lld"
+            "value": "The sheets of the copy show the same as the original workbook: values, formulas, look. Sheets compared: %1$lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Листы показывают то же, что и в исходном файле. Проверено листов: %1$lld"
+            "value": "Листы копии показывают то же, что и в исходной книге: значения, формулы, вид. Сравнили листов: %1$lld"
           }
         }
       }
@@ -2598,13 +2614,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The optimized copy is saved, the file check passed"
+            "value": "The copy is saved and checked"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Оптимизированная копия сохранена, проверка файла пройдена"
+            "value": "Копия сохранена и проверена"
           }
         }
       }
@@ -2614,13 +2630,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Back to the plan"
+            "value": "Change the Selection"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "К плану"
+            "value": "Изменить выбор"
           }
         }
       }
@@ -2646,13 +2662,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "File check: passed, parts checked: %1$lld"
+            "value": "The copy is a sound file and the original did not change. Parts checked: %1$lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверка файла: пройдена, проверено частей: %1$lld"
+            "value": "Файл копии цел, исходный файл не изменился. Проверено частей: %1$lld"
           }
         }
       }
