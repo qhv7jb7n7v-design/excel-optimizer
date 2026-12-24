@@ -379,7 +379,7 @@ private struct SharedFormulas {
 /// problem, never an empty cell.
 private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private enum TextTarget {
-        case cellFormula, cellError, ruleFormula, otherFormula, extendedArea, validationArea, identifier, inRule
+        case cellFormula, cellError, cellValue, ruleFormula, otherFormula, extendedArea, validationArea, identifier, inRule
     }
 
     private struct OpenFormula {
@@ -596,6 +596,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             words?.formula(value, spelling)
             endFormula(value)
         case .cellError: error = value
+        case .cellValue: hot.pointee.hasValue = !value.isEmpty
         case .ruleFormula:
             hold(value)
             editRule { $0.formulas.append(value) }
@@ -706,6 +707,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
                     hot.pointee.hasValue = true
                     if hot.pointee.isError, judge != nil { return collect(.cellError) }
                     if hot.pointee.isText, verdict.google.marks.contains(.init(.frozen)) { return collect(.cellError) }
+                    // `<v/>` is no value
+                    if hot.pointee.hasFormula, !hot.pointee.isText { return collect(.cellValue) }
                 }
                 if name == ids.formula {
                     return startFormula(element, at: XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column))

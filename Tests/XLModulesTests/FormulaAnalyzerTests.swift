@@ -150,14 +150,14 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
         let output = try await analyze(
             sheet: sheet(
                 "<row r=\"1\"><c r=\"A1\" t=\"e\"><v>#N/A</v><f>#REF!</f></c><c r=\"B1\" t=\"e\"/>"
-                    + "<c r=\"C1\"><f>1+1</f><v>2</v></c><c r=\"D1\"><f>1+1</f></c>"
+                    + "<c r=\"C1\"><f>1+1</f><v>2</v></c><c r=\"D1\"><f>1+1</f></c><c r=\"G1\"><f>1+1</f><v /></c>"
                     + "<c r=\"E1\" t=\"str\"><f>\"\"</f></c><c r=\"F1\" t=\"e\"><f>1</f><v>secret</v></c></row>"))
         #expect(
             lines(output) == [
                 "A-08.brokenReferences | warning | 1 | A1", "A-08.savedErrors | info | 1 | other | F1",
-                "A-08.noSavedValues | info | 1",
+                "A-08.noSavedValues | info | 2",
             ])
-        #expect(output.report.formulas == 5)
+        #expect(output.report.formulas == 6)
         #expect(output.report.sheets.first?.saved.map(\.own) == [1, 0])
     }
 

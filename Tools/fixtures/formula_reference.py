@@ -59,6 +59,11 @@ def bare(text):
     return ESCAPED.sub("_", QUOTED.sub("_", STRING.sub('""', text)))
 
 
+def without_look_alikes(text):
+    """$E:$E and $E$9 are addresses and MATCH( is a function, whatever the names E and MATCH mean."""
+    return CALL.sub("0(", CELLS.sub("0", WHOLE.sub("0", text)))
+
+
 def arguments(text, name, prefix="*"):
     """The arguments of every call of `name`, as they are written. prefix: "*" with or without _xlfn., "+" with, "{0}" without."""
     for m in re.finditer(rf"(?<![\w.])(?:_xl\w*\.){prefix}{name}\(", text, re.I):
@@ -129,10 +134,12 @@ class Names:
 
     def __init__(self, pkg):
         self.names, self.order, self.titles, self.rids, *_ = N.workbook(pkg)
-        self.table, users = {}, collections.defaultdict(list)
+        self.table, users, plain = {}, collections.defaultdict(list), {}
         for n in self.names:
             self.table.setdefault((n.scope, N.fold(n.name)), n)
-            for w in n.uses.words | {q[1] for q in n.uses.qual}:
+            plain[id(n)] = u = N.Uses()
+            u.add(without_look_alikes(n.body))
+            for w in u.words | {q[1] for q in u.qual}:
                 users[w].append(n)
         self.marks = {}
         for mark, seeds in (("brokenName", [n for n in self.names if "#REF!" in bare(n.body)]),
@@ -141,7 +148,7 @@ class Names:
             while queue:
                 n = queue.pop()
                 for u in users.get(N.fold(n.name), ()):
-                    if id(u) not in found and self.resolve(N.fold(n.name), u.scope, u.uses.qual, u.uses.words) is n:
+                    if id(u) not in found and self.resolve(N.fold(n.name), u.scope, plain[id(u)].qual, plain[id(u)].words) is n:
                         found.add(id(u))
                         queue.append(u)
             self.marks[mark] = found
@@ -159,7 +166,7 @@ class Names:
     def kinds(self, text, sheet):
         if not self.words:
             return set()
-        text = CELLS.sub("0", WHOLE.sub("0", text))               # $E:$E and $E$9 are addresses, whatever name E means
+        text = without_look_alikes(text)
         hit = self.words & {N.fold(w) for w in N.WORDS.findall(bare(text))}
         if not hit:
             return set()
