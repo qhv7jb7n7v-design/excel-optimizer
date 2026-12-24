@@ -489,11 +489,14 @@ private struct Incoming: Sendable {
     private(set) var controls: Set<String> = []
     /// By a relationship other than those of pictures and of the user's data.
     private(set) var loaded: Set<String> = []
+    /// Every kind a part is called by.
+    private var kinds: [String: Set<String>] = [:]
 
     init(_ graph: PackageGraph) {
         for relationship in graph.relationships {
             guard case .part(let part) = relationship.target else { continue }
             let name = part.asciiLowercased
+            kinds[name, default: []].insert(relationship.kind.rawValue)
             switch relationship.kind.rawValue {
             case "customXml": customXML.insert(name)
             case "customXmlProps", "customProperty", "image", "pkg:metadata/thumbnail": break
@@ -503,6 +506,11 @@ private struct Incoming: Sendable {
                 if kind == "ms:activeXControlBinary" { controls.insert(name) }
             }
         }
+    }
+
+    /// What Excel hands to the driver of a printer, whatever is written there: the type has to say so as well.
+    func isForPrinter(_ name: String, _ type: String) -> Bool {
+        type.hasSuffix("officedocument.spreadsheetml.printersettings") && kinds[name] == ["printerSettings"]
     }
 }
 
@@ -575,7 +583,8 @@ private struct PartStart {
 
     /// Other programs begin a drawing in SVG with a DTD; Excel loads no part with one.
     var isDrawingWithDTD: Bool {
-        let words = String(decoding: (bytes ?? []).filter { $0 != 0 }, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+        let words = String(decoding: (bytes ?? []).filter { $0 != 0 }, as: UTF8.self).split(
+            whereSeparator: \.isWhitespace)
         guard let index = words.firstIndex(where: { $0.hasSuffix("<!DOCTYPE") }), index + 1 < words.count else {
             return false
         }
@@ -632,6 +641,7 @@ struct CopyMentions: Sendable {
         if type == "application/vnd.ms-office.activex" || links.controls.contains(name) || Self.isControl(name) {
             return .controls
         }
+        if links.isForPrinter(name, type) { return .other }
         if isMarkup(name, type) { return .formulas }
         let start = PartStart(part, in: copy)
         guard start.isMarkup, !(start.isDrawingWithDTD && !links.loaded.contains(name)) else {

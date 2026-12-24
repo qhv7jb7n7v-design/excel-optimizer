@@ -65,6 +65,11 @@ def book(sheets, names="", links=0, workbook_tail="", more_rels=(), **kw):
     return parts
 
 
+PLIST = ('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" '
+         '"http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict><key>InPlist</key>'
+         "<string>InPlist</string></dict></plist>\n")
+
+
 def moved(parts, places, wide=(), strict=False):
     """The same book with some parts elsewhere: {old name: (new name, content type or None for the Default)}. `wide`: old
     names of the parts to write in UTF-16. The relationships follow, their targets are written from the root."""
@@ -474,6 +479,23 @@ def build_names():
        ["InData"], ["InWrapped"], must_catch=["InWrapped"],
        note="words in the data of the user and in drawings are no mention; a formula of a chart among them is")
 
+    # ---- settings of a printer: skipped when the relationship and the type both say so
+    printed = dict(after='<pageSetup orientation="portrait" r:id="rId1"/>')
+    printer = {0: [("rId1", RT + "printerSettings", "../printerSettings/printerSettings1.bin")]}
+    fx(c, "pos_printer_plist.xlsx",
+       book([sheet("Used", **printed)], dn("Used", a1) + dn("InPlist", a1) + dn("Plain", a1), sheet_rels=printer,
+            extra_parts={"xl/printerSettings/printerSettings1.bin": (B.CT + "printerSettings", PLIST)}),
+       ["InPlist", "Plain"], ["Used"], note="settings of a printer as a property list of a Mac, with a DTD")
+    ink = (B.XML + '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:f>InChart</c:f></c:chartSpace>')
+    fx(c, "neg_printer_by_type.xlsx",
+       book([sheet("1")], dn("InChart", a1) + dn("Plain", a1), more_rels=[("rIdC", RT + "chart", "charts/chart1.bin")],
+            extra_parts={"xl/charts/chart1.bin": (B.CT + "printerSettings", ink)}),
+       ["Plain"], ["InChart"], must_catch=["InChart"], note="a chart: only the type speaks of a printer")
+    fx(c, "neg_printer_by_relationship.xlsx",
+       book([sheet("1", **printed)], dn("InChart", a1) + dn("Plain", a1), sheet_rels=printer,
+            extra_parts={"xl/printerSettings/printerSettings1.bin": (CT_CHART, ink)}),
+       ["Plain"], ["InChart"], must_catch=["InChart"], note="a chart: only the relationship speaks of a printer")
+
     # ---- the choice of groups (п. 2.1, 10): keptNames are the ticked names that a left name needs
     first = ("broken", "external")
     fx(c, "pos_groups_left_holds.xlsx",
@@ -555,6 +577,18 @@ def build_links():
     old, new = "xl/charts/chart1.xml", "[1]Data!$A$1</c:f>"
     fx(c, "pos_chart_custom_xml.xlsx", moved(charted, {old: ("customXml/chart1.xml", "application/xml")}), links=[1],
        renumber={2: 1}, contains={"customXml/chart1.xml": [new]}, note="a chart in customXml, by its relationship")
+    three = book([sheet("[2]Data!A1+[3]Data!A1", after='<drawing r:id="rId1"/>')], links=3,
+                 sheet_rels={0: [("rId1", RT + "drawing", "../drawings/drawing1.xml")]},
+                 extra_parts={k: (CT_DRAWING if "drawing1.xml" == k[-12:] else CT_CHART if k == old else None, charted[k])
+                              for k in ("xl/drawings/drawing1.xml", "xl/drawings/_rels/drawing1.xml.rels", old)})
+    fx(c, "pos_chart_shift.xlsx", moved(three, {old: ("customXml/chart1.xml", "application/xml")}), links=[1],
+       renumber={2: 1, 3: 2}, contains={"customXml/chart1.xml": [new], s1: ["[1]Data!A1+[2]Data!A1"]},
+       note="an old number in the chart would lead to another book")
+    fx(c, "pos_printer_plist.xlsx",
+       book([sheet("[2]Data!A1", after='<pageSetup orientation="portrait" r:id="rId1"/>')], links=2,
+            sheet_rels={0: [("rId1", RT + "printerSettings", "../printerSettings/printerSettings1.bin")]},
+            extra_parts={"xl/printerSettings/printerSettings1.bin": (B.CT + "printerSettings", PLIST)}),
+       links=[1], renumber={2: 1}, contains={s1: ["[1]Data!A1"]}, note="settings of a printer as a property list of a Mac")
     fx(c, "pos_chart_data.xlsx", moved(charted, {old: ("xl/data/chart.dat", None)}), links=[1], renumber={2: 1},
        contains={"xl/data/chart.dat": [new]}, note="a chart called binary")
     fx(c, "neg_chart_data_utf16.xlsx", moved(charted, {old: ("xl/data/chart.dat", None)}, wide=[old]),

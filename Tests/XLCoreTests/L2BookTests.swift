@@ -306,7 +306,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
     }
 
     @Test func thereAreFixtures() {
-        #expect(Self.fixtures.count == 64)
+        #expect(Self.fixtures.count == 69)
     }
 
     @Test(arguments: fixtures)
@@ -365,6 +365,8 @@ private func expected(_ card: String) throws -> [String: Expected] {
         ("neg_activex_data.xlsx", "InOther", "/xl/data/two.dat"),
         ("neg_new_part_data.xlsx", "InView", "/customXml/view.xml"),
         ("pos_user_data.xlsx", "InWrapped", "/customXml/item1.xml"),
+        ("neg_printer_by_type.xlsx", "InChart", "/xl/charts/chart1.bin"),
+        ("neg_printer_by_relationship.xlsx", "InChart", "/xl/printerSettings/printerSettings1.bin"),
     ]
 
     /// The module missed a use; the plan and the copy agree, and L1 has nothing against it.
@@ -1085,6 +1087,29 @@ private func expected(_ card: String) throws -> [String: Expected] {
                     result.partDifferences == (isSheet ? [] : [BookPartDifference(part: part, kind: .linkTargets)]))
             }
         }
+    }
+
+    /// LINK-001 missed a chart in an unusual place: its old number leads to another book, or to none when the link it
+    /// uses is gone. The writer refuses the copy, and `validate` finds it by itself.
+    @Test(
+        arguments: [
+            ("pos_chart_shift.xlsx", [1], "/customXml/chart1.xml"),
+            ("pos_chart_custom_xml.xlsx", [1], "/customXml/chart1.xml"),
+            ("pos_chart_custom_xml.xlsx", [1, 2], "/customXml/chart1.xml"),
+            ("pos_chart_data.xlsx", [1], "/xl/data/chart.dat"), ("pos_chart_data.xlsx", [2], "/xl/data/chart.dat"),
+            ("neg_chart_data_utf16.xlsx", [1], "/xl/data/chart.dat"),
+            ("neg_chart_data_utf16.xlsx", [2], "/xl/data/chart.dat"),
+            ("neg_user_data.xlsx", [1], "/customXml/item1.xml"), ("neg_user_data.xlsx", [2], "/customXml/item1.xml"),
+        ] as [(String, Set<Int>, String)])
+    func aForgottenNumberOfAnUnusualPartIsCaught(_ fixture: String, links: Set<Int>, name: String) async throws {
+        let subject = try await Subject(Fixtures.url("LINK-001/\(fixture)"))
+        let part = PartName(rawValue: name)
+        let plan = try subject.plan(names: [], links: links, forgotten: [part])
+        let report = try await subject.write(plan)
+        #expect(report.differences == [L2Difference(part: part, check: .linkTargets)])
+        let result = try await comparison(subject, plan).result
+        #expect(result.outcome == .different)
+        #expect(result.partDifferences == [BookPartDifference(part: part, kind: .linkTargets)])
     }
 
     @Test(arguments: used)

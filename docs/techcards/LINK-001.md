@@ -208,6 +208,8 @@ Excel 16.118 для Mac, 23.12.2026, синтетические книги (Э-1
 | `pos_groups_link_held.xlsx`, `neg_groups_none.xlsx` | связь держит цепочка от оставленного имени; группа имён на другие книги не отмечена |
 | `neg_shared_part.xlsx` | два номера ведут на одну часть |
 | `neg_unknown_and_known.xlsx`, `neg_utf16_sheet.xlsx` | номер стоит и там, где мы не правим, — отказ |
+| `pos_chart_shift.xlsx` | три связи: старый номер в диаграмме повёл бы в другую книгу |
+| `pos_printer_plist.xlsx` | настройки принтера списком свойств с DTD операции не мешают |
 | `pos_chart_custom_xml.xlsx`, `pos_chart_data.xlsx` | номер в диаграмме меняется, как её ни назвать |
 | `neg_chart_data_utf16.xlsx`, `neg_user_data.xlsx` | номер в диаграмме в UTF-16 и в формуле среди данных пользователя — отказ |
 | `neg_string_literal.xlsx` | `"[2]"` не меняется |

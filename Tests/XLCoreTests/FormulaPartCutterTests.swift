@@ -455,7 +455,7 @@ private final class LargeTable: ByteSource {
                 with zipfile.ZipFile(io.BytesIO(M.apply(path, p))) as z:
                     for part in sorted(pkg.parts):
                         low = part.lower()
-                        if part not in z.namelist() or low in sheets or not low.endswith((".xml", ".vml")) or M.SKIP.search(part):
+                        if part not in z.namelist() or low in sheets or not low.endswith((".xml", ".vml", ".dat")):
                             continue
                         a, b = pkg.read(part), z.read(part)
                         if part.lstrip("/") == "[Content_Types].xml" or a == b:
@@ -478,7 +478,7 @@ private final class LargeTable: ByteSource {
                 except Exception:
                     continue
                 for part, data in parts.items():
-                    if M.SKIP.search(part) or re.search(rb"<(?:[\\w.-]+:)?(?:worksheet|workbook|macrosheet)\\b", data):
+                    if re.search(rb"<(?:[\\w.-]+:)?(?:worksheet|workbook|macrosheet)\\b", data):
                         continue
                     if data[:2] in (b"\\xff\\xfe", b"\\xfe\\xff") or data in seen:
                         continue
@@ -504,9 +504,20 @@ private final class LargeTable: ByteSource {
         return try JSONDecoder().decode([Case].self, from: output)
     }
 
+    /// Parts of these fixtures with elements of other programs: their numbers are refused, not edited.
+    private static let foreign = [
+        "neg_user_data.xlsx:customXml/item1.xml", "pos_user_data.xlsx:customXml/item1.xml",
+        "neg_new_part_data.xlsx:customXml/view.xml",
+    ]
+
     private static func compare(_ cases: [Case], chunk: Int) {
         for item in cases {
             do {
+                if foreign.contains(item.name) {
+                    let source = String(decoding: item.source, as: UTF8.self)
+                    #expect(refusal(item.edit, source) == .numberInUnknownPlace, "\(item.name)")
+                    continue
+                }
                 let result = try apply(item.edit, to: [UInt8](item.source), chunk: chunk)
                 #expect(result.bytes == [UInt8](item.result), "\(item.name)")
             } catch {

@@ -16,12 +16,16 @@ struct MentionParts {
     private static let dataKinds: Set<String> = [
         "customXml", "customXmlProps", "customProperty", "image", "pkg:metadata/thumbnail",
     ]
+    private static let printerType = "application/vnd.openxmlformats-officedocument.spreadsheetml.printersettings"
     private static let headBytes = 4 << 10
 
     private let context: AnalysisContext
     private let package: any ReadOnlyPackage
     /// Parts with a relationship of any other kind.
     private let ofWorkbook: Set<PartName>
+    /// Settings of a printer by every relationship and by the type: nobody looks for names there, and a Mac may write
+    /// them as a property list, whose DTD no reader here takes.
+    private let printerSettings: Set<PartName>
 
     init(_ package: any ReadOnlyPackage, _ context: AnalysisContext) {
         self.package = package
@@ -32,6 +36,15 @@ struct MentionParts {
                 else { return nil }
                 return part
             })
+        var printers: Set<PartName> = []
+        var others: Set<PartName> = []
+        for relationship in context.graph.relationships {
+            guard case .part(let part) = relationship.target else { continue }
+            if relationship.kind.rawValue == "printerSettings" { printers.insert(part) } else { others.insert(part) }
+        }
+        printerSettings = printers.subtracting(others).filter {
+            context.graph.contentTypes.contentType(of: $0)?.lowercased() == Self.printerType
+        }
     }
 
     /// nil: the part has no text to read. Throws `PartReadError.io` only.
@@ -39,6 +52,7 @@ struct MentionParts {
         guard part.relationshipsSource == nil, part.asciiLowercased != PartName.contentTypes.asciiLowercased else {
             return nil
         }
+        if printerSettings.contains(part) { return nil }
         let isCalledXML = isCalledXML(part)
         let reading: Reading =
             isCalledXML && !Self.isCustomXML(part) || ofWorkbook.contains(part) ? .document : .data
