@@ -86,6 +86,13 @@ struct IntakeScreen: View {
     private func empty(_ notice: IntakeNotice?) -> some View {
         IntakeEmptyView(
             localizer: localizer, notice: notice, isTargeted: isTargeted,
-            choose: { isChoosing = true }, dismiss: session.cancel)
+            choose: { isChoosing = true }, dismiss: session.cancel
+        )
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if VersionReminder.shared.isShown {
+                VersionBanner(
+                    localizer: localizer, open: { ReleasesPage.open() }, hide: { VersionReminder.shared.hide() })
+            }
+        }
     }
 }

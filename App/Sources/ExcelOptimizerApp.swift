@@ -11,6 +11,7 @@ struct ExcelOptimizerApp: App {
             RootView()
         }
         .commands {
+            VersionCommands()
             IntakeCommands()
             ExportCommands()
             OptimizeCommands()

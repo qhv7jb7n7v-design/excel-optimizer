@@ -12,10 +12,14 @@ if root != app:
     sys.exit(f"{sys.argv[2]}: pins differ from Package.resolved; copy the changed pins over")
 PY
 
+# The age of a version is counted from its commit (XLSourceDate of Info.plist), not from the time of the build: two
+# builds of one commit stay the same. Without git the date is empty, and the app says nothing about its age.
+source_date=$(git log -1 --format=%ct 2>/dev/null || true)
+
 derived=.build/xcode
 # ARCHS on the command line reaches the package targets too, which ignore the setting of the project.
 xcodebuild -project App/ExcelOptimizer.xcodeproj -scheme ExcelOptimizer -configuration Release \
     -destination 'platform=macOS,arch=arm64' -derivedDataPath "$derived" \
-    -onlyUsePackageVersionsFromResolvedFile -quiet ARCHS=arm64 "$@" build
+    -onlyUsePackageVersionsFromResolvedFile -quiet ARCHS=arm64 "XL_SOURCE_DATE=$source_date" "$@" build
 
 echo "Built $derived/Build/Products/Release/ExcelOptimizer.app"
