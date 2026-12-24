@@ -78,10 +78,13 @@
 
 На macOS 15 и новее:
 
-1. Дважды щёлкните `ExcelOptimizer.app`. В предупреждении нажмите «Готово» — **не** «Переместить в корзину».
+1. Дважды щёлкните `ExcelOptimizer.app`. В предупреждении нажмите «Готово» — **не** «Переместить в Корзину».
 2. Откройте «Системные настройки → Конфиденциальность и безопасность» и прокрутите до раздела «Безопасность».
-3. Рядом с сообщением об Excel Optimizer нажмите «Всё равно открыть» и подтвердите паролем или Touch ID.
-4. В следующем окне снова нажмите «Всё равно открыть». Дальше приложение запускается как обычно.
+3. Рядом с сообщением об Excel Optimizer нажмите «Все равно открыть» и подтвердите паролем или Touch ID.
+4. В следующем окне снова нажмите «Все равно открыть». Дальше приложение запускается как обычно.
+
+Кнопка «Все равно открыть» видна примерно час после попытки запуска. Если её нет, откройте приложение ещё раз. Другие
+случаи — в [справке](docs/help/ru.md#установка-и-первый-запуск).
 
 Щелчок правой кнопкой → «Открыть» на macOS 15 и новее больше не обходит эту проверку — нужен путь через Системные
 настройки.
@@ -108,8 +111,8 @@ sudo install -m 755 xlopt /usr/local/bin/xlopt
 (в коде нет сетевых вызовов, это проверяет CI).
 
 > **Экспериментальная команда.** Проверка результата и аудит остатков не гарантируют, что в копии не осталось
-> данных. Просмотрите копию перед публикацией или отправкой. Некоторые копии Excel открывает только с
-> восстановлением; исправление перенесено на одну из следующих версий.
+> данных. Просмотрите копию перед публикацией или отправкой. Копию, сделанную с `--scrub-opaque`, Excel может не
+> открыть. 17 проверенных копий без этой опции открылись в Excel для Mac и для Windows.
 
 ```bash
 xlopt anonymize книга.xlsx --out обезличенная.xlsx
@@ -120,10 +123,11 @@ xlopt anonymize книга.xlsx --out обезличенная.xlsx
 - `--key-file <путь>` — ключ 32 байта: та же книга и тот же ключ дают ту же копию байт в байт. Без него ключ новый на
   каждый запуск и нигде не сохраняется. У кого есть ключ, тот может проверять догадки по словарю — храните его как
   пароль.
-- Макросы, вложенные объекты, Power Query (`DataMashup`) и подписи прочитать нельзя, поэтому без `--scrub-opaque` такая
-  книга отклоняется (код 4). С опцией они заполняются заполнителем: копия макросов и запросов Power Query лишится,
-  Excel может предложить её восстановить. XML-части не в UTF-8 тоже отклоняются, кроме `customXml` в UTF-16: он
-  обезличивается, как обычный XML. `.xlsb` не поддерживается: сохраните копию как `.xlsx`.
+- Макросы, вложенные объекты, картинки в ячейках, Power Query (`DataMashup`) и подписи прочитать нельзя, поэтому без
+  `--scrub-opaque` такая книга отклоняется (код 4). С опцией они заполняются заполнителем: копия макросов и запросов
+  Power Query лишится, Excel может предложить её восстановить. XML-части не в UTF-8 тоже отклоняются, кроме `customXml`
+  в UTF-16: он обезличивается, как обычный XML. Файл с комментариями в ZIP тоже отклоняется: сохраните книгу в Excel
+  заново. `.xlsb` не поддерживается: сохраните копию как `.xlsx`.
 - Подписанная книга — только с `--confirm signedPackage`: подпись копии станет недействительной.
 - Отчёт (`--format md|json`, `--report <путь>`) содержит только числа и имена частей пакета: ни одного значения книги и
   ни имени файла; там же — сколько текстов, чисел, формул, имён листов и адресов заменено. После записи копия
@@ -164,14 +168,16 @@ xlopt analyze Книга.xlsx --lang ru
 xlopt analyze Книга.xlsx --format json --out Книга.report.json
 ```
 
-Все опции и коды возврата — `xlopt analyze --help`. Код 0 — отчёт готов, 2 — файл отклонён (отчёт всё равно
-выводится), 64 — неверные аргументы. `anonymize` описана выше, `optimize` и `validate` — ниже.
+Все опции и коды возврата — `xlopt analyze --help`. Код 0 — отчёт готов, 2 — файл отклонён (отчёт всё равно выводится),
+3 — один из модулей анализа завершился с ошибкой, 64 — неверные аргументы, 73 — отчёт не записан. Файл, указанный в
+`--out`, команда `analyze` заменяет без вопроса, как и все команды — файл в `--report`. `anonymize` описана выше,
+`optimize` и `validate` — ниже.
 
 #### `xlopt optimize`
 
 Записывает оптимизированную копию; исходный файл не изменяется. По умолчанию применяются все операции низкого риска,
 операции среднего риска — только с `--confirm <имена>` (`signedPackage`, `iterativeCalculation`, `printerSettingsReset`
-и подтверждения из таблицы ниже):
+и подтверждения из таблиц ниже):
 
 ```bash
 xlopt optimize Книга.xlsx --dry-run                      # план и точный размер копии, ничего не записывается
@@ -181,14 +187,13 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 
 `--out` обязателен (кроме `--dry-run`); существующий `--out` не заменяется без `--overwrite`; `--out` — никогда не
 исходный файл, в том числе жёсткая или символическая ссылка на него. Расширение `--out` должно быть как у исходного
-файла, иначе код 73, в том числе с `--overwrite`: книгу с макросами под именем `.xlsx` Excel может не открыть.
-`--only` и `--skip` принимают операции (`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings` и
-операции `RANGE` из таблицы ниже) или модули (`META-001`). Коды возврата: 0 — готово, пробный прогон или оптимизировать
-нечего; 2 — файл отклонён; 4 — книгу нельзя записывать (в том числе повреждена часть исходного файла);
-5 — нужно подтверждение; 6 — проверка результата не пройдена, файл не записан;
-64 — неверные аргументы; 70 — внутренняя ошибка; 73 — цель отклонена или не записана; 130 — прервано. Отчёт выводится и
-при кодах 2, 4, 5, 6. Все опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги
-и имена листов в находках.
+файла, иначе код 73, в том числе с `--overwrite`: книгу с макросами под именем `.xlsx` Excel может не открыть. `--only`
+и `--skip` принимают операции (`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings` и операции из
+таблиц ниже) или модули (`META-001`). Коды возврата: 0 — готово, пробный прогон или оптимизировать нечего; 2 — файл
+отклонён; 4 — книгу нельзя записывать (в том числе повреждена часть исходного файла); 5 — нужно подтверждение (операция
+названа в `--only` или книга подписана); 6 — проверка результата не пройдена, файл не записан; 64 — неверные аргументы;
+70 — внутренняя ошибка; 73 — цель отклонена или не записана; 130 — прервано. Отчёт выводится и при кодах 2, 4, 5, 6. Все
+опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги и имена листов в находках.
 
 Операции с листами:
 
@@ -254,9 +259,9 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm blankSheetF
 среднего»: удаляются только точные копии на том же диапазоне. Макросы, которые обращаются к правилам по номеру, после
 объединения проверьте.
 
-`RANGE-002` и `RANGE-003` наводят порядок и могут не уменьшить файл. Если вы их подтвердили, копия сохраняется и без
-экономии; план и отчёт скажут, на сколько она больше. `--dry-run` считает размер копии точно, а экономию `RANGE-002` и
-`RANGE-003` по отдельности — примерно.
+`RANGE-002`, `RANGE-003` и `NAME-001` наводят порядок и могут не уменьшить файл. Если вы их подтвердили, копия
+сохраняется и без экономии; план и отчёт скажут, на сколько она больше. `--dry-run` считает размер копии точно, а
+экономию операций по отдельности — иногда примерно.
 
 #### `xlopt validate`
 
@@ -268,19 +273,20 @@ xlopt validate Книга.xlsx Книга.small.xlsx --lang ru
 ```
 
 Команда сделана для копий, записанных `xlopt` или приложением. Книга, пересохранённая в Excel, покажет много отличий:
-Excel перенумеровывает стили и строки. Книги `.xlsb` не сравниваются. Коды возврата: 0 — отличий нет; 6 — есть отличия;
-2 — файл нельзя сравнить или сравнение неполное (например, связь книги со стилями повторена); 64 — неверные аргументы; 70 — внутренняя ошибка; 73 — отчёт не
-записан; 130 — прервано. Отчёт не показывает, что убрано намеренно: пустые ячейки, формат пустых строк и столбцов,
-повторы одинаковых правил. Сравнение не заменяет открытие копии в Excel. Отчёт содержит имена обоих файлов и имена листов
-с отличиями.
+Excel перенумеровывает стили и общие строки. Книги `.xlsb` не сравниваются. Коды возврата: 0 — отличий нет; 6 — есть
+отличия; 2 — файл нельзя сравнить или сравнение неполное (например, связь книги со стилями повторена); 64 — неверные
+аргументы; 70 — внутренняя ошибка; 73 — отчёт не записан; 130 — прервано. Отчёт не показывает, что убрано намеренно:
+пустые ячейки, формат пустых строк и столбцов, повторы одинаковых правил. Сравнение не заменяет открытие копии в Excel.
+Отчёт содержит имена обоих файлов и имена листов с отличиями.
 
 ## Приватность
 
 - Файлы не покидают Mac: у приложения нет доступа к сети, телеметрии и журналов нет.
 - Исходный файл открывается только для чтения. Приложение не может сохранить отчёт поверх анализируемой книги.
-- **Сохранённый отчёт (Markdown или JSON) содержит имя файла, имена листов, таблиц и сводных таблиц, кодовые имена
-  VBA, до пяти имён стилей, адреса ячеек с проблемами и SHA-256 книги.** Путь к файлу и значения ячеек в отчёт не попадают. Адреса внешних связей и внешних картинок
-  заменены хешами, ключ для них новый при каждом сохранении.
+- **Сохранённый отчёт (Markdown или JSON) содержит имя файла, имена листов, таблиц и сводных таблиц, кодовые имена VBA,
+  до 200 неиспользуемых имён, до пяти имён стилей, адреса ячеек с проблемами и SHA-256 книги.** Путь к файлу и значения
+  ячеек в отчёт не попадают. Адреса внешних связей и внешних картинок заменены хешами, ключ для них новый при каждом
+  сохранении.
 - **Отчёт об оптимизации содержит SHA-256 книги и имена листов.** Имени файла, пути и значений ячеек в нём нет.
 - **Список удалённых имён и связей содержит сами имена и их содержимое,** удалённые имена называет и отчёт
   `xlopt validate`. Адреса связей и URL в списке заменены хешами, остальной текст виден.
@@ -547,6 +553,9 @@ On macOS 15 and later:
 3. Next to the message about Excel Optimizer, click “Open Anyway” and confirm with your password or Touch ID.
 4. In the next window, click “Open Anyway” again. From then on the app opens as usual.
 
+The “Open Anyway” button is there for about an hour after you try to open the app. If it is not, open the app once more.
+Other cases are in the [help](docs/help/en.md#installation-and-first-launch).
+
 Control-click → Open no longer bypasses this check on macOS 15 and later: use System Settings.
 
 #### The `xlopt` command line
@@ -571,8 +580,8 @@ length: to show a developer the structure and the formulas of a file without sho
 changed and the data does not leave the Mac (the code has no network calls; CI checks that).
 
 > **Experimental command.** The result check and the audit of left-overs do not guarantee that no data is
-> left in the copy. Look the copy over before you publish or send it. Excel opens some copies only with a repair;
-> the fix has moved to a later version.
+> left in the copy. Look the copy over before you publish or send it. Excel may not open a copy made with
+> `--scrub-opaque`. The 17 copies we checked without this option opened in Excel for Mac and for Windows.
 
 ```bash
 xlopt anonymize book.xlsx --out anonymized.xlsx
@@ -583,10 +592,11 @@ xlopt anonymize book.xlsx --out anonymized.xlsx
 - `--key-file <path>` is a 32-byte key: the same book and key give the same copy byte for byte. Without it the key is
   new on every run and is kept nowhere. Whoever has the key can check guesses against a dictionary: keep it like a
   password.
-- Macros, embedded objects, Power Query (`DataMashup`) and signatures cannot be read, so without `--scrub-opaque` such
-  a book is refused (code 4). With it they are filled with a filler: the copy loses the macros and Power Query
-  queries, and Excel may offer to repair it. XML parts not in UTF-8 are refused too, except `customXml` in UTF-16:
-  it is anonymized like ordinary XML. `.xlsb` is not supported: save a copy as `.xlsx`.
+- Macros, embedded objects, pictures in cells, Power Query (`DataMashup`) and signatures cannot be read, so without
+  `--scrub-opaque` such a book is refused (code 4). With it they are filled with a filler: the copy loses the macros and
+  Power Query queries, and Excel may offer to repair it. XML parts not in UTF-8 are refused too, except `customXml` in
+  UTF-16: it is anonymized like ordinary XML. A file with comments in its ZIP is refused as well: save the book again in
+  Excel. `.xlsb` is not supported: save a copy as `.xlsx`.
 - A signed book needs `--confirm signedPackage`: the signature of the copy becomes invalid.
 - The report (`--format md|json`, `--report <path>`) holds numbers and names of package parts only: no value of the
   book and no file name; it also counts the texts, numbers, formulas, sheet names and addresses replaced. The
@@ -629,13 +639,15 @@ xlopt analyze Book.xlsx --format json --out Book.report.json
 ```
 
 All options and exit codes: `xlopt analyze --help`. Exit code 0 — the report is made, 2 — the file is rejected (the
-report is still printed), 64 — wrong arguments. `anonymize` is described above, `optimize` and `validate` below.
+report is still printed), 3 — one of the analysis modules ended with an error, 64 — wrong arguments, 73 — the report was
+not written. `analyze` replaces the file named in `--out` without asking, and so do all commands with the file in
+`--report`. `anonymize` is described above, `optimize` and `validate` below.
 
 ##### `xlopt optimize`
 
 Writes an optimized copy; the source file is never changed. By default every low-risk operation is applied;
 medium-risk ones only with `--confirm <names>` (`signedPackage`, `iterativeCalculation`, `printerSettingsReset`
-and the confirmations of the table below):
+and the confirmations of the tables below):
 
 ```bash
 xlopt optimize Book.xlsx --dry-run                      # the plan and the exact size of the copy; nothing is written
@@ -644,15 +656,15 @@ xlopt optimize Book.xlsx --out Book.small.xlsx --confirm printerSettingsReset --
 ```
 
 `--out` is required (except with `--dry-run`); an existing `--out` is not replaced without `--overwrite`; `--out` is
-never the source, not even a hard or symbolic link to it. `--out` must have the extension of the original file, otherwise
-the code is 73, with `--overwrite` too: Excel may not open a workbook with macros named `.xlsx`.
-`--only` and `--skip` take operations (`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings` and the
-`RANGE` operations of the table below) or modules (`META-001`). Exit codes: 0 — done, dry run, or nothing to optimize;
-2 — the file is rejected; 4 — the book may not be written (also when a part of the source is damaged);
-5 — a confirmation is needed; 6 — validation of the result failed, nothing is written;
-64 — wrong arguments; 70 — internal error; 73 — the target is refused or not written; 130 — interrupted. The report is
-printed with codes 2, 4, 5 and 6 too. All options: `xlopt optimize --help`.
-The report contains the SHA-256 of the workbook and the names of sheets in its findings.
+never the source, not even a hard or symbolic link to it. `--out` must have the extension of the original file,
+otherwise the code is 73, with `--overwrite` too: Excel may not open a workbook with macros named `.xlsx`. `--only` and
+`--skip` take operations (`PKG-001`, `PKG-003`, `META-001.thumbnail`, `META-001.printerSettings` and the operations of
+the tables below) or modules (`META-001`). Exit codes: 0 — done, dry run, or nothing to optimize; 2 — the file is
+rejected; 4 — the book may not be written (also when a part of the source is damaged); 5 — a confirmation is needed (the
+operation is named in `--only`, or the workbook is signed); 6 — validation of the result failed, nothing is written; 64
+— wrong arguments; 70 — internal error; 73 — the target is refused or not written; 130 — interrupted. The report is
+printed with codes 2, 4, 5 and 6 too. All options: `xlopt optimize --help`. The report contains the SHA-256 of the
+workbook and the names of sheets in its findings.
 
 Operations on sheets:
 
@@ -718,9 +730,9 @@ A medium-risk operation is selected by itself once all its confirmations are giv
 out. `RANGE-003` does not merge rules for duplicate and unique values, top and bottom, above and below average: only exact
 copies on the same range are removed. Check macros that refer to rules by number after a merge.
 
-`RANGE-002` and `RANGE-003` tidy the workbook up and may not make the file smaller. Once you confirm them, the copy is
-saved even without a saving; the plan and the report say by how much it is larger. `--dry-run` gives the exact size of the
-copy, but the savings of `RANGE-002` and `RANGE-003` taken alone are approximate.
+`RANGE-002`, `RANGE-003` and `NAME-001` tidy the workbook up and may not make the file smaller. Once you confirm them,
+the copy is saved even without a saving; the plan and the report say by how much it is larger. `--dry-run` gives the
+exact size of the copy, but the savings of operations taken alone may be approximate.
 
 ##### `xlopt validate`
 
@@ -732,19 +744,21 @@ xlopt validate Book.xlsx Book.small.xlsx --lang en
 ```
 
 It is made for copies written by `xlopt` or the app. A workbook saved again in Excel shows many differences, because
-Excel renumbers styles and rows. `.xlsb` workbooks are not compared. Exit codes: 0 — no differences; 6 — there are
-differences; 2 — a file cannot be compared, or the comparison is incomplete (for example, the relationship to the styles is repeated); 64 — wrong arguments; 70 — internal error;
-73 — the report was not written; 130 — interrupted. The report does not show what was removed on purpose: empty cells,
-formats of empty rows and columns, repeats of identical rules. The comparison does not replace opening the copy in Excel. The report
-contains the names of both files and of the sheets that differ.
+Excel renumbers styles and shared strings. `.xlsb` workbooks are not compared. Exit codes: 0 — no differences; 6 — there
+are differences; 2 — a file cannot be compared, or the comparison is incomplete (for example, the relationship to the
+styles is repeated); 64 — wrong arguments; 70 — internal error; 73 — the report was not written; 130 — interrupted. The
+report does not show what was removed on purpose: empty cells, formats of empty rows and columns, repeats of identical
+rules. The comparison does not replace opening the copy in Excel. The report contains the names of both files and of the
+sheets that differ.
 
 ### Privacy
 
 - Files never leave your Mac: the app has no network access, no telemetry and no logs.
 - The source file is opened read-only. The app cannot save a report over the workbook it analyzes.
 - **A saved report (Markdown or JSON) contains the file name, the names of sheets, tables and PivotTables, VBA code
-  names, up to five style names, the addresses of cells with problems and the SHA-256 of the workbook.** The file path and cell values are not included. Addresses of external
-  links and external images are replaced with hashes under a new key on each save.
+  names, up to 200 unused defined names, up to five style names, the addresses of cells with problems and the SHA-256 of
+  the workbook.** The file path and cell values are not included. Addresses of external links and external images are
+  replaced with hashes under a new key on each save.
 - **An optimization report contains the SHA-256 of the workbook and the names of sheets.** It holds no file name, no path
   and no cell values.
 - **The list of removed names and links contains the names and what they refer to,** and an `xlopt validate` report names

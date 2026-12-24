@@ -11,9 +11,11 @@ This help describes version 0.5. What has changed is in the [release notes of 0.
 - [Styles](#styles)
 - [Workbooks from Google Sheets](#workbooks-from-google-sheets)
 - [Optimization](#optimization)
+- [Confirmations](#confirmations)
 - [Operations](#operations)
 - [Special cases](#special-cases)
 - [Checking the copy, and refusals](#checking-the-copy-and-refusals)
+- [What saved reports contain](#what-saved-reports-contain)
 - [The xlopt command line](#the-xlopt-command-line)
 - [Updates](#updates)
 - [Questions and problems](#questions-and-problems)
@@ -65,36 +67,48 @@ The warning appears because the app does not have a paid Apple signature. You ne
 that the archive was downloaded intact, compare it with `SHA256SUMS`: the
 [README](../../README.md#checking-the-checksum) explains how.
 
+If the app does not open:
+
+- **There is no “Open Anyway” button.** macOS shows it for about an hour after you try to open the app. Open the app
+  once more, click “Done” and go back to “Privacy & Security”.
+- **There is still no button, and it is a work Mac.** An administrator may have closed these settings. Ask them.
+- **macOS says that the app is damaged.** Do not work around this message. Delete the file, download the archive again
+  from the Releases page and compare the checksum.
+
 ## Analyzing a workbook
 
 Drop a workbook on the window or click “Choose File…” (⌘O). The analysis writes nothing. Esc cancels it.
+The sections of the report are listed in the sidebar.
 
-**Overview** — whether the file can be worked with. “Analysis only” means that a copy cannot be written; the reason is in
-“Problems” and on the “Overview”.
+**Overview** — whether the file can be worked with. “Analysis only” means that a copy cannot be written; the reason is
+given there too.
 
 **Weight Map** — what takes up space. An Excel file is an archive of parts: sheets, images, styles and so on.
 
-- “Compressed” — how much the part takes in the file. This is the number that affects the size.
+- “Weight” — how much the part takes in the file, with the service records of the archive. This is the number that
+  affects the size.
+- “Compressed” — the same without the service records.
 - “Uncompressed” — how much data it holds once unpacked. Sheets compress a lot, images hardly at all.
-- “Share of file” — its contribution to the total size. Start with the largest shares.
+- “Share of file” — the contribution of a category to the total size. Start with the largest shares.
 - “Unused” — nothing refers to the part. The app does not remove such parts.
 
-**Structure** — sheets, hidden ones too, tables, PivotTables, defined names, macros, external links, styles.
+**Structure** — sheets, hidden ones too, tables, PivotTables, charts, defined names, macros, external links, styles.
 
 **Images** — sizes, exact duplicates and external images.
 
-**Styles** — how many formats and styles the workbook has, which are unused, how much space the style table takes.
+**Styles** — how many formats and styles the workbook has, how many are unused, how much space the style table takes.
 
 **Problems** — what deserves your attention, see [Problems](#problems).
 
-To save a report, choose “File → Export Report”. **The report contains the file name, the names of sheets, tables and
-PivotTables, up to five style names, the addresses of cells with problems and the SHA-256 of the workbook.** It has no cell
-values, apart from the names of errors (such as `#N/A`). Look it through before you send it to anyone.
+**Optimization** — the operations that can be carried out, see [Optimization](#optimization).
+
+To save a report, choose “File → Export Report”, as Markdown (to read) or as JSON (for programs). It contains the names
+of the file and the sheets: before you send it to anyone, see [what saved reports contain](#what-saved-reports-contain).
 
 ## Problems
 
-The section gathers what deserves attention, by topic: “The workbook may not open”, formulas, links, names, styles,
-formatting, sheets, file. Cases of one kind are one line. Under the name of a problem:
+The section gathers what deserves attention, by topic: “The workbook may not open”, formulas, compatibility, links,
+names, styles, formatting, sheets, file. Cases of one kind are one line. Under the name of a problem there usually are:
 
 - errors and warnings have “What it can lead to”, notes have “Why it matters”;
 - “What to do”;
@@ -104,10 +118,24 @@ formatting, sheets, file. Cases of one kind are one line. Under the name of a pr
 Levels: **error** — something in the file is broken or cannot be read; **warning** — a possible problem or a cause of extra
 weight; **note** — good to know. Everything else the analysis noticed is folded into “Notes” below the section.
 
-If the app says that the workbook may not open in Excel, it says so once more before a copy is saved. The cause is in the
-original workbook: the app does not change formulas, so the copy behaves the same. Names are the exception: if the cause is
-in a name that nothing uses, the [removal of unused names](#removal-of-unused-names) may clear it. Check such a copy in
-Excel.
+### “The workbook may not open in Excel”
+
+It means that the workbook has something with which Excel did not open a workbook in our tests: a reference to an
+external link that is not in the file, a reference to a deleted table column, or a Google Sheets formula written in a
+way Excel does not accept. This is a warning, not a verdict: first try to open the original workbook.
+
+- **It opens** — nothing needs to be done.
+- **It does not open** — do what is written under “What to do”: take the workbook from a backup, create it again in the
+  program it came from, or correct the formulas in Google Sheets and download it again.
+
+Before a copy is saved the app repeats the warning (`xlopt optimize` does not show it, only `xlopt analyze` does). The
+cause is in the original workbook: the app does not change formulas, so the copy behaves the same. Names are the
+exception: if the cause is in a name that nothing uses, the [removal of unused names](#removal-of-unused-defined-names)
+may clear it. Check such a copy in Excel.
+
+The app does not know every cause: no warning does not mean that the workbook is sure to open.
+
+### Errors in formulas
 
 The app only shows formulas with errors: references to deleted cells, names that have lost their reference, references to
 links the workbook does not have, errors saved in cells. Formulas of `.xlsb` workbooks are not checked.
@@ -137,7 +165,8 @@ copy it saves behaves like the original workbook. The list of what is found is n
 
 ## Optimization
 
-1. Scroll to the “Optimization” section (⇧⌘O). Low-risk operations are already selected, medium-risk ones are not.
+1. Choose the “Optimization” section in the sidebar (⇧⌘O). Low-risk operations are already selected, medium-risk ones
+   are not.
 2. Select the operations you need. “Total of the selection” shows how large the file will be.
 3. Click “Save an optimized copy…” (⌘S). If medium-risk operations are selected or the workbook is signed, the app asks
    you to confirm each consequence separately.
@@ -146,8 +175,30 @@ copy it saves behaves like the original workbook. The list of what is found is n
 
 The savings of single operations cannot simply be added up: a part of them is shared. Trust “Total of the selection”.
 
-To save the optimization report, use the result screen or “File → Export Report → Optimization Report”. **It contains the
-names of sheets and the SHA-256 of the workbook,** but no file name and no cell values.
+To save the optimization report, use the result screen (“Save report…”) or “File → Export Report → Optimization Report”.
+
+## Confirmations
+
+Medium-risk operations are not selected beforehand. They do not change the look of the sheets or the values, but they
+may get in the way of later work. Before saving, the app shows the window “Confirm before saving”, where you tick each
+consequence separately. In `xlopt` you write a name after `--confirm` instead.
+
+| In the window | When it is asked | What you risk | Name for `--confirm` |
+| --- | --- | --- | --- |
+| Digital signature | the workbook is signed, with any operation | the signature of the copy becomes invalid | `signedPackage` |
+| Iterative calculation | the calculation chain is removed, and iterative calculation is on or could not be determined | the result may change after a recalculation | `iterativeCalculation` |
+| Printer settings | printer settings are removed | the tray, two-sided printing and other driver settings are reset | `printerSettingsReset` |
+| Used range | empty cells or formats are removed in a workbook with macros | a macro may go through fewer rows | `usedRangeChange` |
+| Format for future input | formats of rows and columns past the data are removed | a date entered later may show as a number, a code may lose its leading zeros | `futureInputFormat` |
+| Sheets without data | sheets without data are cleaned | blank forms lose the formats set in advance | `blankSheetFormats` |
+| Conditional formatting rules | identical rules are merged | editing a merged rule changes its whole range | `conditionalFormatMerge` |
+| Remove unused names | names are removed | other workbooks, documents and queries that need them will show an error | `definedNameRemoval` |
+| Remove ordinary and hidden names | the group “Ordinary” or “Hidden” is ticked | names for navigation and settings of add-ins are lost | `plainNameRemoval` |
+| Remove unused external links | external links are removed | the saved data of other workbooks is lost | `externalLinkRemoval` |
+| Macros and style names | styles are removed or merged in a workbook with macros | a macro that refers to a style by name will stop with an error | `macrosMayUseStyleNames` |
+| Merging styles | identical styles are merged | editing a merged style changes all its cells | `namedStyleMerge` |
+
+The original file does not change: if a consequence shows up, go back to it.
 
 ## Operations
 
@@ -231,13 +282,15 @@ are in four groups, and the checkbox is on a group:
 | Hidden | names hidden from the Name Manager | no |
 
 Ordinary and hidden names also need the confirmation `plainNameRemoval`. The card itself is not selected until you turn
-it on. “Show the list…” opens the names: the name, the sheet, the group and what it refers to. The list holds everything that can be
-removed, unticked groups included, and can be saved to a file. Link addresses and URLs in it are replaced by hashes, but
-other text of a name, such as a server name or an e-mail address, stays readable: check the list before you send it.
+it on. “Show the list…” opens the names: the name, the sheet, the group and what it refers to. The list holds everything
+that can be removed, unticked groups included, and can be saved to a file. Link addresses and URLs in it are replaced by
+hashes, but other text of a name, such as a server name or an e-mail address, stays readable: check the list before you
+send it.
 
 **What you risk:** references to these names from other workbooks, Word documents, queries and macros outside cannot be
-checked. They will show an error. A name that a formula or a macro composes from pieces (INDIRECT, EVALUATE) is not found. The
-same goes for an address in HYPERLINK composed from pieces: it is not recognized, and the name it leads to may be removed.
+checked. They will show an error. A name that a macro composes from pieces is not found. If formulas compose names from
+pieces (INDIRECT, EVALUATE), only broken names are offered for removal. An address in HYPERLINK composed from pieces is
+not recognized either: the name it leads to may be removed.
 
 **When not to select:** the names were made for navigation, for another workbook or for an add-in.
 
@@ -265,8 +318,9 @@ stop with an error. Other workbooks and add-ins that take a style of this workbo
 
 ### Merging of identical cell styles
 
-`STYLE-002`, medium risk, confirmation `namedStyleMerge`, in workbooks with macros `macrosMayUseStyleNames` as well. Cell styles that look the same become one. The built-in style
-stays. Cells look the same, but some of them will have another style name.
+`STYLE-002`, medium risk, confirmation `namedStyleMerge`, in workbooks with macros `macrosMayUseStyleNames` as well.
+Cell styles that look the same become one. The built-in style stays. Cells look the same, but some of them will have
+another style name.
 
 **What you risk:** editing a merged style changes all its cells at once. Add-ins and macros that look a style up by name may
 not find it or may get another answer. After a merge into the Normal style, Ctrl+End may stop earlier.
@@ -294,8 +348,8 @@ the confirmation `usedRangeChange`. After the optimization, run the main macros 
 If a macro refers to conditional formatting rules by number, check it after merging rules as well.
 
 Names and external links are searched for in the text of the macros too. A name that a macro composes from pieces is not
-found, and the same goes for a style name. If the text of the macros cannot be read, the only names removed are the broken ones and those that point to other
-workbooks.
+found, and the same goes for a style name. If the text of the macros cannot be read, the only names removed are the
+broken ones and those that point to other workbooks.
 
 ### Conditional formatting
 
@@ -323,20 +377,46 @@ The copy is first written to a temporary file and appears in the chosen folder o
 - **File check:** the copy can be read, untouched parts match the original ones, the relationships between parts are
   intact, the original file has not changed.
 - **Comparison of sheets:** if an operation changed cells, rows, columns or rules, the values, formulas and visible
-  formatting are compared with the original ones.
+  formatting are compared with the original ones. After names, links and styles are removed, the app checks that nothing
+  refers to what is gone and that the cells look the same.
 
-The check does not replace opening the copy in Excel: the app does not run Excel itself. Before a release we open copies
-in Excel for Mac, but not in Excel for Windows.
+The check does not replace opening the copy in Excel: the app does not see how Excel itself will show the workbook. That
+is why before a release we open copies of test and public workbooks in Excel. The copies made by version 0.5 were
+checked in the Russian Excel for Mac and, on one computer, in the Russian Excel for Windows (16.0.14334). No copy was
+damaged. One difference was found on Windows: in a test workbook whose sheet has a row height of its own, 17 rows
+without data became 1.1 points taller. Not checked: the English Excel, printing and macros on Windows, and the app with
+VoiceOver.
+
+### Why the copy was not saved
+
+Whatever the refusal, the original file stays as it was. The app gives the reason on the screen and the technical side
+in “Details”.
 
 | What you see | What it means and what to do |
 | --- | --- |
 | “The result check failed” or “Copy not saved: the check found a difference” | There is no copy, and the original file is intact. Most likely this is an error in the app. Go back to the plan, deselect the operations that change sheets, and [tell us](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues) |
-| “The copy cannot be saved” | The file is built in an unusual way and cannot be changed safely. The reason is in “Problems” |
+| “The copy cannot be saved” | The file is damaged or built in an unusual way and cannot be changed safely. The reason is in “Details” and on the “Overview”. Try to open the workbook in Excel, save it again and open the new file here |
 | “The original file has changed” | It was saved after the analysis. Open it again |
-| “It cannot be saved here” | The name belongs to the original file or to a file that has just appeared, or the extension is not that of the original file. Choose another name or place |
-| “The copy could not be written” | The message gives the reason. If there is too little space or the disk does not allow a safe write, choose another place. |
+| “It cannot be saved here” | You chose the original file itself, or the extension is not the same as its extension. Choose another name or place |
+| “The copy could not be written” | There is too little space, a disk error, or this disk does not allow a safe write. Free some space or choose a folder on this Mac |
 | “A part of the workbook cannot be read” | Most likely the file is damaged. Open it in Excel, save a copy and try with that copy |
+| “Internal error” | This is an error in the app. Open the workbook again; if that does not help, deselect some of the operations and [tell us](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues) |
+| The button “Save an optimized copy…” is not available | No operation is selected, the selected ones do not make the file smaller, or the original file is still being checked. The reason is under the button |
 | “There is nothing to optimize here” | The selected operations do not make the file smaller. No copy is created |
+
+## What saved reports contain
+
+Look a report through before you send it: the names of files and sheets may themselves tell too much.
+
+| File | What it contains | What it does not |
+| --- | --- | --- |
+| Analysis report | the file name and the SHA-256; the names of sheets, tables and PivotTables, VBA code names; up to 200 unused names; up to five style names; the addresses of cells with problems (up to five in a line), the names of errors and functions | the path of the file; cell values; the text of formulas; the addresses of external links and images, which are replaced by hashes |
+| Optimization report | the SHA-256; the sizes; what was done and what was not; the names of sheets | the file name and path; cell values; the removed names themselves, only their number |
+| List of names and links (“Save the list…”, `--removed-list`) | the names, their sheets and what they contain; link addresses and URLs are replaced by hashes | cell values. But what a name contains stays readable: it may be a number, a text, a server name or an e-mail address |
+| `xlopt validate` report | the names of both files, the names of the sheets that differ, the removed names | cell values |
+
+The SHA-256 is a fingerprint of the file. The workbook cannot be restored from it, but it can show that two people have
+the same file.
 
 ## The xlopt command line
 
@@ -399,12 +479,18 @@ Compare the original file and the copy:
 xlopt validate Book.xlsx Book.small.xlsx --lang en
 ```
 
-`validate` is meant for copies written by Excel Optimizer. If you save the copy again in Excel, the command may find many
-differences: Excel renumbers styles and shared strings. It does not compare `.xlsb` workbooks. Its
-report contains the names of both files and of the sheets that differ.
+`validate` is meant for copies written by Excel Optimizer. If you save the copy again in Excel, the command may find
+many differences: Excel renumbers styles and shared strings. It does not compare `.xlsb` workbooks.
 
 With `--removed-list <file>` the command also writes the list of removed names and links; an existing file is replaced
 only with `--overwrite`.
+
+**A report replaces an existing file without asking.** This is so for `--out` of `analyze` and `--report` of the other
+commands: do not name a file there that you need. The copy of the workbook and the list of what was removed are not
+replaced without `--overwrite`.
+
+If the confirmation of an operation is not given, `optimize` just leaves the operation out. Code 5 appears when the
+operation is named in `--only` or the workbook is signed.
 
 Exit codes:
 
@@ -414,11 +500,11 @@ Exit codes:
 | 2 | the file was rejected or could not be read; for `validate`, it cannot be compared or the comparison is incomplete |
 | 3 | `analyze`: one of the analysis modules ended with an error |
 | 4 | `optimize`: a copy of this workbook cannot be written. `anonymize`: the copy cannot be made |
-| 5 | a confirmation is needed |
+| 5 | a confirmation is needed, no copy was written |
 | 6 | `optimize`: the check failed, no copy was written; `validate`: the workbooks differ |
 | 64 | wrong arguments |
 | 70 | internal error |
-| 73 | the copy or the report was not written: the file already exists, it is the original file, `--out` has a different extension from the original, or there was a disk error |
+| 73 | the copy, the list or the report was not written: a copy or a list with this name already exists, the original file was named, `--out` has a different extension from the original, or there was a disk error |
 | 130 | interrupted |
 
 In scripts, check not only for code 0 but also that the copy exists: if there is nothing to reduce, no file is created.
@@ -467,8 +553,8 @@ Look at the weight map. If the space is taken by images or by the data itself, t
 version.
 
 **Why did the copy get larger?**
-This happens if only the removal of formats or the merging of rules is confirmed: they tidy up rather than save space. The
-plan says so before you save.
+This happens if the only operations selected are those that tidy up rather than save space: removal of formats, merging
+of rules, removal of names. The plan says so before you save.
 
 **The app says that the extension does not match the content.**
 For example, a workbook with macros was renamed to `.xlsx`. Give it back the right extension (the app names it) and
@@ -478,8 +564,9 @@ open the file again.
 Open it in Excel, agree to the repair, save a copy and open that copy here.
 
 **Excel offers to repair the optimized copy.**
-Check whether the original workbook opens: if the app said before saving that the workbook may not open, the cause is in it.
-Otherwise do not use the copy, and tell us. The original file has not changed.
+Check whether the original workbook opens: if the app said before saving that [it may not
+open](#the-workbook-may-not-open-in-excel), the cause is in it. Otherwise do not use the copy, and tell us. The original
+file has not changed.
 
 **How do I report a problem?**
 Write to [Issues](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues): the versions of macOS and Excel Optimizer,
