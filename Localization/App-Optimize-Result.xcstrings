@@ -790,13 +790,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The result check failed. Most likely this is an error of Excel Optimizer, not of your workbook. If you report it, you can attach the analysis report (File → Export Report), but it contains the file and sheet names: look it over before you send it."
+            "value": "The result check failed. Most likely this is an error of Excel Optimizer, not of your workbook. If you report it, you can attach the analysis report (File → Export Report), but it contains the names of the file, sheets and tables and other names from the workbook: look it over before you send it."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверка результата не пройдена. Скорее всего, это ошибка Excel Optimizer, а не вашей книги. Если вы напишете о ней, можно приложить отчёт анализа («Файл → Экспорт отчёта»), но в нём есть имена файла и листов: просмотрите его перед отправкой."
+            "value": "Проверка результата не пройдена. Скорее всего, это ошибка Excel Optimizer, а не вашей книги. Если вы напишете о ней, можно приложить отчёт анализа («Файл → Экспорт отчёта»), но в нём есть имена файла, листов, таблиц и другие имена из книги: просмотрите его перед отправкой."
           }
         }
       }

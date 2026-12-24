@@ -193,7 +193,7 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 отклонён; 4 — книгу нельзя записывать (в том числе повреждена часть исходного файла); 5 — нужно подтверждение (операция
 названа в `--only` или книга подписана); 6 — проверка результата не пройдена, файл не записан; 64 — неверные аргументы;
 70 — внутренняя ошибка; 73 — цель отклонена или не записана; 130 — прервано. Отчёт выводится и при кодах 2, 4, 5, 6. Все
-опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги и имена листов в находках.
+опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги и имена листов.
 
 Операции с листами:
 
@@ -664,7 +664,7 @@ rejected; 4 — the book may not be written (also when a part of the source is d
 operation is named in `--only`, or the workbook is signed); 6 — validation of the result failed, nothing is written; 64
 — wrong arguments; 70 — internal error; 73 — the target is refused or not written; 130 — interrupted. The report is
 printed with codes 2, 4, 5 and 6 too. All options: `xlopt optimize --help`. The report contains the SHA-256 of the
-workbook and the names of sheets in its findings.
+workbook and the names of sheets.
 
 Operations on sheets:
 

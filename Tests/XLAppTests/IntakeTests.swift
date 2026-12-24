@@ -57,7 +57,7 @@ import XLReport
 
         let stage = text.stage(.module(ModuleID(rawValue: "A-02"), number: 2, total: 3))
 
-        #expect(stage == "Модуль 2 из 3: структура")
+        #expect(stage == "Модуль 2 из 3: Структура")
     }
 }
 
