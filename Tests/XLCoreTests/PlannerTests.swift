@@ -756,14 +756,43 @@ private let unusedStylesEdit = StyleSheetEdit(
         }
     }
 
-    @Test func theMergeOfNamesIsRefusedForNow() throws {
-        let merge = styleOpportunity("STYLE-002", .equalNames)
-        let planner = try Planner(policy: policy(), opportunities: [unusedStyles, merge])
-        for selection in [ids("STYLE-002"), ids("STYLE-002", "STYLE-003")] {
-            #expect(throws: PlanError.invalidOpportunity(merge.id, .notYetSupported)) {
-                try planner.plan(selection: selection)
-            }
+    /// `A` and `B` look alike and `Spare` is unused: the sample of `B` goes into that of `A`, and the two operations
+    /// make one edit whose numbers are those of the source.
+    @Test func theTwoStyleOperationsMakeOneEdit() throws {
+        let basis = StyleBasis(
+            part: styleSheet, samples: 4, formats: 5, formatsBySample: [1, 0, 2, 2],
+            names: [
+                StyleName(sample: 0, isUnused: false), StyleName(sample: 1, isUnused: true),
+                StyleName(sample: 2, isUnused: false, twin: StyleTwin(look: 5, rank: 0, canGo: true)),
+                StyleName(sample: 3, isUnused: false, twin: StyleTwin(look: 5, rank: 1, canGo: true)),
+            ])
+        let unused = styleOpportunity("STYLE-003", basis: basis)
+        let equal = styleOpportunity("STYLE-002", .equalNames, basis: basis)
+        var plans: [ExecutionPlan] = []
+        for order in [[unused, equal], [equal, unused]] {
+            plans.append(
+                try Planner(policy: policy(), opportunities: order).plan(selection: ids("STYLE-002", "STYLE-003")))
         }
+        #expect(plans.first == plans.last)
+        let plan = try #require(plans.first)
+        #expect(plan.styles == StyleOutcome(unusedNames: 1, mergedNames: 1, removedSamples: 2))
+        #expect(
+            plan.changes.map(\.action) == [
+                .editStyles(
+                    StyleSheetEdit(
+                        names: IndexedCut(total: 4, indices: [1, 3]), samples: IndexedCut(total: 4, indices: [1, 3]),
+                        sampleMoves: NumberMoves(
+                            moves: [NumberMove(old: 2, new: 1), NumberMove(old: 3, new: 1, isMerge: true)], expected: 6)))
+            ])
+        let alone = try Planner(policy: policy(), opportunities: [unused, equal]).plan(selection: [equal.id])
+        #expect(alone.styles == StyleOutcome(unusedNames: 0, mergedNames: 1, removedSamples: 1))
+        #expect(
+            alone.changes.map(\.action) == [
+                .editStyles(
+                    StyleSheetEdit(
+                        names: IndexedCut(total: 4, indices: [3]), samples: IndexedCut(total: 4, indices: [3]),
+                        sampleMoves: NumberMoves(moves: [NumberMove(old: 3, new: 2, isMerge: true)], expected: 3)))
+            ])
     }
 
     @Test func aWrongBasisIsRefused() throws {

@@ -1,9 +1,10 @@
 import Foundation
 import XLPackage
 
-// Cell styles for L2 (design 5.2, section 4.4; ADR-0014 §7): every cell format of the copy is on the sample and under
-// the names it was, and what went was a name nobody uses. Both `styles.xml` are read here by code of its own, and what
-// the plan or the module says of them is not asked. Rows, columns and cells point to `cellXfs` by an `s` that did not
+// Cell styles for L2 (design 5.2, sections 4.4 and 5; ADR-0014 §7): every cell format of the copy is on the sample and
+// under the names it was, or, where names were merged, on a sample that looks the same under a name that stayed; what
+// went was a name nobody uses or one of two of a look. Both `styles.xml` are read here by code of its own, and what the
+// plan or the module says of them is not asked. Rows, columns and cells point to `cellXfs` by an `s` that did not
 // change, so their look is proven without a sheet.
 
 /// One `xl/styles.xml`. Samples are `cellStyleXfs/xf`, formats are `cellXfs/xf`, names are `cellStyles/cellStyle`; all
@@ -18,6 +19,7 @@ struct L2StyleSheet: Sendable {
         let isBuiltIn: Bool
         /// Number 0 among the built-in ones: the style of a cell without a format.
         let isNormal: Bool
+        let isHidden: Bool
         /// Nothing in it but what is known to mean nothing to a book without the style.
         var isPlain: Bool
     }
@@ -27,6 +29,9 @@ struct L2StyleSheet: Sendable {
     fileprivate(set) var samples: [L2ItemDigest] = []
     /// Of each sample: nothing in it but what ECMA-376 knows, so nothing unknown goes with it.
     fileprivate(set) var plainSamples: [Bool] = []
+    /// Of each sample: what it shows, with its number format, font, fill and border read; nil: nobody can tell, and it
+    /// is like no other.
+    fileprivate(set) var looks: [L2ItemDigest?] = []
     /// The sample of each format.
     fileprivate(set) var formats: [UInt32] = []
     fileprivate(set) var names: [Name] = []
@@ -47,8 +52,9 @@ struct L2StyleSheet: Sendable {
         return try handler.run(limits: limits)
     }
 
-    /// What went and what stayed, or nil: the copy is not the source without some names nobody is on.
-    func removal(in copy: L2StyleSheet) -> L2StyleRemoval? {
+    /// What went and what stayed, or nil: the copy is not the source without some names nobody is on. With `merging`
+    /// a format may also be on another sample that looks the same, if its own lost all its names.
+    func removal(in copy: L2StyleSheet, merging: Bool = false) -> L2StyleRemoval? {
         guard rest == copy.rest, copy.countsAreRight, formats.count == copy.formats.count else { return nil }
         let (used, usedInCopy) = (usedSamples, copy.usedSamples)
         // the names of the copy are those of the source in the same order. Two that are alike in everything compared
@@ -57,9 +63,12 @@ struct L2StyleSheet: Sendable {
         var next = 0
         for (index, name) in names.enumerated() where next < copy.names.count {
             let other = copy.names[next]
-            guard name.digest == other.digest, (name.sample == 0) == (other.sample == 0),
-                used[Int(name.sample)] == usedInCopy[Int(other.sample)]
-            else { continue }
+            guard name.digest == other.digest else { continue }
+            // a merge moves formats, so who is used says nothing then; no two names of one text may part anyway
+            if !merging {
+                guard (name.sample == 0) == (other.sample == 0), used[Int(name.sample)] == usedInCopy[Int(other.sample)]
+                else { continue }
+            }
             newIndex[index] = next
             next += 1
         }
@@ -74,32 +83,58 @@ struct L2StyleSheet: Sendable {
             if newIndex[index] != nil { isNamed[Int(name.sample)] = true }
         }
         var newSample = [Int?](repeating: nil, count: samples.count)
-        var left = 0
-        for sample in samples.indices where isNamed[sample] || !wasNamed[sample] || used[sample] {
-            guard left < copy.samples.count, samples[sample] == copy.samples[left] else { return nil }
-            newSample[sample] = left
-            left += 1
+        var survivors: [Int] = []
+        for sample in samples.indices where isNamed[sample] || !wasNamed[sample] || (!merging && used[sample]) {
+            guard survivors.count < copy.samples.count, samples[sample] == copy.samples[survivors.count] else {
+                return nil
+            }
+            newSample[sample] = survivors.count
+            survivors.append(sample)
         }
-        guard left == copy.samples.count,
+        guard survivors.count == copy.samples.count,
             samples.indices.allSatisfy({ newSample[$0] != nil || plainSamples[$0] })
         else { return nil }
 
-        // whoever stays is on the sample it was on
-        for (format, other) in zip(formats, copy.formats) where newSample[Int(format)] != Int(other) { return nil }
-        var removal = L2StyleRemoval(names: 0, samples: samples.count - left)
+        // whoever stays is on the sample it was on; who loses it goes to one under a name, that looks the same
+        for (format, other) in zip(formats, copy.formats) {
+            if let kept = newSample[Int(format)] {
+                guard kept == Int(other) else { return nil }
+                continue
+            }
+            guard Int(other) < survivors.count, isNamed[survivors[Int(other)]], let look = looks[Int(format)],
+                looks[survivors[Int(other)]] == look
+            else { return nil }
+        }
+
+        var removal = L2StyleRemoval(names: 0, samples: samples.count - survivors.count)
         // which style is Normal, and which of two with one name is meant, is for Excel to say: none of them may go
         let isNormalKnown = names.contains(where: \.isNormal)
         var bearers: [UInt64: Int] = [:]
         for name in names { for hash in name.text.hashes { bearers[hash, default: 0] += 1 } }
+        /// By look: whether a name of it stayed that is shown.
+        var stayed: [L2ItemDigest: Bool] = [:]
+        for (index, name) in names.enumerated() where newIndex[index] != nil {
+            guard let look = looks[Int(name.sample)] else { continue }
+            stayed[look] = stayed[look] == true || !name.isHidden
+        }
         for (index, name) in names.enumerated() {
             if let kept = newIndex[index] {
                 guard newSample[Int(name.sample)] == Int(copy.names[kept].sample) else { return nil }
                 continue
             }
             // sample 0 is that of every format without a number
-            guard !name.isBuiltIn, name.isPlain, name.sample != 0, !used[Int(name.sample)], isNormalKnown,
+            guard !name.isBuiltIn, name.isPlain, name.sample != 0, isNormalKnown,
                 name.text.hashes.allSatisfy({ bearers[$0] == 1 })
             else { return nil }
+            // a twin: a name of the same look that stayed, a shown one for a shown one
+            let twin = merging ? looks[Int(name.sample)].flatMap { stayed[$0] } : nil
+            let hasTwin = twin.map { $0 || name.isHidden } ?? false
+            if used[Int(name.sample)] {
+                guard hasTwin else { return nil }
+                removal.moved += 1
+            } else if !hasTwin {
+                removal.lonely += 1
+            }
             removal.names += 1
             removal.texts.formUnion(name.text.hashes)
             if let id = name.id { removal.ids.insert(id) }
@@ -156,13 +191,13 @@ struct L2StyleText: Sendable {
 package enum StyleSheetRehearsal {
     /// Of the uses of a name in other parts nothing is said here.
     package static func accepts(
-        _ cut: StyleSheetCut, limits: ReadLimits, open: () throws(PartReadError) -> any ByteSource
+        _ cut: StyleSheetCut, merging: Bool, limits: ReadLimits, open: () throws(PartReadError) -> any ByteSource
     ) throws(PartReadError) -> Bool {
         let (source, edited) = (try open(), try open())
         do throws(SheetFormError) {
             let before = try L2StyleSheet.read(source, limits: limits)
-            return before.removal(
-                in: try L2StyleSheet.read(PatchedSource(edited, patches: cut.patches), limits: limits)) != nil
+            let after = try L2StyleSheet.read(PatchedSource(edited, patches: cut.patches), limits: limits)
+            return before.removal(in: after, merging: merging) != nil
         } catch {
             return false
         }
@@ -173,6 +208,10 @@ package enum StyleSheetRehearsal {
 struct L2StyleRemoval: Sendable {
     var names: Int
     let samples: Int
+    /// Of them: those whose sample had cell formats, which a merge alone allows.
+    var moved = 0
+    /// Of them: those without a twin that stayed, which the cleanup of unused names alone allows.
+    var lonely = 0
     /// By `RemovedNames.hash`.
     fileprivate(set) var texts: Set<UInt64> = []
     fileprivate(set) var ids: Set<L2StyleID> = []
@@ -232,8 +271,11 @@ struct L2StyleID: Hashable, Sendable {
 private final class L2StyleSheetHandler: XMLTagHandler {
     private static func main(_ name: String) -> XMLName { XMLName(.spreadsheetML, name) }
     private static let elements = ["styleSheet", "cellStyleXfs", "cellXfs", "cellStyles", "xf", "cellStyle"].map(main)
+    /// The lists a look is read from, and what their entries are called.
+    private static let parts = [("numFmts", "numFmt"), ("fonts", "font"), ("fills", "fill"), ("borders", "border")]
     private static let name = XMLName(nil, "name")
-    private static let vocabulary = XMLVocabulary(elements + [name, main("alignment"), main("protection")])
+    private static let vocabulary = XMLVocabulary(
+        elements + [name, main("alignment"), main("protection")] + parts.flatMap { [main($0.0), main($0.1)] })
     // ECMA-376 Part 1, 18.8.45, 18.8.1 and 18.8.33
     private static let ofSample: [StaticString] = [
         "numFmtId", "fontId", "fillId", "borderId", "applyNumberFormat", "applyFont", "applyFill", "applyBorder",
@@ -255,6 +297,8 @@ private final class L2StyleSheetHandler: XMLTagHandler {
     private let nameID = vocabulary.id(of: name)
     private let alignment = vocabulary.id(of: main("alignment"))
     private let protection = vocabulary.id(of: main("protection"))
+    private let partLists = parts.map { vocabulary.id(of: main($0.0)) }
+    private let partEntries = parts.map { vocabulary.id(of: main($0.1)) }
 
     private let tap: L2SourceTap
     private let itemLimit: Int
@@ -273,6 +317,19 @@ private final class L2StyleSheetHandler: XMLTagHandler {
     private var scopes: [[[UInt8]: Bool]] = [[:], [:], [:]]
     /// The sample or the name that is being read; its digest is known at its end.
     private var open = OpenItem()
+    /// The list of `parts` the walk is in.
+    private var part: Int?
+    private var seenParts: Set<Int> = []
+    /// The bytes of the entry of a list or of a sample that is being read, to say what it shows.
+    private var collected: [UInt8] = []
+    private var isCollecting = false
+    /// By `parts`, without `numFmts`: fonts, fills, borders; nil: an entry nobody can read.
+    private var entries: [[[UInt8]?]] = [[], [], []]
+    private var formatCodes: [UInt32: [UInt8]] = [:]
+    /// Something in these lists could be read two ways: no sample looks like another.
+    private var looksAreUnknown = false
+    /// By sample: the four numbers and the rest of it; nil: it cannot be read.
+    private var sampleShows: [(numbers: [UInt32], rest: [UInt8])?] = []
 
     private struct OpenItem {
         var sample: UInt32 = 0
@@ -280,6 +337,7 @@ private final class L2StyleSheetHandler: XMLTagHandler {
         var id: L2StyleID?
         var isBuiltIn = false
         var isNormal = false
+        var isHidden = false
         var isPlain = true
     }
 
@@ -304,6 +362,7 @@ private final class L2StyleSheetHandler: XMLTagHandler {
             sheet.names.allSatisfy({ $0.sample < sheet.samples.count })
         else { throw .unreadable(row: nil) }
         rest.append(Array(tail))
+        sheet.looks = sampleShows.map(look(of:))
         sheet.rest = rest.finish() ?? []
         let counts = [sheet.samples.count, sheet.formats.count, sheet.names.count]
         sheet.countsAreRight = zip(written, counts).allSatisfy { written, count in written.map { $0 == count } ?? true }
@@ -317,11 +376,21 @@ private final class L2StyleSheetHandler: XMLTagHandler {
             taken = tag.start
         }
         takeText(to: tag.start, window)
+        if element.depth == 2, part != nil || list == .samples {
+            collected.removeAll(keepingCapacity: true)
+            isCollecting = true
+        }
         let known: Bool
         switch element.depth {
         case 0: known = window.withBytes(tag.range) { scan($0, scope: 0) } ?? false
-        case 1: known = startList(element, tag, window)
+        case 1:
+            startPart(element)
+            known = startList(element, tag, window)
         case 2 where list != nil: known = startItem(element, tag, window)
+        case 2 where part != nil:
+            // a foreign element in such a list would shift the numbers of those behind it
+            if element.name != part.flatMap({ partEntries[$0] }) { looksAreUnknown = true }
+            known = !isOurs(element.name)
         default:
             if isInItem, !isKnownChild(element, tag, window) { open.isPlain = false }
             known = !isOurs(element.name)
@@ -335,20 +404,125 @@ private final class L2StyleSheetHandler: XMLTagHandler {
         takeText(to: element.contentEnd, window)
         take(to: element.end, window)
         if element.depth == 0 { isFinished = true }
-        if element.depth == 1 { list = nil }
+        if element.depth == 1 { (list, part) = (nil, nil) }
+        if element.depth == 2, isCollecting {
+            isCollecting = false
+            if let part {
+                readEntry(of: part)
+                if max(formatCodes.count, entries.map(\.count).max() ?? 0) > itemLimit { return .stop }
+            }
+        }
         guard element.depth == 2, isInItem else { return .proceed }
         isInItem = false
         let digest = L2ItemDigest(item.finish() ?? [])
         if list == .samples {
             sheet.samples.append(digest)
             sheet.plainSamples.append(open.isPlain)
+            sampleShows.append(Self.shows(collected))
             return sheet.samples.count <= itemLimit ? .proceed : .stop
         }
         sheet.names.append(
             L2StyleSheet.Name(
                 digest: digest, sample: open.sample, text: open.text, id: open.id, isBuiltIn: open.isBuiltIn,
-                isNormal: open.isNormal, isPlain: open.isPlain))
+                isNormal: open.isNormal, isHidden: open.isHidden, isPlain: open.isPlain))
         return sheet.names.count <= itemLimit ? .proceed : .stop
+    }
+
+    // MARK: what a sample shows
+
+    private func startPart(_ element: borrowing XMLStartElement) {
+        part = element.name.flatMap { name in partLists.firstIndex(of: name) }
+        if let part, !seenParts.insert(part).inserted { looksAreUnknown = true }
+    }
+
+    /// An entry of `numFmts`, `fonts`, `fills` or `borders`, from its bytes.
+    private func readEntry(of part: Int) {
+        if part > 0 {
+            var text: [UInt8] = []
+            let isRead = collected.withUnsafeBufferPointer { L2Canonical.append($0, to: &text) }
+            entries[part - 1].append(isRead ? text : nil)
+            return
+        }
+        var found: [L2Attribute] = []
+        collected.withUnsafeBufferPointer { bytes in
+            guard let end = Self.tagEnd(bytes),
+                L2Tag.scan(UnsafeBufferPointer(rebasing: bytes[..<end]), into: &found),
+                let number = found.first(where: { L2Tag.equals($0.name, in: bytes, "numFmtId") })
+                    .flatMap({ Self.digits($0.value, in: bytes) }),
+                let code = found.first(where: { L2Tag.equals($0.name, in: bytes, "formatCode") }),
+                // two codes of one number: which one Excel takes is not known
+                formatCodes.updateValue(Array(bytes[code.value]), forKey: number) == nil
+            else {
+                looksAreUnknown = true
+                return
+            }
+        }
+    }
+
+    /// Past the `>` of the first tag; quoted `>` do not end it.
+    private static func tagEnd(_ bytes: UnsafeBufferPointer<UInt8>) -> Int? {
+        var quote: UInt8?
+        for (index, byte) in bytes.enumerated() {
+            if let open = quote {
+                if byte == open { quote = nil }
+            } else if byte == UInt8(ascii: "\"") || byte == UInt8(ascii: "'") {
+                quote = byte
+            } else if byte == UInt8(ascii: ">") {
+                return index + 1
+            }
+        }
+        return nil
+    }
+
+    private static let shownNumbers: [StaticString] = ["numFmtId", "fontId", "fillId", "borderId"]
+
+    /// The four numbers of a sample, and everything else in it in one order.
+    private static func shows(_ sample: [UInt8]) -> (numbers: [UInt32], rest: [UInt8])? {
+        sample.withUnsafeBufferPointer { bytes in
+            var attributes: [L2Attribute] = []
+            guard let end = tagEnd(bytes), L2Tag.scan(UnsafeBufferPointer(rebasing: bytes[..<end]), into: &attributes)
+            else { return nil }
+            var numbers = [UInt32](repeating: 0, count: shownNumbers.count)
+            var rest: [UInt8] = []
+            attributes.sort { bytes[$0.name].lexicographicallyPrecedes(bytes[$1.name]) }
+            for attribute in attributes {
+                if let place = shownNumbers.firstIndex(where: { L2Tag.equals(attribute.name, in: bytes, $0) }) {
+                    guard let number = digits(attribute.value, in: bytes) else { return nil }
+                    numbers[place] = number
+                } else {
+                    L2Canonical.append(attribute, of: bytes, to: &rest)
+                }
+            }
+            rest.append(UInt8(ascii: "/"))
+            // `<xf/>` and `<xf></xf>` are one
+            if bytes[end - 2] == UInt8(ascii: "/") { rest.append(UInt8(ascii: ">")) }
+            // what stands in the sample, and its end tag
+            guard L2Canonical.append(UnsafeBufferPointer(rebasing: bytes[end...]), to: &rest) else { return nil }
+            return (numbers, rest)
+        }
+    }
+
+    private func look(of shows: (numbers: [UInt32], rest: [UInt8])?) -> L2ItemDigest? {
+        guard !looksAreUnknown, let shows else { return nil }
+        var digest = L2Digest()
+        func add(_ bytes: [UInt8]) {
+            digest.append([UInt8(0)] + bytes)
+        }
+        if let code = formatCodes[shows.numbers[0]] {
+            add(Array("code ".utf8) + code)
+        } else {
+            add(Array("built-in \(shows.numbers[0])".utf8))
+        }
+        for (list, number) in zip(entries, shows.numbers.dropFirst()) {
+            if list.isEmpty, number == 0 {
+                add([])
+                continue
+            }
+            guard Int(number) < list.count, let text = list[Int(number)] else { return nil }
+            add(text)
+        }
+        add(shows.rest)
+        return digest.finish().map(L2ItemDigest.init)
     }
 
     /// One of the lists, or an element of one.
@@ -434,9 +608,10 @@ private final class L2StyleSheetHandler: XMLTagHandler {
             if isCalled("builtinId") {
                 open.isBuiltIn = true
                 open.isNormal = L2Tag.integer(attribute.value, in: bytes) == 0
-            } else if isCalled("name") || isCalled("xfId") || isCalled("customBuiltin") || isCalled("iLevel")
-                || isCalled("hidden")
-            {
+            } else if isCalled("hidden") {
+                open.isHidden = !(L2Tag.equals(attribute.value, in: bytes, "0")
+                    || L2Tag.equals(attribute.value, in: bytes, "false"))
+            } else if isCalled("name") || isCalled("xfId") || isCalled("customBuiltin") || isCalled("iLevel") {
                 continue
             } else if attribute.hasPrefix, L2Tag.equals(attribute.local, in: bytes, "uid"),
                 isRevision(Array(bytes[attribute.name.lowerBound..<(attribute.local.lowerBound - 1)])),
@@ -519,7 +694,79 @@ private final class L2StyleSheetHandler: XMLTagHandler {
     }
 
     private func append(_ bytes: UnsafeBufferPointer<UInt8>) {
+        if isCollecting { collected.append(contentsOf: bytes) }
         if isInItem { item.append(bytes) } else { rest.append(bytes) }
+    }
+}
+
+// MARK: - who asks for a name
+
+/// Whether the book has `GET.CELL` in its workbook part or on a macro sheet of Excel 4, in any case: with it a formula
+/// may tell what style a cell has, and the merge of styles changes that (card O-06, 2.4). The bytes of those parts are
+/// looked through, not their elements.
+package struct L2StyleNameFunction: Sendable {
+    private static let word = Array("get.cell".utf8)
+
+    private let package: ZipPackage
+    /// The workbook part and the macro sheets.
+    package let parts: [PartName]
+
+    package init(_ package: ZipPackage, graph: PackageGraph, workbook: PartName, limits: ReadLimits) {
+        self.package = ZipPackage(
+            file: package.file, index: package.index, limits: limits,
+            budget: DecompressionBudget(limit: limits.maxTotalUncompressedBytes))
+        var parts: Set<PartName> = [workbook]
+        for relationship in graph.relationships(from: workbook)
+        where relationship.kind == .xlMacrosheet || relationship.kind == .xlIntlMacrosheet {
+            if case .part(let part) = relationship.target { parts.insert(part) }
+        }
+        for part in package.index.parts {
+            let type = graph.contentTypes.contentType(of: part)?.lowercased() ?? ""
+            if part.asciiLowercased.contains("/macrosheets/") || type.hasSuffix("macrosheet+xml") {
+                parts.insert(part)
+            }
+        }
+        self.parts = parts.sorted()
+    }
+
+    /// A part that cannot be read may have it.
+    package func isThere() throws(L2Error) -> Bool {
+        for part in parts {
+            do throws(PartReadError) {
+                if try has(try package.stream(part)) { return true }
+            } catch {
+                if Task.isCancelled { throw .cancelled }
+                return true
+            }
+        }
+        return false
+    }
+
+    /// The zero bytes are left out, so that UTF-16 of either order reads as UTF-8 does for these letters.
+    private func has(_ source: any ByteSource) throws(PartReadError) -> Bool {
+        var buffer = [UInt8](repeating: 0, count: 64 << 10)
+        var matched = 0
+        while true {
+            var outcome: Result<Int, PartReadError> = .success(0)
+            buffer.withUnsafeMutableBytes { bytes in
+                do throws(PartReadError) {
+                    outcome = .success(try source.read(into: bytes))
+                } catch {
+                    outcome = .failure(error)
+                }
+            }
+            let count = try outcome.get()
+            if count == 0 { return false }
+            for byte in buffer[..<count] where byte != 0 {
+                let folded = byte >= 0x41 && byte <= 0x5A ? byte | 0x20 : byte
+                if folded == Self.word[matched] {
+                    matched += 1
+                    if matched == Self.word.count { return true }
+                } else {
+                    matched = folded == Self.word[0] ? 1 : 0
+                }
+            }
+        }
     }
 }
 

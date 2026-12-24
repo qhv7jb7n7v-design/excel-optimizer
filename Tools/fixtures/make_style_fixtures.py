@@ -281,6 +281,8 @@ def build_style002():
     s2("neg_merge_builtins.xlsx",
        book(styles([N("Title", font=1, builtin=15), N("Heading 1", font=1, builtin=16)], cellxfs=USED), TWO),
        note="two built-in styles of one look both stay")
+    s2("neg_merge_outline.xlsx", book(styles([N("RowLevel_1", font=1, builtin=1), N("Zz", font=1)], cellxfs=USED), TWO),
+       note="nothing goes into an outline style: it is not in the gallery")
     s2("neg_merge_extension.xlsx",
        book(styles([N("Alpha", font=1), N("Alpha 2", font=1, ext=True)], cellxfs=USED), TWO),
        note="a style with an extension is neither taken away nor taken into")
@@ -291,6 +293,31 @@ def build_style002():
     s2("pos_merge_macro_book.xlsm", book(styles([N("Alpha", font=1), N("Alpha 2", font=1)], cellxfs=USED), TWO, ext="xlsm"),
        {"Alpha 2": "Alpha"}, flags={"macrosMayUseStyleNames": True}, samples_after=2,
        note="macros: a line about style names besides the confirmation")
+
+
+    twins = [N("Alpha", font=1), N("Alpha 2", font=1)]
+    s2("neg_merge_sample_zero.xlsx", book(styles([N("Copy", xf=0)])), note="a name on the sample 0 stays (K-1)")
+    s2("pos_merge_sample_zero.xlsx",
+       book(styles([N("Copy", xf=0), N("Twin", font=0)], cellxfs=(0, 1)), sheet((0, 1))),
+       {"Twin": "Normal"}, samples_after=1, note="a name on the sample 0 stays; the one on its own sample goes into Normal")
+    s2("neg_merge_sample_unknown.xlsx",
+       book(styles([N("Alpha", font=1), N("Alpha 2", font=1, inner='<extLst><ext uri="{0}"/></extLst>')], cellxfs=USED), TWO),
+       note="a sample with content nobody knows stays with its name")
+    s2("pos_merge_repeated_name.xlsx",
+       book(styles([N("Same", font=1), N("Same", font=1), N("Beta", font=1), N("Beta 2", font=1)], cellxfs=(0, 1, 2, 3, 4)),
+            sheet((0, 1, 2, 3, 4))), {"Beta 2": "Beta"}, samples_after=4,
+       note="two names Same: neither goes nor takes another in")
+    s2("pos_merge_table_in_custom_xml.xlsx",
+       table_at(book(styles(twins, cellxfs=USED), TWO, table_xml=table(cols=(("A", ' dataCellStyle="Alpha 2"'), ("B", "")))),
+                "customXml/table1.xml", F.CT + "table+xml"),
+       {"Alpha": "Alpha 2"}, samples_after=2, note="a table holds a name wherever it lies")
+    s2("neg_merge_no_normal.xlsx", book(styles(twins, cellxfs=USED, normal=False), TWO), blockers=["unexpectedMarkup"],
+       note="nobody says which style is Normal")
+    asks = book(styles(twins, cellxfs=USED), TWO)
+    asks["xl/workbook.xml"] = asks["xl/workbook.xml"].replace(
+        "</workbook>", '<definedNames><definedName name="q">GET.CELL(40,Sheet1!$A$1)</definedName></definedNames></workbook>')
+    assert "GET.CELL" in asks["xl/workbook.xml"]
+    s2("neg_merge_get_cell.xlsx", asks, blockers=["macroFunction"], note="a formula asks for the name of a style")
 
 
 # ------------------------------------------------------------------ O-06

@@ -741,3 +741,114 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
         )
     }
 }
+
+// MARK: - merged names (design 5.2, sections 5 and 15)
+
+/// `Keep`, `Twin` and a sample without a name look alike; `Other` and `Normal` do not look like them.
+private let twins = StyleSheetText(
+    samples: [sample(0), sample(1), sample(1), sample(0, fill: 3), sample(1)],
+    formats: [
+        .init(attributes: "fontId=\"0\"", sample: 0), .init(attributes: "fontId=\"1\"", sample: 1),
+        .init(attributes: "fontId=\"1\"", sample: 2), .init(attributes: "fontId=\"0\"", sample: 3),
+    ],
+    names: [
+        .init("name=\"Normal\" builtinId=\"0\"", 0), .init("name=\"Keep\"", 1), .init("name=\"Twin\"", 2),
+        .init("name=\"Other\"", 3), .init("name=\"Zero\"", 0),
+    ])
+private let oneMerged = StyleOutcome(unusedNames: 0, mergedNames: 1, removedSamples: 1)
+
+/// `Twin` and its sample gone, its format on the sample with the number given (of the copy).
+private func merged(_ old: StyleSheetText, to target: Int) -> StyleSheetText {
+    var new = old.removing(names: [2], samples: [2])
+    new.formats[2].sample = target
+    return new
+}
+
+@Suite struct L2StyleMergeTests {
+    @Test func theHonestMergePasses() async throws {
+        #expect(try await differences(from: twins, to: merged(twins, to: 1), outcome: oneMerged) == [])
+    }
+
+    @Test func aHiddenNameGoesIntoAShownOne() async throws {
+        var old = twins
+        old.names[2]?.attributes += " hidden=\"1\""
+        #expect(try await differences(from: old, to: merged(old, to: 1), outcome: oneMerged) == [])
+    }
+
+    struct Lie: Sendable, CustomTestStringConvertible {
+        let testDescription: String
+        var change: @Sendable (inout StyleSheetText) -> Void = { _ in }
+        /// The sample the format of `Twin` is on in the copy.
+        var target = 1
+        var after: @Sendable (inout StyleSheetText) -> Void = { _ in }
+        var extras: [StyleBookPart] = []
+        var outcome = oneMerged
+    }
+
+    @Test(arguments: [
+        Lie(testDescription: "onto a sample that looks different", target: 0),
+        Lie(testDescription: "onto a sample without a name of the same look", target: 3),
+        Lie(testDescription: "a format left its name, which stayed", after: { $0.formats[1].sample = 3 }),
+        Lie(testDescription: "a shown name into a hidden one") { $0.names[1]?.attributes += " hidden=\"1\"" },
+        Lie(testDescription: "not declared", outcome: StyleOutcome(unusedNames: 1, mergedNames: 0, removedSamples: 1)),
+        Lie(
+            testDescription: "a table holds the name",
+            extras: [
+                StyleBookPart(
+                    "xl/tables/table2.xml", tableType,
+                    "<table xmlns=\"\(sheetML)\" id=\"2\" name=\"U\" displayName=\"U\" ref=\"A1:A2\" "
+                        + "dataCellStyle=\"Twin\"><tableColumns count=\"1\"><tableColumn id=\"1\" name=\"a\"/>"
+                        + "</tableColumns></table>")
+            ]),
+        Lie(
+            testDescription: "a macro sheet asks for the name of a style",
+            extras: [
+                StyleBookPart(
+                    "xl/macrosheets/sheet1.xml", "application/vnd.ms-excel.macrosheet+xml",
+                    "<macrosheet xmlns=\"\(sheetML)\"><f>Get.Cell(40,A1)</f></macrosheet>")
+            ]),
+        Lie(
+            testDescription: "the same, in UTF-16",
+            extras: [
+                StyleBookPart(
+                    "xl/macrosheets/sheet1.xml", "application/vnd.ms-excel.macrosheet+xml",
+                    bytes: utf16("<macrosheet xmlns=\"\(sheetML)\"><f>GET.CELL(40,A1)</f></macrosheet>"))
+            ]),
+    ])
+    func whatIsNotTheMergeIsRefused(lie: Lie) async throws {
+        var old = twins
+        lie.change(&old)
+        var new = merged(old, to: lie.target)
+        lie.after(&new)
+        #expect(
+            try await differences(from: old, to: new, extras: [table] + lie.extras, outcome: lie.outcome) == refused)
+    }
+
+    @Test func moreNamesThanDeclaredAreRefused() async throws {
+        let outcome = StyleOutcome(unusedNames: 0, mergedNames: 2, removedSamples: 1)
+        #expect(
+            try await differences(from: twins, to: merged(twins, to: 1), outcome: outcome)
+                == [L2Difference(part: stylesPart, check: .counts)])
+    }
+
+    @Test func aNameOnTheSampleOfAllFormatsStays() async throws {
+        var old = twins
+        old.names[4] = .init("name=\"Zero\"", 0)
+        var new = old
+        new.names[4] = nil
+        #expect(
+            try await differences(
+                from: old, to: new, outcome: StyleOutcome(unusedNames: 0, mergedNames: 1, removedSamples: 0))
+                == refused)
+    }
+
+    /// Fonts of different numbers may be one font, and a format of one number one code.
+    @Test func theLookIsOfWhatTheNumbersPointTo() async throws {
+        var old = twins
+        old.fonts = "<fonts count=\"3\"><font><sz val=\"11\"/></font><font><sz val=\"12\"/></font><font><sz val=\"12\"/></font></fonts>"
+        old.samples[2] = sample(2)
+        #expect(try await differences(from: old, to: merged(old, to: 1), outcome: oneMerged) == [])
+        old.fonts = "<fonts count=\"3\"><font><sz val=\"11\"/></font><font><sz val=\"12\"/></font><font><sz val=\"13\"/></font></fonts>"
+        #expect(try await differences(from: old, to: merged(old, to: 1), outcome: oneMerged) == refused)
+    }
+}

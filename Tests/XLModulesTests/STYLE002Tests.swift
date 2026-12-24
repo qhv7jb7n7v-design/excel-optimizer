@@ -1,0 +1,175 @@
+import Foundation
+import Testing
+import XLPackage
+
+@testable import XLCore
+@testable import XLModules
+
+// STYLE-002 by the whole path (design 5.2, sections 5 and 15): the module, the Planner, the write, L1 and L2, and the
+// reference's own check of the copy. What L2 refuses is in `L2StyleTests`.
+
+private struct SilentLog: CoreLog {
+    func debug(_ message: @autoclosure () -> String) {}
+    func warning(_ message: @autoclosure () -> String) {}
+}
+
+private let operation = NamedStyleMergeOptimizer.opportunityID
+private let unused = NamedStyleOptimizer.opportunityID
+
+private func propose(_ url: URL, declined: Set<WriteConfirmation> = []) async throws -> OptimizerOutput {
+    let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
+    return try await NamedStyleMergeOptimizer(declined: declined)
+        .propose(try #require(gate.package), context: try #require(gate.context))
+}
+
+private func fixture(_ name: String) -> URL { Fixtures.url("STYLE-002/\(name)") }
+
+/// `Normal`, then the names, each on a sample of its own with the given font; the cells are on the samples of `used`.
+private func book(_ names: [(String, font: Int)], used: [Int]) -> [UInt8] {
+    let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+    let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+    var parts = smallWorkbook(sheet: "<worksheet xmlns=\"\(main)\"><sheetData/></worksheet>")
+        .filter { $0.name != "xl/_rels/workbook.xml.rels" }
+    parts.append(
+        PackagePart(
+            "xl/_rels/workbook.xml.rels",
+            "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"r1\" Type=\"\(office)/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                + "<Relationship Id=\"r2\" Type=\"\(office)/styles\" Target=\"styles.xml\"/></Relationships>"))
+    func xf(_ font: Int, _ sample: Int? = nil) -> String {
+        "<xf fontId=\"\(font)\"\(sample.map { " xfId=\"\($0)\"" } ?? "")/>"
+    }
+    let samples = xf(0) + names.map { xf($0.font) }.joined()
+    let formats = xf(0, 0) + used.map { xf(names[$0 - 1].font, $0) }.joined()
+    let styles = names.enumerated().map { "<cellStyle name=\"\($1.0)\" xfId=\"\($0 + 1)\"/>" }.joined()
+    parts.append(
+        PackagePart(
+            "xl/styles.xml",
+            "<styleSheet xmlns=\"\(main)\"><fonts><font><sz val=\"11\"/></font><font><sz val=\"12\"/></font></fonts>"
+                + "<cellStyleXfs count=\"\(names.count + 1)\">\(samples)</cellStyleXfs>"
+                + "<cellXfs count=\"\(used.count + 1)\">\(formats)</cellXfs><cellStyles count=\"\(names.count + 1)\">"
+                + "<cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>\(styles)</cellStyles></styleSheet>"))
+    return zip(parts)
+}
+
+/// What `verify_named` of `Tools/fixtures/style_reference.py` finds wrong with each copy, and the names that are gone.
+private enum MergeReference {
+    struct Answer: Decodable {
+        let problems: [String]
+        let gone: [String]
+    }
+
+    static func answers(_ pairs: [[String]]) throws -> [Answer]? {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/bin/env")
+        let folder = BookReference.tools.appending(path: "fixtures").path
+        process.arguments = ["python3", "-I", "-B", "-c", script, folder]
+        let source = Pipe()
+        let output = Pipe()
+        process.standardInput = source
+        process.standardOutput = output
+        try process.run()
+        try source.fileHandleForWriting.write(contentsOf: try JSONEncoder().encode(pairs))
+        try source.fileHandleForWriting.close()
+        let data = try output.fileHandleForReading.readToEnd()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, let data else { return nil }
+        return try JSONDecoder().decode([Answer].self, from: data)
+    }
+
+    private static let script = """
+        import json, sys
+        sys.path.insert(0, sys.argv[1])
+        import style_reference as R
+        names = lambda parts: [s.get("name") for s in R.sheet_styles(parts)[1]["cellStyles"]]
+        result = []
+        for pair in json.load(sys.stdin):
+            old, new = map(R.load, pair)
+            left = names(new)
+            gone = names(old)
+            for name in left:
+                gone.remove(name)
+            result.append({"problems": R.verify_named(old, new, merge=True), "gone": gone})
+        json.dump(result, sys.stdout)
+        """
+}
+
+@Suite struct STYLE002Tests {
+    @Test(.enabled(if: BookReference.isAvailable, "python3 is not available"))
+    func everyFixtureIsWritten() async throws {
+        try await inTemporaryFolder { folder in
+            var pairs: [[String]] = []
+            var wanted: [(file: String, gone: [String])] = []
+            for (file, expected) in try expectations("STYLE-002").sorted(by: { $0.key < $1.key }) {
+                let into = expected.object?["into"]?.object ?? [:]
+                let source = try await RangeSource(fixture(file), optimizers: [NamedStyleMergeOptimizer()])
+                guard !into.isEmpty else {
+                    #expect(source.offered.isEmpty, "\(file)")
+                    let blockers = expected.object?["blockers"]?.array?.compactMap(\.string) ?? []
+                    let findings = try await propose(source.url).findings.map(\.code.rawValue)
+                    #expect(findings == blockers.map { "STYLE-002.\($0)" }, "\(file)")
+                    continue
+                }
+                let found = try #require(source.opportunities.first, "\(file)")
+                let holdsMacros = file.hasSuffix(".xlsm")
+                #expect(found.id == operation && found.benefit == .tidy && found.risk == .medium, "\(file)")
+                #expect(
+                    Set(found.confirmations)
+                        == (holdsMacros ? [.namedStyleMerge, .macrosMayUseStyleNames] : [.namedStyleMerge]), "\(file)")
+                #expect(!found.selectedByDefault, "\(file)")
+
+                let copy = folder.appending(path: file)
+                let report = try await source.write([operation], to: copy)
+                #expect(report.l1.passed && report.l2?.passed == true, "\(file)")
+                #expect(
+                    differingParts(try await partDigests(source.url), try await partDigests(copy)) == [
+                        "/xl/styles.xml"
+                    ],
+                    "\(file)")
+                #expect(try await propose(copy).opportunities.isEmpty, "\(file): a second run finds more")
+                pairs.append([source.url.path, copy.path])
+                wanted.append((file, Array(into.keys)))
+            }
+            #expect(pairs.count == 13, "\(pairs.count)")
+            let answers = try #require(try MergeReference.answers(pairs), "the reference failed")
+            for (answer, want) in Swift.zip(answers, wanted) {
+                #expect(answer.problems == [], "\(want.file)")
+                #expect(answer.gone.sorted() == want.gone.sorted(), "\(want.file)")
+            }
+        }
+    }
+
+    /// `One` and `Twin 2` are used and look alike, `Also` looks the same and nobody uses it, and `Spare` looks like
+    /// `Normal`: both operations at once, and the merge alone.
+    @Test(.enabled(if: BookReference.isAvailable, "python3 is not available"))
+    func theUnusedAndTheEqualGoTogether() async throws {
+        let bytes = book([("Spare", 0), ("One", 1), ("Twin 2", 1), ("Also", 1)], used: [2, 3])
+        try await withFile(bytes, extension: "xlsx") { url in
+            let source = try await RangeSource(url, optimizers: [NamedStyleOptimizer(), NamedStyleMergeOptimizer()])
+            #expect(Set(source.opportunities.map(\.id)) == [unused, operation])
+            try await inTemporaryFolder { folder in
+                for (number, selection) in [[operation], [operation, unused]].enumerated() {
+                    let copy = folder.appending(path: "\(number).xlsx")
+                    let report = try await source.write(Set(selection), to: copy)
+                    #expect(report.l1.passed && report.l2?.passed == true, "\(selection)")
+                    #expect(Set(report.savings.map(\.id)) == Set(selection))
+                    let answers = try #require(try MergeReference.answers([[url.path, copy.path]]))
+                    #expect(answers.first?.problems == [], "\(selection)")
+                    #expect(answers.first?.gone.sorted() == ["Also", "Spare", "Twin 2"], "\(selection)")
+                }
+            }
+        }
+    }
+
+    @Test func aRefusedWordLeavesAFinding() async throws {
+        let output = try await propose(fixture("pos_merge_basic.xlsx"), declined: [.namedStyleMerge])
+        #expect(output.opportunities.isEmpty && output.examples.isEmpty)
+        #expect(output.findings.map(\.code.rawValue) == ["STYLE-002.duplicateNamedStyles"])
+        #expect(output.findings.first?.message.arguments == [.integer(1)])
+    }
+
+    @Test func examplesNameWhatGoes() async throws {
+        let output = try await propose(fixture("pos_merge_basic.xlsx"))
+        #expect(output.examples[operation]?.map(\.name) == ["Alpha 2"])
+    }
+}

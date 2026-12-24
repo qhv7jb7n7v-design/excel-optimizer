@@ -48,7 +48,6 @@ public enum InvalidOpportunityReason: String, Codable, Sendable, Hashable {
     case plannerOnly  // `editFormulas`, `editStyles` and the numbers of a sheet edit are not for a module to give
     case malformedBookBasis  // indices out of order or range, a count below 1, a part that cannot be edited
     case malformedStyleBasis  // a number out of range, a count that does not add up, a used style called unused
-    case notYetSupported  // the merge of equal styles
 }
 
 public enum SpliceFailure: String, Codable, Sendable, Hashable {
@@ -211,7 +210,6 @@ public struct Planner: Sendable {
         }
         var styleOutcome: StyleOutcome?
         if let styles = try Self.styles(of: selected) {
-            if let id = styles.equalNames { throw .invalidOpportunity(id, .notYetSupported) }
             guard let resolver = StyleResolver(styles) else {
                 throw .invalidOpportunity(styles.owners.first ?? OpportunityID(rawValue: ""), .malformedStyleBasis)
             }
@@ -302,6 +300,30 @@ public struct Planner: Sendable {
         }
     }
 
+    /// The edits STYLE-003 and STYLE-002 ask of the styles, as one. The resolver gives them nothing in common; two that
+    /// cut or renumber the same thing are a conflict.
+    private static func unite(
+        part: PartName, _ edits: [(edit: StyleSheetEdit, by: OpportunityID)]
+    ) throws(PlanError) -> StyleSheetEdit? {
+        guard let first = edits.first else { return nil }
+        guard edits.count > 1 else { return first.edit }
+        let conflict = PlanError.conflict(
+            PlanConflict(part: part, opportunities: edits.map(\.by), reason: .sameSelector))
+        func cut(_ cuts: [IndexedCut]) throws(PlanError) -> IndexedCut? {
+            guard let total = cuts.first?.total else { return nil }
+            let indices = cuts.flatMap(\.indices).sorted()
+            guard cuts.allSatisfy({ $0.total == total }), Set(indices).count == indices.count else { throw conflict }
+            return IndexedCut(total: total, indices: indices)
+        }
+        let lists = edits.compactMap(\.edit.sampleMoves)
+        let moves = lists.flatMap(\.moves)
+        guard Set(moves.map(\.old)).count == moves.count else { throw conflict }
+        return StyleSheetEdit(
+            names: try cut(edits.compactMap(\.edit.names)), samples: try cut(edits.compactMap(\.edit.samples)),
+            sampleMoves: moves.isEmpty
+                ? nil : NumberMoves(moves: moves, expected: lists.reduce(0) { $0 + $1.expected }))
+    }
+
     static func merge(part: PartName, _ contributions: [Contribution]) throws(PlanError) -> PlannedChange {
         let sorted = contributions.sorted { $0.opportunity < $1.opportunity }
         let deleters = sorted.filter { $0.action == .delete }.map(\.opportunity)
@@ -330,9 +352,7 @@ public struct Planner: Sendable {
                 PlanConflict(
                     part: part, opportunities: sheets.map(\.by) + formulas.map(\.by), reason: .sheetAndFormulas))
         }
-        if styles.count > 1 {
-            throw .conflict(PlanConflict(part: part, opportunities: styles.map(\.by), reason: .sameSelector))
-        }
+        let styleEdit = try unite(part: part, styles)
         // `delete` absorbs a sheet edit (ADR-0012 §3) and new numbers, but not a cut by selector or by position
         let cutters = sorted.filter {
             switch $0.action {
@@ -357,8 +377,8 @@ public struct Planner: Sendable {
         let action: PartAction
         if !deleters.isEmpty {
             action = .delete
-        } else if let style = styles.first {
-            action = .editStyles(style.edit)
+        } else if let styleEdit {
+            action = .editStyles(styleEdit)
         } else if !edits.isEmpty || sheet != nil || formula != nil {
             try checkDisjoint(part: part, edits)
             let joined = edits.map(\.edit).sorted { $0.sortKey.lexicographicallyPrecedes($1.sortKey) }

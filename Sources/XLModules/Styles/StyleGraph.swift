@@ -1,5 +1,5 @@
-// The named styles of a workbook and what may happen to each (STYLE-003, 2 and 14; design 5.2, 4.1). It holds names
-// of the workbook: never print it, never put it into a report as it is.
+// The named styles of a workbook and what may happen to each (STYLE-003, 2 and 14; STYLE-002, O-06 2.4; design 5.2,
+// 4.1 and 5). It holds names of the workbook: never print it, never put it into a report as it is.
 
 import XLCore
 import XLPackage
@@ -18,11 +18,15 @@ struct StyleGraph: Sendable {
     var kept: [Kept?] = []
     /// By sample: how many `cellXfs` entries name it.
     var formatsBySample: [UInt32] = []
-    /// The style names other parts speak of, in lower case. A table may hold a name whatever happens to it.
+    /// The style names other parts speak of, by `StyleNameForms`. A table may hold a name whatever happens to it.
     var mentioned: Set<String> = []
+    /// By `cellStyles` entry: its place among the names that look like it; nil: it takes no part in the merge. Empty
+    /// when `refusal` is set or the looks cannot be told.
+    var twins: [StyleTwin?] = []
+    /// A formula of Excel 4 asks for the name of a style: no name may change.
+    var readsStyleNames = false
 
-    /// What a plan is made of (design 5.2, 3): numbers only. nil when STYLE-003 is not offered. The twins of the
-    /// merge are added by STYLE-002.
+    /// What a plan is made of (design 5.2, 3): numbers only. nil when the styles cannot be changed.
     var basis: StyleBasis? {
         guard refusal == nil, let part = scan.part else { return nil }
         var written = formatsBySample
@@ -30,8 +34,10 @@ struct StyleGraph: Sendable {
         if let first = written.indices.first { written[first] -= UInt32(clamping: scan.formatsWithoutSample) }
         return StyleBasis(
             part: part, samples: scan.sampleCount, formats: scan.formatSamples.count, formatsBySample: written,
-            names: zip(scan.styles, kept).map { style, kept in
-                StyleName(sample: UInt32(clamping: style.sample), isUnused: kept == nil)
+            names: scan.styles.indices.map { index in
+                StyleName(
+                    sample: UInt32(clamping: scan.styles[index].sample), isUnused: kept[index] == nil,
+                    twin: twins.indices.contains(index) ? twins[index] : nil)
             })
     }
 
@@ -47,6 +53,22 @@ struct StyleGraph: Sendable {
         var gone = Set(removed.map(\.sample))
         for (style, kept) in zip(scan.styles, kept) where kept != nil { gone.remove(style.sample) }
         return gone
+    }
+
+    /// The names STYLE-002 takes once STYLE-003 is done (card O-06, 2.4): of the names of one look the best stays.
+    var mergeable: [Int] {
+        var groups: [UInt32: [Int]] = [:]
+        for (index, twin) in twins.enumerated() {
+            if let twin, kept[index] != nil { groups[twin.look, default: []].append(index) }
+        }
+        var gone: [Int] = []
+        for members in groups.values {
+            guard members.count > 1,
+                let best = members.min(by: { twins[$0]?.rank ?? 0 < twins[$1]?.rank ?? 0 })
+            else { continue }
+            gone += members.filter { $0 != best && twins[$0]?.canGo == true }
+        }
+        return gone.sorted()
     }
 
     /// An attribute whose local name ends in `CellStyle`, in either case, holds the name of a style.
@@ -69,9 +91,6 @@ struct StyleGraph: Sendable {
             var mentions = StyleUses(names: scan.mentioned)
             if let search = scan.search {
                 mentions = try await StyleUses.gather(search, scan: scan, package: package, context: context)
-            } else {
-                // no name can go, but the merge of equal names (STYLE-002) still asks which of them tables hold
-                mentions.names.formUnion(try await StyleUses.tableNames(package: package, context: context))
             }
             graph.mentioned = mentions.names
             if let refusal = mentions.refusal {
@@ -82,11 +101,11 @@ struct StyleGraph: Sendable {
             for style in scan.styles {
                 for form in StyleNameForms.of(style.name) { timesNamed[form, default: 0] += 1 }
             }
-            graph.kept = scan.styles.map { style in
+            /// What keeps a style whatever the cells are on; nil: nothing but the cells.
+            func hold(_ style: StyleEntry) -> Kept? {
                 let forms = StyleNameForms.of(style.name)
                 if style.isBuiltin { return .builtin }
                 if style.sample == 0 { return .normal }
-                if samples[style.sample] > 0 { return .referencedByCellXf }
                 if !mentions.names.isDisjoint(with: forms) { return .referencedByTable }
                 // which of them Excel takes for the name is not known
                 if forms.contains(where: { timesNamed[$0, default: 0] > 1 }) { return .repeatedName }
@@ -94,14 +113,139 @@ struct StyleGraph: Sendable {
                 if let guid = style.guid, mentions.guids.contains(guid) { return .hasExtension }
                 return nil
             }
+            graph.kept = scan.styles.map { style in
+                if !style.isBuiltin, style.sample != 0, samples[style.sample] > 0 { return .referencedByCellXf }
+                return hold(style)
+            }
+            graph.twins = try await twins(scan, mentions: mentions, timesNamed: timesNamed, hold: hold, package, context)
+            if graph.twins.contains(where: { $0 != nil }) {
+                graph.readsStyleNames = try await StyleMacroReader.reads(package, context: context)
+            }
             // nobody says which style is Normal: it might be one of those that would go, and the heights of the rows
             // and the widths of the columns with it
-            if graph.kept.contains(where: { $0 == nil }), !scan.styles.contains(where: \.isNormal) {
+            if graph.kept.contains(where: { $0 == nil }) || !graph.mergeable.isEmpty,
+                !scan.styles.contains(where: \.isNormal)
+            {
                 graph.refusal = .unexpectedMarkup
                 graph.kept = []
+                graph.twins = []
             }
             return graph
         }
+    }
+}
+
+extension StyleGraph {
+    /// Which names look the same, and in what order they are preferred (card O-06, 2.4): visible, built-in, held by a
+    /// table, short, early. Empty when the lists cannot be told apart.
+    fileprivate static func twins(
+        _ scan: StyleSheetScan, mentions: StyleUses, timesNamed: [String: Int], hold: (StyleEntry) -> Kept?,
+        _ package: any ReadOnlyPackage, _ context: AnalysisContext
+    ) async throws -> [StyleTwin?] {
+        // a name can go by the merge only if it is a custom one on a sample of its own
+        guard scan.styles.contains(where: { !$0.isBuiltin && $0.sample != 0 }), let part = scan.part,
+            let entry = context.index.entry(for: part)
+        else { return [] }
+        let lists: StyleLists
+        do {
+            lists = try await context.memo.value(for: StyleLists.memoKey) {
+                try StyleLists.read(part, of: package, size: entry.uncompressedSize, limits: context.limits)
+            }
+        } catch let error as PartReadError {
+            if case .io = error { throw error }
+            return []
+        } catch is AnalysisMemoError {
+            return []
+        }
+        guard lists.isStyleSheet, lists.samples.count == scan.sampleCount,
+            lists.builtinNumbers.count == scan.styles.count,
+            // two codes of one number: which one Excel takes is not known
+            Set(lists.numberFormats.map(\.id)).count == lists.numberFormats.count
+        else { return [] }
+
+        let looks = StyleLists.Looks(lists)
+        var numbers: [String: UInt32] = [:]
+        let lookOfSample: [UInt32?] = lists.samples.map { xf in
+            // a number past its list shows nobody knows what
+            let inside = [("fontId", lists.fonts.count), ("fillId", lists.fills.count), ("borderId", lists.borders.count)]
+                .allSatisfy { name, count in
+                    let index = StyleLists.number(xf, name)
+                    return index >= 0 && (index < count || (index == 0 && count == 0))
+                }
+            guard inside, StyleLists.number(xf, "numFmtId") >= 0, let key = looks.key(xf) else { return nil }
+            if let number = numbers[key] { return number }
+            let number = UInt32(numbers.count)
+            numbers[key] = number
+            return number
+        }
+
+        struct Member {
+            let index: Int
+            let look: UInt32
+            let canGo: Bool
+            let order: (Int, Int, Int, Int, Int)
+        }
+        var members: [Member] = []
+        for (index, style) in scan.styles.enumerated() {
+            let forms = StyleNameForms.of(style.name)
+            // RowLevel_n and ColLevel_n are not in the gallery; a name that another bears may be either of them
+            guard !style.hasExtension,
+                ![1, 2].contains(lists.builtinNumbers[index]),
+                !forms.contains(where: { timesNamed[$0, default: 0] > 1 }), let look = lookOfSample[style.sample]
+            else { continue }
+            let isHeld = !mentions.names.isDisjoint(with: forms)
+            members.append(
+                Member(
+                    index: index, look: look, canGo: hold(style) == nil,
+                    order: (
+                        style.isHidden ? 1 : 0, style.isBuiltin ? 0 : 1, isHeld ? 0 : 1,
+                        style.name.unicodeScalars.count, index
+                    )))
+        }
+        var twins = [StyleTwin?](repeating: nil, count: scan.styles.count)
+        for (rank, member) in members.sorted(by: { $0.order < $1.order }).enumerated() {
+            twins[member.index] = StyleTwin(look: member.look, rank: UInt32(rank), canGo: member.canGo)
+        }
+        return twins
+    }
+}
+
+/// Whether a formula may ask for the name of a style: what L2 looks for in the bytes, and the same word in the values
+/// and the texts as the reader gives them, so that the module is never the laxer of the two.
+enum StyleMacroReader {
+    private static let word = "GET.CELL"
+
+    static func reads(_ package: any ReadOnlyPackage, context: AnalysisContext) async throws -> Bool {
+        let main = context.graph.relationships(from: nil).first { $0.kind == .officeDocument }
+        guard let zip = package as? ZipPackage, case .part(let workbook) = main?.target else { return true }
+        let function = L2StyleNameFunction(zip, graph: context.graph, workbook: workbook, limits: context.limits)
+        do throws(L2Error) {
+            if try function.isThere() { return true }
+        } catch {
+            throw CancellationError()
+        }
+        for part in function.parts {
+            var found = false
+            func look(_ text: String) {
+                if text.uppercased().contains(word) { found = true }
+            }
+            let vocabulary = XMLVocabulary([])
+            let handler = ElementStream(
+                vocabulary: vocabulary,
+                onStart: { _, element in
+                    element.forEachNamedAttribute { _, _, value in look(value) }
+                    return found ? .stop : .collectText
+                },
+                onText: look)
+            do {
+                _ = try readXML(package.stream(part), vocabulary: vocabulary, limits: context.limits, handler: handler)
+            } catch let error as PartReadError {
+                if case .io = error { throw error }
+                return true  // what cannot be read may ask
+            }
+            if found { return true }
+        }
+        return false
     }
 }
 
@@ -209,22 +353,6 @@ struct StyleUses: Sendable {
             uses.guids.insert(String(decoding: guid, as: UTF8.self))
         }
         return uses
-    }
-
-    /// The names in the tables alone. A table that cannot be read adds none.
-    static func tableNames(package: any ReadOnlyPackage, context: AnalysisContext) async throws -> Set<String> {
-        let limits = context.limits
-        let tables = context.index.parts.filter { isTable($0, context) }
-        let found = try await forEachPart(tables, width: limits.maxConcurrentPartReads) { part -> Set<String> in
-            var use = PartUse()
-            do {
-                try parse(part, package, limits: limits, into: &use)
-            } catch let error as PartReadError {
-                if case .io = error { throw error }
-            }
-            return use.names
-        }
-        return found.reduce(into: []) { $0.formUnion($1) }
     }
 
     private mutating func add(_ use: PartUse, _ hits: inout StyleMentionHits) {
