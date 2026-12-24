@@ -67,7 +67,7 @@ struct KeepAreas: Sendable, Equatable {
             $0.part.asciiLowercased == relationshipsPart
         }) {
             // which parts the sheet has is not known
-            for source in [Source.table, .pivot, .comment] { found.protectAll(source) }
+            found.protectAll()
         }
         var read: Set<PartName> = []
         for relationship in context.graph.relationships(from: sheet) {
@@ -77,8 +77,16 @@ struct KeepAreas: Sendable, Equatable {
                 continue
             }
             // the part says what it is; the type of the relationship may be wrong
-            guard !read.contains(part), let source = try Self.source(of: part, package, context.limits) ?? named
-            else { continue }
+            guard !read.contains(part) else { continue }
+            let root: Source?
+            do {
+                root = try Self.source(of: part, package, context.limits)
+            } catch PartReadError.limitExceeded(_) {
+                read.insert(part)
+                found.protectAll()
+                continue
+            }
+            guard let source = root ?? named else { continue }
             read.insert(part)
             try Task.checkCancellation()
             try found.add(source, part: part, package: package, limits: context.limits)
@@ -87,7 +95,7 @@ struct KeepAreas: Sendable, Equatable {
         return found
     }
 
-    /// The same answer for everyone who reads the pivot tables of a sheet.
+    /// The same answer for everyone who reads the pivot tables of a sheet. Throws `limitExceeded` if there is none.
     static func isPivotTable(
         _ relationship: Relationship, _ part: PartName, _ package: any ReadOnlyPackage, _ limits: ReadLimits
     ) throws -> Bool {
@@ -105,9 +113,15 @@ struct KeepAreas: Sendable, Equatable {
             case .threadedComments: return .threadedComment
             case .calcChain, .chartsheet, .dialogsheet, nil: return nil
             }
-        } catch is PartReadError {
+        } catch let error as PartReadError {
+            if case .limitExceeded = error { throw error }
             return nil
         }
+    }
+
+    /// Something of the sheet is not known.
+    private mutating func protectAll() {
+        for source in [Source.table, .pivot, .comment] { protectAll(source) }
     }
 
     private mutating func protectAll(_ source: Source) {

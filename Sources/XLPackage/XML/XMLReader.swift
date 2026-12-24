@@ -52,14 +52,20 @@ public struct XMLReader: Sendable {
         state.context = context
         state.intern(vocabulary, dictionary: context.pointee.dict)
 
+        var tags = chunk.withUnsafeBytes {
+            TagGuard(limits: limits, head: UnsafeRawBufferPointer(rebasing: $0[..<head]))
+        }
         var start = head
         var cancelled = false
         while true {
             let terminate = count == 0
+            // up to a tag past the limits the part is read as usual: the handler may need no more of it
+            let refused = chunk.withUnsafeBytes { tags.scan(UnsafeRawBufferPointer(rebasing: $0[..<count])) }
+            let readable = refused.map { max($0, start) } ?? count
             let status = chunk.withUnsafeBytes { bytes in
                 xmlParseChunk(
                     context, bytes.baseAddress.map { $0.assumingMemoryBound(to: CChar.self) + start },
-                    Int32(count - start), terminate ? 1 : 0)
+                    Int32(readable - start), terminate ? 1 : 0)
             }
             try state.check(status: status, source: source, buffer: &chunk)
             if state.stopped || terminate { break }
@@ -67,6 +73,7 @@ public struct XMLReader: Sendable {
                 cancelled = true
                 break
             }
+            if refused != nil || TagGuard.isPastLimits(unread: context, limits) { throw .limitExceeded(.tag) }
             start = 0
             count = try Self.pull(source, into: &chunk, at: 0)
             consumed += Int64(count)

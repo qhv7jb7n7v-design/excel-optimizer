@@ -273,6 +273,30 @@ enum WriterSupport {
         if W.pythonAvailable { #expect(try W.oraclesAccept(bytes)) }
     }
 
+    /// Every local ZIP64 field the reader lets through can be written, and what stands after the sizes in it, or after
+    /// it, stays (review of 25.12.2026, O-3).
+    @Test(arguments: [0, 7, 16, 24, 28], [ZipBuilder.Zip64Mode.none, .centralOnly])
+    func localZip64FieldsOfEveryLength(_ count: Int, _ zip64: ZipBuilder.Zip64Mode) async throws {
+        var entries = Self.entries(zip64: zip64)
+        let tail = [UInt8](repeating: 0xEE, count: max(count - 16, 0))
+        let sizes = [UInt8](repeating: 0, count: count - tail.count)
+        let foreign: [UInt8] = [0x55, 0x54, 2, 0, 7, 7]
+        entries[0].localExtra = [1, 0, UInt8(count), 0] + sizes + tail + foreign
+        let source = ZipBuilder(entries).build()
+        #expect(try !W.readBack(source).hasLocalHeaderMismatch)
+        let (bytes, _) = try await W.rewrite(source, actions: [0: .replace(onlyIfSmaller: false)])
+        let index = try W.readBack(bytes)
+        #expect(!index.hasLocalHeaderMismatch)
+        let extra = index.raw.entries[0].local.extra
+        #expect(extra.count == entries[0].localExtra.count && extra.suffix(6 + tail.count) == tail + foreign)
+        if count >= 16 {
+            let field = try #require(try ZipArchiveReader.zip64Field(in: extra))
+            #expect(ZipBytes.get64(field, at: 0) == index.raw.entries[0].uncompressedSize)
+            #expect(ZipBytes.get64(field, at: 8) == index.raw.entries[0].compressedSize)
+        }
+        if W.pythonAvailable { #expect(try W.oraclesAccept(bytes)) }
+    }
+
     @Test func zip64FormIsKept() async throws {
         var builder = ZipBuilder(Self.entries(.signed64, zip64: .full))
         builder.zip64End = .recordAndLocator

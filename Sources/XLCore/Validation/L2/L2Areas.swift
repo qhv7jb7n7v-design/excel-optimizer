@@ -263,7 +263,7 @@ enum L2Areas {
                 throw .missing
             }
             // a wrong type of the relationship must not hide a table: its first element tells
-            guard let element = L2RootHandler.element(of: part, package, limits) ?? named else { continue }
+            guard let element = try L2RootHandler.element(of: part, package, limits) ?? named else { continue }
             let handler = L2AreaHandler(element)
             let summary = try XMLReader(vocabulary: handler.vocabulary, limits: limits)
                 .parse(try package.stream(part), handler: handler)
@@ -286,11 +286,17 @@ private final class L2RootHandler: XMLEventHandler {
     private static let vocabulary = XMLVocabulary(kinds.map(\.root))
     private var kind: String?
 
-    static func element(of part: PartName, _ package: any ReadOnlyPackage, _ limits: ReadLimits) -> XMLName? {
+    /// Throws `limitExceeded`: a part we stopped reading ourselves may well be a table that Excel reads.
+    static func element(
+        of part: PartName, _ package: any ReadOnlyPackage, _ limits: ReadLimits
+    ) throws(PartReadError) -> XMLName? {
         let handler = L2RootHandler()
-        guard let stream = try? package.stream(part),
-            (try? XMLReader(vocabulary: vocabulary, limits: limits).parse(stream, handler: handler)) != nil
-        else { return nil }
+        do throws(PartReadError) {
+            _ = try XMLReader(vocabulary: vocabulary, limits: limits).parse(try package.stream(part), handler: handler)
+        } catch {
+            if case .limitExceeded = error { throw error }
+            return nil
+        }
         return handler.kind.flatMap { L2AreaHandler.elements[$0] }
     }
 

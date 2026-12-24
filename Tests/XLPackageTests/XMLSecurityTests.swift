@@ -175,14 +175,17 @@ private func laughs(_ body: String) -> String {
         return Double(time.tv_sec) + Double(time.tv_nsec) / 1e9
     }
 
-    /// libxml2 2.9.13 compares attributes of one tag pairwise (quadratic, one call, no cancellation).
-    /// This records the present bound for a 2 MB tag.
+    /// libxml2 2.9.13 compares attributes of one tag pairwise (quadratic, one call, no cancellation), so it never gets
+    /// more than the limit (ADR-0009, item 1). A part of nothing but the longest tags allowed is read in good time.
     @Test func manyAttributesBound() {
-        let attributes = (0..<180_000).map { " a\($0)=\"1\"" }.joined()
+        func tag(_ count: Int) -> String { "<b" + (0..<count).map { " a\($0)=\"1\"" }.joined() + "/>" }
         // processor time of this thread: the clock also counts the other work of a busy machine
         let started = threadCPUSeconds()
-        #expect(failure(Array("<a\(attributes)/>".utf8)) == nil)
-        #expect(threadCPUSeconds() - started < timeLimitSeconds(30))
+        #expect(failure(Array(tag(180_000).utf8)) == .limitExceeded(.tag))
+        #expect(threadCPUSeconds() - started < timeLimitSeconds(1))
+        let allowed = String(repeating: tag(ReadLimits().maxXMLTagAttributes), count: 200)
+        #expect(failure(Array("<a>\(allowed)</a>".utf8)) == nil)
+        #expect(threadCPUSeconds() - started < timeLimitSeconds(5))
     }
 
     /// The reader accepts any encoding iconv knows from the declaration; Preflight then forbids writing
@@ -297,11 +300,14 @@ private func laughs(_ body: String) -> String {
         #expect(summary.bytesConsumed == Int64(xml.count))
     }
 
-    /// libxml2 refuses a single token of about 10 MB itself.
+    /// The limit on a tag comes first; without it libxml2 refuses a single token of about 10 MB itself.
     @Test func hugeAttributeIsRejected() {
         let xml =
             Array("<a r=\"".utf8) + [UInt8](repeating: 0x78, count: 20_000_000) + Array("\"/>".utf8)
-        guard case .xml = failure(xml) else {
+        #expect(failure(xml) == .limitExceeded(.tag))
+        var limits = ReadLimits()
+        limits.maxXMLTagBytes = 64 << 20
+        guard case .xml = failure(xml, limits: limits) else {
             Issue.record("expected an XML error")
             return
         }

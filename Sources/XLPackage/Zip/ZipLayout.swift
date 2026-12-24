@@ -28,9 +28,20 @@ enum ZipLayout {
             hasLocalHeaderMismatch: raw.entries.contains { !localHeaderAgrees($0) }, entryIndex: entryIndex)
     }
 
+    /// False: a copy cannot be written with the certainty that every program reads it alike.
     /// With bit 3 the values are in the data descriptor and the local fields are not used (APPNOTE 4.4.4).
     private static func localHeaderAgrees(_ entry: RawZipEntry) -> Bool {
         let local = entry.local
+        // A local ZIP64 field holds both sizes (APPNOTE 4.5.3). One of 8 to 15 bytes holds the first, cannot get the
+        // second in a copy, and which of the two a reader takes from it is not known; neither is it with two fields
+        // or one longer than the header. Below 8 bytes there is no size in it, and it is carried as it is.
+        do throws(ZipStructureError) {
+            if let field = try ZipArchiveReader.zip64Field(in: local.extra), (8..<16).contains(field.count) {
+                return false
+            }
+        } catch {
+            return false
+        }
         guard local.flags & 0x8 == 0 else { return true }
         var size = UInt64(local.uncompressedSize)
         var compressed = UInt64(local.compressedSize)

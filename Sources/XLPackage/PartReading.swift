@@ -1,4 +1,6 @@
-public enum LimitKind: String, Codable, Sendable { case partSize, ratio, total, text, prefix, depth, namespaces, items }
+public enum LimitKind: String, Codable, Sendable {
+    case partSize, ratio, total, text, prefix, depth, tag, namespaces, items
+}
 
 public enum PartReadError: Error, Sendable, Equatable {
     case missing

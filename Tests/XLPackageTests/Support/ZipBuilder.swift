@@ -12,9 +12,10 @@ struct ZipBuilder {
         var is64: Bool { self == .signed64 || self == .unsigned64 }
     }
 
-    /// Which headers carry the sizes in a ZIP64 extra field; `sizesOnly`: both headers carry the sizes, the
+    /// Which headers carry the sizes in a ZIP64 extra field; `centralOnly`: the directory alone does, with a 32-bit
+    /// offset; `sizesOnly`: both headers carry the sizes, the
     /// directory keeps a 32-bit offset.
-    enum Zip64Mode { case none, localOnly, sizesOnly, full }
+    enum Zip64Mode { case none, localOnly, centralOnly, sizesOnly, full }
 
     struct Entry {
         var name: [UInt8]
@@ -73,7 +74,7 @@ struct ZipBuilder {
             var localSizes: (UInt32, UInt32) = (
                 UInt32(truncatingIfNeeded: compressed.count), UInt32(truncatingIfNeeded: size)
             )
-            if entry.zip64 != .none {
+            if entry.zip64 != .none, entry.zip64 != .centralOnly {
                 var field: [UInt8] = []
                 field.le64(size)
                 field.le64(UInt64(compressed.count))
@@ -81,7 +82,7 @@ struct ZipBuilder {
                 localSizes = (.max, .max)
             }
             if entry.descriptor != nil {
-                localSizes = entry.zip64 == .none ? (0, 0) : localSizes
+                localSizes = entry.zip64 == .none || entry.zip64 == .centralOnly ? (0, 0) : localSizes
             }
             let localName = entry.localName ?? entry.name
             out.le32(0x0403_4b50)
@@ -111,7 +112,7 @@ struct ZipBuilder {
             var csize32 = UInt32(truncatingIfNeeded: compressed.count)
             var size32 = UInt32(truncatingIfNeeded: size)
             var offset32 = UInt32(truncatingIfNeeded: offset)
-            if entry.zip64 == .full || entry.zip64 == .sizesOnly {
+            if entry.zip64 == .full || entry.zip64 == .sizesOnly || entry.zip64 == .centralOnly {
                 var field: [UInt8] = []
                 field.le64(size)
                 field.le64(UInt64(compressed.count))

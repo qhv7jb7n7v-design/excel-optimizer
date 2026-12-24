@@ -54,13 +54,15 @@ for dir in Sources/XLModules Sources/XLReport Sources/XLApp/Models; do
     done < <(find "$dir" -name '*.swift')
 done
 
-# Design 2.6, section 7: the data never leaves the Mac. No network API anywhere in Sources/: the anonymizer's promise
+# Design 2.6, section 7: the data never leaves the Mac. No network API anywhere in Sources/ and App/Sources/: the anonymizer's promise
 # is kept by the code, not by a setting. (The import is checked above; these are the names of the APIs.)
-network='URLSession|NWConnection|NWListener|NWPathMonitor|CFNetwork|NSURLConnection|CFSocket|CFStream|NSStream|URLSessionWebSocketTask'
+# `Data(contentsOf:)` and its like load any URL, http too: files are read through `ReadOnlyFile`.
+network='URLSession|NWConnection|NWListener|NWPathMonitor|CFNetwork|NSURLConnection|CFSocket|CFStream|NSStream|URLSessionWebSocketTask|WKWebView|AsyncImage|getaddrinfo'
+loaders='([A-Z][[:alnum:]_]*(\.init)?|\.init)\([[:space:]]*contentsOf:'
 while IFS= read -r hit; do
     echo "$hit: a network API is not allowed (design 2.6, section 7)"
     failed=1
-done < <(grep -rnE "(^|[^[:alnum:]_])($network)([^[:alnum:]_]|$)|^[[:space:]]*(@[[:alnum:]_]+[[:space:]]+)*((public|package|internal)[[:space:]]+)?import[[:space:]]+((struct|class|enum|protocol|func)[[:space:]]+)?(Network|CFNetwork)([[:space:].]|$)" Sources --include='*.swift' || true)
+done < <(grep -rnE "(^|[^[:alnum:]_])($network)([^[:alnum:]_]|$)|$loaders|^[[:space:]]*(@[[:alnum:]_]+[[:space:]]+)*((public|package|internal)[[:space:]]+)?import[[:space:]]+((struct|class|enum|protocol|func)[[:space:]]+)?(Network|CFNetwork|WebKit)([[:space:].]|$)" Sources App/Sources --include='*.swift' || true)
 
 swift package dump-package | python3 -I -c '
 import json, sys
@@ -80,5 +82,5 @@ sys.exit(1 if failed else 0)
 
 if [[ $failed -ne 0 ]]; then exit 1; fi
 echo "Imports and dependencies of XLPackage and XLCore are within ADR-0004."
-echo "No network API in Sources (design 2.6)."
+echo "No network API in Sources and App/Sources (design 2.6)."
 echo "No UI imports in XLModules, XLReport and the view models (design 1.7)."

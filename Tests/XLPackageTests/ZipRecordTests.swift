@@ -193,6 +193,32 @@ func records(_ bytes: [UInt8], limits: ReadLimits = ReadLimits()) throws -> RawZ
         #expect(try mismatch(bytes))
     }
 
+    /// The body of the local ZIP64 field, with real sizes beside it: 8 to 15 bytes hold only the first size.
+    @Test(arguments: [nil, .signed64, .unsigned32] as [ZipBuilder.Descriptor?])
+    func localZip64FieldThatCannotBeWritten(_ descriptor: ZipBuilder.Descriptor?) throws {
+        func mismatch(_ extra: [UInt8]) throws -> Bool {
+            var entry = ZipBuilder.Entry("a.xml", Array("<a/>".utf8))
+            entry.descriptor = descriptor
+            entry.localExtra = extra
+            return try withTemporaryFile(ZipBuilder([entry]).build()) { url in
+                try ZipArchiveReader.read(try ReadOnlyFile(url: url), limits: ReadLimits()).hasLocalHeaderMismatch
+            }
+        }
+        func field(_ count: Int) -> [UInt8] { [1, 0, UInt8(count), 0] + [UInt8](repeating: 0, count: count) }
+        let foreign: [UInt8] = [0x55, 0x54, 2, 0, 7, 7]
+        for count in [0, 4, 7, 16, 20, 24, 28] {
+            #expect(try !mismatch(field(count)), "\(count)")
+            #expect(try !mismatch(foreign + field(count) + foreign), "\(count)")
+        }
+        for count in [8, 9, 12, 15] {
+            #expect(try mismatch(field(count)), "\(count)")
+            #expect(try mismatch(foreign + field(count) + foreign), "\(count)")
+        }
+        #expect(try mismatch(field(16) + field(16)))
+        #expect(try mismatch([1, 0, 16, 0, 0, 0, 0, 0]))  // longer than the header
+        #expect(try !mismatch(foreign + [0, 0, 0]))  // padding
+    }
+
     /// Limits may come from a configuration: huge ones are no reason to trap.
     @Test func limitsAreClamped() throws {
         var limits = ReadLimits()
