@@ -135,8 +135,8 @@ struct StyleGraph: Sendable {
                 scan, mentions: mentions, timesNamed: timesNamed, hold: hold, package, context)
             if graph.twins.contains(where: { $0 != nil }) {
                 graph.readsStyleNames =
-                    try mentions.asksStyleName
-                    || StyleMacroReader.reads(package, macroSheets: mentions.macroSheets, context: context)
+                    try StyleCallReader.reads(
+                        package, parts: mentions.askingParts, mayRunTexts: mentions.hasMacros, limits: context.limits)
             }
             // nobody says which style is Normal: it might be one of those that would go, and the heights of the rows
             // and the widths of the columns with it
@@ -229,16 +229,18 @@ extension StyleGraph {
     }
 }
 
-/// Reads the workbook part and the macro sheets for a `StyleNameCall` that is written with references to characters:
-/// the search in the bytes does not see those.
-enum StyleMacroReader {
-    static func reads(_ package: any ReadOnlyPackage, macroSheets: [PartName], context: AnalysisContext) throws -> Bool
-    {
-        for part in [context.format.mainPart].compactMap(\.self) + macroSheets {
-            let finder = StyleFunctionFinder()
+/// Reads the parts whose bytes may hold a `StyleNameCall`, to tell a formula from a text: references to characters are
+/// replaced there, and what a comment or a CDATA section cuts is whole.
+enum StyleCallReader {
+    /// `mayRunTexts`: the book has macros, and a macro may work out what stands in a cell.
+    static func reads(
+        _ package: any ReadOnlyPackage, parts: [PartName], mayRunTexts: Bool, limits: ReadLimits
+    ) throws -> Bool {
+        for part in parts {
+            let finder = StyleCallFinder(looksInTexts: mayRunTexts)
             do {
                 _ = try readXML(
-                    package.stream(part), vocabulary: XMLVocabulary([]), limits: context.limits, handler: finder)
+                    package.stream(part), vocabulary: StyleCallFinder.texts, limits: limits, handler: finder)
             } catch let error as PartReadError {
                 if case .io = error { throw error }
                 return true  // what cannot be read may ask
@@ -251,18 +253,36 @@ enum StyleMacroReader {
 
 /// Looks for a `StyleNameCall` in every value and in every text between two tags. The texts are not joined: a
 /// workbook with tens of thousands of names holds more of them than one text may be long.
-private final class StyleFunctionFinder: XMLEventHandler {
+private final class StyleCallFinder: XMLEventHandler {
+    /// The texts and values of cells, drawings and charts: nothing is worked out there. Any other place may be that of
+    /// a formula.
+    static let texts = XMLVocabulary([
+        XMLName(.spreadsheetML, "t"), XMLName(.spreadsheetML, "v"), XMLName(.drawingML, "t"), XMLName(.chart, "v"),
+    ])
+
+    private let looksInTexts: Bool
+    /// The depth of the last element of `texts`, until another one takes its place.
+    private var textDepth: Int?
     private(set) var found = false
+
+    init(looksInTexts: Bool) {
+        self.looksInTexts = looksInTexts
+    }
 
     var wantsTextRuns: Bool { true }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        if element.name != nil {
+            textDepth = element.depth
+        } else if let depth = textDepth, element.depth <= depth {
+            textDepth = nil
+        }
         element.forEachNamedAttribute { _, _, value in look(value) }
         return found ? .stop : .proceed
     }
 
     func textRun(_ value: String, depth: Int) -> XMLDirective {
-        look(value)
+        if looksInTexts || depth != textDepth { look(value) }
         return found ? .stop : .proceed
     }
 
@@ -278,11 +298,12 @@ struct StyleUses: Sendable {
     var names: Set<String>
     /// The names that stand in the text of a macro, by `StyleNameForms`.
     var macroNames: Set<String> = []
-    var macroSheets: [PartName] = []
+    /// Macro sheets, projects, and what may be one: any compound file.
+    var hasMacros = false
     /// nil: no macros.
     var macroSearch: StyleMacroText.Search?
-    /// `StyleNameCall` in a part that is markup.
-    var asksStyleName = false
+    /// Markup that may hold a `StyleNameCall`, by its bytes.
+    var askingParts: [PartName] = []
     /// GUIDs that stand somewhere besides their own style.
     var guids: Set<String> = []
     var refusal: StyleRefusal?
@@ -327,6 +348,7 @@ struct StyleUses: Sendable {
             guard let use else { continue }
             done.insert(part)
             uses.add(use, &hits)
+            if use.hits.mayAskStyleName { uses.askingParts.append(part) }
         }
 
         let rest = context.index.parts.filter { !done.contains($0) }
@@ -361,7 +383,7 @@ struct StyleUses: Sendable {
                 guard isXML || !isImage(part, context) else { return use }
                 use.hits = source.hits
                 // a program in Basic may have a function of that name
-                if !isXML { use.hits.asksStyleName = false }
+                if !isXML { use.hits.mayAskStyleName = false }
                 guard isXML, part != scan.part else { return use }
                 // the search for the word knows no other encoding, and neither does L2
                 guard XMLEncodingSniffer.isUTF8OrUTF16(head), XMLByteEncoding.sniff(head) != .unsupported else {
@@ -382,10 +404,10 @@ struct StyleUses: Sendable {
             var none = StyleMentionHits()
             uses.add(use, &none)
             if part != scan.part { hits.add(use.hits) }
+            if use.hits.mayAskStyleName { uses.askingParts.append(part) }
         }
-        uses.asksStyleName = hits.asksStyleName || own.asksStyleName
         let macros = zip(rest, others).compactMap { part, use in use.macros.map { (part, $0) } }
-        uses.macroSheets = macros.filter { $0.1 == .sheet }.map(\.0)
+        uses.hasMacros = !macros.isEmpty
         if !macros.isEmpty {
             let names = scan.styles.filter { !$0.isBuiltin && $0.sample != 0 }.map(\.name)
             let found = try StyleMacroText.names(names, in: macros, of: package, limits: limits)

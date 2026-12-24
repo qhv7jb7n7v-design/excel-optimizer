@@ -1,7 +1,7 @@
 // The byte search for the places that can hold a named style outside `styles.xml` (design 5.2, 4.1): an attribute
 // that ends in `CellStyle`, and the GUID of `xr:uid`. No XML is read here. Every doubt goes one way: a part that
-// matches is read properly, a GUID that matches keeps its style. The same pass looks for a formula that may tell the
-// name of a style. The text of the macros is searched for the names themselves: `StyleMacroText`.
+// matches is read properly, a GUID that matches keeps its style. The same pass looks for what may be a formula that
+// tells the name of a style. The text of the macros is searched for the names themselves: `StyleMacroText`.
 
 import Foundation
 import XLCore
@@ -25,12 +25,12 @@ struct StyleMentionHits: Sendable, Equatable {
     var mayNameStyle = false
     /// By the number of a GUID, how often it was seen.
     var guids: [Int: Int] = [:]
-    /// `StyleNameCall` in the bytes.
-    var asksStyleName = false
+    /// `StyleNameCall.mayHide` in the bytes: whether a formula really asks, `StyleCallReader` tells.
+    var mayAskStyleName = false
 
     mutating func add(_ other: StyleMentionHits) {
         mayNameStyle = mayNameStyle || other.mayNameStyle
-        asksStyleName = asksStyleName || other.asksStyleName
+        mayAskStyleName = mayAskStyleName || other.mayAskStyleName
         for (number, count) in other.guids { guids[number, default: 0] += count }
     }
 }
@@ -52,16 +52,74 @@ enum StyleNameCall {
         {
             let open = UnsafeRawPointer(base).distance(to: UnsafeRawPointer(found))
             next = open + 1
-            var end = open
-            while end > 0, isBlank(bytes[end - 1]) { end -= 1 }
-            guard end >= 8 else { continue }
-            let word = UnsafeBufferPointer(rebasing: bytes[(end - 8)..<end])
-            // the last letters differ from those of nearly every function
-            switch word[7] | 0x20 {
-            case UInt8(ascii: "l"): if NameBody.holds(word, "get.cell") { return true }
-            case UInt8(ascii: "e"): if NameBody.holds(word, "evaluate") { return true }
-            default: break
+            if endsWithWord(bytes, at: open) { return true }
+        }
+        return false
+    }
+
+    /// One of the two words ends at `place`, but for blanks.
+    private static func endsWithWord(_ bytes: UnsafeBufferPointer<UInt8>, at place: Int) -> Bool {
+        var end = place
+        while end > 0, isBlank(bytes[end - 1]) { end -= 1 }
+        guard end >= 8 else { return false }
+        let word = UnsafeBufferPointer(rebasing: bytes[(end - 8)..<end])
+        // the last letters differ from those of nearly every function
+        switch word[7] | 0x20 {
+        case UInt8(ascii: "l"): return NameBody.holds(word, "get.cell")
+        case UInt8(ascii: "e"): return NameBody.holds(word, "evaluate")
+        default: return false
+        }
+    }
+
+    /// The longest reference that is looked at, `&#1114111;`, and more.
+    private static let reference = 12
+    private static let signs = Set("GET.CELLEVALUATEget.cellevaluate(".utf8)
+
+    /// In the markup of a part, that call or a way to write it that `isIn` does not see: a sign by its number, or a
+    /// text that goes on behind a comment, a CDATA section or an instruction. `carried`: how many of the bytes were
+    /// looked at before; what the end of the bytes cuts is left for the next time.
+    static func mayHide(in bytes: UnsafeBufferPointer<UInt8>, carried: Int) -> Bool {
+        if isIn(bytes, from: carried) { return true }
+        let first = max(carried - reference, 0)
+        return holds(bytes, "!", from: first) { $0 > 0 && bytes[$0 - 1] == UInt8(ascii: "<") }
+            || holds(bytes, "?", from: first) { place in
+                guard place > 0, bytes[place - 1] == UInt8(ascii: "<") else { return false }
+                let name = bytes[(place + 1)...].prefix(4)
+                // the declaration at the start of the part
+                return
+                    !(name.starts(with: "xml".utf8)
+                    ? name.count < 4 || isBlank(bytes[place + 4])
+                    : name.count < 3 && "xml".utf8.starts(with: name))
             }
+            || holds(bytes, "&", from: first) { place in
+                guard place + 1 < bytes.count, bytes[place + 1] == UInt8(ascii: "#") else { return false }
+                // a blank by its number, or anything else
+                if endsWithWord(bytes, at: place) { return true }
+                return mayBeSign(bytes[(place + 2)...].prefix(reference - 2))
+            }
+    }
+
+    /// `digits` begins behind `&#`.
+    private static func mayBeSign(_ digits: Slice<UnsafeBufferPointer<UInt8>>) -> Bool {
+        let isHexadecimal = digits.first == UInt8(ascii: "x")
+        let digits = isHexadecimal ? digits.dropFirst() : digits
+        // any number of zeros may follow
+        if digits.first == UInt8(ascii: "0") { return true }
+        guard let end = digits.firstIndex(of: UInt8(ascii: ";")),
+            let value = UInt8(String(decoding: digits[..<end], as: UTF8.self), radix: isHexadecimal ? 16 : 10)
+        else { return false }
+        return signs.contains(value)
+    }
+
+    private static func holds(
+        _ bytes: UnsafeBufferPointer<UInt8>, _ sign: Unicode.Scalar, from first: Int, where isWanted: (Int) -> Bool
+    ) -> Bool {
+        guard let base = bytes.baseAddress else { return false }
+        var next = first
+        while next < bytes.count, let found = memchr(base + next, Int32(sign.value), bytes.count - next) {
+            let place = UnsafeRawPointer(base).distance(to: UnsafeRawPointer(found))
+            if isWanted(place) { return true }
+            next = place + 1
         }
         return false
     }
@@ -165,8 +223,8 @@ struct StyleMentionScanner {
         append(bytes)
         if !hits.mayNameStyle { findWord(from: max(carried - Self.word.count + 1, 0)) }
         if !search.guids.isEmpty { findGUIDs(after: carried) }
-        if !hits.asksStyleName {
-            hits.asksStyleName = window.withUnsafeBufferPointer { StyleNameCall.isIn($0, from: carried) }
+        if !hits.mayAskStyleName {
+            hits.mayAskStyleName = window.withUnsafeBufferPointer { StyleNameCall.mayHide(in: $0, carried: carried) }
         }
         shortenLastBlanks()
         if window.count > Self.overlap { window.removeFirst(window.count - Self.overlap) }

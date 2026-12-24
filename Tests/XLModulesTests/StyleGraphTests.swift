@@ -491,7 +491,25 @@ private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long 
             for lead in 0...3 {
                 let whole = String(repeating: "(", count: lead) + "abcdefgh" + text + " tail"
                 for bytes in [Array(whole.utf8), utf16(whole)] {
-                    #expect(Self.hits(bytes, step: step).asksStyleName == isCall, "\(text) \(lead)")
+                    #expect(Self.hits(bytes, step: step).mayAskStyleName == isCall, "\(text) \(lead)")
+                }
+            }
+        }
+    }
+
+    /// What the bytes do not show is suspected wherever a piece ends; what every book has is not.
+    @Test(arguments: [1, 2, 7, 24, 35, 64, 1_000])
+    func aHiddenCall(step: Int) {
+        for (text, isSuspected) in [
+            ("EVALUATE&#40;", true), ("EV&#65;LUATE(", true), ("get&#x2E;cell(", true), ("&#x0000000000000045;V", true),
+            ("evaluate&#10;(", true), ("evaluate \n&#x20;", true), ("EVAL<!-- x -->UATE(", true),
+            ("EVALUATE<![CDATA[(]]>", true), ("EVALUATE<?x y?>(", true), ("<?xmlx?>", true),
+            ("<?xml version=\"1.0\"?>", false), ("a&#10;(b&#xD;)", false), ("Sheet1!A1?&amp;&#8230;&#1040;", false),
+        ] {
+            for lead in [0, 1, 8, 33, 40] {
+                let whole = String(repeating: "-", count: lead) + text + "<a/>"
+                for bytes in [Array(whole.utf8), utf16(whole)] {
+                    #expect(Self.hits(bytes, step: step).mayAskStyleName == isSuspected, "\(text) \(lead)")
                 }
             }
         }
@@ -505,7 +523,7 @@ private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long 
             for (word, isCall) in [("GET.CELL", true), ("evaluate", true), ("xGETCELL", false), ("evaluate)", false)] {
                 let text = "<f>" + word + blanks + "(40,A1)</f>"
                 for bytes in [Array(text.utf8), utf16(text)] {
-                    #expect(Self.hits(bytes, step: step).asksStyleName == isCall, "\(word) \(count)")
+                    #expect(Self.hits(bytes, step: step).mayAskStyleName == isCall, "\(word) \(count)")
                 }
             }
         }

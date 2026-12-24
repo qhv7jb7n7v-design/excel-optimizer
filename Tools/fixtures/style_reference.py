@@ -369,10 +369,50 @@ def apply_named(parts, plan):
 
 # --------------------------------------------------------------------------- STYLE-002, named styles
 
+CALL = re.compile(r"(get\.cell|evaluate)[\x00-\x20]*\(", re.I)
+SML = ("http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main")
+DML = ("http://schemas.openxmlformats.org/drawingml/2006/main", "http://purl.oclc.org/ooxml/drawingml/main")
+CHART = ("http://schemas.openxmlformats.org/drawingml/2006/chart", "http://purl.oclc.org/ooxml/drawingml/chart")
+TEXTS = {u + " " + n for us, ns in ((SML, "tv"), (DML, "t"), (CHART, "v")) for u in us for n in ns}
+
+
 def asks_style_names(parts):
-    """GET.CELL( or EVALUATE( anywhere in the markup: a formula may tell the name of a cell's style."""
-    return any(re.search(rb"(get\.cell|evaluate)[ \t\r\n]*\(", plain(d).lower()) for n, d in parts.items()
-               if plain(d).lstrip(b"\xef\xbb\xbf\xfe\xff \t\r\n").startswith(b"<"))
+    """GET.CELL( or EVALUATE( where a formula may stand: it may tell the name of a cell's style. The texts and values of
+    cells, drawings and charts are no formulas, but a macro may run them. Expat joins what a comment or CDATA cuts."""
+    formula = text = macros = False
+    for d in parts.values():
+        macros |= d.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
+        if not is_markup(d):
+            continue
+        runs, open_, seen = [], [], []
+
+        def flush():
+            nonlocal formula, text
+            if CALL.search("".join(runs)):
+                if open_ and open_[-1] in TEXTS:
+                    text = True
+                else:
+                    formula = True
+            runs.clear()
+
+        def start(tag, attrs):
+            nonlocal formula
+            flush()
+            open_.append(tag)
+            seen.append(tag)
+            formula |= any(CALL.search(v) for v in attrs.values())
+
+        def end(_tag):
+            flush()
+            open_.pop()
+        p = xml.parsers.expat.ParserCreate(namespace_separator=" ")
+        p.StartElementHandler, p.EndElementHandler, p.CharacterDataHandler = start, end, runs.append
+        try:
+            p.Parse(d, True)
+        except xml.parsers.expat.ExpatError:
+            formula = True
+        macros |= bool(seen) and seen[0].split(" ")[-1] == "macrosheet"
+    return formula or text and macros
 
 def plan_merge(parts, macros=False):
     """Named styles whose samples look the same become one. Run after apply_named when STYLE-003 is selected too."""
