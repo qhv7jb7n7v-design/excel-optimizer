@@ -331,13 +331,17 @@ private func screen(_ model: OptimizationModel, _ language: ReportLanguage = .en
             backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         defer { window.close() }
+        let mark = NamesSheetWindow()
         window.contentView = NSHostingView(
-            rootView: NamesListView(model: list, text: ReportText(language: .en), close: {}))
+            rootView: NamesListView(model: list, text: ReportText(language: .en), mark: mark, close: {}))
         window.contentView?.layoutSubtreeIfNeeded()
         for _ in 0..<50 where window.identifier != AppSavePanel.namesListWindow {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(window.identifier == AppSavePanel.namesListWindow)
+        #expect(mark.window === window)
+        mark.closes()
+        #expect(window.identifier != AppSavePanel.namesListWindow)
     }
 
     @Test func theListReadsTheOpenedWorkbookNotThePath() async throws {

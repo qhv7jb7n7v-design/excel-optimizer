@@ -11,7 +11,7 @@ import XLReport
 struct SavePanelRequest: Equatable {
     let name: String
     let directory: URL
-    /// The extension of the source as the disk knows it, without a dot; empty when there is none.
+    /// What the name must end in (`CopyTarget.fileExtension`), without a dot; empty when there is none.
     let fileExtension: String
     let prompt: String
     let message: String
