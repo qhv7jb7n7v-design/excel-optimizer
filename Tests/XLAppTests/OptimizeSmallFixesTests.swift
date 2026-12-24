@@ -105,6 +105,44 @@ import XLReport
         #expect(AppSavePanel.parentWindow(main: main, key: main.listSheet) === main)
     }
 
+    /// Check of 0.4.0 in the live app: a panel begun while the confirmations were still closing was never shown.
+    @Test func thePanelWaitsForTheClosingSheet() async {
+        var looks = 0
+        let gone = await AppSavePanel.sheetGone {
+            looks += 1
+            return looks < 4
+        }
+        #expect(gone)
+        #expect(looks >= 4)
+
+        let start = ContinuousClock.now
+        #expect(await AppSavePanel.sheetGone(patience: .milliseconds(60)) { true } == false)
+        #expect(ContinuousClock.now - start >= .milliseconds(60))
+    }
+
+    @Test func onlyASheetThatClosesIsInTheWay() {
+        final class Window: NSWindow {
+            var sheet: NSWindow?
+            override var attachedSheet: NSWindow? { sheet }
+        }
+        func window() -> Window {
+            let window = Window(
+                contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered,
+                defer: true)
+            window.isReleasedWhenClosed = false
+            return window
+        }
+        let main = window()
+        #expect(!AppSavePanel.isSheetInTheWay(of: nil))
+        #expect(!AppSavePanel.isSheetInTheWay(of: main))
+        main.sheet = window()
+        #expect(AppSavePanel.isSheetInTheWay(of: main))
+        // the list of names is the parent of the panel itself
+        let list = window()
+        list.identifier = AppSavePanel.namesListWindow
+        #expect(!AppSavePanel.isSheetInTheWay(of: list))
+    }
+
     /// M-20: the way out of "not enough space" is another place, not the plan.
     @Test func aFullDiskOffersAnotherPlace() {
         for language in ReportLanguage.allCases {

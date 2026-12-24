@@ -93,6 +93,8 @@ final class AppSavePanel: SavePanel {
 
     func choose(_ request: SavePanelRequest) async -> URL? {
         guard !Task.isCancelled, panel == nil else { return nil }
+        let clear = await Self.sheetGone()
+        guard !Task.isCancelled, panel == nil else { return nil }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = request.name
         panel.directoryURL = request.directory
@@ -110,7 +112,7 @@ final class AppSavePanel: SavePanel {
                 let done: (NSApplication.ModalResponse) -> Void = { response in
                     continuation.resume(returning: response == .OK ? panel.url : nil)
                 }
-                if let window = AppSavePanel.parentWindow() {
+                if clear, let window = AppSavePanel.parentWindow() {
                     panel.beginSheetModal(for: window, completionHandler: done)
                 } else {
                     panel.begin(completionHandler: done)
@@ -136,12 +138,31 @@ final class AppSavePanel: SavePanel {
 
     static let namesListWindow = NSUserInterfaceItemIdentifier("names-list")
 
+    /// Right after "Continue" the sheet of confirmations is still attached to the window. A panel begun now is made
+    /// but never shown, and the window waits for it for ever; so the panel comes after the sheet has gone. The list
+    /// of names stays: the panel goes on it. False: the sheet did not go in time, so the panel gets a window of
+    /// its own.
+    static func sheetGone(
+        patience: Duration = .seconds(5), isUp: @MainActor () -> Bool = { isSheetInTheWay(of: parentWindow()) }
+    ) async -> Bool {
+        let end = ContinuousClock.now + patience
+        while isUp(), !Task.isCancelled, ContinuousClock.now < end {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return !isUp()
+    }
+
+    static func isSheetInTheWay(of window: NSWindow?) -> Bool {
+        guard let window, window.identifier != namesListWindow else { return false }
+        return window.attachedSheet != nil
+    }
+
     func refuse(title: String, message: String) async {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = title
         alert.informativeText = message
-        if let window = Self.parentWindow() {
+        if await Self.sheetGone(), let window = Self.parentWindow() {
             await alert.beginSheetModal(for: window)
         } else {
             alert.runModal()
