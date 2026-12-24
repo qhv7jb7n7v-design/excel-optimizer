@@ -102,8 +102,8 @@ private let confirmations =
             let outcome = await run(["optimize", source, "--out", copy, "--confirm", confirmations])
             guard outcome.exitCode == 0, FileManager.default.fileExists(atPath: copy) else { continue }
             let seen = try await validate(source, copy)
-            if name == "neg_styles_relationship_repeated.xlsx" {
-                // two relationships with one Id: it is not known which styles the sheet has, and the report says so
+            if ["neg_styles_relationship_repeated.xlsx", "neg_styles_related_twice.xlsx"].contains(name) {
+                // two relationships to styles: it is not known which styles the sheet has, and the report says so
                 #expect(seen.code == 2 && seen.outcome == "incomplete", "\(seen)")
                 #expect(seen.sheets + seen.parts == [], "\(seen)")
                 continue
