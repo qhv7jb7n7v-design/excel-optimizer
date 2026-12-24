@@ -122,13 +122,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Module %1$@ did not answer: its operations are not offered."
+            "value": "Could not work out %1$@, so it is not offered."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Модуль %1$@ не ответил: его операции не предлагаются."
+            "value": "Не удалось посчитать %1$@, поэтому не предлагаем."
           }
         }
       }
@@ -2282,13 +2282,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The plan could not be made: module %1$@ did not answer."
+            "value": "The plan could not be made: could not work out %1$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Не удалось составить план: модуль %1$@ не ответил."
+            "value": "Не удалось составить план: не получилось посчитать %1$@."
           }
         }
       }
@@ -2298,13 +2298,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The plan could not be made: the operations of the modules do not fit together."
+            "value": "The plan could not be made: the operations do not fit together."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Не удалось составить план: операции модулей не сочетаются."
+            "value": "Не удалось составить план: операции не сочетаются друг с другом."
           }
         }
       }
