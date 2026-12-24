@@ -477,6 +477,30 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         #expect(await opened.context.memo.isLimitExceeded == false)
     }
 
+    /// The type of the relationship says nothing, and the root of the part is past our limit: it may be a table.
+    @Test(arguments: [(10, "A1:B9"), (2_000, nil)] as [(Int, String?)])
+    func aPartWeStoppedReadingMayBeATable(attributes: Int, area: String?) async throws {
+        let more = (0..<attributes).map { " a\($0)=\"1\"" }.joined()
+        let bytes = workbook(
+            sheetRelationships: [("urn:other", "other.xml")],
+            parts: [PackagePart("xl/other.xml", "<table xmlns=\"\(main)\" ref=\"A1:B9\"\(more)/>")])
+        try await withFile(bytes, extension: "xlsx") { url in
+            let opened = try await Opened(url)
+            let found = try await KeepAreas.load(sheet: opened.sheet, from: opened.package, context: opened.context)
+            #expect(Set(found.areas.map(\.area.reference)) == [area ?? KeepAreas.wholeSheet.reference])
+            #expect(found.pivotPrioritiesUnknown == (area == nil))
+            func check() throws -> L2Related {
+                try L2Areas.related(
+                    to: opened.sheet, graph: opened.context.graph, package: opened.package, limits: ReadLimits())
+            }
+            if let area {
+                #expect(try check().areas.map(\.reference) == [area])
+            } else {
+                #expect(throws: PartReadError.limitExceeded(.tag)) { try check() }
+            }
+        }
+    }
+
     @Test func pivotsThreadedCommentsAndTableFormulas() async throws {
         let pivot =
             "<pivotTableDefinition xmlns=\"\(main)\"><location ref=\"C3:E9\" firstHeaderRow=\"1\"/>"

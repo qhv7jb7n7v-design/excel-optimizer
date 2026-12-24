@@ -21,7 +21,7 @@ enum PartRoot: CaseIterable {
     private static let names = Names(allCases.map(\.name))
 
     /// nil: another element, not XML, or not readable. Only the start of the part is read. Throws
-    /// `PartReadError.io` and `CancellationError` only.
+    /// `PartReadError.io`, `limitExceeded` (we stopped, another program may read on) and `CancellationError` only.
     static func read(_ part: PartName, _ package: any ReadOnlyPackage, limits: ReadLimits) throws -> PartRoot? {
         var root: PartRoot?
         let handler = ElementStream(vocabulary: names.vocabulary) { _, element in
@@ -31,8 +31,10 @@ enum PartRoot: CaseIterable {
         do {
             _ = try readXML(package.stream(part), vocabulary: names.vocabulary, limits: limits, handler: handler)
         } catch let error as PartReadError {
-            if case .io = error { throw error }
-            return nil
+            switch error {
+            case .io, .limitExceeded: throw error
+            default: return nil
+            }
         }
         return root
     }
