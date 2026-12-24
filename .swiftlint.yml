@@ -19,3 +19,12 @@ custom_rules:
     regex: '\.unsafelyUnwrapped\b|unowned\(unsafe\)'
     message: "Unchecked unwraps are forbidden (НФТ-12)"
     severity: error
+  no_trap_in_production:
+    # A trap ends the app with the work of the user in it, and a hostile workbook may lead there: throw or refuse.
+    # Allowed by their words, one by one, both on conditions no workbook can bring about:
+    #   Compression/Deflater.swift - the allocator of libdeflate is out of memory, as anywhere else in the process;
+    #   Redaction.swift, Findings.swift - Foundation takes any string for a `CodingUserInfoKey`, and these are constants.
+    regex: '\b(preconditionFailure|fatalError|precondition)\((?!"libdeflate_alloc_compressor failed"\)|"CodingUserInfoKey rejected a constant name"\))'
+    excluded_match_kinds: [comment, doccomment, string]
+    message: "No traps in production code; an exception is named in .swiftlint.yml with its reason (НФТ-12)"
+    severity: error
