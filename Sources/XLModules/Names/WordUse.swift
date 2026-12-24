@@ -2,6 +2,7 @@
 // links by their number, and whether an address is computed. Found in the one reading of the sheet (`SheetScanner`).
 // Every doubt goes one way: the name or the link stays.
 
+import Foundation
 import XLCore
 import XLPackage
 
@@ -110,6 +111,61 @@ struct WordSearch: Sendable {
     }
 }
 
+/// The last texts seen, with what was found out about each: one place for a hash, and a new text takes the place of the
+/// old one, so that no file makes a search long.
+private struct SeenTexts {
+    /// The longest formula of Excel (8,192 characters) in ASCII.
+    private static let maxLength = 8 << 10
+    private static let maxBytes = 256 << 10
+    private static let places = 256
+
+    struct Marks: OptionSet {
+        let rawValue: UInt8
+        static let mayHoldNumber = Marks(rawValue: 1)
+        /// A word of it is a name of `WordCollector.watched`.
+        static let namesWatched = Marks(rawValue: 2)
+    }
+
+    private var texts = [(bytes: [UInt8], marks: Marks)](repeating: ([], []), count: places)
+    private var bytes = 0
+
+    /// What `text` was left with; nil: it is not here.
+    func marks(of text: UnsafeBufferPointer<UInt8>) -> Marks? {
+        guard let start = text.baseAddress, text.count <= Self.maxLength else { return nil }
+        return texts.withUnsafeBufferPointer { texts in
+            let old = texts[Self.place(of: text)]
+            let isSame = old.bytes.withUnsafeBytes { old in
+                old.count == text.count && old.baseAddress.map { memcmp($0, start, text.count) == 0 } == true
+            }
+            return isSame ? old.marks : nil
+        }
+    }
+
+    mutating func insert(_ text: UnsafeBufferPointer<UInt8>, _ marks: Marks) {
+        guard !text.isEmpty, text.count <= Self.maxLength else { return }
+        if bytes + text.count > Self.maxBytes { self = SeenTexts() }
+        let place = Self.place(of: text)
+        bytes += text.count - texts[place].bytes.count
+        texts[place] = (Array(text), marks)
+    }
+
+    private static func place(of text: UnsafeBufferPointer<UInt8>) -> Int {
+        let raw = UnsafeRawBufferPointer(text)
+        var hash = UInt64(raw.count)
+        var index = 0
+        while index + 8 <= raw.count {
+            hash = (hash ^ raw.loadUnaligned(fromByteOffset: index, as: UInt64.self)) &* 0x9E37_79B9_7F4A_7C15
+            hash ^= hash >> 32
+            index += 8
+        }
+        while index < raw.count {
+            hash = (hash ^ UInt64(raw[index])) &* 0x9E37_79B9_7F4A_7C15
+            index += 1
+        }
+        return Int(truncatingIfNeeded: hash >> 48) & (places - 1)
+    }
+}
+
 /// Gathers a `WordUse` while a part is read.
 final class WordCollector {
     /// Whether the digits of a number that `FormulaLexer` takes for a link can be edited where they stand.
@@ -127,6 +183,11 @@ final class WordCollector {
 
     private var met: [UInt64]
     private var scratch: [UInt8] = []
+    /// Headings of columns whose words are noted.
+    private var headings = SeenTexts()
+    /// Formulas whose words and calls are noted. A table repeats a few long formulas in every row, and to note a word
+    /// twice changes nothing.
+    private var formulas = SeenTexts()
     private var use = WordUse()
     private var held: Set<UInt32> = []
     private var fixed: Set<UInt32> = []
@@ -158,18 +219,19 @@ final class WordCollector {
     /// The text of a formula, wherever formulas stand.
     @discardableResult
     func formula(_ text: String, _ spelling: Spelling) -> Seen {
-        metWatched = false
         tokens = nil
-        add(text, spelling)
-        return Seen(mayName: names == nil ? nil : metWatched, tokens: tokens)
+        let marks = add(text, spelling)
+        return Seen(mayName: names == nil ? nil : marks.contains(.namesWatched), tokens: tokens)
     }
 
-    private func add(_ text: String, _ spelling: Spelling) {
-        if names != nil {
-            NameBody.words(of: text, note)
-            noteCalls(text, isFormula: true)
-        }
-        guard hasLinks else { return }
+    private func add(_ text: String, _ spelling: Spelling) -> SeenTexts.Marks {
+        var text = text
+        let marks = note(formula: &text)
+        if marks.contains(.mayHoldNumber) { addNumbers(text, spelling) }
+        return marks
+    }
+
+    private func addNumbers(_ text: String, _ spelling: Spelling) {
         let numbers = BracketNumber.all(in: text, tokens: &tokens).filter { 1...LinkUse.limit ~= $0.number }
         guard !numbers.isEmpty else { return }
         var pending: [BracketNumber] = []
@@ -183,6 +245,38 @@ final class WordCollector {
             }
         }
         if !pending.isEmpty { waiting.append((text, pending)) }
+    }
+
+    /// Notes the names and the calls of a formula, unless they were.
+    private func note(formula text: inout String) -> SeenTexts.Marks {
+        if let marks = text.withUTF8({ formulas.marks(of: $0) }) { return marks }
+        var marks: SeenTexts.Marks = []
+        if names != nil {
+            metWatched = false
+            var wasMet = false
+            noteWords { note in
+                NameBody.words(
+                    of: text,
+                    isKnown: { heading in
+                        if let marks = headings.marks(of: heading) {
+                            if marks.contains(.namesWatched) { metWatched = true }
+                            return true
+                        }
+                        wasMet = metWatched
+                        metWatched = false
+                        return false
+                    },
+                    isDone: { heading in
+                        headings.insert(heading, metWatched ? .namesWatched : [])
+                        if wasMet { metWatched = true }
+                    }, note)
+            }
+            if metWatched { marks.insert(.namesWatched) }
+            noteCalls(text, isFormula: true)
+        }
+        if hasLinks, RawFormula.mayHoldNumber(text) { marks.insert(.mayHoldNumber) }
+        text.withUTF8 { formulas.insert($0, marks) }
+        return marks
     }
 
     /// The bytes of the element whose formulas are `pending`, from `offset` on; nil: they are not known.
@@ -206,7 +300,7 @@ final class WordCollector {
         if names != nil { noteCalls(text, isFormula: false) }
         var text = text
         text.withUTF8 { bytes in
-            if names != nil { NameBody.plainWords(of: bytes, note) }
+            if names != nil { noteWords { note in NameBody.plainWords(of: bytes, note) } }
             if hasLinks { noteNumbers(bytes) }
         }
     }
@@ -235,10 +329,20 @@ final class WordCollector {
 
     // MARK: -
 
-    private func note(_ word: UnsafeBufferPointer<UInt8>) {
-        guard let text = names?.text(ofWord: word, scratch: &scratch) else { return }
-        met[text >> 6] |= 1 << UInt64(text & 63)
-        if !watched.isEmpty, watched[text >> 6] & 1 << UInt64(text & 63) != 0 { metWatched = true }
+    /// Takes the buffers out for the time of one text: a class checks every access to a property of its own. Sets
+    /// `metWatched`.
+    private func noteWords(_ visit: ((UnsafeBufferPointer<UInt8>) -> Void) -> Void) {
+        guard let names else { return }
+        var key: [UInt8] = []
+        swap(&key, &scratch)
+        met.withUnsafeMutableBufferPointer { met in
+            visit { word in
+                guard let text = names.text(ofWord: word, scratch: &key) else { return }
+                met[text >> 6] |= 1 << UInt64(text & 63)
+                if !watched.isEmpty, watched[text >> 6] & 1 << UInt64(text & 63) != 0 { metWatched = true }
+            }
+        }
+        swap(&key, &scratch)
     }
 
     /// `[` and digits and `]`, whatever stands around.
@@ -279,7 +383,7 @@ final class WordCollector {
         if calls.contains(.computesAddress) { use.computesAddress = true }
     }
 
-    /// One look at every byte: most formulas have none of the functions, and a book has millions of them.
+    /// A quick look at every formula: most have none of the functions, and a book has millions of them.
     ///
     /// As `INDIRECT` of the reference reads it, inside a text constant too. A blank of Unicode is a blank here too: a
     /// call missed here may cost a name in use. `isFormula`: the functions of macros count too; in a loose text
@@ -288,32 +392,64 @@ final class WordCollector {
         var calls: Calls = []
         var formula = formula
         formula.withUTF8 { bytes in
-            for index in bytes.indices {
-                switch bytes[index] | 0x20 {
-                case UInt8(ascii: "i"):
-                    guard let call = call(of: "indirect", at: index, in: bytes) else { continue }
-                    if call != .ofFunction { calls.insert(.hasIndirect) }
-                    if call != .constant { calls.insert(.computesIndirect) }
-                case UInt8(ascii: "h"):
-                    if let call = call(of: "hyperlink", at: index, in: bytes), call != .constant {
-                        calls.insert(.computesAddress)
-                    }
-                // a formula, or a reference, made of a text
-                case UInt8(ascii: "e"):
-                    if let call = call(of: "evaluate", at: index, in: bytes), call != .constant {
-                        calls.insert(.computesIndirect)
-                    }
-                case UInt8(ascii: "t"):
-                    if let call = call(of: "textref", at: index, in: bytes), call != .constant {
-                        calls.insert(.computesIndirect)
-                    }
-                case UInt8(ascii: "(") where isFormula && index > 0:
-                    if isMacroCall(bytes, open: index) { calls.insert(.computesIndirect) }
-                default: break
+            // Horspool over the first seven letters of the four functions, folded as `call` folds them
+            var last = 6
+            while last < bytes.count {
+                let step = steps(bytes[last] | 0x20)
+                if step > 0 {
+                    last += step
+                    continue
                 }
+                note(bytes, at: last - 6, in: &calls)
+                last += 1
+            }
+            guard isFormula else { return }
+            for open in bytes.indices.dropFirst()
+            where bytes[open] | 0x20 == UInt8(ascii: "(") && isMacroCall(bytes, open: open) {
+                calls.insert(.computesIndirect)
+                break
             }
         }
         return calls
+    }
+
+    /// How far the last of seven letters may move on a byte; 0: `indirec`, `hyperli`, `evaluat` or `textref` may end
+    /// here.
+    private static func steps(_ byte: UInt8) -> Int {
+        switch byte {
+        case UInt8(ascii: "c"), UInt8(ascii: "i"), UInt8(ascii: "t"), UInt8(ascii: "f"): 0
+        case UInt8(ascii: "e"), UInt8(ascii: "l"), UInt8(ascii: "a"): 1
+        case UInt8(ascii: "r"), UInt8(ascii: "u"): 2
+        case UInt8(ascii: "d"): 4
+        case UInt8(ascii: "p"): 4
+        case UInt8(ascii: "x"): 4
+        case UInt8(ascii: "n"), UInt8(ascii: "v"), UInt8(ascii: "y"): 5
+        case UInt8(ascii: "h"): 6
+        default: 7
+        }
+    }
+
+    private static func note(_ bytes: UnsafeBufferPointer<UInt8>, at index: Int, in calls: inout Calls) {
+        switch bytes[index] | 0x20 {
+        case UInt8(ascii: "i"):
+            guard let call = call(of: "indirect", at: index, in: bytes) else { return }
+            if call != .ofFunction { calls.insert(.hasIndirect) }
+            if call != .constant { calls.insert(.computesIndirect) }
+        case UInt8(ascii: "h"):
+            if let call = call(of: "hyperlink", at: index, in: bytes), call != .constant {
+                calls.insert(.computesAddress)
+            }
+        // a formula, or a reference, made of a text
+        case UInt8(ascii: "e"):
+            if let call = call(of: "evaluate", at: index, in: bytes), call != .constant {
+                calls.insert(.computesIndirect)
+            }
+        case UInt8(ascii: "t"):
+            if let call = call(of: "textref", at: index, in: bytes), call != .constant {
+                calls.insert(.computesIndirect)
+            }
+        default: break
+        }
     }
 
     private enum Call {
@@ -352,7 +488,8 @@ final class WordCollector {
     /// Whether such a function stands right before the bracket and has more than one text constant to work with. Which
     /// of its arguments is the text is not looked at: a reference holds the names here as well.
     private static func isMacroCall(_ bytes: UnsafeBufferPointer<UInt8>, open: Int) -> Bool {
-        guard let names = macroCalls[bytes[open - 1] | 0x20] else { return false }
+        let last = bytes[open - 1] | 0x20
+        guard last &- 97 < 26, let names = macroCalls[last] else { return false }
         for name in names where hasPrefix(name, before: open, in: bytes) {
             guard !isInName(bytes, skipPrefixes(bytes, before: open - name.utf8CodeUnitCount)) else { continue }
             guard let end = constantEnd(bytes, at: skipBlanks(bytes, from: open + 1)) else { return true }

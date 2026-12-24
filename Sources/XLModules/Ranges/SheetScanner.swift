@@ -110,22 +110,27 @@ enum FormatFormulaTest {
     private static func mentionsFunction(_ formula: String) -> Bool {
         var formula = formula
         return formula.withUTF8 { bytes in
-            guard bytes.count >= 4 else { return false }
-            for index in 0...(bytes.count - 4) {
-                switch bytes[index] | 0x20 {
-                case UInt8(ascii: "c"):
-                    if bytes[index + 1] | 0x20 == UInt8(ascii: "e"), bytes[index + 2] | 0x20 == UInt8(ascii: "l"),
-                        bytes[index + 3] | 0x20 == UInt8(ascii: "l")
+            // by the last of four bytes, as Horspool does it: most of a formula is stepped over
+            var last = 3
+            while last < bytes.count {
+                switch bytes[last] | 0x20 {
+                case UInt8(ascii: "l"):
+                    if bytes[last - 1] | 0x20 == UInt8(ascii: "l"), bytes[last - 2] | 0x20 == UInt8(ascii: "e"),
+                        bytes[last - 3] | 0x20 == UInt8(ascii: "c")
                     {
                         return true
                     }
-                case UInt8(ascii: "g"):
-                    if bytes[index + 1] | 0x20 == UInt8(ascii: "e"), bytes[index + 2] | 0x20 == UInt8(ascii: "t"),
-                        bytes[index + 3] == UInt8(ascii: ".")
+                    last += 1
+                case UInt8(ascii: "t"): last += 1
+                case UInt8(ascii: "e"): last += 2
+                case UInt8(ascii: "c"), UInt8(ascii: "g"): last += 3
+                default:
+                    if bytes[last] == UInt8(ascii: "."), bytes[last - 1] | 0x20 == UInt8(ascii: "t"),
+                        bytes[last - 2] | 0x20 == UInt8(ascii: "e"), bytes[last - 3] | 0x20 == UInt8(ascii: "g")
                     {
                         return true
                     }
-                default: break
+                    last += 4
                 }
             }
             return false

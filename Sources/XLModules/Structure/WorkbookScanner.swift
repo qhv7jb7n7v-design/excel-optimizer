@@ -63,7 +63,7 @@ enum WorkbookScanner {
             totals.total += 1
             if builtIn { totals.builtIn += 1 }
             if definition.hidden, !builtIn { totals.hidden += 1 }
-            if text.contains("#REF!") { totals.textContainsRefError += 1 }
+            if NameBody.holdsRefError(text, whole: true) { totals.textContainsRefError += 1 }
             if let local = definition.localSheetId {
                 totals.local += 1
                 if XMLValues.uint32(local).map({ Int($0) >= sheetCount }) ?? true {

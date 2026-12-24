@@ -36,6 +36,10 @@ struct NameTable: Sendable {
     /// Open addressing: the number of a text plus one, 0 is free. The size is a power of two.
     private var slots: [UInt32] = [UInt32](repeating: 0, count: 8)
 
+    /// By the first byte of a key, the lengths of the texts that start with it, all from 63 on as one: it turns down
+    /// most words of a formula without a hash.
+    private var lengths = [UInt64](repeating: 0, count: 256)
+
     /// Per name. Names of one text, on whatever sheet, share its number.
     private(set) var textOf: [UInt32] = []
     private(set) var scopes: [Int32] = []
@@ -48,7 +52,7 @@ struct NameTable: Sendable {
     /// The bytes of the arrays, without their unused capacity.
     var byteCount: Int {
         keys.count + 4 * offsets.count + 4 * slots.count + 4 * textOf.count + 4 * scopes.count + flags.count
-            + kinds.count
+            + kinds.count + 8 * lengths.count
     }
 
     func key(ofText text: Int) -> ArraySlice<UInt8> {
@@ -61,9 +65,21 @@ struct NameTable: Sendable {
 
     /// The number of the text a word may mean. `scratch` is a buffer for its key, to be reused between calls.
     func text(ofWord word: UnsafeBufferPointer<UInt8>, scratch: inout [UInt8]) -> Int? {
+        guard let first = word.first else { return nil }
+        // the key of an ASCII word is as long as the word
+        if first < 0x80, !mayHold(first &- 65 < 26 ? first | 0x20 : first, word.count),
+            word.allSatisfy({ $0 < 0x80 })
+        {
+            return nil
+        }
         scratch.removeAll(keepingCapacity: true)
         NameKey.append(word, to: &scratch)
+        guard let first = scratch.first, mayHold(first, scratch.count) else { return nil }
         return scratch.withUnsafeBytes { find($0).text }
+    }
+
+    private func mayHold(_ first: UInt8, _ count: Int) -> Bool {
+        lengths[Int(first)] >> UInt64(min(count, 63)) & 1 != 0
     }
 
     func text(of name: String) -> Int? {
@@ -98,6 +114,7 @@ struct NameTable: Sendable {
         if let text = found.text { return text }
         let text = textCount
         keys.append(contentsOf: key)
+        if let first = key.first { lengths[Int(first)] |= 1 << UInt64(min(key.count, 63)) }
         offsets.append(UInt32(keys.count))
         slots[found.slot] = UInt32(text + 1)
         if 2 * textCount > slots.count { rehash() }

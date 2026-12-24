@@ -352,6 +352,103 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
         #expect(use("\(heading)&HYPERLINK(\"#Rate\")").texts.contains(0))
     }
 
+    /// The quick look steps over most letters: a function is found at every place, in either case.
+    @Test(arguments: ["INDIRECT", "Evaluate", "textRef"])
+    func callsAtEveryPlace(function: String) {
+        for before in 0..<16 {
+            for filler in ["1", "+", "I", "t", "Ж"] {
+                let start = String(repeating: filler, count: before) + "+"
+                #expect(WordCollector.calls(in: "\(start)\(function)(A1)", isFormula: true).contains(.computesIndirect))
+                #expect(WordCollector.calls(in: "\(start)\(function.dropLast())(A1)", isFormula: true).isEmpty)
+                #expect(WordCollector.calls(in: "\(start)hyperLink(A1)", isFormula: false) == .computesAddress)
+            }
+        }
+    }
+
+    /// A formula seen before is not searched again, but the numbers of links in it count every time.
+    @Test func repeatedFormulas() {
+        var names = NameTable.Builder()
+        for name in ["Rate", "Ставка"] {
+            names.add(name, localSheetId: nil, isHidden: false, isMacro: false, body: "1")
+        }
+        let words = WordCollector(WordSearch(names: names.finished(), hasLinks: true))
+        let plain = "Tab[[#This Row],[Ставка]]+[2]S!A1"
+        for _ in 0..<3 { words.formula(plain, .plain) }
+        words.formula("Tab[Ставка]+rate", .plain)
+        words.formula("[3]S!A1", .plain)
+        words.formula("[3]S!A1", .closed)
+        // longer than what is remembered, and enough texts to push the first ones out
+        let long = String(repeating: "1+", count: 5_000) + "[4]S!A1"
+        for _ in 0..<2 { words.formula(long, .plain) }
+        for row in 0..<2_000 { words.formula("Tab[[#This Row],[c\(row)]]", .plain) }
+        words.formula(plain, .plain)
+        let use = words.finish()
+        #expect(use.texts.contains(0) && use.texts.contains(1))
+        #expect(use.links.held == [2, 3, 4] && use.links.fixed == [3])
+        #expect(use.links.counts.map(\.number) == [2, 3, 4] && use.links.counts.map(\.count) == [4, 1, 2])
+    }
+
+    /// A-08 asks the same reading for the names it watches: a repeated formula and a repeated heading answer as before.
+    @Test func watchedNamesOfRepeatedFormulas() {
+        var names = NameTable.Builder()
+        for name in ["Rate", "Lost"] {
+            names.add(name, localSheetId: nil, isHidden: false, isMacro: false, body: "1")
+        }
+        let words = WordCollector(WordSearch(names: names.finished(), hasLinks: false), watched: [0b10])
+        for _ in 0..<2 {
+            #expect(words.formula("Tab[Rate]+1", .plain).mayName == false)
+            #expect(words.formula("Tab[Lost]+1", .plain).mayName == true)
+            #expect(words.formula("Tab[Lost]+Tab[Rate]", .plain).mayName == true)
+            #expect(words.formula("Lost+Tab[Rate]", .plain).mayName == true)
+            #expect(words.formula("Lost+Tab[New]+Tab[Rate]", .plain).mayName == true)
+            #expect(words.formula("Rate+Tab[New]", .plain).mayName == false)
+        }
+    }
+
+    /// Names that differ by their first letter, their length or their alphabet from every word before them.
+    @Test func wordsOfEveryLength() {
+        for length in [1, 2, 62, 63, 64, 65, 200] {
+            for letter in ["r", "R", "ж", "Ж", "é"] {
+                var names = NameTable.Builder()
+                names.add(
+                    String(repeating: letter, count: length), localSheetId: nil, isHidden: false, isMacro: false,
+                    body: "1")
+                let table = names.finished()
+                func isFound(_ word: String) -> Bool {
+                    let words = WordCollector(WordSearch(names: table, hasLinks: false))
+                    words.formula("1+\(word)*2", .plain)
+                    return words.finish().texts.contains(0)
+                }
+                #expect(isFound(String(repeating: letter.lowercased(), count: length)))
+                #expect(isFound(String(repeating: letter.uppercased(), count: length)))
+                #expect(!isFound(String(repeating: letter, count: length + 1)))
+                #expect(!isFound(String(repeating: "q", count: length)))
+            }
+        }
+    }
+
+    /// `CELL` and `GET.` at every distance from the start.
+    @Test func formatFunctionsAtEveryPlace() {
+        for before in 0..<9 {
+            for filler in ["1", "c", "L", "e", "g", "t", "."] {
+                let start = String(repeating: filler, count: before) + "+"
+                #expect(FormatFormulaTest.mayReadFormat("\(start)Cell(\"format\",A1)"))
+                #expect(FormatFormulaTest.mayReadFormat("\(start)GET.cell(1,A1)"))
+                #expect(!FormatFormulaTest.mayReadFormat("\(start)CEL(A1)"))
+            }
+        }
+    }
+
+    @Test(arguments: [
+        ("#REF!", true, true), ("S!#REF!$A$1", true, true), ("#ref!", false, false), ("#Ref!", false, false),
+        ("#REF", false, false), ("", false, false), ("##REF!!", true, true), ("Лист!#REF!", true, true),
+        ("#REF!\u{301}", true, false), ("#REF!\u{301}+#REF!", true, true), ("Ж#REF!Ж", true, true),
+    ])
+    func refErrors(text: String, holds: Bool, isWhole: Bool) {
+        #expect(NameBody.holdsRefError(text) == holds && text.utf8.contains("#REF!".utf8) == holds)
+        #expect(NameBody.holdsRefError(text, whole: true) == isWhole && text.contains("#REF!") == isWhole)
+    }
+
     @Test(arguments: [
         ("INDIRECT(A1)", true), ("1+Indirect (A1)", true), ("INDIRECT", false), ("", false), ("HyperLink(A1)", true),
         ("Run(A1)", true), ("MAP(A1,_xleta.INDIRECT)", true), ("_xleta.INDIRECT", true), ("S!$A$1", false),
