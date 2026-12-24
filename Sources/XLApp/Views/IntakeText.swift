@@ -33,10 +33,16 @@ struct IntakeText {
     func stage(_ stage: AnalysisProgress.Stage) -> String {
         switch stage {
         case .checkingFormat: localizer.t(.analyzePreflight)
-        case .module(let id, let number, let total):
-            localizer.t(.analyzeModule, [.integer(Int64(number)), .integer(Int64(total)), .literal(name(of: id))])
+        case .module: localizer.t(.analyzeLooking)
         case .finishing: localizer.t(.analyzeFinished)
         }
+    }
+
+    /// "Module 2 of 3: Structure": the technical detail of the stage; nil outside the modules.
+    func stageDetail(_ stage: AnalysisProgress.Stage) -> String? {
+        guard case .module(let id, let number, let total) = stage else { return nil }
+        return localizer.t(
+            .analyzeModule, [.integer(Int64(number)), .integer(Int64(total)), .literal(name(of: id))])
     }
 
     /// How full the bar is: the finished modules, and the whole bar once only the result is awaited.

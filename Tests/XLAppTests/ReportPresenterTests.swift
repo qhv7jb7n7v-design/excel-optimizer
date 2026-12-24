@@ -1,4 +1,6 @@
 import Foundation
+import Observation
+import Synchronization
 import Testing
 import XLCore
 import XLModules
@@ -300,5 +302,92 @@ private func analyzed(_ path: String, _ language: ReportLanguage) async throws -
         let visibility = try #require(screen.structure?.content).sheets.map(\.visibility)
         #expect(visibility.contains(wording.sheetState(.hidden)))
         #expect(visibility.contains(wording.sheetState(.veryHidden)))
+    }
+}
+
+/// Card 1.0-01: the optimization is one click from the overview.
+@MainActor @Suite struct ReportOverviewActionTests {
+    @Test func theOptimizationComesRightAfterTheOverview() async throws {
+        let screen = try await analyzed("A-01/pos_openpyxl_rich.xlsx", .en)
+
+        #expect(screen.sections(withOptimization: false) == screen.sections)
+        #expect(
+            screen.sections(withOptimization: true)
+                == [.overview, .optimize] + Array(screen.sections.dropFirst()))
+    }
+
+    @Test(arguments: [("GSHEET-001/pos_wont_open.xlsx", true), ("GSHEET-001/pos_rule.xlsx", false)])
+    func theBannerIsThereOnlyForABookThatMayNotOpen(fixture: String, expected: Bool) async throws {
+        let screen = try await analyzed(fixture, .en)
+
+        #expect(screen.mayNotOpen == expected)
+    }
+
+    @Test(arguments: ReportLanguage.allCases)
+    func theButtonAndTheGainFollowThePlan(language: ReportLanguage) async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (session, found) = await openedSession(try folder.copy("PKG-003/pos_calcchain.xlsx"))
+        let model = try #require(found)
+        await model.settle()
+        let context = OptimizeContext(model: model, source: PlanSource(name: "pos_calcchain.xlsx", size: 40_000))
+        let localizer = Localizer(language: language)
+        let saved = try #require(model.planScreen(source: context.source, language: language)?.total?.savedBytes)
+
+        #expect(OverviewOptimizeAction.isOffered(model))
+        #expect(
+            OverviewOptimizeAction.gain(context, localizer: localizer)
+                == localizer.t(.overviewOptimizeGain, [.literal(localizer.byteCount(saved))]))
+
+        // the view reads the model in its body: a change of the selection is observed
+        let changed = Mutex(false)
+        withObservationTracking {
+            _ = OverviewOptimizeAction.gain(context, localizer: localizer)
+        } onChange: {
+            changed.withLock { $0 = true }
+        }
+        for id in model.selection { model.toggle(id) }
+        await model.settle()
+
+        #expect(changed.withLock { $0 })
+        #expect(OverviewOptimizeAction.gain(context, localizer: localizer) == nil)
+        _ = session
+    }
+
+    @Test(arguments: [
+        (10_000, 1_000_000, true), (9_999, 1_000_000, false), (1, 100, true), (1, 101, false), (0, 0, false),
+        (-5, 100, false),
+    ])
+    func theGainIsSaidFromOnePercentOfTheFile(saved: Int64, size: Int64, expected: Bool) {
+        #expect(OverviewOptimizeAction.isWorthSaying(saved: saved, of: size) == expected)
+    }
+
+    /// The button stays when the gain is too small to say.
+    @Test func aGainOfAFewBytesIsNotSaid() async throws {
+        let (session, found) = await openedSession(AnalysisFixtures.url("GSHEET-001/pos_wont_open.xlsx"))
+        let model = try #require(found)
+        await model.settle()
+        let context = OptimizeContext(model: model, source: PlanSource(name: "pos_wont_open.xlsx", size: 2_600))
+
+        #expect(OverviewOptimizeAction.isOffered(model))
+        #expect(OverviewOptimizeAction.gain(context, localizer: Localizer(language: .ru)) == nil)
+        _ = session
+    }
+
+    @Test(arguments: ["F-01/pos_xlam_addin.xlam", "F-01/pos_xlsx_stored.xlsx"])
+    func thereIsNoButtonWithoutAPlan(fixture: String) async throws {
+        let (session, found) = await openedSession(AnalysisFixtures.url(fixture))
+        let model = try #require(found)
+        await model.settle()
+
+        #expect(!OverviewOptimizeAction.isOffered(model))
+        _ = session
+    }
+
+    @Test(arguments: ["F-01/neg_random.xlsx", "F-01/neg_lo_encrypted.xlsx"])
+    func aRefusedFileHasNoSections(fixture: String) async throws {
+        let screen = try await analyzed(fixture, .en)
+
+        #expect(screen.sections(withOptimization: true).isEmpty)
     }
 }

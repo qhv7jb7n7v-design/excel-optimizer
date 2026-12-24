@@ -21,6 +21,11 @@ struct IntakeEmptyView: View {
                 .accessibilityHidden(true)
             Text(localizer.t(.intakeDropPrompt))
                 .font(.title2)
+            Text(localizer.t(.intakePromise))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 460)
             Button(localizer.t(.intakeChooseFile), action: choose)
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
@@ -57,6 +62,9 @@ struct IntakeProgressView: View {
     let cancel: () -> Void
 
     var body: some View {
+        let words = IntakeText(localizer: localizer)
+        // the number and the name of the module: on demand only, for the pointer and VoiceOver
+        let detail = words.stageDetail(progress.stage)
         VStack(spacing: 12) {
             Text(TextSafety.line(progress.fileName))
                 .font(.headline)
@@ -70,8 +78,10 @@ struct IntakeProgressView: View {
             ProgressView(value: IntakeText.fraction(of: progress.stage))
                 .progressViewStyle(.linear)
                 .frame(maxWidth: 280)
-                .accessibilityHidden(true)
-            Text(IntakeText(localizer: localizer).stage(progress.stage))
+                .help(detail ?? "")
+                .accessibilityValue(detail ?? "")
+                .accessibilityHidden(detail == nil)
+            Text(words.stage(progress.stage))
                 .foregroundStyle(.secondary)
             Button(localizer.t(.analyzeCancel), role: .cancel, action: cancel)
                 .keyboardShortcut(.cancelAction)

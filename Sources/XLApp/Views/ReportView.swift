@@ -19,9 +19,8 @@ public struct ReportView: View {
             .navigationTitle(screen.file.name)
     }
 
-    /// "Optimization" comes last, when the file has a plan (design 2.7 §3.1).
     private var sections: [ReportScreen.Section] {
-        optimize == nil ? screen.sections : screen.sections + [.optimize]
+        screen.sections(withOptimization: optimize != nil)
     }
 
     @ViewBuilder private var content: some View {
@@ -43,7 +42,8 @@ public struct ReportView: View {
             } detail: {
                 let section = selection ?? .overview
                 ScrollView {
-                    ReportSectionContent(screen: screen, section: section, text: text, optimize: optimize)
+                    ReportSectionContent(
+                        screen: screen, section: section, text: text, optimize: optimize, goTo: { selection = $0 })
                 }
                 .id(section)  // every section starts at its top
             }
@@ -60,12 +60,13 @@ struct ReportSectionContent: View {
     let section: ReportScreen.Section
     let text: ReportText
     var optimize: OptimizeContext?
+    var goTo: (ReportScreen.Section) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             switch section {
             case .overview:
-                ReportOverview(screen: screen, text: text)
+                ReportOverview(screen: screen, text: text, optimize: optimize, goTo: goTo)
             case .findings:
                 ProblemsView(topics: screen.problems, notes: screen.noteGroups, text: text)
             case .weightMap:

@@ -47,17 +47,25 @@ import XLReport
         strings += [.checkingFormat, .finishing].map(text.stage)
         strings += modules.map { text.stage(.module($0, number: 1, total: 3)) }
 
+        strings += modules.compactMap { text.stageDetail(.module($0, number: 1, total: 3)) }
+
         for string in strings {
             #expect(!string.contains("ui."))
         }
     }
 
-    @Test func stageNamesTheModule() {
-        let text = IntakeText(localizer: Localizer(language: .ru))
+    @Test(arguments: ReportLanguage.allCases)
+    func theModuleIsNamedInTheDetailOnly(language: ReportLanguage) {
+        let localizer = Localizer(language: language)
+        let text = IntakeText(localizer: localizer)
+        let stage = AnalysisProgress.Stage.module(ModuleID(rawValue: "A-02"), number: 2, total: 3)
 
-        let stage = text.stage(.module(ModuleID(rawValue: "A-02"), number: 2, total: 3))
-
-        #expect(stage == "Модуль 2 из 3: Структура")
+        #expect(text.stage(stage) == localizer.t(.analyzeLooking))
+        #expect(
+            text.stageDetail(stage)
+                == localizer.t(.analyzeModule, [.integer(2), .integer(3), .literal(localizer.t(.moduleStructure))]))
+        #expect(text.stageDetail(.checkingFormat) == nil)
+        #expect(text.stageDetail(.finishing) == nil)
     }
 }
 

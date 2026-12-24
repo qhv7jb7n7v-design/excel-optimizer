@@ -165,8 +165,8 @@ copy it saves behaves like the original workbook. The list of what is found is n
 
 ## Optimization
 
-1. Choose the “Optimization” section in the sidebar (⇧⌘O). Low-risk operations are already selected, medium-risk ones
-   are not.
+1. Click “Optimize the Workbook…” on the “Overview” (or press ⇧⌘O). Low-risk operations are already selected,
+   medium-risk ones are not.
 2. Select the operations you need. “Total of the selection” shows how large the file will be.
 3. Click “Save an optimized copy…” (⌘S). If medium-risk operations are selected or the workbook is signed, the app asks
    you to confirm each consequence separately.
