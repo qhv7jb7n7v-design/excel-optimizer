@@ -4,7 +4,7 @@
 
 Приложение для macOS, которое анализирует файлы Excel и безопасно их уменьшает, не меняя того, что они делают. Исходный файл только читается и никогда не изменяется, данные не покидают Mac.
 
-## Что умеет версия 0.3 «Диапазоны»
+## Что умеет версия 0.4 «Имена и связи»
 
 Создаёт уменьшенную копию книги:
 
@@ -13,11 +13,14 @@
 - **пустые ячейки за данными**, в которых ничего не видно, удаляет; в книгах с макросами — только с подтверждением;
 - **формат, заранее заданный для пустых строк за данными,** убирает — только с подтверждением. У пустых столбцов —
   лишь если от него не зависит высота строк, поэтому формат столбцов часто остаётся;
-- **одинаковые правила условного форматирования** объединяет — только с подтверждением.
+- **одинаковые правила условного форматирования** объединяет — только с подтверждением;
+- **неиспользуемые имена и внешние связи** удаляет — только с подтверждением. Имена разделены на группы, а список всего,
+  что можно удалить, виден заранее. Обращения к именам из других книг и документов проверить нельзя.
 
 Экономия видна до записи: план показывает итог выбора и суммы экономии по отдельности — для выбранных и для всех
 предложенных операций. Копия проверяется перед сохранением. Если операция меняла ячейки, строки, столбцы или правила,
-листы копии сравниваются с исходным файлом: значения, формулы, видимое оформление. При отличиях копия не сохраняется.
+листы копии сравниваются с исходным файлом: значения, формулы, видимое оформление. Удалённые имена и связи ещё раз
+ищутся во всей копии. При отличиях копия не сохраняется.
 
 Листы без данных по умолчанию не меняются. Их очистка — отдельная операция с подтверждением: если лист — бланк или
 шаблон, его заготовленные форматы пропадут. В книгах с макросами удаление ячеек и снятие формата требуют ещё одного
@@ -35,10 +38,10 @@
 Отчёт анализа и отчёт об оптимизации можно сохранить в Markdown (на языке интерфейса) или JSON. То же самое делает
 командная строка `xlopt`; ещё она сравнивает две книги (`xlopt validate`).
 
-| Формат | Что доступно в 0.3 |
+| Формат | Что доступно в 0.4 |
 | --- | --- |
 | .xlsx, .xlsm, .xltx, .xltm | полный анализ, в том числе Strict Open XML; оптимизация |
-| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки. Диапазоны и правила не проверяются и не меняются, `xlopt validate` такие книги не сравнивает |
+| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки. Диапазоны, правила, имена и связи не проверяются и не меняются, `xlopt validate` такие книги не сравнивает |
 | .xlam | только анализ |
 | .xls (Excel 97–2003) | отказ с советом сохранить как .xlsx |
 | зашифрованные и защищённые паролем | отказ с советом снять пароль в Excel |
@@ -192,7 +195,7 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 | `RANGE-002` | убирает формат, заранее заданный для пустых строк за данными; у пустых столбцов — только если от него не зависит высота строк | `futureInputFormat`: данные, введённые туда позже, могут получить обычный формат; в книгах с макросами — ещё и `usedRangeChange` |
 | `RANGE-003` | объединяет одинаковые правила условного форматирования | `conditionalFormatMerge`: правка общего правила изменит весь его диапазон |
 
-Имена и связи (с версии 0.4). Все операции — среднего риска:
+Имена и связи. Все операции — среднего риска:
 
 | Операция | Что делает | Подтверждение (`--confirm`) |
 | --- | --- | --- |
@@ -268,6 +271,8 @@ Excel перенумеровывает стили и строки. Книги `.
   VBA и SHA-256 книги.** Путь к файлу и значения ячеек в отчёт не попадают. Адреса внешних связей и внешних картинок
   заменены хешами, ключ для них новый при каждом сохранении.
 - **Отчёт об оптимизации содержит SHA-256 книги и имена листов.** Имени файла, пути и значений ячеек в нём нет.
+- **Список удалённых имён и связей содержит сами имена и их содержимое,** удалённые имена называет и отчёт
+  `xlopt validate`. Адреса связей и URL в списке заменены хешами, остальной текст виден.
 - Прежде чем отправлять любой отчёт другим, просмотрите его: имена файлов и листов сами могут раскрыть лишнее.
 
 ## Сообщить о проблеме
@@ -450,7 +455,7 @@ XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml To
 
 A macOS app that analyzes Excel files and safely makes them smaller without changing what they do. The source file is only read and never modified, and no data leaves your Mac.
 
-### What version 0.3 "Ranges" does
+### What version 0.4 "Names and Links" does
 
 It makes a smaller copy of a workbook:
 
@@ -459,12 +464,16 @@ It makes a smaller copy of a workbook:
 - **empty cells past the data** that show nothing are removed; in workbooks with macros, only with confirmation;
 - **the format set in advance for empty rows past the data** is removed, only with confirmation. For empty columns, only
   if the row heights do not depend on it, so column formats often stay;
-- **identical conditional formatting rules** are merged, only with confirmation.
+- **identical conditional formatting rules** are merged, only with confirmation;
+- **unused defined names and external links** are removed, only with confirmation. Names are in groups, and a list of
+  everything that can be removed is shown beforehand. References to the names from other workbooks and documents cannot be
+  checked.
 
 The saving is shown before writing: the plan gives the total of the selection and two sums of the savings of each
 operation alone, for the selected operations and for all the offered ones. The copy is checked before it is saved. If an
 operation changed cells, rows, columns or rules, the sheets of the copy are compared with the original file: values,
-formulas, visible formatting. If they differ, the copy is not saved.
+formulas, visible formatting. Removed names and links are searched for once more in the whole copy. If anything differs,
+the copy is not saved.
 
 Sheets without data are not changed by default. Cleaning them is a separate operation with a confirmation: if a sheet is
 a blank form or a template, its formats set in advance are lost. In workbooks with macros, removing cells and formats
@@ -482,10 +491,10 @@ Before anything is written, the app shows:
 The analysis report and the optimization report can be saved as Markdown (in the interface language) or JSON. The `xlopt`
 command line does the same; it also compares two workbooks (`xlopt validate`).
 
-| Format | In 0.3 |
+| Format | In 0.4 |
 | --- | --- |
 | .xlsx, .xlsm, .xltx, .xltm | full analysis, Strict Open XML included; optimization |
-| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization. Ranges and rules are neither checked nor changed, and `xlopt validate` does not compare such workbooks |
+| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization. Ranges, rules, names and links are neither checked nor changed, and `xlopt validate` does not compare such workbooks |
 | .xlam | analysis only |
 | .xls (Excel 97–2003) | rejected, with advice to save as .xlsx |
 | encrypted and password-protected | rejected, with advice to remove the password in Excel |
@@ -637,7 +646,7 @@ Operations on sheets:
 | `RANGE-002` | removes the format set in advance for empty rows past the data; for empty columns, only if the row heights do not depend on it | `futureInputFormat`: data entered there later may get the default format; in workbooks with macros, `usedRangeChange` as well |
 | `RANGE-003` | merges identical conditional formatting rules | `conditionalFormatMerge`: editing a merged rule changes its whole range |
 
-Names and links (from version 0.4). All these operations are of medium risk:
+Names and links. All these operations are of medium risk:
 
 | Operation | What it does | Confirmation (`--confirm`) |
 | --- | --- | --- |
@@ -714,6 +723,8 @@ contains the names of both files and of the sheets that differ.
   links and external images are replaced with hashes under a new key on each save.
 - **An optimization report contains the SHA-256 of the workbook and the names of sheets.** It holds no file name, no path
   and no cell values.
+- **The list of removed names and links contains the names and what they refer to,** and an `xlopt validate` report names
+  them too. Link addresses and URLs in the list are replaced with hashes; other text stays readable.
 - Look any report over before you share it: the names of files and sheets may themselves reveal too much.
 
 ### Reporting a problem
