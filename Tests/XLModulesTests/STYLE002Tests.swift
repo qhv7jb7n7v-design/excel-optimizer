@@ -28,11 +28,12 @@ private func fixture(_ name: String) -> URL { Fixtures.url("STYLE-002/\(name)") 
 /// `Normal`, then the names, each on a sample of its own with the given font; the cells are on the samples of `used`.
 /// `samples`: the sample of each name, when some share one; `fonts`: more of them after the two.
 private func book(
-    _ names: [(String, font: Int)], used: [Int], fonts: String = "", samples numbers: [Int]? = nil
+    _ names: [(String, font: Int)], used: [Int], fonts: String = "", samples numbers: [Int]? = nil,
+    workbook: String? = nil
 ) -> [UInt8] {
     let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
-    var parts = smallWorkbook(sheet: "<worksheet xmlns=\"\(main)\"><sheetData/></worksheet>")
+    var parts = smallWorkbook(workbook: workbook, sheet: "<worksheet xmlns=\"\(main)\"><sheetData/></worksheet>")
         .filter { $0.name != "xl/_rels/workbook.xml.rels" }
     parts.append(
         PackagePart(
@@ -230,6 +231,28 @@ private enum MergeReference {
                 // alone the cleanup of unused names says nothing of looks
                 let source = try await RangeSource(url, optimizers: [NamedStyleOptimizer()])
                 #expect(source.opportunities.map(\.id) == [unused], "\(font)")
+            }
+        }
+    }
+
+    /// Tens of thousands of names together are longer than one text may be; the word is found behind them too, written
+    /// with a reference, which only the reader sees.
+    @Test func manyDefinedNamesDoNotLookLikeAMacro() async throws {
+        let main = "http://schemas.openxmlformats.org/"
+        let formula = "Sheet1!$A$1:$B$" + String(repeating: "1", count: 200)
+        let count = ReadLimits().maxTextAccumulationBytes / formula.utf8.count + 100
+        let names = (0..<count).map { "<definedName name=\"n\($0)\">\(formula)</definedName>" }.joined()
+        for (last, isOffered) in [("S!$A$1", true), ("GET&#46;CELL(40,S!$A$1)", false)] {
+            let workbook =
+                "<workbook xmlns=\"\(main)spreadsheetml/2006/main\" "
+                + "xmlns:r=\"\(main)officeDocument/2006/relationships\"><sheets><sheet name=\"S\" sheetId=\"1\" "
+                + "r:id=\"r1\"/></sheets><definedNames>\(names)<definedName name=\"q\">\(last)</definedName>"
+                + "</definedNames></workbook>"
+            let bytes = book([("Alpha", 1), ("Alpha 2", 1)], used: [1, 2], workbook: workbook)
+            try await withFile(bytes, extension: "xlsx") { url in
+                let output = try await propose(url)
+                #expect(output.opportunities.isEmpty != isOffered, "\(last)")
+                #expect(output.findings.map(\.code.rawValue) == (isOffered ? [] : ["STYLE-002.macroFunction"]))
             }
         }
     }

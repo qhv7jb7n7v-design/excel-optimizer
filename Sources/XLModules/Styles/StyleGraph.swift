@@ -233,27 +233,44 @@ enum StyleMacroReader {
             throw CancellationError()
         }
         for part in function.parts {
-            var found = false
-            func look(_ text: String) {
-                if text.uppercased().contains(word) { found = true }
-            }
             let vocabulary = XMLVocabulary([])
-            let handler = ElementStream(
-                vocabulary: vocabulary,
-                onStart: { _, element in
-                    element.forEachNamedAttribute { _, _, value in look(value) }
-                    return found ? .stop : .collectText
-                },
-                onText: look)
+            let finder = StyleWordFinder(word)
             do {
-                _ = try readXML(package.stream(part), vocabulary: vocabulary, limits: context.limits, handler: handler)
+                _ = try readXML(package.stream(part), vocabulary: vocabulary, limits: context.limits, handler: finder)
             } catch let error as PartReadError {
                 if case .io = error { throw error }
                 return true  // what cannot be read may ask
             }
-            if found { return true }
+            if finder.found { return true }
         }
         return false
+    }
+}
+
+/// Looks for a word in every value and in every text between two tags. The texts are not joined: a workbook with tens of
+/// thousands of names holds more of them than one text may be long.
+private final class StyleWordFinder: XMLEventHandler {
+    private let word: String
+    private(set) var found = false
+
+    init(_ word: String) {
+        self.word = word
+    }
+
+    var wantsTextRuns: Bool { true }
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        element.forEachNamedAttribute { _, _, value in look(value) }
+        return found ? .stop : .proceed
+    }
+
+    func textRun(_ value: String, depth: Int) -> XMLDirective {
+        look(value)
+        return found ? .stop : .proceed
+    }
+
+    private func look(_ text: String) {
+        if text.uppercased().contains(word) { found = true }
     }
 }
 

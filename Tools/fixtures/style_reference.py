@@ -9,6 +9,7 @@
 
 parts: {part name: bytes}, as read from the package. Nothing here writes a file.
 """
+import collections
 import re
 import xml.parsers.expat
 import zipfile
@@ -78,6 +79,11 @@ def forms(name):
     return {name.lower(), re.sub(r"(?i)_x([0-9a-f]{4})_", lambda m: chr(int(m.group(1), 16)), name).lower()}
 
 
+def bearer_counts(styles):
+    """How many styles stand under each text."""
+    return collections.Counter(n for s in styles for n in forms(s.get("name")))
+
+
 def is_markup(data):
     """The first sign is <, in whatever encoding: neither the name of a part nor its type is asked."""
     return plain(data).lstrip(b"\xef\xbb\xbf\xfe\xff \t\r\n").startswith(b"<")
@@ -117,12 +123,25 @@ def repeated_guids(parts):
 def resolved(root_lists, xf):
     """What an xf looks like: number format code, font, fill, border, children, apply flags. No indices."""
     L = root_lists
-    nf = {e.get("numFmtId"): e.get("formatCode") for e in L["numFmts"]}
-    pick = lambda k, lst: canon(lst[int(xf.get(k, "0"))]) if int(xf.get(k, "0")) < len(lst) else "BAD"
+    memo = L.setdefault("memo", {})                          # by element: L keeps them all alive
+    if id(xf) in memo:
+        return memo[id(xf)]
+    if "codes" not in L:
+        L["codes"] = {e.get("numFmtId"): e.get("formatCode") for e in L["numFmts"]}
+    nf = L["codes"]
+
+    def pick(k, lst):
+        i = int(xf.get(k, "0"))
+        if i >= len(lst):
+            return "BAD"
+        if id(lst[i]) not in memo:
+            memo[id(lst[i])] = canon(lst[i])
+        return memo[id(lst[i])]
     fid = xf.get("numFmtId", "0")
-    return "|".join([nf.get(fid, "builtin" + fid), pick("fontId", L["fonts"]), pick("fillId", L["fills"]),
+    memo[id(xf)] = "|".join([nf.get(fid, "builtin" + fid), pick("fontId", L["fonts"]), pick("fillId", L["fills"]),
                      pick("borderId", L["borders"]), "".join(canon(c) for c in xf),
                      ",".join("%s=%s" % (k, xf.get(k)) for k in sorted(xf.attrib) if k not in INDEX_ATTRS)])
+    return memo[id(xf)]
 
 
 # --------------------------------------------------------------------------- A-04
@@ -239,6 +258,7 @@ def plan_named(parts, macros=False):
         return refused("invalidReference")
     odd_names, odd_samples = odd_styles(parts)
     bearers = [forms(s.get("name")) for s in L["cellStyles"]]
+    bearing = bearer_counts(L["cellStyles"])
     R = {int(x.get("xfId", "0")) for x in L["cellXfs"]}
     try:
         N = held_names(parts)
@@ -256,7 +276,7 @@ def plan_named(parts, macros=False):
             kept.append([name, "referencedByCellXf"])
         elif bearers[i] & N:
             kept.append([name, "referencedByTable"])
-        elif any(bearers[i] & other for j, other in enumerate(bearers) if j != i):
+        elif any(bearing[n] > 1 for n in bearers[i]):
             kept.append([name, "repeatedName"])              # which of them Excel takes is not known
         elif has_extension(s) or has_unknown(L["cellStyleXfs"][x]) or i in odd_names or x in odd_samples:
             kept.append([name, "extension"])
@@ -275,8 +295,7 @@ def _drop_names(parts, gone, move):
     root, L = sheet_styles(parts)
     cs_sec, csx_sec, cx_sec = root.find(Q("cellStyles")), root.find(Q("cellStyleXfs")), root.find(Q("cellXfs"))
     drop_cs = [s for s in L["cellStyles"] if s.get("name") in gone]
-    for s in drop_cs:
-        cs_sec.remove(s)
+    cs_sec[:] = [s for s in cs_sec if s.get("name") not in gone]
     named = {int(s.get("xfId", "0")) for s in cs_sec}
     drop_xf = {int(s.get("xfId", "0")) for s in drop_cs} - named
     for x in cx_sec:
@@ -286,8 +305,7 @@ def _drop_names(parts, gone, move):
     drop_xf -= {int(x.get("xfId", "0")) for x in cx_sec}
     keep = [i for i in range(len(L["cellStyleXfs"])) if i not in drop_xf]
     new = {old: n for n, old in enumerate(keep)}
-    for i in sorted(drop_xf, reverse=True):
-        csx_sec.remove(L["cellStyleXfs"][i])
+    csx_sec[:] = [L["cellStyleXfs"][i] for i in keep]
     for e in list(cs_sec) + list(cx_sec):
         if e.get("xfId") is not None:
             e.set("xfId", str(new[int(e.get("xfId"))]))
@@ -327,11 +345,12 @@ def plan_merge(parts, macros=False):
     twice = repeated_guids(parts)
     odd_names, odd_samples = odd_styles(parts)
     bearers = [forms(s.get("name")) for s in L["cellStyles"]]
+    bearing = bearer_counts(L["cellStyles"])
     groups = {}
     for order, s in enumerate(L["cellStyles"]):
         x = int(s.get("xfId", "0"))
         xf = L["cellStyleXfs"][x]
-        repeated = any(bearers[order] & other for j, other in enumerate(bearers) if j != order)
+        repeated = any(bearing[t] > 1 for t in bearers[order])
         if (has_extension(s) or has_unknown(xf) or order in odd_names or x in odd_samples or repeated
                 or s.get("builtinId") in OUTLINE_BUILTINS or "BAD" in resolved(L, xf).split("|")):
             continue
@@ -376,7 +395,12 @@ def verify_named(old, new, merge=False):
     (ra, La), (rb, Lb) = a, b
     if len(La["cellXfs"]) != len(Lb["cellXfs"]):
         return ["cellXfs count changed"]
-    names_at = lambda L, j: {s.get("name") for s in L["cellStyles"] if int(s.get("xfId", "0")) == j}
+    def by_sample(L):
+        out = collections.defaultdict(set)
+        for s in L["cellStyles"]:
+            out[int(s.get("xfId", "0"))].add(s.get("name"))
+        return out
+    names_at_a, names_at_b = by_sample(La), by_sample(Lb)
     all_b = {s.get("name") for s in Lb["cellStyles"]}
     for i, (x, y) in enumerate(zip(La["cellXfs"], Lb["cellXfs"])):
         ja, jb = int(x.get("xfId", "0")), int(y.get("xfId", "0"))
@@ -387,7 +411,7 @@ def verify_named(old, new, merge=False):
             problems.append(f"cellXf {i}: own content differs")
         if resolved(La, La["cellStyleXfs"][ja]) != resolved(Lb, Lb["cellStyleXfs"][jb]):
             problems.append(f"cellXf {i}: sample of the style differs")
-        was, now = names_at(La, ja), names_at(Lb, jb)
+        was, now = names_at_a[ja], names_at_b[jb]
         if not merge and was != now:
             problems.append(f"cellXf {i}: style name differs")
         if merge and (bool(was) != bool(now) or (was & all_b) - now):
@@ -399,18 +423,23 @@ def verify_named(old, new, merge=False):
         problems.append("no named style is left")
     if len(La["cellStyles"]) != len(Lb["cellStyles"]) and not any(s.get("builtinId") == "0" for s in La["cellStyles"]):
         problems.append("nobody says which style is Normal, and one went")
-    count = lambda L: {n: sum(n in forms(s.get("name")) for s in L["cellStyles"]) for s in L["cellStyles"] for n in forms(s.get("name"))}
-    was_named, is_named = count(La), count(Lb)
+    was_named, is_named = bearer_counts(La["cellStyles"]), bearer_counts(Lb["cellStyles"])
     if not merge and any(k > 1 and is_named.get(n, 0) != k for n, k in was_named.items()):
         problems.append("one of several styles of one name went")
-    odd = {La["cellStyles"][i].get("name") for i in odd_styles(old)[0]}
-    odd |= {s.get("name") for s in La["cellStyles"] if int(s.get("xfId", "0")) in odd_styles(old)[1]}
+    odd_names, odd_samples = odd_styles(old)
+    odd = {La["cellStyles"][i].get("name") for i in odd_names}
+    odd |= {s.get("name") for s in La["cellStyles"] if int(s.get("xfId", "0")) in odd_samples}
+    alike = collections.defaultdict(list)
+    for t in names_b.values() if merge else []:
+        alike[resolved(Lb, Lb["cellStyleXfs"][int(t.get("xfId", "0"))])].append(t)
+    texts = [plain(d) for d in old.values()]
+    guids = collections.Counter(g for d in texts for g in GUID.findall(d))
     for n in set(names_a) - set(names_b):
         s = names_a[n]
         if s.get("builtinId") is not None or int(s.get("xfId", "0")) == 0:
             problems.append(f"{n}: builtin or Normal removed")
         look = resolved(La, La["cellStyleXfs"][int(s.get("xfId", "0"))])
-        twins = [t for t in names_b.values() if resolved(Lb, Lb["cellStyleXfs"][int(t.get("xfId", "0"))]) == look] if merge else []
+        twins = alike.get(look, [])
         hidden = lambda e: e.get("hidden") in ("1", "true")
         if twins and not hidden(s) and all(hidden(t) for t in twins):
             problems.append(f"{n}: a visible style gave way to hidden ones")
@@ -423,7 +452,7 @@ def verify_named(old, new, merge=False):
         if not merge and has_unknown(La["cellStyleXfs"][int(s.get("xfId", "0"))]):
             problems.append(f"{n}: its sample has unknown content")
         uid = s.get(REVISION_UID, "").strip("{}").lower().encode()
-        if uid and sum(plain(d).count(uid) for d in old.values()) > 1:
+        if uid and (guids[uid] if GUID.fullmatch(uid) else sum(d.count(uid) for d in texts)) > 1:
             problems.append(f"{n}: its revision uid stands elsewhere too")
     for n in set(names_b) - set(names_a):
         problems.append(f"{n}: a new style")
