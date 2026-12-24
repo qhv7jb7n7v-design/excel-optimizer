@@ -8,7 +8,7 @@ import Testing
     @Test(.enabled(if: NamesReference.isAvailable, "python3 is not available"))
     func everyFixtureIsWrittenAsTheReferenceDoes() async throws {
         let copies = try await writeEverySelection(of: "LINK-001")
-        #expect(copies == 30, "\(copies)")
+        #expect(copies == 32, "\(copies)")
         print("T12: \(copies) copies")
     }
 

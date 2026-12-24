@@ -224,10 +224,12 @@ final class MentionReader: XMLEventHandler {
     private static let linkTarget = XMLName(nil, "linkTarget")
     private static let vocabulary = XMLVocabulary(
         L2Places.texts + L2Places.attributes + silentRoots + grid
-            + [pivotSource, nameAttribute, queryTable, property, linkTarget, threshold, value])
+            + [pivotSource, nameAttribute, queryTable, property, linkTarget, threshold, value, vmlRoot])
     /// The threshold of a colour scale or of a set of icons may be a formula.
     private static let threshold = XMLName(.spreadsheetML, "cfvo")
     private static let value = XMLName(nil, "val")
+    private static let vmlRoot = XMLName(nil, "xml")
+    private static let vmlRootID = vocabulary.id(of: vmlRoot)
     private static let propertyID = vocabulary.id(of: property)
     private static let thresholdID = vocabulary.id(of: threshold)
     private static let valueID = vocabulary.id(of: value)
@@ -246,14 +248,18 @@ final class MentionReader: XMLEventHandler {
     private let names: RemovedNames
     /// nil: the numbers of this part are compared elsewhere.
     private let targets: LinkTargets?
+    /// Not loaded as a part of the workbook: under a root of its own, attributes there have names of their own.
+    private let isUserData: Bool
+    private var skipsForeign = false
     private let places = MentionReader.places
     private(set) var found: RemovedNames.Found
     private(set) var leadsElsewhere = false
     var callsRemovedName: Bool { !found.isEmpty }
 
-    init(names: RemovedNames, targets: LinkTargets?, limit: Int = 1) {
+    init(names: RemovedNames, targets: LinkTargets?, isUserData: Bool = false, limit: Int = 1) {
         self.names = names
         self.targets = targets
+        self.isUserData = isUserData
         found = RemovedNames.Found(limit: limit)
     }
 
@@ -268,6 +274,8 @@ final class MentionReader: XMLEventHandler {
     }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        if element.depth == 0, isUserData { skipsForeign = !Self.isOfOffice(element) }
+        if skipsForeign, !Self.isOfOffice(element) { return .proceed }
         if let name = element.name {
             if element.depth == 0, Self.silentIDs.contains(name) { return .stop }
             if places.isText(name) { return .collectText }
@@ -297,6 +305,13 @@ final class MentionReader: XMLEventHandler {
     func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
         look(at: value, isNameBody: name == Self.nameBodyID, readsMacros: name.map(Self.macroIDs.contains) ?? false)
         return directive
+    }
+
+    /// VML has a root without a namespace.
+    private static func isOfOffice(_ element: borrowing XMLStartElement) -> Bool {
+        guard let namespace = element.namespace else { return element.name != nil && element.name == vmlRootID }
+        if case .other = namespace { return false }
+        return true
     }
 
     /// Whatever is no letter and no digit is `_` in the name.
@@ -466,6 +481,108 @@ final class HyperlinkReader: XMLEventHandler {
     }
 }
 
+/// Which parts of the copy a relationship leads to, by its kind.
+private struct Incoming: Sendable {
+    /// Queries may be there, wherever the part lies.
+    private(set) var customXML: Set<String> = []
+    private(set) var macros: Set<String> = []
+    private(set) var controls: Set<String> = []
+    /// By a relationship other than those of pictures and of the user's data.
+    private(set) var loaded: Set<String> = []
+
+    init(_ graph: PackageGraph) {
+        for relationship in graph.relationships {
+            guard case .part(let part) = relationship.target else { continue }
+            let name = part.asciiLowercased
+            switch relationship.kind.rawValue {
+            case "customXml": customXML.insert(name)
+            case "customXmlProps", "customProperty", "image", "pkg:metadata/thumbnail": break
+            case let kind:
+                loaded.insert(name)
+                if kind == "ms:vbaProject" { macros.insert(name) }
+                if kind == "ms:activeXControlBinary" { controls.insert(name) }
+            }
+        }
+    }
+}
+
+/// The first bytes of a part that nothing calls XML.
+private struct PartStart {
+    private static let length = 4096
+    /// Without marks of the order of bytes. nil: they cannot be read, so whoever reads the part has to say so.
+    private var bytes: [UInt8]?
+
+    init(_ part: PartName, in package: any ReadOnlyPackage) {
+        var buffer = [UInt8](repeating: 0, count: Self.length)
+        var filled = 0
+        do throws(PartReadError) {
+            let source = try package.prefix(part, upTo: Int64(Self.length))
+            var isOver = false
+            while !isOver, filled < Self.length {
+                var outcome: Result<Int, PartReadError> = .success(0)
+                buffer.withUnsafeMutableBytes { all in
+                    do throws(PartReadError) {
+                        outcome = .success(
+                            try source.read(into: UnsafeMutableRawBufferPointer(rebasing: all[filled...])))
+                    } catch {
+                        outcome = .failure(error)
+                    }
+                }
+                let count = try outcome.get()
+                filled += count
+                isOver = count == 0
+            }
+            bytes = Array(buffer[..<filled])
+        } catch {
+            bytes = nil
+        }
+    }
+
+    /// The text begins with "<" and what may follow it. In UTF-16 and UTF-32 all bytes of a character but one are zero.
+    var isMarkup: Bool {
+        guard let bytes else { return true }
+        return [1, 2, 4].contains { size in
+            [0, size - 1].contains { place in Self.beginsWithTag(bytes, size: size, place: place) }
+        }
+    }
+
+    private static func beginsWithTag(_ bytes: [UInt8], size: Int, place: Int) -> Bool {
+        var index = 0
+        let mark: [UInt8] =
+            size == 1 ? [0xEF, 0xBB, 0xBF] : Array(repeating: 0, count: size - 2) + [0xFE, 0xFF]
+        if bytes.starts(with: size > 1 && place == 0 ? mark.reversed() : mark) { index = mark.count }
+        let first = index
+        var isOpen = false
+        while index + size <= bytes.count {
+            let character = bytes[index..<index + size]
+            let isPlain = character.indices.allSatisfy { $0 == index + place || character[$0] == 0 }
+            let value = bytes[index + place]
+            if isOpen {
+                guard isPlain else { return true }
+                return value > 0x7F || UnicodeScalar(value).properties.isAlphabetic || "?!_:".utf8.contains(value)
+            }
+            guard isPlain else { return false }
+            if value == UInt8(ascii: "<") {
+                isOpen = true
+            } else if ![0x20, 0x09, 0x0A, 0x0D].contains(value) {
+                return false
+            }
+            index += size
+        }
+        // nothing but blanks so far says nothing
+        return isOpen || (index > first && bytes.count == length)
+    }
+
+    /// Other programs begin a drawing in SVG with a DTD; Excel loads no part with one.
+    var isDrawingWithDTD: Bool {
+        let words = String(decoding: (bytes ?? []).filter { $0 != 0 }, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+        guard let index = words.firstIndex(where: { $0.hasSuffix("<!DOCTYPE") }), index + 1 < words.count else {
+            return false
+        }
+        return words[index + 1].hasPrefix("svg")
+    }
+}
+
 /// What the copy says about removed names, part by part: formulas, macros, queries and hyperlinks. For the check of a
 /// write and for `xlopt validate`.
 struct CopyMentions: Sendable {
@@ -482,8 +599,8 @@ struct CopyMentions: Sendable {
     let workbook: PartName
     let contentTypes: ContentTypes
     let limits: ReadLimits
-    /// By OPC key: parts with a relationship of custom XML, wherever they lie. Queries may be there.
-    private let customXML: Set<String>
+    /// The parts of the copy by what their relationships say. By OPC key.
+    private let links: Incoming
     /// Of the packages inside the queries of both books.
     private let queryBudget: DecompressionBudget
 
@@ -495,49 +612,56 @@ struct CopyMentions: Sendable {
         self.copy = copy
         self.workbook = workbook
         contentTypes = graph.contentTypes
-        customXML = Set(
-            graph.relationships.compactMap { relationship in
-                guard relationship.kind.rawValue == "customXml", case .part(let part) = relationship.target else {
-                    return nil
-                }
-                return part.asciiLowercased
-            })
+        links = Incoming(graph)
         self.limits = limits
         queryBudget = DecompressionBudget(limit: limits.maxTotalUncompressedBytes)
     }
 
-    /// What a part of the copy may hold that calls a name. By the content type or by the name of the part: either
-    /// is enough to look.
+    /// What a part of the copy may hold that calls a name. By the content type, the name of the part, a relationship
+    /// or its first bytes: any of them is enough to look, none to pass it over.
     func content(of part: PartName) -> Content {
         if part.relationshipsSource != nil { return .relationships }
         if part.isPackageMetadata { return .other }
-        let content = ownContent(of: part)
-        return content == .other && customXML.contains(part.asciiLowercased) ? .queries : content
-    }
-
-    private func ownContent(of part: PartName) -> Content {
         let name = part.asciiLowercased
         let type = contentTypes.contentType(of: part)?.lowercased() ?? ""
-        // no formula of the workbook stands there, but queries may, whatever the part is called
-        if name.hasPrefix("/customxml/") {
-            let file = name.split(separator: "/").last ?? ""
-            return (name.hasSuffix(".xml") || type.hasSuffix("xml")) && !file.hasPrefix("itemprops") ? .queries : .other
-        }
-        // of the properties only those of the user may be linked to a name
-        if name.hasPrefix("/docprops/") {
-            return name == "/docprops/custom.xml" || type.hasSuffix("custom-properties+xml") ? .formulas : .other
-        }
-        if type == "application/vnd.ms-office.vbaproject" || name.hasSuffix("/vbaproject.bin") { return .macros }
-        // the saved state of a control: `activeX1.bin`
-        if name.hasSuffix(".bin"), let start = name.range(of: "activex", options: .backwards),
-            name[start.upperBound...].dropLast(4).allSatisfy({ $0.isASCII && $0.isNumber })
+        if type == "application/vnd.ms-office.vbaproject" || name.hasSuffix("/vbaproject.bin")
+            || links.macros.contains(name)
         {
+            return .macros
+        }
+        if type == "application/vnd.ms-office.activex" || links.controls.contains(name) || Self.isControl(name) {
             return .controls
         }
-        let isMarkup =
-            type.hasSuffix("xml") && !type.hasPrefix("image/") || type.hasSuffix("vmldrawing")
+        if isMarkup(name, type) { return .formulas }
+        let start = PartStart(part, in: copy)
+        guard start.isMarkup, !(start.isDrawingWithDTD && !links.loaded.contains(name)) else {
+            return links.customXML.contains(name) ? .queries : .other
+        }
+        return .formulas
+    }
+
+    /// The saved state of a control: `activeX1.bin`.
+    private static func isControl(_ name: String) -> Bool {
+        guard name.hasSuffix(".bin"), let start = name.range(of: "activex", options: .backwards) else { return false }
+        return name[start.upperBound...].dropLast(4).allSatisfy { $0.isASCII && $0.isNumber }
+    }
+
+    private func isMarkup(_ name: String, _ type: String) -> Bool {
+        type.hasSuffix("xml") && !type.hasPrefix("image/") || type.hasSuffix("vmldrawing")
             || name.hasSuffix(".xml") || name.hasSuffix(".vml")
-        return isMarkup ? .formulas : .other
+    }
+
+    private static func isCustom(_ name: String) -> Bool { name.hasPrefix("/customxml/") }
+
+    /// Of a part with markup: Excel does not load it as a part of the workbook, so words there are the user's own.
+    private func isUserData(_ part: PartName) -> Bool {
+        let name = part.asciiLowercased
+        guard !links.loaded.contains(name) else { return false }
+        return Self.isCustom(name) || !isMarkup(name, contentTypes.contentType(of: part)?.lowercased() ?? "")
+    }
+
+    private func mayHoldQueries(_ part: PartName) -> Bool {
+        links.customXML.contains(part.asciiLowercased) || Self.isCustom(part.asciiLowercased)
     }
 
     /// - Parameters:
@@ -549,9 +673,9 @@ struct CopyMentions: Sendable {
     ) throws(SheetFormError) -> Reading {
         switch content(of: part) {
         case .formulas:
-            let reader = MentionReader(names: names, targets: targets, limit: limit)
+            let reader = MentionReader(names: names, targets: targets, isUserData: isUserData(part), limit: limit)
             try reader.read(open(part, in: copy), limits: limits)
-            guard customXML.contains(part.asciiLowercased), !names.isEmpty else {
+            guard mayHoldQueries(part), !names.isEmpty else {
                 return .read(reader.found, leadsElsewhere: reader.leadsElsewhere)
             }
             let inQueries = try queries(part, names, reader.found)

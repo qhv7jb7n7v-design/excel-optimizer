@@ -70,12 +70,17 @@ private struct Subject {
         var total = 0
         for part in package.index.parts where !part.isPackageMetadata && !forgotten.contains(part) {
             let name = part.asciiLowercased
-            guard name.hasSuffix(".xml") || name.hasSuffix(".vml"), !name.hasPrefix("/customxml/"),
-                !name.contains("externallink")
-            else { continue }
+            guard [".xml", ".vml", ".dat"].contains(where: name.hasSuffix), !name.contains("externallink") else {
+                continue
+            }
             let counter = NumberCounter()
-            _ = try XMLReader(vocabulary: NumberCounter.vocabulary, limits: ReadLimits())
-                .parse(try package.stream(part), handler: counter)
+            let reader = XMLReader(vocabulary: NumberCounter.vocabulary, limits: ReadLimits())
+            do {
+                _ = try reader.parse(try package.stream(part), handler: counter)
+            } catch {
+                // macros and controls called data
+                guard name.hasSuffix(".dat") else { throw error }
+            }
             var counts = counter.counts
             if part == workbook {
                 total = counter.names.count
@@ -301,7 +306,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
     }
 
     @Test func thereAreFixtures() {
-        #expect(Self.fixtures.count == 50)
+        #expect(Self.fixtures.count == 64)
     }
 
     @Test(arguments: fixtures)
@@ -353,6 +358,13 @@ private func expected(_ card: String) throws -> [String: Expected] {
         ("neg_power_query_elsewhere.xlsx", "InQuery", "/xl/queries/item1.xml"),
         ("neg_query_table.xlsx", "0!My_data", "/xl/queryTables/queryTable1.xml"),
         ("neg_power_query_list.xlsx", "Plain", "/customXml/item1.xml"),
+        ("neg_power_query_data.xlsx", "InQuery", "/customXml/item1.dat"),
+        ("neg_query_table_data.xlsx", "0!My_data", "/customXml/item1.dat"),
+        ("neg_vba_names_data.xlsm", "Rate", "/customXml/macros.dat"),
+        ("neg_activex_data.xlsx", "InControl", "/xl/data/one.dat"),
+        ("neg_activex_data.xlsx", "InOther", "/xl/data/two.dat"),
+        ("neg_new_part_data.xlsx", "InView", "/customXml/view.xml"),
+        ("pos_user_data.xlsx", "InWrapped", "/customXml/item1.xml"),
     ]
 
     /// The module missed a use; the plan and the copy agree, and L1 has nothing against it.
@@ -847,12 +859,68 @@ private func expected(_ card: String) throws -> [String: Expected] {
         let parts = try changed(parts(), "xl/workbook.xml", "Dead", "InQuery") + [part]
         try await withBook(parts) { book in
             let report = try await book.write(try book.plan(names: ["InQuery"], links: []))
-            let isRead = name != "itemProps1"
-            #expect(
-                report.differences
-                    == (isRead
-                        ? [L2Difference(part: PartName(rawValue: "/customXml/\(name).xml"), check: .definedNames)] : [])
-            )
+            let part = PartName(rawValue: "/customXml/\(name).xml")
+            #expect(report.differences == [L2Difference(part: part, check: .definedNames)])
+        }
+    }
+
+    /// A chart, a control and a project of macros wherever they lie and whatever they are called. nil: the type is that
+    /// of the extension.
+    static let hidden: [(name: String, type: String?, relationship: String?, encoding: String)] = [
+        ("customXml/chart1.xml", nil, "chart", ""), ("customXml/chart1.dat", nil, "chart", ""),
+        ("docProps/app.xml", nil, "chart", ""), ("xl/chart.dat", nil, nil, ""), ("xl/chart.dat", nil, "chart", "mark"),
+        ("xl/chart.dat", nil, "chart", "16le"), ("xl/chart.dat", nil, "chart", "16be"),
+        ("xl/chart.dat", nil, "chart", "blanks"), ("xl/chart.png", "image/png", "chart", ""),
+        ("xl/chart.svg", "image/svg+xml", "chart", ""), ("customXml/itemProps1.xml", nil, nil, ""),
+    ]
+
+    @Test(arguments: hidden)
+    func aChartIsReadWhereverItLies(
+        _ name: String, type: String?, relationship: String?, encoding: String
+    ) async throws {
+        let text = #"<c:chartSpace xmlns:c="\#(main)drawingml/2006/chart"><c:f>Dead+[2]Data!$A$1</c:f></c:chartSpace>"#
+        var chart = PackagePart(name, text)
+        switch encoding {
+        case "mark": chart.data = [0xEF, 0xBB, 0xBF] + chart.data
+        case "16le": chart.data = [0xFF, 0xFE] + chart.data.flatMap { [$0, 0] }
+        case "16be": chart.data = [0xFE, 0xFF] + chart.data.flatMap { [0, $0] }
+        case "blanks": chart.data = [UInt8](repeating: 0x20, count: 9000) + chart.data
+        default: break
+        }
+        var parts = try changed(
+            parts(), "[Content_Types].xml", "</Types>",
+            ["dat", "png", "svg"].map {
+                #"<Default Extension="\#($0)" ContentType="\#(type ?? "application/octet-stream")"/>"#
+            }.joined() + "</Types>")
+        if let relationship {
+            parts = try changed(
+                parts, "xl/_rels/workbook.xml.rels", "</Relationships>",
+                #"<Relationship Id="h" Type="\#(officeRels)/\#(relationship)" Target="/\#(name)"/></Relationships>"#)
+        }
+        try await withBook(parts + [chart]) { book in
+            let part = PartName(rawValue: "/\(name)")
+            let names = try await book.write(try book.plan(names: ["Dead"], links: [], forgotten: [part]))
+            #expect(names.differences == [L2Difference(part: part, check: .definedNames)])
+            // the number is that of another book now
+            let both = try await book.write(try book.plan(names: ["Dead"], links: [1], forgotten: [part]))
+            #expect(both.differences == [.definedNames, .linkTargets].map { L2Difference(part: part, check: $0) })
+        }
+    }
+
+    /// Data of the user and drawings: words are no formulas there, and a drawing may have a DTD.
+    @Test(arguments: [
+        ("customXml/item1.xml", #"<list xmlns="urn:x" link="Dead" location="Dead"><f>Dead</f>[2]</list>"#),
+        ("xl/media/image1.svg", #"<svg xmlns="http://www.w3.org/2000/svg" link="Dead">Dead</svg>"#),
+        ("xl/media/image1.svg", #"<?xml version="1.0"?><!DOCTYPE svg PUBLIC "a" "b"><svg link="Dead"/>"#),
+        ("xl/media/image1.svg", "\u{1}<Dead"), ("xl/media/image1.svg", ""),
+    ])
+    func dataOfTheUserMentionsNothing(_ name: String, _ text: String) async throws {
+        let parts = try changed(
+            parts(), "[Content_Types].xml", "</Types>",
+            #"<Default Extension="svg" ContentType="image/svg+xml"/></Types>"#)
+        try await withBook(parts + [PackagePart(name, text)]) { book in
+            let report = try await book.write(try book.plan(names: ["Dead"], links: [1]))
+            #expect(report.differences == [])
         }
     }
 

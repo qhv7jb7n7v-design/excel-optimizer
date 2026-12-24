@@ -18,6 +18,26 @@
    "activeXBinary"
   ]
  },
+ "neg_activex_data.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InControl",
+   "InOther"
+  ],
+  "mustCatch": [
+   "InControl",
+   "InOther"
+  ],
+  "note": "the state of a control, by the relationship and by the type",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": [
+   "activeXBinary"
+  ]
+ },
  "neg_auto_macros.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -303,6 +323,23 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_new_part_data.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InText",
+   "InView"
+  ],
+  "mustCatch": [
+   "InView"
+  ],
+  "note": "a part of the workbook nobody knows yet: every word counts",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "neg_not_one_word.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -317,6 +354,180 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_places_custom_xml.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InCF",
+   "InCell",
+   "InChart",
+   "InDV",
+   "InLink",
+   "InMacro",
+   "InPivot",
+   "InText",
+   "InVml",
+   "InX14"
+  ],
+  "mustCatch": [
+   "InMacro",
+   "InText",
+   "InChart",
+   "InVml",
+   "InPivot"
+  ],
+  "note": "a chart, a drawing, VML and a pivot cache in customXml, by their relationships",
+  "removedLinks": [],
+  "removedNames": [
+   "Nowhere"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_places_custom_xml_data.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InCF",
+   "InCell",
+   "InChart",
+   "InDV",
+   "InLink",
+   "InMacro",
+   "InPivot",
+   "InText",
+   "InVml",
+   "InX14"
+  ],
+  "mustCatch": [
+   "InMacro",
+   "InText",
+   "InChart",
+   "InVml",
+   "InPivot"
+  ],
+  "note": "the same, called binary: the first bytes tell",
+  "removedLinks": [],
+  "removedNames": [
+   "Nowhere"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_places_data.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InCF",
+   "InCell",
+   "InChart",
+   "InDV",
+   "InLink",
+   "InMacro",
+   "InPivot",
+   "InText",
+   "InVml",
+   "InX14"
+  ],
+  "mustCatch": [
+   "InMacro",
+   "InText",
+   "InChart",
+   "InVml",
+   "InPivot"
+  ],
+  "note": "called binary by the Default of the extension",
+  "removedLinks": [],
+  "removedNames": [
+   "Nowhere"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_places_data_blanks.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InCF",
+   "InCell",
+   "InChart",
+   "InDV",
+   "InLink",
+   "InMacro",
+   "InPivot",
+   "InText",
+   "InVml",
+   "InX14"
+  ],
+  "mustCatch": [
+   "InMacro",
+   "InText",
+   "InChart",
+   "InVml",
+   "InPivot"
+  ],
+  "note": "more blanks in front than anybody looks at",
+  "removedLinks": [],
+  "removedNames": [
+   "Nowhere"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_places_data_strict.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InCF",
+   "InCell",
+   "InChart",
+   "InDV",
+   "InLink",
+   "InMacro",
+   "InPivot",
+   "InText",
+   "InVml",
+   "InX14"
+  ],
+  "mustCatch": [
+   "InMacro",
+   "InText",
+   "InChart",
+   "InVml",
+   "InPivot"
+  ],
+  "note": "the same in Strict",
+  "removedLinks": [],
+  "removedNames": [
+   "Nowhere"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_places_data_utf16.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InCF",
+   "InCell",
+   "InChart",
+   "InDV",
+   "InLink",
+   "InMacro",
+   "InPivot",
+   "InText",
+   "InVml",
+   "InX14"
+  ],
+  "mustCatch": [
+   "InMacro",
+   "InText",
+   "InChart",
+   "InVml",
+   "InPivot"
+  ],
+  "note": "the same in UTF-16",
+  "removedLinks": [],
+  "removedNames": [
+   "Nowhere"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "neg_power_query.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -326,6 +537,24 @@
    "InQuery"
   ],
   "note": "",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": [
+   "powerQuery"
+  ]
+ },
+ "neg_power_query_data.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InQuery"
+  ],
+  "mustCatch": [
+   "InQuery"
+  ],
+  "note": "queries called binary",
   "removedLinks": [],
   "removedNames": [
    "Plain"
@@ -391,6 +620,19 @@
    "0!My_data"
   ],
   "note": "spaces of queryTable/@name are underscores in the name (MS-OI29500 2.1.826 d)",
+  "removedLinks": [],
+  "removedNames": [
+   "My_other"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "neg_query_table_data.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "0!My_data"
+  ],
+  "note": "a table of a query, called binary",
   "removedLinks": [],
   "removedNames": [
    "My_other"
@@ -485,6 +727,34 @@
    "Форма"
   ],
   "note": "names in the text of modules and forms stay, broken ones too; a name put together from pieces is not found: the warning stays",
+  "removedLinks": [],
+  "removedNames": [
+   "HalfName",
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": [
+   "vba"
+  ]
+ },
+ "neg_vba_names_data.xlsm": {
+  "blockers": [],
+  "keptNames": [
+   "InComment",
+   "InForm",
+   "Rate",
+   "Total",
+   "rates",
+   "Ставка",
+   "Форма"
+  ],
+  "mustCatch": [
+   "Rate",
+   "Ставка",
+   "InForm",
+   "Форма"
+  ],
+  "note": "macros, by the relationship",
   "removedLinks": [],
   "removedNames": [
    "HalfName",
@@ -692,6 +962,22 @@
   "removedNames": [
    "Const",
    "Unused"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
+ "pos_user_data.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InWrapped"
+  ],
+  "mustCatch": [
+   "InWrapped"
+  ],
+  "note": "words in the data of the user and in drawings are no mention; a formula of a chart among them is",
+  "removedLinks": [],
+  "removedNames": [
+   "InData"
   ],
   "renumber": {},
   "warnings": []

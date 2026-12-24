@@ -10,6 +10,8 @@ import base64
 import io
 import json
 import os
+import posixpath
+import re
 import struct
 import sys
 import tempfile
@@ -61,6 +63,39 @@ def book(sheets, names="", links=0, workbook_tail="", more_rels=(), **kw):
     parts["xl/_rels/workbook.xml.rels"] = parts["xl/_rels/workbook.xml.rels"].replace(
         "</Relationships>", "".join(f'<Relationship Id="{i}" Type="{t}" Target="{g}"/>' for i, t, g in add) + "</Relationships>")
     return parts
+
+
+def moved(parts, places, wide=(), strict=False):
+    """The same book with some parts elsewhere: {old name: (new name, content type or None for the Default)}. `wide`: old
+    names of the parts to write in UTF-16. The relationships follow, their targets are written from the root."""
+    def full(rels_part, target):
+        if "://" in target or target[0] in "/#":
+            return target
+        return "/" + posixpath.normpath(posixpath.join(posixpath.dirname(posixpath.dirname(rels_part)), target))
+    out = {}
+    for n, data in parts.items():
+        if n.endswith(".rels"):
+            def one(m, n=n):
+                to = full(n, m[1])
+                return f'Target="/{places[to[1:]][0]}"' if to[1:] in places else f'Target="{to}"'
+            data = re.sub(r'Target="([^"]+)"', one, data)
+            owner = posixpath.join(posixpath.dirname(posixpath.dirname(n)), posixpath.basename(n)[:-5])
+            n = N.P.rels_name(places[owner][0]) if owner in places else n
+        elif n in places:
+            if n in wide:
+                data = data.replace('encoding="UTF-8"', 'encoding="UTF-16"').encode("utf-16")
+            n = places[n][0]
+        elif n == "[Content_Types].xml":
+            data = data.replace("</Types>", '<Default Extension="dat" ContentType="application/octet-stream"/></Types>')
+            for old, (new, kind) in places.items():
+                data = re.sub(rf'<Override PartName="/{re.escape(old)}"[^>]*/>',
+                              f'<Override PartName="/{new}" ContentType="{kind}"/>' if kind else "", data)
+        if strict and isinstance(data, str):
+            data = data.replace("http://schemas.openxmlformats.org/officeDocument/2006/", "http://purl.oclc.org/ooxml/officeDocument/")
+            for x in ("spreadsheetml", "drawingml"):
+                data = data.replace(f"http://schemas.openxmlformats.org/{x}/2006/", f"http://purl.oclc.org/ooxml/{x}/")
+        out[n] = data
+    return out
 
 
 def fx(card, name, parts, gone=(), kept=(), links=(), renumber=None, blockers=(), warnings=(), note="", contains=None,
@@ -372,6 +407,73 @@ def build_names():
        ["Plain"], ["InQuery"], warnings=["powerQuery"], must_catch=["InQuery"],
        note="queries outside customXml: the relationship tells")
 
+    # ---- the review of 24.12.2026: the place and the type of a part say nothing about what stands in it
+    every = FIX[c]["neg_every_place.xlsx"]
+    query_part = FIX[c]["neg_query_table.xlsx"]
+    octets = "application/octet-stream"
+    whole = {"xl/drawings/drawing1.xml": "drawing", "xl/charts/chart1.xml": "chart", "xl/drawings/vmlDrawing1.vml": "vml",
+             "xl/pivotCache/pivotCacheDefinition1.xml": "pivot"}
+    all_data = {p: (f"xl/data/{n}.dat", None) for p, n in whole.items()}
+    strings = ["InMacro", "InText", "InChart", "InVml", "InPivot"]
+    fx(c, "neg_places_custom_xml.xlsx",
+       moved(every, {p: (f"customXml/{posixpath.basename(p)}", "application/xml") for p in whole}), ["Nowhere"], inside,
+       must_catch=strings, note="a chart, a drawing, VML and a pivot cache in customXml, by their relationships")
+    fx(c, "neg_places_custom_xml_data.xlsx",
+       moved(every, {p: (f"customXml/{n}.dat", octets) for p, n in whole.items()}), ["Nowhere"], inside, must_catch=strings,
+       note="the same, called binary: the first bytes tell")
+    fx(c, "neg_places_data.xlsx", moved(every, all_data), ["Nowhere"], inside, must_catch=strings,
+       note="called binary by the Default of the extension")
+    fx(c, "neg_places_data_utf16.xlsx", moved(every, all_data, wide=whole), ["Nowhere"], inside, must_catch=strings,
+       note="the same in UTF-16")
+    strict = moved(every, all_data, strict=True)
+    strict["xl/workbook.xml"] = strict["xl/workbook.xml"].replace(" xmlns:r=", ' conformance="strict" xmlns:r=')
+    fx(c, "neg_places_data_strict.xlsx", strict, ["Nowhere"], inside, must_catch=strings, note="the same in Strict")
+    blanks = moved(every, all_data)
+    for n in whole.values():
+        text = blanks[f"xl/data/{n}.dat"]
+        blanks[f"xl/data/{n}.dat"] = " \r\n\t" * 2000 + text.removeprefix(B.XML)
+    fx(c, "neg_places_data_blanks.xlsx", blanks, ["Nowhere"], inside, must_catch=strings,
+       note="more blanks in front than anybody looks at")
+    asked = {"xl/queryTables/queryTable1.xml": ("customXml/item1.dat", None)}
+    fx(c, "neg_query_table_data.xlsx", moved(query_part, asked), ["My_other"], ["0!My_data"], must_catch=[],
+       note="a table of a query, called binary")
+    fx(c, "neg_vba_names_data.xlsm",
+       moved(FIX[c]["neg_vba_names.xlsm"], {"xl/vbaProject.bin": ("customXml/macros.dat", octets)}),
+       **{k: EXP[c]["neg_vba_names.xlsm"][x] for k, x in (("gone", "removedNames"), ("kept", "keptNames"), ("warnings", "warnings"),
+                                                         ("must_catch", "mustCatch"))}, note="macros, by the relationship")
+    fx(c, "neg_power_query_data.xlsx",
+       book([sheet("1")], dn("InQuery", a1) + dn("Plain", a1), extra_parts={"customXml/item1.dat": (octets, query["customXml/item1.xml"][1])}),
+       ["Plain"], ["InQuery"], warnings=["powerQuery"], must_catch=["InQuery"], note="queries called binary")
+    control_xml = (B.XML + '<ax:ocx xmlns:ax="http://schemas.microsoft.com/office/2006/activeX" xmlns:r="' + B.NSR_T + '" r:id="rId1"/>')
+    fx(c, "neg_activex_data.xlsx",
+       book([sheet("1")], dn("InControl", a1) + dn("InOther", a1) + dn("Plain", a1),
+            more_rels=[("rIdX", RT + "control", "activeX/activeX1.xml")],
+            extra_parts={"xl/activeX/activeX1.xml": ("application/vnd.ms-office.activeX+xml", control_xml),
+                         "xl/activeX/_rels/activeX1.xml.rels": (None, B.rels([
+                             ("rId1", "http://schemas.microsoft.com/office/2006/relationships/activeXControlBinary", "/xl/data/one.dat")])),
+                         "xl/data/one.dat": (octets, b"\0\2\x20\0InControl\0\0"),
+                         "xl/data/two.dat": ("application/vnd.ms-office.activeX", b"\0\2\x20\0InOther\0\0")}),
+       ["Plain"], ["InControl", "InOther"], warnings=["activeXBinary"], must_catch=["InControl", "InOther"],
+       note="the state of a control, by the relationship and by the type")
+    own = B.XML + '<view xmlns="http://schemas.microsoft.com/office/of/the/future" link="InView">InText</view>'
+    fx(c, "neg_new_part_data.xlsx",
+       book([sheet("1")], dn("InView", a1) + dn("InText", a1) + dn("Plain", a1),
+            more_rels=[("rIdV", "http://schemas.microsoft.com/office/2099/relationships/view", "../customXml/view.xml")],
+            extra_parts={"customXml/view.xml": ("application/xml", own)}),
+       ["Plain"], ["InText", "InView"], must_catch=["InView"], note="a part of the workbook nobody knows yet: every word counts")
+    item = (B.XML + '<list xmlns="urn:example:data" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" location="InData">'
+            '<f>InData</f><item link="InData" name="InData">see InData, [1]</item><c:ser><c:f>InWrapped</c:f></c:ser></list>')
+    picture = ('<?xml version="1.0"?><!-- drawn --><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/'
+               'svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg"><text>InData</text></svg>')
+    fx(c, "pos_user_data.xlsx",
+       book([sheet("1")], dn("InData", a1) + dn("InWrapped", a1),
+            sheet_rels={0: [("rId1", RT + "image", "../media/image1.svg"), ("rId2", RT + "image", "../media/image2.svg")]},
+            more_rels=[("rIdC", RT + "customXml", "../customXml/item1.xml")],
+            extra_parts={"customXml/item1.xml": ("application/xml", item), "xl/media/image1.svg": ("image/svg+xml", picture),
+                         "xl/media/image2.svg": ("image/svg+xml", re.sub("<!DOCTYPE[^>]*>", "", picture))}),
+       ["InData"], ["InWrapped"], must_catch=["InWrapped"],
+       note="words in the data of the user and in drawings are no mention; a formula of a chart among them is")
+
     # ---- the choice of groups (п. 2.1, 10): keptNames are the ticked names that a left name needs
     first = ("broken", "external")
     fx(c, "pos_groups_left_holds.xlsx",
@@ -442,6 +544,27 @@ def build_links():
             extra_parts={"xl/drawings/drawing1.xml": (CT_DRAWING, drawing)}),
        links=[1], renumber={2: 1}, contains={"xl/drawings/drawing1.xml": ['macro="[1]!Run"']},
        note="a button that runs a macro of another book")
+    chart = (B.XML + '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart><c:plotArea>'
+             "<c:barChart><c:ser><c:val><c:numRef><c:f>[2]Data!$A$1</c:f></c:numRef></c:val></c:ser></c:barChart>"
+             "</c:plotArea></c:chart></c:chartSpace>")
+    charted = book([sheet("1", after='<drawing r:id="rId1"/>')], links=2,
+                   sheet_rels={0: [("rId1", RT + "drawing", "../drawings/drawing1.xml")]},
+                   extra_parts={"xl/drawings/drawing1.xml": (CT_DRAWING, drawing.replace("[2]!Run", "")),
+                                "xl/drawings/_rels/drawing1.xml.rels": (None, B.rels([("rId1", RT + "chart", "../charts/chart1.xml")])),
+                                "xl/charts/chart1.xml": (CT_CHART, chart)})
+    old, new = "xl/charts/chart1.xml", "[1]Data!$A$1</c:f>"
+    fx(c, "pos_chart_custom_xml.xlsx", moved(charted, {old: ("customXml/chart1.xml", "application/xml")}), links=[1],
+       renumber={2: 1}, contains={"customXml/chart1.xml": [new]}, note="a chart in customXml, by its relationship")
+    fx(c, "pos_chart_data.xlsx", moved(charted, {old: ("xl/data/chart.dat", None)}), links=[1], renumber={2: 1},
+       contains={"xl/data/chart.dat": [new]}, note="a chart called binary")
+    fx(c, "neg_chart_data_utf16.xlsx", moved(charted, {old: ("xl/data/chart.dat", None)}, wide=[old]),
+       warnings=["linkNumberInUnknownPlace"], note="the same in UTF-16: the number is read, not edited")
+    item = (B.XML + '<list xmlns="urn:example:data" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"><item>[2]</item>'
+            "<c:f>[2]Data!$A$1</c:f></list>")
+    fx(c, "neg_user_data.xlsx",
+       book([sheet("1")], links=2, more_rels=[("rIdC", RT + "customXml", "../customXml/item1.xml")],
+            extra_parts={"customXml/item1.xml": ("application/xml", item)}),
+       warnings=["linkNumberInUnknownPlace"], note="a formula among the data of the user: no number is edited there")
     fx(c, "pos_x14_validation.xlsx",
        book([sheet("1", after=f'<extLst><ext uri="{{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}}" xmlns:x14="{X14}"><x14:dataValidations '
                               f'count="1"><x14:dataValidation type="list" xmlns:xm="{B.NS_XM}"><x14:formula1><xm:f>[2]Data!$A$1:$A$3'
