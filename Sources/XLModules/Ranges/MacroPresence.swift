@@ -8,8 +8,9 @@ enum MacroPresence {
     static func isLikely(in context: AnalysisContext) -> Bool {
         if context.format.kind == .xlsm || context.format.kind == .xltm { return true }
         let kinds: Set<RelationshipKind> = [.xlMacrosheet, .xlIntlMacrosheet]
-        if context.graph.relationships.contains(where: { $0.kind.rawValue == "ms:vbaProject" || kinds.contains($0.kind) })
-        {
+        if context.graph.relationships.contains(where: {
+            $0.kind.rawValue == "ms:vbaProject" || kinds.contains($0.kind)
+        }) {
             return true
         }
         return context.index.parts.contains { part in

@@ -44,7 +44,8 @@ private func named(_ name: String = "Foo", _ attributes: String = "xfId=\"1\"", 
 }
 
 private func book(
-    _ styles: String, sheet: String? = nil, extra: [PackagePart] = [], types: String = "", moreRelationships: String = ""
+    _ styles: String, sheet: String? = nil, extra: [PackagePart] = [], types: String = "",
+    moreRelationships: String = ""
 ) -> [UInt8] {
     let sheet = sheet ?? "<worksheet xmlns=\"\(main)\"><sheetData/></worksheet>"
     var parts = smallWorkbook(sheet: sheet).filter { $0.name != "xl/_rels/workbook.xml.rels" }
@@ -57,7 +58,8 @@ private func book(
             "xl/_rels/workbook.xml.rels",
             "<Relationships xmlns=\"\(relationships)\">"
                 + "<Relationship Id=\"r1\" Type=\"\(office)/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
-                + "<Relationship Id=\"r2\" Type=\"\(office)/styles\" Target=\"styles.xml\"/>\(moreRelationships)</Relationships>"))
+                + "<Relationship Id=\"r2\" Type=\"\(office)/styles\" Target=\"styles.xml\"/>\(moreRelationships)</Relationships>"
+        ))
     parts.append(PackagePart("xl/styles.xml", styles))
     return zip(parts + extra)
 }
@@ -260,15 +262,18 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
     }
 
     /// Neither the place of a part nor its type says that it holds no name.
-    @Test(arguments: [
-        ("docProps/table1.xml", nil), ("customXml/table1.xml", nil), ("CUSTOMXML/t.xml", nil),
-        ("xl/tables/table1.dat", "application/octet-stream"), ("xl/media/image1.png", "image/png"),
-        ("xl/a.bin", "application/vnd.ms-office.activeX"),
-    ] as [(String, String?)])
+    @Test(
+        arguments: [
+            ("docProps/table1.xml", nil), ("customXml/table1.xml", nil), ("CUSTOMXML/t.xml", nil),
+            ("xl/tables/table1.dat", "application/octet-stream"), ("xl/media/image1.png", "image/png"),
+            ("xl/a.bin", "application/vnd.ms-office.activeX"),
+        ] as [(String, String?)])
     func nameWhereNobodyExpectsIt(path: String, type: String?) async throws {
         let types = type.map { "<Override PartName=\"/\(path)\" ContentType=\"\($0)\"/>" } ?? ""
         let text = Self.table("dataCellStyle=\"Foo\"")
-        for bytes in [Array(text.utf8), Array((" \n" + text).utf8), utf16(text), [0xEF, 0xBB, 0xBF] + Array(text.utf8)] {
+        for bytes in [
+            Array(text.utf8), Array((" \n" + text).utf8), utf16(text), [0xEF, 0xBB, 0xBF] + Array(text.utf8),
+        ] {
             let part = PackagePart(path, bytes: bytes)
             let found = try await graph(styleSheet(["Foo", "Bar"]), extra: [part], types: types)
             #expect(removed(found) == ["Bar"])
@@ -276,11 +281,12 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
     }
 
     /// The word alone holds nothing: in the text of an element, in what is no XML, in a picture.
-    @Test(arguments: [
-        ("customXml/item1.xml", "<a>dataCellStyle=\"Foo\"</a>", nil),
-        ("xl/a.bin", "\u{1}dataCellStyle=\"Foo\"", "application/octet-stream"),
-        ("xl/media/image1.png", "\u{1}dataCellStyle=\"Foo\"", "image/png"),
-    ] as [(String, String, String?)])
+    @Test(
+        arguments: [
+            ("customXml/item1.xml", "<a>dataCellStyle=\"Foo\"</a>", nil),
+            ("xl/a.bin", "\u{1}dataCellStyle=\"Foo\"", "application/octet-stream"),
+            ("xl/media/image1.png", "\u{1}dataCellStyle=\"Foo\"", "image/png"),
+        ] as [(String, String, String?)])
     func theWordAlone(path: String, text: String, type: String?) async throws {
         let types = type.map { "<Override PartName=\"/\(path)\" ContentType=\"\($0)\"/>" } ?? ""
         let found = try await graph(styleSheet(), extra: [PackagePart(path, text)], types: types)
