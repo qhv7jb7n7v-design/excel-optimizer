@@ -241,7 +241,8 @@ import Testing
             }
             return result
         }
-        // `customHeight` of the sheet is the height of the rows without an element, and like none of the others
+        // `customHeight` of the sheet is the height of the rows without cells, and like none of the others; whether it
+        // counts for a row with nothing but a style is not known
         var result = [0: height(Array(columns.values))]
         if fixed { result[-2] = [-2: 0] }
         // a larger font of another column may hide them now and leave them bare in a row that covers it
@@ -276,6 +277,7 @@ import Testing
             let style = try values(" s=\"([0-9])\"", row[1][...]).first.flatMap { Int($0[0]) }
             result[number] = height(
                 styles + (style.map { [$0] } ?? Array(open.values)), content: content, merged: aside)
+            if fixed { result[number]?[-3] = open.count < columns.count || !row[2].isEmpty ? 1 : style == nil ? 0 : 2 }
         }
         return result
     }
@@ -405,11 +407,60 @@ extension RowHeightTests {
         let isFixed = custom != "0"
         #expect(try await differences("<row r=\"5\"/>", "").map(\.row) == (isFixed ? [5] : []))
         #expect(try await differences("", "<row r=\"5\"/>").map(\.row) == (isFixed ? [5] : []))
-        #expect(try await differences("<row r=\"5\"><c r=\"G5\"/></row>", "<row r=\"5\"/>").isEmpty)
+        // a row that loses its last cell takes the height of the sheet; one of two may go
+        let cell = "<c r=\"G5\"/>"
+        #expect(
+            try await differences("<row r=\"5\">\(cell)</row>", "<row r=\"5\"/>").map(\.check)
+                == (isFixed ? [.rowAttributes] : []))
+        #expect(try await differences("<row r=\"5\">\(cell)<c r=\"H5\"/></row>", "<row r=\"5\">\(cell)</row>").isEmpty)
+        // the style of a row counts only where no cell is left; a height of its own makes both the same
+        let style = "s=\"0\" customFormat=\"1\""
+        for (attributes, isMeasured) in [
+            ("", isFixed), (" ht=\"20\"", isFixed), (" ht=\"20\" customHeight=\"1\"", false),
+        ] {
+            func row(_ style: String, _ cells: String) -> String { "<row r=\"5\"\(attributes) \(style)>\(cells)</row>" }
+            let expected: [L2Check] = isMeasured ? [.rowAttributes] : []
+            #expect(try await differences(row(style, cell), row("", cell)).isEmpty)
+            #expect(try await differences(row(style, cell), row(style, "")).map(\.check) == expected)
+            #expect(try await differences(row(style, ""), row("", "")).map(\.check) == expected)
+        }
         // a font that raises the row
         let raised = "<row r=\"5\"><c r=\"G5\" s=\"3\"/></row>"
         #expect(try await differences(raised, "<row r=\"5\"/>").map(\.check) == [.rowAttributes])
         #expect(try await differences(raised, "").map(\.row) == [5])
+    }
+}
+
+extension RowHeightTests {
+    /// On a sheet with a height of its own a row keeps the cell with the largest font. The plan, the cutter and L2
+    /// find the same one, whatever stands around it.
+    @Test(arguments: [
+        ("<c r=\"D5\" s=\"0\"/><c r=\"E5\" s=\"1\"/>", "<c r=\"D5\" s=\"0\"/>"),
+        // cells without an address: only the first would not move
+        ("<c s=\"0\"/><c s=\"1\"/>", "<c s=\"0\"/>"),
+        // the row style holds up both fonts of the row, and so the larger one stays
+        ("<c r=\"D5\"/> <c r=\"E5\" s=\"2\"/>\n<c r=\"F5\" s=\"3\"/><c r=\"G5\" s=\"3\"/>", "<c r=\"F5\" s=\"3\"/>"),
+        ("<c r=\"D5\"/><c s=\"3\"/><c r=\"F5\" s=\"2\"/>", "<c r=\"F5\" s=\"2\"/>"),
+    ]) func theLastCellOfARowStays(cells: String, kept: String) async throws {
+        let hasStyle = cells.contains("s=\"3\"")
+        let row = "<row r=\"5\"\(hasStyle ? " s=\"3\" customFormat=\"1\"" : "")>"
+        let data = "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\"><c r=\"B2\"><v>1</v></c></row>"
+        for isFixed in [true, false] {
+            let source = Self.sheet([], fixed: isFixed, data + row + cells + "</row>")
+            let (edit, copy) = try Self.cut(source, fonts: Self.plan)
+            let text = String(decoding: copy, as: UTF8.self)
+            #expect(text.contains(kept) == isFixed)
+            #expect(text.contains("<row r=\"5\"") == (isFixed || hasStyle))
+            #expect(text.components(separatedBy: "<c ").count == (isFixed ? 4 : 3))
+            let count = cells.components(separatedBy: "<c ").count - 1
+            #expect(edit.cells?.expected.cells == Int64(isFixed ? count - 1 : count))
+            for edit in [edit, nil] {
+                let found = try await DeclaredChanges.check(
+                    Self.part, source: memory(source), copy: memory(copy), sourceStyles: Self.styles(),
+                    copyStyles: Self.styles(), related: L2Related(), edit: edit, limits: ReadLimits())
+                #expect(found.isEmpty, "\(found)")
+            }
+        }
     }
 }
 

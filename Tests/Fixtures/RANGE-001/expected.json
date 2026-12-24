@@ -1353,6 +1353,34 @@
    }
   }
  },
+ "neg_row_height_last_cell.xlsx": {
+  "blockers": [],
+  "note": "every row past the data has one cell, and Excel for Windows shows it 15 high, not 16: nothing goes",
+  "offered": false,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "A6",
+      "rowHeight"
+     ],
+     [
+      "A7",
+      "rowHeight"
+     ],
+     [
+      "A9",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:C9",
+    "removedCells": [],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
  "neg_styles_relationship_repeated.xlsx": {
   "blockers": [
    "unreadableStyles"
@@ -1920,22 +1948,23 @@
    "xl/worksheets/sheet1.xml": {
     "keptCells": [
      [
+      "A2",
+      "rowHeight"
+     ],
+     [
       "A4",
       "rowHeight"
      ]
     ],
-    "newDimension": "A4",
+    "newDimension": "A2:A4",
     "removedCells": [
-     "A2",
      "B4"
     ],
     "removedRows": [],
-    "rowsKept": {
-     "heightByDefault": 1
-    }
+    "rowsKept": {}
    }
   },
-  "note": "the same on a sheet without data: its rows stay",
+  "note": "the same on a sheet without data: its rows keep a cell",
   "offered": false,
   "sheets": {
    "xl/worksheets/sheet1.xml": {
@@ -2447,6 +2476,64 @@
    }
   }
  },
+ "pos_row_height_last_cell.xlsx": {
+  "blockers": [],
+  "note": "on a sheet with a height of its own a row keeps one cell unless its height is fixed: the one with the largest font, the first of equal ones; where another cell stays anyway nothing more is kept; ht alone fixes nothing",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "D6",
+      "rowHeight"
+     ],
+     [
+      "B7",
+      "rowHeight"
+     ],
+     [
+      "B8",
+      "fill"
+     ],
+     [
+      "A9",
+      "rowHeight"
+     ],
+     [
+      "A11",
+      "rowHeight"
+     ],
+     [
+      "A12",
+      "merge"
+     ],
+     [
+      "A13",
+      "merge"
+     ]
+    ],
+    "newDimension": "A1:D13",
+    "removedCells": [
+     "F2",
+     "A6",
+     "C6",
+     "A7",
+     "C7",
+     "D7",
+     "A8",
+     "B9",
+     "A10",
+     "B12",
+     "B13"
+    ],
+    "removedRows": [],
+    "rowsKept": {
+     "height": 1
+    }
+   }
+  }
+ },
  "pos_row_height_merged.xlsx": {
   "blockers": [],
   "note": "A3:A4 is merged over two rows: Excel measures neither by it, so D3 and D4 stay; A1:B1 and D5:E5 hold up their rows, and so does B2 in a hidden column",
@@ -2530,7 +2617,7 @@
  },
  "pos_row_height_of_sheet.xlsx": {
   "blockers": [],
-  "note": "sheetFormatPr/@customHeight is the height of the rows without an element (checked in Excel): the others are measured by their fonts, and row 8 stays, or it would be 30 high instead of 15",
+  "note": "sheetFormatPr/@customHeight is the height of the rows without cells (checked in Excel for Windows): the others are measured by their fonts, and row 8 keeps its only cell, or it would be 30 high instead of 15",
   "offered": true,
   "sheets": {
    "xl/worksheets/sheet1.xml": {
@@ -2545,20 +2632,22 @@
       "rowHeight"
      ],
      [
+      "A8",
+      "rowHeight"
+     ],
+     [
       "A10",
       "rowHeight"
      ]
     ],
     "newDimension": "A1:C10",
     "removedCells": [
-     "A8",
      "A9",
      "B10"
     ],
     "removedRows": [],
     "rowsKept": {
-     "height": 1,
-     "heightByDefault": 1
+     "height": 1
     }
    }
   }
