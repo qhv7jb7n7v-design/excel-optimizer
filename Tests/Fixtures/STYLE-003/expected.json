@@ -698,6 +698,32 @@
   ],
   "samplesAfter": 2
  },
+ "pos_table_other_letters.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Normal",
+    "builtin"
+   ],
+   [
+    "Straße",
+    "referencedByTable"
+   ],
+   [
+    "ΣΤΥΛΟΣ",
+    "referencedByTable"
+   ]
+  ],
+  "note": "the sharp s and the final sigma in another case: lower case alone does not find them",
+  "offered": true,
+  "removed": [
+   "Baz"
+  ],
+  "samplesAfter": 3
+ },
  "pos_unreferenced_cellxf.xlsx": {
   "blockers": [],
   "flags": {

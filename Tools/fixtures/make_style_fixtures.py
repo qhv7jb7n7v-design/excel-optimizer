@@ -259,6 +259,11 @@ def build_style003():
             table_xml=table(cols=(("A", ' dataCellStyle="Bar"'), ("B", ' dataCellStyle="F_x006F_o"')))),
        removed=["Baz"], kept=[NORMAL, ["_x0042_ar", "referencedByTable"], ["Foo", "referencedByTable"]], samples_after=3,
        note="_xHHHH_ is another spelling of a character, on either side")
+    s3("pos_table_other_letters.xlsx",
+       book(styles([N("Stra\u00dfe"), N("\u03a3\u03a4\u03a5\u039b\u039f\u03a3"), N("Baz")]),
+            table_xml=table(cols=(("A", ' dataCellStyle="STRASSE"'), ("B", ' dataCellStyle="\u03c3\u03c4\u03c5\u03bb\u03bf\u03c2"')))),
+       removed=["Baz"], kept=[NORMAL, ["Stra\u00dfe", "referencedByTable"], ["\u03a3\u03a4\u03a5\u039b\u039f\u03a3", "referencedByTable"]],
+       samples_after=3, note="the sharp s and the final sigma in another case: lower case alone does not find them")
     s3("neg_repeated_name.xlsx", book(styles([N("Foo"), N("foo"), N("Bar")], cellxfs=(0, 1)), sheet((0, 1))),
        removed=["Bar"], kept=[NORMAL, ["Foo", "referencedByCellXf"], ["foo", "repeatedName"]], samples_after=3,
        note="two styles of one name: which one Excel takes is not known, the unused one stays")

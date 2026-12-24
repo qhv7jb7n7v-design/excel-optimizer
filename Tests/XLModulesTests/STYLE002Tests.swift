@@ -290,7 +290,10 @@ private enum MergeReference {
         let formula = "Sheet1!$A$1:$B$" + String(repeating: "1", count: 200)
         let count = ReadLimits().maxTextAccumulationBytes / formula.utf8.count + 100
         let names = (0..<count).map { "<definedName name=\"n\($0)\">\(formula)</definedName>" }.joined()
-        for (last, isOffered) in [("S!$A$1", true), ("Get&#46;cell(40,S!$A$1)", false)] {
+        let blanks = String(repeating: " ", count: 3_000)
+        for (last, isOffered) in [
+            ("S!$A$1", true), ("Get&#46;cell(40,S!$A$1)", false), ("Get&#46;cell\(blanks)(40,S!$A$1)", false),
+        ] {
             let workbook =
                 "<workbook xmlns=\"\(main)spreadsheetml/2006/main\" "
                 + "xmlns:r=\"\(main)officeDocument/2006/relationships\"><sheets><sheet name=\"S\" sheetId=\"1\" "
@@ -309,8 +312,11 @@ private enum MergeReference {
     @Test(arguments: [
         ("GET.CELL(40,S!$A$1)", false), ("EVALUATE(S!$D$1)", false), ("1+evaluate (S!$D$1)", false),
         ("EVALUATE(&quot;1+1&quot;)", false), ("SUM(S!$A$1)", true), ("VALUE(S!$A$1)", true), ("Evaluate+1", true),
+        ("GET.CELL~(40,S!$A$1)", false),
     ])
     func aFormulaThatMayAskForAStyle(formula: String, isOffered: Bool) async throws {
+        // more blanks than anybody would write
+        let formula = formula.replacing("~", with: String(repeating: " ", count: 3_000))
         let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
         let sheets = [
             "<sheetData><row r=\"1\"><c r=\"A1\"><f>\(formula)</f></c></row></sheetData>",

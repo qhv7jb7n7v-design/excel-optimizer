@@ -81,8 +81,9 @@ def plain(data):
 
 
 def forms(name):
-    """The texts one name may stand under: as written and with _xHHHH_ resolved, in lower case."""
-    return {name.lower(), re.sub(r"(?i)_x([0-9a-f]{4})_", lambda m: chr(int(m.group(1), 16)), name).lower()}
+    """The texts one name may stand under: as written and with _xHHHH_ resolved, without regard to case (the sharp s is
+    ss, both small sigmas are one)."""
+    return {name.casefold(), re.sub(r"(?i)_x([0-9a-f]{4})_", lambda m: chr(int(m.group(1), 16)), name).casefold()}
 
 
 def bearer_counts(styles):
@@ -228,8 +229,8 @@ def analyze(parts):
     named = L["cellStyles"]
     custom = [s for s in named if s.get("builtinId") is None]
     unused = [s for s in custom if int(s.get("xfId", "0")) != 0 and int(s.get("xfId", "0")) not in R
-              and s.get("name").lower() not in byname]
-    held = [s for s in custom if int(s.get("xfId", "0")) not in R and s.get("name").lower() in byname]
+              and not forms(s.get("name")) & byname]
+    held = [s for s in custom if int(s.get("xfId", "0")) not in R and forms(s.get("name")) & byname]
     groups = {}
     for s in named:
         j = int(s.get("xfId", "0"))

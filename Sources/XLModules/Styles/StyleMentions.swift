@@ -38,12 +38,12 @@ struct StyleMentionHits: Sendable, Equatable {
 /// `GET.CELL(`, a function of Excel 4 that may give the name of the style of a cell, and `EVALUATE(`, which works out
 /// any text. A formula with either may give another name after a merge.
 enum StyleNameCall {
-    /// Up to so many blanks may stand before the bracket.
-    static let maxBlanks = 16
-    /// How far a call may reach.
-    static let length = 8 + maxBlanks + 1
+    /// White space, and the control characters a damaged text may have in its place.
+    static func isBlank(_ byte: UInt8) -> Bool { byte <= 0x20 }
 
-    /// In either case, anywhere, also in a string. `first`: the first place where the bracket may stand.
+    /// In either case, anywhere, also in a string, with any number of blanks before the bracket. `first`: the first
+    /// place where the bracket may stand. Runs of blanks before two brackets have nothing in common, so the search
+    /// is linear.
     static func isIn(_ bytes: UnsafeBufferPointer<UInt8>, from first: Int = 0) -> Bool {
         guard let base = bytes.baseAddress else { return false }
         var next = first
@@ -53,7 +53,7 @@ enum StyleNameCall {
             let open = UnsafeRawPointer(base).distance(to: UnsafeRawPointer(found))
             next = open + 1
             var end = open
-            while end > 0, open - end < maxBlanks, [0x20, 0x09, 0x0A, 0x0D].contains(bytes[end - 1]) { end -= 1 }
+            while end > 0, isBlank(bytes[end - 1]) { end -= 1 }
             guard end >= 8 else { continue }
             let word = UnsafeBufferPointer(rebasing: bytes[(end - 8)..<end])
             // the last letters differ from those of nearly every function
@@ -168,7 +168,15 @@ struct StyleMentionScanner {
         if !hits.asksStyleName {
             hits.asksStyleName = window.withUnsafeBufferPointer { StyleNameCall.isIn($0, from: carried) }
         }
+        shortenLastBlanks()
         if window.count > Self.overlap { window.removeFirst(window.count - Self.overlap) }
+    }
+
+    /// Of the blanks at the end one is as good as thousands: the word before them must stay in the window.
+    private mutating func shortenLastBlanks() {
+        var end = window.count
+        while end > 0, StyleNameCall.isBlank(window[end - 1]) { end -= 1 }
+        if window.count > end + 1 { window.removeLast(window.count - end - 1) }
     }
 
     private mutating func append(_ bytes: UnsafeRawBufferPointer) {
@@ -256,13 +264,16 @@ final class StyleMentionSource: ByteSource {
 }
 
 /// The texts under which one name may stand in a book: as it is written and with `_xHHHH_` resolved (ST_Xstring,
-/// ECMA-376 Part 1, 22.9.2.19), both in lower case. Two names are taken for one when they share a text.
+/// ECMA-376 Part 1, 22.9.2.19), both as `NameKey` folds them: lower case alone tells `ß` from `SS` and `ς` from `σ`.
+/// Two names are taken for one when they share a text.
 enum StyleNameForms {
     static func of(_ name: String) -> Set<String> {
-        let plain = name.lowercased()
+        let plain = folded(name)
         guard plain.contains("_x") else { return [plain] }
-        return [plain, resolved(Array(plain.utf16)).lowercased()]
+        return [plain, folded(resolved(Array(name.lowercased().utf16)))]
     }
+
+    private static func folded(_ text: String) -> String { String(decoding: NameKey.of(text), as: UTF8.self) }
 
     /// `units` are in lower case. One pass: `_x005f_x0042_` is the text `_x0042_`.
     private static func resolved(_ units: [UInt16]) -> String {
