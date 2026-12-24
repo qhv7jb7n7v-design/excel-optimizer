@@ -5,7 +5,7 @@
 
 All notable changes by version. Full release notes (RU/EN) are in [docs/release-notes/](docs/release-notes/).
 
-## [0.5.0] — не выпущена / unreleased
+## [0.5.0]
 
 «Диагностика»: программа показывает, что в книге не так, и убирает лишние стили ячеек. / “Diagnostics”: the app shows
 what is wrong in a workbook and removes unneeded cell styles.

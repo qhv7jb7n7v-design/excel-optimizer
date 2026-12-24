@@ -4,7 +4,7 @@
 
 Приложение для macOS, которое анализирует файлы Excel и безопасно их уменьшает, не меняя того, что они делают. Исходный файл только читается и никогда не изменяется, данные не покидают Mac.
 
-## Что умеет версия 0.4 «Имена и связи»
+## Что умеет версия 0.5 «Диагностика»
 
 Создаёт уменьшенную копию книги:
 
@@ -15,7 +15,9 @@
   лишь если от него не зависит высота строк, поэтому формат столбцов часто остаётся;
 - **одинаковые правила условного форматирования** объединяет — только с подтверждением;
 - **неиспользуемые имена и внешние связи** удаляет — только с подтверждением. Имена разделены на группы, а список всего,
-  что можно удалить, виден заранее. Обращения к именам из других книг и документов проверить нельзя.
+  что можно удалить, виден заранее. Обращения к именам из других книг и документов проверить нельзя;
+- **неиспользуемые стили ячеек** удаляет; в книгах с макросами — только с подтверждением;
+- **одинаковые стили ячеек** объединяет — только с подтверждением.
 
 Экономия видна до записи: план показывает итог выбора и суммы экономии по отдельности — для выбранных и для всех
 предложенных операций. Копия проверяется перед сохранением. Если операция меняла ячейки, строки, столбцы или правила,
@@ -33,15 +35,17 @@
 - **структуру:** листы (в том числе скрытые и очень скрытые), таблицы, сводные таблицы, диаграммы, примечания, имена,
   макросы, внешние связи;
 - **картинки:** формат, размер, разрешение, точные дубликаты и внешние картинки;
-- **находки** — ошибки, предупреждения и замечания простым языком.
+- **стили:** сколько в книге стилей и форматов и сколько места занимает их таблица;
+- **проблемы** — по темам, с объяснением «чем грозит» и «что делать»: потерянные ссылки в формулах, следы выгрузки из
+  Google Sheets, причины, из-за которых Excel может не открыть книгу. Формулы программа не исправляет.
 
 Отчёт анализа и отчёт об оптимизации можно сохранить в Markdown (на языке интерфейса) или JSON. То же самое делает
 командная строка `xlopt`; ещё она сравнивает две книги (`xlopt validate`).
 
-| Формат | Что доступно в 0.4 |
+| Формат | Что доступно в 0.5 |
 | --- | --- |
 | .xlsx, .xlsm, .xltx, .xltm | полный анализ, в том числе Strict Open XML; оптимизация |
-| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки. Диапазоны, правила, имена и связи не проверяются и не меняются, `xlopt validate` такие книги не сравнивает |
+| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки. Диапазоны, правила, имена, связи, стили и формулы не проверяются и не меняются, `xlopt validate` такие книги не сравнивает |
 | .xlam | только анализ |
 | .xls (Excel 97–2003) | отказ с советом сохранить как .xlsx |
 | зашифрованные и защищённые паролем | отказ с советом снять пароль в Excel |
@@ -212,6 +216,13 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm definedNameRemoval,externalLinkRemoval --removed-list удалено.txt
 ```
 
+Стили ячеек:
+
+| Операция | Что делает | Подтверждение (`--confirm`) |
+| --- | --- | --- |
+| `STYLE-003` | удаляет неиспользуемые стили ячеек; имена, найденные в тексте макросов, остаются | только в книгах с макросами — `macrosMayUseStyleNames`: макрос, который собирает имя стиля из частей, остановится с ошибкой |
+| `STYLE-002` | объединяет одинаковые стили ячеек | `namedStyleMerge`: правка общего стиля изменит все его ячейки; в книгах с макросами — ещё и `macrosMayUseStyleNames` |
+
 **Изменение против 0.2.** `xlopt optimize` без `--only` теперь удаляет и пустые ячейки за данными (`RANGE-001`; в книгах
 с макросами — только с подтверждением). Данные, введённые туда позже, могут получить обычный формат. Чтобы ячейки
 остались, добавьте `--skip RANGE-001`:
@@ -268,7 +279,7 @@ Excel перенумеровывает стили и строки. Книги `.
 - Файлы не покидают Mac: у приложения нет доступа к сети, телеметрии и журналов нет.
 - Исходный файл открывается только для чтения. Приложение не может сохранить отчёт поверх анализируемой книги.
 - **Сохранённый отчёт (Markdown или JSON) содержит имя файла, имена листов, таблиц и сводных таблиц, кодовые имена
-  VBA и SHA-256 книги.** Путь к файлу и значения ячеек в отчёт не попадают. Адреса внешних связей и внешних картинок
+  VBA, до пяти имён стилей, адреса ячеек с проблемами и SHA-256 книги.** Путь к файлу и значения ячеек в отчёт не попадают. Адреса внешних связей и внешних картинок
   заменены хешами, ключ для них новый при каждом сохранении.
 - **Отчёт об оптимизации содержит SHA-256 книги и имена листов.** Имени файла, пути и значений ячеек в нём нет.
 - **Список удалённых имён и связей содержит сами имена и их содержимое,** удалённые имена называет и отчёт
@@ -457,7 +468,7 @@ XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml To
 
 A macOS app that analyzes Excel files and safely makes them smaller without changing what they do. The source file is only read and never modified, and no data leaves your Mac.
 
-### What version 0.4 "Names and Links" does
+### What version 0.5 "Diagnostics" does
 
 It makes a smaller copy of a workbook:
 
@@ -469,7 +480,9 @@ It makes a smaller copy of a workbook:
 - **identical conditional formatting rules** are merged, only with confirmation;
 - **unused defined names and external links** are removed, only with confirmation. Names are in groups, and a list of
   everything that can be removed is shown beforehand. References to the names from other workbooks and documents cannot be
-  checked.
+  checked;
+- **unused cell styles** are removed; in workbooks with macros, only with confirmation;
+- **identical cell styles** are merged, only with confirmation.
 
 The saving is shown before writing: the plan gives the total of the selection and two sums of the savings of each
 operation alone, for the selected operations and for all the offered ones. The copy is checked before it is saved. If an
@@ -488,15 +501,17 @@ Before anything is written, the app shows:
 - **structure:** sheets (hidden and very hidden too), tables, PivotTables, charts, notes and comments, defined names,
   macros, external links;
 - **images:** format, size, resolution, exact duplicates and external images;
-- **findings** — errors, warnings and notes in plain words.
+- **styles:** how many styles and formats the workbook has and how much space their table takes;
+- **problems** — by topic, with what each can lead to and what to do: lost references in formulas, traces of an export
+  from Google Sheets, reasons why Excel may not open the workbook. The app does not repair formulas.
 
 The analysis report and the optimization report can be saved as Markdown (in the interface language) or JSON. The `xlopt`
 command line does the same; it also compares two workbooks (`xlopt validate`).
 
-| Format | In 0.4 |
+| Format | In 0.5 |
 | --- | --- |
 | .xlsx, .xlsm, .xltx, .xltm | full analysis, Strict Open XML included; optimization |
-| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization. Ranges, rules, names and links are neither checked nor changed, and `xlopt validate` does not compare such workbooks |
+| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization. Ranges, rules, names, links, styles and formulas are neither checked nor changed, and `xlopt validate` does not compare such workbooks |
 | .xlam | analysis only |
 | .xls (Excel 97–2003) | rejected, with advice to save as .xlsx |
 | encrypted and password-protected | rejected, with advice to remove the password in Excel |
@@ -666,6 +681,13 @@ existing list is not replaced without `--overwrite`.
 xlopt optimize Book.xlsx --out Book.small.xlsx --confirm definedNameRemoval,externalLinkRemoval --removed-list removed.txt
 ```
 
+Cell styles:
+
+| Operation | What it does | Confirmation (`--confirm`) |
+| --- | --- | --- |
+| `STYLE-003` | removes unused cell styles; names found in the text of macros stay | only in workbooks with macros, `macrosMayUseStyleNames`: a macro that composes a style name from pieces will stop with an error |
+| `STYLE-002` | merges identical cell styles | `namedStyleMerge`: editing a merged style changes all its cells; in workbooks with macros, `macrosMayUseStyleNames` as well |
+
 **Changed since 0.2.** `xlopt optimize` without `--only` now also removes empty cells past the data (`RANGE-001`; in
 workbooks with macros, only with confirmation). Data entered there later may get the default format. To keep the cells,
 add `--skip RANGE-001`:
@@ -721,7 +743,7 @@ contains the names of both files and of the sheets that differ.
 - Files never leave your Mac: the app has no network access, no telemetry and no logs.
 - The source file is opened read-only. The app cannot save a report over the workbook it analyzes.
 - **A saved report (Markdown or JSON) contains the file name, the names of sheets, tables and PivotTables, VBA code
-  names and the SHA-256 of the workbook.** The file path and cell values are not included. Addresses of external
+  names, up to five style names, the addresses of cells with problems and the SHA-256 of the workbook.** The file path and cell values are not included. Addresses of external
   links and external images are replaced with hashes under a new key on each save.
 - **An optimization report contains the SHA-256 of the workbook and the names of sheets.** It holds no file name, no path
   and no cell values.
