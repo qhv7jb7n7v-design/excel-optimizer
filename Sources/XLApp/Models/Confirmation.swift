@@ -36,6 +36,8 @@ public struct ConfirmationPresentation: Sendable, Equatable {
     public let items: [ConfirmationItem]
     /// What the search of names and links could not see; nothing to tick.
     public var warnings: [String] = []
+    /// "The workbook may not open in Excel": a notice, nothing to tick.
+    public var opening: OpeningWarning?
 
     /// Nothing to ask: the sheet is skipped.
     public var isEmpty: Bool { items.isEmpty }
@@ -60,10 +62,10 @@ public struct ConfirmationPresenter: Sendable {
 
     /// For a list the model already holds (`.confirming([...])`).
     public func presentation(
-        of required: [WriteConfirmation], sheets: Int, warnings: [String] = []
+        of required: [WriteConfirmation], sheets: Int, warnings: [String] = [], opening: OpeningWarning? = nil
     ) -> ConfirmationPresentation {
         ConfirmationPresentation(
-            items: Set(required).sorted().map { item($0, sheets: sheets) }, warnings: warnings)
+            items: Set(required).sorted().map { item($0, sheets: sheets) }, warnings: warnings, opening: opening)
     }
 
     /// The warnings of the modules whose operations are selected, each once.

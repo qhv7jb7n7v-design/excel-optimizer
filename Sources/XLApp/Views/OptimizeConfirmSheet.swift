@@ -19,8 +19,9 @@ struct OptimizeConfirmSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(text(.optimizeConfirmSheetTitle))
+            Text(title)
                 .font(.title3.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($titleFocused)
             ViewThatFits(in: .vertical) {
@@ -50,6 +51,7 @@ struct OptimizeConfirmSheet: View {
 
     private var list: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if let opening = presentation.opening { notice(opening) }
             ForEach(presentation.items) { item in
                 Toggle(isOn: binding(for: item.confirmation)) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -69,6 +71,32 @@ struct OptimizeConfirmSheet: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// With nothing to tick the sheet is the notice, and takes its title.
+    private var title: String {
+        if presentation.items.isEmpty, let opening = presentation.opening { return TextSafety.line(opening.title) }
+        return text(.optimizeConfirmSheetTitle)
+    }
+
+    private func notice(_ opening: OpeningWarning) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                if !presentation.items.isEmpty {
+                    Text(TextSafety.line(opening.title)).font(.headline)
+                }
+                ForEach(opening.reasons.indices, id: \.self) { index in
+                    Text(TextSafety.line(opening.reasons[index])).fixedSize(horizontal: false, vertical: true)
+                }
+                Text(TextSafety.line(opening.note))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func binding(for confirmation: WriteConfirmation) -> Binding<Bool> {

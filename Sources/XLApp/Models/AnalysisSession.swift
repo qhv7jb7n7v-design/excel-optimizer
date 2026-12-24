@@ -277,7 +277,10 @@ public final class AnalysisSession {
             // the access stays: the copy is read from the file (O-1)
             // the report of A-05 goes with it: the plan reads no sheet for what the analysis already knows
             optimization = OptimizationModel(
-                service: makeOptimization(preflight, file), source: mark, analyzed: AnalyzedRanges(result.snapshot))
+                service: makeOptimization(preflight, file), source: mark, analyzed: AnalyzedRanges(result.snapshot),
+                opening: result.snapshot.modules.flatMap(\.findings).filter {
+                    ProblemCatalog.topic(of: $0) == .opening
+                })
             sourceURL = file
         } else {
             once.call()
