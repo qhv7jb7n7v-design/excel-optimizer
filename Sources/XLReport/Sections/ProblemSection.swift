@@ -26,8 +26,10 @@ struct ProblemSection {
         let code = TextSafety.line(problem.code.rawValue).replacing("`", with: "'")
         var lines = ["- \(severity)`\(code)` — " + TextSafety.markdown(problem.head)]
         lines += problem.wordings.map { "  - " + TextSafety.markdown($0) }
-        if let why = problem.why { lines.append("  - " + text("md.problems.why", [.literal(why)])) }
-        if let advice = problem.advice { lines.append("  - " + text("md.problems.advice", [.literal(advice)])) }
+        for (label, words) in [(problem.whyLabel, problem.why), (problem.adviceLabel, problem.advice)] {
+            guard let words else { continue }
+            lines += ["  - **" + TextSafety.markdown(label) + "**", "    - " + TextSafety.markdown(words)]
+        }
         if !problem.places.isEmpty {
             lines.append("  - " + text("md.subjects", [.literal(problem.places.joined(separator: "; "))]))
         }

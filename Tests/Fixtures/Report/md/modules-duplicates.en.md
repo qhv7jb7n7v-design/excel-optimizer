@@ -22,8 +22,10 @@
 ### File
 
 - `A-03.exactDuplicates` — Copies of one image: 2; the extra ones take 196 B.
-  - What it can lead to: The same picture takes space several times.
-  - What to do: Insert the picture again from one source.
+  - **Why it matters**
+    - The same picture takes space several times.
+  - **What to do**
+    - Insert the picture again from one source.
   - Objects: /xl/media/image1.png; /xl/media/image2.png
 
 ## Modules

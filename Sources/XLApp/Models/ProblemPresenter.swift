@@ -20,8 +20,10 @@ extension ReportPresenter {
                             code: safe(problem.code.rawValue), module: modules[problem.code] ?? "",
                             objects: problem.places.map { safe($0) }),
                         wordings: problem.wordings.map { safe($0) },
-                        why: problem.why.map { line("md.problems.why", $0) },
-                        advice: problem.advice.map { line("md.problems.advice", $0) },
+                        why: problem.why.map { ReportFact(id: "why", label: problem.whyLabel, value: safe($0)) },
+                        advice: problem.advice.map {
+                            ReportFact(id: "advice", label: problem.adviceLabel, value: safe($0))
+                        },
                         fix: problem.fix.map { line("md.problems.fix", $0) })
                 })
         }

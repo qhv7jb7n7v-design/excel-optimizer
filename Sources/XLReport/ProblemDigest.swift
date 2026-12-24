@@ -21,6 +21,8 @@ public struct ProblemDigest: Sendable {
         public let head: String
         /// Empty when every finding says the same as `head`; ends with "and more" past the limit.
         public let wordings: [String]
+        /// The labels of the two texts: a note is not a threat, so it says why it matters.
+        public let whyLabel, adviceLabel: String
         /// nil for a code the catalog does not know.
         public let why, advice: String?
         /// Each once; ends with "and more" past the limit.
@@ -77,8 +79,11 @@ public struct ProblemDigest: Sendable {
         if subjects.count > placeLimit { places.append(more(subjects.count - placeLimit)) }
 
         let kind = ProblemCatalog.kind(of: code)
+        let severity = findings.map(\.severity).max() ?? .info
         return Problem(
-            code: code, severity: findings.map(\.severity).max() ?? .info, head: head, wordings: listed,
+            code: code, severity: severity, head: head, wordings: listed,
+            whyLabel: localizer.string(severity == .info ? "md.problems.whyNote" : "md.problems.why"),
+            adviceLabel: localizer.string("md.problems.advice"),
             why: kind.map { _ in localizer.string("problem.\(code.rawValue).why") },
             advice: kind.map { _ in localizer.string("problem.\(code.rawValue).advice") }, places: places,
             fix: kind?.operation.map { localizer.string("md.optimize.opname.\($0.rawValue)") })

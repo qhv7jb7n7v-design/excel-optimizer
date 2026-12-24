@@ -35,8 +35,11 @@ import XLReport
         let topic = try #require(screen.problems.first { $0.topic == .sheets })
         #expect(topic.title == (language == .ru ? "Листы" : "Sheets"))
         let row = try #require(topic.rows.first { $0.finding.code == "A-02.hiddenSheets" })
-        #expect(row.why?.hasPrefix(language == .ru ? "Чем грозит: " : "What it can lead to: ") == true)
-        #expect(row.advice?.hasPrefix(language == .ru ? "Что делать: " : "What to do: ") == true)
+        // a note is not a threat
+        #expect(row.finding.severity == .info)
+        #expect(row.why?.label == (language == .ru ? "Почему важно" : "Why it matters"))
+        #expect(row.advice?.label == (language == .ru ? "Что делать" : "What to do"))
+        #expect(row.why?.value.isEmpty == false && row.advice?.value.isEmpty == false)
         #expect(row.fix == nil)
         #expect(!row.finding.objects.isEmpty && !row.finding.module.isEmpty)
         #expect(!row.finding.message.contains("md.") && !row.finding.message.isEmpty)
