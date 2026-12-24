@@ -29,11 +29,11 @@ BOLD_EXT = '<dxf><font><b/></font><extLst><ext uri="{00000000-0000-0000-0000-000
 
 
 def N(name, font=None, builtin=None, ext=False, xf=None, attrs="", hidden=False, uid=False, unknown=False,
-      inner=""):
+      inner="", child=""):
     """A named style. font: which font its sample has (equal fonts = equal content); xf: share the sample of another;
-    attrs: more attributes of the sample; inner: its content; uid: xr:uid, True or the number in it."""
+    attrs: more attributes of the sample; inner: its content; child: that of the style; uid: xr:uid, True or the number in it."""
     return {"name": name, "font": font, "builtin": builtin, "ext": ext, "xf": xf, "attrs": attrs, "hidden": hidden, "uid": uid,
-            "unknown": unknown, "inner": inner}
+            "unknown": unknown, "inner": inner, "child": child}
 
 
 def uid_text(number):
@@ -63,6 +63,8 @@ def styles(named=(), cellxfs=(0, ), dxfs=(), table_styles="", ext="", lists=True
         if s["unknown"]:
             b += ' foo="1"'
         child = '><extLst><ext uri="{00000000-0000-0000-0000-000000000003}"/></extLst></cellStyle>' if s["ext"] else "/>"
+        if s["child"]:
+            child = f'>{s["child"]}</cellStyle>'
         cs.append(f'<cellStyle name="{s["name"]}" xfId="{xf}"{b}{child}')
     if not normal:
         cs = cs[1:]
@@ -120,6 +122,16 @@ def book(styles_xml, sheet_xml=None, table_xml=None, pivot_xml=None, ext="xlsx",
     p = F.book([sheet_xml], ext=ext, sheet_rels={0: rels} if rels else None, extra_parts=parts or None, vba=(ext == "xlsm"))
     p["xl/styles.xml"] = styles_xml
     return p
+
+
+def table_at(parts, path, kind):
+    """Moves the table of `book` to another place under another type."""
+    out = {path if n == "xl/tables/table1.xml" else n: d for n, d in parts.items()}
+    ct, rel = "[Content_Types].xml", "xl/worksheets/_rels/sheet1.xml.rels"
+    out[ct] = out[ct].replace(f'"/xl/tables/table1.xml" ContentType="{F.CT}table+xml"', f'"/{path}" ContentType="{kind}"')
+    out[rel] = out[rel].replace("../tables/table1.xml", "/" + path)
+    assert path in out[ct] and path in out[rel]
+    return out
 
 
 def add(card, name, parts, expected):
@@ -186,7 +198,37 @@ def build_style003():
        removed=["Bar"], kept=[NORMAL, ["Foo", "extension"], ["Foo 2", "extension"]], samples_after=3,
        note="two styles with one xr:uid both stay")
     s3("neg_all_names_unused.xlsx", book(styles([N("Foo"), N("Bar")], normal=False)), blockers=["unexpectedMarkup"],
-       note="no name would be left: an empty cellStyles is not checked in Excel")
+       note="no name would be left, and nobody says which of them is Normal")
+    TABLE = table(cols=(("A", ' dataCellStyle="Foo"'), ("B", "")))
+    for name, path, kind, where in (
+            ("pos_table_in_custom_xml.xlsx", "customXml/table1.xml", F.CT + "table+xml", "under customXml"),
+            ("pos_table_in_properties.xlsx", "docProps/table1.xml", F.CT + "table+xml", "under docProps"),
+            ("pos_table_not_called_xml.xlsx", "xl/tables/table1.dat", "application/octet-stream", "that is not called XML")):
+        s3(name, table_at(book(styles([N("Foo"), N("Bar")]), table_xml=TABLE), path, kind), removed=["Bar"],
+           kept=[NORMAL, ["Foo", "referencedByTable"]], samples_after=2, note=f"a table {where} holds a name like any other")
+    s3("pos_word_in_custom_xml.xlsx", book(styles([N("Foo")]), extra={"customXml/item1.xml": (
+        "application/xml", F.XML + '<note xmlns="urn:example">dataCellStyle="Foo"</note>')}),
+       removed=["Foo"], kept=[NORMAL], samples_after=1, note="the word in a text is no attribute and holds nothing")
+    s3("pos_escaped_name.xlsx",
+       book(styles([N("_x0042_ar"), N("Foo"), N("Baz")]),
+            table_xml=table(cols=(("A", ' dataCellStyle="Bar"'), ("B", ' dataCellStyle="F_x006F_o"')))),
+       removed=["Baz"], kept=[NORMAL, ["_x0042_ar", "referencedByTable"], ["Foo", "referencedByTable"]], samples_after=3,
+       note="_xHHHH_ is another spelling of a character, on either side")
+    s3("neg_repeated_name.xlsx", book(styles([N("Foo"), N("foo"), N("Bar")], cellxfs=(0, 1)), sheet((0, 1))),
+       removed=["Bar"], kept=[NORMAL, ["Foo", "referencedByCellXf"], ["foo", "repeatedName"]], samples_after=3,
+       note="two styles of one name: which one Excel takes is not known, the unused one stays")
+    s3("neg_processing_instruction.xlsx",
+       book(styles([N("Foo", child="<?p x?>"), N("Foo 2", inner="<?p x?>"), N("Foo 3", child="&#32;"), N("Bar", child="<!-- x -->")])),
+       removed=["Bar"], kept=[NORMAL, ["Foo", "extension"], ["Foo 2", "extension"], ["Foo 3", "extension"]], samples_after=4,
+       note="what nobody knows inside a style or its sample keeps the style; a comment does not")
+    s3("neg_normal_unknown.xlsx",
+       book(styles([N("Normal", xf=0), N("Foo"), N("Bar")], cellxfs=(0, 1), normal=False), sheet((0, 1))),
+       blockers=["unexpectedMarkup"], note="no builtinId 0: Bar is unused, but nobody says which style is Normal")
+    twice = book(styles([N("Foo")]))
+    rels = twice["xl/_rels/workbook.xml.rels"]
+    twice["xl/_rels/workbook.xml.rels"] = rels.replace(
+        "</Relationships>", f'<Relationship Id="rId99" Type="{NSR}/styles" Target="styles.xml"/></Relationships>')
+    s3("neg_styles_related_twice.xlsx", twice, blockers=["unexpectedMarkup"], note="two relationships to one styles.xml")
     s3("neg_normal.xlsx", book(styles([N("Normal 2", xf=0)])), kept=[NORMAL, ["Normal 2", "normal"]],
        note="a custom name that points to the sample 0 stays")
     s3("neg_nothing.xlsx", book(styles([])), kept=[NORMAL], note="only Normal: nothing to do")

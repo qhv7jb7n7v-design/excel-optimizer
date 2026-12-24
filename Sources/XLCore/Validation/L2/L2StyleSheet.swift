@@ -13,10 +13,11 @@ struct L2StyleSheet: Sendable {
         /// Of the whole element without the number of its sample.
         let digest: L2ItemDigest
         let sample: UInt32
-        /// By `RemovedNames.hash`: two texts with one hash can only refuse a copy.
-        let text: UInt64
+        let text: L2StyleText
         let id: L2StyleID?
         let isBuiltIn: Bool
+        /// Number 0 among the built-in ones: the style of a cell without a format.
+        let isNormal: Bool
         /// Nothing in it but what is known to mean nothing to a book without the style.
         var isPlain: Bool
     }
@@ -86,15 +87,21 @@ struct L2StyleSheet: Sendable {
         // whoever stays is on the sample it was on
         for (format, other) in zip(formats, copy.formats) where newSample[Int(format)] != Int(other) { return nil }
         var removal = L2StyleRemoval(names: 0, samples: samples.count - left)
+        // which style is Normal, and which of two with one name is meant, is for Excel to say: none of them may go
+        let isNormalKnown = names.contains(where: \.isNormal)
+        var bearers: [UInt64: Int] = [:]
+        for name in names { for hash in name.text.hashes { bearers[hash, default: 0] += 1 } }
         for (index, name) in names.enumerated() {
             if let kept = newIndex[index] {
                 guard newSample[Int(name.sample)] == Int(copy.names[kept].sample) else { return nil }
                 continue
             }
             // sample 0 is that of every format without a number
-            guard !name.isBuiltIn, name.isPlain, name.sample != 0, !used[Int(name.sample)] else { return nil }
+            guard !name.isBuiltIn, name.isPlain, name.sample != 0, !used[Int(name.sample)], isNormalKnown,
+                name.text.hashes.allSatisfy({ bearers[$0] == 1 })
+            else { return nil }
             removal.names += 1
-            removal.texts.insert(name.text)
+            removal.texts.formUnion(name.text.hashes)
             if let id = name.id { removal.ids.insert(id) }
         }
         return removal
@@ -104,6 +111,61 @@ struct L2StyleSheet: Sendable {
         var used = [Bool](repeating: false, count: samples.count)
         for sample in formats { used[Int(sample)] = true }
         return used
+    }
+}
+
+/// The name of a style as it is written and, if it has `_xHHHH_` in it, as Excel reads it (ECMA-376 Part 1,
+/// 22.9.2.19). By `RemovedNames.hash`: two texts with one hash can only refuse a copy.
+struct L2StyleText: Sendable {
+    let hashes: Set<UInt64>
+
+    init(_ text: String) {
+        var hashes: Set = [RemovedNames.hash(of: text)]
+        if let read = Self.read(text) { hashes.insert(RemovedNames.hash(of: read)) }
+        self.hashes = hashes
+    }
+
+    /// nil: nothing in it is an escape.
+    private static func read(_ text: String) -> String? {
+        var units: [UInt16] = []
+        var hasEscape = false
+        var rest = Substring(text)
+        while let mark = rest.firstIndex(of: "_") {
+            units.append(contentsOf: rest[..<mark].utf16)
+            rest = rest[mark...]
+            let escape = rest.prefix(7)
+            let digits = escape.dropFirst(2).prefix(4)
+            if escape.utf8.count == 7, escape.dropFirst().first?.lowercased() == "x", escape.last == "_",
+                digits.allSatisfy(\.isHexDigit), let unit = UInt16(digits, radix: 16)
+            {
+                units.append(unit)
+                hasEscape = true
+                rest = rest.dropFirst(7)
+            } else {
+                units.append(UInt16(UInt8(ascii: "_")))
+                rest = rest.dropFirst()
+            }
+        }
+        units.append(contentsOf: rest.utf16)
+        return hasEscape ? String(decoding: units, as: UTF16.self) : nil
+    }
+}
+
+/// What L2 will say of a cut of `styles.xml`, asked before anything is written: an operation it would refuse must not be
+/// offered, for the refusal would take the whole copy. After the write L2 reads the copy again and asks nobody.
+package enum StyleSheetRehearsal {
+    /// Of the uses of a name in other parts nothing is said here.
+    package static func accepts(
+        _ cut: StyleSheetCut, limits: ReadLimits, open: () throws(PartReadError) -> any ByteSource
+    ) throws(PartReadError) -> Bool {
+        let (source, edited) = (try open(), try open())
+        do throws(SheetFormError) {
+            let before = try L2StyleSheet.read(source, limits: limits)
+            return before.removal(
+                in: try L2StyleSheet.read(PatchedSource(edited, patches: cut.patches), limits: limits)) != nil
+        } catch {
+            return false
+        }
     }
 }
 
@@ -214,9 +276,10 @@ private final class L2StyleSheetHandler: XMLTagHandler {
 
     private struct OpenItem {
         var sample: UInt32 = 0
-        var text: UInt64 = 0
+        var text = L2StyleText("")
         var id: L2StyleID?
         var isBuiltIn = false
+        var isNormal = false
         var isPlain = true
     }
 
@@ -284,7 +347,7 @@ private final class L2StyleSheetHandler: XMLTagHandler {
         sheet.names.append(
             L2StyleSheet.Name(
                 digest: digest, sample: open.sample, text: open.text, id: open.id, isBuiltIn: open.isBuiltIn,
-                isPlain: open.isPlain))
+                isNormal: open.isNormal, isPlain: open.isPlain))
         return sheet.names.count <= itemLimit ? .proceed : .stop
     }
 
@@ -320,7 +383,7 @@ private final class L2StyleSheetHandler: XMLTagHandler {
         guard let list, let name = element.name, name == (list == .names ? styleName : format) else { return false }
         isInItem = list != .formats
         if isInItem { open = OpenItem() }
-        if list == .names { open.text = RemovedNames.hash(of: nameID.flatMap { element.attribute($0) } ?? "") }
+        if list == .names { open.text = L2StyleText(nameID.flatMap { element.attribute($0) } ?? "") }
         return window.withBytes(tag.range) { bytes in
             guard scan(bytes, scope: 2) else { return false }
             let number = attributes.first { L2Tag.equals($0.name, in: bytes, "xfId") }
@@ -370,6 +433,7 @@ private final class L2StyleSheetHandler: XMLTagHandler {
             func isCalled(_ name: StaticString) -> Bool { L2Tag.equals(attribute.name, in: bytes, name) }
             if isCalled("builtinId") {
                 open.isBuiltIn = true
+                open.isNormal = L2Tag.integer(attribute.value, in: bytes) == 0
             } else if isCalled("name") || isCalled("xfId") || isCalled("customBuiltin") || isCalled("iLevel")
                 || isCalled("hidden")
             {
@@ -462,8 +526,9 @@ private final class L2StyleSheetHandler: XMLTagHandler {
 // MARK: - who says a name
 
 /// Looks through all of the source for the names that went and for the GUIDs of `xr:uid`. The name of a style stands in
-/// attributes such as `dataCellStyle`, whatever part they are in. Every part is unpacked, and parsed only if the bytes
-/// `CellStyle` are in it.
+/// attributes such as `dataCellStyle`, whatever part they are in and whatever its type says: only a picture that does
+/// not begin as markup is left out. Every other part is unpacked, and parsed only if it is markup with the bytes
+/// `CellStyle` in it.
 struct L2StyleMentions: Sendable {
     /// With a budget of its own: this is one more reading of the whole book.
     let package: ZipPackage
@@ -499,13 +564,8 @@ struct L2StyleMentions: Sendable {
         let answer: Result<Answer, L2Error> = await withTaskGroup(of: Result<PartAnswer, L2Error>.self) { group in
             var waiting = package.index.parts[...]
             func startNext() {
-                while let part = waiting.popFirst() {
-                    let isMarkup = isMarkup(part)
-                    // a picture says nothing of styles
-                    guard isMarkup || !removal.ids.isEmpty && !type(of: part).hasPrefix("image/") else { continue }
-                    group.addTask { look(through: part, isMarkup: isMarkup, for: removal) }
-                    return
-                }
+                guard let part = waiting.popFirst() else { return }
+                group.addTask { look(through: part, for: removal) }
             }
             for _ in 0..<Self.concurrentParts { startNext() }
             var answer = Answer()
@@ -529,30 +589,27 @@ struct L2StyleMentions: Sendable {
         return try answer.get()
     }
 
-    private func type(of part: PartName) -> String {
-        contentTypes.contentType(of: part)?.lowercased() ?? ""
+    /// What the package calls the part.
+    private enum Declared { case markup, picture, other }
+
+    private func declared(_ part: PartName) -> Declared {
+        let name = part.asciiLowercased
+        if name.hasSuffix(".xml") || name.hasSuffix(".vml") { return .markup }
+        let type = contentTypes.contentType(of: part)?.lowercased() ?? ""
+        if type.hasPrefix("image/") { return .picture }
+        return type.hasSuffix("xml") || type.hasSuffix("vmldrawing") ? .markup : .other
     }
 
-    /// Design 5.2, 4.1: the XML parts that may point to a style. Properties and custom XML are data of others.
-    private func isMarkup(_ part: PartName) -> Bool {
-        let (name, type) = (part.asciiLowercased, type(of: part))
-        guard !part.isPackageMetadata, !name.hasPrefix("/docprops/"), !name.hasPrefix("/customxml/") else {
-            return false
-        }
-        return type.hasSuffix("xml") && !type.hasPrefix("image/") || type.hasSuffix("vmldrawing")
-            || name.hasSuffix(".xml") || name.hasSuffix(".vml")
-    }
-
-    private func look(
-        through part: PartName, isMarkup: Bool, for removal: L2StyleRemoval
-    ) -> Result<PartAnswer, L2Error> {
+    private func look(through part: PartName, for removal: L2StyleRemoval) -> Result<PartAnswer, L2Error> {
         var answer = PartAnswer(part: part)
+        let declared = declared(part)
         do throws(SheetFormError) {
             var search = L2StyleSearch(ids: removal.ids)
-            try search.read(try open(part))
+            // a picture says nothing of styles, if it is one
+            guard try search.read(try open(part), unlessPicture: declared == .picture) else { return .success(answer) }
             answer.ids = search.counts
-            if isMarkup {
-                if search.encoding == .unsupported { throw .unreadable(row: nil) }
+            if declared == .markup || search.beginsAsMarkup {
+                if !search.isEncodingKnown { throw .unreadable(row: nil) }
                 if search.saysCellStyle {
                     let reader = L2StyleAttributeReader(texts: removal.texts)
                     try reader.read(try open(part), limits: limits)
@@ -590,17 +647,35 @@ struct L2StyleSearch {
     private let chunk: Int
     private(set) var counts: [L2StyleID: Int] = [:]
     private(set) var saysCellStyle = false
+    private var head: [UInt8] = []
+
     /// Of a part that is XML.
-    private(set) var encoding: XMLByteEncoding = .utf8
+    var isEncodingKnown: Bool {
+        XMLByteEncoding.sniff(head) != .unsupported && XMLEncodingSniffer.isUTF8OrUTF16(head)
+    }
+
+    /// `<` is its first sign, whatever the encoding. White space only: nobody knows yet, and that counts as markup.
+    var beginsAsMarkup: Bool {
+        for byte in head {
+            switch byte {
+            case 0x00, 0x09, 0x0A, 0x0D, 0x20: continue  // white space, and the high bytes of UTF-16 and UTF-32
+            case 0xEF, 0xBB, 0xBF, 0xFE, 0xFF: continue  // the marks of the byte order
+            default: return byte == UInt8(ascii: "<") || head.starts(with: [0x4C, 0x6F, 0xA7, 0x94])
+            }
+        }
+        return true
+    }
 
     init(ids: Set<L2StyleID>, chunk: Int = 256 << 10) {
         self.ids = ids
         self.chunk = max(chunk, 1)
     }
 
-    mutating func read(_ source: any ByteSource) throws(SheetFormError) {
+    /// False: the part was said to be a picture and does not begin as markup, so nothing was looked for.
+    @discardableResult
+    mutating func read(_ source: any ByteSource, unlessPicture: Bool = false) throws(SheetFormError) -> Bool {
         var buffer = [UInt8](repeating: 0, count: Self.carry + chunk)
-        var head: [UInt8] = []
+        head = []
         var kept = 0
         while true {
             if Task.isCancelled { throw .cancelled }
@@ -616,7 +691,9 @@ struct L2StyleSearch {
             guard case .success(let count) = outcome else { throw .unreadable(row: nil) }
             guard count > 0 else { break }
             let filled = kept + count
-            if head.count < 4 { head.append(contentsOf: buffer[kept..<filled].prefix(4 - head.count)) }
+            let limit = XMLEncodingSniffer.headBytes
+            if head.count < limit { head.append(contentsOf: buffer[kept..<filled].prefix(limit - head.count)) }
+            if unlessPicture, !beginsAsMarkup { return false }
             buffer.withUnsafeBufferPointer { look(UnsafeBufferPointer(rebasing: $0[..<filled]), seen: kept) }
             let left = min(filled, Self.carry)
             buffer.withUnsafeMutableBytes { bytes in
@@ -625,7 +702,7 @@ struct L2StyleSearch {
             }
             kept = left
         }
-        encoding = XMLByteEncoding.sniff(head)
+        return true
     }
 
     /// `seen`: the bytes at the start that an earlier call had too.
@@ -726,7 +803,7 @@ private final class L2StyleAttributeReader: XMLTagHandler {
         guard !wanted.isEmpty else { return .proceed }
         var position = 0
         element.forEachAttribute { _, _, value in
-            if wanted.contains(position), texts.contains(RemovedNames.hash(of: value)) { found = true }
+            if wanted.contains(position), !texts.isDisjoint(with: L2StyleText(value).hashes) { found = true }
             position += 1
         }
         // libxml2 and the scanner do not see the same attributes: nobody knows which value is whose

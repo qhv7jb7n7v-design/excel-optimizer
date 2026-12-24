@@ -7,7 +7,7 @@
    "macrosMayUseStyleNames": false
   },
   "kept": [],
-  "note": "no name would be left: an empty cellStyles is not checked in Excel",
+  "note": "no name would be left, and nobody says which of them is Normal",
   "offered": false,
   "removed": []
  },
@@ -76,6 +76,18 @@
   "offered": false,
   "removed": []
  },
+ "neg_normal_unknown.xlsx": {
+  "blockers": [
+   "unexpectedMarkup"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [],
+  "note": "no builtinId 0: Bar is unused, but nobody says which style is Normal",
+  "offered": false,
+  "removed": []
+ },
  "neg_nothing.xlsx": {
   "blockers": [],
   "flags": {
@@ -90,6 +102,62 @@
   "note": "only Normal: nothing to do",
   "offered": false,
   "removed": []
+ },
+ "neg_processing_instruction.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "extension"
+   ],
+   [
+    "Foo 2",
+    "extension"
+   ],
+   [
+    "Foo 3",
+    "extension"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "what nobody knows inside a style or its sample keeps the style; a comment does not",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 4
+ },
+ "neg_repeated_name.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByCellXf"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ],
+   [
+    "foo",
+    "repeatedName"
+   ]
+  ],
+  "note": "two styles of one name: which one Excel takes is not known, the unused one stays",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 3
  },
  "neg_revision_uid_elsewhere.xlsx": {
   "blockers": [],
@@ -184,6 +252,18 @@
   "offered": false,
   "removed": []
  },
+ "neg_styles_related_twice.xlsx": {
+  "blockers": [
+   "unexpectedMarkup"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [],
+  "note": "two relationships to one styles.xml",
+  "offered": false,
+  "removed": []
+ },
  "neg_unknown_attribute.xlsx": {
   "blockers": [],
   "flags": {
@@ -250,6 +330,32 @@
    "Foo"
   ],
   "samplesAfter": 2
+ },
+ "pos_escaped_name.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByTable"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ],
+   [
+    "_x0042_ar",
+    "referencedByTable"
+   ]
+  ],
+  "note": "_xHHHH_ is another spelling of a character, on either side",
+  "offered": true,
+  "removed": [
+   "Baz"
+  ],
+  "samplesAfter": 3
  },
  "pos_macro_book.xlsm": {
   "blockers": [],
@@ -381,6 +487,72 @@
   ],
   "samplesAfter": 2
  },
+ "pos_table_in_custom_xml.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByTable"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "a table under customXml holds a name like any other",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
+ },
+ "pos_table_in_properties.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByTable"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "a table under docProps holds a name like any other",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
+ },
+ "pos_table_not_called_xml.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Foo",
+    "referencedByTable"
+   ],
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "a table that is not called XML holds a name like any other",
+  "offered": true,
+  "removed": [
+   "Bar"
+  ],
+  "samplesAfter": 2
+ },
  "pos_unreferenced_cellxf.xlsx": {
   "blockers": [],
   "flags": {
@@ -399,5 +571,23 @@
   "note": "a cell format that no cell uses still keeps its style",
   "offered": false,
   "removed": []
+ },
+ "pos_word_in_custom_xml.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false
+  },
+  "kept": [
+   [
+    "Normal",
+    "builtin"
+   ]
+  ],
+  "note": "the word in a text is no attribute and holds nothing",
+  "offered": true,
+  "removed": [
+   "Foo"
+  ],
+  "samplesAfter": 1
  }
 }

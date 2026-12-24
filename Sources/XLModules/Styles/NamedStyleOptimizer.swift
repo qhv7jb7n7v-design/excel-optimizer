@@ -82,13 +82,18 @@ public struct NamedStyleOptimizer: Optimizer {
         case failure(StyleRefusal)
     }
 
-    /// Whether the cutter takes the edit: it answers here as it will at the write. Throws `PartReadError.io` and
+    /// Whether the cutter takes the edit and L2 the result: both answer here as they will at the write. Throws `PartReadError.io` and
     /// `CancellationError` only.
     private static func locate(
         _ edit: StyleSheetEdit, in part: PartName, _ package: any ReadOnlyPackage, _ limits: ReadLimits
     ) throws -> Outcome {
         do {
-            return .success(try StyleSheetCutter.locate(edit, in: package.stream(part), limits: limits).tally)
+            let cut = try StyleSheetCutter.locate(edit, in: package.stream(part), limits: limits)
+            let isAccepted = try StyleSheetRehearsal.accepts(cut, limits: limits) { () throws(PartReadError) in
+                try package.stream(part)
+            }
+            try Task.checkCancellation()
+            return isAccepted ? .success(cut.tally) : .failure(.unexpectedMarkup)
         } catch let error as StyleSheetCutError {
             switch error {
             case .splice(.cancelled): throw CancellationError()

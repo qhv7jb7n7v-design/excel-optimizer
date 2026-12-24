@@ -74,6 +74,12 @@ struct SheetScan: Sendable {
     /// look for, or the sheet was not read to its end.
     var styleMentions: StyleMentionHits?
 
+    /// The `dxfId` of rules and filters of the main namespace (design 5.2, 6.1). Partial when `isOverLimit`.
+    var dxfUses = DxfUses()
+    /// How often `dxfid` stands in the bytes: more than `dxfUses` holds, and the sheet has other references or the
+    /// word in a text. nil: the sheet was not read to its end.
+    var dxfWords: Int?
+
     /// The names and the links the sheet mentions (design 4.2, 4.2). nil: the workbook has neither, or the sheet was
     /// not read to its end (`notWorksheet`, `isOverLimit`): what it mentions is not known then.
     var words: WordUse?
@@ -96,6 +102,11 @@ struct StyleNumberSet: Sendable, Equatable {
 
     func contains(_ number: Int) -> Bool {
         number >= 0 && number >> 6 < words.count && words[number >> 6] & (1 << UInt64(number & 63)) != 0
+    }
+
+    mutating func formUnion(_ other: StyleNumberSet) {
+        if words.count < other.words.count { words += repeatElement(0, count: other.words.count - words.count) }
+        for (index, word) in other.words.enumerated() { words[index] |= word }
     }
 }
 

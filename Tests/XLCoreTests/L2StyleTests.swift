@@ -275,15 +275,9 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
             $0.samples[5] = "<xf later=\"1\"><extLst/>text</xf>"
         },
         Honest(testDescription: "a name on sample 0 that stays") { $0.names[7] = .init("name=\"Normal 3\"", 0) },
-        Honest(testDescription: "one name on a sample in use and on another") {
-            // side by side, the one that goes first
-            $0.names[1] = .init("name=\"Twin\"", 2)
-            $0.names[2] = .init("name=\"Twin\"", 1)
-        },
-        Honest(testDescription: "one name on sample 0 and on another") {
-            $0.names[1] = .init("name=\"Twin\"", 2)
-            $0.names[2] = .init("name=\"Twin\"", 0)
-            for index in $0.formats.indices { $0.formats[index].sample = 1 }
+        Honest(testDescription: "two styles of one name that stay") {
+            $0.names[2] = .init("name=\"Twin\"", 3)
+            $0.names[5] = .init("name=\"twin\"", 1)
         },
         Honest(testDescription: "wrong counts in the source") { _ in },
         Honest(testDescription: "a comment before the root") { $0.head += "<!-- saved by hand -->\n" },
@@ -291,11 +285,17 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
         Honest(testDescription: "a sheet in UTF-16", sheet: utf16(text(cell: "CellStyle=\"Old\""))),
         Honest(testDescription: "a sheet in UTF-16, high byte first", sheet: utf16(text(cell: "x"), bigEndian: true)),
         Honest(
-            testDescription: "the words in custom XML",
-            extras: [StyleBookPart("customXml/item1.xml", "application/xml", "<a dataCellStyle=\"Old\"/>")]),
+            testDescription: "the words in the text of custom XML",
+            extras: [StyleBookPart("customXml/item1.xml", "application/xml", "<a>dataCellStyle=\"Old\"</a>")]),
         Honest(
-            testDescription: "the words in the properties",
-            extras: [StyleBookPart("docProps/custom.xml", "application/xml", "<a dataCellStyle=\"Old\"/>")]),
+            testDescription: "the words in the text of the properties",
+            extras: [StyleBookPart("docProps/custom.xml", "application/xml", "<a>dataCellStyle=\"Old\"</a>")]),
+        Honest(
+            testDescription: "the words in what is no markup",
+            extras: [
+                StyleBookPart("xl/b.bin", nil, "\u{1}<a dataCellStyle=\"Old\"/>"),
+                StyleBookPart("xl/media/image2.png", "image/png", "\u{1}<a dataCellStyle=\"Old\"/>"),
+            ]),
         Honest(
             testDescription: "a namespace called so",
             extras: [StyleBookPart("xl/a.xml", "application/xml", "<a xmlns:myCellStyle=\"Old\" b=\"Old\"/>")]),
@@ -384,6 +384,46 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
             testDescription: "a name held, in Russian and in another case",
             before: { $0.names[1]?.attributes = "name=\"Старый &amp; ёж\"" },
             extras: [table, StyleBookPart("xl/a.xml", "application/xml", "<a dataCellStyle=\"СТАРЫЙ &amp; ЁЖ\"/>")]),
+        Tampering(
+            testDescription: "a name a table under customXml holds",
+            extras: [StyleBookPart("customXml/table1.xml", tableType, "<table dataCellStyle=\"Old\"/>")]),
+        Tampering(
+            testDescription: "a name a table under docProps holds",
+            extras: [StyleBookPart("docProps/table1.xml", tableType, "<table dataCellStyle=\"Old\"/>")]),
+        Tampering(
+            testDescription: "a name a part not called XML holds",
+            extras: [StyleBookPart("xl/t.dat", "application/octet-stream", " <table dataCellStyle=\"Old\"/>")]),
+        Tampering(
+            testDescription: "a name something called a picture holds, in UTF-16",
+            extras: [StyleBookPart("xl/a.png", "image/png", bytes: utf16("<table dataCellStyle=\"Old\"/>"))]),
+        Tampering(
+            testDescription: "a name held in another spelling",
+            extras: [table, StyleBookPart("xl/a.xml", "application/xml", "<a dataCellStyle=\"_x004F_ld\"/>")]),
+        Tampering(
+            testDescription: "a name in another spelling",
+            before: { $0.names[1]?.attributes = "name=\"O_x006C_d\"" },
+            extras: [table, StyleBookPart("xl/a.xml", "application/xml", "<a dataCellStyle=\"Old\"/>")]),
+        Tampering(
+            testDescription: "one of two styles of a name, the other in use",
+            before: {
+                $0.names[1] = .init("name=\"Twin\"", 2)
+                $0.names[2] = .init("name=\"Twin\"", 1)
+            }),
+        Tampering(
+            testDescription: "one of two styles of a name, in another spelling",
+            before: {
+                $0.names[1] = .init("name=\"T_x0077_in\"", 2)
+                $0.names[2] = .init("name=\"twin\"", 3)
+            }),
+        Tampering(
+            testDescription: "nobody says which style is Normal",
+            before: { $0.names[4]?.attributes = "name=\"Normal\"" }),
+        Tampering(
+            testDescription: "markup under another type in an encoding nobody knows",
+            extras: [
+                table, StyleBookPart("xl/a.dat", nil, "<?xml version=\"1.0\" encoding=\"UTF-7\"?><a/>"),
+            ], expected: [L2Difference(part: PartName(rawValue: "/xl/a.dat"), check: .unreadable)]),
+        Tampering(testDescription: "an instruction in a style", before: { $0.names[1]?.content = "<?p x?>" }),
         Tampering(testDescription: "a built-in style", names: [1, 3, 6], samples: [2, 4, 6]),
         Tampering(testDescription: "a name on sample 0", names: [1, 6, 7]),
         Tampering(testDescription: "a style a format is on", names: [1, 5, 6]),
@@ -659,7 +699,7 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
             }
             checked += 1
         }
-        #expect(checked >= 7)
+        #expect(checked >= 15)
     }
 
     private func cut(_ text: String, _ removed: Set<String>) throws -> (String, Int) {

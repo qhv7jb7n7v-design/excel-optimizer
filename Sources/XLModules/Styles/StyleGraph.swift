@@ -7,7 +7,7 @@ import XLPackage
 struct StyleGraph: Sendable {
     /// Why a named style stays; the raw values are the codes of the card.
     enum Kept: String, Sendable {
-        case builtin, normal, referencedByCellXf, referencedByTable
+        case builtin, normal, referencedByCellXf, referencedByTable, repeatedName
         case hasExtension = "extension"
     }
 
@@ -18,6 +18,8 @@ struct StyleGraph: Sendable {
     var kept: [Kept?] = []
     /// By sample: how many `cellXfs` entries name it.
     var formatsBySample: [UInt32] = []
+    /// The style names other parts speak of, in lower case. A table may hold a name whatever happens to it.
+    var mentioned: Set<String> = []
 
     /// What a plan is made of (design 5.2, 3): numbers only. nil when STYLE-003 is not offered. The twins of the
     /// merge are added by STYLE-002.
@@ -67,22 +69,34 @@ struct StyleGraph: Sendable {
             var mentions = StyleUses(names: scan.mentioned)
             if let search = scan.search {
                 mentions = try await StyleUses.gather(search, scan: scan, package: package, context: context)
+            } else {
+                // no name can go, but the merge of equal names (STYLE-002) still asks which of them tables hold
+                mentions.names.formUnion(try await StyleUses.tableNames(package: package, context: context))
             }
+            graph.mentioned = mentions.names
             if let refusal = mentions.refusal {
                 graph.refusal = refusal
                 return graph
             }
+            var timesNamed: [String: Int] = [:]
+            for style in scan.styles {
+                for form in StyleNameForms.of(style.name) { timesNamed[form, default: 0] += 1 }
+            }
             graph.kept = scan.styles.map { style in
+                let forms = StyleNameForms.of(style.name)
                 if style.isBuiltin { return .builtin }
                 if style.sample == 0 { return .normal }
                 if samples[style.sample] > 0 { return .referencedByCellXf }
-                if mentions.names.contains(style.name.lowercased()) { return .referencedByTable }
+                if !mentions.names.isDisjoint(with: forms) { return .referencedByTable }
+                // which of them Excel takes for the name is not known
+                if forms.contains(where: { timesNamed[$0, default: 0] > 1 }) { return .repeatedName }
                 if style.hasExtension || scan.extendedSamples.contains(style.sample) { return .hasExtension }
                 if let guid = style.guid, mentions.guids.contains(guid) { return .hasExtension }
                 return nil
             }
-            // what Excel makes of an empty list of names is not known
-            if graph.kept.allSatisfy({ $0 == nil }) {
+            // nobody says which style is Normal: it might be one of those that would go, and the heights of the rows
+            // and the widths of the columns with it
+            if graph.kept.contains(where: { $0 == nil }), !scan.styles.contains(where: \.isNormal) {
                 graph.refusal = .unexpectedMarkup
                 graph.kept = []
             }
@@ -93,7 +107,7 @@ struct StyleGraph: Sendable {
 
 /// What the parts of the package say about the styles.
 struct StyleUses: Sendable {
-    /// Lower case.
+    /// By `StyleNameForms`.
     var names: Set<String>
     /// GUIDs that stand somewhere besides their own style.
     var guids: Set<String> = []
@@ -141,27 +155,41 @@ struct StyleUses: Sendable {
         }
 
         let rest = context.index.parts.filter { !done.contains($0) }
+        var tables: Set<PartName> = []
+        for relationship in context.graph.relationships where relationship.kind.rawValue == "table" {
+            if case .part(let part) = relationship.target { tables.insert(part) }
+        }
+        let found = tables
         let others = try await forEachPart(rest, width: width) { part -> PartUse in
             var use = PartUse()
-            let isXML = holdsStyleNames(part, context)
-            guard isXML || (!search.guids.isEmpty && !isImage(part, context)) else { return use }
+            let isTable = found.contains(part) || isTable(part, context)
             do {
                 let source = StyleMentionSource(try package.stream(part), search)
                 var head: [UInt8] = []
+                var isXML = isTable || isCalledXML(part, context)
                 var buffer = [UInt8](repeating: 0, count: limits.xmlChunkBytes)
                 while true {
                     try Task.checkCancellation()
                     let count = try buffer.withUnsafeMutableBytes { try source.read(into: $0) }
-                    if count == 0 { break }
-                    if head.count < XMLEncodingSniffer.headBytes {
+                    if count > 0, head.count < XMLEncodingSniffer.headBytes {
                         head += buffer[..<min(count, XMLEncodingSniffer.headBytes - head.count)]
+                        if head.count < XMLEncodingSniffer.headBytes { continue }
                     }
+                    // what a part is, its bytes say too: the type and the place may be wrong
+                    if !isXML { isXML = looksLikeXML(head) }
+                    if count == 0 || (!isXML && isImage(part, context)) { break }
                 }
+                // the word in what is no XML is no attribute
+                guard isXML || !isImage(part, context) else { return use }
                 use.hits = source.hits
+                guard isXML, part != scan.part else { return use }
+                // the search for the word knows no other encoding, and neither does L2
+                guard XMLEncodingSniffer.isUTF8OrUTF16(head), XMLByteEncoding.sniff(head) != .unsupported else {
+                    use.refusal = .unreadableTable
+                    return use
+                }
                 // a table is read in any case: one that cannot be read may hold a name
-                let mustRead =
-                    use.hits.mayNameStyle || isTable(part, context) || !XMLEncodingSniffer.isUTF8OrUTF16(head)
-                if isXML, mustRead, part != scan.part { try parse(part, package, limits: limits, into: &use) }
+                if use.hits.mayNameStyle || isTable { try parse(part, package, limits: limits, into: &use) }
             } catch let error as PartReadError {
                 if case .io = error { throw error }
                 use.refusal = .unreadableTable
@@ -183,6 +211,22 @@ struct StyleUses: Sendable {
         return uses
     }
 
+    /// The names in the tables alone. A table that cannot be read adds none.
+    static func tableNames(package: any ReadOnlyPackage, context: AnalysisContext) async throws -> Set<String> {
+        let limits = context.limits
+        let tables = context.index.parts.filter { isTable($0, context) }
+        let found = try await forEachPart(tables, width: limits.maxConcurrentPartReads) { part -> Set<String> in
+            var use = PartUse()
+            do {
+                try parse(part, package, limits: limits, into: &use)
+            } catch let error as PartReadError {
+                if case .io = error { throw error }
+            }
+            return use.names
+        }
+        return found.reduce(into: []) { $0.formUnion($1) }
+    }
+
     private mutating func add(_ use: PartUse, _ hits: inout StyleMentionHits) {
         names.formUnion(use.names)
         hits.add(use.hits)
@@ -196,7 +240,7 @@ struct StyleUses: Sendable {
         let vocabulary = XMLVocabulary([])
         let handler = ElementStream(vocabulary: vocabulary) { _, element in
             element.forEachNamedAttribute { local, _, value in
-                if StyleGraph.namesStyle(local) { names.insert(value.lowercased()) }
+                if StyleGraph.namesStyle(local) { names.formUnion(StyleNameForms.of(value)) }
             }
             return .proceed
         }
@@ -204,16 +248,31 @@ struct StyleUses: Sendable {
         use.names.formUnion(names)
     }
 
-    /// XML and VML by the extension or the content type, without the parts that are not about the styles of the
-    /// book: relationships, content types, document properties and `customXml`.
-    private static func holdsStyleNames(_ part: PartName, _ context: AnalysisContext) -> Bool {
+    /// Where the report counts references to `dxfs`: not in the data of the user. An edit of `dxfs` may not rely on
+    /// the place of a part and needs a rule of its own.
+    static func mayCountDxfs(_ part: PartName, _ context: AnalysisContext) -> Bool {
         let name = part.asciiLowercased
-        guard part.relationshipsSource == nil, name != PartName.contentTypes.asciiLowercased,
-            !name.hasPrefix("/docprops/"), !name.hasPrefix("/customxml/")
-        else { return false }
+        return part.relationshipsSource == nil && name != PartName.contentTypes.asciiLowercased
+            && !name.hasPrefix("/docprops/") && !name.hasPrefix("/customxml/") && isCalledXML(part, context)
+    }
+
+    /// XML and VML by the extension or the content type. Where a part lies says nothing of what it holds: a table may
+    /// be under `customXml` as well.
+    private static func isCalledXML(_ part: PartName, _ context: AnalysisContext) -> Bool {
         if ["xml", "vml"].contains(part.opcExtension) { return true }
         let type = (context.graph.contentTypes.contentType(of: part) ?? "").lowercased()
         return (type.hasSuffix("xml") && !type.hasPrefix("image/")) || type.hasSuffix("vmldrawing")
+    }
+
+    /// The first character is `<`, in any encoding. Nothing but white space so far: it may be.
+    private static func looksLikeXML(_ head: [UInt8]) -> Bool {
+        if head.starts(with: [0x4C, 0x6F, 0xA7, 0x94]) { return true }  // `<?xm` in EBCDIC
+        var rest = head[...]
+        for mark in [[0xEF, 0xBB, 0xBF], [0xFE, 0xFF], [0xFF, 0xFE]] as [[UInt8]] where rest.starts(with: mark) {
+            rest = rest.dropFirst(mark.count)
+        }
+        let first = rest.first { ![0x00, 0x20, 0x09, 0x0A, 0x0D].contains($0) }
+        return first == nil || first == UInt8(ascii: "<")
     }
 
     private static func isImage(_ part: PartName, _ context: AnalysisContext) -> Bool {
@@ -225,5 +284,200 @@ struct StyleUses: Sendable {
         part.asciiLowercased.hasPrefix("/xl/tables/")
             || (context.graph.contentTypes.contentType(of: part) ?? "").lowercased().hasSuffix(
                 "spreadsheetml.table+xml")
+    }
+}
+
+/// What A-04 counts in `styles.xml` and STYLE-002 compares: the content of every item of its lists. One reading.
+struct StyleLists: Sendable {
+    static let memoKey = MemoKey<StyleLists>("STYLE.lists")
+
+    var isStyleSheet = false
+    var isForeignEncoding = false
+    var sections: [StyleSection: Int] = [:]
+    /// `numFmt` in the order of the part.
+    var numberFormats: [(id: Int, code: String)] = []
+    var fonts: [StyleElement] = []
+    var fills: [StyleElement] = []
+    var borders: [StyleElement] = []
+    var samples: [StyleElement] = []
+    var formats: [StyleElement] = []
+    /// By `cellStyle`: its `builtinId`.
+    var builtinNumbers: [Int?] = []
+    var tableStyles = 0
+    var slicerStyles = 0
+
+    /// What an `xf` looks like, with the indices followed: number format code, font, fill, border, children and the
+    /// other attributes. nil when something in it is not known: it equals itself only.
+    struct Looks {
+        private let codes: [Int: String]
+        private let fonts, fills, borders: [String?]
+
+        init(_ lists: StyleLists) {
+            codes = Dictionary(lists.numberFormats.map { ($0.id, $0.code) }, uniquingKeysWith: { _, last in last })
+            fonts = lists.fonts.map { $0.isOpaque ? nil : $0.canonical }
+            fills = lists.fills.map { $0.isOpaque ? nil : $0.canonical }
+            borders = lists.borders.map { $0.isOpaque ? nil : $0.canonical }
+        }
+
+        private static let indices: Set<String> = ["numFmtId", "fontId", "fillId", "borderId", "xfId"]
+
+        func key(_ xf: StyleElement) -> String? {
+            guard !xf.isOpaque else { return nil }
+            let format = StyleLists.number(xf, "numFmtId")
+            var out = codes[format].map { "c" + $0 } ?? "b\(format)"
+            for (list, name) in [(fonts, "fontId"), (fills, "fillId"), (borders, "borderId")] {
+                let index = StyleLists.number(xf, name)
+                out += "\u{3}"
+                if list.indices.contains(index) {
+                    guard let content = list[index] else { return nil }
+                    out += content
+                }
+            }
+            out += "\u{3}"
+            for child in xf.children { out += child.canonical }
+            for attribute in xf.attributes.sorted(by: { $0.name < $1.name })
+            where !Self.indices.contains(attribute.name) {
+                out += "\u{1}" + attribute.name + "\u{2}" + attribute.value
+            }
+            return out
+        }
+    }
+
+    /// An index attribute; 0 when it is not written, −1 when it is no number.
+    static func number(_ element: StyleElement, _ name: String) -> Int {
+        guard let text = element.attribute(name) else { return 0 }
+        return XMLValues.uint32(text).map(Int.init) ?? -1
+    }
+
+    /// Throws `PartReadError` when the part cannot be read; `limitExceeded(.items)` past the element limit.
+    static func read(
+        _ part: PartName, of package: any ReadOnlyPackage, size: Int64, limits: ReadLimits
+    ) throws -> StyleLists {
+        let pass = StyleListsPass()
+        do throws(SpliceError) {
+            let source: any ByteSource
+            do {
+                source = try package.stream(part)
+            } catch let error as PartReadError {
+                throw SpliceError.read(error)
+            } catch {
+                throw SpliceError.cancelled
+            }
+            _ = try XMLTagWalk.run(pass, over: source, vocabulary: StyleListsPass.vocabulary, limits: limits)
+        } catch {
+            switch error {
+            case .read(let read): throw read
+            case .cancelled: throw CancellationError()
+            case .unsupportedEncoding:
+                var lists = StyleLists()
+                lists.isForeignEncoding = true
+                return lists
+            case .desync, .overlap, .matchCount: throw PartReadError.xml(line: 0, column: 0, offset: 0)
+            }
+        }
+        if pass.isOverLimit { throw PartReadError.limitExceeded(.items) }
+        var lists = pass.lists
+        let known = lists.sections.values.reduce(0, +)
+        if lists.isStyleSheet { lists.sections[.other] = max(0, Int(size) - known) }
+        return lists
+    }
+}
+
+private final class StyleListsPass: XMLTagHandler {
+    private static let locals = [
+        "styleSheet", "numFmts", "numFmt", "fonts", "font", "b", "i", "strike", "condense", "extend", "outline",
+        "shadow", "u", "vertAlign", "sz", "color", "name", "family", "charset", "scheme", "fills", "fill",
+        "patternFill", "gradientFill", "stop", "fgColor", "bgColor", "borders", "border", "left", "right", "start",
+        "end", "top", "bottom", "diagonal", "vertical", "horizontal", "cellStyleXfs", "cellXfs", "xf", "alignment",
+        "protection", "cellStyles", "cellStyle", "dxfs", "dxf", "tableStyles", "tableStyle", "colors", "extLst", "ext",
+    ]
+    private static let slicerLocals = ["slicerStyles", "slicerStyle"]
+    private static let itemNames = [
+        "numFmts": "numFmt", "fonts": "font", "fills": "fill", "borders": "border", "cellStyleXfs": "xf",
+        "cellXfs": "xf", "cellStyles": "cellStyle", "tableStyles": "tableStyle",
+    ]
+
+    static let vocabulary = XMLVocabulary(
+        locals.map { XMLName(.spreadsheetML, $0) } + slicerLocals.map { XMLName(.spreadsheetML2009, $0) })
+
+    var lists = StyleLists()
+    private(set) var isOverLimit = false
+    private var names: [XMLNameID: String] = [:]
+    private let slicerStyle: XMLNameID?
+    private var section: String?
+    /// The open elements of an item, the item (at depth 2) first.
+    private var open: [StyleElement] = []
+    private var elements = 0
+
+    init() {
+        for local in Self.locals {
+            if let id = Self.vocabulary.id(of: XMLName(.spreadsheetML, local)) { names[id] = local }
+        }
+        slicerStyle = Self.vocabulary.id(of: XMLName(.spreadsheetML2009, "slicerStyle"))
+    }
+
+    func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
+        let local = element.name.flatMap { names[$0] }
+        let depth = element.depth
+        if let slicerStyle, element.name == slicerStyle { lists.slicerStyles += 1 }
+        switch depth {
+        case 0:
+            lists.isStyleSheet = local == "styleSheet"
+        case 1:
+            section = local
+        default:
+            guard lists.isStyleSheet, let section, let item = Self.itemNames[section] else { break }
+            guard depth == 2 ? local == item : open.count == depth - 2 else { break }
+            elements += 1
+            if elements > RangeStyles.maxElements {
+                isOverLimit = true
+                return .stop
+            }
+            var found = StyleElement(name: local)
+            element.forEachNamedAttribute { name, uri, value in
+                found.attributes.append((uri.map { "\($0) \(name)" } ?? name, value))
+            }
+            open.append(found)
+        }
+        return .proceed
+    }
+
+    func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
+        if element.depth == 1 {
+            if let section, let weighed = StyleSection(rawValue: section) {
+                lists.sections[weighed, default: 0] += Int(element.end - element.start)
+            }
+            section = nil
+        } else if element.depth >= 2, open.count == element.depth - 1, let finished = open.popLast() {
+            if !open.isEmpty {
+                open[open.count - 1].children.append(finished)
+            } else {
+                add(finished)
+            }
+        }
+        return .proceed
+    }
+
+    var wantsTextRuns: Bool { !open.isEmpty }
+
+    func textRun(_ value: String, depth: Int) -> XMLDirective {
+        if !open.isEmpty, value.contains(where: { !$0.isWhitespace }) { open[open.count - 1].hasText = true }
+        return .proceed
+    }
+
+    private func add(_ item: StyleElement) {
+        switch section {
+        case "numFmts":
+            lists.numberFormats.append(
+                (StyleLists.number(item, "numFmtId"), item.attribute("formatCode") ?? ""))
+        case "fonts": lists.fonts.append(item)
+        case "fills": lists.fills.append(item)
+        case "borders": lists.borders.append(item)
+        case "cellStyleXfs": lists.samples.append(item)
+        case "cellXfs": lists.formats.append(item)
+        case "cellStyles": lists.builtinNumbers.append(item.attribute("builtinId").flatMap { Int($0) })
+        case "tableStyles": lists.tableStyles += 1
+        default: break
+        }
     }
 }

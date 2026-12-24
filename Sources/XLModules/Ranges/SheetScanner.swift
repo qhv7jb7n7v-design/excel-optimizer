@@ -32,16 +32,21 @@ enum SheetScanner {
     ) throws -> SheetScan {
         // the reading that succeeds is the one whose bytes count
         var watched: StyleMentionSource?
+        var words: DxfWordSource?
         func source() throws -> any ByteSource {
-            let source = try open()
-            guard let styles else { return source }
-            let wrapped = StyleMentionSource(source, styles)
+            let counted = DxfWordSource(try open())
+            words = counted
+            guard let styles else { return counted }
+            let wrapped = StyleMentionSource(counted, styles)
             watched = wrapped
             return wrapped
         }
         func finished(_ scan: SheetScan) -> SheetScan {
             var scan = scan
-            if !scan.isOverLimit, scan.refusal != .notWorksheet { scan.styleMentions = watched?.hits }
+            if !scan.isOverLimit, scan.refusal != .notWorksheet {
+                scan.styleMentions = watched?.hits
+                scan.dxfWords = words?.count
+            }
             return scan
         }
         let pass = SheetPass(limit: limit, knowsBytes: true, search: search)
@@ -170,6 +175,8 @@ private enum SheetNames {
     static let extendedRule = XMLName(.spreadsheetML2009, "cfRule")
     static let extendedValidation = XMLName(.spreadsheetML2009, "dataValidation")
     static let extendedID = XMLName(.spreadsheetML2009, "id")
+    static let colorFilter = main("colorFilter")
+    static let sortCondition = main("sortCondition")
 
     static let ruleAttributes = [
         "aboveAverage", "bottom", "dxfId", "equalAverage", "operator", "percent", "rank", "stdDev", "stopIfTrue",
@@ -191,11 +198,12 @@ private enum SheetNames {
             cell, value, formula, row, inlineString, main("t"), worksheet, sheetData, formatDefaults, columns, column,
             dimension, mergeCell, hyperlink, validation, validationFormula1, validationFormula2, formatting, rule,
             ruleFormula, colorScale, dataBar, iconSet, threshold, color, extensions, extendedFormatting, extendedRule,
-            extendedValidation, extendedID,
+            extendedValidation, extendedID, colorFilter, sortCondition,
         ]
         var attributes = [
             "r", "s", "t", "cm", "vm", "customFormat", "ref", "si", "sqref", "pivot", "min", "max", "style", "width",
             "defaultColWidth", "zeroHeight", "thickTop", "thickBottom", "customHeight", "type", "priority", "id",
+            "dxfId",
         ]
         attributes += ruleAttributes + childAttributes.flatMap(\.attributes)
         return XMLVocabulary(elements + attributes.map { XMLName(nil, $0) } + FormulaPlaces.names)
@@ -243,6 +251,9 @@ private struct SheetIDs {
     let extendedRule = Self.id(SheetNames.extendedRule)
     let extendedValidation = Self.id(SheetNames.extendedValidation)
     let extendedID = Self.id(SheetNames.extendedID)
+    let colorFilter = Self.id(SheetNames.colorFilter)
+    let sortCondition = Self.id(SheetNames.sortCondition)
+    let dxfID = Self.id("dxfId")
 
     let r = Self.id("r")
     let s = Self.id("s")
@@ -895,6 +906,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         }
         // the threshold of a color scale, data bar or icon set: a formula in an attribute; x14 has it in `xm:f`
         if element.name == ids.threshold, let value = element.text(ids.thresholdValue) { noteOutside(value) }
+        if element.name != nil { countFormat(element) }
         if inRule { return startInRule(element) }
         switch element.name {
         case nil: return startUnknown(element)
@@ -1017,6 +1029,20 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         }
         add(MemoCost(areas: areas.count))
         scan.input += areas
+    }
+
+    /// The references outside `sheetData`; one that stands anywhere else is found by its word.
+    private func countFormat(_ element: borrowing XMLStartElement) {
+        let name = element.name
+        let kind: DxfReferenceKind
+        if name == ids.rule {
+            kind = .cfRule
+        } else if name == ids.colorFilter || name == ids.sortCondition {
+            kind = .filter
+        } else {
+            return
+        }
+        if let text = element.text(ids.dxfID) { scan.dxfUses.add(kind, text) }
     }
 
     // MARK: conditional formatting
