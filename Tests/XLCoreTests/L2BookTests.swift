@@ -882,6 +882,8 @@ private func expected(_ card: String) throws -> [String: Expected] {
     @Test(arguments: [
         ("\u{1}\u{0}Dead\u{0}", false, true), ("\u{0}DEAD!", true, true), ("xDead", true, false),
         ("Live", false, false),
+        // markup, but no formulas: the search of a control still finds the word
+        ("<x xmlns=\"urn:x\">Dead</x>", false, true), ("<x xmlns=\"urn:x\">Live</x>", false, false),
     ])
     func aControlHoldsTheNamesInIt(_ text: String, isWide: Bool, isRefused: Bool) async throws {
         var control = PackagePart("xl/activeX/activeX1.bin", "")
@@ -940,6 +942,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
         ("xl/chart.dat", nil, "chart", "16le"), ("xl/chart.dat", nil, "chart", "16be"),
         ("xl/chart.dat", nil, "chart", "blanks"), ("xl/chart.png", "image/png", "chart", ""),
         ("xl/chart.svg", "image/svg+xml", "chart", ""), ("customXml/itemProps1.xml", nil, nil, ""),
+        ("xl/charts/activeX1.bin", nil, "chart", ""),
     ]
 
     @Test(arguments: hidden)
@@ -957,7 +960,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
         }
         var parts = try changed(
             parts(), "[Content_Types].xml", "</Types>",
-            ["dat", "png", "svg"].map {
+            ["dat", "png", "svg", "bin"].map {
                 #"<Default Extension="\#($0)" ContentType="\#(type ?? "application/octet-stream")"/>"#
             }.joined() + "</Types>")
         if let relationship {
@@ -980,15 +983,49 @@ private func expected(_ card: String) throws -> [String: Expected] {
         ("customXml/item1.xml", #"<list xmlns="urn:x" link="Dead" location="Dead"><f>Dead</f>[2]</list>"#),
         ("xl/media/image1.svg", #"<svg xmlns="http://www.w3.org/2000/svg" link="Dead">Dead</svg>"#),
         ("xl/media/image1.svg", #"<?xml version="1.0"?><!DOCTYPE svg PUBLIC "a" "b"><svg link="Dead"/>"#),
-        ("xl/media/image1.svg", "\u{1}<Dead"), ("xl/media/image1.svg", ""),
+        ("xl/media/image1.svg", "\u{1}<Dead"), ("xl/media/image1.svg", ""), ("customXml/item1.xml", ""),
     ])
     func dataOfTheUserMentionsNothing(_ name: String, _ text: String) async throws {
         let parts = try changed(
             parts(), "[Content_Types].xml", "</Types>",
             #"<Default Extension="svg" ContentType="image/svg+xml"/></Types>"#)
         try await withBook(parts + [PackagePart(name, text)]) { book in
-            let report = try await book.write(try book.plan(names: ["Dead"], links: [1]))
+            let report = try await book.write(
+                try book.plan(
+                    names: ["Dead"], links: [1], forgotten: text.isEmpty ? [PartName(rawValue: "/\(name)")] : []))
             #expect(report.differences == [])
+        }
+    }
+
+    /// Without a plan too: the number moved, and the chart leads to the same book.
+    @Test(arguments: ["xl/charts/activeX1.bin", "xl/charts/chart2.xml"])
+    func aChartWithTheNameOfAControlIsTheSame(_ name: String) async throws {
+        let text = #"<c:chartSpace xmlns:c="\#(main)drawingml/2006/chart"><c:f>[2]Data!$A$1</c:f></c:chartSpace>"#
+        let part = PartName(rawValue: "/\(name)")
+        var source =
+            try changed(
+                parts(), "xl/_rels/workbook.xml.rels", "</Relationships>",
+                #"<Relationship Id="h" Type="\#(officeRels)/chart" Target="/\#(name)"/></Relationships>"#)
+            + [PackagePart(name, text)]
+        source = try changed(
+            source, "[Content_Types].xml", "</Types>",
+            #"<Default Extension="bin" ContentType="application/octet-stream"/></Types>"#)
+        let hooks = damage(name, "[2]", "[1]")
+        try await withBook(source) { book in
+            // the edit by numbers reads XML of any name; here the copy is changed by hand
+            let plan = try book.plan(names: ["Dead"], links: [1], forgotten: [part])
+            #expect(try await comparison(book, plan, hooks).result.outcome == .same)
+            #expect(try await comparison(book, plan).result.outcome == .different)
+        }
+    }
+
+    /// Broken data is a doubt, and so is a part of the workbook without a byte.
+    @Test(arguments: [("customXml/item1.xml", "<a><b></a>"), ("xl/charts/chart2.xml", "")])
+    func whatIsBrokenIsUnreadable(_ name: String, _ text: String) async throws {
+        let part = PartName(rawValue: "/\(name)")
+        try await withBook(parts() + [PackagePart(name, text)]) { book in
+            let plan = try book.plan(names: ["Dead"], links: [], forgotten: [part])
+            #expect(try await book.write(plan).differences == [L2Difference(part: part, check: .unreadable)])
         }
     }
 

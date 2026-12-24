@@ -154,6 +154,8 @@ private struct Book {
     var sheet = ""
     /// Path, relationship type, XML; each is a part of the workbook.
     var parts: [(path: String, type: String, text: String)] = []
+    /// Path in the package, XML; the workbook has a relationship `customXml` to each.
+    var data: [(path: String, text: String)] = []
     var relationships = ""
     var overrides = ""
     var inWorkbook = ""
@@ -176,6 +178,10 @@ private struct Book {
             own += relationship("p\(index)", part.type, part.path)
             let utf16: [UInt8] = [0xFF, 0xFE] + part.text.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
             files.append(PackagePart("xl/\(part.path)", bytes: isUTF16 ? utf16 : Array(part.text.utf8)))
+        }
+        for (index, part) in data.enumerated() {
+            own += relationship("d\(index)", "customXml", "/" + part.path)
+            files.append(PackagePart(part.path, part.text))
         }
         for link in 0..<links {
             own += relationship("l\(link)", "externalLink", "externalLinks/externalLink\(link).xml")
@@ -431,6 +437,21 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
         let use = try #require(book.use)
         #expect(use.obstacles == [.unreadablePart] && use.basis == nil && use.names == nil)
         #expect(use.unreadable == [PartName(rawValue: "/xl/charts/c.xml")])
+    }
+
+    /// Not a single byte mentions nothing; what is broken may have mentioned something.
+    @Test(arguments: ["customXml/item1.xml", "customXml/item1.dat", "data/item1.dat"])
+    func anEmptyItemOfData(path: String) async throws {
+        let part = PartName(rawValue: "/" + path)
+        let empty = try #require(try await Book(names: name("Rate", "#REF!"), data: [(path, "")]).open().use)
+        #expect(empty.obstacles == [] && empty.unreadable == [] && empty.names?.reasons == [nil])
+        for text in ["<a><b></a>", "<!DOCTYPE a [<!ENTITY b \"c\">]><a/>"] {
+            let broken = try #require(try await Book(names: name("Rate", "#REF!"), data: [(path, text)]).open().use)
+            #expect(broken.obstacles.contains(.unreadablePart) && broken.unreadable == [part], "\(text)")
+        }
+        // a part of the workbook has to be there
+        let chart = try await Book(names: name("Rate", "#REF!"), parts: [("charts/c.xml", "chart", "")]).open()
+        #expect(try #require(chart.use).obstacles == [.unreadablePart])
     }
 
     /// The workbook has no such list then, and positions would mean nothing.

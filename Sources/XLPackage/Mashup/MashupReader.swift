@@ -110,7 +110,19 @@ package enum MashupReader {
         }
     }
 
-    /// nil: another root. The namespace is not checked: with a foreign one the part is still read or refused,
+    private static func isEmpty(_ source: any ByteSource) throws(PartReadError) -> Bool {
+        var outcome: Result<Int, PartReadError> = .success(0)
+        withUnsafeTemporaryAllocation(byteCount: 1, alignment: 1) { buffer in
+            do throws(PartReadError) {
+                outcome = .success(try source.read(into: buffer))
+            } catch {
+                outcome = .failure(error)
+            }
+        }
+        return try outcome.get() == 0
+    }
+
+    /// nil: another root, or not a single byte. The namespace is not checked: with a foreign one the part is still read or refused,
     /// never passed over. Two passes, so that the text of a foreign part is never collected.
     private static func encodedText(
         of part: PartName, in package: some ReadOnlyPackage, limits: ReadLimits
@@ -119,6 +131,7 @@ package enum MashupReader {
         limits.maxTextAccumulationBytes = maxEncodedBytes
         let reader = XMLReader(vocabulary: XMLVocabulary([]), limits: limits)
         do throws(PartReadError) {
+            if try isEmpty(try package.prefix(part, upTo: 1)) { return nil }
             let root = try reader.parse(try package.stream(part), handler: RootOnly()).rootName
             if let root, root.localName != "DataMashup" { return nil }
         } catch {

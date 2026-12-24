@@ -56,9 +56,12 @@ struct MentionParts {
         let isCalledXML = isCalledXML(part)
         let reading: Reading =
             isCalledXML && !Self.isCustomXML(part) || ofWorkbook.contains(part) ? .document : .data
-        if isCalledXML { return reading }
+        if isCalledXML, reading == .document { return reading }
         // what cannot be read has to be found unreadable by whoever reads all of it
         guard let head = try head(of: part) else { return reading }
+        // an item of data without a byte mentions nothing; one with broken markup may
+        if head.isEmpty { return nil }
+        if isCalledXML { return reading }
         guard Self.mayBeXML(head) else { return nil }
         // drawings of other programs come with a DTD, which no part of a workbook may have
         return reading == .data && Self.isPictureWithDTD(head) ? nil : reading

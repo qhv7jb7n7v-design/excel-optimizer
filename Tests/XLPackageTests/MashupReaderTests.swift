@@ -101,6 +101,7 @@ extension MashupReading {
     }
 
     @Test func otherPartsAreAbsent() throws {
+        #expect(try read(item: []).isAbsent)
         #expect(try read(item: Array("<b:Sources xmlns:b=\"urn:b\">text</b:Sources>".utf8)).isAbsent)
         // the rest of a foreign part is not read, so its defects do not matter here
         #expect(try read(item: Array("<Sources><a></Sources>".utf8)).isAbsent)
@@ -132,7 +133,6 @@ extension MashupReading {
 
     @Test func brokenXML() throws {
         let content = base64(stream(archive()))
-        #expect(try read(item: []).defect == .xml)
         #expect(try read(item: Array("no xml".utf8)).defect == .xml)
         #expect(try read(item: xml(content).dropLast(3)).defect == .xml)
         #expect(try read(item: xml("<a/>" + content)).defect == .xml)

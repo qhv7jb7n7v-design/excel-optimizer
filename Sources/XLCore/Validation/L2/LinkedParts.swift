@@ -546,6 +546,9 @@ private struct PartStart {
         }
     }
 
+    /// Not a single byte, as far as it was read.
+    var isEmpty: Bool { bytes?.isEmpty == true }
+
     /// The text begins with "<" and what may follow it. In UTF-16 and UTF-32 all bytes of a character but one are zero.
     var isMarkup: Bool {
         guard let bytes else { return true }
@@ -638,20 +641,23 @@ struct CopyMentions: Sendable {
         {
             return .macros
         }
-        if type == "application/vnd.ms-office.activex" || links.controls.contains(name) || Self.isControl(name) {
-            return .controls
+        let isControl = isControl(name, type)
+        if links.isForPrinter(name, type) { return isControl ? .controls : .other }
+        if isMarkup(name, type) {
+            // an empty item of data has nothing to say; an empty part of the workbook is damage
+            return isUserData(part) && PartStart(part, in: copy).isEmpty ? .other : .formulas
         }
-        if links.isForPrinter(name, type) { return .other }
-        if isMarkup(name, type) { return .formulas }
         let start = PartStart(part, in: copy)
         guard start.isMarkup, !(start.isDrawingWithDTD && !links.loaded.contains(name)) else {
-            return links.customXML.contains(name) ? .queries : .other
+            return isControl ? .controls : links.customXML.contains(name) ? .queries : .other
         }
+        // also if it is called a control: the name of a part is no reason to miss the formulas of a chart
         return .formulas
     }
 
-    /// The saved state of a control: `activeX1.bin`.
-    private static func isControl(_ name: String) -> Bool {
+    /// The saved state of a control, by any sign; `activeX1.bin` is enough.
+    private func isControl(_ name: String, _ type: String) -> Bool {
+        if type == "application/vnd.ms-office.activex" || links.controls.contains(name) { return true }
         guard name.hasSuffix(".bin"), let start = name.range(of: "activex", options: .backwards) else { return false }
         return name[start.upperBound...].dropLast(4).allSatisfy { $0.isASCII && $0.isNumber }
     }
@@ -685,12 +691,15 @@ struct CopyMentions: Sendable {
         case .formulas:
             let reader = MentionReader(names: names, targets: targets, isUserData: isUserData(part), limit: limit)
             try reader.read(open(part, in: copy), limits: limits)
+            var known = reader.found
+            let type = contentTypes.contentType(of: part)?.lowercased() ?? ""
+            if !names.isEmpty, isControl(part.asciiLowercased, type) { known = try controls(part, names, known) }
             guard mayHoldQueries(part), !names.isEmpty else {
-                return .read(reader.found, leadsElsewhere: reader.leadsElsewhere)
+                return .read(known, leadsElsewhere: reader.leadsElsewhere)
             }
-            let inQueries = try queries(part, names, reader.found)
+            let inQueries = try queries(part, names, known)
             guard case .read(let found, _) = inQueries else {
-                return reader.found.isEmpty ? inQueries : .read(reader.found, leadsElsewhere: reader.leadsElsewhere)
+                return known.isEmpty ? inQueries : .read(known, leadsElsewhere: reader.leadsElsewhere)
             }
             return .read(found, leadsElsewhere: reader.leadsElsewhere)
         case .relationships:
@@ -699,7 +708,7 @@ struct CopyMentions: Sendable {
             return .read(reader.found, leadsElsewhere: false)
         case .macros: return try macros(part, names, positions, limit)
         case .queries: return try queries(part, names, RemovedNames.Found(limit: limit))
-        case .controls: return .read(try controls(part, names, limit), leadsElsewhere: false)
+        case .controls: return .read(try controls(part, names, RemovedNames.Found(limit: limit)), leadsElsewhere: false)
         case .other: return .read(RemovedNames.Found(), leadsElsewhere: false)
         }
     }
@@ -717,9 +726,9 @@ struct CopyMentions: Sendable {
     private static let maxControlBytes: Int64 = 32 << 20
 
     private func controls(
-        _ part: PartName, _ names: RemovedNames, _ limit: Int
+        _ part: PartName, _ names: RemovedNames, _ known: RemovedNames.Found
     ) throws(SheetFormError) -> RemovedNames.Found {
-        var found = RemovedNames.Found(limit: limit)
+        var found = known
         do throws(PartReadError) {
             names.find(inBinary: try copy.stream(part).readAll(maxBytes: Self.maxControlBytes), &found)
         } catch {
