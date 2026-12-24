@@ -198,7 +198,7 @@ private let books: [Book] = [
     Book(path: "calamine/issues.xlsb", refusal: "unsupportedFormat"),
     Book(path: "calamine/macro_sheets.xlsb", refusal: "unsupportedFormat"),
     Book(path: "calamine/password_protected.xlsx", refusal: "notWritable"),  // encrypted
-    Book(path: "calamine/picture_richdata.xlsx", refusal: nil),
+    Book(path: "calamine/picture_richdata.xlsx", refusal: "opaqueContent"),  // rich values (review 0.2, В-1)
     Book(path: "calamine/pivots.xlsx", refusal: "opaqueContent"),  // DataMashup (Power Query) in UTF-16 custom XML
     Book(path: "calamine/too_small.xls", refusal: "notWritable"),
     Book(path: "calamine/vba.xlsm", refusal: "opaqueContent"),  // VBA
@@ -359,7 +359,8 @@ private let books: [Book] = [
             to: sink, pseudonymizer: pseudonymizer)
         let result = sink.bytes
         #expect(result.count == original.count)
-        #expect(result[64..<220] == original[64..<220])
+        #expect(result[64..<102] == original[64..<102] && result[166..<220] == original[166..<220])
+        #expect(Devmode.formName(original) == 102..<166)
         #expect(result[340...] == original[340...])
         #expect(result[220..<340] != original[220..<340])
         #expect(result.firstRange(of: secret) == nil)

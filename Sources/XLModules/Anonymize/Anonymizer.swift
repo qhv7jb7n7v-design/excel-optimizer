@@ -28,6 +28,8 @@ package enum AnonymizeRefusal: Error, Sendable, Equatable {
     case sheetNamesExhausted
     /// A part could not be read to plan its rewrite.
     case unreadable([PartName])
+    /// Review 0.2, В-7: comments or unknown extra fields in the ZIP headers of these parts (`ArchiveMetadata`).
+    case archiveMetadata([PartName])
 
     package var code: String {
         switch self {
@@ -37,12 +39,15 @@ package enum AnonymizeRefusal: Error, Sendable, Equatable {
         case .opaqueContent: "opaqueContent"
         case .sheetNamesExhausted: "sheetNamesExhausted"
         case .unreadable: "unreadable"
+        case .archiveMetadata: "archiveMetadata"
         }
     }
 
     package var parts: [PartName] {
         switch self {
-        case .unsupportedEncoding(let parts), .opaqueContent(let parts), .unreadable(let parts): parts
+        case .unsupportedEncoding(let parts), .opaqueContent(let parts), .unreadable(let parts),
+            .archiveMetadata(let parts):
+            parts
         default: []
         }
     }
@@ -90,6 +95,15 @@ package enum Anonymizer {
             throw .sheetNamesExhausted
         }
 
+        // review 0.2, В-7: metadata of the ZIP headers would go into the copy as it is
+        let metadata: [PartName]
+        do {
+            metadata = try ArchiveMetadata.check(package)
+        } catch {
+            throw .unreadable([])
+        }
+        if !metadata.isEmpty { throw .archiveMetadata(metadata) }
+
         // groups
         var groups: [PartName: PartGroup] = [:]
         let externalRels = Set(
@@ -130,6 +144,10 @@ package enum Anonymizer {
             case .foreignEncoding: foreign.append(part)
             case .unreadable: unreadable.append(part)
             case .opaque:
+                groups[part] = .opaque
+            case .names(let names) where family == .spreadsheet && !names.all.isDisjoint(with: olapElements):
+                // review 0.2, В-3: OLAP caches, their slicers and pivot tables name members of a cube (captions,
+                // unique names, MDX) that must change together: opaque, as the data model is
                 groups[part] = .opaque
             case .names(let names):
                 plans[part] = XMLPartPlan(family: family, attributeElements: attributeElements(family, names))
@@ -173,10 +191,16 @@ package enum Anonymizer {
             return failures
         }
         let values = ReplacedValuesOutcome()
+        var builtinCellStyles: Set<String> = []
+        for (part, plan) in plans.sorted(by: { $0.key < $1.key }) where plan.family == .styles {
+            builtinCellStyles.formUnion(BuiltinCellStyles.read(part, in: reader, limits: limits))
+        }
+        var xml = XMLPartRewriter(
+            pseudonymizer: pseudonymizer, sheets: sheets, sheetNames: Set(names.map { $0.lowercased() }),
+            limits: context.limits, observer: audits ? dictionary : nil, counts: values)
+        xml.builtinCellStyles = builtinCellStyles
         let rewriter = AnonymizingRewriter(
-            xml: XMLPartRewriter(
-                pseudonymizer: pseudonymizer, sheets: sheets, sheetNames: Set(names.map { $0.lowercased() }),
-                limits: context.limits, observer: audits ? dictionary : nil, counts: values),
+            xml: xml,
             plans: plans, pseudonymizer: pseudonymizer, auditor: audits ? auditor : nil)
         return AnonymizationPlan(
             rewrite: RewritePlan(parts: kinds, rewriter: rewriter), audit: outcome, parts: kinds,
@@ -213,6 +237,13 @@ package enum Anonymizer {
         if type.contains("theme+xml") || type.contains("themeoverride+xml") { return .xml(.theme) }
         for keep in untouchedTypes where type.contains(keep) { return .untouched }
         if type.contains("xmlsignature") { return .opaque }
+        // review 0.2, В-1 (the cheap way): charts of Office 2016 (`cx:`) and rich values (pictures in cells, linked
+        // data types; p056 of L3 0.2) have enumerations the rules do not know, so they are opaque. Content types
+        // `application/vnd.ms-office.chartex+xml`, `application/vnd.ms-excel.rd*+xml`,
+        // `application/vnd.ms-excel.richvaluerel+xml` ([MS-XLSX] 2.1.?; not checked)
+        if type.contains("ms-office.chartex") || type.contains("ms-excel.rd") || type.contains("ms-excel.richvalue") {
+            return .opaque
+        }
         // custom XML, and XML whose type says nothing of its schema: everything is data
         if graph.incoming(to: part).contains(where: { $0.kind.rawValue == "customXml" }) || type == "application/xml"
             || type == "text/xml"
@@ -222,12 +253,18 @@ package enum Anonymizer {
         if type.contains("core-properties") { return .xml(.coreProperties) }
         if type.contains("extended-properties") { return .xml(.appProperties) }
         if type.contains("custom-properties") { return .xml(.customProperties) }
-        if type.contains("drawingml.") || type.contains("drawing+xml") || type.contains("ms-office.chartex") {
+        // SmartArt: data, layout, style, colours and the drawing of a diagram
+        if type.contains("drawingml.diagram") { return .xml(.diagram) }
+        if type.contains("drawingml.") || type.contains("drawing+xml") {
             return .xml(.drawing)
         }
         if type.contains("spreadsheetml.") || type.contains("ms-excel.") { return .xml(.spreadsheet) }
         return .xml(.unknown)
     }
+
+    /// Elements of OLAP pivot caches (`cacheHierarchy`), pivot tables (`pivotHierarchy`) and slicer caches
+    /// (`x14:olap`) (ECMA-376 Part 1, §18.10.1.5†, §18.10.1.75†; [MS-XLSX] 2.6.?, not checked).
+    static let olapElements: Set<String> = ["cacheHierarchy", "pivotHierarchy", "olap"]
 
     /// Pictures with a placeholder (АН-5 = А); other pictures are opaque.
     static let rasterTypes: Set<String> = [
@@ -366,6 +403,7 @@ enum TagScan {
             return family == .customXML ? .opaque : .foreignEncoding
         }
         if family == .customXML, scanner.rootLocal == "DataMashup" { return .opaque }
+        if scanner.hasInstructionData { return .opaque }
         if family == .vml, !isWellFormed(part, in: package, limits: limits) { return .opaque }
         return .names(names)
     }
@@ -398,7 +436,7 @@ enum TagScan {
         private var bindings: [[UInt8]: [UInt8]] = [:]
 
         private enum State {
-            case text, afterLess, bang, name, tag, attributeName, beforeValue, value, skip, declaration
+            case text, afterLess, bang, name, tag, attributeName, beforeValue, value, skip, declaration, instruction
         }
         private var state = State.text
         private var name: [UInt8] = []
@@ -407,6 +445,10 @@ enum TagScan {
         private var quote: UInt8 = 0
         /// The content of the first processing instruction before the root (the XML declaration), up to 256 bytes.
         private(set) var declaration: [UInt8]?
+        /// A processing instruction other than the declaration with data after its target (`<?zq secret?>`;
+        /// `<?mso-contentType ?>` has none): the rewrite copies instructions as they are (review 0.2, М-1).
+        private(set) var hasInstructionData = false
+        private var instruction: [UInt8] = []
         private var seenTag = false
         private var bang: [UInt8] = []
 
@@ -429,7 +471,10 @@ enum TagScan {
                 } else if byte == UInt8(ascii: "!"), !seenTag {
                     bang = []
                     state = .bang
-                } else if byte == UInt8(ascii: "/") || byte == UInt8(ascii: "!") || byte == UInt8(ascii: "?") {
+                } else if byte == UInt8(ascii: "?") {
+                    instruction = []
+                    state = .instruction
+                } else if byte == UInt8(ascii: "/") || byte == UInt8(ascii: "!") {
                     state = .skip
                 } else if byte == UInt8(ascii: "<") {
                     state = .afterLess
@@ -485,8 +530,24 @@ enum TagScan {
                     if bang == Array("DOCTYPE".utf8) { declaresDocumentType = true }
                     state = .skip
                 }
+            case .instruction:
+                if byte == UInt8(ascii: ">"), instruction.last == UInt8(ascii: "?") {
+                    instruction.removeLast()
+                    // the target, then white space, then data
+                    if let space = instruction.firstIndex(where: Self.isSpace),
+                        instruction[space...].contains(where: { !Self.isSpace($0) })
+                    {
+                        hasInstructionData = true
+                    }
+                    state = .text
+                } else if instruction.count < 4_096 {
+                    instruction.append(byte)
+                } else {
+                    hasInstructionData = true
+                    state = .skip
+                }
             case .skip:
-                // end tags, comments, CDATA, instructions: a `<` inside them is text, `>` ends most of them
+                // end tags, comments, CDATA: a `<` inside them is text, `>` ends most of them
                 if byte == UInt8(ascii: ">") { state = .text }
             case .declaration:
                 if byte == UInt8(ascii: ">") {

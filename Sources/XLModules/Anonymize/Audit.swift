@@ -228,7 +228,6 @@ package struct AnonymizationAudit: Sendable {
                 guard lexer.finish(&visitor) else { throw AnonymizationAuditError.malformed(part) }
                 if let failure = visitor.failure { throw failure }
                 guard visitor.ordinal == index.ordinal else { throw AnonymizationAuditError.markupMismatch(part) }
-                kept.formUnion(visitor.kept)
                 found = visitor.hits
                 if visitor.oldSheetNames > 0 { oldNames[part] = visitor.oldSheetNames }
                 if visitor.encodedResidue > 0 { encoded[part] = visitor.encodedResidue }
@@ -371,6 +370,9 @@ enum AuditText {
     static func fnv(_ hash: UInt64, _ value: UInt64) -> UInt64 { (hash ^ value) &* prime }
 
     /// splitmix64's finalizer: the low bits of a word's hash are its sample.
+    /// Separates a run of digits from a word with the same hash.
+    static let digitSalt: UInt64 = 0x9E37_79B9_7F4A_7C15
+
     static func mix(_ value: UInt64) -> UInt64 {
         var z = value &+ 0x9E37_79B9_7F4A_7C15
         z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
@@ -390,7 +392,19 @@ struct WordSink: ScalarSink {
 
     private var script: UInt32 = 0
 
+    /// Review 0.2, В-6: runs of ASCII digits are words too, from this many digits (a number of a cell that stayed).
+    static let minimumDigits = 5
+    /// The script of a run of ASCII digits.
+    private static let digits: UInt32 = 0xFFFF_FFFF
+
     mutating func scalar(_ value: UInt32) {
+        if value >= 0x30 && value <= 0x39 {
+            if letters > 0, script != Self.digits { separator() }
+            script = Self.digits
+            hash = AuditText.fnv(hash, UInt64(value))
+            letters += 1
+            return
+        }
         guard let letter = AuditText.foldedLetter(value) else { return separator() }
         // a change of script ends a word: in a binary part, a stray byte pair read as UTF-16 is often a CJK
         // letter, and it must not glue onto the name next to it
@@ -402,7 +416,9 @@ struct WordSink: ScalarSink {
     }
 
     mutating func separator() {
-        if letters >= minimum { words.append(AuditText.mix(hash)) }
+        if letters >= (script == Self.digits ? max(minimum, Self.minimumDigits) : minimum) {
+            words.append(AuditText.mix(hash ^ (script == Self.digits ? AuditText.digitSalt : 0)))
+        }
         hash = AuditText.offset
         letters = 0
     }
@@ -1076,8 +1092,6 @@ struct ResultVisitor: AuditXMLVisitor {
     private var cursor = 0
 
     private(set) var ordinal = 0
-    /// Dictionary words met in kept attribute values.
-    private(set) var kept: Set<UInt64> = []
     /// Dictionary words met elsewhere, with how often.
     private(set) var hits: [UInt64: Int] = [:]
     private(set) var oldSheetNames = 0
@@ -1158,7 +1172,10 @@ struct ResultVisitor: AuditXMLVisitor {
             if isKept, (encodedName && sink.encoded.length > 0) || sink.encoded.isEncoded {
                 encodedResidue += 1
             } else if isKept {
-                for word in sink.words.words where words.contains(word) { kept.insert(word) }
+                // review 0.2, В-6: the words of a kept attribute no longer hide the same word elsewhere (they did
+                // for the whole book, and so masked every miss of the rules). A word that equals a replaced one is
+                // no warning here: kept values are enumerations and references (`shared`, `A10000`), which match
+                // words of cells on the corpus by the hundred thousand
                 let local = AuditNames.local(name)
                 if sink.probe.isTextLike, !AuditNames.isCompatibility(local) {
                     let key = AttributeKey(

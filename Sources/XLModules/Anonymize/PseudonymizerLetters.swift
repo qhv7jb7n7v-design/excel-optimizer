@@ -66,4 +66,72 @@ enum Letters {
         return scalar.properties.generalCategory == .uppercaseLetter
             || scalar.properties.generalCategory == .titlecaseLetter
     }
+
+    // MARK: Alphabets of the permutation
+
+    /// An alphabet in which a letter is replaced one to one (`MixedRadixPermutation`): the letter's index in it, in
+    /// lower case, is a digit of radix `count`; the replacement takes the case of the letter. Letters outside them
+    /// (`ß`, Greek, Hangul, …) are replaced as before, by the hash of the word, which is not one to one.
+    enum Group: UInt8 {
+        case latin = 1
+        case cyrillic
+        case latin1
+        case cjk
+        case extensionB
+
+        var count: UInt32 {
+            switch self {
+            case .latin: 26
+            case .cyrillic: 33
+            case .latin1: 30
+            case .cjk: 0x9FA5 - 0x4E00 + 1
+            case .extensionB: 0x2_A6DF - 0x2_0000 + 1
+            }
+        }
+
+        /// The letter of the index; upper case where the alphabet has one.
+        func letter(_ index: UInt32, upperCase: Bool) -> UInt32 {
+            switch self {
+            case .latin:
+                return (upperCase ? 0x41 : 0x61) + index
+            case .cyrillic:
+                if index == 32 { return upperCase ? 0x401 : 0x451 }  // ё
+                return (upperCase ? 0x410 : 0x430) + index
+            case .latin1:
+                let lower = index < 23 ? 0xE0 + index : 0xF8 + index - 23
+                return upperCase ? lower - 0x20 : lower
+            case .cjk:
+                return 0x4E00 + index
+            case .extensionB:
+                return 0x2_0000 + index
+            }
+        }
+    }
+
+    /// The alphabet of a letter and its index in it; nil for a letter of no alphabet of the permutation.
+    static func indexed(_ value: UInt32) -> (Group, UInt32)? {
+        let lower: UInt32
+        if value < 0x80 {
+            lower = value | (value >= 0x41 && value <= 0x5A ? 0x20 : 0)
+        } else {
+            let folded = String(decoding: folded(value), as: UTF8.self).unicodeScalars
+            guard folded.count == 1, let scalar = folded.first else { return nil }
+            lower = scalar.value
+        }
+        let indexed: (Group, UInt32)?
+        switch lower {
+        case 0x61...0x7A: indexed = (.latin, lower - 0x61)
+        case 0x430...0x44F: indexed = (.cyrillic, lower - 0x430)
+        case 0x451: indexed = (.cyrillic, 32)
+        case 0xE0...0xF6: indexed = (.latin1, lower - 0xE0)
+        case 0xF8...0xFE: indexed = (.latin1, lower - 0xF8 + 23)
+        case 0x4E00...0x9FA5: indexed = (.cjk, lower - 0x4E00)
+        case 0x2_0000...0x2_A6DF: indexed = (.extensionB, lower - 0x2_0000)
+        default: indexed = nil
+        }
+        // the Kelvin sign folds to `k`: a replacement must take as many bytes as the letter
+        guard let indexed, PseudoText.utf8Length(indexed.0.letter(0, upperCase: false)) == PseudoText.utf8Length(value)
+        else { return nil }
+        return indexed
+    }
 }

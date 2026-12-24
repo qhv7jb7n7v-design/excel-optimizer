@@ -12,6 +12,9 @@ enum PartFamily: String, Sendable, CaseIterable {
     case spreadsheet
     /// Drawings and charts (DrawingML).
     case drawing
+    /// SmartArt (`dgm:`, `dsp:`; ECMA-376 Part 1, §21.4†): the rules of drawings, and every element is known, so its
+    /// attributes (layouts, enumerations, ids) stay; the text of `a:t` is replaced (p037 of L3 0.2).
+    case diagram
     /// Legacy VML of comments and form controls.
     case vml
     /// `styles.xml`: names of styles and the literal text of number formats (owner, 22.12.2026: F-07, 2.4).
@@ -34,6 +37,9 @@ enum TextRule: Sendable, Equatable {
     case keep
     /// Free text; a GUID stays (other parts refer to it).
     case text
+    /// The text of a cell (`si/t`, `is/t`, `<v>` of a string): a GUID is a value of the book, replaced by a GUID
+    /// (review 0.2, В-4; the same GUID gives the same GUID everywhere).
+    case cellText
     /// `<v>` of a cell: by the cell's `t` (`n`/none → number, `str` → text, `d` → date, `s`/`b`/`e` → keep).
     case cell(type: String?)
     case number
@@ -67,6 +73,10 @@ enum AttributeRule: Sendable, Equatable {
     case sheetName
     case number
     case date
+    /// `sharedItems/@minValue`, `@maxValue` of a pivot cache: a bound of every replaced item (`Pseudonymizer.bound`).
+    case bound(upper: Bool)
+    /// `sharedItems/@minDate`, `@maxDate`: a bound of every replaced date (`Pseudonymizer.dateBound`).
+    case dateBound(upper: Bool)
     /// `s/@v`, `n/@v`, `d/@v` of pivot caches: by the element.
     case cacheValue
     /// The policy of unknown XML (the element is in a namespace the rules do not know).
@@ -80,6 +90,13 @@ enum AttributeRule: Sendable, Equatable {
     /// The name of a style or a reference to one: a built-in name stays (`BuiltinStyle`), any other is replaced as
     /// text, the same everywhere, so that a table still finds its style.
     case styleName
+    /// Hex digits (the legacy hash of a password, `sheetProtection/@password`): other hex digits, the same form.
+    case hex
+    /// `property/@name` of custom properties: text, a GUID inside the name (`MSIP_Label_<GUID>_Enabled`) by a GUID.
+    case propertyName
+    /// A reference to a cell style by name (`table/@dataCellStyle`): a built-in cell style of the book keeps its
+    /// name (`BuiltinCellStyles`), any other is replaced as `styleName`.
+    case cellStyleName
 }
 
 enum Rules {
@@ -95,6 +112,7 @@ enum Rules {
         switch family {
         case .customXML, .unknown: return false
         case .vml: return namespace.map { knownNamespaces.contains($0) } ?? true
+        case .diagram: return true
         default: return namespace.map { knownNamespaces.contains($0) } ?? false
         }
     }
@@ -106,12 +124,14 @@ enum Rules {
     static func attributes(_ family: PartFamily) -> [String: [String: AttributeRule]] {
         switch family {
         case .spreadsheet: spreadsheetAttributes
-        case .drawing: drawingAttributes
+        case .drawing, .diagram: drawingAttributes
         case .vml: vmlAttributes
         case .styles: stylesAttributes
         case .theme: themeAttributes
         case .relationships: ["Relationship": ["Target": .location]]
-        case .coreProperties, .appProperties, .customProperties, .customXML, .unknown: [:]
+        // review 0.2, В-2: names of custom properties are data
+        case .customProperties: ["property": ["name": .propertyName]]
+        case .coreProperties, .appProperties, .customXML, .unknown: [:]
         }
     }
 
@@ -122,25 +142,53 @@ enum Rules {
             "comment": .text, "description": .text, "help": .text, "statusBar": .text, "customMenu": .text,
             "refersTo": .formula,
         ],
-        "fileSharing": ["userName": .text],
+        // review 0.2, М-5: hashes and salts of passwords (a weak password is found offline): placeholders of the
+        // same form; the protection stays, with a password nobody knows (ECMA-376 Part 1, §18.2.29†, §18.3.1.85†)
+        "fileSharing": [
+            "userName": .text, "reservationPassword": .hex, "hashValue": .encoded, "saltValue": .encoded,
+        ],
+        "workbookProtection": [
+            "workbookPassword": .hex, "revisionsPassword": .hex, "workbookHashValue": .encoded,
+            "workbookSaltValue": .encoded, "revisionsHashValue": .encoded, "revisionsSaltValue": .encoded,
+        ],
+        "sheetProtection": ["password": .hex, "hashValue": .encoded, "saltValue": .encoded],
         "webPublishObject": ["destinationFile": .location, "title": .text],
         "customWorkbookView": ["name": .text],
         // sheets
         "hyperlink": ["location": .formula, "display": .text, "tooltip": .text],
         "filter": ["val": .text],
         "customFilter": ["val": .text],
+        // review 0.2, В-2: data in attributes
+        "dynamicFilter": ["val": .number, "maxVal": .number],
+        "sortCondition": ["customList": .text],
+        "customPr": ["name": .text],
+        "ddeLink": ["ddeTopic": .location],
+        // form controls (`ctrlProps`, `x14:formControlPr`; [MS-XLSX] 2.6.?, not checked)
+        "formControlPr": [
+            "fmlaLink": .formula, "fmlaRange": .formula, "fmlaGroup": .formula, "fmlaTxbx": .formula,
+            "fmlaPict": .formula,
+        ],
         "dataValidation": ["prompt": .text, "promptTitle": .text, "error": .text, "errorTitle": .text],
         "cfRule": ["text": .text],
         "scenario": ["name": .text, "user": .text, "comment": .text],
         "inputCells": ["val": .text],
-        "protectedRange": ["name": .text, "securityDescriptor": .text],
+        "protectedRange": [
+            "name": .text, "securityDescriptor": .text, "password": .hex, "hashValue": .encoded, "saltValue": .encoded,
+        ],
         "control": ["name": .text],
         "oleObject": ["link": .location],
         "webPublishItem": ["destinationFile": .location, "title": .text],
         "dataRef": ["sheet": .sheetName],
         "customSheetView": [:],
         // tables
-        "tableColumn": ["name": .text, "totalsRowLabel": .text],
+        "table": [
+            "comment": .text, "headerRowCellStyle": .cellStyleName, "dataCellStyle": .cellStyleName,
+            "totalsRowCellStyle": .cellStyleName,
+        ],
+        "tableColumn": [
+            "name": .text, "totalsRowLabel": .text, "uniqueName": .text, "headerRowCellStyle": .cellStyleName,
+            "dataCellStyle": .cellStyleName, "totalsRowCellStyle": .cellStyleName,
+        ],
         // external links
         "sheetName": ["val": .text],
         // connections, query tables
@@ -153,13 +201,21 @@ enum Rules {
         "webPr": ["url": .location, "post": .text, "editPage": .location],
         "textPr": ["sourceFile": .location],
         "parameter": ["name": .text, "prompt": .text, "string": .text],
-        "queryTable": ["name": .text],
+        // `queryTable/@name` stays: Excel ties it to a hidden defined name of the sheet (spaces as `_`), and defined
+        // names stay (АН-1 = Б); a copy with the name replaced does not open (L3 0.2.1, p115)
         "queryTableField": ["name": .text],
         // pivots
         "pivotCacheDefinition": ["refreshedBy": .text],
         "worksheetSource": ["sheet": .sheetName],
+        // consolidation caches (review 0.2, В-3): a sheet of the source and the names of page items
+        "rangeSet": ["sheet": .sheetName],
+        "pageItem": ["name": .text],
         "cacheField": ["name": .text, "caption": .text, "formula": .fieldFormula],
-        "sharedItems": ["minValue": .number, "maxValue": .number, "minDate": .date, "maxDate": .date],
+        // the bounds of the items, not values: replaced items must stay inside them (p059, p110 of L3 0.2)
+        "sharedItems": [
+            "minValue": .bound(upper: false), "maxValue": .bound(upper: true), "minDate": .dateBound(upper: false),
+            "maxDate": .dateBound(upper: true),
+        ],
         "s": ["v": .cacheValue],
         "n": ["v": .cacheValue],
         "d": ["v": .cacheValue],
@@ -168,7 +224,8 @@ enum Rules {
             "missingCaption": .text, "rowHeaderCaption": .text, "colHeaderCaption": .text,
         ],
         "pivotField": ["name": .text],
-        "item": ["n": .text],
+        // `n` of a pivot item; `val` of an item of the list of a form control (В-2)
+        "item": ["n": .text, "val": .text],
         "dataField": ["name": .text],
         "pageField": ["name": .text],
         "calculatedItem": ["formula": .fieldFormula],
@@ -214,7 +271,12 @@ enum Rules {
     private static let drawingAttributes: [String: [String: AttributeRule]] = [
         "cNvPr": ["name": .text, "descr": .text, "title": .text],
         "numFmt": ["formatCode": .formatCode],
-        "sp": ["textlink": .formula],
+        "sp": ["textlink": .formula, "macro": .location],
+        // review 0.2, В-2: the macro of a shape (a path with the name of a book) and the range of a camera picture
+        "pic": ["macro": .location],
+        "graphicFrame": ["macro": .location],
+        "cxnSp": ["macro": .location],
+        "cameraTool": ["cellRange": .formula],
         "hlinkClick": ["tooltip": .text],
         "hlinkHover": ["tooltip": .text],
     ]
@@ -242,6 +304,12 @@ enum Rules {
     /// The text rule of a known element, given the rules of its parent (the frame below it on the stack).
     static func text(_ family: PartFamily, namespace: XMLNamespace?, local: String?, parent: Frame?) -> TextRule {
         guard let local else { return parent.map { inherited($0.text) } ?? .text }
+        // anchors of drawings and of notes (`commentPr/anchor`, p082 of L3 0.2): cells and offsets
+        if namespace == .spreadsheetDrawing, anchorElements.contains(local),
+            family == .drawing || family == .diagram || family == .spreadsheet
+        {
+            return .keep
+        }
         switch family {
         case .spreadsheet:
             switch local {
@@ -251,14 +319,11 @@ enum Rules {
                 return .formula
             case "oddHeader", "oddFooter", "evenHeader", "evenFooter", "firstHeader", "firstFooter": return .header
             case "author": return .author
+            case "t" where isCellText(parent): return .cellText
             default: return .text
             }
-        case .drawing:
+        case .drawing, .diagram:
             switch local {
-            // anchors
-            case "col", "row", "colOff",
-                "rowOff" where namespace == .spreadsheetDrawing:
-                return .keep
             case "f": return .formula
             case "formatCode": return .formatCode
             case "v":
@@ -299,6 +364,17 @@ enum Rules {
         }
     }
 
+    /// `si/t`, `is/t`, and `t` of their runs (`si/r/t`): the text of a cell.
+    private static func isCellText(_ parent: Frame?) -> Bool {
+        var frame = parent
+        while let current = frame {
+            if current.local == "si" || current.local == "is" { return true }
+            if current.local != "r" { return false }
+            frame = current.parent
+        }
+        return false
+    }
+
     /// `numCache`, `numLit` (and `numRef`): their points are numbers.
     private static func isNumericCache(_ parent: Frame?) -> Bool {
         var frame = parent
@@ -319,8 +395,9 @@ enum Rules {
         case .spreadsheet:
             elementNamespaces = [.spreadsheetML, .spreadsheetML2009, .spreadsheetML2010, .threadedComments]
             locals = spreadsheetTextElements + Array(spreadsheetAttributes.keys)
-        case .drawing:
-            elementNamespaces = [.drawingML, .spreadsheetDrawing, .chart]
+            for local in anchorElements.sorted() { names.append(XMLName(.spreadsheetDrawing, local)) }
+        case .drawing, .diagram:
+            elementNamespaces = [.drawingML, .spreadsheetDrawing, .chart, .drawing2010]
             locals = drawingTextElements + Array(drawingAttributes.keys)
         case .appProperties:
             elementNamespaces = [.extendedProperties, .docPropsVTypes]
@@ -336,6 +413,7 @@ enum Rules {
         case .customProperties:
             elementNamespaces = [.docPropsVTypes]
             locals = customValueTypes
+            names.append(XMLName(.customProperties, "property"))
         case .styles:
             elementNamespaces = [.spreadsheetML, .spreadsheetML2009, .spreadsheetML2010]
             locals = Array(stylesAttributes.keys)
@@ -359,13 +437,17 @@ enum Rules {
     }
 
     private static let spreadsheetTextElements = [
-        "c", "cell", "v", "f", "formula", "formula1", "formula2", "calculatedColumnFormula", "totalsRowFormula",
+        "c", "cell", "v", "si", "is", "t", "r", "f", "formula", "formula1", "formula2", "calculatedColumnFormula",
+        "totalsRowFormula",
         "oddHeader", "oddFooter", "evenHeader", "evenFooter", "firstHeader", "firstFooter", "author",
     ]
 
     private static let drawingTextElements = [
         "f", "formatCode", "v", "numCache", "numLit", "strCache", "strLit", "ser", "col", "row", "colOff", "rowOff",
     ]
+
+    /// `xdr:col`, `xdr:row`, `xdr:colOff`, `xdr:rowOff` of an anchor (ECMA-376 Part 1, §20.5.2.15†, `CT_Marker`).
+    static let anchorElements: Set<String> = ["col", "row", "colOff", "rowOff"]
 
     /// Settings of `x:ClientData` (ECMA-376 Part 4, VML, the namespace `urn:schemas-microsoft-com:office:excel`,
     /// `CT_ClientData`; the list is the schema's, section not checked): numbers, flags and enumerations of a note or
