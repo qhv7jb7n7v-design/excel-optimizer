@@ -635,7 +635,7 @@ private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long 
     }
 
     /// The module and L2 look in two ways, and L2 may never find more: it would refuse what the module offered.
-    @Test func bothSearchesFindTheSame() {
+    @Test func bothSearchesFindTheSame() throws {
         var random = SystemRandomNumberGenerator()
         let letters = ["a", "B", "б", "Ё", "ß", "SS", "İ", "i", "Σ", "ς", "é", "e\u{301}", " ", "\"", "_x0042_", "2"]
         func text(_ length: ClosedRange<Int>) -> String {
@@ -654,10 +654,11 @@ private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long 
                 let isSearched = search.look(in: folded)
                 #expect(isSearched)
                 let isFound = search.found.contains(true)
-                #expect(L2StyleMacros(L2StyleText(name).spellings).areSaid(in: body) == isFound, "\(name) | \(body)")
+                #expect(
+                    try L2StyleMacros(L2StyleText(name).spellings).areSaid(in: body) == isFound, "\(name) | \(body)")
                 any = any || isFound
             }
-            #expect(L2StyleMacros(names.flatMap { L2StyleText($0).spellings }).areSaid(in: body) == any)
+            #expect(try L2StyleMacros(names.flatMap { L2StyleText($0).spellings }).areSaid(in: body) == any)
             hits += any ? 1 : 0
         }
         #expect(hits > 300 && hits < 2_900)
