@@ -81,6 +81,16 @@ struct WorkbookUse: Sendable {
 }
 
 enum UseScanner {
+    /// Roots of parts without names: strings, formats, notes, saved data, properties (NAME-001, end of 2.2).
+    static let silentRoots =
+        ["sst", "styleSheet", "calcChain", "comments", "pivotCacheRecords", "externalLink"].map {
+            XMLName(.spreadsheetML, $0)
+        } + [
+            XMLName(.drawingML, "theme"), XMLName(.threadedComments, "ThreadedComments"),
+            XMLName(.threadedComments, "personList"), XMLName(.coreProperties, "coreProperties"),
+            XMLName(.extendedProperties, "Properties"),
+        ]
+
     static func scan(
         _ search: WordSearch, workbook: PartName, from package: any ReadOnlyPackage, context: AnalysisContext
     ) async throws -> (mentions: BookMentions, workbook: WorkbookUse?) {
@@ -388,19 +398,13 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     private static let externalLink = main("externalLink")
     /// Their `name` is the heading of a column and only looks like the name of a range (NAME-001, 2.2).
     private static let columns = ["tableColumn", "queryTableField", "cacheField"].map(main)
-    /// Roots of parts without names: strings, formats, notes, saved data, properties (NAME-001, end of 2.2).
-    private static let silent =
-        ["sst", "styleSheet", "calcChain", "comments", "pivotCacheRecords", "externalLink"].map(main) + [
-            XMLName(.drawingML, "theme"), XMLName(.threadedComments, "ThreadedComments"),
-            XMLName(.threadedComments, "personList"), XMLName(.coreProperties, "coreProperties"),
-            XMLName(.extendedProperties, "Properties"),
-        ]
     /// Of these only `property/@linkTarget` counts: a property may show a named range (ECMA-376 Part 1, §22.3.2.2).
     private static let customProperties = XMLName(.customProperties, "Properties")
     private static let linkTarget = XMLName(nil, "linkTarget")
 
     private static let vocabulary: XMLVocabulary = {
         var seen: Set<XMLName> = []
+        let silent = UseScanner.silentRoots
         let own = [
             name, guid, relationshipID, vml, definedName, externalReference, sheet, customView, queryTable,
             customProperties, linkTarget,
@@ -411,7 +415,7 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     private static let places = FormulaPlaces.Lookup(vocabulary)
     private static func id(_ name: XMLName) -> XMLNameID? { vocabulary.id(of: name) }
     private static let columnIDs = Set(columns.compactMap(id))
-    private static let silentIDs = Set(silent.compactMap(id))
+    private static let silentIDs = Set(UseScanner.silentRoots.compactMap(id))
     private static let ids = (
         name: id(name), guid: id(guid), relationship: id(relationshipID), vml: id(vml), definedName: id(definedName),
         externalReference: id(externalReference), sheet: id(sheet), customView: id(customView),

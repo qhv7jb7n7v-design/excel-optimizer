@@ -83,7 +83,8 @@ def build_a08():
     links["[Content_Types].xml"] = links["[Content_Types].xml"].replace(
         f'<Override PartName="/xl/externalLinks/externalLink2.xml" ContentType="{B.CT}externalLink+xml"/>', "")
     fx(c, "pos_links.xlsx", links,
-       {"link": {"1": at(3, "A1", "A2", "A3")}, "lostLink": {"1": at(2, "A2", "A3")}, "linkName": {"1": at(1, "A4")}},
+       {"link": {"1": at(3, "A1", "A2", "A3")}, "lostLink": {"1": at(2, "A2", "A3")}, "linkName": {"1": at(1, "A4")},
+        "linkByPath": {"1": at(1, "A5")}},
        "link 2 has no part, link 4 is not in the list; a column named 1 is no link", links={"1": 2, "2": 1, "4": 1})
     fx(c, "pos_saved_errors.xlsx", M.book([raw_sheet([
         '<c r="A1" t="e"><f>1/0</f><v>#DIV/0!</v></c>', f'<c r="A2" t="e"><f>{REF}+1</f><v>{REF}</v></c>',
@@ -123,11 +124,13 @@ def build_a08():
 
 def build_gsheet():
     c = "GSHEET-001"
-    fx(c, "pos_frozen.xlsx", google(M.book([formulas(
-        frozen('QUERY(B1:C7,"select B",1)', '"Name"'), frozen('"COMPUTED_VALUE"', "10.0"), "SUM(B1:B7)",
-        frozen("FILTER(B1:B7,C1:C7>8)", '"#N/A"'))])),
+    lost = B.cell("A4", f=frozen("FILTER(B1:B7,C1:C7>8)", '"#N/A"'), v=1).replace('r="A4"', 'r="A4" t="str"').replace("<v>1<", "<v>#N/A<")
+    fx(c, "pos_frozen.xlsx", google(M.book([raw_sheet(
+        [B.cell(f"A{i}", f=f, v=1) for i, f in enumerate((frozen('QUERY(B1:C7,"select B",1)', '"Name"'),
+                                                          frozen('"COMPUTED_VALUE"', "10.0"), "SUM(B1:B7)"), 1)] + [lost])])),
        {"gs.frozen": {"1": at(2, "A1", "A4")}, "gs.frozenRest": {"1": at(1, "A2")}},
-       "two formulas and one more cell of a result", origin="export", functions={"QUERY": 1, "FILTER": 1})
+       "two formulas and one more cell of a result; the error is a text", origin="export", functions={"QUERY": 1, "FILTER": 1},
+       other={"frozenErrorText": 1, "textLikeError": 1})
     fx(c, "pos_no_prefix.xlsx", google(M.book([formulas(
         "UNIQUE(B1:B7)", "MINIFS(B1:B7,C1:C7,1)", "_xlfn.XLOOKUP(1,B1:B7,C1:C7)", "ROWS(UNIQUE(B1:B7))+1", "SUMIFS(B1:B7,C1:C7,1)")])),
        {"gs.noPrefix": {"1": at(3, "A1", "A2", "A4")}}, "XLOOKUP is written right", origin="export")

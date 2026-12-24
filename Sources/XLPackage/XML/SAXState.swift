@@ -46,6 +46,8 @@ final class SAXState {
     var stopped: Bool { hot.pointee.stopped }
     private(set) var rootName: XMLName?
     private(set) var rootConformance: Conformance?
+    /// What the root declares, with or without a prefix.
+    fileprivate private(set) var rootNamespaces: [String] = []
 
     /// The handler's methods bound to its concrete type: calling through `any XMLEventHandler` on every
     /// element is measurably slower.
@@ -415,9 +417,16 @@ final class SAXState {
             state.hot.pointee.failure = .dtdForbidden
             state.stopParser()
         }
-        sax.startElementNs = { raw, local, _, uri, _, _, attributeCount, _, attributes in
+        sax.startElementNs = { raw, local, _, uri, namespaceCount, namespaces, attributeCount, _, attributes in
             guard let raw, let local else { return }
-            SAXState.state(raw).startElement(
+            let state = SAXState.state(raw)
+            if state.hot.pointee.depth == 0, let namespaces {
+                // two pointers per declaration: the prefix and the URI
+                state.rootNamespaces = (0..<Int(namespaceCount)).compactMap { index in
+                    namespaces[index * 2 + 1].map { String(cString: $0) }
+                }
+            }
+            state.startElement(
                 local: local, uri: uri, attributeCount: Int(attributeCount), attributes: attributes)
         }
         sax.endElementNs = { raw, local, _, uri in
@@ -470,6 +479,9 @@ public struct XMLStartElement: ~Copyable {
         self.attributes = attributes
     }
 
+    /// The namespaces the root of the part declares, used or not.
+    package var rootNamespaces: [String] { state.takeUnretainedValue().rootNamespaces }
+
     /// Copies the value. A value that is not UTF-8 gives nil and fails the parse.
     public func attribute(_ name: XMLNameID) -> String? {
         let state = state.takeUnretainedValue()
@@ -519,6 +531,13 @@ public struct XMLStartElement: ~Copyable {
     public func hasAttribute(_ name: XMLNameID) -> Bool {
         guard let attributes else { return false }
         return state.takeUnretainedValue().attributeIndex(name, count: attributeCount, attributes: attributes) != nil
+    }
+
+    /// The bytes of a short value as one number, the first byte highest, without a copy: `str` is 0x737472. 0: it is
+    /// empty or longer than eight bytes; nil: there is no such attribute.
+    package func shortCode(_ name: XMLNameID) -> UInt64? {
+        guard let bytes = rawValue(name) else { return nil }
+        return bytes.count > 8 ? 0 : bytes.reduce(0) { $0 << 8 | UInt64($1) }
     }
 
     /// A non-negative whole number, read without a copy of the value.

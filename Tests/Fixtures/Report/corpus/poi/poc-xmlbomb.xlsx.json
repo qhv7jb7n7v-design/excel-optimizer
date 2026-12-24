@@ -570,6 +570,76 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
+          "code" : "A-08.partUnreadable",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "part",
+                "part" : "/xl/sharedStrings.xml"
+              },
+              {
+                "kind" : "literal",
+                "token" : "malformed"
+              }
+            ],
+            "key" : "finding.A-08.partUnreadable"
+          },
+          "severity" : "info",
+          "subjects" : [
+            {
+              "kind" : "part",
+              "part" : "/xl/sharedStrings.xml"
+            }
+          ]
+        }
+      ],
+      "module" : "A-08",
+      "report" : {
+        "formulas" : 0,
+        "links" : [
+
+        ],
+        "places" : [
+
+        ],
+        "sheets" : [
+
+        ],
+        "unreadable" : [
+          "/xl/sharedStrings.xml"
+        ],
+        "withoutValue" : 0
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "GSHEET-001",
+      "report" : {
+        "frozenFunctions" : [
+
+        ],
+        "places" : [
+
+        ],
+        "sheets" : [
+
+        ],
+        "unknownFunctions" : [
+
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -586,11 +656,11 @@
   "summary" : {
     "findings" : {
       "error" : 0,
-      "info" : 1,
+      "info" : 2,
       "warning" : 1
     },
     "modules" : {
-      "completed" : 7,
+      "completed" : 9,
       "failed" : 0,
       "skipped" : 0
     },

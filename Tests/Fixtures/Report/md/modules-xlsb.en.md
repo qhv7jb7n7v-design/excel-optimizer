@@ -18,8 +18,8 @@ An optimized copy cannot be saved because:
 
 ## Summary
 
-- Errors: 0, warnings: 7, notes: 4
-- Modules completed: 7, failed: 0, skipped: 0
+- Errors: 0, warnings: 7, notes: 5
+- Modules completed: 9, failed: 0, skipped: 0
 
 ## Problems
 
@@ -193,6 +193,20 @@ Completed
 No findings.
 
 ### A-07
+
+Completed
+
+No findings.
+
+### A-08
+
+Completed
+
+#### Notes
+
+- `A-08.binaryWorkbook` — Formulas were not checked: an .xlsb workbook keeps them in binary form.
+
+### GSHEET-001
 
 Completed
 

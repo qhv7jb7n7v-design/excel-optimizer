@@ -803,6 +803,238 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
+          "code" : "A-08.externalFormulas",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "sensitive",
+                "text" : {
+                  "sensitivity" : "userName",
+                  "value" : "Feuil1"
+                }
+              },
+              {
+                "kind" : "integer",
+                "value" : 1
+              },
+              {
+                "kind" : "literal",
+                "token" : "A5"
+              }
+            ],
+            "key" : "finding.A-08.externalFormulas"
+          },
+          "severity" : "info",
+          "subjects" : [
+            {
+              "kind" : "sheet",
+              "sheet" : {
+                "kind" : "part",
+                "part" : "/xl/worksheets/sheet1.xml"
+              }
+            }
+          ]
+        },
+        {
+          "code" : "A-08.savedErrors",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "sensitive",
+                "text" : {
+                  "sensitivity" : "userName",
+                  "value" : "Feuil1"
+                }
+              },
+              {
+                "kind" : "integer",
+                "value" : 5
+              },
+              {
+                "kind" : "literal",
+                "token" : "#N/A, #VALUE!, #DIV/0!, #NUM!, #NULL!"
+              },
+              {
+                "kind" : "literal",
+                "token" : "A1, A3, A4, A6, A7"
+              }
+            ],
+            "key" : "finding.A-08.savedErrors"
+          },
+          "severity" : "info",
+          "subjects" : [
+            {
+              "kind" : "sheet",
+              "sheet" : {
+                "kind" : "part",
+                "part" : "/xl/worksheets/sheet1.xml"
+              }
+            }
+          ]
+        },
+        {
+          "code" : "A-08.savedErrors",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "sensitive",
+                "text" : {
+                  "sensitivity" : "userName",
+                  "value" : "Feuil1"
+                }
+              },
+              {
+                "kind" : "integer",
+                "value" : 2
+              },
+              {
+                "kind" : "literal",
+                "token" : "#REF!, #NAME?"
+              },
+              {
+                "kind" : "literal",
+                "token" : "A2, A5"
+              }
+            ],
+            "key" : "finding.A-08.savedErrors"
+          },
+          "severity" : "warning",
+          "subjects" : [
+            {
+              "kind" : "sheet",
+              "sheet" : {
+                "kind" : "part",
+                "part" : "/xl/worksheets/sheet1.xml"
+              }
+            }
+          ]
+        }
+      ],
+      "module" : "A-08",
+      "report" : {
+        "formulas" : 7,
+        "links" : [
+          {
+            "cells" : 1,
+            "number" : 1
+          }
+        ],
+        "places" : [
+
+        ],
+        "sheets" : [
+          {
+            "formulas" : 7,
+            "kinds" : [
+              {
+                "count" : 1,
+                "first" : [
+                  "A5"
+                ],
+                "kind" : "link"
+              }
+            ],
+            "name" : {
+              "sensitivity" : "userName",
+              "value" : "Feuil1"
+            },
+            "part" : "/xl/worksheets/sheet1.xml",
+            "saved" : [
+              {
+                "computed" : 1,
+                "error" : "#REF!",
+                "first" : [
+                  "A5"
+                ],
+                "own" : 0
+              },
+              {
+                "computed" : 1,
+                "error" : "#NAME?",
+                "first" : [
+                  "A2"
+                ],
+                "own" : 0
+              },
+              {
+                "computed" : 1,
+                "error" : "#N/A",
+                "first" : [
+                  "A7"
+                ],
+                "own" : 0
+              },
+              {
+                "computed" : 1,
+                "error" : "#VALUE!",
+                "first" : [
+                  "A3"
+                ],
+                "own" : 0
+              },
+              {
+                "computed" : 1,
+                "error" : "#DIV/0!",
+                "first" : [
+                  "A1"
+                ],
+                "own" : 0
+              },
+              {
+                "computed" : 1,
+                "error" : "#NUM!",
+                "first" : [
+                  "A6"
+                ],
+                "own" : 0
+              },
+              {
+                "computed" : 1,
+                "error" : "#NULL!",
+                "first" : [
+                  "A4"
+                ],
+                "own" : 0
+              }
+            ],
+            "withoutValue" : 0
+          }
+        ],
+        "unreadable" : [
+
+        ],
+        "withoutValue" : 0
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "GSHEET-001",
+      "report" : {
+        "frozenFunctions" : [
+
+        ],
+        "places" : [
+
+        ],
+        "sheets" : [
+
+        ],
+        "unknownFunctions" : [
+
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -819,11 +1051,11 @@
   "summary" : {
     "findings" : {
       "error" : 0,
-      "info" : 2,
-      "warning" : 0
+      "info" : 4,
+      "warning" : 1
     },
     "modules" : {
-      "completed" : 7,
+      "completed" : 9,
       "failed" : 0,
       "skipped" : 0
     },

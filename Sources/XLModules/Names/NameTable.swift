@@ -186,13 +186,15 @@ struct NameTable: Sendable {
         }
     }
 
-    /// Reads the names of the main part; `each` sees every definition in the order of the part.
+    /// Reads the names of the main part; `each` sees every definition in the order of the part, `link` the `r:id` of
+    /// every `externalReference`, `root` the namespaces the root declares.
     ///
     /// - Throws: `PartReadError`, also when the names are past `KeptLimits.definedNames`.
     static func read(
-        _ source: some ByteSource, limits: ReadLimits, each: @escaping (Definition) -> Void = { _ in }
+        _ source: some ByteSource, limits: ReadLimits, link: @escaping (String?) -> Void = { _ in },
+        root: @escaping ([String]) -> Void = { _ in }, each: @escaping (Definition) -> Void = { _ in }
     ) throws -> NameTable {
-        let handler = DefinedNamesHandler(each: each)
+        let handler = DefinedNamesHandler(each: each, link: link, root: root)
         _ = try readXML(source, vocabulary: DefinedNamesHandler.vocabulary, limits: limits, handler: handler)
         if handler.isOverLimit { throw PartReadError.limitExceeded(.items) }
         return handler.builder.finished()
@@ -201,6 +203,8 @@ struct NameTable: Sendable {
 
 private final class DefinedNamesHandler: XMLEventHandler {
     private static let definedName = XMLName(.spreadsheetML, "definedName")
+    private static let externalReference = XMLName(.spreadsheetML, "externalReference")
+    private static let relationshipID = XMLName(.officeRelationships, "id")
     private static let name = XMLName(nil, "name")
     private static let localSheetId = XMLName(nil, "localSheetId")
     private static let hidden = XMLName(nil, "hidden")
@@ -210,7 +214,9 @@ private final class DefinedNamesHandler: XMLEventHandler {
     /// Only a macro has them, whatever their value (ECMA-376 Part 1, §18.2.5).
     private static let macroMarks = ["shortcutKey", "functionGroupId"].map { XMLName(nil, $0) }
     static let vocabulary = XMLVocabulary(
-        [definedName, name, localSheetId, hidden, function, vbProcedure, xlm] + macroMarks)
+        [
+            definedName, externalReference, relationshipID, name, localSheetId, hidden, function, vbProcedure, xlm,
+        ] + macroMarks)
 
     private struct Open {
         let name: String
@@ -225,9 +231,16 @@ private final class DefinedNamesHandler: XMLEventHandler {
     private var open: Open?
     private var held = Kept()
     private let each: (NameTable.Definition) -> Void
+    private let link: (String?) -> Void
+    private let root: ([String]) -> Void
 
-    init(each: @escaping (NameTable.Definition) -> Void) {
+    init(
+        each: @escaping (NameTable.Definition) -> Void, link: @escaping (String?) -> Void,
+        root: @escaping ([String]) -> Void
+    ) {
         self.each = each
+        self.root = root
+        self.link = link
     }
 
     private func attribute(_ name: XMLName, of element: borrowing XMLStartElement) -> String? {
@@ -239,7 +252,10 @@ private final class DefinedNamesHandler: XMLEventHandler {
     }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
-        guard element.name != nil, element.name == Self.vocabulary.id(of: Self.definedName) else { return .proceed }
+        if element.depth == 0 { root(element.rootNamespaces) }
+        guard let found = element.name else { return .proceed }
+        if found == Self.vocabulary.id(of: Self.externalReference) { link(attribute(Self.relationshipID, of: element)) }
+        guard found == Self.vocabulary.id(of: Self.definedName) else { return .proceed }
         // a value nobody can read keeps the name: it counts as a macro, not as hidden
         let isXLM = flag(Self.xlm, of: element, unreadable: true)
         open = Open(

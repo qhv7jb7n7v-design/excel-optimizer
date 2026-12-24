@@ -6,7 +6,7 @@ public struct ProblemDigest: Sendable {
     /// Places of one problem that are named; the rest are counted.
     public static let placeLimit = 100
     /// Different wordings of one problem that are listed; the rest are counted.
-    public static let wordingLimit = 10
+    public static let wordingLimit = 20
 
     public struct Topic: Sendable {
         public let topic: ProblemTopic

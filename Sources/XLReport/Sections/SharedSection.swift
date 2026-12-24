@@ -5,7 +5,7 @@ import XLModules
 public enum ReportSections {
     public static let release01: [any ModuleSection] = [
         WeightMapSection(), StructureSection(), ImagesSection(), RangeSection(),
-        NameSection(), LinkSection(), StylesSection(),
+        NameSection(), LinkSection(), StylesSection(), FormulaSection(), GoogleSheetsSection(),
     ]
 }
 
@@ -40,6 +40,11 @@ public struct ReportWording: Sendable {
         case .jpegXR: "JPEG XR"
         default: format.rawValue.uppercased()
         }
+    }
+
+    /// As Excel shows it in the language of the report.
+    public func cellError(_ error: CellError) -> String {
+        localizer.string("md.a08.error.\(String(describing: error))")
     }
 
     /// "Excel workbook (.xlsx), Transitional OOXML, digitally signed"; nil for what is not a workbook.

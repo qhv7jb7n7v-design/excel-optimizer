@@ -47,8 +47,12 @@
    "FILTER": 1,
    "QUERY": 1
   },
-  "note": "two formulas and one more cell of a result",
+  "note": "two formulas and one more cell of a result; the error is a text",
   "origin": "export",
+  "other": {
+   "frozenErrorText": 1,
+   "textLikeError": 1
+  },
   "places": {}
  },
  "pos_half_prefixed.xlsx": {

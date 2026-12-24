@@ -562,6 +562,70 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "A-08",
+      "report" : {
+        "formulas" : 0,
+        "links" : [
+
+        ],
+        "places" : [
+
+        ],
+        "sheets" : [
+
+        ],
+        "unreadable" : [
+
+        ],
+        "withoutValue" : 0
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
+          "code" : "GSHEET-001.origin",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "literal",
+                "token" : "export"
+              }
+            ],
+            "key" : "finding.GSHEET-001.originClean"
+          },
+          "severity" : "info",
+          "subjects" : [
+
+          ]
+        }
+      ],
+      "module" : "GSHEET-001",
+      "report" : {
+        "frozenFunctions" : [
+
+        ],
+        "origin" : "export",
+        "places" : [
+
+        ],
+        "sheets" : [
+
+        ],
+        "unknownFunctions" : [
+
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -578,11 +642,11 @@
   "summary" : {
     "findings" : {
       "error" : 0,
-      "info" : 1,
+      "info" : 2,
       "warning" : 0
     },
     "modules" : {
-      "completed" : 7,
+      "completed" : 9,
       "failed" : 0,
       "skipped" : 0
     },

@@ -292,6 +292,68 @@
       "schemaVersion" : 1,
       "status" : "completed",
       "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
+          "code" : "A-08.binaryWorkbook",
+          "message" : {
+            "arguments" : [
+
+            ],
+            "key" : "finding.A-08.binaryWorkbook"
+          },
+          "severity" : "info",
+          "subjects" : [
+
+          ]
+        }
+      ],
+      "module" : "A-08",
+      "report" : {
+        "formulas" : 0,
+        "links" : [
+
+        ],
+        "places" : [
+
+        ],
+        "sheets" : [
+
+        ],
+        "unavailable" : "binaryWorkbook",
+        "unreadable" : [
+
+        ],
+        "withoutValue" : 0
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
+      "module" : "GSHEET-001",
+      "report" : {
+        "frozenFunctions" : [
+
+        ],
+        "places" : [
+
+        ],
+        "sheets" : [
+
+        ],
+        "unavailable" : "binaryWorkbook",
+        "unknownFunctions" : [
+
+        ]
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
     }
   ],
   "policy" : {
@@ -308,11 +370,11 @@
   "summary" : {
     "findings" : {
       "error" : 0,
-      "info" : 2,
+      "info" : 3,
       "warning" : 0
     },
     "modules" : {
-      "completed" : 7,
+      "completed" : 9,
       "failed" : 0,
       "skipped" : 0
     },

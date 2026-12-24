@@ -104,8 +104,16 @@ package struct BracketNumber: Sendable, Hashable {
 
     /// All of them in order. A number past `UInt32` is no link and is left out.
     package static func all(in formula: String) -> [BracketNumber] {
+        var tokens: [FormulaToken]?
+        return all(in: formula, tokens: &tokens)
+    }
+
+    /// - Parameter found: the tokens of the formula, for another reader of it; nil when they were not needed.
+    package static func all(in formula: String, tokens found: inout [FormulaToken]?) -> [BracketNumber] {
+        found = nil
         guard RawFormula.mayHoldNumber(formula) else { return [] }
         let tokens = FormulaLexer.tokens(of: formula)
+        found = tokens
         let bytes = Array(formula.utf8)
         var result: [BracketNumber] = []
         var token = 0

@@ -28,6 +28,14 @@ struct WorkbookNames: Sendable {
     private(set) var formulas: [String] = []
     /// All names, for the operations on names (design 4.2, 4.1).
     private(set) var table = NameTable.Builder().finished()
+    /// Broken names and names that lead to another workbook, for A-08; nil: there are none.
+    private(set) var marks: NameMarks?
+    /// `r:id` of the `externalReference` elements in order, up to `LinkUse.limit` of them.
+    private(set) var links: [String?] = []
+    /// The namespaces the root of the main part declares.
+    private(set) var rootNamespaces: [String] = []
+    private var seeds: [Int: FormulaMarks] = [:]
+    private var uses: [NameMarks.Use] = []
     /// `GET.*` or `EVALUATE` in a name, a name with `xlm`, or a macro sheet (RANGE-001, 2.8, item 7).
     private(set) var usesXLM: Bool
 
@@ -91,6 +99,23 @@ struct WorkbookNames: Sendable {
         bodies[key] = bodies.keys.contains(key) ? .some(nil) : .some(body)
     }
 
+    private mutating func judge(_ index: Int, _ body: String) {
+        let (marks, names) = FormulaJudge.seed(of: body)
+        if !marks.isEmpty { seeds[index] = marks }
+        uses += names.map { NameMarks.Use(user: index, name: $0) }
+    }
+
+    private mutating func add(link: String?) {
+        if links.count < Int(LinkUse.limit) { links.append(link) }
+    }
+
+    private mutating func finish(_ table: NameTable, _ sheets: SheetDirectory) {
+        self.table = table
+        marks = NameMarks(table, seeds: seeds, uses: uses, sheets: SheetTitles(sheets))
+        seeds = [:]
+        uses = []
+    }
+
     static let memoKey = MemoKey<WorkbookNames>("RANGE.names")
 
     /// The names of the workbook, read once per `context`.
@@ -117,9 +142,14 @@ struct WorkbookNames: Sendable {
         let table = try withoutActuallyEscaping(
             { (name: NameTable.Definition) in
                 names.define(name.name, localSheetId: name.localSheetId, isXLM: name.isXLM, body: name.body)
+                names.judge(name.index, name.body)
             },
-            do: { try NameTable.read(source, limits: limits, each: $0) })
-        names.table = table
+            do: { each in
+                try NameTable.read(
+                    source, limits: limits, link: { names.add(link: $0) }, root: { names.rootNamespaces = $0 },
+                    each: each)
+            })
+        names.finish(table, sheets)
         return names
     }
 }

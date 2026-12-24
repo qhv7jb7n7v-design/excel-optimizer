@@ -17,7 +17,11 @@ enum SheetScanner {
             compute: {
                 let search = try await WordSearch.load(from: package, context: context)
                 let styles = try await StyleSheetScan.load(from: package, context: context).search
-                return try scan(limits: limits, search: search, styles: styles) { try package.stream(part) }
+                let formulas = try await FormulaSearch.load(from: package, context: context)
+                let sheet = context.sheets.orderKnown ? context.sheets.entries.firstIndex { $0.part == part } : nil
+                return try scan(limits: limits, search: search, styles: styles, formulas: (formulas, sheet)) {
+                    try package.stream(part)
+                }
             })
     }
 
@@ -25,11 +29,13 @@ enum SheetScanner {
     /// reading goes without them, so that formulas of a UTF-16 sheet are not missed.
     ///
     /// `limit` bounds what is held while reading; a sheet over it gives a scan with `isOverLimit` and a `cost`
-    /// above `limit`. Nothing but `SheetScan.words` depends on `search`, and nothing but `styleMentions` on `styles`.
+    /// above `limit`. Nothing but `SheetScan.words` depends on `search`, nothing but `styleMentions` on `styles`, and
+    /// nothing but `formulas` on `formulas`: what to judge them by and the `localSheetId` of the sheet.
     static func scan<Source: ByteSource>(
         limits: ReadLimits, limit: MemoCost = .bookLimit, search: WordSearch = WordSearch(names: nil, hasLinks: false),
-        styles: StyleSearch? = nil, open: () throws -> Source
+        styles: StyleSearch? = nil, formulas: (search: FormulaSearch, sheet: Int?)? = nil, open: () throws -> Source
     ) throws -> SheetScan {
+        func judge() -> FormulaJudge? { formulas.map { FormulaJudge($0.search, sheet: $0.sheet) } }
         // the reading that succeeds is the one whose bytes count
         var watched: StyleMentionSource?
         var words: DxfWordSource?
@@ -49,7 +55,7 @@ enum SheetScanner {
             }
             return scan
         }
-        let pass = SheetPass(limit: limit, knowsBytes: true, search: search)
+        let pass = SheetPass(limit: limit, knowsBytes: true, search: search, judge: judge())
         let first = try source()
         do throws(SpliceError) {
             _ = try XMLTagWalk.run(
@@ -61,19 +67,21 @@ enum SheetScanner {
             case .cancelled: throw CancellationError()
             case .unsupportedEncoding:
                 return finished(
-                    try scanWithoutOffsets(.encoding, limits: limits, limit: limit, search: search, open: source))
+                    try scanWithoutOffsets(
+                        .encoding, limits: limits, limit: limit, search: search, judge: judge(), open: source))
             case .desync, .overlap, .matchCount:
                 return finished(
-                    try scanWithoutOffsets(.offsets, limits: limits, limit: limit, search: search, open: source))
+                    try scanWithoutOffsets(
+                        .offsets, limits: limits, limit: limit, search: search, judge: judge(), open: source))
             }
         }
     }
 
     private static func scanWithoutOffsets(
-        _ refusal: SheetScan.Refusal, limits: ReadLimits, limit: MemoCost, search: WordSearch,
+        _ refusal: SheetScan.Refusal, limits: ReadLimits, limit: MemoCost, search: WordSearch, judge: FormulaJudge?,
         open: () throws -> any ByteSource
     ) throws -> SheetScan {
-        let pass = SheetPass(limit: limit, knowsBytes: false, search: search)
+        let pass = SheetPass(limit: limit, knowsBytes: false, search: search, judge: judge)
         _ = try readXML(try open(), vocabulary: SheetNames.vocabulary, limits: limits, handler: pass)
         return pass.finish(refusal: refusal)
     }
@@ -177,6 +185,8 @@ private enum SheetNames {
     static let extendedID = XMLName(.spreadsheetML2009, "id")
     static let colorFilter = main("colorFilter")
     static let sortCondition = main("sortCondition")
+    static let sparkline = XMLName(.spreadsheetML2009, "sparkline")
+    static let sparklineGroup = XMLName(.spreadsheetML2009, "sparklineGroup")
 
     static let ruleAttributes = [
         "aboveAverage", "bottom", "dxfId", "equalAverage", "operator", "percent", "rank", "stdDev", "stopIfTrue",
@@ -198,12 +208,12 @@ private enum SheetNames {
             cell, value, formula, row, inlineString, main("t"), worksheet, sheetData, formatDefaults, columns, column,
             dimension, mergeCell, hyperlink, validation, validationFormula1, validationFormula2, formatting, rule,
             ruleFormula, colorScale, dataBar, iconSet, threshold, color, extensions, extendedFormatting, extendedRule,
-            extendedValidation, extendedID, colorFilter, sortCondition,
+            extendedValidation, extendedID, colorFilter, sortCondition, sparkline, sparklineGroup,
         ]
         var attributes = [
             "r", "s", "t", "cm", "vm", "customFormat", "ref", "si", "sqref", "pivot", "min", "max", "style", "width",
             "defaultColWidth", "zeroHeight", "thickTop", "thickBottom", "customHeight", "type", "priority", "id",
-            "dxfId",
+            "dxfId", "del1", "del2",
         ]
         attributes += ruleAttributes + childAttributes.flatMap(\.attributes)
         return XMLVocabulary(elements + attributes.map { XMLName(nil, $0) } + FormulaPlaces.names)
@@ -253,6 +263,9 @@ private struct SheetIDs {
     let extendedID = Self.id(SheetNames.extendedID)
     let colorFilter = Self.id(SheetNames.colorFilter)
     let sortCondition = Self.id(SheetNames.sortCondition)
+    let sparkline = Self.id(SheetNames.sparkline)
+    let sparklineGroup = Self.id(SheetNames.sparklineGroup)
+    let deletedInputs = ["del1", "del2"].map { Self.id($0) }
     let dxfID = Self.id("dxfId")
 
     let r = Self.id("r")
@@ -366,7 +379,8 @@ private struct SharedFormulas {
 /// problem, never an empty cell.
 private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private enum TextTarget {
-        case cellFormula, ruleFormula, otherFormula, extendedArea, validationArea, identifier, inRule
+        case cellFormula, cellError, cellValue, ruleFormula, otherFormula, extendedArea, validationArea, identifier,
+            inRule
     }
 
     private struct OpenFormula {
@@ -374,6 +388,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         let reference: String?
         let number: Int?
         let cell: XMLCellAddress?
+        /// `del1`, `del2`: the input cell of the data table was deleted.
+        var hasLostInput = false
     }
 
     private let ids = SheetIDs()
@@ -417,6 +433,15 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         var styledRowsBelow: Int64 = 0
         /// How many of `belowColumns` are in use.
         var belowCount = 0
+
+        // of the open cell, for `judge`
+        var isError = false
+        var errorHasMetadata = false
+        var isText = false
+        var hasValue = false
+        var hasFormula = false
+        /// The open element outside the cells whose text is a formula; -1: none.
+        var placeDepth = -1
     }
 
     /// These five are allocated in `init` and freed in `deinit`: they live exactly as long as the pass.
@@ -436,6 +461,20 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private var sharedNumbers: [Int?] = []  // of `scan.formatFormulas`
     private var outsideFormulas: Set<String> = []
 
+    /// nil: formulas are not judged.
+    private let judge: FormulaJudge?
+    private var facts = SheetFormulaFacts()
+    /// Of the open cell, when it has a formula.
+    private var verdict = FormulaVerdict()
+    /// Of the open cell, when it holds an error.
+    private var error = ""
+    /// The shared formulas that say something, by `si`. Excel writes the one with the text before its users.
+    private var sharedVerdicts: [Int: FormulaVerdict] = [:]
+    /// Of the open formula of a cell.
+    private var seen: WordCollector.Seen?
+    private var place: FormulaPlace?
+    private var placeIsExtended = false
+
     // the rest of the sheet
     private var inColumns = false
     private var inBlock = false
@@ -448,8 +487,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private var validationDepth: Int?
     private var validationAreaCount = 0
 
-    init(limit: MemoCost, knowsBytes: Bool, search: WordSearch) {
-        words = search.isEmpty ? nil : WordCollector(search)
+    init(limit: MemoCost, knowsBytes: Bool, search: WordSearch, judge: FormulaJudge?) {
+        self.judge = judge
+        words = search.isEmpty ? nil : WordCollector(search, watched: judge?.watched ?? [])
         self.limit = limit
         self.knowsBytes = knowsBytes
         hot = .allocate(capacity: 1)
@@ -488,6 +528,10 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     }
 
     func end(_ name: XMLNameID?, _ element: XMLElementSpan, _ window: XMLTagWindow) -> XMLDirective {
+        // `<v/>` is no value
+        if element.depth == 4, element.contentStart == element.contentEnd, name == ids.value {
+            hot.pointee.hasValue = false
+        }
         let directive = end(depth: element.depth, length: element.end - element.start)
         if let words, formulaDepth == element.depth {
             if words.hasWaiting { words.settle(window.bytes(element.content), at: element.contentStart) }
@@ -521,7 +565,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         !hot.pointee.inSheetData || hot.pointee.strangeDepth != nil || hot.pointee.oddDepth != nil
     }
 
-    var wantsTextRuns: Bool { words != nil && target != .cellFormula && isOutsideCells }
+    var wantsTextRuns: Bool {
+        hot.pointee.placeDepth >= 0 || (words != nil && target != .cellFormula && isOutsideCells)
+    }
 
     /// After the element was started, when a strange one is known as such.
     private func search(_ element: borrowing XMLStartElement, _ wasOutside: Bool, isPlain: () -> Bool) {
@@ -531,7 +577,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     }
 
     func textRun(_ value: String, depth: Int) -> XMLDirective {
-        if formulaDepth == depth { words?.formula(value, spelling) } else { words?.other(value) }
+        var seen: WordCollector.Seen?
+        if formulaDepth == depth { seen = words?.formula(value, spelling) } else { words?.other(value) }
+        if hot.pointee.placeDepth == depth { judgePlace(value, place, seen: seen) }
         return .proceed
     }
 
@@ -553,8 +601,10 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         target = nil
         switch wanted {
         case .cellFormula:
-            words?.formula(value, spelling)
+            seen = words?.formula(value, spelling)
             endFormula(value)
+        case .cellError: error = value
+        case .cellValue: hot.pointee.hasValue = !value.isEmpty
         case .ruleFormula:
             hold(value)
             editRule { $0.formulas.append(value) }
@@ -608,7 +658,10 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         }
         scan.formatFormulasOutsideCells = outsideFormulas.sorted()
         scan.usedStyles.words = Array(styles)
-        if scan.refusal != .notWorksheet { scan.words = words?.finish() }
+        if scan.refusal != .notWorksheet {
+            scan.words = words?.finish()
+            if judge != nil { scan.formulas = facts }
+        }
         scan.cost = used
         return scan
     }
@@ -658,6 +711,13 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
                 // deeper, as in `mc:AlternateContent`, whether it is the content depends on the reader
                 if depth != 4 { problem(.unexpectedMarkup) }
                 hot.pointee.cellHasContent = true
+                if name == ids.value, depth == 4 {
+                    hot.pointee.hasValue = true
+                    if hot.pointee.isError, judge != nil { return collect(.cellError) }
+                    if hot.pointee.isText, verdict.google.marks.contains(.init(.frozen)) { return collect(.cellError) }
+                    // with bytes the end of the element tells an empty one, without collecting every value
+                    if !knowsBytes, hot.pointee.hasFormula, !hot.pointee.isText { return collect(.cellValue) }
+                }
                 if name == ids.formula {
                     return startFormula(element, at: XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column))
                 }
@@ -763,7 +823,16 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             known += 1
             problem(.unexpectedMarkup)
         }
-        if element.attributeCount > known, element.has(ids.t) { known += 1 }
+        hot.pointee.isError = false
+        hot.pointee.isText = false
+        hot.pointee.hasValue = false
+        hot.pointee.hasFormula = false
+        if element.attributeCount > known, let type = ids.t.flatMap({ element.shortCode($0) }) {
+            known += 1
+            hot.pointee.isError = type == 0x65  // e
+            if hot.pointee.isError { hot.pointee.errorHasMetadata = element.has(ids.vm) }
+            hot.pointee.isText = type == 0x737472  // str
+        }
         hot.pointee.cellIsPlain = element.attributeCount == known
         if !hot.pointee.cellIsPlain { hot.pointee.cellHasContent = element.has(ids.cm) || element.has(ids.vm) }
         hot.pointee.cellCount += 1
@@ -785,6 +854,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private func endCell(length: Int64) {
         hot.pointee.inCell = false
         let column = hot.pointee.column
+        if hot.pointee.hasFormula || hot.pointee.isError { judgeCell() }
         if hot.pointee.cellHasContent {
             hot.pointee.contentCount += 1
             hot.pointee.rowHasContent = true
@@ -848,8 +918,11 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             case "dataTable": .dataTable
             default: .unknown
             }
+        let hasLostInput =
+            kind == .dataTable && ids.deletedInputs.contains { element.text($0).flatMap(XMLValues.boolean) == true }
         formula = OpenFormula(
-            kind: kind, reference: element.text(ids.ref), number: element.number(ids.si).value, cell: cell)
+            kind: kind, reference: element.text(ids.ref), number: element.number(ids.si).value, cell: cell,
+            hasLostInput: hasLostInput)
         switch kind {
         case .normal, .shared: break  // a cell without `f` of its own gets nothing from a shared formula
         case .array, .dataTable, .unknown: protectRange(of: element, at: cell)
@@ -876,6 +949,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private func endFormula(_ text: String) {
         guard let open = formula else { return }
         formula = nil
+        if judge != nil, open.cell != nil { judgeFormula(text, open) }
         let readsFormat = !text.isEmpty && FormatFormulaTest.mayReadFormat(text)
         if open.kind == .shared {
             if !text.isEmpty, open.reference != nil {
@@ -893,10 +967,79 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             FormatFormula(cell: open.cell, kind: open.kind, reference: open.reference, text: text))
     }
 
+    // MARK: what the formulas say (A-08)
+
+    private func judgeFormula(_ text: String, _ open: OpenFormula) {
+        hot.pointee.hasFormula = true
+        if text.isEmpty {
+            verdict = open.number.flatMap { sharedVerdicts[$0] } ?? FormulaVerdict()
+            if open.hasLostInput { verdict.marks.insert(.brokenRef) }
+        } else {
+            verdict = judge?.verdict(of: text, seen: seen) ?? FormulaVerdict()
+            if open.kind == .shared, let number = open.number {
+                if !verdict.isEmpty {
+                    sharedVerdicts[number] = verdict
+                } else if !sharedVerdicts.isEmpty {
+                    sharedVerdicts[number] = nil
+                }
+            }
+        }
+    }
+
+    /// At the end of a cell with a formula or an error: `v` may stand before `f` in a file of another program.
+    private func judgeCell() {
+        guard judge != nil else { return }
+        let cell = XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column)
+        let isError = hot.pointee.isError && hot.pointee.hasValue
+        if hot.pointee.hasFormula {
+            facts.formulas += 1
+            if !verdict.isEmpty { facts.add(verdict, at: cell) }
+            if isError {
+                facts.addSaved(
+                    CellError(error, hasMetadata: hot.pointee.errorHasMetadata),
+                    own: !verdict.marks.isDisjoint(with: .ownCause), at: cell)
+            } else if !hot.pointee.hasValue, !hot.pointee.isText {
+                facts.withoutValue += 1
+            }
+            if !error.isEmpty, !isError, CellError(error) != .other { facts.google.frozenErrors.add(cell) }
+            verdict = FormulaVerdict()
+        } else if isError {
+            facts.kinds[.errorConstant, default: CellHits()].add(cell)
+        }
+        error = ""
+    }
+
+    private func judgePlace(_ formula: String, _ place: FormulaPlace?, seen: WordCollector.Seen? = nil) {
+        guard let judge, let place else { return }
+        let verdict = judge.verdict(of: formula, seen: seen)
+        facts.places.add(verdict, at: place)
+        if place == .rule, placeIsExtended, verdict.marks.contains(.brokenRef) { facts.places.brokenExtendedRules += 1 }
+    }
+
+    /// An element outside `sheetData`: which place it belongs to, and the formulas in its attributes.
+    private func startPlace(_ element: borrowing XMLStartElement) {
+        guard let name = element.name else { return }
+        switch name {
+        case ids.formatting, ids.rule, ids.extendedFormatting, ids.extendedRule:
+            place = .rule
+            placeIsExtended = name == ids.extendedFormatting || name == ids.extendedRule
+        case ids.validation, ids.extendedValidation: place = .validation
+        case ids.sparkline, ids.sparklineGroup: place = .sparkline
+        default: break
+        }
+        if places.isText(name) { hot.pointee.placeDepth = element.depth }
+        let formulas = places.attributes(of: name).filter { $0.access == .edited }
+        guard !formulas.isEmpty else { return }
+        element.forEachAttribute { attribute, _, value in
+            if formulas.contains(where: { $0.name == attribute }) { judgePlace(value, .control) }
+        }
+    }
+
     // MARK: around sheetData
 
     private func startOutside(_ element: borrowing XMLStartElement) -> XMLDirective {
         let depth = element.depth
+        if judge != nil { startPlace(element) }
         if depth == 0 {
             guard element.name == ids.worksheet else {
                 scan.refusal = .notWorksheet
@@ -961,6 +1104,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     }
 
     private func endOutside(depth: Int) {
+        if hot.pointee.placeDepth == depth { hot.pointee.placeDepth = -1 }
         if inRule {
             if ruleChildDepth != nil { editRule { $0.children += ")" } }
             if ruleChildDepth == depth { ruleChildDepth = nil }

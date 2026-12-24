@@ -140,6 +140,30 @@ private func problems(_ findings: [Finding], _ language: ReportLanguage) async t
     }
 
     /// JSON gets `topic` for a problem; a note has no such key, and without the catalog nothing changes.
+    /// What the screen shows before a copy is saved: only what may keep the workbook from opening.
+    @Test func theWarningBeforeSaving() throws {
+        let localizer = Localizer(language: .ru)
+        let redaction = testRedaction(.userJSON)
+        let other = finding("A-02.noVisibleSheet", .warning)
+        #expect(OpeningWarning([other], localizer: localizer, redaction: redaction) == nil)
+        let lost = Finding(
+            code: FindingCode(rawValue: "A-08.lostLinks"), severity: .warning,
+            message: LocalizedText(
+                key: "finding.A-08.lostLinks",
+                arguments: [
+                    .sensitive(SensitiveText(value: "Лист", sensitivity: .userName)), .integer(2), .literal("A2, A3"),
+                ]), subjects: [.sheet(.part(sheet1))])
+        let warning = try #require(OpeningWarning([other, lost], localizer: localizer, redaction: redaction))
+        #expect(warning.title == "Книга может не открыться в Excel")
+        #expect(
+            warning.reasons == [
+                "Лист Лист: формул со связью, которой нет в книге, – 2. Книга может не открыться в Excel. "
+                    + "Первые адреса: A2, A3."
+            ])
+        #expect(!warning.note.isEmpty)
+        #expect(ProblemTopic.allCases.first == .opening)
+    }
+
     @Test func jsonNamesTheTopicOfAProblem() async throws {
         let findings = [finding("A-02.hiddenSheets", .info), finding("A-04.styleOverview", .info)]
         let report = try await report(findings)

@@ -1,0 +1,22 @@
+import XLCore
+
+/// "The workbook may not open in Excel" (cards A-08 and GSHEET-001): what to show before a copy is saved, so that the
+/// fault of the original is not taken for ours. It is a notice, not a question: nothing depends on the answer.
+public struct OpeningWarning: Sendable, Equatable {
+    public let title: String
+    /// One line for each finding; the names of sheets are as the caller lets them out.
+    public let reasons: [String]
+    /// The cause is in the original, the copy behaves the same.
+    public let note: String
+
+    /// nil: nothing in `findings` says so.
+    ///
+    /// - Parameter findings: all findings of the analysis (`WorkbookSnapshot.modules`, `AnalysisReport.modules`).
+    public init?(_ findings: [Finding], localizer: Localizer, redaction: Redaction) {
+        let found = findings.filter { ProblemCatalog.topic(of: $0) == .opening }.inReportOrder
+        guard !found.isEmpty else { return nil }
+        title = localizer.string("problem.opening.title")
+        reasons = found.map { localizer.text($0.message, redaction: redaction) }
+        note = localizer.string("problem.opening.note")
+    }
+}

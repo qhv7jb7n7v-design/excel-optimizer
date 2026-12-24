@@ -1041,6 +1041,182 @@
         }
       }
     },
+    "finding.A-08.binaryWorkbook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas were not checked: an .xlsb workbook keeps them in binary form."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы не проверены: в книге .xlsb они хранятся в двоичном виде."
+          }
+        }
+      }
+    },
+    "finding.A-08.brokenNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: formulas with a name that has lost its reference: %2$lld. First addresses: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: формул с именем, которое потеряло ссылку, – %2$lld. Первые адреса: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-08.brokenPlaces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@: formulas with a lost reference: %3$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@: формул с потерянной ссылкой – %3$lld."
+          }
+        }
+      }
+    },
+    "finding.A-08.brokenReferences": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: formulas with a lost reference (#REF!): %2$lld. First addresses: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: формул с потерянной ссылкой (#ССЫЛКА!) – %2$lld. Первые адреса: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-08.errorConstants": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: cells with an error and no formula: %2$lld. First addresses: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: ячеек с ошибкой без формулы – %2$lld. Первые адреса: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-08.externalFormulas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: formulas that take data from other workbooks: %2$lld. First addresses: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: формул, которые берут данные из других книг, – %2$lld. Первые адреса: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-08.limitExceeded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas were not checked: the workbook holds more than the analysis can keep in memory."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы не проверены: книга больше, чем анализ может держать в памяти."
+          }
+        }
+      }
+    },
+    "finding.A-08.lostLinks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: formulas with a link the workbook does not have: %2$lld. The workbook may not open in Excel. First addresses: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: формул со связью, которой нет в книге, – %2$lld. Книга может не открыться в Excel. Первые адреса: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-08.noSavedValues": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas without a saved value: %1$lld. Whether they give errors was not checked."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формул без сохранённого значения – %1$lld: есть ли в них ошибки, не проверено."
+          }
+        }
+      }
+    },
+    "finding.A-08.partUnreadable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas in %1$@ were not checked: %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы в %1$@ не проверены: %2$@."
+          }
+        }
+      }
+    },
+    "finding.A-08.savedErrors": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: cells whose formula gave an error when the workbook was last saved: %2$lld (%3$@). First addresses: %4$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: ячеек, где формула при последнем сохранении дала ошибку, – %2$lld (%3$@). Первые адреса: %4$@."
+          }
+        }
+      }
+    },
     "finding.F-01.addIn": {
       "localizations": {
         "en": {
@@ -1233,6 +1409,166 @@
           "stringUnit": {
             "state": "translated",
             "value": "Некоторые файлы связей не читаются, поэтому связи между частями известны не полностью."
+          }
+        }
+      }
+    },
+    "finding.GSHEET-001.frozenErrors": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: errors that Google Sheets saved as text: %2$lld. First addresses: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: ошибок, которые Google Sheets сохранила текстом, – %2$lld. Первые адреса: %3$@."
+          }
+        }
+      }
+    },
+    "finding.GSHEET-001.frozenFormulas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: frozen formulas from Google Sheets: %2$lld, other cells of their results: %3$lld (functions: %4$@). Excel shows the values as they were when the file was downloaded and will not update them. First addresses: %5$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: застывших формул Google Sheets – %2$lld, ещё ячеек их результата – %3$lld (функции: %4$@). Excel показывает значения на момент выгрузки и не обновит их. Первые адреса: %5$@."
+          }
+        }
+      }
+    },
+    "finding.GSHEET-001.googleFunctions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: formulas with a function only Google Sheets has: %2$lld (%3$@). First addresses: %4$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: формул с функцией, которая есть только в Google Sheets, – %2$lld (%3$@). Первые адреса: %4$@."
+          }
+        }
+      }
+    },
+    "finding.GSHEET-001.mayNotOpen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: formulas from Google Sheets that may keep Excel from opening the workbook: %2$lld (%3$@). First addresses: %4$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: формул Google Sheets, из-за которых Excel может не открыть книгу, – %2$lld (%3$@). Первые адреса: %4$@."
+          }
+        }
+      }
+    },
+    "finding.GSHEET-001.origin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@"
+          }
+        }
+      }
+    },
+    "finding.GSHEET-001.originClean": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ No formulas were found that Excel will not understand."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ Формул, которые Excel не поймёт, не найдено."
+          }
+        }
+      }
+    },
+    "finding.GSHEET-001.textFormats": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: TEXT formulas with a format code that Excel with Russian settings reads differently: %2$lld (another number without an error: %3$lld, the code itself instead of a date: %4$lld, #VALUE!: %5$lld). First addresses: %6$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: формул ТЕКСТ с кодом формата, который русский Excel читает иначе, – %2$lld: молча другое число – %3$lld, сам код вместо даты – %4$lld, #ЗНАЧ! – %5$lld. Первые адреса: %6$@."
+          }
+        }
+      }
+    },
+    "finding.GSHEET-001.unknownFunctions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: formulas with a newer Excel function spelled the way Excel does not: %2$lld (%3$@). The cells will show #NAME?. First addresses: %4$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: формул, в которых новая функция Excel записана не так, как он её пишет, – %2$lld (%3$@). В ячейке будет #ИМЯ?. Первые адреса: %4$@."
+          }
+        }
+      }
+    },
+    "finding.GSHEET-001.unknownInPlaces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@: formulas with a function Excel does not recognize: %3$lld (%4$@)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@: формул с функцией, которую Excel не узнает, – %3$lld (%4$@)."
+          }
+        }
+      }
+    },
+    "finding.GSHEET-001.unknownSaved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: formulas with a function Excel did not recognize when it saved the workbook: %2$lld (%3$@). The cells show #NAME?. First addresses: %4$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: формул с функцией, которую Excel не узнал при сохранении, – %2$lld (%3$@). В ячейке #ИМЯ?. Первые адреса: %4$@."
           }
         }
       }

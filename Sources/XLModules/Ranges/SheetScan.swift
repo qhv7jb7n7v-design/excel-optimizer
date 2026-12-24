@@ -84,6 +84,9 @@ struct SheetScan: Sendable {
     /// not read to its end (`notWorksheet`, `isOverLimit`): what it mentions is not known then.
     var words: WordUse?
 
+    /// What its formulas say (A-08). nil: they were not judged, or the sheet was not read to its end.
+    var formulas: SheetFormulaFacts?
+
     /// What the lists above hold; over a limit when `isOverLimit`.
     var cost = MemoCost.zero
     /// The sheet holds more than the limits of a workbook: the lists are empty, the rest was not read.
