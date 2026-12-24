@@ -259,6 +259,16 @@ private func describe(_ value: JSONValue) -> String {
     }
 }
 
+/// The longest one book may take. A debug build runs the same analysis many times slower than a release one, and the
+/// name and link checks of 0.4 doubled the work on some books: the slowest one needs about 59 s in debug with other
+/// processes running, 3-4 s in release (6.5-8.5 s of CPU against 2.6-4.9 s in 0.3.0). At 60 s the debug limit
+/// measured the load of the machine, so only that one is higher.
+#if DEBUG
+    private let secondsLimit = 120.0
+#else
+    private let secondsLimit = 60.0
+#endif
+
 @Suite struct AnalyzerCorpusTests {
     @Test(.enabled(if: !corpora.isEmpty))
     func analyzersOverTheCorpora() async throws {
@@ -282,7 +292,7 @@ private func describe(_ value: JSONValue) -> String {
                 let elapsed = Double(components.seconds) + Double(components.attoseconds) / 1e18
                 seconds += elapsed
                 if elapsed > slowest.seconds { slowest = (elapsed, name) }
-                if elapsed > 60 { failures.append("\(name): \(elapsed) s") }
+                if elapsed > secondsLimit { failures.append("\(name): \(elapsed) s") }
                 for module in first.snapshot.modules where module.status != .completed {
                     failures.append("\(name): \(module.module.rawValue) not completed")
                 }
