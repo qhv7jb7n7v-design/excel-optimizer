@@ -120,6 +120,27 @@ def format_kind(literal):
     return "textError" if "." in s else "textSilent" if "," in s else None
 
 
+def beyond(text, plain):
+    """More than Excel allows: 8,192 characters without the prefixes of the file, a function inside more than 64 others."""
+    if len(re.sub(r"_xl[a-z]{0,4}\.", "", text, flags=re.I).encode("utf-16-le")) > 2 * 8192:
+        return True
+    if plain.count("(") < 66:
+        return False
+    stack, deep = [], 0
+    for m in re.finditer(r"([\w.\\?]?)\(|\)", QUOTED.sub("''", plain)):
+        if m[0] == ")":
+            deep -= stack.pop() if stack else 0
+            continue
+        stack.append(1 if m[1] else 0)
+        deep += stack[-1]
+        if deep > 65:
+            return True
+    return False
+
+
+SIGNS = re.compile(r"#REF!|_xludf\.|\[\d|\[[^\]]*\.xl", re.I)                # without one of them only a name can tell something
+
+
 def google_kinds(text, plain, calls):
     """What Excel does not understand in a formula that Google Sheets wrote."""
     out, full = set(), {n.upper() for p, n in calls if not p}
@@ -229,6 +250,8 @@ class Book:
 
     def classify(self, text, sheet):
         plain = bare(text)
+        if beyond(text, plain):
+            return {"unchecked"} if self.exported or SIGNS.search(text) or self.names.kinds(text, sheet) else set()
         rest = LOST_COLUMN.sub("", plain)
         out = {"lostColumn"} if rest != plain else set()
         out |= {"brokenRef"} if "#REF!" in rest.upper() else set()

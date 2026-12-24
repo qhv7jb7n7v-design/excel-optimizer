@@ -1233,6 +1233,38 @@
         }
       }
     },
+    "finding.A-08.unchecked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet %1$@: formulas not checked: %2$lld. They are longer or nested deeper than Excel allows. First addresses: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист %1$@: не проверено формул – %2$lld: они длиннее или вложены глубже, чем допускает Excel. Первые адреса: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-08.uncheckedPlaces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@: formulas not checked: %3$lld. They are longer or nested deeper than Excel allows."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@: не проверено формул – %3$lld: они длиннее или вложены глубже, чем допускает Excel."
+          }
+        }
+      }
+    },
     "finding.F-01.addIn": {
       "localizations": {
         "en": {

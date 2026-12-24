@@ -18,7 +18,7 @@ enum SheetScanner {
                 let search = try await WordSearch.load(from: package, context: context)
                 let styles = try await StyleSheetScan.load(from: package, context: context).search
                 let formulas = try await FormulaSearch.load(from: package, context: context)
-                let sheet = context.sheets.orderKnown ? context.sheets.entries.firstIndex { $0.part == part } : nil
+                let sheet = formulas.sheets.number(of: part)
                 return try scan(limits: limits, search: search, styles: styles, formulas: (formulas, sheet)) {
                     try package.stream(part)
                 }
@@ -473,8 +473,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private var verdict = FormulaVerdict()
     /// Of the open cell, when it holds an error.
     private var error = ""
-    /// The shared formulas that say something, by `si`. Excel writes the one with the text before its users.
-    private var sharedVerdicts: [Int: FormulaVerdict] = [:]
+    /// The shared formula the open cell has from another cell.
+    private var sharedNumber: Int?
+    private var sharedVerdicts = SharedVerdicts()
     /// Of the open formula of a cell.
     private var seen: WordCollector.Seen?
     private var place: FormulaPlace?
@@ -665,7 +666,10 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         scan.usedStyles.words = Array(styles)
         if scan.refusal != .notWorksheet {
             scan.words = words?.finish()
-            if judge != nil { scan.formulas = facts }
+            if judge != nil {
+                sharedVerdicts.finish(in: &facts)
+                scan.formulas = facts
+            }
         }
         scan.cost = used
         return scan
@@ -976,17 +980,15 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
 
     private func judgeFormula(_ text: String, _ open: OpenFormula) {
         hot.pointee.hasFormula = true
+        sharedNumber = nil
         if text.isEmpty {
+            sharedNumber = open.number
             verdict = open.number.flatMap { sharedVerdicts[$0] } ?? FormulaVerdict()
             if open.hasLostInput { verdict.marks.insert(.brokenRef) }
         } else {
             verdict = judge?.verdict(of: text, seen: seen) ?? FormulaVerdict()
             if open.kind == .shared, let number = open.number {
-                if !verdict.isEmpty {
-                    sharedVerdicts[number] = verdict
-                } else if !sharedVerdicts.isEmpty {
-                    sharedVerdicts[number] = nil
-                }
+                sharedVerdicts.declare(number, verdict, in: &facts)
             }
         }
     }
@@ -998,7 +1000,10 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         let isError = hot.pointee.isError && hot.pointee.hasValue
         if hot.pointee.hasFormula {
             facts.formulas += 1
-            if !verdict.isEmpty { facts.add(verdict, at: cell) }
+            if !verdict.isEmpty {
+                facts.add(verdict, at: cell, isShared: sharedNumber != nil)
+                if let sharedNumber { sharedVerdicts.use(sharedNumber) }
+            }
             if isError {
                 facts.addSaved(
                     CellError(error, hasMetadata: hot.pointee.errorHasMetadata),

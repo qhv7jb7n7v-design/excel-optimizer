@@ -7,10 +7,10 @@ import XLPackage
 
 /// The names with `#REF!` in them and the names that lead to another workbook, directly or through other names.
 struct NameMarks: Sendable {
-    /// One name used by the body of another.
-    struct Use: Sendable {
-        let user: Int
-        let name: QualifiedName
+    /// One name used by the body of another, both by their index in the table.
+    private struct Use {
+        let name: Int32
+        let user: Int32
     }
 
     private struct Key: Hashable, Sendable {
@@ -26,27 +26,47 @@ struct NameMarks: Sendable {
     let table: NameTable
 
     /// nil: no name is broken or leads outside, so formulas need not be searched for names.
-    init?(_ table: NameTable, seeds: [Int: FormulaMarks], uses: [Use], sheets: SheetTitles) {
+    ///
+    /// `bodies` hands over the index and the body of every name once more. It is asked only when there is something to
+    /// look for: what every name of a large workbook uses takes more memory than the names themselves.
+    init?(
+        _ table: NameTable, seeds: [Int: FormulaMarks], sheets: SheetTitles,
+        bodies: (_ each: @escaping (Int, String) -> Void) throws -> Void
+    ) rethrows {
         guard !seeds.isEmpty else { return nil }
         var all: [Key: Int] = [:]
         for name in 0..<table.count {
             let key = Key(scope: table.scopes[name], text: Int(table.textOf[name]))
             if all[key] == nil { all[key] = name }
         }
-        var users: [Int: [Int]] = [:]
-        for use in uses {
-            guard let text = table.text(of: use.name.word) else { continue }
-            let own = table.scopes[use.user]
-            guard let scopes = use.name.scopes(on: own >= 0 ? Int(own) : nil, sheets),
-                let name = scopes.lazy.compactMap({ all[Key(scope: $0, text: text)] }).first
-            else { continue }
-            users[name, default: []].append(use.user)
+        var uses: [Use] = []
+        try bodies { user, body in
+            guard user < table.count else { return }
+            let own = table.scopes[user]
+            var used: Set<Int> = []
+            for name in FormulaJudge.names(in: body) {
+                guard let text = table.text(of: name.word),
+                    let scopes = name.scopes(on: own >= 0 ? Int(own) : nil, sheets),
+                    let found = scopes.lazy.compactMap({ all[Key(scope: $0, text: text)] }).first,
+                    used.insert(found).inserted
+                else { continue }
+                uses.append(Use(name: Int32(found), user: Int32(user)))
+            }
+        }
+        uses.sort { $0.name < $1.name }
+        /// The users of a name stand together: where they start.
+        var starts: [Int32: Int] = [:]
+        for (index, use) in uses.enumerated() where index == 0 || uses[index - 1].name != use.name {
+            starts[use.name] = index
         }
         var marks = seeds
         var pending = Array(seeds.keys)
         while let name = pending.popLast() {
             let mark = marks[name] ?? []
-            for user in users[name] ?? [] where !(marks[user] ?? []).isSuperset(of: mark) {
+            guard let start = starts[Int32(name)] else { continue }
+            for use in uses[start...].prefix(while: { $0.name == name }) {
+                let user = Int(use.user)
+                guard !(marks[user] ?? []).isSuperset(of: mark) else { continue }
                 marks[user, default: []].formUnion(mark)
                 pending.append(user)
             }
@@ -169,12 +189,16 @@ struct NameMarks: Sendable {
     }
 }
 
-/// `localSheetId` by the title of a sheet, without case.
+/// `localSheetId` by the title of a sheet, without case, and by its part.
 struct SheetTitles: Sendable {
     private var numbers: [String: Int] = [:]
+    private var parts: [PartName: Int] = [:]
 
     init(_ sheets: SheetDirectory) {
         guard sheets.orderKnown else { return }
+        for (index, entry) in sheets.entries.enumerated() {
+            if let part = entry.part, parts[part] == nil { parts[part] = index }
+        }
         for (index, entry) in sheets.entries.enumerated() {
             guard case .value(let title) = entry.name else { continue }
             let folded = WorkbookNames.folded(title.value)
@@ -183,6 +207,16 @@ struct SheetTitles: Sendable {
     }
 
     subscript(title: String) -> Int? { numbers[WorkbookNames.folded(title)] }
+
+    func number(of part: PartName) -> Int? { parts[part] }
+}
+
+extension SheetDirectory {
+    /// The first entry of every part. For a search per part: there may be thousands of both.
+    var entriesByPart: [PartName: SheetEntry] {
+        Dictionary(
+            entries.compactMap { entry in entry.part.map { ($0, entry) } }, uniquingKeysWith: { first, _ in first })
+    }
 }
 
 /// `Name`, `Sheet!Name` or `[0]!Name` in a formula.
@@ -313,9 +347,18 @@ final class FormulaJudge {
         else {
             return FormulaVerdict()
         }
+        var verdict = FormulaVerdict()
+        guard FormulaLimits.fits(formula) else {
+            verdict.marks = .unchecked
+            return verdict
+        }
         let tokens = seen?.tokens ?? FormulaLexer.tokens(of: formula)
         let bytes = Array(formula.utf8)
-        var verdict = FormulaVerdict()
+        guard FormulaLimits.fits(tokens, bytes) else {
+            verdict.marks = .unchecked
+            return verdict
+        }
+        var links: Set<UInt32> = []
         /// `_xludf.` and the wrapper of Google both start with `_`.
         var mayBeGoogle = search.isGoogleExport
         for (index, token) in tokens.enumerated() {
@@ -328,7 +371,7 @@ final class FormulaJudge {
                 let number = UInt32(String(decoding: bytes[token.range], as: UTF8.self)) ?? .max
                 guard number > 0 else { continue }
                 verdict.marks.insert(.link)
-                if !verdict.links.contains(number) { verdict.links.append(number) }
+                if links.insert(number).inserted { verdict.links.append(number) }
                 if let links = search.links, number > links.count || !links[Int(number) - 1] {
                     verdict.marks.insert(.lostLink)
                 }
@@ -419,8 +462,9 @@ final class FormulaJudge {
         }
     }
 
-    /// What a body of a name says by itself, and the names it uses.
-    static func seed(of body: String) -> (marks: FormulaMarks, uses: [QualifiedName]) {
+    /// What a body of a name says by itself.
+    static func seed(of body: String) -> FormulaMarks {
+        guard mayTell(body) else { return [] }
         let tokens = FormulaLexer.tokens(of: body)
         let bytes = Array(body.utf8)
         var marks: FormulaMarks = []
@@ -433,6 +477,72 @@ final class FormulaJudge {
             default: break
             }
         }
-        return (marks, QualifiedName.all(in: tokens, bytes))
+        return marks
+    }
+
+    /// The names a body uses.
+    static func names(in body: String) -> [QualifiedName] {
+        QualifiedName.all(in: FormulaLexer.tokens(of: body), Array(body.utf8))
+    }
+}
+
+/// What Excel itself allows ("Excel specifications and limits" of Microsoft Support): 8,192 characters and 64 nested
+/// levels of functions. A formula beyond that is not judged, and the report says so.
+enum FormulaLimits {
+    static let characters = 8_192
+    static let nesting = 64
+
+    /// The prefixes of newer functions stand in the file only, so they do not count.
+    static func fits(_ formula: String) -> Bool {
+        var formula = formula
+        return formula.withUTF8 { bytes in
+            guard bytes.count > characters else { return true }
+            var count = 0
+            var index = 0
+            while index < bytes.count {
+                if bytes[index] == UInt8(ascii: "_"), let end = endOfPrefix(bytes, from: index) {
+                    index = end
+                    continue
+                }
+                // the first byte of a character; one of four bytes is two characters for Excel
+                if bytes[index] & 0xC0 != 0x80 { count += bytes[index] >= 0xF0 ? 2 : 1 }
+                index += 1
+            }
+            return count <= characters
+        }
+    }
+
+    /// `_xlfn.`, `_xlws.`, `_xlpm.`, `_xludf.` and the like.
+    private static func endOfPrefix(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int? {
+        guard start + 3 < bytes.count, bytes[start + 1] | 0x20 == UInt8(ascii: "x"),
+            bytes[start + 2] | 0x20 == UInt8(ascii: "l")
+        else { return nil }
+        var index = start + 3
+        while index < bytes.count, index < start + 7, (bytes[index] | 0x20) &- 97 < 26 { index += 1 }
+        return index < bytes.count && bytes[index] == UInt8(ascii: ".") ? index + 1 : nil
+    }
+
+    /// A function inside 64 others still fits.
+    static func fits(_ tokens: [FormulaToken], _ bytes: [UInt8]) -> Bool {
+        // each level takes a function and `(`
+        guard tokens.count > 2 * nesting else { return true }
+        var open: [Bool] = []
+        var depth = 0
+        for (index, token) in tokens.enumerated() where token.range.count == 1 {
+            switch token.kind {
+            case .op, .syntax: break
+            default: continue
+            }
+            switch bytes[token.range.lowerBound] {
+            case UInt8(ascii: "("):
+                let isCall = index > 0 && tokens[index - 1].kind == .function
+                open.append(isCall)
+                if isCall { depth += 1 }
+                if depth > nesting + 1 { return false }
+            case UInt8(ascii: ")"): if open.popLast() == true { depth -= 1 }
+            default: break
+            }
+        }
+        return true
     }
 }

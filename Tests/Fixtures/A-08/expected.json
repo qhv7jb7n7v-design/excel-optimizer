@@ -29,6 +29,32 @@
   "origin": null,
   "places": {}
  },
+ "pos_beyond_limits.xlsx": {
+  "cells": {
+   "brokenRef": {
+    "1": {
+     "count": 3,
+     "first": [
+      "A1",
+      "A4",
+      "A5"
+     ]
+    }
+   },
+   "unchecked": {
+    "1": {
+     "count": 2,
+     "first": [
+      "A2",
+      "A3"
+     ]
+    }
+   }
+  },
+  "note": "8,192 characters without the prefixes of the file and 64 levels are the limits of Excel; nothing to tell in A6",
+  "origin": null,
+  "places": {}
+ },
  "pos_broken_name.xlsx": {
   "cells": {
    "brokenName": {
