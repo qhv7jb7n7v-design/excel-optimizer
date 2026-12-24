@@ -86,6 +86,12 @@ public enum ProblemCatalog {
 
     public static func kind(of code: FindingCode) -> ProblemKind? { byCode[code] }
 
+    /// The cause stands in defined names. An operation may remove those that nothing uses, and then Excel opens the
+    /// copy (checked 24.12.2026); formulas in cells and rules stay as they are.
+    static func isInNames(_ finding: Finding) -> Bool {
+        ["finding.A-08.lostLinksInNames", "finding.A-08.lostColumnsInNames"].contains(finding.message.key)
+    }
+
     /// nil when the finding is only a note.
     public static func topic(of finding: Finding) -> ProblemTopic? {
         byCode[finding.code]?.topic ?? (finding.severity == .info ? nil : .file)
