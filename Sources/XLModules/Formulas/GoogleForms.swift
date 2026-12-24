@@ -133,12 +133,15 @@ enum GoogleForms {
     /// What a Russian Excel makes of a format written for an English one; nil: the same, or nothing is known.
     static func kind(ofFormat format: String) -> GoogleKind? {
         var codes = ""
+        /// Not looked for again when there is none: `[[[[…` would be read once per bracket.
+        var unclosed: Set<Character> = []
         var rest = Substring(format.lowercased())
         while let next = rest.popFirst() {
             switch next {
             case "\\": rest = rest.dropFirst()
             case "\"", "[":
-                guard let end = rest.firstIndex(of: next == "[" ? "]" : "\"") else {
+                guard !unclosed.contains(next), let end = rest.firstIndex(of: next == "[" ? "]" : "\"") else {
+                    unclosed.insert(next)
                     codes.append(next)
                     continue
                 }
@@ -210,7 +213,7 @@ private struct Formula {
     /// `_xlfn._xlws.SORT` → `_xlfn._xlws.` and `SORT`. `__xludf.DUMMYFUNCTION` has no prefix: it is a name of Google.
     private static func parts(_ text: String) -> (prefix: String, name: String) {
         var rest = Substring(text)
-        while rest.lowercased().hasPrefix("_xl"), let dot = rest.firstIndex(of: ".") {
+        while rest.prefix(3).lowercased() == "_xl", let dot = rest.firstIndex(of: ".") {
             rest = rest[rest.index(after: dot)...]
         }
         return (text[..<rest.startIndex].lowercased(), rest.uppercased())
@@ -228,19 +231,27 @@ private struct Formula {
     /// The text of an argument that is one string and nothing else.
     func string(_ argument: Range<Int>?) -> String? {
         guard let argument else { return nil }
-        let found = tokens[argument].filter { $0.kind != .whitespace }
+        let found = head(of: argument)
         guard found.count == 3, found[1].kind == .string else { return nil }
         return String(decoding: bytes[found[1].range], as: UTF8.self).replacing("\"\"", with: "\"")
     }
 
-    /// The names of the parameters of a `LAMBDA` or a `LET`; `[x]` is an optional one.
+    /// The first four tokens besides the blanks. An argument holds all that stands inside it, so whoever reads it whole
+    /// reads nested calls once for every level.
+    private func head(of argument: Range<Int>) -> [FormulaToken] {
+        Array(tokens[argument].lazy.filter { $0.kind != .whitespace }.prefix(4))
+    }
+
+    /// The names of the parameters of a `LAMBDA` or a `LET`; `[x]` is an optional one. Something longer is no name: its
+    /// start is given, with an ending no name has.
     func parameters(of call: Call) -> [String] {
         let names = call.arguments.dropLast()
         let chosen = call.name == "LET" ? names.enumerated().filter { $0.offset % 2 == 0 }.map(\.element) : Array(names)
         return chosen.map { argument in
-            guard let first = tokens[argument].first, let last = tokens[argument].last else { return "" }
+            let found = head(of: argument)
+            guard let first = found.first, let last = found.last else { return "" }
             let text = String(decoding: bytes[first.range.lowerBound..<last.range.upperBound], as: UTF8.self)
-            return String(text.filter { !"[] \t\r\n".contains($0) })
+            return String(text.filter { !"[] \t\r\n".contains($0) }) + (found.count > 3 ? "…" : "")
         }
     }
 }

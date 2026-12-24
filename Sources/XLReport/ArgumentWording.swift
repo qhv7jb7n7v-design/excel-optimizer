@@ -40,7 +40,7 @@ extension Localizer {
         case "finding.RANGE-001.keptVisible", "finding.RANGE-001.keptProtected", "finding.RANGE-002.keptVisible",
             "finding.RANGE-002.keptProtected":
             word(0, named("md.kept."))
-        case "finding.A-08.brokenPlaces":
+        case "finding.A-08.brokenPlaces", "finding.A-08.uncheckedPlaces":
             word(1, named("md.a08.place."))
         case "finding.A-08.savedErrors":
             word(2) { codes in

@@ -35,7 +35,6 @@ struct WorkbookNames: Sendable {
     /// The namespaces the root of the main part declares.
     private(set) var rootNamespaces: [String] = []
     private var seeds: [Int: FormulaMarks] = [:]
-    private var uses: [NameMarks.Use] = []
     /// `GET.*` or `EVALUATE` in a name, a name with `xlm`, or a macro sheet (RANGE-001, 2.8, item 7).
     private(set) var usesXLM: Bool
 
@@ -100,20 +99,20 @@ struct WorkbookNames: Sendable {
     }
 
     private mutating func judge(_ index: Int, _ body: String) {
-        let (marks, names) = FormulaJudge.seed(of: body)
+        let marks = FormulaJudge.seed(of: body)
         if !marks.isEmpty { seeds[index] = marks }
-        uses += names.map { NameMarks.Use(user: index, name: $0) }
     }
 
     private mutating func add(link: String?) {
         if links.count < Int(LinkUse.limit) { links.append(link) }
     }
 
-    private mutating func finish(_ table: NameTable, _ sheets: SheetDirectory) {
+    private mutating func finish(
+        _ table: NameTable, _ sheets: SheetDirectory, bodies: (_ each: @escaping (Int, String) -> Void) throws -> Void
+    ) rethrows {
         self.table = table
-        marks = NameMarks(table, seeds: seeds, uses: uses, sheets: SheetTitles(sheets))
+        marks = try NameMarks(table, seeds: seeds, sheets: SheetTitles(sheets), bodies: bodies)
         seeds = [:]
-        uses = []
     }
 
     static let memoKey = MemoKey<WorkbookNames>("RANGE.names")
@@ -137,7 +136,10 @@ struct WorkbookNames: Sendable {
             })
     }
 
-    static func read(_ source: some ByteSource, sheets: SheetDirectory, limits: ReadLimits) throws -> WorkbookNames {
+    /// `source` is opened again when some name is broken or leads outside: which names use it is asked only then.
+    static func read(
+        _ source: @autoclosure () throws -> any ByteSource, sheets: SheetDirectory, limits: ReadLimits
+    ) throws -> WorkbookNames {
         var names = WorkbookNames(sheets: sheets)
         let table = try withoutActuallyEscaping(
             { (name: NameTable.Definition) in
@@ -146,10 +148,12 @@ struct WorkbookNames: Sendable {
             },
             do: { each in
                 try NameTable.read(
-                    source, limits: limits, link: { names.add(link: $0) }, root: { names.rootNamespaces = $0 },
+                    source(), limits: limits, link: { names.add(link: $0) }, root: { names.rootNamespaces = $0 },
                     each: each)
             })
-        names.finish(table, sheets)
+        try names.finish(table, sheets) { each in
+            _ = try NameTable.read(source(), limits: limits, each: { each($0.index, $0.body) })
+        }
         return names
     }
 }

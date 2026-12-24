@@ -111,6 +111,7 @@ private struct FormulaRun {
         add("brokenReferences", .warning, facts.kinds[.brokenRef])
         add("brokenNames", .warning, facts.kinds[.brokenName])
         add("errorConstants", .info, facts.kinds[.errorConstant])
+        add("unchecked", .info, facts.kinds[.unchecked])
         if facts.external.count > 0 { add("externalFormulas", .info, facts.external) }
         for isLoss in [true, false] { addErrors(facts, isLoss, name, part) }
     }
@@ -168,9 +169,12 @@ private struct FormulaRun {
             var counts: [FormulaPlace: [FormulaKind: Int]]
             var brokenExtendedRules: Int
         }
+        let entries = context.sheets.entriesByPart
         var owners: [Owner] = []
+        var indexes: [PartName: Int] = [:]
         for (entry, places) in sheets {
             guard let part = entry.part, let places else { continue }
+            if indexes[part] == nil { indexes[part] = owners.count }
             owners.append(
                 Owner(
                     sheet: entry, part: part, counts: places.counts, brokenExtendedRules: places.brokenExtendedRules))
@@ -179,12 +183,13 @@ private struct FormulaRun {
             guard let facts = part.facts else { continue }
             var sheet: SheetEntry?
             if case .sheet(let owner) = context.ownership.owner(of: part.part) {
-                sheet = context.sheets.entries.first { $0.part == owner }
+                sheet = entries[owner]
             }
             let key = sheet?.part ?? part.part
-            if let index = owners.firstIndex(where: { $0.part == key }) {
+            if let index = indexes[key] {
                 owners[index].counts.merge(facts.counts) { $0.merging($1, uniquingKeysWith: +) }
             } else {
+                indexes[key] = owners.count
                 owners.append(Owner(sheet: sheet, part: key, counts: facts.counts, brokenExtendedRules: 0))
             }
         }
@@ -196,16 +201,20 @@ private struct FormulaRun {
                     report.places.append(
                         PlaceFormulas(place: place, sheet: owner.sheet?.part, kind: kind, count: count))
                 }
+                func add(_ code: String, _ severity: Severity, _ count: Int) {
+                    guard count > 0 else { return }
+                    findings.append(
+                        factory.finding(
+                            code, severity,
+                            arguments: [
+                                name(of: owner.sheet, owner.part), .literal(place.rawValue), .integer(Int64(count)),
+                            ], subjects: [owner.sheet == nil ? .part(owner.part) : .sheet(.part(owner.part))]))
+                }
                 // `RANGE-003.brokenReferences` has told of the rules of the main list
                 let lost = place == .rule ? owner.brokenExtendedRules : kinds[.brokenRef] ?? 0
                 let broken = lost + (kinds[.brokenName] ?? 0) + (kinds[.lostLink] ?? 0) + (kinds[.lostColumn] ?? 0)
-                guard broken > 0 else { continue }
-                findings.append(
-                    factory.finding(
-                        "brokenPlaces", .warning,
-                        arguments: [
-                            name(of: owner.sheet, owner.part), .literal(place.rawValue), .integer(Int64(broken)),
-                        ], subjects: [owner.sheet == nil ? .part(owner.part) : .sheet(.part(owner.part))]))
+                add("brokenPlaces", .warning, broken)
+                add("uncheckedPlaces", .info, kinds[.unchecked] ?? 0)
             }
         }
     }

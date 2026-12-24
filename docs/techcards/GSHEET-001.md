@@ -8,7 +8,7 @@ GSHEET-001 отвечает на вопрос «книгу выгрузили и
 
 Главное свойство (проверяется тестом и эталоном): **о книге без признаков Google модуль не говорит ничего, кроме функций, которые Excel сам пометил неизвестными (`_xludf.`); каждая находка называет ячейку и причину, и причина либо подтверждена книгой, открытой в Excel, либо помечена как предположение**.
 
-Эталон и проверка – общие с [A-08](A-08.md): `Tools/fixtures/formula_reference.py`, `python3 -I Tools/fixtures/make_formula_fixtures.py check Tests/Fixtures` – 25/25 (GSHEET-001 – 13).
+Эталон и проверка – общие с [A-08](A-08.md): `Tools/fixtures/formula_reference.py`, `python3 -I Tools/fixtures/make_formula_fixtures.py check Tests/Fixtures` – 26/26 (GSHEET-001 – 13).
 
 > Основания: «книга» – видно в файле из `corpus/public/gsheets/`; «Excel» – проверено 23.12.2026 в Excel 16.118 для Mac с русскими настройками (`docs/spikes/2026.12_gsheets_candidates.md`, раздел 8) и 24.12.2026 (режиссёр, свои книги, полный пересчёт); † – по памяти, не сверено.
 

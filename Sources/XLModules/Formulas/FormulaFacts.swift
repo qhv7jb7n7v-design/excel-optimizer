@@ -15,11 +15,13 @@ struct FormulaMarks: OptionSet, Hashable, Sendable {
     static let linkName = FormulaMarks(rawValue: 1 << 4)
     static let linkByPath = FormulaMarks(rawValue: 1 << 5)
     static let lostColumn = FormulaMarks(rawValue: 1 << 6)
+    /// Beyond `FormulaLimits`: nothing else is known.
+    static let unchecked = FormulaMarks(rawValue: 1 << 7)
 
     static let all: [(kind: FormulaKind, mark: FormulaMarks)] = [
         (.brokenRef, .brokenRef), (.brokenName, .brokenName), (.lostLink, .lostLink), (.lostColumn, .lostColumn),
         (.link, .link),
-        (.linkName, .linkName), (.linkByPath, .linkByPath),
+        (.linkName, .linkName), (.linkByPath, .linkByPath), (.unchecked, .unchecked),
     ]
     /// The value comes from another workbook.
     static let external: FormulaMarks = [.link, .linkName, .linkByPath]
@@ -68,6 +70,8 @@ struct PlaceFacts: Sendable, Equatable {
     private(set) var google: [FormulaPlace: [GoogleKind: Int]] = [:]
     private(set) var googleFunctions: [FormulaPlace: Set<String>] = [:]
 
+    var hasUnchecked: Bool { counts.values.contains { $0[.unchecked] != nil } }
+
     mutating func add(_ verdict: FormulaVerdict, at place: FormulaPlace) {
         guard !verdict.isEmpty else { return }
         for (kind, mark) in FormulaMarks.all where verdict.marks.contains(mark) {
@@ -96,13 +100,22 @@ struct SheetFormulaFacts: Sendable, Equatable {
     var places = PlaceFacts()
     var google = SheetGoogleFacts()
 
-    mutating func add(_ verdict: FormulaVerdict, at cell: XMLCellAddress) {
+    /// - Parameter isShared: the cell uses a shared formula. Its links and functions may be thousands, and so may be the
+    ///   cells: `addShared` counts them, once for all.
+    mutating func add(_ verdict: FormulaVerdict, at cell: XMLCellAddress, isShared: Bool = false) {
         for (kind, mark) in FormulaMarks.all where verdict.marks.contains(mark) {
             kinds[kind, default: CellHits()].add(cell)
         }
         if !verdict.marks.isDisjoint(with: .external) { external.add(cell) }
-        for link in verdict.links { links[link, default: 0] += 1 }
         if !verdict.google.isEmpty { google.add(verdict.google, at: cell) }
+        if !isShared { addShared(verdict, cells: 1) }
+    }
+
+    /// The links and the functions of a formula that `cells` cells have.
+    mutating func addShared(_ verdict: FormulaVerdict, cells: Int) {
+        guard cells > 0 else { return }
+        for link in verdict.links { links[link, default: 0] += cells }
+        if !verdict.google.functions.isEmpty { google.addFunctions(verdict.google, cells: cells) }
     }
 
     mutating func addSaved(_ error: CellError, own: Bool, at cell: XMLCellAddress) {
@@ -127,11 +140,36 @@ struct SheetGoogleFacts: Sendable, Equatable {
     mutating func add(_ verdict: GoogleVerdict, at cell: XMLCellAddress) {
         for (kind, mark) in GoogleMarks.all where verdict.marks.contains(mark) {
             kinds[kind, default: CellHits()].add(cell)
-            guard kind.namesFunctions else { continue }
-            for function in verdict.functions { functions[kind, default: [:]][function, default: 0] += 1 }
         }
         if !verdict.marks.isDisjoint(with: .wontOpen) { wontOpen.add(cell) }
         if !verdict.marks.isDisjoint(with: .textFormats) { textFormats.add(cell) }
+    }
+
+    mutating func addFunctions(_ verdict: GoogleVerdict, cells: Int) {
+        for (kind, mark) in GoogleMarks.all where kind.namesFunctions && verdict.marks.contains(mark) {
+            for function in verdict.functions { functions[kind, default: [:]][function, default: 0] += cells }
+        }
+    }
+}
+
+/// The shared formulas of a sheet that say something, by `si`. Excel writes the one with the text before its users.
+struct SharedVerdicts {
+    private var verdicts: [Int: (verdict: FormulaVerdict, cells: Int)] = [:]
+
+    subscript(number: Int) -> FormulaVerdict? { verdicts[number]?.verdict }
+
+    /// One more cell with the formula of another.
+    mutating func use(_ number: Int) { verdicts[number]?.cells += 1 }
+
+    /// A new text under `number`: the cells so far had the old one.
+    mutating func declare(_ number: Int, _ verdict: FormulaVerdict, in facts: inout SheetFormulaFacts) {
+        guard !verdict.isEmpty || !verdicts.isEmpty else { return }
+        if let old = verdicts[number] { facts.addShared(old.verdict, cells: old.cells) }
+        verdicts[number] = verdict.isEmpty ? nil : (verdict, 0)
+    }
+
+    func finish(in facts: inout SheetFormulaFacts) {
+        for (verdict, cells) in verdicts.values { facts.addShared(verdict, cells: cells) }
     }
 }
 

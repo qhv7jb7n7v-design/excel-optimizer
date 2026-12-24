@@ -2465,6 +2465,22 @@
         }
       }
     },
+    "md.a08.kind.unchecked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not checked: longer or deeper than Excel allows"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не проверена: длиннее или глубже, чем допускает Excel"
+          }
+        }
+      }
+    },
     "md.a08.place.chart": {
       "localizations": {
         "en": {
@@ -7133,6 +7149,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ошибка пришла из другой ячейки или возникла при вычислении. После пересчёта она может исчезнуть."
+          }
+        }
+      }
+    },
+    "problem.A-08.unchecked.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check these formulas by hand and split them into parts."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте эти формулы вручную и разбейте их на части."
+          }
+        }
+      }
+    },
+    "problem.A-08.unchecked.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel allows 8,192 characters and 64 nested levels in a formula. Longer and deeper formulas were not searched for lost references and other problems."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel допускает в формуле 8 192 знака и 64 уровня вложенности. В более длинных и глубоких формулах потерянные ссылки и другие проблемы не искались."
+          }
+        }
+      }
+    },
+    "problem.A-08.uncheckedPlaces.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the formula by hand and split it into parts."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте формулу вручную и разбейте её на части."
+          }
+        }
+      }
+    },
+    "problem.A-08.uncheckedPlaces.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel allows 8,192 characters and 64 nested levels in a formula. A longer or deeper formula stands outside the cells and was not searched for problems."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel допускает в формуле 8 192 знака и 64 уровня вложенности. Более длинная или глубокая формула стоит вне ячеек, проблемы в ней не искались."
           }
         }
       }

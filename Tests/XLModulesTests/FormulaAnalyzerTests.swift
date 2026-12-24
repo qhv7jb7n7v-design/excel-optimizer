@@ -69,7 +69,7 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
     @Test func everyNumberOfTheCard() async throws {
         let data = try Data(contentsOf: Fixtures.url("A-08/expected.json"))
         let cases = try #require(JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
-        #expect(cases.count == 12)
+        #expect(cases.count == 13)
         for (file, want) in cases {
             let url = Fixtures.url("A-08/\(file)")
             let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
@@ -181,6 +181,20 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
         #expect(output.report.places.map(\.count) == [2])
     }
 
+    @Test func formulasBeyondTheLimitsAreToldOf() async throws {
+        let deep = String(repeating: "SUM(", count: 70) + "#REF!" + String(repeating: ")", count: 70)
+        let output = try await analyze(
+            sheet: sheet(
+                "<row r=\"1\"><c r=\"A1\"><f>\(deep)</f><v>1</v></c><c r=\"B1\"><f>#REF!</f><v>1</v></c></row>",
+                after: "<dataValidations><dataValidation sqref=\"A1\"><formula1>\(deep)</formula1></dataValidation>"
+                    + "</dataValidations>"))
+        #expect(
+            lines(output) == [
+                "A-08.brokenReferences | warning | 1 | B1", "A-08.unchecked | info | 1 | A1",
+                "A-08.uncheckedPlaces | info | validation | 1",
+            ])
+    }
+
     @Test func aBinaryWorkbookIsNotChecked() async throws {
         let output = try await analyze(at: Fixtures.url("A-02/pos_xlsb_structure.xlsb"))
         #expect(output.report.unavailable == .binaryWorkbook)
@@ -196,12 +210,10 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
     private func search(_ names: [(String, Int?, String)]) -> FormulaSearch {
         var builder = NameTable.Builder()
         var seeds: [Int: FormulaMarks] = [:]
-        var uses: [NameMarks.Use] = []
         for (index, (name, scope, body)) in names.enumerated() {
             builder.add(name, localSheetId: scope.map(String.init), isHidden: false, isMacro: false, body: body)
-            let (marks, used) = FormulaJudge.seed(of: body)
+            let marks = FormulaJudge.seed(of: body)
             if !marks.isEmpty { seeds[index] = marks }
-            uses += used.map { NameMarks.Use(user: index, name: $0) }
         }
         let entries = ["One", "It's"].enumerated().map { index, title in
             SheetEntry(
@@ -210,7 +222,9 @@ private func cells(_ report: FormulaReport, _ order: [PartName?]) -> [String: [S
         }
         let titles = SheetTitles(SheetDirectory(source: .workbookXML, orderKnown: true, entries: entries))
         return FormulaSearch(
-            names: NameMarks(builder.finished(), seeds: seeds, uses: uses, sheets: titles), sheets: titles,
+            names: NameMarks(
+                builder.finished(), seeds: seeds, sheets: titles,
+                bodies: { each in for (index, name) in names.enumerated() { each(index, name.2) } }), sheets: titles,
             links: [true, false], failure: nil)
     }
 

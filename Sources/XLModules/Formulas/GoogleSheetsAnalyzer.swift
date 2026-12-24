@@ -58,7 +58,9 @@ private struct GoogleRun {
 
         var frozen: [String: Int] = [:]
         var unknown: [String: Int] = [:]
+        var isChecked = true
         for (entry, facts) in zip(entries, reads) {
+            if let facts, facts.kinds[.unchecked] != nil || facts.places.hasUnchecked { isChecked = false }
             guard let part = entry.part, let google = facts?.google else { continue }
             add(google, entry, part)
             for (kind, functions) in google.functions {
@@ -70,17 +72,19 @@ private struct GoogleRun {
             }
             if let places = facts?.places { add(places, entry, part) }
         }
+        let byPart = context.sheets.entriesByPart
         for other in others {
             guard let places = other.facts else { continue }
+            if places.hasUnchecked { isChecked = false }
             var sheet: SheetEntry?
             if case .sheet(let owner) = context.ownership.owner(of: other.part) {
-                sheet = context.sheets.entries.first { $0.part == owner }
+                sheet = byPart[owner]
             }
             add(places, sheet, sheet?.part ?? other.part)
         }
         report.frozenFunctions = Self.ordered(frozen)
         report.unknownFunctions = Self.ordered(unknown)
-        addOrigin(isExport)
+        addOrigin(isExport, isChecked)
         return AnalyzerOutput(report: report, findings: findings)
     }
 
@@ -90,11 +94,12 @@ private struct GoogleRun {
         }
     }
 
-    private mutating func addOrigin(_ isExport: Bool) {
+    private mutating func addOrigin(_ isExport: Bool, _ isChecked: Bool) {
         let isFrozen = report.total(.frozen).cells + report.total(.frozenRest).cells > 0
         report.origin = isExport ? .export : isFrozen ? .trace : nil
         guard let origin = report.origin else { return }
-        let isClean = findings.isEmpty
+        // A-08 tells of the formulas that were not judged
+        let isClean = findings.isEmpty && isChecked
         findings.append(finding("origin", isClean ? "originClean" : "origin", .info, [.literal(origin.rawValue)], []))
     }
 

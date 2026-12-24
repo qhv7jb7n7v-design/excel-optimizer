@@ -18,6 +18,8 @@ public enum FormulaKind: String, Codable, Sendable, CaseIterable {
     case linkByPath
     /// An error without a formula.
     case errorConstant
+    /// Longer or deeper than Excel allows: not judged.
+    case unchecked
 }
 
 /// Formulas outside the cells.

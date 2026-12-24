@@ -27,6 +27,7 @@ public enum ProblemCatalog {
             [
                 ("A-08.brokenReferences", nil), ("A-08.brokenNames", nil), ("A-08.brokenPlaces", nil),
                 ("A-08.savedErrors", nil), ("A-08.errorConstants", nil), ("A-08.noSavedValues", nil),
+                ("A-08.unchecked", nil), ("A-08.uncheckedPlaces", nil),
                 ("A-02.definedNamesWithRefError", "NAME-001.broken"), ("RANGE-003.brokenReferences", nil),
             ])
         + kinds(

@@ -25,8 +25,8 @@ enum PlaceScanner {
             let limits = context.limits
             return try await forEachPart(parts, width: limits.maxConcurrentPartReads) { part -> PartFormulas? in
                 let sheet: Int? =
-                    if case .sheet(let owner) = context.ownership.owner(of: part), context.sheets.orderKnown {
-                        context.sheets.entries.firstIndex { $0.part == owner }
+                    if case .sheet(let owner) = context.ownership.owner(of: part) {
+                        search.sheets.number(of: owner)
                     } else {
                         nil
                     }

@@ -68,6 +68,11 @@ def build_a08():
         "SUM(Table1[b])", f"SUM(Table1['{REF}])", f"COUNTIF(Table1[b],Table1[[#This Row],[{REF}]])")]),
        {"lostColumn": {"1": at(5, "A1", "A2", "A3", "A4", "A7")}, "brokenRef": {"1": at(1, "A4")}},
        "the reference tells, not the function around it; an escaped heading is a heading")
+    deep = lambda n: "SUM(" * n + f"{REF}" + ")" * n
+    fx(c, "pos_beyond_limits.xlsx", M.book([formulas(
+        deep(65), deep(66), "1" * 8187 + f"+{REF}", "1" * 8186 + f"+{REF}", "_xlfn.XLOOKUP(1,B1:B2,B1:B2)+" * 300 + REF, "1" * 9000)]),
+       {"brokenRef": {"1": at(3, "A1", "A4", "A5")}, "unchecked": {"1": at(2, "A2", "A3")}},
+       "8,192 characters without the prefixes of the file and 64 levels are the limits of Excel; nothing to tell in A6")
     fx(c, "pos_shared_formula.xlsx", M.book([raw_sheet(
         [f'<c r="A1"><f t="shared" ref="A1:A7" si="0">{REF}*2</f><v>1</v></c>']
         + [f'<c r="A{i}"><f t="shared" si="0"/><v>1</v></c>' for i in range(2, 8)])]),
