@@ -673,23 +673,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
         (#"name="Text""#, "&quot;Macro1!&quot;", false),
     ])
     func aNameExcelTakesByItselfMayNotGo(_ attributes: String, body: String, isRefused: Bool) async throws {
-        var parts = try changed(
-            parts(), "xl/workbook.xml", "</definedNames>",
-            "<definedName \(attributes)>\(body)</definedName></definedNames>")
-        parts = try changed(
-            parts, "xl/workbook.xml", "</sheets>", #"<sheet name="Macro1" sheetId="9" r:id="m1"/></sheets>"#)
-        parts = try changed(
-            parts, "xl/_rels/workbook.xml.rels", "</Relationships>",
-            #"<Relationship Id="m1" Type="http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet" "#
-                + #"Target="macrosheets/sheet1.xml"/></Relationships>"#)
-        parts = try changed(
-            parts, "[Content_Types].xml", "</Types>",
-            #"<Override PartName="/xl/macrosheets/sheet1.xml" ContentType="application/vnd.ms-excel.macrosheet+xml"/>"#
-                + "</Types>")
-        parts.append(
-            PackagePart(
-                "xl/macrosheets/sheet1.xml",
-                #"<xm:macrosheet xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"/>"#))
+        let parts = try macroBook("<definedName \(attributes)>\(body)</definedName>")
         let name = try #require(attributes.split(separator: "\"").dropFirst().first.map(String.init))
         try await withBook(parts) { book in
             let plan = try book.plan(names: [name], links: [])
@@ -699,6 +683,48 @@ private func expected(_ card: String) throws -> [String: Expected] {
             #expect(result.outcome == (isRefused ? .different : .same))
             #expect(result.nameDifferences.map(\.kind) == (isRefused ? [.reserved] : []))
         }
+    }
+
+    /// The type of the relationship to the sheet of macros is one nobody knows: the part says what it is.
+    @Test(arguments: [
+        ("vnd.ms-excel.macrosheet+xml", true), ("vnd.ms-excel.intlMacrosheet+xml", true), ("xml", false),
+    ])
+    func aMacroSheetByItsContentType(type: String, isRefused: Bool) async throws {
+        let parts = try macroBook(
+            #"<definedName name="Run">Macro1!$A$1</definedName>"#, relationship: "urn:unknown", type: type)
+        try await withBook(parts) { book in
+            let plan = try book.plan(names: ["Run"], links: [])
+            let report = try await book.write(plan)
+            #expect(report.differences == (isRefused ? [L2Difference(part: workbook, check: .definedNames)] : []))
+            let result = try await comparison(book, plan).result
+            #expect(result.nameDifferences.map(\.kind) == (isRefused ? [.reserved] : []))
+        }
+    }
+
+    /// The names of `parts()` and `name`, and the sheet `Macro1`.
+    private func macroBook(
+        _ name: String,
+        relationship: String = "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet",
+        type: String = "vnd.ms-excel.macrosheet+xml"
+    ) throws -> [PackagePart] {
+        var parts = try changed(
+            parts(), "xl/workbook.xml", "</definedNames>",
+            name + "</definedNames>")
+        parts = try changed(
+            parts, "xl/workbook.xml", "</sheets>", #"<sheet name="Macro1" sheetId="9" r:id="m1"/></sheets>"#)
+        parts = try changed(
+            parts, "xl/_rels/workbook.xml.rels", "</Relationships>",
+            #"<Relationship Id="m1" Type="\#(relationship)" "#
+                + #"Target="macrosheets/sheet1.xml"/></Relationships>"#)
+        parts = try changed(
+            parts, "[Content_Types].xml", "</Types>",
+            #"<Override PartName="/xl/macrosheets/sheet1.xml" ContentType="application/\#(type)"/>"#
+                + "</Types>")
+        parts.append(
+            PackagePart(
+                "xl/macrosheets/sheet1.xml",
+                #"<xm:macrosheet xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"/>"#))
+        return parts
     }
 
     /// `f`: the formula of a cell, or of a threshold; `text`: of another cell.

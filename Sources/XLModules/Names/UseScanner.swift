@@ -157,11 +157,26 @@ enum UseScanner {
 
     // MARK: sheets
 
-    /// The keys of their titles.
+    /// The keys of their titles. The type of the relationship says it, or that of the part: in a damaged workbook
+    /// either can be wrong, and the directory gives no part behind a relationship it does not know.
     private static func macroSheets(_ context: AnalysisContext) -> Set<[UInt8]> {
-        Set(
+        var typed: Set<String> = []
+        for relationship in context.format.mainPart.map(context.graph.relationships(from:)) ?? [] {
+            guard case .part(let part) = relationship.target,
+                let type = context.graph.contentTypes.contentType(of: part)?.lowercased()
+            else { continue }
+            if type.hasPrefix("application/vnd.ms-excel.macrosheet")
+                || type.hasPrefix("application/vnd.ms-excel.intlmacrosheet")
+            {
+                typed.insert(relationship.id)
+            }
+        }
+        return Set(
             context.sheets.entries.compactMap { entry in
-                guard entry.kind == .macrosheet || entry.kind == .intlMacrosheet, case .value(let title) = entry.name
+                guard
+                    entry.kind == .macrosheet || entry.kind == .intlMacrosheet
+                        || entry.relationshipId.map(typed.contains) == true,
+                    case .value(let title) = entry.name
                 else { return nil }
                 return NameKey.of(title.value)
             })

@@ -97,11 +97,20 @@ struct ReservedNames {
         }
     }
 
+    /// A sheet is one of them if its relationship or the content type of the target says so; one word is enough.
     static func macroSheets(_ context: AnalysisContext) -> [String] {
-        context.sheets.entries.compactMap { entry in
-            guard entry.kind == .macrosheet || entry.kind == .intlMacrosheet, case .value(let title) = entry.name else {
-                return nil
+        let ofWorkbook = context.format.mainPart.map { context.graph.relationships(from: $0) } ?? []
+        func isMacroSheet(_ entry: SheetEntry) -> Bool {
+            if entry.kind == .macrosheet || entry.kind == .intlMacrosheet { return true }
+            guard let id = entry.relationshipId else { return false }
+            return ofWorkbook.contains { relationship in
+                guard relationship.id == id, case .part(let target) = relationship.target else { return false }
+                // `…macrosheet+xml`, `…intlmacrosheet+xml` and their binary forms
+                return context.graph.contentTypes.contentType(of: target)?.lowercased().contains("macrosheet") == true
             }
+        }
+        return context.sheets.entries.compactMap { entry in
+            guard case .value(let title) = entry.name, isMacroSheet(entry) else { return nil }
             return title.value
         }
     }

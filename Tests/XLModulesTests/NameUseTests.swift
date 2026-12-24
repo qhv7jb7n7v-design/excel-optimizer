@@ -157,6 +157,8 @@ private struct Book {
     var relationships = ""
     var overrides = ""
     var inWorkbook = ""
+    /// After the sheet `S`.
+    var sheets = ""
     /// Whether the other parts are written in UTF-16.
     var isUTF16 = false
 
@@ -200,7 +202,7 @@ private struct Book {
             PackagePart(
                 "xl/workbook.xml",
                 "<workbook xmlns=\"\(main)\" xmlns:r=\"\(office)\">"
-                    + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"s1\"/></sheets>"
+                    + "<sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"s1\"/>\(sheets)</sheets>"
                     + (links > 0 ? "<externalReferences>\(references)</externalReferences>" : "")
                     + (names.isEmpty ? "" : "<definedNames>\(names)</definedNames>") + inWorkbook + "</workbook>"),
             PackagePart("xl/_rels/workbook.xml.rels", list(own)),
@@ -481,6 +483,26 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
         // a name with `EVALUATE` is a macro
         let own: NameUse.Reason = NameBody.callsXLM(formula) ? .macro : .mentioned
         #expect(inName.names?.reasons == [nil, .indirect, own] && inName.warnings == [.indirect])
+    }
+
+    /// The relationship to `M` is of a type nobody knows: the part says what it is.
+    @Test(arguments: [
+        ("vnd.ms-excel.macrosheet+xml", true), ("vnd.ms-excel.intlMacrosheet+xml", true),
+        ("vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml", false),
+    ])
+    func aMacroSheetByItsContentType(type: String, isMacro: Bool) async throws {
+        let book = try await Book(
+            names: name("Dead", "#REF!") + name("Run", "M!$A$1") + name("Free", "S!$A$1"),
+            parts: [
+                (
+                    "other/sheet1.xml", "unknown",
+                    "<xm:macrosheet xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"/>"
+                )
+            ],
+            overrides: "<Override PartName=\"/xl/other/sheet1.xml\" ContentType=\"application/\(type)\"/>",
+            sheets: "<sheet name=\"M\" sheetId=\"2\" r:id=\"p0\"/>"
+        ).open()
+        #expect(try #require(book.use?.names).reasons == [nil, isMacro ? .macro : nil, nil])
     }
 
     /// Functions of macros count in formulas, not in loose texts.
