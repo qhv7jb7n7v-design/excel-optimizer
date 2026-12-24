@@ -170,7 +170,7 @@ extension ReportExporter {
             let saving = savings[opportunity.id]
             return OptimizationEntry(
                 id: opportunity.id, risk: opportunity.risk, confirmations: opportunity.confirmations,
-                selected: selection.contains(opportunity.id), heuristic: opportunity.heuristic,
+                selected: selection.contains(opportunity.id), heuristic: opportunity.heuristic(with: selection),
                 estimate: written ? nil : saving?.bytes, actual: written ? saving?.bytes : nil,
                 verdict: saving.map { verdict($0.verdict) },
                 counts: counts[opportunity.id].map {

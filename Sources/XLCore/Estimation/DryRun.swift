@@ -107,7 +107,7 @@ public actor DryRun {
     public func heuristic(selection: Set<OpportunityID>) -> HeuristicEstimate {
         var perOpportunity: [OpportunityID: SizeEstimate] = [:]
         for opportunity in planner.opportunities where selection.contains(opportunity.id) {
-            if let estimate = opportunity.heuristic { perOpportunity[opportunity.id] = estimate }
+            if let estimate = opportunity.heuristic(with: selection) { perOpportunity[opportunity.id] = estimate }
         }
         let sum = perOpportunity.values.reduce(Int64(0)) { $0 + max(0, $1.bytes) }
         return HeuristicEstimate(

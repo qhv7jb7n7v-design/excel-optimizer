@@ -336,7 +336,8 @@ extension OptimizeCommand {
                     let saving = byId[opportunity.id]
                     return OptimizationEntry(
                         id: opportunity.id, risk: opportunity.risk, confirmations: opportunity.confirmations,
-                        selected: selection.contains(opportunity.id), heuristic: opportunity.heuristic,
+                        selected: selection.contains(opportunity.id),
+                        heuristic: opportunity.heuristic(with: selection),
                         estimate: source == .estimate ? saving?.bytes : nil,
                         actual: source == .actual ? saving?.bytes : nil,
                         verdict: saving.map { Self.verdict($0.verdict) }, counts: counts[opportunity.id])

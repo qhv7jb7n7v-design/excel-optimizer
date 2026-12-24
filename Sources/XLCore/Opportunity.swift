@@ -49,6 +49,18 @@ public struct OpportunityID: RawRepresentable, Codable, Sendable, Hashable, Comp
     }
 }
 
+/// What an operation saves when `other` is selected with it: both would take the same things, and `other` is counted
+/// first.
+public struct SizeEstimateAfter: Codable, Sendable, Hashable {
+    public let other: OpportunityID
+    public let estimate: SizeEstimate
+
+    public init(_ other: OpportunityID, _ estimate: SizeEstimate) {
+        self.other = other
+        self.estimate = estimate
+    }
+}
+
 /// One change a module offers. Texts come from `op.<id>.*` keys; the check is the common L1.
 public struct OptimizationOpportunity: Codable, Sendable, Hashable, Identifiable {
     public let id: OpportunityID
@@ -60,12 +72,16 @@ public struct OptimizationOpportunity: Codable, Sendable, Hashable, Identifiable
     public let confirmations: [WriteConfirmation]
     /// LOW → true; MEDIUM and HIGH → false (НФТ-5).
     public let selectedByDefault: Bool
+    /// With nothing else selected; `heuristic(with:)` knows what else is.
     public let heuristic: SizeEstimate?
+    /// The figure when another operation has already taken a part of the same things.
+    public let heuristicAfter: SizeEstimateAfter?
     public let changeSet: ChangeSet
 
     public init(
         id: OpportunityID, module: ModuleID? = nil, risk: RiskLevel, confirmations: [WriteConfirmation] = [],
-        heuristic: SizeEstimate? = nil, changeSet: ChangeSet, benefit: Benefit = .size
+        heuristic: SizeEstimate? = nil, heuristicAfter: SizeEstimateAfter? = nil, changeSet: ChangeSet,
+        benefit: Benefit = .size
     ) {
         self.id = id
         self.module = module ?? id.module
@@ -74,7 +90,14 @@ public struct OptimizationOpportunity: Codable, Sendable, Hashable, Identifiable
         self.confirmations = Array(Set(confirmations)).sorted()
         selectedByDefault = risk == .low
         self.heuristic = heuristic
+        self.heuristicAfter = heuristicAfter
         self.changeSet = changeSet
+    }
+
+    /// The module's figure for this operation when `selection` is selected too.
+    public func heuristic(with selection: Set<OpportunityID>) -> SizeEstimate? {
+        if let after = heuristicAfter, selection.contains(after.other) { return after.estimate }
+        return heuristic
     }
 }
 
