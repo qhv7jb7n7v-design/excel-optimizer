@@ -23,7 +23,9 @@ enum RemovablePart {
             return isCalcChain(part, binary: type == calcChainTypes[1], package, limits) ? .calcChain : nil
         }
         if type == printerSettingsType, all("printerSettings") {
-            return startsAsWorkbookXML(part, package) ? nil : .printerSettings
+            let isData =
+                startsAsWorkbookXML(part, package) || startsAsPicture(part, package) || startsAsObject(part, package)
+            return isData ? nil : .printerSettings
         }
         // the thumbnail of the package, not of a part
         if type.hasPrefix("image/"), all("pkg:metadata/thumbnail"), incoming.allSatisfy({ $0.source == nil }) {
@@ -81,8 +83,20 @@ enum RemovablePart {
         }
     }
 
-    /// Settings are whatever the driver wrote; only what is certainly a part of the workbook is told apart: XML that
-    /// is no property list, in UTF-8 or UTF-16.
+    /// An embedded object or package, or a picture `startsAsPicture` leaves out because it is no thumbnail.
+    private static func startsAsObject(_ part: PartName, _ package: ZipPackage) -> Bool {
+        guard let head = head(part, package), head.count >= 4 else { return false }
+        return switch (head[0], head[1], head[2], head[3]) {
+        case (0xD0, 0xCF, 0x11, 0xE0): true  // compound file: OLE, macros
+        case (0x50, 0x4B, 0x03, 0x04), (0x50, 0x4B, 0x05, 0x06): true  // ZIP, and an empty one
+        case (0x49, 0x49, 0xBC, 0x01): true  // HD Photo
+        case (0x1F, 0x8B, 0x08, _): true  // gzip: EMZ, WMZ
+        default: false
+        }
+    }
+
+    /// Settings are whatever the driver wrote; what is certainly something else is told apart: here XML that is no
+    /// property list, in UTF-8 or UTF-16.
     private static func startsAsWorkbookXML(_ part: PartName, _ package: ZipPackage) -> Bool {
         guard let head = head(part, package) else { return true }
         let blank: Set<UInt8> = [0x00, 0x09, 0x0A, 0x0D, 0x20, 0xEF, 0xBB, 0xBF, 0xFE, 0xFF]

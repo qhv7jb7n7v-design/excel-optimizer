@@ -55,7 +55,27 @@ struct ForgedDeletion: Sendable, CustomTestStringConvertible {
 
     @Test(arguments: forged)
     func l1StopsAPlanThatRemovesData(_ deletion: ForgedDeletion) async throws {
-        let source = Fixtures.url(deletion.fixture)
+        #expect(try await isRefused(deletion, in: Fixtures.url(deletion.fixture)))
+    }
+
+    /// The type and the relationship both say printer settings.
+    @Test func l1KnowsDataUnderTheNameOfPrinterSettings() async throws {
+        let part = "xl/printerSettings/printerSettings1.bin"
+        let deletion = ForgedDeletion(
+            fixture: "META-001/pos_printer_settings.xlsx", part: "/" + part,
+            rels: "/xl/worksheets/_rels/sheet1.xml.rels", id: "rId1")
+        let device = "Printer".utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+        for (name, start) in disguises + [("DEVMODE", device)] {
+            let book = try await rebuilt(Fixtures.url(deletion.fixture), part: part) { _ in
+                start + [UInt8](repeating: 0, count: 600)
+            }
+            let isRefused = try await withFile(book, extension: "xlsx") { try await self.isRefused(deletion, in: $0) }
+            #expect(isRefused == (name != "DEVMODE"), "\(name)")
+        }
+    }
+
+    /// Whether L1 calls the part one that may not go.
+    private func isRefused(_ deletion: ForgedDeletion, in source: URL) async throws -> Bool {
         let before = try Data(contentsOf: source)
         let gate = await preflight(source, limits: ReadLimits(), log: SilentLog())
         let part = PartName(rawValue: deletion.part)
@@ -75,18 +95,20 @@ struct ForgedDeletion: Sendable, CustomTestStringConvertible {
         defer { try? FileManager.default.removeItem(at: folder) }
         let target = folder.appending(path: "copy.\(source.pathExtension)")
         let plan = try Planner(policy: gate.policy, opportunities: [offered]).plan(selection: [offered.id])
+        var failures: [L1Failure] = []
         do {
             _ = try await Executor.execute(
                 ExecutionRequest(
                     plan: plan, granted: Set(WriteConfirmation.allCases),
                     destination: .sibling(target, overwrite: false), source: source),
                 source: gate, progress: NoExecutionProgress())
-            Issue.record("the copy was written")
         } catch ExecutionError.validationFailed(let report) {
-            #expect(report.failures.contains(L1Failure(.entrySet, .partNotRemovable, subjects: [.part(part)])))
+            failures = report.failures
+            #expect(!failures.isEmpty)
         }
-        #expect(!FileManager.default.fileExists(atPath: target.path))
+        #expect(FileManager.default.fileExists(atPath: target.path) == failures.isEmpty)
         #expect(try Data(contentsOf: source) == before)
+        return failures.contains(L1Failure(.entrySet, .partNotRemovable, subjects: [.part(part)]))
     }
 }
 
