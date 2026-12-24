@@ -231,6 +231,19 @@ private let confirmations =
         #expect(renamed.code == 6 && renamed.parts == ["changed /xl/styles.xml"], "\(renamed)")
     }
 
+    /// Unused styles go whatever a formula asks: the cells keep the names they have.
+    @Test func aFormulaThatAsksForAStyleHoldsNoUnusedOne() async throws {
+        let folder = try Folder()
+        let names = "<definedNames><definedName name=\"q\">GET.CELL(40,Sheet1!$A$1)</definedName></definedNames>"
+        let source = try folder.tampered(
+            fixture("STYLE-003/pos_basic.xlsx"), "swap('xl/workbook.xml', '</workbook>', '\(names)</workbook>')",
+            as: "source.xlsx")
+        let copy = folder.path("written.xlsx")
+        #expect(await run(["optimize", source, "--out", copy, "--only", "STYLE-003"]).exitCode == 0)
+        let seen = try await validate(source, copy)
+        #expect(seen.code == 0 && seen.stylesRemoved > 0, "\(seen)")
+    }
+
     /// Two relationships to one part say one thing, two parts of styles two: then nobody knows which the sheet has.
     @Test func whichStylesTheSheetHasMustBeKnown() async throws {
         let folder = try Folder()

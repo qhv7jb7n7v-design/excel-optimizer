@@ -667,6 +667,12 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
         }
     }
 
+    /// Without a merge the cells keep their names, whatever a formula asks.
+    @Test func anUnusedNameMayGoWhateverAFormulaAsks() async throws {
+        let part = StyleBookPart("xl/odd/part.xml", "application/xml", "<a><f>GET.CELL(40,A1)</f></a>")
+        #expect(try await differences(extras: [table, part]) == [])
+    }
+
     @Test(arguments: [1, 2, 7, 33, 34, 70, 71, 1_000])
     func aCallOnTheSeamIsFound(chunk: Int) throws {
         for (text, isCall) in [("GET.CELL(", true), ("evaluate  (", true), ("VALUATE(", false), ("Get.cell", false)] {
