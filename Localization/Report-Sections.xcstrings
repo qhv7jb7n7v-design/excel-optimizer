@@ -2092,7 +2092,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "#CALC!"
+            "value": "#ВЫЧИСЛ!"
           }
         }
       }
@@ -2140,7 +2140,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "#FIELD!"
+            "value": "#ПОЛЕ!"
           }
         }
       }
@@ -2156,7 +2156,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "#GETTING_DATA"
+            "value": "#ОЖИДАНИЕ_ДАННЫХ"
           }
         }
       }
@@ -2268,7 +2268,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "#SPILL!"
+            "value": "#ПЕРЕНОС!"
           }
         }
       }
