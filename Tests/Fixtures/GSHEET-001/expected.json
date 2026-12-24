@@ -51,6 +51,22 @@
   "origin": "export",
   "places": {}
  },
+ "pos_half_prefixed.xlsx": {
+  "cells": {
+   "gs.parameterNoPrefix": {
+    "1": {
+     "count": 2,
+     "first": [
+      "A1",
+      "A2"
+     ]
+    }
+   }
+  },
+  "note": "the function has its prefix and the parameter has not: the book does not open",
+  "origin": "export",
+  "places": {}
+ },
  "pos_no_prefix.xlsx": {
   "cells": {
    "gs.noPrefix": {
@@ -93,19 +109,54 @@
    }
   }
  },
- "pos_text_format.xlsx": {
+ "pos_saved_by_excel.xlsx": {
   "cells": {
-   "gs.textFormat": {
+   "unknownSaved": {
     "1": {
-     "count": 2,
+     "count": 1,
      "first": [
-      "A1",
-      "A2"
+      "A1"
      ]
     }
    }
   },
-  "note": "letters in quotes and a format from a cell do not count",
+  "note": "Excel saved a function it did not know; the export is not seen any more",
+  "origin": null,
+  "places": {}
+ },
+ "pos_text_format.xlsx": {
+  "cells": {
+   "gs.textError": {
+    "1": {
+     "count": 4,
+     "first": [
+      "A4",
+      "A5",
+      "A6",
+      "A7"
+     ]
+    }
+   },
+   "gs.textLetters": {
+    "1": {
+     "count": 3,
+     "first": [
+      "A1",
+      "A2",
+      "A3"
+     ]
+    }
+   },
+   "gs.textSilent": {
+    "1": {
+     "count": 1,
+     "first": [
+      "A8"
+     ]
+    }
+   }
+  },
+  "note": "the code as text, an error, another number without an error; the last seven and the rule are fine",
   "origin": "export",
   "places": {}
  },
@@ -115,18 +166,20 @@
     "1": {
      "count": 4,
      "first": [
-      "A1",
-      "A2",
       "A4",
-      "A7"
+      "A7",
+      "A8",
+      "A13"
      ]
     }
    },
    "gs.parameterName": {
     "1": {
-     "count": 1,
+     "count": 3,
      "first": [
-      "A2"
+      "A2",
+      "A11",
+      "A12"
      ]
     }
    },
@@ -138,16 +191,17 @@
      ]
     }
    },
-   "gs.sortNoPrefix": {
+   "gs.xlwsNoPrefix": {
     "1": {
-     "count": 1,
+     "count": 2,
      "first": [
-      "A1"
+      "A1",
+      "A10"
      ]
     }
    }
   },
-  "note": "the three formulas Excel refused to open; an array of constants is fine, and so is an address as the body of LAMBDA",
+  "note": "what Excel refused to open; LAMBDA and LET with other names, x1 too, open and show #NAME?",
   "origin": "export",
   "places": {}
  }

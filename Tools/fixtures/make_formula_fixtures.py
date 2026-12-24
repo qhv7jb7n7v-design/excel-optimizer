@@ -132,20 +132,31 @@ def build_gsheet():
         "UNIQUE(B1:B7)", "MINIFS(B1:B7,C1:C7,1)", "_xlfn.XLOOKUP(1,B1:B7,C1:C7)", "ROWS(UNIQUE(B1:B7))+1", "SUMIFS(B1:B7,C1:C7,1)")])),
        {"gs.noPrefix": {"1": at(3, "A1", "A2", "A4")}}, "XLOOKUP is written right", origin="export")
     fx(c, "pos_wont_open.xlsx", google(M.book([formulas(
-        "SORT(B1:B7)", "BYROW(B1:B7,LAMBDA(r,SUM(r)))", "{B1:B2;B5:B6}", "BYROW(B1:B7,LAMBDA(q,SUM(q)))", "SUM({1,2;3,4})", '{"a";TRUE}',
-        "MAP(B1:B7,LAMBDA(v,B1))")])),
-       {"gs.sortNoPrefix": {"1": at(1, "A1")}, "gs.parameterName": {"1": at(1, "A2")}, "gs.rangeInBraces": {"1": at(1, "A3")},
-        "gs.noPrefix": {"1": at(4, "A1", "A2", "A4", "A7")}},
-       "the three formulas Excel refused to open; an array of constants is fine, and so is an address as the body of LAMBDA",
+        "SUM(SORT(B1:B7))", "BYROW(B1:B7,LAMBDA(r,SUM(r)))", "{B1:B2;B5:B6}", "BYROW(B1:B7,LAMBDA(q,SUM(q)))", "SUM({1,2;3,4})", '{"a";TRUE}',
+        "MAP(B1:B7,LAMBDA(v,B1))", "LET(x,1,x+1)", "_xlfn._xlws.SORT(B1:B7)",
+        "FILTER(B1:B7,B1:B7>1)", "LET(c,1,c+1)", "LAMBDA(r1c1,r1c1*2)(1)", "LAMBDA(x1,x1*2)(1)")])),
+       {"gs.xlwsNoPrefix": {"1": at(2, "A1", "A10")}, "gs.parameterName": {"1": at(3, "A2", "A11", "A12")},
+        "gs.rangeInBraces": {"1": at(1, "A3")}, "gs.noPrefix": {"1": at(4, "A4", "A7", "A8", "A13")}},
+       "what Excel refused to open; LAMBDA and LET with other names, x1 too, open and show #NAME?", origin="export")
+    fx(c, "pos_half_prefixed.xlsx", google(M.book([formulas(
+        "_xlfn.LAMBDA(a,a*2)(1)", "_xlfn.LET(r,1,r+1)", "_xlfn.LAMBDA(_xlpm.r,_xlpm.r*2)(1)", "_xlfn.LET(_xlpm.x1,1,_xlpm.x1+1)")])),
+       {"gs.parameterNoPrefix": {"1": at(2, "A1", "A2")}}, "the function has its prefix and the parameter has not: the book does not open",
        origin="export")
+    codes = ["yyyy-mm-dd", "dd.mm.yyyy", "mmm", "0.00", "#,##0.00", "0.0%", "General", "#,##0", "0%", "@", "0", '""days: ""0']
     fx(c, "pos_text_format.xlsx", google(M.book([formulas(
-        'TEXT(B1,"yyyy-mm-dd")', 'TEXT(B1,"#,##0.00")', 'TEXT(B1,"0")', 'TEXT(B1,"""days: ""0")', "TEXT(B1,C1)", '"TEXT(B1,""yyyy"")"')])),
-       {"gs.textFormat": {"1": at(2, "A1", "A2")}}, "letters in quotes and a format from a cell do not count", origin="export")
+        *[f'TEXT(B1,"{x}")' for x in codes], "TEXT(B1,C1)", '"TEXT(B1,""yyyy"")"', 'TEXT(B1,"ГГГГ")',
+        after='<conditionalFormatting sqref="B1"><cfRule type="expression" priority="1"><formula>TEXT(B1,"ГГГГ")="2025"</formula></cfRule>'
+              '</conditionalFormatting>')])),
+       {"gs.textLetters": {"1": at(3, "A1", "A2", "A3")}, "gs.textError": {"1": at(4, "A4", "A5", "A6", "A7")},
+        "gs.textSilent": {"1": at(1, "A8")}}, "the code as text, an error, another number without an error; the last seven and the rule are fine",
+       origin="export")
     fx(c, "pos_rule.xlsx", google(M.book([formulas("1", after='<conditionalFormatting sqref="B1"><cfRule type="expression" priority="1">'
                                                               '<formula>REGEXMATCH(D1,"^a")</formula></cfRule></conditionalFormatting>')])),
        places={"rule": {"gs.googleOnly": 1}}, origin="export", note="a function of Google in a rule is written as it is")
     fx(c, "pos_resaved.xlsx", M.book([formulas(frozen("FLATTEN(B1:C2)", "1"))]), {"gs.frozen": {"1": at(1, "A1")}},
        "no signs of the export, the stand-in function stays", origin="trace")
+    fx(c, "pos_saved_by_excel.xlsx", M.book([formulas("_xludf.UNIQUE(B1:B7)", '"_xludf.UNIQUE("', "_xlfn.UNIQUE(B1:B7)")]),
+       {"unknownSaved": {"1": at(1, "A1")}}, "Excel saved a function it did not know; the export is not seen any more")
     fx(c, "neg_mac_excel.xlsx", google(M.book([formulas("UNIQUE(B1:B7)")]), app=True),
        note="the namespaces of Excel for Mac and docProps/app.xml: not Google")
     fx(c, "neg_macro_function.xlsm", M.book([formulas("TEXTJOIN(B1,B2)", 'TEXT(B1,"yyyy")')], ext="xlsm", vba=True),

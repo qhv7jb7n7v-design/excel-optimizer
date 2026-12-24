@@ -28,6 +28,7 @@ SWITCH TAKE TEXTAFTER TEXTBEFORE TEXTJOIN TEXTSPLIT TOCOL TOROW UNIQUE VALUETOTE
 XMATCH XOR""".split())
 GOOGLE_ONLY = set("""ARRAYFORMULA ARRAY_CONSTRAIN COUNTUNIQUE COUNTUNIQUEIFS FLATTEN GOOGLEFINANCE GOOGLETRANSLATE DETECTLANGUAGE
 IMPORTDATA IMPORTFEED IMPORTHTML IMPORTRANGE IMPORTXML ISEMAIL ISURL ISDATE JOIN QUERY REGEXMATCH SORTN SPARKLINE SPLIT""".split())
+WONT_OPEN = {"xlwsNoPrefix", "parameterName", "parameterNoPrefix", "rangeInBraces"}
 VOLATILE = {"NOW", "TODAY", "RAND", "RANDBETWEEN", "OFFSET", "INDIRECT", "CELL", "INFO", "RANDARRAY"}
 DUMMY = "__XLUDF.DUMMYFUNCTION"
 FIRST = 5
@@ -39,7 +40,7 @@ CALL = re.compile(r"(?<![\w.])((?:_xl\w*\.)*)([A-Za-z_][\w.]*)\(")
 PATH = re.compile(r"\[[^\[\]]*\.xl\w+\]", re.I)
 WHOLE = re.compile(r"(?<![\w.$:])(?:\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d+:\$?\d+)(?![\w.(:])", re.I)
 CELLS = re.compile(r"(?<![\w.$\\?])\$?[A-Z]{1,3}\$?\d{1,7}(?![\w.(\\?])", re.I)
-ADDRESS = re.compile(r"(?:[a-z]{1,3}\d{1,7}|r\d*(?:c\d*)?|c\d*)$", re.I)  # A1, R, C, R1C1: no name of a parameter in Excel
+ROW_COLUMN = re.compile(r"(?:[rc]|r\d*c\d*)$", re.I)                       # an R1C1 address that is no A1 address; r5 is both
 BRACES = re.compile(r"\{([^{}]*)\}")
 PLAIN = re.compile(r'""|#[A-Z/0-9]+[!?]?|[-+]?[\d.]+(?:E[-+]?\d+)?|TRUE|FALSE|[\s,;]', re.I)
 CELL_F = (rb"<%sc\b([^>]*)>\s*<%sf\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)(?:/>|>([^<]*)</%sf\s*>)"
@@ -58,9 +59,9 @@ def bare(text):
     return ESCAPED.sub("_", QUOTED.sub("_", STRING.sub('""', text)))
 
 
-def arguments(text, name):
-    """The arguments of every call of `name`, as they are written."""
-    for m in re.finditer(rf"(?<![\w.])(?:_xl\w*\.)*{name}\(", text, re.I):
+def arguments(text, name, prefix="*"):
+    """The arguments of every call of `name`, as they are written. prefix: "*" with or without _xlfn., "+" with, "{0}" without."""
+    for m in re.finditer(rf"(?<![\w.])(?:_xl\w*\.){prefix}{name}\(", text, re.I):
         out, i, start, depth = [], m.end(), m.end(), 0
         while i < len(text):
             c = text[i]
@@ -80,10 +81,25 @@ def arguments(text, name):
             i += 1
 
 
-def locale_format(literal):
-    """A format whose letters or separators depend on the language of Excel."""
-    s = re.sub(r"\\.|\"[^\"]*\"|\[[^\]]*\]", "", literal[1:-1].replace('""', '"'))
-    return bool(re.search(r"[ymdhs.,]", s, re.I))
+def parameters(text, prefix):
+    """The names of the parameters of LAMBDA and LET."""
+    for args in arguments(text, "LAMBDA", prefix):
+        yield from (a.strip("[] ") for a in args[:-1])
+    for args in arguments(text, "LET", prefix):
+        yield from args[:-1:2]
+
+
+def format_kind(literal):
+    """What a Russian Excel makes of a format written for an English one (checked with Russian settings only)."""
+    s = literal[1:-1].replace('""', '"')
+    s = re.sub(r"\\.|\"[^\"]*\"|\[[^\]]*\]", "", s)
+    if re.search(r"general", s, re.I):
+        return "textError"
+    if re.search(r"[ymdhs]", s, re.I):
+        return "textLetters"                                              # the code itself instead of a date
+    if re.search(r"[гмдчс]", s, re.I):
+        return "textRussian"                                              # measured only: right in a Russian Excel
+    return "textError" if "." in s else "textSilent" if "," in s else None
 
 
 def google_kinds(text, plain, calls):
@@ -91,18 +107,20 @@ def google_kinds(text, plain, calls):
     out, full = set(), {n.upper() for p, n in calls if not p}
     if DUMMY in plain.upper():
         return {"frozenRest" if "COMPUTED_VALUE" in text else "frozen"}
-    out |= {"noPrefix"} if full & FUTURE else set()
     out |= {"googleOnly"} if full & GOOGLE_ONLY else set()
-    if "SORT" in full:
-        out.add("sortNoPrefix")
-    names = [a for f in ("LAMBDA", "LET") for args in arguments(text, f) for a in (args[:-1] if f == "LAMBDA" else args[:-1:2])]
-    if any(ADDRESS.match(a) for a in names):
-        out.add("parameterName")
+    if full & {"SORT", "FILTER"}:                                          # the two that need _xlfn._xlws.
+        out.add("xlwsNoPrefix")
+    if any(ROW_COLUMN.match(a) for a in parameters(text, "{0}")):
+        out.add("parameterName")                                          # the form of Google: no prefix anywhere
+    if any(not a.lower().startswith("_xl") for a in parameters(text, "+")):
+        out.add("parameterNoPrefix")                                      # _xlfn.LAMBDA(a,…): half of the prefixes
     if any(PLAIN.sub("", b) for b in BRACES.findall(plain)):
         out.add("rangeInBraces")
+    if full & FUTURE and not out & WONT_OPEN:
+        out.add("noPrefix")
     for args in arguments(text, "TEXT"):
-        if len(args) == 2 and STRING.fullmatch(args[1]) and locale_format(args[1]):
-            out.add("textFormat")
+        if len(args) == 2 and STRING.fullmatch(args[1]) and format_kind(args[1]):
+            out.add(format_kind(args[1]))
     return out
 
 
@@ -206,6 +224,7 @@ class Book:
         out |= self.names.kinds(text, sheet)
         calls = CALL.findall(plain)
         out |= {("gs", k) for k in google_kinds(text, plain, calls)}
+        out |= {"unknownSaved"} if any(p.lower().endswith("_xludf.") for p, _ in calls) else set()   # Excel's own mark, any origin
         names = {n.upper() for _, n in calls}
         out |= {("speed", f) for f in names & VOLATILE}
         if WHOLE.search(plain):
@@ -338,6 +357,9 @@ class Book:
             if addresses:
                 return {str(s + 1): {"count": c, "first": a} for s, (c, a) in sorted(v.items())}
             return {"cells": sum(c for c, _ in v.values()), "sheets": len(v)}
+        if addresses:
+            self.cells.pop("gs.textRussian", None)
+            self.places = {k: v for k, v in self.places.items() if k[1] != "gs.textRussian"}
         origin = "export" if self.exported else "trace" if "gs.frozen" in self.cells else None
         if addresses and not origin:                              # GSHEET-001 says nothing of a book that is not Google's
             self.cells = {k: v for k, v in self.cells.items() if k[:3] != "gs."}
