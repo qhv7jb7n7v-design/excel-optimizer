@@ -1461,22 +1461,6 @@
         }
       }
     },
-    "ui.optimize.notDone.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "What will not be done, and why (%1$lld)"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Что не будет сделано и почему (%1$lld)"
-          }
-        }
-      }
-    },
     "ui.optimize.notOffered.nothingToGain": {
       "localizations": {
         "en": {
@@ -1489,22 +1473,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$@: выигрыша нет"
-          }
-        }
-      }
-    },
-    "ui.optimize.notOffered.title": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not offered (%1$lld)"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Не предлагается (%1$lld)"
           }
         }
       }
@@ -1877,54 +1845,6 @@
         }
       }
     },
-    "ui.optimize.risk.high": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "high risk"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "высокий риск"
-          }
-        }
-      }
-    },
-    "ui.optimize.risk.low": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "low risk"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "низкий риск"
-          }
-        }
-      }
-    },
-    "ui.optimize.risk.medium": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "medium risk"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "средний риск"
-          }
-        }
-      }
-    },
     "ui.optimize.save": {
       "localizations": {
         "en": {
@@ -1953,22 +1873,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Оптимизация"
-          }
-        }
-      }
-    },
-    "ui.optimize.selection.risk": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Risk of the selection: %1$@"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Риск выбранного: %1$@"
           }
         }
       }

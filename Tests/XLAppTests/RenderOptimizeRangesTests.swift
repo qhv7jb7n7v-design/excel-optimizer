@@ -340,9 +340,9 @@ private let noData = opportunityID("RANGE-001.noData")
         #expect(!screen.notDone.isEmpty && planRawKeys(in: screen) == [])
         let text = ReportText(language: language)
         let title = text.localizer.string(
-            UIKey.optimizeNotDoneTitle.rawValue, [.integer(Int64(screen.notDone.count))])
-        let opened = OptimizeNotes(title: title, notes: screen.notDone, text: text, isExpanded: true)
-        let folded = OptimizeNotes(title: title, notes: screen.notDone, text: text)
+            UIKey.optimizeKeptTitle.rawValue, [.integer(Int64(screen.kept.count))])
+        let opened = OptimizeNotes(title: title, notes: screen.kept, text: text, isExpanded: true)
+        let folded = OptimizeNotes(title: title, notes: screen.kept, text: text)
         let heights = try [folded, opened].map { try #require(rendered($0.frame(width: pages[0]))).height }
         #expect(heights[1] > heights[0], "\(heights)")
         try expectDrawn(opened.padding(24), "reasons-\(language.rawValue)")
