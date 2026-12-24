@@ -984,16 +984,18 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             facts.formulas += 1
             if !verdict.isEmpty { facts.add(verdict, at: cell) }
             if isError {
-                facts.addSaved(CellError(error, hasMetadata: hot.pointee.errorHasMetadata), own: !verdict.marks.isDisjoint(with: .ownCause), at: cell)
+                facts.addSaved(
+                    CellError(error, hasMetadata: hot.pointee.errorHasMetadata),
+                    own: !verdict.marks.isDisjoint(with: .ownCause), at: cell)
             } else if !hot.pointee.hasValue, !hot.pointee.isText {
                 facts.withoutValue += 1
             }
             if !error.isEmpty, !isError, CellError(error) != .other { facts.google.frozenErrors.add(cell) }
             verdict = FormulaVerdict()
-            error = ""
         } else if isError {
             facts.kinds[.errorConstant, default: CellHits()].add(cell)
         }
+        error = ""
     }
 
     private func judgePlace(_ formula: String, _ place: FormulaPlace?) {

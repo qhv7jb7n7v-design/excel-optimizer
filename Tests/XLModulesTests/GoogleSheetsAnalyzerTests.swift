@@ -84,6 +84,24 @@ private func kinds(_ formula: String, isExport: Bool = true) -> [GoogleKind] {
     }
 }
 
+extension GoogleFixtureTests {
+    /// The text of an error belongs to its cell: the next one starts without it.
+    @Test func anErrorBeforeAFrozenFormulaIsNotItsOwn() async throws {
+        let frozen = "<f>IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),1)</f>"
+        let sheet =
+            "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData><row r=\"1\">"
+            + "<c r=\"A1\" t=\"e\"><v>#N/A</v></c><c r=\"B1\">\(frozen)<v>1</v></c>"
+            + "<c r=\"C1\" t=\"str\">\(frozen)<v>#REF!</v></c><c r=\"D1\" t=\"str\">\(frozen)<v>text</v></c>"
+            + "</row></sheetData></worksheet>"
+        let report = try await withFile(zip(smallWorkbook(sheet: sheet)), extension: "xlsx") {
+            try await analyze(at: $0).output.report
+        }
+        #expect(report.origin == .trace)
+        #expect(report.frozenErrors == 1)
+        #expect(report.sheets.first?.kinds.first?.count == 3)
+    }
+}
+
 @Suite struct GoogleFormsTests {
     private static let formulas: [(String, [GoogleKind])] = [
         ("SORT(A1:A3)", [.xlwsNoPrefix]), ("SUM(filter(A1:A3,B1:B3))", [.xlwsNoPrefix]),
