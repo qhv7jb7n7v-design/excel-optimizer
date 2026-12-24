@@ -87,7 +87,7 @@ private func problems(_ findings: [Finding], _ language: ReportLanguage) async t
         #expect(heads.last?.contains(ru ? "случаев: 2" : "cases: 2") == true, "\(heads)")
         let places = try #require(lines.first { $0.contains("sheet1") })
         #expect(places.contains("B2:C9") && places.contains("sheet2"), "\(places)")
-        #expect(lines.contains { $0.hasPrefix(ru ? "  - Чем грозит: " : "  - What it can lead to: ") })
+        #expect(lines.contains(ru ? "  - **Почему важно**" : "  - **Why it matters**"))
         let fix =
             ru ? "  - Можно исправить: Удаление неиспользуемых имён" : "  - Can be fixed by: Removal of unused names"
         #expect(lines.filter { $0 == fix }.count == 1, "\(lines)")
@@ -102,9 +102,16 @@ private func problems(_ findings: [Finding], _ language: ReportLanguage) async t
             ], .en)
         #expect(lines.filter { $0.hasPrefix("### ") } == ["### File"])
         #expect(lines.filter { $0.hasPrefix("- ") }.count == 3)
-        #expect(lines.filter { $0.hasPrefix("  - What it can lead to") }.count == 1)  // of the orphan part only
-        let orphan = try #require(lines.firstIndex { $0.hasPrefix("  - What it can lead to") })
+        #expect(lines.count { $0.hasPrefix("  - **") } == 2)  // the two labels of the orphan part only
+        let orphan = try #require(lines.firstIndex { $0 == "  - **Why it matters**" })
         #expect(orphan == lines.lastIndex { $0.hasPrefix("- ") }.map { $0 + 1 })
+    }
+
+    @Test(arguments: ReportLanguage.allCases)
+    func aWarningSaysWhatItCanLeadTo(language: ReportLanguage) async throws {
+        let lines = try await problems([finding("A-01.orphanPart", .warning)], language)
+        #expect(lines.contains(language == .ru ? "  - **Чем грозит**" : "  - **What it can lead to**"))
+        #expect(!lines.contains { $0.contains(language == .ru ? "Почему важно" : "Why it matters") })
     }
 
     @Test(arguments: ReportLanguage.allCases)

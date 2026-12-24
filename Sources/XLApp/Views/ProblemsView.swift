@@ -56,8 +56,8 @@ private struct ProblemRow: View {
                 ForEach(problem.wordings.indices, id: \.self) { index in
                     line(problem.wordings[index]).padding(.leading, 12)
                 }
-                if let why = problem.why { line(why).foregroundStyle(.secondary) }
-                if let advice = problem.advice { line(advice).foregroundStyle(.secondary) }
+                if let why = problem.why { labelled(why) }
+                if let advice = problem.advice { labelled(advice) }
                 if let fix = problem.fix { line(fix) }
                 DisclosureGroup(text(.details)) {
                     FindingDetails(finding: finding, text: text)
@@ -65,6 +65,17 @@ private struct ProblemRow: View {
                 .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func labelled(_ fact: ReportFact) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(fact.label).fontWeight(.semibold)
+            line(fact.value)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.top, 2)
+        // one stop: the label and what it labels
+        .accessibilityElement(children: .combine)
     }
 
     private func line(_ words: String) -> some View {

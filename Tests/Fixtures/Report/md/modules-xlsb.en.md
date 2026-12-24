@@ -26,19 +26,25 @@ An optimized copy cannot be saved because:
 ### Links
 
 - `A-02.externalLinksPresent` — Links to other workbooks or sources: 1.
-  - What it can lead to: The workbook depends on other files; without them values may become stale.
-  - What to do: Check that every link is still needed.
+  - **Why it matters**
+    - The workbook depends on other files; without them values may become stale.
+  - **What to do**
+    - Check that every link is still needed.
   - Objects: /xl/externalLinks/externalLink1.bin
 
 ### Sheets
 
 - `A-02.hiddenSheets` — Hidden sheets: 1.
-  - What it can lead to: Hidden sheets may hold data you do not expect to pass on.
-  - What to do: Check them before sending the file.
+  - **Why it matters**
+    - Hidden sheets may hold data you do not expect to pass on.
+  - **What to do**
+    - Check them before sending the file.
   - Objects: /xl/worksheets/sheet2.bin
 - `A-02.veryHiddenSheets` — “Very hidden” sheets (not listed by Excel’s Unhide command): 1.
-  - What it can lead to: Such sheets are not listed in Excel and may hold data you do not expect to pass on.
-  - What to do: Check them in the VBA editor before sending the file.
+  - **Why it matters**
+    - Such sheets are not listed in Excel and may hold data you do not expect to pass on.
+  - **What to do**
+    - Check them in the VBA editor before sending the file.
   - Objects: /xl/worksheets/sheet3.bin
 
 ### File
@@ -51,8 +57,10 @@ An optimized copy cannot be saved because:
   - The part /xl/slicers/slicer1.bin has no content type.
   - The part /xl/styles.bin has no content type.
   - The part /xl/tables/table1.bin has no content type.
-  - What it can lead to: Excel may repair the workbook when it opens it.
-  - What to do: Open the workbook in Excel and save it again.
+  - **What it can lead to**
+    - Excel may repair the workbook when it opens it.
+  - **What to do**
+    - Open the workbook in Excel and save it again.
   - Objects: /xl/comments1.bin; /xl/externalLinks/externalLink1.bin; /xl/pivotCache/pivotCacheDefinition1.bin; /xl/pivotTables/pivotTable1.bin; /xl/slicers/slicer1.bin; /xl/styles.bin; /xl/tables/table1.bin
 
 ## Modules

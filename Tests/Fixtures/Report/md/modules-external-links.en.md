@@ -22,8 +22,10 @@
 ### Links
 
 - `A-02.externalLinksPresent` — Links to other workbooks or sources: 2.
-  - What it can lead to: The workbook depends on other files; without them values may become stale.
-  - What to do: Check that every link is still needed.
+  - **Why it matters**
+    - The workbook depends on other files; without them values may become stale.
+  - **What to do**
+    - Check that every link is still needed.
   - Objects: /xl/externalLinks/externalLink1.xml; /xl/externalLinks/externalLink2.xml
 
 ## Modules

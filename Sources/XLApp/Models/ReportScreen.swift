@@ -69,8 +69,10 @@ public struct ReportProblemRow: Sendable, Equatable, Identifiable {
     /// The head of the row and its details: code, module and places.
     public let finding: ReportFindingRow
     public let wordings: [String]
-    /// Whole lines: "What it can lead to: …".
-    public let why, advice, fix: String?
+    /// A label of its own and the text under it.
+    public let why, advice: ReportFact?
+    /// A whole line: "Can be fixed by: …".
+    public let fix: String?
 
     public var id: Int { finding.id }
 }

@@ -3622,13 +3622,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What to do: %1$@"
+            "value": "What to do"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Что делать: %1$@"
+            "value": "Что делать"
           }
         }
       }
@@ -3878,13 +3878,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What it can lead to: %1$@"
+            "value": "What it can lead to"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Чем грозит: %1$@"
+            "value": "Чем грозит"
+          }
+        }
+      }
+    },
+    "md.problems.whyNote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Why it matters"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почему важно"
           }
         }
       }
