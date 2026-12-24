@@ -79,13 +79,14 @@ public struct ProblemDigest: Sendable {
         if subjects.count > placeLimit { places.append(more(subjects.count - placeLimit)) }
 
         let kind = ProblemCatalog.kind(of: code)
+        let advice = findings.allSatisfy(ProblemCatalog.isInNames) ? "adviceNames" : "advice"
         let severity = findings.map(\.severity).max() ?? .info
         return Problem(
             code: code, severity: severity, head: head, wordings: listed,
             whyLabel: localizer.string(severity == .info ? "md.problems.whyNote" : "md.problems.why"),
             adviceLabel: localizer.string("md.problems.advice"),
             why: kind.map { _ in localizer.string("problem.\(code.rawValue).why") },
-            advice: kind.map { _ in localizer.string("problem.\(code.rawValue).advice") }, places: places,
+            advice: kind.map { _ in localizer.string("problem.\(code.rawValue).\(advice)") }, places: places,
             fix: kind?.operation.map { localizer.string("md.optimize.opname.\($0.rawValue)") })
     }
 }

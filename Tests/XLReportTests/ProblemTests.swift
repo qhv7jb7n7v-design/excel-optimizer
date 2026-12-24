@@ -160,7 +160,23 @@ private func problems(_ findings: [Finding], _ language: ReportLanguage) async t
                 "Лист Лист: формул со связью, которой нет в книге, – 2. "
                     + "Первые адреса: A2, A3."
             ])
-        #expect(!warning.note.isEmpty)
+        #expect(warning.note == localizer.string("problem.opening.note"))
+
+        // names alone may go with an operation; a formula of a cell stays
+        let name = Finding(
+            code: FindingCode(rawValue: "A-08.lostLinks"), severity: .warning,
+            message: LocalizedText(key: "finding.A-08.lostLinksInNames", arguments: [.integer(1)]), subjects: [])
+        func note(_ findings: [Finding]) -> String? {
+            OpeningWarning(findings, localizer: localizer, redaction: redaction)?.note
+        }
+        #expect(note([other, name]) == localizer.string("problem.opening.noteNames"))
+        #expect(note([name, lost]) == warning.note)
+        func advice(_ findings: [Finding]) -> String? {
+            ProblemDigest(findings, localizer: localizer, redaction: redaction, describe: { _ in "" })
+                .topics.first?.problems.first?.advice
+        }
+        #expect(advice([name]) == localizer.string("problem.A-08.lostLinks.adviceNames"))
+        #expect(advice([name, lost]) == localizer.string("problem.A-08.lostLinks.advice"))
         #expect(ProblemTopic.allCases.first == .opening)
     }
 

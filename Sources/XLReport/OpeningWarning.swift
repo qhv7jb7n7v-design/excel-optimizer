@@ -6,7 +6,7 @@ public struct OpeningWarning: Sendable, Equatable {
     public let title: String
     /// One line for each finding; the names of sheets are as the caller lets them out.
     public let reasons: [String]
-    /// The cause is in the original, the copy behaves the same.
+    /// The cause is in the original, and the copy behaves the same; of names alone: their removal may help.
     public let note: String
 
     /// nil: nothing in `findings` says so.
@@ -17,6 +17,7 @@ public struct OpeningWarning: Sendable, Equatable {
         guard !found.isEmpty else { return nil }
         title = localizer.string("problem.opening.title")
         reasons = found.map { localizer.text($0.message, redaction: redaction) }
-        note = localizer.string("problem.opening.note")
+        note = localizer.string(
+            found.allSatisfy(ProblemCatalog.isInNames) ? "problem.opening.noteNames" : "problem.opening.note")
     }
 }

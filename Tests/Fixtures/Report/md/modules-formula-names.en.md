@@ -25,13 +25,13 @@
   - **What it can lead to**
     - A formula or a name refers to a deleted column of a table: Table\[\#REF!\]. In our check Excel did not open such a workbook.
   - **What to do**
-    - Take the workbook from a backup, or create it again in the program it came from.
+    - If nothing uses these names, try the removal of unused names (it needs your confirmation) and check the copy in Excel. Otherwise take the workbook from a backup, or create it again in the program it came from.
   - Objects: /xl/workbook.xml
 - Warning: `A-08.lostLinks` — Names with a link the workbook does not have: 2.
   - **What it can lead to**
     - A formula or a name refers to a link to another workbook that is not in the file. In our check Excel did not open such a workbook.
   - **What to do**
-    - Take the workbook from a backup, or create it again in the program it came from.
+    - If nothing uses these names, try the removal of unused names (it needs your confirmation) and check the copy in Excel. Otherwise take the workbook from a backup, or create it again in the program it came from.
   - Objects: /xl/workbook.xml
 
 ### Formulas

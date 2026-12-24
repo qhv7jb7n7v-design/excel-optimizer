@@ -7057,6 +7057,22 @@
         }
       }
     },
+    "problem.A-08.lostColumns.adviceNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If nothing uses these names, try the removal of unused names (it needs your confirmation) and check the copy in Excel. Otherwise take the workbook from a backup, or create it again in the program it came from."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если этими именами ничто не пользуется, попробуйте удаление неиспользуемых имён (нужно подтверждение) и проверьте копию в Excel. Иначе возьмите книгу из резервной копии или создайте её заново в программе, из которой она получена."
+          }
+        }
+      }
+    },
     "problem.A-08.lostColumns.why": {
       "localizations": {
         "en": {
@@ -7085,6 +7101,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Возьмите книгу из резервной копии или создайте её заново в программе, из которой она получена."
+          }
+        }
+      }
+    },
+    "problem.A-08.lostLinks.adviceNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If nothing uses these names, try the removal of unused names (it needs your confirmation) and check the copy in Excel. Otherwise take the workbook from a backup, or create it again in the program it came from."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если этими именами ничто не пользуется, попробуйте удаление неиспользуемых имён (нужно подтверждение) и проверьте копию в Excel. Иначе возьмите книгу из резервной копии или создайте её заново в программе, из которой она получена."
           }
         }
       }
@@ -7661,6 +7693,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Причина в исходной книге: формулы мы не меняем, поэтому копия поведёт себя так же."
+          }
+        }
+      }
+    },
+    "problem.opening.noteNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cause is in names of the original workbook. If nothing uses them, the removal of unused names (with your confirmation) may clear it. Otherwise the copy will behave the same."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Причина – в именах исходной книги. Если ими ничто не пользуется, удаление неиспользуемых имён (с подтверждением) может её убрать. Иначе копия поведёт себя так же."
           }
         }
       }

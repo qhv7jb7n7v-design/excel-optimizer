@@ -105,7 +105,9 @@ Levels: **error** — something in the file is broken or cannot be read; **warni
 weight; **note** — good to know. Everything else the analysis noticed is folded into “Notes” below the section.
 
 If the app says that the workbook may not open in Excel, it says so once more before a copy is saved. The cause is in the
-original workbook: the app does not change formulas, so the copy behaves the same.
+original workbook: the app does not change formulas, so the copy behaves the same. Names are the exception: if the cause is
+in a name that nothing uses, the [removal of unused names](#removal-of-unused-names) may clear it. Check such a copy in
+Excel.
 
 The app only shows formulas with errors: references to deleted cells, names that have lost their reference, references to
 links the workbook does not have, errors saved in cells. Formulas of `.xlsb` workbooks are not checked.
