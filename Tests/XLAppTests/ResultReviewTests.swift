@@ -135,6 +135,53 @@ private let source = PlanSource(name: "book.xlsx", size: 40_000)
         #expect(view.checkLines.map(\.symbol) == ["checkmark.circle", "checkmark.circle"])
     }
 
+    /// The card of the names holds groups, and the report names the groups: "not selected" is said of the card only
+    /// when none was, and of the groups that were left when some were. The exported report says the same.
+    @Test(arguments: [[], ["broken"], ["broken", "ordinary"]], ReportLanguage.allCases)
+    func theGroupsOfNamesThatWereLeft(taken: [String], language: ReportLanguage) async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let ids = ["broken", "ordinary"].map { OpportunityID(rawValue: "NAME-001." + $0) }
+        // "broken" is ticked in the card from the start
+        var clicks: [OpportunityID] = taken.isEmpty ? [] : [NameCardID.card]
+        if taken.contains("ordinary") { clicks.append(ids[1]) }
+        let (session, found) = await openedSession(try folder.copy("NAME-001/pos_groups_all.xlsx"))
+        let model = try #require(found)
+        await model.settle()
+        for id in clicks {
+            model.toggle(id)
+            await model.settle()
+        }
+        model.requestSave()
+        if case .confirming(let asked) = model.phase { model.confirm(Set(asked)) }
+        model.save(to: folder.url.appending(path: "copy.xlsx"))
+        await model.writeTask?.value
+        guard case .result(let report) = model.phase else { throw ExportError.noReport }
+        try #require(report.selected.filter(ids.contains).count == taken.count)
+
+        let context = OptimizeContext(model: model, source: source)
+        let words = Localizer(language: language)
+        let presenter = PlanPresenter(language: language)
+        func line(_ name: String) -> String {
+            words.string(UIKey.optimizeResultNotSelected.rawValue, [.literal(name)])
+        }
+        let card = line(words.t(.optimizeNamesTitle))
+        let groups = ids.map { line(presenter.cardTitle($0)) }
+        let expected = taken.isEmpty ? [card] : taken.count == 1 ? [groups[1]] : []
+        // the screen without a copy is made of the same lines
+        for outcome in [ResultScreen.Outcome.saved, .nothingToOptimize] {
+            let screen = OptimizeSection.resultScreen(report, outcome: outcome, context: context, language: language)
+            #expect(screen.notDone.map(\.text).filter(([card] + groups).contains) == expected)
+        }
+
+        // the exported report goes by the groups themselves
+        let exported = try JSONDecoder().decode(
+            OptimizationReport.self, from: try session.exportOptimization(.json).data)
+        #expect(
+            exported.opportunities.filter { ids.contains($0.id) && $0.selected }.map(\.id)
+                == ids.prefix(taken.count).map { $0 })
+    }
+
     /// М-5: one operation shares its saving with nobody.
     @Test func theSharedPartIsSaidOfTwoOperationsOnly() async throws {
         let book = try await PlannedBook("PKG-003/pos_calcchain.xlsx")

@@ -197,19 +197,28 @@ public struct ResultPresenter: Sendable {
         var notes: [ResultNote] = []
         // the sheets without data that stay are named one by one: a line for the operation would say it twice
         let namesSheets = plan.notDone.contains { $0.code == "RANGE-001.tailNoData" }
-        for card in plan.cards
-        where !report.selected.contains(card.id) && !(card.id == RangeTrimOptimizer.noDataID && namesSheets) {
-            notes.append(
-                ResultNote(
-                    id: notes.count + 1,
-                    text: localizer.string(UIKey.optimizeResultNotSelected.rawValue, [.literal(card.title)]),
-                    details: []))
+        for card in plan.cards where !(card.id == RangeTrimOptimizer.noDataID && namesSheets) {
+            for name in notSelected(card, report) {
+                notes.append(
+                    ResultNote(
+                        id: notes.count + 1,
+                        text: localizer.string(UIKey.optimizeResultNotSelected.rawValue, [.literal(name)]),
+                        details: []))
+            }
         }
         for note in plan.notOffered + plan.notDone {
             notes.append(
                 ResultNote(id: notes.count + 1, text: note.text, details: [note.code] + note.objects))
         }
         return notes
+    }
+
+    /// The card of the names is not an operation, its groups are: the report knows only them. Without any it is the
+    /// card that was not selected, otherwise the groups that were left, by the names of the table.
+    private func notSelected(_ card: PlanCard, _ report: ExecutionReport) -> [String] {
+        guard !card.groups.isEmpty else { return report.selected.contains(card.id) ? [] : [card.title] }
+        let left = card.groups.filter { !report.selected.contains($0.id) }
+        return left.count == card.groups.count ? [card.title] : left.map { titles.cardTitle($0.id) }
     }
 
     // MARK: Nothing to optimize
