@@ -583,7 +583,8 @@ private struct PartStart {
 
     /// Other programs begin a drawing in SVG with a DTD; Excel loads no part with one.
     var isDrawingWithDTD: Bool {
-        let words = String(decoding: (bytes ?? []).filter { $0 != 0 }, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+        let words = String(decoding: (bytes ?? []).filter { $0 != 0 }, as: UTF8.self).split(
+            whereSeparator: \.isWhitespace)
         guard let index = words.firstIndex(where: { $0.hasSuffix("<!DOCTYPE") }), index + 1 < words.count else {
             return false
         }

@@ -1025,15 +1025,16 @@ private func expected(_ card: String) throws -> [String: Expected] {
 
     /// LINK-001 missed a chart in an unusual place: its old number leads to another book, or to none when the link it
     /// uses is gone. The writer refuses the copy, and `validate` finds it by itself.
-    @Test(arguments: [
-        ("pos_chart_shift.xlsx", [1], "/customXml/chart1.xml"),
-        ("pos_chart_custom_xml.xlsx", [1], "/customXml/chart1.xml"),
-        ("pos_chart_custom_xml.xlsx", [1, 2], "/customXml/chart1.xml"),
-        ("pos_chart_data.xlsx", [1], "/xl/data/chart.dat"), ("pos_chart_data.xlsx", [2], "/xl/data/chart.dat"),
-        ("neg_chart_data_utf16.xlsx", [1], "/xl/data/chart.dat"),
-        ("neg_chart_data_utf16.xlsx", [2], "/xl/data/chart.dat"),
-        ("neg_user_data.xlsx", [1], "/customXml/item1.xml"), ("neg_user_data.xlsx", [2], "/customXml/item1.xml"),
-    ] as [(String, Set<Int>, String)])
+    @Test(
+        arguments: [
+            ("pos_chart_shift.xlsx", [1], "/customXml/chart1.xml"),
+            ("pos_chart_custom_xml.xlsx", [1], "/customXml/chart1.xml"),
+            ("pos_chart_custom_xml.xlsx", [1, 2], "/customXml/chart1.xml"),
+            ("pos_chart_data.xlsx", [1], "/xl/data/chart.dat"), ("pos_chart_data.xlsx", [2], "/xl/data/chart.dat"),
+            ("neg_chart_data_utf16.xlsx", [1], "/xl/data/chart.dat"),
+            ("neg_chart_data_utf16.xlsx", [2], "/xl/data/chart.dat"),
+            ("neg_user_data.xlsx", [1], "/customXml/item1.xml"), ("neg_user_data.xlsx", [2], "/customXml/item1.xml"),
+        ] as [(String, Set<Int>, String)])
     func aForgottenNumberOfAnUnusualPartIsCaught(_ fixture: String, links: Set<Int>, name: String) async throws {
         let subject = try await Subject(Fixtures.url("LINK-001/\(fixture)"))
         let part = PartName(rawValue: name)
