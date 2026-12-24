@@ -101,9 +101,15 @@ struct StyleResolver: Sendable {
                 id, names: mergedCut, samples: mergedSamples,
                 moves: moves.filter { $0.isMerge } + (unusedCut.isEmpty ? shifts : []))
         }
+        let normal = Set(basis.names.filter(\.isNormal).map(\.sample))
+        let mergesIntoNormal = gone.contains { sample in
+            basis.formatsBySample[Int(sample)] > 0 && into[Int(sample)].map(normal.contains) == true
+        }
         return Resolution(
             changes: changes,
-            outcome: StyleOutcome(unusedNames: unusedCut.count, mergedNames: mergedCut.count, removedSamples: gone.count))
+            outcome: StyleOutcome(
+                unusedNames: unusedCut.count, mergedNames: mergedCut.count, removedSamples: gone.count,
+                mergesIntoNormal: mergesIntoNormal))
     }
 
     /// The position of the name that stays of each look, among those `unused` leaves.

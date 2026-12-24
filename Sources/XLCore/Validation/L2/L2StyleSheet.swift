@@ -191,13 +191,14 @@ struct L2StyleText: Sendable {
 package enum StyleSheetRehearsal {
     /// Of the uses of a name in other parts nothing is said here.
     package static func accepts(
-        _ cut: StyleSheetCut, merging: Bool, limits: ReadLimits, open: () throws(PartReadError) -> any ByteSource
+        _ cut: StyleSheetCut, outcome: StyleOutcome, limits: ReadLimits,
+        open: () throws(PartReadError) -> any ByteSource
     ) throws(PartReadError) -> Bool {
         let (source, edited) = (try open(), try open())
         do throws(SheetFormError) {
             let before = try L2StyleSheet.read(source, limits: limits)
             let after = try L2StyleSheet.read(PatchedSource(edited, patches: cut.patches), limits: limits)
-            return before.removal(in: after, merging: merging) != nil
+            return before.removal(in: after, merging: outcome.mergedNames > 0)?.matches(outcome) ?? false
         } catch {
             return false
         }
@@ -219,6 +220,12 @@ struct L2StyleRemoval: Sendable {
     fileprivate init(names: Int, samples: Int) {
         self.names = names
         self.samples = samples
+    }
+
+    /// The one comparison with the numbers of the plan, at the rehearsal and after the write.
+    func matches(_ outcome: StyleOutcome) -> Bool {
+        names == outcome.unusedNames + outcome.mergedNames && samples == outcome.removedSamples
+            && moved <= outcome.mergedNames && lonely <= outcome.unusedNames
     }
 }
 

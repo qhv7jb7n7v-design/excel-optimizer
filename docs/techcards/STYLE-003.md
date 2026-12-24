@@ -8,7 +8,7 @@ STYLE-003 отвечает на вопрос «откуда в галерее с
 
 Главное свойство (проверяется L2, V-07, и эталоном): **для каждой ячейки, строки и столбца результата видимый стиль тот же, что в исходнике; каждый оставленный именованный стиль имеет то же имя и то же содержание; каждое имя, на которое ссылается таблица, на месте; всё вне `styles.xml` и атрибутов `xfId` не изменено побайтно**.
 
-Эталон: `Tools/fixtures/style_reference.py` (`plan_named`, `apply_named`, `verify_named`), проверка: `python3 -I Tools/fixtures/make_style_fixtures.py check Tests/Fixtures` — 218/218 (вместе с O-06 и A-04, см. «Фикстуры»).
+Эталон: `Tools/fixtures/style_reference.py` (`plan_named`, `apply_named`, `verify_named`), проверка: `python3 -I Tools/fixtures/make_style_fixtures.py check Tests/Fixtures` — 244/244 (вместе с O-06 и A-04, см. «Фикстуры»).
 
 > Номера разделов ECMA-376 Part 1 — по 5-му изданию, **кроме** §18.3.1.10 (`cfRule`), §18.8.14 (`dxf`), §18.8.15 (`dxfs`): их сверили в RANGE-003 (22.12.2026). Остальные номера (§18.8.7–18.8.10 `cellStyle`, `cellStyles`, `cellStyleXfs`, `cellXfs`, §18.8.45 `xf`, §18.5.1.3 `tableColumn`) — **по памяти, не проверены**; перед утверждением сверить по оглавлению MS-OI29500, как сделано в RANGE-003. Утверждения «встречается в корпусе» — факты замера 22.12.2026 (`scan.py`, скретчпад), не спецификация. Поведение Excel, не проверенное на файле, помечено **не проверено**; список для режиссёра — в п. 11. Содержимое `corpus/private/` не цитируется: только числа и `cNNN`.
 
@@ -241,7 +241,7 @@ public struct NamedStyleCleanup: Codable, Sendable {
 
 ## Фикстуры
 
-Генератор и проверка: `Tools/fixtures/make_style_fixtures.py` (общий для A-04, STYLE-003 и O-06; пишет `Tests/Fixtures/STYLE-003/`), ожидания: `Tests/Fixtures/STYLE-003/expected.json` (написаны по описаниям вручную, не из вывода эталона). Проверка: `python3 -I Tools/fixtures/make_style_fixtures.py check Tests/Fixtures` — 218/218 вместе с фикстурами других операций (68 фикстур и 150 проверок подмен: L2 обязана отвергнуть копию, где удалён используемый или встроенный стиль, изменён оставшийся, испорчен лист). Strict OOXML и .xlsb обслуживает общий набор F-01.
+Генератор и проверка: `Tools/fixtures/make_style_fixtures.py` (общий для A-04, STYLE-003 и O-06; пишет `Tests/Fixtures/STYLE-003/`), ожидания: `Tests/Fixtures/STYLE-003/expected.json` (написаны по описаниям вручную, не из вывода эталона). Проверка: `python3 -I Tools/fixtures/make_style_fixtures.py check Tests/Fixtures` — 244/244 вместе с фикстурами других операций (68 фикстур и 150 проверок подмен: L2 обязана отвергнуть копию, где удалён используемый или встроенный стиль, изменён оставшийся, испорчен лист). Strict OOXML и .xlsb обслуживает общий набор F-01.
 
 | Фикстура | Что проверяет |
 | --- | --- |

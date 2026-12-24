@@ -2,27 +2,33 @@
  "neg_merge_apply_flags.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {},
+  "mergesIntoNormal": false,
   "note": "a flag of the sample differs: not the same look",
   "offered": false
  },
  "neg_merge_builtins.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {},
+  "mergesIntoNormal": false,
   "note": "two built-in styles of one look both stay",
   "offered": false
  },
  "neg_merge_extension.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {},
+  "mergesIntoNormal": false,
   "note": "a style with an extension is neither taken away nor taken into",
   "offered": false
  },
@@ -31,9 +37,11 @@
    "macroFunction"
   ],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {},
+  "mergesIntoNormal": false,
   "note": "a formula asks for the name of a style",
   "offered": false
  },
@@ -42,56 +50,68 @@
    "unexpectedMarkup"
   ],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {},
+  "mergesIntoNormal": false,
   "note": "nobody says which style is Normal",
   "offered": false
  },
  "neg_merge_outline.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {},
+  "mergesIntoNormal": false,
   "note": "nothing goes into an outline style: it is not in the gallery",
   "offered": false
  },
  "neg_merge_sample_unknown.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {},
+  "mergesIntoNormal": false,
   "note": "a sample with content nobody knows stays with its name",
   "offered": false
  },
  "neg_merge_sample_zero.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {},
+  "mergesIntoNormal": false,
   "note": "a name on the sample 0 stays (K-1)",
   "offered": false
  },
  "neg_merge_two_table_names.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {},
+  "mergesIntoNormal": false,
   "note": "both names are used by a table",
   "offered": false
  },
  "pos_merge_basic.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {
    "Alpha 2": "Alpha"
   },
+  "mergesIntoNormal": false,
   "note": "two used styles of one look: the longer name goes, its cells move",
   "offered": true,
   "samplesAfter": 2
@@ -99,11 +119,13 @@
  "pos_merge_builtin.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {
    "Zz": "Title"
   },
+  "mergesIntoNormal": false,
   "note": "the built-in name stays even when it is longer",
   "offered": true,
   "samplesAfter": 2
@@ -111,11 +133,13 @@
  "pos_merge_font_by_content.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {
    "Alpha 2": "Alpha"
   },
+  "mergesIntoNormal": false,
   "note": "different fontId, equal fonts: the same look",
   "offered": true,
   "samplesAfter": 2
@@ -123,23 +147,56 @@
  "pos_merge_into_normal.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {
    "Normal 2": "Normal"
   },
+  "mergesIntoNormal": true,
   "note": "a copy of Normal gives its cells to the sample 0",
   "offered": true,
   "samplesAfter": 1
  },
+ "pos_merge_into_normal_macro.xlsm": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": true,
+   "usedRangeChange": true
+  },
+  "into": {
+   "Normal 2": "Normal"
+  },
+  "mergesIntoNormal": true,
+  "note": "macros: empty cells that now look like Normal leave the used range",
+  "offered": true,
+  "samplesAfter": 1
+ },
+ "pos_merge_into_normal_unused.xlsx": {
+  "blockers": [],
+  "flags": {
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
+  },
+  "into": {
+   "Alpha 2": "Alpha",
+   "Normal 2": "Normal"
+  },
+  "mergesIntoNormal": false,
+  "note": "no cell format is on the copy of Normal: no cell changes",
+  "offered": true,
+  "samplesAfter": 2
+ },
  "pos_merge_macro_book.xlsm": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": true
+   "macrosMayUseStyleNames": true,
+   "usedRangeChange": false
   },
   "into": {
    "Alpha 2": "Alpha"
   },
+  "mergesIntoNormal": false,
   "note": "macros: a line about style names besides the confirmation",
   "offered": true,
   "samplesAfter": 2
@@ -147,11 +204,13 @@
  "pos_merge_numfmt_by_code.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {
    "P 2": "P"
   },
+  "mergesIntoNormal": false,
   "note": "equal apply flags",
   "offered": true,
   "samplesAfter": 2
@@ -159,11 +218,13 @@
  "pos_merge_repeated_name.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {
    "Beta 2": "Beta"
   },
+  "mergesIntoNormal": false,
   "note": "two names Same: neither goes nor takes another in",
   "offered": true,
   "samplesAfter": 4
@@ -171,11 +232,13 @@
  "pos_merge_revision_uid.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {
    "Alpha 2": "Alpha"
   },
+  "mergesIntoNormal": false,
   "note": "xr:uid differs between the two and does not matter",
   "offered": true,
   "samplesAfter": 2
@@ -183,11 +246,13 @@
  "pos_merge_sample_zero.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {
    "Twin": "Normal"
   },
+  "mergesIntoNormal": true,
   "note": "a name on the sample 0 stays; the one on its own sample goes into Normal",
   "offered": true,
   "samplesAfter": 1
@@ -195,11 +260,13 @@
  "pos_merge_shared_sample.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {
    "Alpha 2": "Alpha"
   },
+  "mergesIntoNormal": false,
   "note": "two names of one sample: the name goes, the sample stays",
   "offered": true,
   "samplesAfter": 2
@@ -207,11 +274,13 @@
  "pos_merge_table_in_custom_xml.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {
    "Alpha": "Alpha 2"
   },
+  "mergesIntoNormal": false,
   "note": "a table holds a name wherever it lies",
   "offered": true,
   "samplesAfter": 2
@@ -219,11 +288,13 @@
  "pos_merge_table_name.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {
    "A": "Kept name"
   },
+  "mergesIntoNormal": false,
   "note": "a name a table uses is the one that stays",
   "offered": true,
   "samplesAfter": 2
@@ -231,11 +302,13 @@
  "pos_merge_visible.xlsx": {
   "blockers": [],
   "flags": {
-   "macrosMayUseStyleNames": false
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
   },
   "into": {
    "A": "Beta"
   },
+  "mergesIntoNormal": false,
   "note": "a visible style is preferred over a hidden one with a shorter name",
   "offered": true,
   "samplesAfter": 2

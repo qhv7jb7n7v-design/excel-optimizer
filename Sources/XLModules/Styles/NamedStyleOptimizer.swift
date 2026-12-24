@@ -50,7 +50,7 @@ public struct NamedStyleOptimizer: Optimizer {
         var bytes: Int64 = 0
         for change in plan.changes {
             guard case .editStyles(let edit) = change.action else { continue }
-            switch try StyleCutCheck.locate(edit, in: change.part, package, context.limits, merging: false) {
+            switch try StyleCutCheck.locate(edit, in: change.part, package, context.limits, outcome: plan.styles) {
             case .success(let tally): bytes += tally.names.reduce(0, +) + tally.samples.reduce(0, +)
             case .failure(let refusal): return OptimizerOutput(findings: [finding(refusal)])
             }
@@ -93,11 +93,12 @@ enum StyleCutCheck {
     /// `CancellationError` only.
     static func locate(
         _ edit: StyleSheetEdit, in part: PartName, _ package: any ReadOnlyPackage, _ limits: ReadLimits,
-        merging: Bool
+        outcome: StyleOutcome?
     ) throws -> Outcome {
+        guard let outcome else { return .failure(.unexpectedMarkup) }
         do {
             let cut = try StyleSheetCutter.locate(edit, in: package.stream(part), limits: limits)
-            let isAccepted = try StyleSheetRehearsal.accepts(cut, merging: merging, limits: limits) {
+            let isAccepted = try StyleSheetRehearsal.accepts(cut, outcome: outcome, limits: limits) {
                 () throws(PartReadError) in
                 try package.stream(part)
             }

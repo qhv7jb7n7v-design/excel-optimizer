@@ -32,6 +32,26 @@ private func edit(_ basis: StyleBasis) throws -> StyleSheetEdit {
 private struct Unexpected: Error {}
 
 @Suite struct StyleResolverTests {
+    /// The formats of sample 1 go to `Normal`, on sample 0 or elsewhere. Without formats nothing goes there.
+    @Test(arguments: [(3, 0, true), (0, 0, false), (3, 2, true), (3, 3, false)] as [(UInt32, UInt32, Bool)])
+    func cellsThatGoToNormalAreSaid(uses: UInt32, target: UInt32, expected: Bool) throws {
+        func twin(_ rank: UInt32, _ canGo: Bool) -> StyleTwin { StyleTwin(look: 1, rank: rank, canGo: canGo) }
+        let basis = StyleBasis(
+            part: styles, samples: 4, formats: 9, formatsBySample: [1, uses, 1, 1],
+            names: (0..<4).map { sample in
+                StyleName(
+                    sample: sample, isUnused: false,
+                    twin: sample == 1 ? twin(1, true) : (sample == target ? twin(0, false) : nil),
+                    isNormal: sample == 0 || sample == 2)
+            })
+        let selection = StyleSelection(
+            basis: basis, unusedNames: nil, equalNames: OpportunityID(rawValue: "STYLE-002"))
+        let outcome = try #require(StyleResolver(selection)).resolve().outcome
+        #expect(
+            outcome
+                == StyleOutcome(unusedNames: 0, mergedNames: 1, removedSamples: 1, mergesIntoNormal: expected))
+    }
+
     @Test func anUnusedNameGoesWithItsSample() throws {
         let basis = basis([4, 2, 0], [name(0), name(1), name(2, unused: true)])
         #expect(

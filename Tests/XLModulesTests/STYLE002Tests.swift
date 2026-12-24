@@ -25,7 +25,10 @@ private func propose(_ url: URL, declined: Set<WriteConfirmation> = []) async th
 private func fixture(_ name: String) -> URL { Fixtures.url("STYLE-002/\(name)") }
 
 /// `Normal`, then the names, each on a sample of its own with the given font; the cells are on the samples of `used`.
-private func book(_ names: [(String, font: Int)], used: [Int]) -> [UInt8] {
+/// `samples`: the sample of each name, when some share one; `fonts`: more of them after the two.
+private func book(
+    _ names: [(String, font: Int)], used: [Int], fonts: String = "", samples numbers: [Int]? = nil
+) -> [UInt8] {
     let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
     var parts = smallWorkbook(sheet: "<worksheet xmlns=\"\(main)\"><sheetData/></worksheet>")
@@ -39,14 +42,17 @@ private func book(_ names: [(String, font: Int)], used: [Int]) -> [UInt8] {
     func xf(_ font: Int, _ sample: Int? = nil) -> String {
         "<xf fontId=\"\(font)\"\(sample.map { " xfId=\"\($0)\"" } ?? "")/>"
     }
-    let samples = xf(0) + names.map { xf($0.font) }.joined()
+    let numbers = numbers ?? Array(1...names.count)
+    let count = (numbers.max() ?? 0) + 1
+    let samples =
+        xf(0) + (1..<count).compactMap { numbers.firstIndex(of: $0) }.map { xf(names[$0].font) }.joined()
     let formats = xf(0, 0) + used.map { xf(names[$0 - 1].font, $0) }.joined()
-    let styles = names.enumerated().map { "<cellStyle name=\"\($1.0)\" xfId=\"\($0 + 1)\"/>" }.joined()
+    let styles = names.enumerated().map { "<cellStyle name=\"\($1.0)\" xfId=\"\(numbers[$0])\"/>" }.joined()
     parts.append(
         PackagePart(
             "xl/styles.xml",
-            "<styleSheet xmlns=\"\(main)\"><fonts><font><sz val=\"11\"/></font><font><sz val=\"12\"/></font></fonts>"
-                + "<cellStyleXfs count=\"\(names.count + 1)\">\(samples)</cellStyleXfs>"
+            "<styleSheet xmlns=\"\(main)\"><fonts><font><sz val=\"11\"/></font><font><sz val=\"12\"/></font>\(fonts)</fonts>"
+                + "<cellStyleXfs count=\"\(count)\">\(samples)</cellStyleXfs>"
                 + "<cellXfs count=\"\(used.count + 1)\">\(formats)</cellXfs><cellStyles count=\"\(names.count + 1)\">"
                 + "<cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>\(styles)</cellStyles></styleSheet>"))
     return zip(parts)
@@ -112,10 +118,13 @@ private enum MergeReference {
                 }
                 let found = try #require(source.opportunities.first, "\(file)")
                 let holdsMacros = file.hasSuffix(".xlsm")
+                let mergesIntoNormal = try #require(expected.object?["mergesIntoNormal"]?.bool, "\(file)")
+                var confirmations: Set<WriteConfirmation> = [.namedStyleMerge]
+                if holdsMacros { confirmations.insert(.macrosMayUseStyleNames) }
+                if holdsMacros, mergesIntoNormal { confirmations.insert(.usedRangeChange) }
+                #expect(try source.plan([operation]).styles?.mergesIntoNormal == mergesIntoNormal, "\(file)")
                 #expect(found.id == operation && found.benefit == .tidy && found.risk == .medium, "\(file)")
-                #expect(
-                    Set(found.confirmations)
-                        == (holdsMacros ? [.namedStyleMerge, .macrosMayUseStyleNames] : [.namedStyleMerge]), "\(file)")
+                #expect(Set(found.confirmations) == confirmations, "\(file)")
                 #expect(!found.selectedByDefault, "\(file)")
 
                 let copy = folder.appending(path: file)
@@ -130,7 +139,7 @@ private enum MergeReference {
                 pairs.append([source.url.path, copy.path])
                 wanted.append((file, Array(into.keys)))
             }
-            #expect(pairs.count == 13, "\(pairs.count)")
+            #expect(pairs.count == 15, "\(pairs.count)")
             let answers = try #require(try MergeReference.answers(pairs), "the reference failed")
             for (answer, want) in Swift.zip(answers, wanted) {
                 #expect(answer.problems == [], "\(want.file)")
@@ -166,6 +175,34 @@ private enum MergeReference {
         #expect(output.opportunities.isEmpty && output.examples.isEmpty)
         #expect(output.findings.map(\.code.rawValue) == ["STYLE-002.duplicateNamedStyles"])
         #expect(output.findings.first?.message.arguments == [.integer(1)])
+    }
+
+    /// The module reads the look past the comment and L2 does not: to L2 `Odd` and `Odd 2` went without a twin. Said
+    /// before the write, it costs nobody the copy.
+    @Test func whatTheNumbersOfL2WouldRefuseIsAFinding() async throws {
+        let whole = "<font><sz val=\"13\"/></font>"
+        for (font, isOffered) in [(whole, true), ("<font><!-- x --><sz val=\"13\"/></font>", false)] {
+            let bytes = book(
+                [("Alpha", 1), ("Alpha 2", 1), ("Odd", 2), ("Odd 2", 2)], used: [1, 2], fonts: font,
+                samples: [1, 2, 3, 3])
+            try await withFile(bytes, extension: "xlsx") { url in
+                let output = try await propose(url)
+                #expect(output.opportunities.isEmpty != isOffered, "\(font)")
+                #expect(output.findings.map(\.code.rawValue) == (isOffered ? [] : ["STYLE-002.unexpectedMarkup"]))
+                // alone the cleanup of unused names says nothing of looks
+                let source = try await RangeSource(url, optimizers: [NamedStyleOptimizer()])
+                #expect(source.opportunities.map(\.id) == [unused], "\(font)")
+            }
+        }
+    }
+
+    /// It is asked only where cells go to `Normal`.
+    @Test func aRefusedUsedRangeLeavesAFinding() async throws {
+        let output = try await propose(fixture("pos_merge_into_normal_macro.xlsm"), declined: [.usedRangeChange])
+        #expect(output.opportunities.isEmpty)
+        #expect(output.findings.map(\.code.rawValue) == ["STYLE-002.duplicateNamedStyles"])
+        let other = try await propose(fixture("pos_merge_macro_book.xlsm"), declined: [.usedRangeChange])
+        #expect(other.opportunities.count == 1)
     }
 
     @Test func examplesNameWhatGoes() async throws {

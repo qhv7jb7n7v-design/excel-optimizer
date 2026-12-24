@@ -311,7 +311,8 @@ def asks_style_names(parts):
 
 def plan_merge(parts, macros=False):
     """Named styles whose samples look the same become one. Run after apply_named when STYLE-003 is selected too."""
-    none = {"offered": False, "removed": [], "into": {}, "flags": {"macrosMayUseStyleNames": False}}
+    none = {"offered": False, "removed": [], "into": {}, "mergesIntoNormal": False,
+            "flags": {"macrosMayUseStyleNames": False, "usedRangeChange": False}}
     st = sheet_styles(parts)
     if st is None or not st[1]["cellStyleXfs"]:
         return {**none, "blockers": ["noStyleSheet"]}
@@ -354,8 +355,14 @@ def plan_merge(parts, macros=False):
         return {**none, "blockers": ["macroFunction"]}
     if into and not any(s.get("builtinId") == "0" for s in L["cellStyles"]):
         return {**none, "blockers": ["unexpectedMarkup"]}
-    return {"offered": bool(into), "blockers": [], "removed": sorted(into), "into": into,
-            "move": move, "flags": {"macrosMayUseStyleNames": bool(macros and into)}}
+    # Excel drops empty cells whose format is that of a cell without one: the used range may get smaller
+    number = lambda e: int(e.get("xfId", "0"))
+    normal = {0} | {number(s) for s in L["cellStyles"] if s.get("builtinId") == "0"} | {number(x) for x in L["cellXfs"][:1]}
+    left = {number(s) for s in L["cellStyles"] if s.get("name") not in into}
+    to_normal = any(move.get(x, x) != x and move[x] in normal and x not in left for x in map(number, L["cellXfs"]))
+    return {"offered": bool(into), "blockers": [], "removed": sorted(into), "into": into, "move": move,
+            "mergesIntoNormal": to_normal,
+            "flags": {"macrosMayUseStyleNames": bool(macros and into), "usedRangeChange": bool(macros and to_normal)}}
 
 
 def apply_merge(parts, plan):

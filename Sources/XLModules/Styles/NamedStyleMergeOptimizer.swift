@@ -39,7 +39,7 @@ public struct NamedStyleMergeOptimizer: Optimizer {
         }
 
         let holdsMacros = MacroPresence.isLikely(in: context)
-        let confirmations: [WriteConfirmation] =
+        var confirmations: [WriteConfirmation] =
             [.namedStyleMerge] + (holdsMacros ? [.macrosMayUseStyleNames] : [])
         func opportunity(_ id: OpportunityID, _ part: StyleChangePart, _ heuristic: SizeEstimate?)
             -> OptimizationOpportunity
@@ -55,18 +55,22 @@ public struct NamedStyleMergeOptimizer: Optimizer {
         let merge = opportunity(Self.opportunityID, .equalNames, nil)
         let unused = opportunity(NamedStyleOptimizer.opportunityID, .unusedNames, nil)
         var bytes: Int64 = 0
+        var mergesIntoNormal = false
         for selection in [[merge], graph.removed.isEmpty ? [] : [merge, unused]] where !selection.isEmpty {
             let plan = try Planner(policy: context.policy, opportunities: selection)
                 .plan(selection: Set(selection.map(\.id)))
+            if plan.styles?.mergesIntoNormal == true { mergesIntoNormal = true }
             for change in plan.changes {
                 guard case .editStyles(let edit) = change.action else { continue }
-                switch try StyleCutCheck.locate(edit, in: change.part, package, context.limits, merging: true) {
+                switch try StyleCutCheck.locate(edit, in: change.part, package, context.limits, outcome: plan.styles) {
                 case .success(let tally):
                     if selection.count == 1 { bytes = tally.names.reduce(0, +) + tally.samples.reduce(0, +) }
                 case .failure(let refusal): return OptimizerOutput(findings: [finding(refusal.rawValue)])
                 }
             }
         }
+        // Excel drops the empty cells that now look like Normal, and macros may go through fewer rows
+        if holdsMacros, mergesIntoNormal { confirmations.append(.usedRangeChange) }
         let arguments: [TextArgument] = [.integer(Int64(merged.count))]
         guard declined.isDisjoint(with: confirmations) else {
             return OptimizerOutput(findings: [
