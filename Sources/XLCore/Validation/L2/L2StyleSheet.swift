@@ -1008,19 +1008,15 @@ struct L2StyleSearch {
 /// sheet of Excel 4. A name has spaces and signs in it, so it is looked for at every place of the text, comments
 /// included. Macros nobody can read say nothing: the user was asked about them.
 struct L2StyleMacros: Sendable {
-    /// Folded, in the order of their bytes: at each place of a text the names that go on like it are a range of them.
-    private let names: [[UInt8]]
     private let keys: [String]
-    /// The first of `names` that begins with this byte or a greater one.
-    private let starts: [Int]
+    /// nil: more names than anybody can look for; a macro may say any of them.
+    private let search: L2ManyNames?
 
     init(_ spellings: [String]) {
         // Basic and formulas write a quote inside a text twice
         let texts = Set(spellings + spellings.map { $0.replacing("\"", with: "\"\"") }).subtracting([""])
         keys = texts.map(L2Fold.of)
-        let sorted = keys.map { Array($0.utf8) }.sorted { $0.lexicographicallyPrecedes($1) }
-        names = sorted
-        starts = (0...256).map { byte in sorted.firstIndex { Int($0[0]) >= byte } ?? sorted.count }
+        search = L2ManyNames(keys)
     }
 
     func areSaid(
@@ -1032,7 +1028,7 @@ struct L2StyleMacros: Sendable {
         }
         for module in project.modules {
             if Task.isCancelled { throw .cancelled }
-            if areSaid(in: module) { return true }
+            if try areSaid(in: module) { return true }
         }
         guard let found = project.mentionedInForms(keys, fold: L2Fold.ofBinary) else { throw .cancelled }
         return found.contains(true)
@@ -1045,37 +1041,119 @@ struct L2StyleMacros: Sendable {
         } catch {
             if error == .cancelled || Task.isCancelled { throw .cancelled }
         }
+        if reader.isCancelled { throw .cancelled }
         return reader.found
     }
 
-    func areSaid(in text: String) -> Bool {
-        Array(L2Fold.ofBinary(text).utf8).withUnsafeBufferPointer { text in
-            text.indices.contains { isSaid(text, at: $0) }
+    func areSaid(in text: String) throws(SheetFormError) -> Bool {
+        guard let search else { return true }
+        var steps = 0
+        return try search.areSaid(in: L2Fold.ofBinary(text), steps: &steps)
+    }
+}
+
+/// Finds whether a text has any of many names in it (Aho and Corasick, 1975): the time grows with the text and does not
+/// depend on how long the names are, how many, or how much of them the text repeats.
+struct L2ManyNames: Sendable {
+    /// Of all the names together: nine bytes of memory for each of theirs.
+    static let maxBytes = 1 << 26
+    /// How many bytes of a text are read between two looks at the cancellation.
+    static let cancellationStep = 1 << 16
+    private static let match: Int32 = -1
+
+    // The tree of the names, in the order of their bytes: the first child of a node is the node after it. A name that
+    // begins with another one is left out, so a node without children is the end of a name, and nothing else is.
+    // Node 0 is the empty text.
+    private var bytes: [UInt8] = [0]
+    /// The next child of the same parent, with a greater byte; 0: none.
+    private var siblings: [Int32] = [0]
+    /// The longest other node its text ends with; `match`: the text ends with a name.
+    private var fallbacks: [Int32] = [0]
+    /// The children of node 0 by their byte; 0: none.
+    private var first = [Int32](repeating: 0, count: 256)
+
+    /// nil: they are longer than `maxBytes`.
+    init?(_ names: [String]) {
+        guard names.reduce(0, { $0 + $1.utf8.count }) <= Self.maxBytes else { return nil }
+        let sorted = names.map { Array($0.utf8) }.sorted { $0.lexicographicallyPrecedes($1) }
+        /// The nodes of the last name: `path[n]` is its first `n` bytes.
+        var path: [Int32] = [0]
+        var last: [UInt8] = []
+        for name in sorted where !name.isEmpty {
+            let shared = zip(name, last).prefix { $0 == $1 }.count
+            if !last.isEmpty, shared == last.count { continue }
+            for depth in shared..<name.count {
+                let node = Int32(bytes.count)
+                bytes.append(name[depth])
+                siblings.append(0)
+                fallbacks.append(0)
+                if depth == 0 {
+                    first[Int(name[0])] = node
+                } else if depth == shared {
+                    siblings[Int(path[depth + 1])] = node
+                }
+                if depth == shared { path.removeSubrange((depth + 1)...) }
+                path.append(node)
+            }
+            fallbacks[bytes.count - 1] = Self.match
+            last = name
+        }
+        setFallbacks()
+    }
+
+    /// Level by level: what a node falls back to is shorter than its own text.
+    private mutating func setFallbacks() {
+        var waiting = first.filter { $0 != 0 && fallbacks[Int($0)] != Self.match }
+        var index = 0
+        var steps = 0
+        while index < waiting.count {
+            let parent = Int(waiting[index])
+            index += 1
+            // its text ends with a name: nobody comes further
+            guard fallbacks[parent] != Self.match else { continue }
+            var child = parent + 1
+            while child != 0 {
+                if fallbacks[child] != Self.match {
+                    let target = next(after: fallbacks[parent], bytes[child], &steps)
+                    fallbacks[child] = fallbacks[Int(target)] == Self.match ? Self.match : target
+                    waiting.append(Int32(child))
+                }
+                child = Int(siblings[child])
+            }
         }
     }
 
-    private func isSaid(_ text: UnsafeBufferPointer<UInt8>, at start: Int) -> Bool {
-        var (low, high) = (starts[Int(text[start])], starts[Int(text[start]) + 1])
-        var length = 1
-        while low < high {
-            // of names with one beginning the shortest comes first
-            if names[low].count == length { return true }
-            guard start + length < text.count else { return false }
-            let byte = Int(text[start + length])
-            (low, high) = (first(byte, at: length, low, high), first(byte + 1, at: length, low, high))
-            length += 1
+    /// The longest node that the text of `node` and `byte` after it end with.
+    private func next(after node: Int32, _ byte: UInt8, _ steps: inout Int) -> Int32 {
+        var node = node
+        while node != 0 {
+            var child = Int(node) + 1
+            while child != 0, bytes[child] < byte {
+                child = Int(siblings[child])
+                steps += 1
+            }
+            steps += 1
+            if child != 0, bytes[child] == byte { return Int32(child) }
+            node = fallbacks[Int(node)]
+        }
+        return first[Int(byte)]
+    }
+
+    /// `steps` grows by the nodes that were looked at.
+    func areSaid(in text: String, steps: inout Int) throws(SheetFormError) -> Bool {
+        var node: Int32 = 0
+        var untilCheck = 0
+        for byte in text.utf8 {
+            if untilCheck == 0 {
+                if Task.isCancelled { throw .cancelled }
+                untilCheck = Self.cancellationStep
+            }
+            untilCheck -= 1
+            steps += 1
+            node = next(after: node, byte, &steps)
+            if fallbacks[Int(node)] == Self.match { return true }
         }
         return false
-    }
-
-    /// The first name of a range whose byte at `place` is `byte` or greater; all of them are longer than `place`.
-    private func first(_ byte: Int, at place: Int, _ low: Int, _ high: Int) -> Int {
-        var (low, high) = (low, high)
-        while low < high {
-            let middle = (low + high) / 2
-            if Int(names[middle][place]) < byte { low = middle + 1 } else { high = middle }
-        }
-        return low
     }
 }
 
@@ -1083,6 +1161,7 @@ struct L2StyleMacros: Sendable {
 private final class L2MacroSheetReader: XMLTagHandler {
     private let macros: L2StyleMacros
     private(set) var found = false
+    private(set) var isCancelled = false
 
     init(_ macros: L2StyleMacros) {
         self.macros = macros
@@ -1100,8 +1179,12 @@ private final class L2MacroSheetReader: XMLTagHandler {
     }
 
     func textRun(_ value: String, depth: Int) -> XMLDirective {
-        found = macros.areSaid(in: value)
-        return found ? .stop : .proceed
+        do throws(SheetFormError) {
+            found = try macros.areSaid(in: value)
+        } catch {
+            isCancelled = true
+        }
+        return found || isCancelled ? .stop : .proceed
     }
 }
 

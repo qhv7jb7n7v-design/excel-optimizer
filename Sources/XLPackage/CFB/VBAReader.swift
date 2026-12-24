@@ -442,8 +442,11 @@ extension VBAProject {
 }
 
 /// Finds many needles in a text with a rolling hash, one pass per length of a needle: the time does not depend on how
-/// many needles there are. Equal hashes are checked by the bytes.
+/// many needles there are. Equal hashes are checked by the bytes. Of a long needle only the beginning is looked for:
+/// whoever asks keeps what is found, and there are no more passes than `maxLength`.
 package struct SubstringSearch {
+    /// In bytes. Hardly a name that somebody uses is longer.
+    package static let maxLength = 128
     private static let base: UInt64 = 0x9E37_79B9_7F4A_7C15
 
     /// The needles of one length.
@@ -476,9 +479,9 @@ package struct SubstringSearch {
     /// How many times a text is passed: the lengths with a needle still to find.
     var passes: Int { groups.count { !$0.byHash.isEmpty } }
 
-    /// An empty needle is never found.
+    /// An empty needle is never found. One longer than `maxLength` is found where its beginning stands.
     package init(_ keys: [String]) {
-        needles = keys.map { Array($0.utf8) }
+        needles = keys.map { Array($0.utf8.prefix(Self.maxLength)) }
         found = [Bool](repeating: false, count: keys.count)
         var byLength: [Int: Group] = [:]
         for (index, needle) in needles.enumerated() where !needle.isEmpty {

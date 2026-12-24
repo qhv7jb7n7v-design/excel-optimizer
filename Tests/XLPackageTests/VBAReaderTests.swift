@@ -526,6 +526,18 @@ private let source = "Attribute VB_Name = \"Module1\"\r\nRange(\"Rate\")\r\n"
         #expect(project.mentionedInForms(keys) { $0 } == [true, false, true, true])
     }
 
+    /// The time does not grow with the length of the needles: a long one is found where its beginning stands.
+    @Test func longNeedles() {
+        let limit = SubstringSearch.maxLength
+        let start = String(repeating: "x", count: limit - 1)
+        var search = SubstringSearch(
+            (1...3 * limit).map { String(repeating: "y", count: $0) } + [start + "ab", start + "b"])
+        #expect(search.passes == limit)
+        let finished = search.look(in: Array((start + "a").utf8))
+        #expect(finished)
+        #expect(search.found == [Bool](repeating: false, count: 3 * limit) + [true, false])
+    }
+
     /// 32 KB on the disk: 2 000 lengths of names in 4 MiB took hours.
     @Test func manyLengthsInALongForm() throws {
         let project = VBAProject(

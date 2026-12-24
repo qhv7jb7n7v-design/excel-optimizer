@@ -965,3 +965,68 @@ private func merged(_ old: StyleSheetText, to target: Int) -> StyleSheetText {
         #expect(try await differences(from: old, to: merged(old, to: 1), outcome: oneMerged) == refused)
     }
 }
+
+@Suite struct L2ManyNamesTests {
+    /// Against the plain search, on few letters, where names begin, end and stand inside one another.
+    @Test func itAgreesWithThePlainSearch() throws {
+        var random = SystemRandomNumberGenerator()
+        func word(_ length: ClosedRange<Int>, _ letters: String) -> String {
+            String(
+                (0..<Int.random(in: length, using: &random)).map { _ in letters.randomElement(using: &random) ?? "a" })
+        }
+        var hits = 0
+        for round in 0..<20_000 {
+            let letters = ["ab", "abяю", "a б😀"][round % 3]
+            let names = (0..<Int.random(in: 1...12, using: &random)).map { _ in word(0...12, letters) }
+            let text = word(0...40, letters)
+            let bytes = Array(text.utf8)
+            let isSaid = names.contains { name in
+                let name = Array(name.utf8)
+                return !name.isEmpty && name.count <= bytes.count
+                    && (0...(bytes.count - name.count)).contains { bytes[$0..<($0 + name.count)].elementsEqual(name) }
+            }
+            var steps = 0
+            #expect(try L2ManyNames(names)?.areSaid(in: text, steps: &steps) == isSaid, "\(names) | \(text)")
+            hits += isSaid ? 1 : 0
+        }
+        #expect(hits > 2_000 && hits < 18_000)
+    }
+
+    /// Names that the text says almost to the end at every place: the steps go with the text alone.
+    @Test func longNamesCostNoMoreThanShortOnes() throws {
+        let text = String(repeating: "a", count: 200_000)
+        func steps(_ names: [String]) throws -> Int {
+            var steps = 0
+            let search = try #require(L2ManyNames(names))
+            #expect(try !search.areSaid(in: text, steps: &steps))
+            return steps
+        }
+        let run = { String(repeating: "a", count: $0) }
+        for names in [
+            [run(1) + "b"], [run(8_000) + "b"], (1...1_000).map { run($0) + "b" },
+            (0..<1_000).map { run(1_000) + "b\($0)" },
+            (0..<1_000).map { run($0) + "b" + run(1_000 - $0) },
+        ] {
+            #expect(try steps(names) <= 4 * text.utf8.count)
+        }
+    }
+
+    @Test func aLongTextCanBeLeft() async throws {
+        let macros = L2StyleMacros(["b"])
+        let text = String(repeating: "a", count: 100_000)
+        let task = Task {
+            while !Task.isCancelled { await Task.yield() }
+            return Result { () throws(SheetFormError) in try macros.areSaid(in: text) }
+        }
+        task.cancel()
+        #expect(await task.value == .failure(.cancelled))
+    }
+
+    /// Nobody knows then: the copy is refused.
+    @Test func moreNamesThanCanBeLookedFor() throws {
+        let names = (0..<3).map { String(repeating: "abc", count: L2ManyNames.maxBytes / 9 + 1) + "\($0)" }
+        #expect(L2ManyNames(names) == nil)
+        #expect(try L2StyleMacros(names).areSaid(in: ""))
+        #expect(L2ManyNames([]) != nil)
+    }
+}
