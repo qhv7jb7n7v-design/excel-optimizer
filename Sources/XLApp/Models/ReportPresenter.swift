@@ -27,6 +27,7 @@ public struct ReportPresenter: Sendable {
         var weight: ReportModule<ReportWeightMap>?
         var structure: ReportModule<ReportStructure>?
         var images: ReportModule<ReportImages>?
+        var styles: ReportModule<StylesDigest>?
         var heaviest: [ReportCategoryRow] = []
         for entry in snapshot.modules {
             let title = moduleTitle(entry.module)
@@ -43,6 +44,9 @@ public struct ReportPresenter: Sendable {
             case "A-03":
                 let content = (entry.report as? ImagesReport).map { imagesScreen(ImagesDigest($0)) }
                 images = module(entry, title: title, findings: found, content: content)
+            case "A-04":
+                let content = (entry.report as? StyleReport).map(stylesScreen)
+                styles = module(entry, title: title, findings: found, content: content)
             default:
                 break  // a module of a later release: its findings are in the list
             }
@@ -54,6 +58,7 @@ public struct ReportPresenter: Sendable {
             if weight != nil { sections.append(.weightMap) }
             if structure != nil { sections.append(.structure) }
             if images != nil { sections.append(.images) }
+            if styles != nil { sections.append(.styles) }
         }
 
         let groups = [Severity.error, .warning, .info].compactMap { severity -> ReportFindingGroup? in
@@ -71,7 +76,8 @@ public struct ReportPresenter: Sendable {
             errorCount: errors, warningCount: warnings, noteCount: notes,
             findingsSummary: localizer.string(
                 "md.summary.findings", [.integer(Int64(errors)), .integer(Int64(warnings)), .integer(Int64(notes))]),
-            findingGroups: groups, heaviest: heaviest, weightMap: weight, structure: structure, images: images)
+            findingGroups: groups, heaviest: heaviest, weightMap: weight, structure: structure, images: images,
+            styles: styles)
     }
 
     private func summary(_ result: AnalysisResult) -> ReportFileSummary {
@@ -100,6 +106,7 @@ public struct ReportPresenter: Sendable {
             case "A-01": .sectionWeightMap
             case "A-02": .sectionStructure
             case "A-03": .sectionImages
+            case "A-04": .sectionStyles
             case "A-05": .moduleRanges
             case "A-06": .moduleNames
             case "A-07": .moduleLinks

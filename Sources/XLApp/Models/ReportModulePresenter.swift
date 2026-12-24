@@ -127,6 +127,11 @@ extension ReportPresenter {
             externalLinks: links, styles: styleFacts, stylesNote: stylesNote)
     }
 
+    /// On the screen names are as they are; text from the file still can't break a line.
+    func stylesScreen(_ report: StyleReport) -> StylesDigest {
+        StylesDigest(report, localizer: localizer) { safe($0) }
+    }
+
     func imagesScreen(_ digest: ImagesDigest) -> ReportImages {
         let images = digest.topImages.map { image in
             let pixels: PixelSize? = if case .value(let size) = image.pixelSize { size } else { nil }

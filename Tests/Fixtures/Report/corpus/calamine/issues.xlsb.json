@@ -762,6 +762,27 @@
     },
     {
       "findings" : [
+
+      ],
+      "module" : "A-04",
+      "report" : {
+        "part" : {
+          "compressedSize" : 333,
+          "name" : "/xl/styles.bin",
+          "share" : 0.01732029543326745,
+          "uncompressedSize" : 736
+        },
+        "sections" : [
+
+        ],
+        "unavailable" : "binaryWorkbook"
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
         {
           "code" : "RANGE-001.binaryWorkbook",
           "message" : {
@@ -925,7 +946,7 @@
       "warning" : 0
     },
     "modules" : {
-      "completed" : 6,
+      "completed" : 7,
       "failed" : 0,
       "skipped" : 0
     },

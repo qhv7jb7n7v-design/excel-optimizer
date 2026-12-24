@@ -641,6 +641,790 @@
         }
       }
     },
+    "md.a04.examples": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some of the unused:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Например, не используются:"
+          }
+        }
+      }
+    },
+    "md.a04.list.borders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borders"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Границы"
+          }
+        }
+      }
+    },
+    "md.a04.list.cellFormats": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cell formats"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Форматы ячеек"
+          }
+        }
+      }
+    },
+    "md.a04.list.dxfs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats of rules and tables"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Форматы правил и таблиц"
+          }
+        }
+      }
+    },
+    "md.a04.list.fills": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fills"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заливки"
+          }
+        }
+      }
+    },
+    "md.a04.list.fonts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шрифты"
+          }
+        }
+      }
+    },
+    "md.a04.list.numberFormats": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom number formats"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свои числовые форматы"
+          }
+        }
+      }
+    },
+    "md.a04.list.samples": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats of cell styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Форматы стилей ячеек"
+          }
+        }
+      }
+    },
+    "md.a04.list.slicerStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom slicer styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свои стили срезов"
+          }
+        }
+      }
+    },
+    "md.a04.list.tableStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom table styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Свои стили таблиц"
+          }
+        }
+      }
+    },
+    "md.a04.listsHeading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lists of the style table"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Списки таблицы стилей"
+          }
+        }
+      }
+    },
+    "md.a04.named.builtin": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Built-in"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Встроенных"
+          }
+        }
+      }
+    },
+    "md.a04.named.custom": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Своих"
+          }
+        }
+      }
+    },
+    "md.a04.named.duplicateExtra": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Styles over one in each group"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стилей сверх одного в каждой группе"
+          }
+        }
+      }
+    },
+    "md.a04.named.duplicateGroups": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups of styles with the same look"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Групп стилей с одинаковым видом"
+          }
+        }
+      }
+    },
+    "md.a04.named.heldByTables": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Held by a table only"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужных только таблицам"
+          }
+        }
+      }
+    },
+    "md.a04.named.mergeable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can be merged once the unused are gone"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Можно объединить после удаления неиспользуемых"
+          }
+        }
+      }
+    },
+    "md.a04.named.total": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Styles in all"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стилей всего"
+          }
+        }
+      }
+    },
+    "md.a04.named.unused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom, used by no cell"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Своих, которыми не пользуется ни одна ячейка"
+          }
+        }
+      }
+    },
+    "md.a04.namedHeading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cell styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили ячеек"
+          }
+        }
+      }
+    },
+    "md.a04.outOfRange": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "References to formats that are not there: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ссылок на форматы, которых нет в списке: %1$lld."
+          }
+        }
+      }
+    },
+    "md.a04.reference.cfRule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conditional formatting rules"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Правила условного форматирования"
+          }
+        }
+      }
+    },
+    "md.a04.reference.filter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filters and sorting"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Фильтры и сортировка"
+          }
+        }
+      }
+    },
+    "md.a04.reference.pivotFormat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pivot tables"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сводные таблицы"
+          }
+        }
+      }
+    },
+    "md.a04.reference.slicerStyle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Slicer styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили срезов"
+          }
+        }
+      }
+    },
+    "md.a04.reference.table": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tables"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Таблицы"
+          }
+        }
+      }
+    },
+    "md.a04.reference.tableStyle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Table styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили таблиц"
+          }
+        }
+      }
+    },
+    "md.a04.reference.timelineStyle": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Timeline styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили временных шкал"
+          }
+        }
+      }
+    },
+    "md.a04.referencesHeading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where the formats of rules and tables are used"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Где используются форматы правил и таблиц"
+          }
+        }
+      }
+    },
+    "md.a04.section.borders": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borders"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Границы"
+          }
+        }
+      }
+    },
+    "md.a04.section.cellStyleXfs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats of cell styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Форматы стилей ячеек"
+          }
+        }
+      }
+    },
+    "md.a04.section.cellStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names of cell styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена стилей ячеек"
+          }
+        }
+      }
+    },
+    "md.a04.section.cellXfs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cell formats"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Форматы ячеек"
+          }
+        }
+      }
+    },
+    "md.a04.section.dxfs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats of rules and tables"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Форматы правил и таблиц"
+          }
+        }
+      }
+    },
+    "md.a04.section.extLst": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extensions"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расширения"
+          }
+        }
+      }
+    },
+    "md.a04.section.fills": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fills"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заливки"
+          }
+        }
+      }
+    },
+    "md.a04.section.fonts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шрифты"
+          }
+        }
+      }
+    },
+    "md.a04.section.numFmts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number formats"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Числовые форматы"
+          }
+        }
+      }
+    },
+    "md.a04.section.other": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочее"
+          }
+        }
+      }
+    },
+    "md.a04.section.tableStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Table styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили таблиц"
+          }
+        }
+      }
+    },
+    "md.a04.slow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With 1,000 cell styles or more Excel takes noticeably longer to save a workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если стилей ячеек 1 000 и больше, Excel заметно дольше сохраняет книгу."
+          }
+        }
+      }
+    },
+    "md.a04.unavailable.binaryWorkbook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No counts: in a binary workbook (.xlsb) only the weight of the styles is told."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсчёта нет: в двоичной книге (.xlsb) показан только вес стилей."
+          }
+        }
+      }
+    },
+    "md.a04.unavailable.noStyleSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No counts: the workbook has no style table."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсчёта нет: в книге нет таблицы стилей."
+          }
+        }
+      }
+    },
+    "md.a04.unavailable.partTooLarge": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No counts: the style table is too large."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсчёта нет: таблица стилей слишком большая."
+          }
+        }
+      }
+    },
+    "md.a04.unavailable.unreadablePart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No counts: the style table cannot be read."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсчёта нет: таблицу стилей не удалось прочитать."
+          }
+        }
+      }
+    },
+    "md.a04.unavailable.unsupportedEncoding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No counts: the style table is saved in an unusual encoding (not UTF-8)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подсчёта нет: таблица стилей сохранена в необычной кодировке (не UTF-8)."
+          }
+        }
+      }
+    },
+    "md.a04.unknownReferences": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "References in places this program does not know: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ссылок в местах, незнакомых программе: %1$lld."
+          }
+        }
+      }
+    },
+    "md.a04.weight": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the file: %1$@; before compression: %2$@; share of the file: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле: %1$@; без сжатия: %2$@; доля файла: %3$@."
+          }
+        }
+      }
+    },
+    "md.a04.weightHeading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weight of the style table"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вес таблицы стилей"
+          }
+        }
+      }
+    },
     "md.a05.block.outsideCells": {
       "localizations": {
         "en": {
@@ -1745,6 +2529,22 @@
         }
       }
     },
+    "md.column.duplicates": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeated"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторы"
+          }
+        }
+      }
+    },
     "md.column.emptyCells": {
       "localizations": {
         "en": {
@@ -1885,6 +2685,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Вид"
+          }
+        }
+      }
+    },
+    "md.column.list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список"
           }
         }
       }
@@ -2145,6 +2961,22 @@
         }
       }
     },
+    "md.column.total": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In all"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всего"
+          }
+        }
+      }
+    },
     "md.column.uncompressed": {
       "localizations": {
         "en": {
@@ -2157,6 +2989,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Несжатый"
+          }
+        }
+      }
+    },
+    "md.column.unused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не используется"
           }
         }
       }

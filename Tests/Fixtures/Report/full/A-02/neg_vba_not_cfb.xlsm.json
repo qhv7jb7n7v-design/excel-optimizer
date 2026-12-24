@@ -335,6 +335,27 @@
     },
     {
       "findings" : [
+
+      ],
+      "module" : "A-04",
+      "report" : {
+        "part" : {
+          "compressedSize" : 124,
+          "name" : "/xl/styles.xml",
+          "share" : 0.06081412457086807,
+          "uncompressedSize" : 141
+        },
+        "sections" : [
+
+        ],
+        "unavailable" : "unreadablePart"
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
         {
           "code" : "A-05.partUnreadable",
           "message" : {
@@ -475,7 +496,7 @@
       "warning" : 3
     },
     "modules" : {
-      "completed" : 6,
+      "completed" : 7,
       "failed" : 0,
       "skipped" : 0
     },

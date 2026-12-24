@@ -737,6 +737,22 @@
         }
       }
     },
+    "ui.section.styles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Стили"
+          }
+        }
+      }
+    },
     "ui.section.weightMap": {
       "localizations": {
         "en": {

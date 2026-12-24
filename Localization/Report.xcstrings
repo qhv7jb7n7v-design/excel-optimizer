@@ -705,6 +705,86 @@
         }
       }
     },
+    "finding.A-04.duplicateDxfs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeated formats of rules and tables: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторяющихся форматов правил и таблиц: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-04.heavyStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The style table takes %1$@ in the file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Таблица стилей занимает в файле %1$@."
+          }
+        }
+      }
+    },
+    "finding.A-04.manyDxfs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook has many formats of rules and tables: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге много форматов правил и таблиц: %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-04.styleOverview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cell formats: %1$lld; cell styles: %2$lld; formats of rules and tables: %3$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Форматов ячеек: %1$lld; стилей ячеек: %2$lld; форматов правил и таблиц: %3$lld."
+          }
+        }
+      }
+    },
+    "finding.A-04.unusedNamedStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom cell styles no cell uses: %1$lld; cell styles in all: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Своих стилей ячеек, которыми не пользуется ни одна ячейка: %1$lld; всего стилей ячеек: %2$lld."
+          }
+        }
+      }
+    },
     "finding.A-05.partUnreadable": {
       "localizations": {
         "en": {
@@ -2138,13 +2218,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Styles that look the same as another one: %1$lld. They stay in the workbook."
+            "value": "Styles that look the same as another one: %1$lld."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Стилей, которые выглядят так же, как другие: %1$lld. Они остаются в книге."
+            "value": "Стилей, которые выглядят так же, как другие: %1$lld."
           }
         }
       }

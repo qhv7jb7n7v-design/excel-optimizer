@@ -80,6 +80,10 @@ struct ReportSectionContent: View {
                 if let module = screen.images {
                     ReportModuleSection(module: module, text: text) { ImagesView(images: $0, text: text) }
                 }
+            case .styles:
+                if let module = screen.styles {
+                    ReportModuleSection(module: module, text: text) { StylesView(styles: $0, text: text) }
+                }
             case .optimize:
                 if let optimize { OptimizeSection(context: optimize, text: text) }
             }

@@ -663,6 +663,143 @@
     {
       "findings" : [
         {
+          "code" : "A-04.styleOverview",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "integer",
+                "value" : 200
+              },
+              {
+                "kind" : "integer",
+                "value" : 1
+              },
+              {
+                "kind" : "integer",
+                "value" : 0
+              }
+            ],
+            "key" : "finding.A-04.styleOverview"
+          },
+          "severity" : "info",
+          "subjects" : [
+            {
+              "kind" : "part",
+              "part" : "/xl/styles.xml"
+            }
+          ]
+        }
+      ],
+      "module" : "A-04",
+      "report" : {
+        "borders" : {
+          "duplicates" : 0,
+          "total" : 1,
+          "unused" : 0
+        },
+        "cellFormats" : {
+          "duplicates" : 0,
+          "total" : 200,
+          "unused" : 0
+        },
+        "dxfs" : {
+          "distinct" : 0,
+          "duplicates" : 0,
+          "outOfRange" : 0,
+          "references" : [
+
+          ],
+          "total" : 0,
+          "unknownReferences" : 0,
+          "unused" : 0
+        },
+        "fills" : {
+          "duplicates" : 0,
+          "total" : 2,
+          "unused" : 0
+        },
+        "fonts" : {
+          "duplicates" : 0,
+          "total" : 200,
+          "unused" : 0
+        },
+        "namedStyles" : {
+          "builtin" : 1,
+          "custom" : 0,
+          "duplicateExtra" : 0,
+          "duplicateGroups" : 0,
+          "heldByTables" : 0,
+          "mergeable" : 0,
+          "sampleNames" : [
+
+          ],
+          "total" : 1,
+          "unused" : 0
+        },
+        "numberFormats" : {
+          "duplicates" : 0,
+          "total" : 0,
+          "unused" : 0
+        },
+        "part" : {
+          "compressedSize" : 2324,
+          "name" : "/xl/styles.xml",
+          "share" : 0.03635737863925784,
+          "uncompressedSize" : 31461
+        },
+        "samples" : {
+          "duplicates" : 0,
+          "total" : 1,
+          "unused" : 0
+        },
+        "sections" : [
+          {
+            "bytes" : 92,
+            "section" : "cellStyleXfs"
+          },
+          {
+            "bytes" : 95,
+            "section" : "cellStyles"
+          },
+          {
+            "bytes" : 19121,
+            "section" : "cellXfs"
+          },
+          {
+            "bytes" : 10042,
+            "section" : "fonts"
+          },
+          {
+            "bytes" : 101,
+            "section" : "fills"
+          },
+          {
+            "bytes" : 87,
+            "section" : "borders"
+          },
+          {
+            "bytes" : 20,
+            "section" : "numFmts"
+          },
+          {
+            "bytes" : 100,
+            "section" : "tableStyles"
+          },
+          {
+            "bytes" : 1803,
+            "section" : "other"
+          }
+        ],
+        "slicerStyles" : 0,
+        "tableStyles" : 0
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
           "code" : "RANGE-001.tail",
           "message" : {
             "arguments" : [
@@ -835,11 +972,11 @@
   "summary" : {
     "findings" : {
       "error" : 0,
-      "info" : 3,
+      "info" : 4,
       "warning" : 0
     },
     "modules" : {
-      "completed" : 6,
+      "completed" : 7,
       "failed" : 0,
       "skipped" : 0
     },

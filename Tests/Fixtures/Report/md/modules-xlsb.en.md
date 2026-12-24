@@ -19,7 +19,7 @@ An optimized copy cannot be saved because:
 ## Summary
 
 - Errors: 0, warnings: 7, notes: 4
-- Modules completed: 6, failed: 0, skipped: 0
+- Modules completed: 7, failed: 0, skipped: 0
 
 ## File findings
 
@@ -137,6 +137,18 @@ no data (binary .xlsb part)
 Completed
 
 No images.
+
+No findings.
+
+### A-04
+
+Completed
+
+No counts: in a binary workbook (.xlsb) only the weight of the styles is told.
+
+#### Weight of the style table
+
+In the file: 6 B; before compression: 64 B; share of the file: 0.1%.
 
 No findings.
 

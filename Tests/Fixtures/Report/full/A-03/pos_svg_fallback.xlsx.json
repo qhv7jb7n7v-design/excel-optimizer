@@ -378,6 +378,21 @@
       "findings" : [
 
       ],
+      "module" : "A-04",
+      "report" : {
+        "sections" : [
+
+        ],
+        "unavailable" : "noStyleSheet"
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+
+      ],
       "module" : "A-05",
       "report" : {
         "sheets" : [
@@ -495,7 +510,7 @@
       "warning" : 0
     },
     "modules" : {
-      "completed" : 6,
+      "completed" : 7,
       "failed" : 0,
       "skipped" : 0
     },

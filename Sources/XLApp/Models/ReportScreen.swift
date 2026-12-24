@@ -6,7 +6,7 @@ import XLReport
 
 public struct ReportScreen: Sendable {
     public enum Section: String, Sendable, CaseIterable, Identifiable {
-        case overview, findings, weightMap, structure, images, optimize
+        case overview, findings, weightMap, structure, images, styles, optimize
 
         public var id: String { rawValue }
     }
@@ -25,6 +25,7 @@ public struct ReportScreen: Sendable {
     public let weightMap: ReportModule<ReportWeightMap>?
     public let structure: ReportModule<ReportStructure>?
     public let images: ReportModule<ReportImages>?
+    public let styles: ReportModule<StylesDigest>?
 }
 
 public struct ReportFileSummary: Sendable, Equatable {

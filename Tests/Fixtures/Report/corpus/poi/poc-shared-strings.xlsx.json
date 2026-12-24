@@ -318,6 +318,139 @@
     {
       "findings" : [
         {
+          "code" : "A-04.styleOverview",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "integer",
+                "value" : 1
+              },
+              {
+                "kind" : "integer",
+                "value" : 6
+              },
+              {
+                "kind" : "integer",
+                "value" : 0
+              }
+            ],
+            "key" : "finding.A-04.styleOverview"
+          },
+          "severity" : "info",
+          "subjects" : [
+            {
+              "kind" : "part",
+              "part" : "/xl/styles.xml"
+            }
+          ]
+        }
+      ],
+      "module" : "A-04",
+      "report" : {
+        "borders" : {
+          "duplicates" : 0,
+          "total" : 1,
+          "unused" : 0
+        },
+        "cellFormats" : {
+          "duplicates" : 0,
+          "total" : 1,
+          "unused" : 0
+        },
+        "dxfs" : {
+          "distinct" : 0,
+          "duplicates" : 0,
+          "outOfRange" : 0,
+          "references" : [
+
+          ],
+          "total" : 0,
+          "unknownReferences" : 0,
+          "unused" : 0
+        },
+        "fills" : {
+          "duplicates" : 0,
+          "total" : 2,
+          "unused" : 0
+        },
+        "fonts" : {
+          "duplicates" : 2,
+          "total" : 4,
+          "unused" : 1
+        },
+        "namedStyles" : {
+          "builtin" : 6,
+          "custom" : 0,
+          "duplicateExtra" : 0,
+          "duplicateGroups" : 0,
+          "heldByTables" : 0,
+          "mergeable" : 0,
+          "sampleNames" : [
+
+          ],
+          "total" : 6,
+          "unused" : 0
+        },
+        "numberFormats" : {
+          "duplicates" : 0,
+          "total" : 1,
+          "unused" : 0
+        },
+        "part" : {
+          "compressedSize" : 661,
+          "name" : "/xl/styles.xml",
+          "share" : 0.00603195751165783,
+          "uncompressedSize" : 4583
+        },
+        "samples" : {
+          "duplicates" : 12,
+          "total" : 20,
+          "unused" : 14
+        },
+        "sections" : [
+          {
+            "bytes" : 3021,
+            "section" : "cellStyleXfs"
+          },
+          {
+            "bytes" : 477,
+            "section" : "cellStyles"
+          },
+          {
+            "bytes" : 340,
+            "section" : "cellXfs"
+          },
+          {
+            "bytes" : 277,
+            "section" : "fonts"
+          },
+          {
+            "bytes" : 120,
+            "section" : "fills"
+          },
+          {
+            "bytes" : 127,
+            "section" : "borders"
+          },
+          {
+            "bytes" : 74,
+            "section" : "numFmts"
+          },
+          {
+            "bytes" : 147,
+            "section" : "other"
+          }
+        ],
+        "slicerStyles" : 0,
+        "tableStyles" : 0
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
+        {
           "code" : "RANGE-001.unreadableSheet",
           "message" : {
             "arguments" : [
@@ -448,11 +581,11 @@
   "summary" : {
     "findings" : {
       "error" : 0,
-      "info" : 0,
+      "info" : 1,
       "warning" : 1
     },
     "modules" : {
-      "completed" : 6,
+      "completed" : 7,
       "failed" : 0,
       "skipped" : 0
     },

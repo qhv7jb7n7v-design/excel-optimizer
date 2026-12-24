@@ -19,7 +19,7 @@ An optimized copy cannot be saved because:
 ## Summary
 
 - Errors: 0, warnings: 1, notes: 0
-- Modules completed: 6, failed: 0, skipped: 0
+- Modules completed: 7, failed: 0, skipped: 0
 
 ## File findings
 
@@ -96,6 +96,14 @@ No findings.
 Completed
 
 No images.
+
+No findings.
+
+### A-04
+
+Completed
+
+No counts: the workbook has no style table.
 
 No findings.
 

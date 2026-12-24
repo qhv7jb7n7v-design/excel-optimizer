@@ -395,6 +395,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case sectionImages = "ui.section.images"
     case sectionOverview = "ui.section.overview"
     case sectionStructure = "ui.section.structure"
+    case sectionStyles = "ui.section.styles"
     case sectionWeightMap = "ui.section.weightMap"
     case structureCharts = "ui.structure.charts"
     case structureComments = "ui.structure.comments"

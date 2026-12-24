@@ -20,6 +20,9 @@ private let moduleCodes: [String: [String]] = [
         "hugePixelCount", "imageTooLarge", "unreadableImageHeader", "unparsedSource", "externalImage",
         "brokenImageReference", "unreferencedImageRelationship", "partUnreadable",
     ],
+    // A-04 (0.5): the styles; the analyzer says the names STYLE-002 could merge under that operation's code
+    "A-04": ["unusedNamedStyles", "heavyStyles", "duplicateDxfs", "manyDxfs", "styleOverview"],
+    "STYLE-002": ["duplicateNamedStyles"],
     // A-05 (0.3): the codes of the range techcards, and its own for a part that cannot be read
     "A-05": ["partUnreadable"],
     // A-06 and A-07 (0.4): names and external links
@@ -120,8 +123,56 @@ private func report(of url: URL) async throws -> AnalysisReport {
         #expect(Set(texts).count == RuleMergeOptimizer.LimitReason.allCases.count)
     }
 
+    /// A profile of the corpus lets no name of a style out, in JSON or in Markdown.
+    @Test func theCorpusProfileHidesTheNamesOfStyles() async throws {
+        let url = Fixtures.url("A-04/pos_unused_named.xlsx")
+        let runner = AnalysisRunner(analyzers: ModuleCatalog.release01, limits: ReadLimits(), log: QuietLog())
+        let result = try await runner.run(url)
+        let report = AnalysisReport(
+            snapshot: result.snapshot, file: result.file, profile: .corpus, corpusKeyID: "00000000",
+            xloptVersion: "0.0.0-test")
+        let styles = try #require(report.modules.compactMap { $0.report as? StyleReport }.first)
+        let names = try #require(styles.namedStyles?.sampleNames.map(\.value))
+        #expect(names.count == 2)
+        // in a report a person reads the names are the items of a list
+        let readable = MarkdownRenderer(language: .en, sections: ReportSections.release01)
+            .render(report, redaction: testRedaction(.userJSON))
+        #expect(names.allSatisfy { readable.contains("\n- \($0)\n") })
+        let redaction = testRedaction(.corpus)
+        let markdown = MarkdownRenderer(language: .en, sections: ReportSections.release01)
+            .render(report, redaction: redaction)
+        let json = String(decoding: try ReportExport.encode(report, redaction: redaction), as: UTF8.self)
+        for name in names {
+            // the names are short words: a line of the list and a whole string of the JSON
+            #expect(!markdown.contains("\n- \(name)\n") && !json.contains("\"\(name)\""), "\(name)")
+        }
+    }
+
+    /// Too many styles are said in words; no counts, no rows.
+    @Test(arguments: ReportLanguage.allCases)
+    func theSlowNoteAndTheReasonForNoCountsAreWorded(language: ReportLanguage) {
+        let localizer = Localizer(language: language)
+        var report = StyleReport()
+        report.namedStyles = NamedStyleStats(
+            total: 1_000, builtin: 1, custom: 999, unused: nil, heldByTables: nil, duplicateGroups: 0,
+            duplicateExtra: 0, mergeable: nil, sampleNames: [])
+        let digest = StylesDigest(report, localizer: localizer) { $0.value }
+        #expect(digest.slowNote?.contains("1") == true && digest.unavailable == nil)
+        #expect(digest.named.first { $0.id == "unused" }?.value == "—")
+
+        for reason in [
+            StyleUnavailable.noStyleSheet, .unsupportedEncoding, .partTooLarge, .unreadablePart, .binaryWorkbook,
+        ] {
+            var empty = StyleReport()
+            empty.unavailable = reason
+            let digest = StylesDigest(empty, localizer: localizer) { $0.value }
+            #expect(digest.unavailable?.hasPrefix("md.") == false, "\(reason)")
+            #expect(digest.named.isEmpty && digest.lists.isEmpty && digest.slowNote == nil)
+        }
+    }
+
     /// The text of every finding of the fixtures takes its arguments: the fallback of `Localizer` is the key.
-    @Test(arguments: ["A-01", "A-02", "A-03"])
+    @Test(arguments: ["A-01", "A-02", "A-03", "A-04"])
     func findingsOfTheFixturesAreWorded(set: String) async throws {
         for url in try Fixtures.files(set) {
             let report = try await report(of: url)
@@ -143,6 +194,8 @@ private func report(of url: URL) async throws -> AnalysisReport {
             ("A-02/pos_external_links.xlsx", "modules-external-links"),
             ("A-02/pos_xlsb_structure.xlsb", "modules-xlsb"),
             ("A-01/pos_gap_between_entries.xlsx", "modules-weight-map"),
+            ("A-04/pos_named_duplicates.xlsx", "modules-styles"),
+            ("A-04/pos_dxf_kinds.xlsx", "modules-style-formats"),
         ], ReportLanguage.allCases)
     func golden(fixture: (path: String, name: String), language: ReportLanguage) async throws {
         let text = MarkdownRenderer(language: language, sections: ReportSections.release01).render(

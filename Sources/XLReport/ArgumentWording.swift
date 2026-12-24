@@ -52,7 +52,7 @@ extension Localizer {
             word(0) { code in
                 let title = [
                     "A-01": "ui.section.weightMap", "A-02": "ui.section.structure", "A-03": "ui.section.images",
-                    "A-06": "ui.module.names", "A-07": "ui.module.links",
+                    "A-04": "ui.section.styles", "A-06": "ui.module.names", "A-07": "ui.module.links",
                 ][code]
                 return title.map { string($0) }
             }

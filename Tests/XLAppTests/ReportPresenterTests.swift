@@ -198,7 +198,7 @@ private func analyzed(_ path: String, _ language: ReportLanguage) async throws -
     @Test func theWeightMapKeepsRawNumbersForSortingBesideTheWords() async throws {
         let screen = try await analyzed("A-02/pos_charts.xlsx", .ru)
 
-        #expect(screen.sections == [.overview, .findings, .weightMap, .structure, .images])
+        #expect(screen.sections == [.overview, .findings, .weightMap, .structure, .images, .styles])
         let map = try #require(screen.weightMap?.content)
         #expect(map.categories.map(\.footprint) == map.categories.map(\.footprint).sorted(by: >))
         #expect(map.parts.map(\.footprint) == map.parts.map(\.footprint).sorted(by: >))
@@ -215,6 +215,30 @@ private func analyzed(_ path: String, _ language: ReportLanguage) async throws -
         #expect(!structure.sheets.isEmpty)
         #expect(structure.names.count == 6)
         #expect(structure.styles.count == 10)
+    }
+
+    @Test(arguments: ReportLanguage.allCases)
+    func theStylesShowTheCountsAndTheNames(language: ReportLanguage) async throws {
+        let ru = language == .ru
+        let screen = try await analyzed("A-04/pos_named_duplicates.xlsx", language)
+
+        #expect(screen.sections.last == .styles)
+        let module = try #require(screen.styles)
+        #expect(module.title == (ru ? "Стили" : "Styles"))
+        #expect(module.findings.allSatisfy { !$0.message.hasPrefix("finding.") && !$0.module.isEmpty })
+        let styles = try #require(module.content)
+        #expect(styles.unavailable == nil && styles.slowNote == nil)
+        #expect(styles.named.map(\.id).first == "total")
+        #expect(styles.named.first { $0.id == "duplicateExtra" }?.value == "2")
+        #expect(styles.lists.map(\.id).contains("cellFormats"))
+        let words = styles.named.map(\.label) + styles.lists.map(\.name) + styles.weights.map(\.label)
+        #expect(words.allSatisfy { !$0.hasPrefix("md.") }, "\(words)")
+        #expect(styles.weightLine?.hasPrefix(ru ? "В файле:" : "In the file:") == true)
+        // on the screen the names are as they are
+        let unused = try await analyzed("A-04/pos_unused_named.xlsx", language)
+        let content = try #require(unused.styles?.content)
+        #expect(content.examples.count == 2)
+        #expect(content.examples.allSatisfy { !$0.contains("<hidden>") && !$0.isEmpty })
     }
 
     @Test func theImagesShowTheDuplicates() async throws {
