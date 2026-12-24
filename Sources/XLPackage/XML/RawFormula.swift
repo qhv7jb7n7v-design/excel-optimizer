@@ -28,12 +28,15 @@ package struct RawFormula: Sendable {
     /// Only a formula with "[" and a digit right after it can hold the number of a link; no other needs a table.
     /// `text` is the formula as SAX2 gives it, not the bytes of the file.
     package static func mayHoldNumber(_ text: String) -> Bool {
-        var afterBracket = false
-        for byte in text.utf8 {
-            if afterBracket, isDigit(byte) { return true }
-            afterBracket = byte == UInt8(ascii: "[")
+        var text = text
+        return text.withUTF8 { bytes in
+            var index = 1
+            while index < bytes.count {
+                if bytes[index - 1] == UInt8(ascii: "["), isDigit(bytes[index]) { return true }
+                index += 1
+            }
+            return false
         }
-        return false
     }
 
     /// `raw` are the bytes of the part from `offset` on; `text` is what SAX2 made of them.

@@ -137,9 +137,35 @@ package struct NameBody: Equatable, Sendable {
         if hasLinks { return .external }
         if body.utf8.contains(UInt8(ascii: "#")) {
             if isOnlyRefError(body) { return .refError }
-            if body.utf8.contains("#REF!".utf8) { return .partRefError }
+            if holdsRefError(body) { return .partRefError }
         }
         return .ordinary
+    }
+
+    /// `#REF!` anywhere, in upper case, by bytes: the search of the library takes hundreds of steps for a byte.
+    ///
+    /// `whole`: only as characters of their own, as `String.contains` finds it: not with an accent on the `!`.
+    package static func holdsRefError(_ text: String, whole: Bool = false) -> Bool {
+        var copy = text
+        // nil: there is one that stands at a byte of another alphabet
+        let found: Bool? = copy.withUTF8 { bytes in
+            var isDoubtful = false
+            var index = 4
+            while index < bytes.count {
+                if bytes[index] == UInt8(ascii: "!"), bytes[index - 1] == UInt8(ascii: "F"),
+                    bytes[index - 2] == UInt8(ascii: "E"), bytes[index - 3] == UInt8(ascii: "R"),
+                    bytes[index - 4] == UInt8(ascii: "#")
+                {
+                    let isApart =
+                        (index == 4 || bytes[index - 5] < 0x80) && (index + 1 == bytes.count || bytes[index + 1] < 0x80)
+                    if isApart || !whole { return true }
+                    isDoubtful = true
+                }
+                index += 1
+            }
+            return isDoubtful ? nil : false
+        }
+        return found ?? text.contains("#REF!")
     }
 
     /// The group of the list the user ticks.
@@ -153,9 +179,17 @@ package struct NameBody: Equatable, Sendable {
 
     /// The words of a formula that can be names: of the names themselves, after `Sheet!` of this book and inside
     /// strings. Sheet titles, error values and names of other books are none.
-    package static func words(of body: String, _ visit: (UnsafeBufferPointer<UInt8>) -> Void) {
+    ///
+    /// `isKnown` is asked about the text between the brackets of a column; true: its words are not visited. `isDone`
+    /// gets it after they were. The formulas of a table repeat a few headings in every row.
+    package static func words(
+        of body: String,
+        isKnown: (UnsafeBufferPointer<UInt8>) -> Bool = { _ in false },
+        isDone: (UnsafeBufferPointer<UInt8>) -> Void = { _ in },
+        _ visit: (UnsafeBufferPointer<UInt8>) -> Void
+    ) {
         var body = body
-        body.withUTF8 { scan($0, word: visit, link: { _ in }) }
+        body.withUTF8 { scan($0, word: visit, link: { _ in }, isKnown: isKnown, isDone: isDone) }
     }
 
     /// Every run of bytes between separators, quotes not told apart: for a text that is not read as a formula.
@@ -216,14 +250,23 @@ package struct NameBody: Equatable, Sendable {
         let count = word.utf8CodeUnitCount
         guard bytes.count >= count else { return false }
         return word.withUTF8Buffer { wanted in
-            (0...(bytes.count - count)).contains { start in
-                (0..<count).allSatisfy { i in
-                    let byte = bytes[start + i]
-                    return (byte &- 65 < 26 ? byte | 0x20 : byte) == wanted[i]
+            // plain loops: this runs over every byte of every name, and a debug build pays for each closure
+            let first = wanted[0]
+            let end = bytes.count - count
+            var start = 0
+            while start <= end {
+                if folded(bytes[start]) == first {
+                    var matched = 1
+                    while matched < count, folded(bytes[start + matched]) == wanted[matched] { matched += 1 }
+                    if matched == count { return true }
                 }
+                start += 1
             }
+            return false
         }
     }
+
+    private static func folded(_ byte: UInt8) -> UInt8 { byte &- 65 < 26 ? byte | 0x20 : byte }
 
     // MARK: kinds
 
@@ -306,7 +349,9 @@ package struct NameBody: Equatable, Sendable {
     /// Words and book numbers of a formula. Linear: a run of bytes is read at most twice.
     private static func scan(
         _ bytes: UnsafeBufferPointer<UInt8>, word: (UnsafeBufferPointer<UInt8>) -> Void, link: (UInt32) -> Void,
-        sheet: (UnsafeBufferPointer<UInt8>) -> Void = { _ in }
+        sheet: (UnsafeBufferPointer<UInt8>) -> Void = { _ in },
+        isKnown: (UnsafeBufferPointer<UInt8>) -> Bool = { _ in false },
+        isDone: (UnsafeBufferPointer<UInt8>) -> Void = { _ in }
     ) {
         var i = 0
         var strings = Quotes(bytes, UInt8(ascii: "\""))
@@ -314,6 +359,18 @@ package struct NameBody: Equatable, Sendable {
         var isUnclosed = false
         while i < bytes.count {
             let byte = bytes[i]
+            // most of a formula: words with no `!` behind them, and punctuation that opens nothing
+            if byte >= 0x80 || !isASCIISeparator(byte) {
+                let end = wordEnd(bytes, from: i)
+                if end > i, !mayBePrefix(bytes, end: end) {
+                    word(UnsafeBufferPointer(rebasing: bytes[i..<end]))
+                    i = end
+                    continue
+                }
+            } else if !opens(byte) {
+                i += 1
+                continue
+            }
             if byte == UInt8(ascii: "\"") {
                 if let close = strings.closing(i) {
                     plainWords(of: UnsafeBufferPointer(rebasing: bytes[(i + 1)..<close]), word)
@@ -337,7 +394,11 @@ package struct NameBody: Equatable, Sendable {
                     isUnclosed = true
                     continue
                 }
-                columnWords(UnsafeBufferPointer(rebasing: bytes[(i + 1)..<close]), word)
+                let column = UnsafeBufferPointer(rebasing: bytes[(i + 1)..<close])
+                if !isKnown(column) {
+                    columnWords(column, word)
+                    isDone(column)
+                }
                 i = close + 1
                 continue
             }
@@ -348,6 +409,23 @@ package struct NameBody: Equatable, Sendable {
             } else {
                 i += separator(bytes, at: i)
             }
+        }
+    }
+
+    /// Whether `!` stands behind the word that ends at `end`, or behind the next one after a `:`.
+    private static func mayBePrefix(_ bytes: UnsafeBufferPointer<UInt8>, end: Int) -> Bool {
+        guard end < bytes.count else { return false }
+        if bytes[end] == UInt8(ascii: "!") { return true }
+        guard bytes[end] == UInt8(ascii: ":") else { return false }
+        let second = wordEnd(bytes, from: end + 1)
+        return second < bytes.count && bytes[second] == UInt8(ascii: "!")
+    }
+
+    /// The separators `scan` looks behind: `"`, `#`, `'`, `!`, `[`.
+    private static func opens(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "\""), UInt8(ascii: "#"), UInt8(ascii: "'"), UInt8(ascii: "!"), UInt8(ascii: "["): true
+        default: false
         }
     }
 
@@ -461,22 +539,29 @@ package struct NameBody: Equatable, Sendable {
 
     private static func wordEnd(_ bytes: UnsafeBufferPointer<UInt8>, from start: Int) -> Int {
         var i = start
-        while i < bytes.count, separator(bytes, at: i) == 0 { i += 1 }
+        while i < bytes.count {
+            let byte = bytes[i]
+            if byte < 0x80 {
+                if isASCIISeparator(byte) { return i }
+            } else if byte == 0xC2 || 0xE1...0xE3 ~= byte, separator(bytes, at: i) > 0 {
+                return i
+            }
+            i += 1
+        }
         return i
     }
 
-    private static let asciiSeparators: [Bool] = {
-        var table = [Bool](repeating: false, count: 128)
-        for byte in "\t\n\u{B}\u{C}\r\u{1C}\u{1D}\u{1E}\u{1F} ()[]{}!'\":;,+-*/^&=<>%@#$|~`".utf8 {
-            table[Int(byte)] = true
-        }
-        return table
-    }()
+    /// Tab…CR, 0x1C…0x1F, blank and ``()[]{}!'":;,+-*/^&=<>%@#$|~` ``: a bit for each byte, tested for every byte of
+    /// every formula.
+    private static func isASCIISeparator(_ byte: UInt8) -> Bool {
+        let bits: UInt64 = byte < 64 ? 0x7C00_BFFF_F000_3E00 : 0x7800_0001_6800_0001
+        return bits >> UInt64(byte & 63) & 1 != 0
+    }
 
     /// The length of the separator at `i`: punctuation of formulas or a blank of Unicode; 0: a byte of a word.
     private static func separator(_ bytes: UnsafeBufferPointer<UInt8>, at i: Int) -> Int {
         let byte = bytes[i]
-        if byte < 0x80 { return asciiSeparators[Int(byte)] ? 1 : 0 }
+        if byte < 0x80 { return isASCIISeparator(byte) ? 1 : 0 }
         guard i + 1 < bytes.count else { return 0 }
         let second = bytes[i + 1]
         if byte == 0xC2 { return second == 0x85 || second == 0xA0 ? 2 : 0 }
