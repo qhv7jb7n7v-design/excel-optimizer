@@ -118,13 +118,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose an .xlsx, .xlsm or .xlsb file."
+            "value": "Choose an .xlsx, .xlsm, .xltx, .xltm or .xlsb file."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выберите файл .xlsx, .xlsm или .xlsb."
+            "value": "Выберите файл .xlsx, .xlsm, .xltx, .xltm или .xlsb."
           }
         }
       }
@@ -134,13 +134,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check that you can access the file. The findings show the cause."
+            "value": "Check that you can access the file. The cause is given in “Problems”."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверьте доступ к файлу. Причина указана в находках."
+            "value": "Проверьте доступ к файлу. Причина указана в разделе «Проблемы»."
           }
         }
       }

@@ -250,13 +250,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "images"
+            "value": "Images"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "картинки"
+            "value": "Картинки"
           }
         }
       }
@@ -314,13 +314,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "structure"
+            "value": "Structure"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "структура"
+            "value": "Структура"
           }
         }
       }
@@ -330,13 +330,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "weight map"
+            "value": "Weight Map"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "карта веса"
+            "value": "Карта веса"
           }
         }
       }

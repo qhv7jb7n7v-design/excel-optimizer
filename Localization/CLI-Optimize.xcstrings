@@ -1964,7 +1964,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "это не настройки принтера, хотя лист так её называет"
+            "value": "это не параметры принтера, хотя лист так её называет"
           }
         }
       }
@@ -2182,13 +2182,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Findings"
+            "value": "Notes"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Находки"
+            "value": "Заметки"
           }
         }
       }

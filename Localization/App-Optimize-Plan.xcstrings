@@ -1594,13 +1594,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The preview image of the file in Finder disappears."
+            "value": "The preview image stored in the file is removed."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Пропадёт картинка-превью файла в Finder."
+            "value": "Удаляется картинка-превью, сохранённая в файле."
           }
         }
       }
