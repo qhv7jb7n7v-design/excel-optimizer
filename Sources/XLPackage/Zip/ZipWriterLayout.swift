@@ -11,6 +11,7 @@ package enum ZipWriterError: Error, Sendable, Equatable {
     /// Replacing a part of 4 GiB or more is not supported in 0.2 (ADR-0001): the plan must not ask for it.
     case partTooLargeToReplace(entry: Int)
     /// A local ZIP64 extra field of 8–15 bytes: it cannot hold the two sizes a local header needs.
+    /// Such a workbook is not written at all (`PackageIndex.hasLocalHeaderMismatch`).
     case localZip64FieldTruncated(entry: Int)
     /// An extra field would grow past 65 535 bytes when the ZIP64 field is added.
     case extraFieldTooLong(entry: Int)
