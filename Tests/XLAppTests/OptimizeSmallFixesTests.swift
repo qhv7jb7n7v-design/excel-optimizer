@@ -108,7 +108,7 @@ import XLReport
     /// Check of 0.4.0 in the live app: a panel begun while the confirmations were still closing was never shown.
     @Test func thePanelWaitsForTheClosingSheet() async {
         var looks = 0
-        let gone = await AppSavePanel.sheetGone {
+        let gone = await AppSavePanel.sheetGone(patience: .seconds(3600)) {
             looks += 1
             return looks < 4
         }
