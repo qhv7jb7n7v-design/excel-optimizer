@@ -156,6 +156,10 @@ struct AnchoredWord: Sendable {
     /// An attribute that ends so points at a differential format.
     static let dxfID = AnchoredWord("dxfid", rarest: 1)
 
+    /// `CELL` and `GET.CELL`, `GET.DOCUMENT` and the like.
+    static let cell = AnchoredWord("cell", rarest: 0)
+    static let get = AnchoredWord("get.", rarest: 0)
+
     private let word: [UInt8]
     private let anchor: Int
 
