@@ -7,11 +7,13 @@ import XLReport
 
 public struct ContentPresenter: Sendable {
     private let localizer: Localizer
+    private let content: ContentWording
     private let simple: SimplePresenter
     private let failures: ExecutionFailurePresenter
 
     public init(language: ReportLanguage) {
         localizer = Localizer(language: language)
+        content = ContentWording(language: language)
         simple = SimplePresenter(language: language)
         failures = ExecutionFailurePresenter(language: language)
     }
@@ -222,8 +224,8 @@ public struct ContentPresenter: Sendable {
         return question.changes.map { change in
             guard case .sheet(let sheet, _) = change.place, wrong.contains(sheet) else { return change }
             return RepairChange(
-                id: change.id, place: change.place, before: change.before, after: .content("\u{2014}"),
-                loss: change.loss)
+                id: change.id, place: change.place, alsoAt: change.alsoAt, before: change.before,
+                after: .content("\u{2014}"), loss: change.loss)
         }
     }
 
@@ -243,13 +245,19 @@ public struct ContentPresenter: Sendable {
     }
 
     private func row(_ change: RepairChange) -> RepairListRow {
-        let (place, before, after) = (words(change.place), shown(change.before), shownAfter(change))
+        let (place, before, after) = (content.place(change.place), shown(change.before), shownAfter(change))
         var whole: RepairWholeText?
         if case .long(let text) = change.before {
             whole = RepairWholeText(title: string(.repairListWholeText), text: TextSafety.sanitized(text))
         }
+        let others: RepairOtherPlaces? =
+            change.alsoAt.isEmpty
+            ? nil
+            : RepairOtherPlaces(
+                title: string(.repairListOtherSheets, number(change.alsoAt.count)),
+                places: change.alsoAt.map(content.place))
         return RepairListRow(
-            id: change.id, place: place, beforeTitle: string(.repairListWas), before: before,
+            id: change.id, place: place, others: others, beforeTitle: string(.repairListWas), before: before,
             afterTitle: string(.repairListWill), after: after, whole: whole,
             spoken: string(.repairListSpoken, .literal(place), .literal(before), .literal(after)))
     }
@@ -273,39 +281,20 @@ public struct ContentPresenter: Sendable {
         return String(end[end.index(after: space)...])
     }
 
-    private func words(_ place: ContentPlace) -> String {
-        func line(_ text: SensitiveText) -> TextArgument { .literal(TextSafety.line(text.value)) }
-        switch place {
-        case .cells(_, let name, let range, _): return string(.repairPlaceCells, line(name), .literal(address(range)))
-        case .sheet(_, let name): return string(.repairPlaceSheet, line(name))
-        case .name(let name): return string(.repairPlaceName, line(name))
-        case .table(let name): return string(.repairPlaceTable, line(name))
-        case .pivotTable(let name): return string(.repairPlacePivot, line(name))
-        case .part, .workbook: return string(.repairPlaceWorkbook)
-        }
-    }
-
-    private func address(_ range: CellArea) -> String {
-        let first = CellAddress(row: range.firstRow, column: range.firstColumn)?.description ?? ""
-        let last = CellAddress(row: range.lastRow, column: range.lastColumn)?.description ?? ""
-        return first == last ? first : first + ":" + last
-    }
-
     /// What "Save the List…" writes: all the changes of all the checkboxes, the texts as they are in the workbook.
-    public func listFile(_ input: RepairInput) -> RepairListFile {
-        func whole(_ text: RepairText) -> String {
+    public func listFile(_ input: RepairInput) -> ContentListFile {
+        func whole(_ text: RepairText) -> String? {
             switch text {
             case .content(let text), .long(let text), .cut(let text): text
-            case .described(let key): string(key)
+            case .described: nil
             }
         }
-        let name = (TextSafety.line(input.fileName) as NSString).deletingPathExtension
-        return RepairListFile(
-            name: string(.repairListFileName, .literal(name)),
-            header: [.repairListColumnPlace, .repairListWas, .repairListWill, .repairListColumnLoss].map { string($0) },
-            records: input.questions.flatMap(shownChanges).map { change in
-                [words(change.place), whole(change.before), whole(change.after), string(change.loss.words)]
-            })
+        let rows = input.questions.flatMap(shownChanges).map { change in
+            ContentListRow(
+                kind: change.id.kind, place: change.place, alsoAt: change.alsoAt, before: whole(change.before),
+                after: whole(change.after), loss: change.loss)
+        }
+        return ContentListFile(rows, of: input.fileName, language: localizer.language)
     }
 
     // MARK: No repair
@@ -365,7 +354,7 @@ public struct ContentPresenter: Sendable {
             }
         }
         guard !named.isEmpty else { return (title, string(own.advice)) }
-        var list = named.prefix(Self.placeLimit).map(words).joined(separator: "; ")
+        var list = named.prefix(Self.placeLimit).map(content.place).joined(separator: "; ")
         if named.count > Self.placeLimit {
             list += ". " + string(.repairCantMore, number(named.count - Self.placeLimit))
         }
@@ -441,7 +430,6 @@ public struct ContentPresenter: Sendable {
     /// The result of 1.1 with what the repair has changed. Its check compared the copy with the corrected workbook, so
     /// what it says about the values gives way to our words; its warnings stay.
     func saved(_ saved: SimpleSaved, input: RepairInput) -> SimpleSaved {
-        let changes = input.questions.flatMap(\.changes)
         // also "the cells were not changed", which is true of the corrected workbook only
         let intact = string(.simpleCopyDoneSource)
         let rest = saved.lines.filter {
@@ -461,12 +449,17 @@ public struct ContentPresenter: Sendable {
         lines += rest.filter { $0.kind == .plain }
         return SimpleSaved(
             title: string(.repairDoneTitle), fileName: saved.fileName, sizes: saved.sizes, lines: lines,
-            details: saved.details,
-            repair: RepairSavedPart(
-                list: list(changes, title: string(.repairDoneChanges, number(changes.count)), canSave: true),
-                advice: SimpleDisclosure(
-                    title: string(.repairDoneStillClosed),
-                    items: [SimpleItem(id: 0, title: "", text: string(.repairDoneStillClosedText))])))
+            details: saved.details, repair: savedPart(input))
+    }
+
+    /// The same on the result of both views.
+    func savedPart(_ input: RepairInput) -> RepairSavedPart {
+        let changes = input.questions.flatMap(\.changes)
+        return RepairSavedPart(
+            list: list(changes, title: string(.repairDoneChanges, number(changes.count)), canSave: true),
+            advice: SimpleDisclosure(
+                title: string(.repairDoneStillClosed),
+                items: [SimpleItem(id: 0, title: "", text: string(.repairDoneStillClosedText))]))
     }
 
     // MARK: Pieces

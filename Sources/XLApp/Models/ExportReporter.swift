@@ -255,16 +255,34 @@ extension ReportExporter {
         _ report: OptimizationReport, of source: String, as kind: ExportKind, language: ReportLanguage,
         redaction: Redaction = .random(profile: .userJSON)
     ) throws -> ReportFile {
-        let extensions = [(source as NSString).pathExtension.lowercased()]
-        guard !extensions.contains(where: kind.panelExtensions.contains) else { throw ExportError.sourceExtension }
+        try resultFile(report, of: source, as: kind, suffix: .optimizeExportFileSuffix, language, redaction) {
+            OptimizationRenderer(language: language).render(report, redaction: redaction)
+        }
+    }
+
+    /// The report of a repaired workbook: the fixes and the operations.
+    static func repairFile(
+        _ report: ContentRepairReport, of source: String, as kind: ExportKind, language: ReportLanguage,
+        redaction: Redaction = .random(profile: .userJSON)
+    ) throws -> ReportFile {
+        try resultFile(report, of: source, as: kind, suffix: .optimizeExportRepairSuffix, language, redaction) {
+            ContentRepairRenderer(language: language).render(report, redaction: redaction)
+        }
+    }
+
+    private static func resultFile(
+        _ report: some Encodable, of source: String, as kind: ExportKind, suffix: UIKey, _ language: ReportLanguage,
+        _ redaction: Redaction, markdown: () -> String
+    ) throws -> ReportFile {
+        guard !kind.panelExtensions.contains((source as NSString).pathExtension.lowercased()) else {
+            throw ExportError.sourceExtension
+        }
         let data: Data
         switch kind {
-        case .markdown:
-            data = Data(OptimizationRenderer(language: language).render(report, redaction: redaction).utf8)
-        case .json:
-            data = try ReportExport.document(report, redaction: redaction, topics: ProblemCatalog.topics)
+        case .markdown: data = Data(markdown().utf8)
+        case .json: data = try ReportExport.document(report, redaction: redaction, topics: ProblemCatalog.topics)
         }
-        let suffix = " (" + Localizer(language: language).string(UIKey.optimizeExportFileSuffix.rawValue) + ")"
+        let suffix = " (" + Localizer(language: language).string(suffix.rawValue) + ")"
         return ReportFile(
             kind: kind, data: data, defaultName: defaultName(for: source, kind, suffix: suffix), source: nil)
     }
@@ -282,31 +300,42 @@ extension AnalysisSession {
     /// Whether a result of an optimization is on the screen: there is a report of it to save.
     var hasOptimizationReport: Bool { optimizationRun != nil }
 
-    /// Not of a repaired workbook: this report would say that the copy shows what the original does, and it has no
-    /// place for the list of the fixes, which is saved on its own.
+    /// That of a repaired workbook says more: it is also about the fixes.
+    var optimizationReportWarning: UIKey { repair == nil ? .optimizeExportWarning : .optimizeExportRepairWarning }
+
     private var optimizationRun: OptimizationRun? {
-        guard repair == nil else { return nil }
-        return switch optimization?.phase {
+        switch optimization?.phase {
         case .result(let report): OptimizationRun(report: report, outcome: .written)
-        case .nothingToOptimize(let report): OptimizationRun(report: report, outcome: .nothingToOptimize)
+        case .nothingToOptimize(let report) where repair == nil:
+            OptimizationRun(report: report, outcome: .nothingToOptimize)
         default: nil
         }
     }
 
     /// The report of the result on the screen as a file, with a new key each call. It holds the names of the
-    /// sheets and the SHA-256 of the book.
+    /// sheets and the SHA-256 of the book. Of a repaired workbook: from the file the person opened, with the fixes.
     public func exportOptimization(_ kind: ExportKind) throws -> ReportFile {
-        guard case .report(let result) = state, let preflight = result.preflight, let model = optimization,
-            let proposal = model.proposal, let run = optimizationRun
+        guard case .report(let result) = state, let model = optimization,
+            let preflight = repair == nil ? result.preflight : repairedPreflight, let proposal = model.proposal,
+            let run = optimizationRun
         else { throw ExportError.noReport }
         let report = ReportExporter.optimizationReport(
             run.report, outcome: run.outcome, preflight: preflight, proposal: proposal, reasons: model.reasons,
             counts: model.counts)
-        let file = try ReportExporter.optimizationFile(
-            report, of: result.file.name.value, as: kind, language: language)
+        let source = result.file.name.value
+        let file: ReportFile
+        if case .repaired(_, let repaired)? = repair?.state {
+            file = try ReportExporter.repairFile(
+                ContentRepairReport(repair: repaired, copySize: run.report.resultSize, optimization: report),
+                of: source, as: kind, language: language)
+        } else if repair == nil {
+            file = try ReportExporter.optimizationFile(report, of: source, as: kind, language: language)
+        } else {
+            throw ExportError.noReport
+        }
         return ReportFile(
-            kind: file.kind, data: file.data, defaultName: file.defaultName, source: source,
+            kind: file.kind, data: file.data, defaultName: file.defaultName, source: self.source,
             copy: run.outcome == .written ? SourceMark(run.report.target) : nil,
-            warning: .optimizeExportWarning)
+            warning: optimizationReportWarning)
     }
 }

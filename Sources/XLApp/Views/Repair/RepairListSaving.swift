@@ -5,23 +5,23 @@ import XLReport
 
 /// "Save the List…" (design 7.2 §3.5): the panel only names the place, as for a report.
 extension EnvironmentValues {
-    var saveRepairList: @MainActor (RepairListFile) -> Void {
+    var saveRepairList: @MainActor (ContentListFile) -> Void {
         get { self[SaveRepairListKey.self] }
         set { self[SaveRepairListKey.self] = newValue }
     }
 }
 
 private struct SaveRepairListKey: EnvironmentKey {
-    static let defaultValue: @MainActor (RepairListFile) -> Void = { _ in }
+    static let defaultValue: @MainActor (ContentListFile) -> Void = { _ in }
 }
 
 enum RepairListWriter {
     /// Whole or not at all, never into the workbook or its copy.
-    static func write(_ list: RepairListFile, to target: URL, sparing books: [SourceMark]) throws {
+    static func write(_ list: ContentListFile, to target: URL, sparing books: [SourceMark]) throws {
         guard target.resolvingSymlinksInPath().pathExtension.lowercased() == "csv",
             !books.contains(where: { $0.isSameFile(as: target) })
         else { throw ExportError.protectedTarget }
-        try ReportWriter.save(RepairListCSV.data(list), to: target, for: books.map(\.readers))
+        try ReportWriter.save(ContentListCSV.data(list), to: target, for: books.map(\.readers))
     }
 
     static func failureText(_ error: any Error, localizer: Localizer) -> String {
@@ -48,7 +48,7 @@ struct RepairListSaving: ViewModifier {
             ) {}
     }
 
-    private func save(_ list: RepairListFile) {
+    private func save(_ list: ContentListFile) {
         guard saving == nil else { return }
         let copy: SourceMark? =
             if case .result(let report)? = session.optimization?.phase { SourceMark(report.target) } else { nil }

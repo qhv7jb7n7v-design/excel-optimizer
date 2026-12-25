@@ -117,12 +117,18 @@ public enum RepairAddition: Sendable, Equatable {
 public struct RepairChange: Sendable, Equatable, Identifiable {
     public let id: FixID
     public let place: ContentPlace
+    /// The other sheets with the same text.
+    public let alsoAt: [ContentPlace]
     public let before, after: RepairText
     public let loss: ContentLoss
 
-    public init(id: FixID, place: ContentPlace, before: RepairText, after: RepairText, loss: ContentLoss) {
+    public init(
+        id: FixID, place: ContentPlace, alsoAt: [ContentPlace] = [], before: RepairText, after: RepairText,
+        loss: ContentLoss
+    ) {
         self.id = id
         self.place = place
+        self.alsoAt = alsoAt
         self.before = before
         self.after = after
         self.loss = loss
@@ -240,10 +246,18 @@ public struct RepairListRow: Sendable, Equatable, Identifiable {
     public let id: FixID
     /// "Sheet “Prices”, B14"
     public let place: String
+    /// "More sheets: 2", and those behind it.
+    public let others: RepairOtherPlaces?
+    /// May have several lines: one for each sheet.
     public let beforeTitle, before, afterTitle, after: String
     public let whole: RepairWholeText?
     /// One stop of VoiceOver; without the whole text.
     public let spoken: String
+}
+
+public struct RepairOtherPlaces: Sendable, Equatable {
+    public let title: String
+    public let places: [String]
 }
 
 /// "The whole text", behind a disclosure of its own.
@@ -256,15 +270,6 @@ public struct RepairSaveButton: Sendable, Equatable {
     public let title: String
     /// The file will hold sheet names, formulas and texts: next to the button.
     public let warning: String
-}
-
-/// What "Save the List…" writes: all the changes, whole. The writer escapes the cells, also those that a spreadsheet
-/// would take for a formula. Made when it is asked for.
-public struct RepairListFile: Sendable, Equatable {
-    /// Without the extension.
-    public let name: String
-    public let header: [String]
-    public let records: [[String]]
 }
 
 /// "We cannot repair this workbook". No main button but "Another Workbook".

@@ -195,12 +195,34 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
         #expect(!saved.lines.contains { $0.text == Localizer(language: .en).t(.optimizeResultSemanticsNotNeeded) })
         #expect(saved.repair != nil && saved.sizes.sizes.hasPrefix(bytes))
         #expect(bench.root.shown.chrome.isDone)
-        // the report of the optimization would say that the copy shows what the original does
-        #expect(!bench.session.hasOptimizationReport)
+        try checkReport(bench, report)
         bench.press(.anotherBook)
         #expect(bench.session.isEmpty && bench.session.repair == nil)
         #expect(!bench.stub.overlapped)
         await bench.finish()
+    }
+
+    /// From the workbook the person opened to the copy, with the fixes and without a text of the workbook.
+    private func checkReport(_ bench: Bench, _ executed: ExecutionReport) throws {
+        #expect(bench.session.hasOptimizationReport)
+        let repair = try #require(bench.session.repair)
+        guard case .repaired(let proposal, let repaired) = repair.state else {
+            Issue.record("\(repair.state)")
+            return
+        }
+        for kind in ExportKind.allCases {
+            let file = try bench.session.exportOptimization(kind)
+            #expect(file.defaultName == "pos_anchor_empty (repair report).\(kind.fileExtension)")
+            #expect(file.warning == .optimizeExportRepairWarning)
+            let text = String(decoding: file.data, as: UTF8.self)
+            #expect(text.contains("Prices") && !text.contains("FLOOR") && !text.contains("terms of the delivery"))
+            #expect(throws: ExportError.protectedTarget) { try ReportWriter.write(file, to: bench.file) }
+        }
+        let report = try JSONDecoder().decode(
+            ContentRepairReport.self, from: try bench.session.exportOptimization(.json).data)
+        #expect(report.sizes.source == 900_000 && report.sizes.copy == executed.resultSize)
+        #expect(report.sizes.corrected == repaired.correctedSize && report.fixCount == proposal.fixes.count)
+        #expect(report.optimization.outcome == .written && report.optimization.sizes?.after == executed.resultSize)
     }
 
     /// The write goes on without a gain only after a repair.
@@ -484,6 +506,32 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
         let context = OptimizeContext(model: model, source: PlanSource(name: "x", size: 1))
         let result = OptimizeSection.resultScreen(report, outcome: .saved, context: context, language: .en)
         #expect(result.semantics == Localizer(language: .en).t(.repairDoneSame))
+        #expect(session.hasOptimizationReport)
+        // the repair is a row of its own, as in the report
+        let corrected = try #require(model.repaired).corrected
+        #expect(result.rows.first?.id == "repair" && result.rows.first?.bytes == 900_000 - corrected)
+        #expect(result.rows.reduce(0) { $0 + $1.bytes } == result.savedBytes)
+        // what was fixed is on the result here too, and can be saved
+        let input = try #require(session.repair).input(fileName: "x.xlsx", causes: [])
+        for language in ReportLanguage.allCases {
+            let part = ContentPresenter(language: language).savedPart(input)
+            #expect(part.list.rows.count == RepairSamples.many.fixes.count && part.list.save != nil)
+            func section(_ context: OptimizeContext) -> some View {
+                OptimizeSection(context: context, text: ReportText(language: language))
+                    .environment(
+                        \.optimizationExport,
+                        OptimizationExport(
+                            localizer: Localizer(language: language), action: ReportExportAction { _ in },
+                            warning: session.optimizationReportWarning))
+            }
+            var full = context
+            full.repair = session.repair
+            let name = "repair-result-advanced-\(language.rawValue)"
+            let plain = try #require(rendered(section(context).frame(width: 700)))
+            let listed = try #require(rendered(section(full).frame(width: 700)))
+            #expect(listed.height > plain.height)
+            try drawSimpleEverywhere(ScrollView { section(full) }, name)
+        }
         // "Back to the plan": its file is gone, so the way leads to the ticks
         model.backToPlan()
         #expect(bench.model == nil && desk.isRepairOpen(in: session))
@@ -585,7 +633,7 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
         let folder = try Workfolder()
         defer { folder.remove() }
         let book = try folder.copy("PKG-003/pos_calcchain.xlsx")
-        let list = RepairListFile(name: "x", header: ["a"], records: [["=1"]])
+        let list = ContentListFile(name: "x", header: ["a"], records: [["=1"]])
         let link = folder.url.appending(path: "list.csv")
         try FileManager.default.linkItem(at: book, to: link)
         let before = try sha(book)
@@ -597,6 +645,6 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
         #expect(try sha(book) == before)
         let other = folder.url.appending(path: "other.csv")
         try RepairListWriter.write(list, to: other, sparing: [SourceMark(book)])
-        #expect(try Data(contentsOf: other) == RepairListCSV.data(list))
+        #expect(try Data(contentsOf: other) == ContentListCSV.data(list))
     }
 }

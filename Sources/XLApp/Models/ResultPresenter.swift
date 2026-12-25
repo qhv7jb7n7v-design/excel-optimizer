@@ -19,16 +19,19 @@ public struct ResultPresenter: Sendable {
     /// The checks of the writes of 0.2; the two of the rewriting (anonymizer) belong to another report.
     static let shownChecks: [L1Check] = L1Check.allCases.filter { $0 != .rewrittenLength && $0 != .rewrittenXML }
 
-    public func screen(_ report: ExecutionReport, outcome: ResultScreen.Outcome, plan: PlanScreen?) -> ResultScreen {
+    /// `repairSaved`: of a repaired workbook, what the repair itself took off; it is in the overhead of `report`.
+    public func screen(
+        _ report: ExecutionReport, outcome: ResultScreen.Outcome, plan: PlanScreen?, repairSaved: Int64 = 0
+    ) -> ResultScreen {
         switch outcome {
-        case .saved: saved(report, plan: plan)
+        case .saved: saved(report, plan: plan, repairSaved: repairSaved)
         case .nothingToOptimize: nothing(report, plan: plan)
         }
     }
 
     // MARK: Saved
 
-    private func saved(_ report: ExecutionReport, plan: PlanScreen?) -> ResultScreen {
+    private func saved(_ report: ExecutionReport, plan: PlanScreen?, repairSaved: Int64) -> ResultScreen {
         let notDone = notDone(report, plan: plan)
         let verified = report.l1.passed
         let percent = percentUnsigned(report.saved, of: report.sourceSize)
@@ -51,7 +54,7 @@ public struct ResultPresenter: Sendable {
             savedBytes: report.saved,
             operationHeader: localizer.string(UIKey.optimizeResultColumnOperation.rawValue),
             savedHeader: localizer.string(UIKey.optimizeResultColumnSaved.rawValue),
-            rows: rows(report, plan: plan),
+            rows: rows(report, plan: plan, repairSaved: repairSaved),
             verification: verified
                 ? localizer.string(
                     UIKey.optimizeResultVerifiedPassed.rawValue, [.integer(Int64(report.l1.partsChecked))])
@@ -86,7 +89,7 @@ public struct ResultPresenter: Sendable {
     }
 
     /// One row per selected operation, then the service row. `Σ bytes == saved` (В-2 of review 2.4–2.5).
-    private func rows(_ report: ExecutionReport, plan: PlanScreen?) -> [ResultRow] {
+    private func rows(_ report: ExecutionReport, plan: PlanScreen?, repairSaved: Int64) -> [ResultRow] {
         var rows = report.savings.map { saving in
             let counts = plan?.cards.first { $0.id == saving.id }?.counts ?? []
             let done = counts.map { count in
@@ -101,11 +104,18 @@ public struct ResultPresenter: Sendable {
                     ? plan?.cards.first { $0.id == saving.id }?.sheets : done.joined(separator: " "),
                 isService: false)
         }
-        if report.overhead != 0 {
+        if repairSaved != 0 {
+            rows.insert(
+                ResultRow(
+                    id: "repair", name: localizer.string(UIKey.optimizeResultRepair.rawValue), bytes: repairSaved,
+                    text: signed(saving: repairSaved), detail: nil, isService: false), at: 0)
+        }
+        let overhead = report.overhead - repairSaved
+        if overhead != 0 {
             rows.append(
                 ResultRow(
                     id: "service", name: localizer.string(UIKey.optimizeResultService.rawValue),
-                    bytes: report.overhead, text: signed(saving: report.overhead), detail: nil, isService: true))
+                    bytes: overhead, text: signed(saving: overhead), detail: nil, isService: true))
         }
         return rows
     }

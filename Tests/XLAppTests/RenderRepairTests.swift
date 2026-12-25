@@ -67,6 +67,9 @@ import XLReport
         try RepairMoment(wrongName, language).draw("choice-expanded", expanded: true)
         try RepairMoment(try RepairSamples.input(many, wasCancelled: true, language: language), language).draw(
             "cancelled")
+        try RepairMoment(
+            try RepairSamples.input(.choosing(RepairSamples.spread), causes: 1, language: language), language
+        ).draw("spread", expanded: true)
         let numerous = try RepairSamples.input(.choosing(RepairSamples.numerous), causes: 1, language: language)
         try RepairMoment(numerous, language).draw("numerous", expanded: true)
     }
@@ -121,36 +124,5 @@ import XLReport
                 try drawRepair(framed(view, chrome, language), name, expanded: expanded)
             }
         }
-    }
-}
-
-@Suite struct RepairListCSVTests {
-    @Test(arguments: [
-        "=1+1", "+1", "-1", "@SUM(A1)", "\t=1", "\r=1", "\n=1", "＝1", "＋1", "－1", "＠a", "=\u{301}1",
-        "=HYPERLINK(\"http://x\";\"y\")",
-    ])
-    func whatASpreadsheetWouldRunGetsAnApostrophe(value: String) {
-        let cell = RepairListCSV.cell(value)
-        #expect(cell.unicodeScalars.starts(with: "\"'".unicodeScalars))
-        #expect(cell.hasSuffix("\""))
-    }
-
-    @Test func otherCellsAreQuotedAsTheyAre() {
-        #expect(RepairListCSV.cell("Sheet \"A\", B5") == "\"Sheet \"\"A\"\", B5\"")
-        #expect(RepairListCSV.cell("a=1") == "\"a=1\"")
-        #expect(RepairListCSV.cell("") == "\"\"")
-    }
-
-    @Test func theFileStartsWithTheMarkAndEscapesEveryRecord() {
-        let file = RepairListFile(name: "x", header: ["Place", "Before"], records: [["=A1", "a\nb"]])
-        let data = RepairListCSV.data(file, separator: ";")
-
-        #expect(data.starts(with: [0xEF, 0xBB, 0xBF]))
-        #expect(String(decoding: data.dropFirst(3), as: UTF8.self) == "\"Place\";\"Before\"\r\n\"'=A1\";\"a\nb\"\r\n")
-    }
-
-    @Test func theSeparatorFollowsTheDecimalSign() {
-        #expect(RepairListCSV.separator(for: Locale(identifier: "ru_RU")) == ";")
-        #expect(RepairListCSV.separator(for: Locale(identifier: "en_US")) == ",")
     }
 }

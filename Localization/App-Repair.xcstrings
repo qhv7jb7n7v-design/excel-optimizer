@@ -961,6 +961,22 @@
         }
       }
     },
+    "ui.repair.list.otherSheets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More sheets: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё листов: %1$lld"
+          }
+        }
+      }
+    },
     "ui.repair.list.save": {
       "localizations": {
         "en": {
@@ -1341,6 +1357,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Лист «%1$@», %2$@"
+          }
+        }
+      }
+    },
+    "ui.repair.place.manyCells": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”, %2$@, cells: %3$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@», %2$@, ячеек: %3$lld"
           }
         }
       }
