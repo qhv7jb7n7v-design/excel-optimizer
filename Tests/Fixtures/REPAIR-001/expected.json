@@ -2140,6 +2140,22 @@
   "removed": [],
   "warnings": []
  },
+ "neg_sheet_name_brackets.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Plan [draft] for the whole next year",
+    "cause": "8",
+    "part": "xl/workbook.xml",
+    "why": "unclearInFormula"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "neg_sheet_name_other_book.xlsx": {
   "changed": {},
   "copy": false,
@@ -3261,6 +3277,49 @@
   "removed": [],
   "warnings": []
  },
+ "pos_long_text_two_sheets.xlsx": {
+  "changed": {
+   "xl/sharedStrings.xml": {
+    "compare": "bytes",
+    "sha256": "97939cd395ed88ff63777034e0c158c85ed3767a6bcd13608e5375c028ead437",
+    "size": 33125,
+    "splices": [
+     {
+      "length": 533,
+      "new": "",
+      "offset": 33089,
+      "old": "4 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 "
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": {
+     "sha256": "297a122e05c2c4f880604f1112da8f0f35e20938012f98c0f81e359546db46d2",
+     "units": 32767
+    },
+    "alsoAt": [
+     "Second!B2",
+     "Third!A1, Third!C4"
+    ],
+    "at": "Data!F2, Data!F3",
+    "before": {
+     "sha256": "3d7050a15d1f404ec92c16b53d3b101b765fd04e0ec583ee8fe134c5c22cacd6",
+     "units": 33300
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/sharedStrings.xml"
+   }
+  ],
+  "left": [],
+  "note": "one string of the list, three sheets: one edit, every place is named",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "pos_merge_repeated.xlsx": {
   "changed": {
    "xl/worksheets/sheet1.xml": {
@@ -3915,6 +3974,81 @@
   "removed": [],
   "warnings": []
  },
+ "pos_sheet_name_characters.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "d5e74514403edf53b2bc67d484e9d2c6ad7228febd9ca8b592b3f38909f7fd18",
+    "size": 727,
+    "splices": [
+     {
+      "length": 35,
+      "new": "_fact_ _2026_ for all the _",
+      "offset": 441,
+      "old": "/fact? *2026* for all the \\ regions"
+     },
+     {
+      "length": 32,
+      "new": " character and more words",
+      "offset": 522,
+      "old": "character and more words after"
+     },
+     {
+      "length": 36,
+      "new": "  is a record after the ch",
+      "offset": 599,
+      "old": "?x0041_ is a record after the change"
+     },
+     {
+      "length": 64,
+      "new": "Sheet",
+      "offset": 675,
+      "old": "''"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Plan_fact_ _2026_ for all the _",
+    "at": "Plan/fact? *2026* for all the \\ regions",
+    "before": "Plan/fact? *2026* for all the \\ regions",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "Hidden character and more words",
+    "at": "Hiddencharacter and more words after",
+    "before": "Hiddencharacter and more words after",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "Mark   is a record after the ch",
+    "at": "Mark ?x0041_ is a record after the change",
+    "before": "Mark ?x0041_ is a record after the change",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "Sheet",
+    "at": "''",
+    "before": "''",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "note": "the suggestion is a name that Excel takes",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "pos_sheet_name_chart_pivot.xlsx": {
   "changed": {
    "xl/charts/chart1.xml": {
@@ -4263,8 +4397,8 @@
   "changed": {
    "xl/workbook.xml": {
     "compare": "bytes",
-    "sha256": "9159aa411c1d5893dc0811da7af87638df61da28d603b08c5def608bd707d656",
-    "size": 899,
+    "sha256": "3a1f8b714a987bfc2ae350150cb48d73586c274c297a80d0e29233effaf5c53b",
+    "size": 893,
     "splices": [
      {
       "length": 11,
@@ -4279,10 +4413,10 @@
       "old": " tail"
      },
      {
-      "length": 4,
-      "new": "",
-      "offset": 631,
-      "old": "cdef"
+      "length": 13,
+      "new": " ab",
+      "offset": 622,
+      "old": "_x000a_abcdef"
      },
      {
       "length": 6,
@@ -4306,8 +4440,8 @@
    },
    "xl/worksheets/sheet1.xml": {
     "compare": "bytes",
-    "sha256": "09798b5b0d142829892de60bc6724d8bde9ae91c2745d4d599e5352631741051",
-    "size": 1395,
+    "sha256": "9742aed897d8591388dc6b49017e14decd64787f8edd82014426dd7951215cb9",
+    "size": 1389,
     "splices": [
      {
       "length": 13,
@@ -4322,10 +4456,10 @@
       "old": " tail"
      },
      {
-      "length": 4,
-      "new": "",
-      "offset": 930,
-      "old": "cdef"
+      "length": 13,
+      "new": " ab",
+      "offset": 921,
+      "old": "_x000a_abcdef"
      },
      {
       "length": 6,
@@ -4367,7 +4501,7 @@
     "part": "xl/workbook.xml"
    },
    {
-    "after": "Twenty nine and one break, x_x000a_ab",
+    "after": "Twenty nine and one break, x ab",
     "at": "Twenty nine and one break, x_x000a_abcdef",
     "before": "Twenty nine and one break, x_x000a_abcdef",
     "cause": "8",
@@ -4415,7 +4549,7 @@
     "part": "xl/worksheets/sheet1.xml"
    },
    {
-    "after": "'Twenty nine and one break, x_x000a_ab'!A1",
+    "after": "'Twenty nine and one break, x ab'!A1",
     "at": "Bob's plan for the next year, abc 'x' tail!F3",
     "before": "'Twenty nine and one break, x_x000a_abcdef'!A1",
     "cause": "8",
@@ -4448,7 +4582,7 @@
    }
   ],
   "left": [],
-  "note": "an apostrophe inside, a space and an apostrophe at the cut, _x000a_ and an emoji at the cut, a name without quotes",
+  "note": "an apostrophe inside, a space and an apostrophe at the cut, _x000a_ turns into a space, an emoji at the cut, a name without quotes",
   "recalculate": false,
   "removed": [],
   "warnings": []

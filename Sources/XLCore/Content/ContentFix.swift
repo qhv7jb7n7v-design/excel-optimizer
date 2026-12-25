@@ -57,6 +57,9 @@ public indirect enum ContentInput: Sendable, Hashable {
 public struct ContentFix: Sendable, Hashable, Identifiable {
     public let id: FixID
     public let place: ContentPlace
+    /// Where else the same correction shows: one text of the list of strings may stand on several sheets. The counts of
+    /// `place` and of these together are all its cells.
+    public let alsoAt: [ContentPlace]
     /// `.content`, or `.userName` for a name. nil: there is no text to show, the kind says it all.
     public let before, after: SensitiveText?
     public let loss: ContentLoss
@@ -70,11 +73,13 @@ public struct ContentFix: Sendable, Hashable, Identifiable {
     public var kind: FixKind { id.kind }
 
     public init(
-        id: FixID, place: ContentPlace, before: SensitiveText? = nil, after: SensitiveText? = nil, loss: ContentLoss,
-        input: ContentInput? = nil, recalculates: Bool = false, mentions: [ContentMention] = [], edits: [ContentEdit]
+        id: FixID, place: ContentPlace, alsoAt: [ContentPlace] = [], before: SensitiveText? = nil,
+        after: SensitiveText? = nil, loss: ContentLoss, input: ContentInput? = nil, recalculates: Bool = false,
+        mentions: [ContentMention] = [], edits: [ContentEdit]
     ) {
         self.id = id
         self.place = place
+        self.alsoAt = alsoAt
         self.before = before
         self.after = after
         self.loss = loss

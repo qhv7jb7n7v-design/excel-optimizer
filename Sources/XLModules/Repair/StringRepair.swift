@@ -26,23 +26,27 @@ extension RepairRun {
 
     /// The cells that show these strings are found by one more reading of the sheets.
     private mutating func shorten(_ texts: [Int: LongText], in part: PartName) throws {
-        var cells: [Int: [(sheet: PartName, area: CellArea, count: Int)]] = [:]
+        var cells: [Int: [ContentPlace]] = [:]
         var seen: Set<PartName> = []
         for sheet in context.sheets.entries where sheet.kind == .worksheet {
             guard let sheet = sheet.part, seen.insert(sheet).inserted else { continue }
             let pass = StringUsePass(Set(texts.keys))
-            guard try read(sheet, pass) else { continue }
-            for (number, use) in pass.uses { cells[number, default: []].append((sheet, use.area, use.count)) }
+            // a sheet nobody could look into may show them too
+            guard try read(sheet, pass) else {
+                return found.leave(.opening("longText"), .unreadable, [.part(part)])
+            }
+            for (number, use) in pass.uses {
+                cells[number, default: []].append(
+                    .cells(sheet: .part(sheet), name: title(sheet), range: use.area, count: use.count))
+            }
         }
         for (number, text) in texts.sorted(by: { $0.key < $1.key }) {
-            // one correction has one place: the first sheet that shows the text
-            let place = cells[number]?.first.map { use in
-                ContentPlace.cells(sheet: .part(use.sheet), name: title(use.sheet), range: use.area, count: use.count)
-            }
-            guard let draft = text.draft(at: place ?? .part(part), in: part) else {
-                found.leave(.opening("longText"), .ambiguous, [place ?? .part(part)])
+            let places = cells[number] ?? [.part(part)]
+            guard let place = places.first, var draft = text.draft(at: place, in: part) else {
+                found.leave(.opening("longText"), .ambiguous, places)
                 continue
             }
+            draft.alsoAt = Array(places.dropFirst())
             found.add(draft)
         }
     }
@@ -179,6 +183,8 @@ private final class StringUsePass: RepairPass {
     private let wanted: Set<Int>
     private let ids: (address: XMLNameID?, type: XMLNameID?)
     private var cell: CellAddress?
+    private var row = 0
+    private var column = 0
     private(set) var uses: [Int: (area: CellArea, count: Int)] = [:]
 
     init(_ wanted: Set<Int>) {
@@ -188,11 +194,17 @@ private final class StringUsePass: RepairPass {
     }
 
     override func opened(_ element: borrowing XMLStartElement, _ key: String) -> XMLDirective {
+        if element.depth == 2 {
+            row = ids.address.flatMap { element.integer($0).value } ?? row + 1
+            column = 0
+        }
         if element.depth == 3, key == "c" {
+            // a cell without an address follows the one before it
+            let written = ids.address.flatMap { element.cellAddress($0).value }
+            column = written?.column ?? column + 1
+            cell = CellAddress(row: written?.row ?? row, column: column)
             // "s"
             guard let type = ids.type, element.shortCode(type) == 0x73 else { return .skipChildren }
-            cell = ids.address.flatMap { element.cellAddress($0).value }
-                .flatMap { CellAddress(row: $0.row, column: $0.column) }
         }
         return element.depth == 4 && key == "v" ? .collectText : .proceed
     }

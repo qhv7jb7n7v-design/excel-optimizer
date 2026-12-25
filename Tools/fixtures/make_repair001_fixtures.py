@@ -8,7 +8,8 @@ same out of the book alone, and `check` compares the two.
 
 expected.json, for every book:
   copy         a repaired copy may be saved: something is repaired and nothing is left (card, 7.1)
-  edits        cause, loss, part, at (a sheet by its name in the source), before, after; a long text is a digest: {"units", "sha256"}
+  edits        cause, loss, part, at (a sheet by its name in the source), before, after; a long text is a digest: {"units", "sha256"};
+               a text of the list that stands on several sheets: `at` has the cells of the first, alsoAt an item for each other
   left         causes that stay: cause, part, at, why
   changed      part: {"compare", "sha256", "size", "splices": [{"offset", "length", "old", "new"}]}; offsets are bytes of
                the source part. "bytes": the copy has exactly these bytes. "xml": the order of attributes and the way an
@@ -47,8 +48,8 @@ A09 = os.path.join(HERE, "..", "..", "Tests", "Fixtures", "A-09")
 
 # ------------------------------------------------------------------ writing expectations
 
-def E(cause, loss, part, at, before, after):
-    return dict(cause=str(cause), loss=loss, part=part, at=at, before=before, after=after)
+def E(cause, loss, part, at, before, after, also=()):
+    return dict(cause=str(cause), loss=loss, part=part, at=at, before=before, after=after, **({"alsoAt": list(also)} if also else {}))
 
 
 def L(cause, part, at, why):
@@ -581,7 +582,7 @@ def hard():
          note="another sheet has the 31 characters already, in capitals")
     names = {"Bob's plan for the next year, abc 'x' tail": "Bob's plan for the next year, a",
              "Thirty characters and a space, tail": "Thirty characters and a space,",
-             "Twenty nine and one break, x_x000a_abcdef": "Twenty nine and one break, x_x000a_ab",
+             "Twenty nine and one break, x_x000a_abcdef": "Twenty nine and one break, x ab",
              "Thirty units then an emoji, ab\U0001F600cd": "Thirty units then an emoji, ab",
              "NameOfOneWordWithoutAnySpacesInIt": "NameOfOneWordWithoutAnySpacesIn"}
     names["An apostrophe is the last one h'ere"] = "An apostrophe is the last one h"
@@ -594,7 +595,17 @@ def hard():
     book("pos_sheet_name_edges.xlsx", edges, *(E(8, "noticeable", WORKBOOK, o, o, n) for o, n in names.items()),
          *(E(8, "noticeable", S1, f"{olds[0]}!{c}", o, n) for c, o, n in formulas),
          change={WORKBOOK: [(f'name="{o}"', f'name="{n}"') for o, n in names.items()], S1: [(f"<f>{o}<", f"<f>{n}<") for _, o, n in formulas]},
-         note="an apostrophe inside, a space and an apostrophe at the cut, _x000a_ and an emoji at the cut, a name without quotes")
+         note="an apostrophe inside, a space and an apostrophe at the cut, _x000a_ turns into a space, an emoji at the cut, a name without quotes")
+    names = {"Plan/fact? *2026* for all the \\ regions": "Plan_fact_ _2026_ for all the _",
+             "Hidden\u0085character and more words after": "Hidden character and more words",
+             "Mark ?x0041_ is a record after the change": "Mark   is a record after the ch",
+             "'" + "\u0085" * 31 + "'": "Sheet"}
+    olds = list(names)
+    book("pos_sheet_name_characters.xlsx", F.book(name=olds[0], more=[(n, {"A1": 1}, {}) for n in olds[1:]]),
+         *(E(8, "noticeable", WORKBOOK, o, o, n) for o, n in names.items()),
+         change={WORKBOOK: [(f'name="{o}"', f'name="{n}"') for o, n in names.items()]}, note="the suggestion is a name that Excel takes")
+    book("neg_sheet_name_brackets.xlsx", F.book(name="Plan [draft] for the whole next year"),
+         left=[L(8, WORKBOOK, "Plan [draft] for the whole next year", "unclearInFormula")])
     module = f'Attribute VB_Name = "Module1"\r\nSub Run()\r\n  Worksheets("{LONG}").Activate\r\nEnd Sub\r\n'
     book("pos_sheet_name_macro.xlsm", macros(F.book(name=LONG), Module1=module), rename, change={WORKBOOK: swap(title)}, warnings=["macro"],
          note="vbaProject.bin holds the sources only: for a reader of texts, not for Excel")
@@ -618,6 +629,9 @@ def hard():
     book("pos_long_text_two_cells.xlsx", F.book(data=cells, more=[("Second", {"A1": 1}, {})]),
          E(12, "data", STRINGS, "Data!F2, Data!F3", long, long[:32767]), change={STRINGS: [(f"<t>{long}</t>", f"<t>{long[:32767]}</t>")]},
          note="one string of the list, two cells")
+    book("pos_long_text_two_sheets.xlsx", F.book(data=cells, more=[("Second", {"A1": 1, "B2": long}, {}), ("Third", {"A1": long, "C4": long}, {})]),
+         E(12, "data", STRINGS, "Data!F2, Data!F3", long, long[:32767], also=["Second!B2", "Third!A1, Third!C4"]),
+         change={STRINGS: [(f"<t>{long}</t>", f"<t>{long[:32767]}</t>")]}, note="one string of the list, three sheets: one edit, every place is named")
     a, b, c = "a" * 32760, "b" * 100, "c" * 5
     book("pos_long_text_runs.xlsx", F.book(data={"F2": RUN % a + f"<r><t>{b}</t></r>" + RUN % c}),
          E(12, "data", STRINGS, "Data!F2", a + b + c, a + "b" * 7), change={STRINGS: [(f"<t>{b}</t></r>{RUN % c}", "<t>bbbbbbb</t></r>")]},

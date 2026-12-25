@@ -306,6 +306,33 @@ func unclearAddressIsLeft(_ body: String) async throws {
 
 // MARK: 12
 
+@Test func longTextNamesEveryCellThatShowsIt() async throws {
+    let strings = PackagePart(
+        "xl/sharedStrings.xml",
+        "<sst xmlns=\"\(main)\"><si><t>x</t></si><si><t>\(String(repeating: "a", count: 40_000))</t></si></sst>")
+    let link = "<Relationship Id=\"r9\" Type=\"\(office)/sharedStrings\" Target=\"sharedStrings.xml\"/>"
+    let shown = "<v>1</v></c>"
+    let rows =
+        "<row r=\"2\"><c r=\"B2\" t=\"s\">\(shown)<c t=\"s\"><v>0</v></c><c t=\"s\">\(shown)</row>"
+        + "<row><c r=\"A3\">\(shown)<c r=\"C3\" t=\"s\">\(shown)</row>"
+    var parts = book("One", rows: rows, more: [strings], links: link)
+    let second = try #require(parts.firstIndex { $0.name == "xl/worksheets/sheet2.xml" })
+    parts[second] = PackagePart(
+        parts[second].name,
+        "<worksheet xmlns=\"\(main)\"><sheetData><row r=\"7\"><c r=\"E7\" t=\"s\">\(shown)</row></sheetData></worksheet>"
+    )
+    let repaired = try await repair(parts)
+    let fix = try #require(repaired.proposal.fixes.first)
+    func place(_ number: Int, _ name: String, _ from: (Int, Int), _ to: (Int, Int), _ count: Int) -> ContentPlace {
+        .cells(
+            sheet: .part(PartName(rawValue: "/xl/worksheets/sheet\(number).xml")), name: .userName(name),
+            range: CellArea(firstRow: from.0, firstColumn: from.1, lastRow: to.0, lastColumn: to.1), count: count)
+    }
+    #expect(repaired.proposal.fixes.count == 1 && left(repaired).isEmpty)
+    #expect(fix.place == place(1, "One", (2, 2), (3, 4), 3))
+    #expect(fix.alsoAt == [place(2, "Second", (7, 5), (7, 5), 1)])
+}
+
 @Test func longTextWithoutACellHasThePlaceOfItsPart() async throws {
     let text = String(repeating: "a", count: 40_000)
     let strings = PackagePart(
@@ -313,7 +340,7 @@ func unclearAddressIsLeft(_ body: String) async throws {
     let link = "<Relationship Id=\"r9\" Type=\"\(office)/sharedStrings\" Target=\"sharedStrings.xml\"/>"
     let repaired = try await repair(book("One", more: [strings], links: link))
     let fix = try #require(repaired.proposal.fixes.first)
-    #expect(fix.place == .part(PartName(rawValue: "/xl/sharedStrings.xml")))
+    #expect(fix.place == .part(PartName(rawValue: "/xl/sharedStrings.xml")) && fix.alsoAt.isEmpty)
     #expect(fix.before?.value == text && fix.after?.value.utf16.count == 32_767)
 }
 
