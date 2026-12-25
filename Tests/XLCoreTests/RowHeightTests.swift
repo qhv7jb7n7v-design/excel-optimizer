@@ -570,7 +570,8 @@ extension RowHeightTests {
             (1, ["6", "11", "5", "7"], [0, 2]), (1, ["11", "20", "8", "12"], [0, 2]),
             (0, ["11", "11", "8", "12"], [0, 1, 2]),
         ] {
-            let styles = try Self.styles(fonts.map { ($0, "A", "") }, normal: normal)
+            // style 4 has the font of the first format once more
+            let styles = try Self.styles((fonts + [fonts[0]]).map { ($0, "A", "") }, normal: normal)
             for style in 0..<4 {
                 #expect(
                     try await Self.rowsOfOtherHeight(cell(style), "", styles: styles)
@@ -578,8 +579,12 @@ extension RowHeightTests {
                     "\(fonts) \(style)")
             }
             // which of the two measures a row with a style is not known
-            let row = "<row r=\"5\" s=\"2\" customFormat=\"1\"/>"
-            #expect(try await Self.rowsOfOtherHeight(row, "<row r=\"5\"/>", styles: styles) == [5], "\(fonts)")
+            for style in [2, 4] {
+                let row = "<row r=\"5\" s=\"\(style)\" customFormat=\"1\"/>"
+                #expect(
+                    try await Self.rowsOfOtherHeight(row, "<row r=\"5\"/>", styles: styles)
+                        == (normal == 0 && style == 4 ? [] : [5]), "\(fonts) \(style)")
+            }
         }
         let names = try Self.styles([("11", "A", ""), ("11", "B", ""), ("8", "A", "")], normal: 1)
         // no base font; the smaller one of the first format still counts for nothing beside it
