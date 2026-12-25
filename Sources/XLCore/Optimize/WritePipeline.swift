@@ -16,6 +16,8 @@ struct WritePipeline {
     let destination: OutputDestination
     /// The free space this write wants on the target's volume.
     let needed: Int64
+    /// The workbook the person opened, when `source` was made of it: neither is ever the target.
+    let origin: SourceOrigin?
     let hooks: Executor.Hooks
 
     var target: URL { destination.target }
@@ -28,14 +30,12 @@ struct WritePipeline {
         }
     }
 
-    /// Step 2: the path still leads to the file that was read, and the target is not it.
+    /// Step 2: the paths still lead to the files that were read, and the target is none of them.
     init(
         source: PreflightResult, package: ZipPackage, limits: ReadLimits, sourceURL: URL,
-        destination: OutputDestination, needed: Int64, hooks: Executor.Hooks
+        destination: OutputDestination, needed: Int64, origin: SourceOrigin? = nil, hooks: Executor.Hooks
     ) throws(ExecutionError) {
-        guard let sourceAtOpen = FileIdentity(package.file), FileIdentity(url: sourceURL) == sourceAtOpen else {
-            throw .sourceChanged
-        }
+        guard let sourceAtOpen = FileIdentity(package.file) else { throw .sourceChanged }
         self.source = source
         self.package = package
         self.limits = limits
@@ -43,11 +43,19 @@ struct WritePipeline {
         self.sourceAtOpen = sourceAtOpen
         self.destination = destination
         self.needed = needed
+        self.origin = origin
         self.hooks = hooks
+        try checkSources()
         try checkTarget()
     }
 
+    private func checkSources() throws(ExecutionError) {
+        guard FileIdentity(url: sourceURL) == sourceAtOpen else { throw .sourceChanged }
+        if let origin, FileIdentity(url: origin.url) != origin.identity { throw .sourceChanged }
+    }
+
     private func checkTarget() throws(ExecutionError) {
+        if let origin, Executor.isSame(target, as: origin.url, opened: origin.identity) { throw .targetIsSource }
         try Executor.checkTarget(target, source: sourceURL, sourceAtOpen: sourceAtOpen, overwrite: overwrite)
     }
 
@@ -179,15 +187,65 @@ struct WritePipeline {
         return l1
     }
 
-    /// Step 8: source and target once more, then one rename, all or nothing. Does not look at cancellation.
-    func commit(_ copy: PendingCopy, result: ReadOnlyFile, progress: some ExecutionProgress)
-        throws(ExecutionError) -> [ProtectionLoss]
-    {
+    /// The last check of the result, by a module, on the file L1 has read. The module gets it as it would get any
+    /// workbook that is opened; a result that does not open as one is refused without asking.
+    func prove(by audit: any ResultAudit, result: ReadOnlyFile, log: any CoreLog) async throws(ExecutionError) {
+        let opened = preflight(result, fileExtension: target.pathExtension, limits: limits, log: log)
+        try Executor.checkCancellation()
+        guard opened.package != nil else { throw .auditFailed([RewriteAuditFailure(.unreadable(nil))]) }
+        let failures = await audit.audit(opened)
+        // a cancelled audit may have looked at nothing
+        try Executor.checkCancellation()
+        if !failures.isEmpty { throw .auditFailed(failures.map(RewriteAuditFailure.init)) }
+    }
+
+    /// The content of the origin, byte for byte: a file can be changed in its place and keep its identity. Returns
+    /// the file, whose permissions the copy gets; nil without an origin.
+    func verifyOrigin() throws(ExecutionError) -> ReadOnlyFile? {
+        guard let origin else { return nil }
+        let file: ReadOnlyFile
+        do throws(FileOpenError) {
+            file = try ReadOnlyFile(url: origin.url)
+        } catch {
+            if case .io(let code) = error { throw .io(errno: code) }
+            throw .sourceChanged
+        }
+        guard FileIdentity(file) == origin.identity else { throw .sourceChanged }
+        let sha256: String?
+        do throws(CancellationError) {
+            sha256 = try FileFacts.read(file, url: origin.url).sha256
+        } catch {
+            throw .cancelled
+        }
+        guard let sha256 else { throw .io(errno: POSIXErrorCode.EIO.rawValue) }
+        guard sha256 == origin.sha256 else { throw .sourceChanged }
+        return file
+    }
+
+    /// Whose permissions and quarantine mark the copy gets.
+    enum Protection {
+        case source
+        /// Of this file: the workbook the person opened.
+        case of(ReadOnlyFile)
+        /// Of none: it stays as it was created, for its owner alone.
+        case closed
+    }
+
+    /// Step 8: sources and target once more, then one rename, all or nothing. Does not look at cancellation.
+    func commit(
+        _ copy: PendingCopy, result: ReadOnlyFile, protection: Protection = .source,
+        progress: some ExecutionProgress
+    ) throws(ExecutionError) -> [ProtectionLoss] {
         progress.report(.committing, done: 0, total: 1)
         hooks.beforeCommit()
-        guard FileIdentity(url: sourceURL) == sourceAtOpen else { throw .sourceChanged }
+        try checkSources()
         try checkTarget()
-        let protectionLosses = FileProtection.carry(from: package.file, to: result)
+        let protectionLosses =
+            switch protection {
+            case .source: FileProtection.carry(from: package.file, to: result)
+            case .of(let file): FileProtection.carry(from: file, to: result)
+            case .closed: [ProtectionLoss]()
+            }
         try copy.commit(to: target, overwrite: overwrite)
         FileCommit.synchronizeFolder(folder)
         progress.report(.committing, done: 1, total: 1)
@@ -231,24 +289,44 @@ final class PendingCopy {
     }
 }
 
+// `ExecutionError.auditFailed` carries the failures of a `PartRewriter` and of a `ResultAudit`; the second as a code
+// and a count, and back without loss.
+extension RewriteAuditFailure {
+    private static let unreadable = "unreadable"
+
+    init(_ failure: AuditFailure) {
+        switch failure {
+        case .causeRemains(let cause, let count): self.init(code: cause.rawValue, part: nil, count: count)
+        case .unreadable(let part): self.init(code: Self.unreadable, part: part, count: 1)
+        }
+    }
+
+    /// As the audit said it.
+    public var resultAudit: AuditFailure {
+        code == Self.unreadable ? .unreadable(part) : .causeRemains(FindingCode(rawValue: code), count: count)
+    }
+}
+
 extension Executor {
     /// Step 2: never the source, by spelling or by file (hard and symbolic links), and only a regular file
     /// may be replaced.
     static func checkTarget(_ target: URL, source: URL, sourceAtOpen: FileIdentity, overwrite: Bool)
         throws(ExecutionError)
     {
-        if target.standardizedFileURL.path == source.standardizedFileURL.path { throw .targetIsSource }
-        if let identity = FileIdentity(url: target),
-            identity == sourceAtOpen || identity == FileIdentity(url: source)
-        {
-            throw .targetIsSource
-        }
+        if isSame(target, as: source, opened: sourceAtOpen) { throw .targetIsSource }
         // the name itself, links not followed: a dangling link is a name too
         guard (try? FileManager.default.attributesOfItem(atPath: target.path)) != nil else { return }
         guard overwrite else { throw .targetExists }
         let resolved = target.resolvingSymlinksInPath()
         let type = (try? FileManager.default.attributesOfItem(atPath: resolved.path))?[.type] as? FileAttributeType
         guard type == .typeRegular else { throw .targetNotRegularFile }
+    }
+
+    /// By spelling, or by file: the one that was opened, or the one that has its path now.
+    static func isSame(_ target: URL, as source: URL, opened: FileIdentity) -> Bool {
+        if target.standardizedFileURL.path == source.standardizedFileURL.path { return true }
+        guard let identity = FileIdentity(url: target) else { return false }
+        return identity == opened || identity == FileIdentity(url: source)
     }
 
     static func checkCancellation() throws(ExecutionError) {
