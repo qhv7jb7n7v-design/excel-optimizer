@@ -22,11 +22,6 @@ open a workbook. There are no new operations, and it cannot repair workbooks yet
   говорит, что книга уже компактная. / In the simple view the app asks four questions at most (and one more about the
   signature if the workbook is signed). The consequence is in the same line, and a tick is the consent. For a gain of a
   few kilobytes the app does not ask and says that the workbook is already compact.
-- «Взять книгу, открытую в Excel…» – на первом экране и в меню «Файл». Программа узнаёт у Excel, где лежит книга и
-  сохранены ли изменения, и открывает окно выбора на этом файле. macOS попросит разрешить управление Excel; без
-  разрешения всё остальное работает. / “Use the Workbook Open in Excel…” on the first screen and in the “File” menu. The
-  app learns from Excel where the workbook is and whether its changes are saved, and opens the file window on that file.
-  macOS asks for permission to control Excel; everything else works without it.
 - В окне подтверждений расширенного вида от отдельного действия можно отказаться: «Не делать это». / In the
   confirmation window of the advanced view a single action can be refused: “Do not do this”.
 - Окна сохранения, отказа и отчёта открываются на той книге, к которой относятся, в том числе когда программа не

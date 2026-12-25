@@ -18,10 +18,9 @@ extension FocusedValues {
     }
 }
 
-/// «File → Open…» ⌘O, below «New Window» (design 1.7 §2), and the workbook that is open in Excel.
+/// «File → Open…» ⌘O, below «New Window» (design 1.7 §2).
 public struct IntakeCommands: Commands {
     @FocusedValue(\.intakeOpen) private var open
-    @FocusedValue(\.takeOpenWorkbook) private var take
 
     public init() {}
 
@@ -30,8 +29,6 @@ public struct IntakeCommands: Commands {
             Button(Localizer.app.t(.menuOpen)) { open?.run() }
                 .keyboardShortcut("o")
                 .disabled(open == nil)
-            Button(Localizer.app.t(.menuTakeOpenWorkbook)) { take?.run() }
-                .disabled(take == nil)
         }
     }
 }

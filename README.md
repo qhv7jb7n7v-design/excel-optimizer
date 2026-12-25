@@ -163,8 +163,7 @@ shasum -a 256 -c SHA256SUMS --ignore-missing
 Подробная справка: что делает каждая операция, чем рискуете и что значат отказы — [docs/help/ru.md](docs/help/ru.md).
 
 **Приложение.** Перетащите файл Excel в окно или нажмите «Выбрать файл…» (⌘O). Можно также открыть книгу в Finder через
-«Открыть в программе → SheetSlim» или нажать «Взять книгу, открытую в Excel…» (macOS попросит разрешить управление Excel,
-это необязательно). Дальше нажимайте «Далее» и в конце «Сохранить копию…». Анализ можно отменить клавишей Esc. Каждое окно
+«Открыть в программе → SheetSlim». Дальше нажимайте «Далее» и в конце «Сохранить копию…». Анализ можно отменить клавишей Esc. Каждое окно
 показывает свой файл, новое окно — ⌘N.
 
 Расширенный вид — ⌘2, обратно в простой — ⌘1. В расширенном к операциям ведёт кнопка «Оптимизировать книгу…» на «Обзоре»
@@ -312,8 +311,6 @@ Excel перенумеровывает стили и общие строки. К
 
 - Файлы не покидают Mac: у приложения нет доступа к сети, телеметрии и журналов нет.
 - Исходный файл открывается только для чтения. Приложение не может сохранить отчёт поверх анализируемой книги.
-- Команда «Взять книгу, открытую в Excel…» требует разрешения macOS управлять Excel. Оно шире, чем нужно: программа только
-  узнаёт, где лежит книга и сохранены ли изменения. Без разрешения работает всё, кроме этой команды.
 - **Сохранённый отчёт (Markdown или JSON) содержит имя файла, имена листов, таблиц и сводных таблиц, кодовые имена VBA,
   до 200 неиспользуемых имён, до пяти имён стилей, адреса ячеек с проблемами и SHA-256 книги.** Путь к файлу и значения
   ячеек в отчёт не попадают. Адреса внешних связей и внешних картинок заменены хешами, ключ для них новый при каждом
@@ -662,7 +659,7 @@ example with `curl -LO <file address from the Releases page>`.
 Full help — what each operation does, what you risk and what a refusal means: [docs/help/en.md](docs/help/en.md).
 
 **The app.** Drag an Excel file into the window or click “Choose File…” (⌘O). You can also use Open With → SheetSlim in
-Finder, or click “Use the Workbook Open in Excel…” (macOS asks for permission to control Excel; you may refuse). Then click
+Finder. Then click
 “Next” and, at the end, “Save the Copy…”. Esc cancels the analysis. Each window shows its own file; ⌘N opens a new one.
 
 ⌘2 opens the advanced view, ⌘1 returns to the simple one. In the advanced view, “Optimize the Workbook…” on the
@@ -813,8 +810,6 @@ sheets that differ.
 
 - Files never leave your Mac: the app has no network access, no telemetry and no logs.
 - The source file is opened read-only. The app cannot save a report over the workbook it analyzes.
-- The command “Use the Workbook Open in Excel…” needs the macOS permission to control Excel. It is wider than needed: the app
-  only learns where the workbook is and whether its changes are saved. Without it everything but this command works.
 - **A saved report (Markdown or JSON) contains the file name, the names of sheets, tables and PivotTables, VBA code
   names, up to 200 unused defined names, up to five style names, the addresses of cells with problems and the SHA-256 of
   the workbook.** The file path and cell values are not included. Addresses of external links and external images are

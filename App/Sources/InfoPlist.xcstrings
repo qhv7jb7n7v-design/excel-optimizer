@@ -29,13 +29,6 @@
         "ru" : { "stringUnit" : { "state" : "translated", "value" : "Книга Excel" } }
       }
     },
-    "NSAppleEventsUsageDescription" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "SheetSlim asks Excel only where the open workbook is and whether it has unsaved changes. It changes nothing in Excel." } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "SheetSlim спрашивает у Excel только, где лежит открытая книга и сохранены ли в ней изменения. В Excel он ничего не меняет." } }
-      }
-    },
     "NSHumanReadableCopyright" : {
       "extractionState" : "manual",
       "localizations" : {
