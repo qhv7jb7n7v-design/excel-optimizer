@@ -109,13 +109,13 @@ in**, deselect this operation in the advanced view, see [Blank forms and templat
 A checkbox with the consequence in the same line is your consent: there is no second confirmation window. The consent is
 not remembered, the question is asked again next time. There are four questions at most:
 
-| Question | What you risk |
+| Question | When to leave it off |
 | --- | --- |
-| “Remove the format prepared for empty rows and columns.” | If you enter data there later, a date may show as a number and a code may lose its leading zeros |
-| “Remove unused names” (and links to other workbooks) | If another workbook or a Word document refers to them, it will show an error |
-| “Merge identical conditional formatting rules.” | Cells look the same. Editing a merged rule will change its whole range |
-| “Reset printer settings on sheets” | Paper, orientation and margins stay; tray and duplex do not. We have not tested printing |
-| “Clean sheets and styles.” (in workbooks with macros) | A macro that looks for the last row, or for a style by name, may get another answer |
+| “Reset the format of empty rows and columns beyond the data.” The sheet will look the same | If you will add data below or to the right: you will have to set the format there again, and 00123 may turn into 123 |
+| “Remove unused names” (and links to other workbooks). These are cell names that the workbook itself does not use | If another workbook or a Word document refers to them: it will show an error |
+| “Merge identical conditional formatting rules.” Cells will look the same | If you plan to change colours in separate areas: they will share one rule |
+| “Reset printer settings on sheets”. Paper, orientation and margins stay | If you print from a special tray or on both sides: you will have to set that again. We have not tested printing |
+| “Clean sheets and styles.” (in workbooks with macros). Empty cells beyond the data and unused styles are removed | If you cannot check the macros on the copy: a macro that looks for the last row, or for a style by name, may work differently |
 
 Small gains are not turned into questions. A signed workbook also needs your consent to lose the signature, see
 [Signed workbooks](#signed-workbooks).
@@ -446,7 +446,7 @@ broken ones and those that point to other workbooks.
 
 In the simple view the “Findings” step says: “This workbook has macros. We copy them unchanged and never run them.”
 Everything that needs your consent only because of macros is gathered in one question, “Clean sheets and styles”.
-Removing the format of empty rows and columns stays a separate question, with the addition that macros may see fewer
+Resetting the format of empty rows and columns beyond the data stays a separate question, with the addition that macros may see fewer
 rows. After saving, the app reminds you to run the main macros on the copy and compare the results.
 
 ### Conditional formatting
