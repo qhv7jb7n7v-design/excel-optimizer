@@ -13,6 +13,12 @@ struct OptimizeConfirmSheet: View {
     let text: ReportText
     let proceed: (Set<WriteConfirmation>) -> Void
     let cancel: () -> Void
+    /// The items the user may refuse alone; what the workbook itself asks for is not among them.
+    var droppable: Set<WriteConfirmation> = []
+    var drop: (WriteConfirmation) -> Void = { _ in }
+
+    /// "Do not do this" starts where the text of the checkbox does.
+    private static let dropIndent: CGFloat = 20
 
     @State private var granted: Set<WriteConfirmation> = []
     @AccessibilityFocusState private var titleFocused: Bool
@@ -53,17 +59,7 @@ struct OptimizeConfirmSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             if let opening = presentation.opening { notice(opening) }
             ForEach(presentation.items) { item in
-                Toggle(isOn: binding(for: item.confirmation)) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.title).font(.headline)
-                        Text(item.text)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .toggleStyle(.checkbox)
-                .accessibilityLabel(item.title)
-                .accessibilityHint(item.text)
+                row(item)
             }
             ForEach(presentation.warnings, id: \.self) { warning in
                 Label(warning, systemImage: "exclamationmark.triangle")
@@ -71,6 +67,37 @@ struct OptimizeConfirmSheet: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func row(_ item: ConfirmationItem) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle(isOn: binding(for: item.confirmation)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title).font(.headline)
+                    Text(item.text)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .toggleStyle(.checkbox)
+            .accessibilityLabel(item.title)
+            .accessibilityHint(item.text)
+            if droppable.contains(item.confirmation) {
+                Button(text(.optimizeConfirmDrop)) { refuse(item.confirmation) }
+                    .buttonStyle(.link)
+                    .padding(.leading, Self.dropIndent)
+                    .accessibilityLabel(
+                        text.localizer.string(UIKey.optimizeConfirmDropSpoken.rawValue, [.literal(item.title)]))
+            }
+        }
+    }
+
+    /// The tick of the item goes with it, the others stay. The button under VoiceOver goes too: back to the question.
+    private func refuse(_ confirmation: WriteConfirmation) {
+        granted.remove(confirmation)
+        titleFocused = false
+        drop(confirmation)
+        Task { @MainActor in titleFocused = true }
     }
 
     /// With nothing to tick the sheet is the notice, and takes its title.
