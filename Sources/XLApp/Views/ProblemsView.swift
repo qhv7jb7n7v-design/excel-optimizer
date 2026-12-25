@@ -6,6 +6,8 @@ import XLReport
 struct RepairContext {
     let model: ContentModel
     let open: @MainActor () -> Void
+    /// Of the workbook without what the repair takes away; the overview shows it instead of "can only be inspected".
+    var verdict: VerdictPresentation?
 }
 
 /// "Repair the Workbook" in the advanced view: under the reasons why Excel may not open it, and in place of the plan of

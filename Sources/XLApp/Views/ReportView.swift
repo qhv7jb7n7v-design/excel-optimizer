@@ -86,7 +86,7 @@ struct ReportSectionContent: View {
         VStack(alignment: .leading, spacing: 16) {
             switch section {
             case .overview:
-                ReportOverview(screen: screen, text: text, optimize: optimize, goTo: goTo)
+                ReportOverview(screen: screen, text: text, optimize: optimize, repair: repair, goTo: goTo)
             case .findings:
                 ProblemsView(topics: screen.problems, notes: screen.noteGroups, text: text, repair: repair)
             case .weightMap:

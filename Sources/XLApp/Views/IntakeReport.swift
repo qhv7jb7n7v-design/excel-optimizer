@@ -39,7 +39,13 @@ struct IntakeReport: View, Equatable {
             ReportView(
                 screen: screen, language: language,
                 optimize: optimization.map { OptimizeContext(model: $0, source: source, reopen: reopen) },
-                repair: repair.map { RepairContext(model: $0, open: openRepair) })
+                repair: repair.map {
+                    RepairContext(
+                        model: $0, open: openRepair,
+                        verdict: result.snapshot.policy.repairable.map {
+                            VerdictPresentation(policy: $0, localizer: Localizer(language: language))
+                        })
+                })
         }
     }
 }

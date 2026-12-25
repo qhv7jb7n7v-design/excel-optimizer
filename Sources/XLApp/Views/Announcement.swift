@@ -5,7 +5,8 @@ import XLReport
 enum Announcement {
     /// Nil while there is nothing to report: an empty window or a running analysis.
     static func words(
-        for state: AnalysisSession.State, openedFirstOf: Int?, refused: IntakeNotice? = nil, localizer: Localizer
+        for state: AnalysisSession.State, openedFirstOf: Int?, refused: IntakeNotice? = nil,
+        hasRepair: Bool = false, localizer: Localizer
     ) -> String? {
         if let refused { return IntakeText(localizer: localizer).notice(refused) }
         switch state {
@@ -14,7 +15,9 @@ enum Announcement {
         case .notice(let notice):
             return IntakeText(localizer: localizer).notice(notice)
         case .report(let result):
-            let verdict = VerdictPresentation(policy: result.snapshot.policy, localizer: localizer)
+            let policy = result.snapshot.policy
+            let verdict = VerdictPresentation(
+                policy: hasRepair ? policy.repairable ?? policy : policy, localizer: localizer)
             var sentences = [
                 localizer.t(.analyzeFinished),
                 TextSafety.line(result.file.name.value),

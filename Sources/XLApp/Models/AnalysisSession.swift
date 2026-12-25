@@ -309,7 +309,7 @@ public final class AnalysisSession {
             let opening = result.snapshot.modules.flatMap(\.findings).filter {
                 ProblemCatalog.topic(of: $0) == .opening
             }
-            if !opening.isEmpty, preflight.policy.writeBlockers.isEmpty,
+            if !opening.isEmpty, preflight.policy.repairable != nil,
                 let repairing = makeRepair?(preflight, file)
             {
                 repair = makeRepairModel(repairing, of: result, preflight)

@@ -99,7 +99,7 @@ struct IntakeScreen: View {
     private var announcement: String? {
         Announcement.words(
             for: session.state, openedFirstOf: session.openedFirstOf, refused: session.refused,
-            localizer: localizer)
+            hasRepair: session.repair != nil, localizer: localizer)
     }
 
     @ViewBuilder private var content: some View {

@@ -388,6 +388,75 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
         await bench.finish()
     }
 
+    // MARK: The blocker that a repair takes away
+
+    /// The theme or the part of a sheet is missing: no ordinary copy may be written, and the repair is what helps.
+    @Test(arguments: ["pos_theme_missing", "pos_sheet_link_target"])
+    func aBrokenRelationshipLeadsToTheRepair(book: String) async throws {
+        let bench = try await Bench(book: "REPAIR-001/\(book).xlsx")
+        let result = try #require(bench.session.result)
+        #expect(result.snapshot.policy.writeBlockers == [.brokenRelationship])
+        let repair = try #require(bench.session.repair)
+        #expect(bench.model == nil && bench.step == .repair)
+        // the report does not say that no copy can be saved, unless a cause is not ours to fix
+        let localizer = Localizer(language: .en)
+        let screen = ReportPresenter(language: .en).screen(result)
+        let lifted = VerdictPresentation(
+            policy: try #require(result.snapshot.policy.repairable), localizer: localizer)
+        let overview = ReportOverview(
+            screen: screen, text: ReportText(language: .en),
+            repair: RepairContext(model: repair, open: {}, verdict: lifted))
+        #expect(screen.verdict.verdict == .analysisOnly)
+        #expect(overview.verdict.verdict == .supported && overview.verdict.blockers.isEmpty)
+        let words = Announcement.words(
+            for: bench.session.state, openedFirstOf: nil, hasRepair: true, localizer: localizer)
+        #expect(words?.contains(lifted.title) == true)
+
+        // the whole road, to a copy
+        await bench.repair()
+        let model = try #require(bench.model)
+        #expect(bench.step == .copy && model.canSave)
+        bench.press(.save)
+        _ = try await bench.write()
+        #expect(bench.step == .copy)
+        await bench.finish()
+    }
+
+    @Test func aCauseThatCannotBeFixedKeepsTheVerdict() async throws {
+        let bench = try await Bench(
+            book: "REPAIR-001/pos_theme_missing.xlsx", list: { _ in RepairSamples.blocked })
+        let result = try #require(bench.session.result)
+        let lifted = VerdictPresentation(
+            policy: try #require(result.snapshot.policy.repairable), localizer: Localizer(language: .en))
+        let overview = ReportOverview(
+            screen: ReportPresenter(language: .en).screen(result), text: ReportText(language: .en),
+            repair: RepairContext(model: try #require(bench.session.repair), open: {}, verdict: lifted))
+        #expect(overview.verdict.verdict == .analysisOnly && !overview.verdict.blockers.isEmpty)
+        await bench.finish()
+    }
+
+    /// The same workbook under a wrong extension: a repair would not take that away.
+    @Test func anotherBlockerClosesTheRepair() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let file = folder.url.appending(path: "renamed.xlsm")
+        try FileManager.default.copyItem(at: AnalysisFixtures.url("REPAIR-001/pos_theme_missing.xlsx"), to: file)
+        let stub = StubRepair { _ throws(ContentError) in RepairSamples.many }
+        let session = AnalysisSession(
+            service: RunnerService(), language: .en, access: Recorder().access, repair: { _, _ in stub })
+        session.open([file])
+        await session.task?.value
+        let result = try #require(session.result)
+        #expect(Set(result.snapshot.policy.writeBlockers) == [.brokenRelationship, .extensionMismatch])
+        #expect(result.snapshot.policy.repairable == nil)
+        #expect(ReportPresenter(language: .en).screen(result).mayNotOpen)
+        #expect(session.repair == nil && stub.proposals.isEmpty)
+        // the ordinary way, which refuses the workbook
+        await session.optimization?.settle()
+        #expect(session.optimization?.canSave != true)
+        session.close()
+    }
+
     // MARK: The advanced view
 
     @Test func theRoadFromTheReportAndBack() async throws {
