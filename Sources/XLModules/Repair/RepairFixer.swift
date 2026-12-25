@@ -14,7 +14,7 @@ public struct RepairFixer: ContentFixer {
         _ package: any ReadOnlyPackage, context: AnalysisContext, answers: ContentAnswers
     ) async throws -> ContentProposal {
         var run = RepairRun(package: package, context: context)
-        return try await run.proposal()
+        return try await run.proposal(answers)
     }
 }
 
@@ -39,7 +39,7 @@ struct RepairRun {
         self.context = context
     }
 
-    mutating func proposal() async throws -> ContentProposal {
+    mutating func proposal(_ answers: ContentAnswers) async throws -> ContentProposal {
         try repairPackage()
         causes = try await OpeningAnalyzer().analyze(package, context: context).report.entries.map {
             Cause(rule: $0.rule.rawValue, part: $0.part, count: $0.count, first: $0.first)
@@ -49,8 +49,10 @@ struct RepairRun {
         try await repairStyles()
         try repairStrings()
         try await repairSheets()
+        try renameSheets(answers)
         for cause in causes { leaveAll(cause) }
         for cause in others.cells { found.leave(cause.code, .notSupported, places(cause.addresses, on: cause.part)) }
+        leaveLostProperties()
         return found.proposal()
     }
 
@@ -116,7 +118,7 @@ struct RepairRun {
 
     // MARK: places
 
-    private var sheetsWithLongNames: [ContentPlace] {
+    var sheetsWithLongNames: [ContentPlace] {
         context.sheets.entries.compactMap { entry in
             guard case .value(let name) = entry.name, OpeningText.length(of: name.value) > SheetNameRule.maximumLength
             else { return nil }

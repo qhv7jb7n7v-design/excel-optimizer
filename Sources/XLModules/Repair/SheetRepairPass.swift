@@ -7,15 +7,25 @@ import XLPackage
 /// A cell that a rule needs as a whole. It holds texts of the workbook: never print it.
 struct RepairCell {
     var type = ""
+    /// Whether the attribute and the element are there at all: only those can be taken away.
+    var hasType = false
+    var hasValue = false
     var hasFormula = false
     /// Of a shared formula, an array or a data table.
     var isGroup = false
-    /// The formula of a group stands here, and other cells read it.
-    var isMaster = false
+    /// The value is a part of an array or a data table: the formula of its first cell works out all of them.
+    var isPartOfArray = false
     var formula = ""
     var value = ""
     var hasLostString = false
     var isNoNumber = false
+
+    /// The edits of its formula, by the rules that all corrections of formulas share. nil: not possible.
+    func edits(_ change: FormulaChange, at address: CellAddress, in part: PartName) -> FormulaEdits? {
+        let cell = FormulaCell(
+            address, type: hasType ? type : nil, value: hasValue ? value : nil, isLostString: hasLostString)
+        return FormulaEdits(change, of: .ordinary(cell), in: part)
+    }
 }
 
 /// What is looked for in the sheet.
@@ -36,6 +46,7 @@ final class SheetRepairPass: RepairPass {
         var before: String?
         var after: String?
         let loss: ContentLoss
+        var recalculates = false
         /// nil: an element on the way has a name we do not know.
         let edits: [ContentEdit]?
     }
@@ -62,7 +73,8 @@ final class SheetRepairPass: RepairPass {
     private static let shared = RepairNames(
         ["worksheet"] + sections + headers + properties + FilterRepair.names.filter { $0 != "autoFilter" }
             + [
-                "sheetView", "pane", "row", "c", "f", "v", "is", "t", "r", "mergeCell", "cfRule", "dataValidation",
+                "sheetView", "pane", "row", "c", "f", "v", "is", "t", "r", "mergeCell", "cfRule", "formula",
+                "dataValidation",
                 "formula1", "formula2", "tablePart", "ext", "x14:sparklineGroups", "mc:AlternateContent", "mc:Choice",
                 "@r", "@t", "@ref", "@sqref", "@dxfId", "@type", "@state", "@xSplit", "@ySplit", "@topLeftCell",
                 "@count", "@r:id",
@@ -72,7 +84,8 @@ final class SheetRepairPass: RepairPass {
     private let questions: RepairQuestions
 
     private(set) var found: [Found] = []
-    private(set) var leftovers: [(rule: String, area: CellArea?)] = []
+    private(set) var leftovers: [(rule: String, reason: ContentLeftover.Reason, area: CellArea?)] = []
+    private(set) var longTexts: [LongText] = []
     private(set) var seen: [String: Int] = [:]
     private(set) var validations: [Validation] = []
     private(set) var cells: [CellAddress: RepairCell] = [:]
@@ -99,6 +112,8 @@ final class SheetRepairPass: RepairPass {
     private let watchedRows: Set<Int>
     private let readsAllCells: Bool
     private let readsOrder: Bool
+    private let readsFormulas: Bool
+    private let readsTexts: Bool
     private var row = 0
     private var lastRow = 0
     private var columns: [Int?] = []
@@ -109,13 +124,19 @@ final class SheetRepairPass: RepairPass {
     private var address: CellAddress?
     private var cell = RepairCell()
     private var isWatched = false
+    /// Arrays and data tables of more than one cell that reach the open row.
+    private var arrays: [CellArea] = []
+    private var texts: [LongText.Piece] = []
 
     init(part: PartName, _ questions: RepairQuestions) {
         self.part = part
         self.questions = questions
         ids = (Self.shared.id("@r"), Self.shared.id("@t"))
         watchedRows = Set(questions.watched.map(\.row))
-        readsAllCells = questions.rules.contains("notNumber") || questions.rules.contains("lostString")
+        readsFormulas = !questions.rules.isDisjoint(with: ["badAddress", "argumentCount"])
+        readsTexts = questions.rules.contains("longText")
+        readsAllCells =
+            readsFormulas || readsTexts || !questions.rules.isDisjoint(with: ["notNumber", "lostString"])
         readsOrder = questions.rules.contains("cellOrder")
         super.init(Self.shared)
     }
@@ -137,6 +158,7 @@ final class SheetRepairPass: RepairPass {
         case "mergeCells" where depth == 2 && key == "mergeCell":
             if let area = element.text(names.id("@ref")).flatMap(KeepAreas.area) { merges.append((area, site())) }
         case "conditionalFormatting" where depth == 2 && key == "cfRule": check(rule: element)
+        case "conditionalFormatting" where key == "formula" && readsFormulas: return .collectText
         case "dataValidations" where key == "dataValidation":
             area = Self.firstArea(element.text(names.id("@sqref")))
             isList = element.text(names.id("@type")) == "list"
@@ -165,7 +187,9 @@ final class SheetRepairPass: RepairPass {
         switch section {
         case "sheetData": readInCell(text, key)
         case "headerFooter": check(header: text)
+        case "conditionalFormatting": check(outside: text)
         case "dataValidations":
+            check(outside: text)
             validations.append(Validation(area: area, isList: isList, formula: text, site: site()))
         default: break
         }
@@ -225,16 +249,18 @@ final class SheetRepairPass: RepairPass {
 
     private func add(
         _ rule: String, _ kind: FixKind, area: CellArea? = nil, before: String? = nil, after: String? = nil,
-        loss: ContentLoss, _ edits: [ContentEdit]?
+        loss: ContentLoss, recalculates: Bool = false, _ edits: [ContentEdit]?
     ) {
         seen[rule, default: 0] += 1
         found.append(
-            Found(rule: rule, kind: kind, area: area, before: before, after: after, loss: loss, edits: edits))
+            Found(
+                rule: rule, kind: kind, area: area, before: before, after: after, loss: loss,
+                recalculates: recalculates, edits: edits))
     }
 
-    private func leave(_ rule: String, _ area: CellArea?) {
+    private func leave(_ rule: String, _ area: CellArea?, _ reason: ContentLeftover.Reason = .ambiguous) {
         seen[rule, default: 0] += 1
-        leftovers.append((rule, area))
+        leftovers.append((rule, reason, area))
     }
 
     private static func firstArea(_ sqref: String?) -> CellArea? {
@@ -328,8 +354,11 @@ final class SheetRepairPass: RepairPass {
         } else if self.key(at: 2) == "row" {
             if depth == 3 { openCell(element, key) }
             if key == "f" { return openFormula(element, depth: depth) }
-            if key == "v", depth == 4, address != nil { return .collectText }
-            if key == "t", isWatched, depth == 5 || depth == 6, self.key(at: 4) == "is",
+            if key == "v", depth == 4, address != nil {
+                cell.hasValue = true
+                return .collectText
+            }
+            if key == "t", isWatched || address != nil && readsTexts, depth == 5 || depth == 6, self.key(at: 4) == "is",
                 depth == 5 || self.key(at: 5) == "r"
             {
                 return .collectText
@@ -346,6 +375,7 @@ final class SheetRepairPass: RepairPass {
         row = ids.address.flatMap { element.integer($0).value } ?? lastRow + 1
         if row <= lastRow, readsOrder { leave("cellOrder", Self.wholeRow(row)) }
         lastRow = min(max(lastRow, row), XMLCellAddress.maxRow)
+        if !arrays.isEmpty { arrays.removeAll { $0.lastRow < row } }
     }
 
     /// nil: no sheet has such a row.
@@ -393,6 +423,8 @@ final class SheetRepairPass: RepairPass {
         guard isWatched || readsAllCells else { return }
         address = at
         cell = RepairCell()
+        texts.removeAll(keepingCapacity: true)
+        cell.hasType = ids.type.map { element.hasAttribute($0) } ?? false
         cell.type = element.text(ids.type) ?? "n"
     }
 
@@ -404,15 +436,24 @@ final class SheetRepairPass: RepairPass {
         guard address != nil else { return .proceed }
         cell.hasFormula = true
         cell.isGroup = isGroup
-        cell.isMaster = isGroup && names.id("@ref").map { element.hasAttribute($0) } == true
-        return isWatched ? .collectText : .proceed
+        if isGroup, type != "shared" {
+            cell.isPartOfArray = true
+            if let area = element.text(names.id("@ref")).flatMap(KeepAreas.area),
+                area.firstRow < area.lastRow || area.firstColumn < area.lastColumn
+            {
+                arrays.append(area)
+            }
+        }
+        return isWatched || readsFormulas ? .collectText : .proceed
     }
 
     private func readInCell(_ text: String, _ key: String) {
         switch key {
         case "f": cell.formula = text
         case "v": cell.value = text
-        case "t": cell.value += text
+        case "t":
+            cell.value += text
+            if readsTexts { texts.append(LongText.Piece(text: text, site: site())) }
         default: break
         }
     }
@@ -428,6 +469,13 @@ final class SheetRepairPass: RepairPass {
             cell.isNoNumber = number.isFault
         } else if cell.type == "s", let count = questions.stringCount, let number = Int(cell.value) {
             cell.hasLostString = number >= count
+            if cell.hasLostString, arrays.contains(where: { $0.intersects(at.area) }) { cell.isPartOfArray = true }
+        }
+        // the limit of a text the cell itself holds
+        if cell.type == "inlineStr", texts.count > 0, cell.value.utf8.count > InlineTextCheck.limit,
+            OpeningText.length(of: cell.value) > InlineTextCheck.limit
+        {
+            longTexts.append(LongText(text: cell.value, pieces: texts, cell: at))
         }
         if isWatched {
             if cells.updateValue(cell, forKey: at) != nil { repeated.insert(at) }
@@ -436,26 +484,90 @@ final class SheetRepairPass: RepairPass {
         }
     }
 
-    /// 4 and K1. A watched cell comes here when its table did not take it.
+    /// 4, 14, 15 and K1. A watched cell comes here when its table did not take it.
     func judge(_ cell: RepairCell, _ at: CellAddress) {
         func edit(_ field: CellField, _ operation: ContentOperation) -> ContentEdit {
             ContentEdit(part: part, site: .cell(at, field), operation: operation)
         }
+        var cell = cell
         if cell.hasLostString {
-            // cells that read the formula of this one would lose it
-            guard !cell.isMaster else { return leave("lostString", at.area) }
-            add("lostString", .missingString, area: at.area, loss: .alreadyLost, [edit(.content, .remove)])
-        } else if cell.isNoNumber {
-            guard RepairTexts.isNoNumber(cell.value) else { return leave("notNumber", at.area) }
-            if cell.hasFormula {
-                add(
-                    "notNumber", .notNumberFormula, area: at.area, before: cell.value, loss: .none,
-                    [edit(.value, .remove)])
-            } else {
-                add(
-                    "notNumber", .notNumber, area: at.area, before: cell.value, after: "#NUM!", loss: .data,
-                    [edit(.type, .setText("e")), edit(.value, .setText("#NUM!"))])
-            }
+            judge(lostStringOf: cell, at)
+            // the formula may have a cause of its own, and there is no value for it
+            (cell.hasLostString, cell.hasValue, cell.hasType, cell.value, cell.type) = (false, false, false, "", "n")
         }
+        if readsFormulas, cell.hasFormula, OpeningFormula.mayTell(cell.formula) {
+            let formula = OpeningFormula(cell.formula)
+            if formula.hasBadAddress || formula.hasWrongArguments { return judge(formula, of: cell, at) }
+        }
+        guard cell.isNoNumber else { return }
+        guard RepairTexts.isNoNumber(cell.value) else { return leave("notNumber", at.area) }
+        if cell.hasFormula {
+            guard let better = cell.edits(.recalculated, at: at, in: part) else { return leave("notNumber", at.area) }
+            add(
+                "notNumber", .notNumberFormula, area: at.area, before: cell.value, loss: .none,
+                recalculates: better.recalculates, better.edits)
+        } else {
+            add(
+                "notNumber", .notNumber, area: at.area, before: cell.value, after: "#NUM!", loss: .data,
+                [edit(.type, .setText("e")), edit(.value, .setText("#NUM!"))])
+        }
+    }
+
+    /// K1. A formula is not lost with its value: it stays, and Excel calculates it when it opens the copy.
+    private func judge(lostStringOf cell: RepairCell, _ at: CellAddress) {
+        if cell.isPartOfArray {
+            leave("lostString", at.area, .notSupported)
+        } else if cell.hasFormula {
+            guard let better = cell.edits(.recalculated, at: at, in: part) else { return leave("lostString", at.area) }
+            add(
+                "lostString", .missingStringFormula, area: at.area, loss: .none, recalculates: better.recalculates,
+                better.edits)
+        } else {
+            add(
+                "lostString", .missingString, area: at.area, loss: .alreadyLost,
+                [ContentEdit(part: part, site: .cell(at, .content), operation: .remove)])
+        }
+    }
+
+    // MARK: 14, 15
+
+    /// The saved value goes with the formula it belongs to, or takes its place: a value that is wrong itself has its
+    /// answer here too.
+    private func judge(_ formula: OpeningFormula, of cell: RepairCell, _ at: CellAddress) {
+        func leaveAll(_ reason: ContentLeftover.Reason) {
+            if formula.hasBadAddress { leave("badAddress", at.area, reason) }
+            if formula.hasWrongArguments { leave("argumentCount", at.area, reason) }
+            if cell.isNoNumber { leave("notNumber", at.area, reason) }
+        }
+        // one edit would change every cell of the group, and their values with it
+        guard !cell.isGroup else { return leaveAll(.notSupported) }
+        if formula.hasBadAddress {
+            guard let better = cell.edits(.frozen(allowingErrors: false), at: at, in: part) else {
+                return leaveAll(.noSavedValue)
+            }
+            // a number in the list of strings is no text to show
+            guard cell.type != "s" else { return leaveAll(.ambiguous) }
+            if formula.hasWrongArguments { seen["argumentCount", default: 0] += 1 }
+            add(
+                "badAddress", .badAddress, area: at.area, before: cell.formula, after: cell.value, loss: .formula,
+                better.edits)
+        } else {
+            guard case .better(let text) = RepairFormula(cell.formula).rounding,
+                let better = cell.edits(.replaced(text), at: at, in: part)
+            else { return leaveAll(.ambiguous) }
+            if cell.isNoNumber { seen["notNumber", default: 0] += 1 }
+            // with no value at all Excel has to work the cell out just as well
+            add(
+                "argumentCount", .argumentCount, area: at.area, before: cell.formula, after: text, loss: .formula,
+                recalculates: true, better.edits)
+        }
+    }
+
+    /// The formula of a rule or a validation has no value of its own, but what it gives shows elsewhere.
+    private func check(outside text: String) {
+        guard readsFormulas else { return }
+        let formula = OpeningFormula(text)
+        if formula.hasBadAddress { leave("badAddress", area, .notSupported) }
+        if formula.hasWrongArguments { leave("argumentCount", area, .notSupported) }
     }
 }

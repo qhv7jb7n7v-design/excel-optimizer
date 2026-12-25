@@ -9,6 +9,7 @@ extension RepairRun {
         "missingRuleFormat", "notNumber", "emptyList", "longHeader", "frozenPane", "validationTable",
         "emptyFilterValue", "filterOrder", "totalsRow", "mergeOverlap", "elementOrder", "emptyRules",
         "validationLostSheet", "cellOrder", "lostString", "emptyHeading", "otherHeading", "sectionOrder",
+        "badAddress", "argumentCount", "longText",
     ]
 
     mutating func repairSheets() async throws {
@@ -75,10 +76,21 @@ extension RepairRun {
                 RepairDraft(
                     kind: hit.kind, place: place, before: hit.before.map { .content($0) },
                     after: hit.after.map { .content($0) }, loss: hit.loss,
-                    recalculates: hit.kind == .notNumberFormula, edits: edits))
+                    recalculates: hit.recalculates, edits: edits))
         }
-        for (rule, area) in pass.leftovers where rules.contains(rule) {
-            found.leave(.opening(rule), .ambiguous, [area.map { place($0, on: part) } ?? place(of: part)])
+        for (rule, reason, area) in pass.leftovers where rules.contains(rule) {
+            found.leave(.opening(rule), reason, [area.map { place($0, on: part) } ?? place(of: part)])
+        }
+        for text in pass.longTexts {
+            counts.add("longText")
+            // the heading got the name of its column instead
+            guard let cell = text.cell, !isTaken.contains(cell) else { continue }
+            let place = place(cell.area, on: part)
+            guard let draft = text.draft(at: place, in: part) else {
+                found.leave(.opening("longText"), .ambiguous, [place])
+                continue
+            }
+            found.add(draft)
         }
         counts.add(pass.seen)
         try repairValidations(pass.validations, on: part, &counts)
@@ -198,7 +210,8 @@ extension RepairRun {
         let cells = headings.map { pass.cells[$0.at] ?? RepairCell() }
         let numbers = cells.filter { $0.type == "s" && !$0.hasLostString }.compactMap { Int($0.value) }
         let texts = try strings(Set(numbers))
-        for (heading, cell) in zip(headings, cells) {
+        // a formula there is no cause: what Excel does with it is not known, and it stays as it is
+        for (heading, cell) in zip(headings, cells) where !cell.hasFormula {
             guard let text = Self.shownText(of: cell, texts) else { continue }
             let isWrong = RepairTexts.columnKey(text) != RepairTexts.columnKey(heading.name)
             guard isWrong || cell.isNoNumber, isTaken.insert(heading.at).inserted else { continue }
@@ -208,7 +221,7 @@ extension RepairRun {
             if cell.hasLostString { counts.add("lostString") }
             if cell.isNoNumber { counts.add("notNumber") }
             let place = place(heading.at.area, on: part)
-            guard !cell.hasFormula, !pass.repeated.contains(heading.at) else {
+            guard !pass.repeated.contains(heading.at) else {
                 found.leave(.opening(rule), .ambiguous, [place])
                 continue
             }

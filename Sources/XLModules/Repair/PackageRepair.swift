@@ -194,6 +194,17 @@ extension RepairRun {
         }
     }
 
+    /// Excel opens a workbook whose properties are lost, so that is no cause of its own. But no copy is written with a
+    /// lost relationship in it: a person has to know why there is no repair.
+    mutating func leaveLostProperties() {
+        guard !found.drafts.isEmpty else { return }
+        for relationship in context.graph.brokenRelationships
+        where Self.kindsAboutFile.contains(relationship.kind.rawValue) {
+            let rels = relationship.source?.relationshipsPart ?? .rootRelationships
+            found.leave(FindingCode(rawValue: "A-01.brokenRelationship"), .notSupported, [.part(rels)])
+        }
+    }
+
     private func relationships(in part: PartName) throws -> [RelationshipPass.Element] {
         let pass = RelationshipPass()
         return try read(part, pass) ? pass.elements : []

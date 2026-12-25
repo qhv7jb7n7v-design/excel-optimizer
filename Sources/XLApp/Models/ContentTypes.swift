@@ -359,6 +359,7 @@ extension FixKind {
         case .lostSheetLink: (.repairWasLostSheetLink, .repairWillLostSheetLink)
         case .themeLost: (.repairWasThemeLost, .repairWillThemeLost)
         case .notNumberFormula: (.repairWasNotNumberFormula, .repairWillNotNumberFormula)
+        case .missingStringFormula: (.repairWasMissingStringFormula, .repairWillMissingStringFormula)
         case .emptyHeading: (.repairWasEmptyHeading, nil)
         case .cellFont: (.repairWasCellFont, .repairWillCellFont)
         case .numberFormat, .validationTable, .longHeader, .longFontName, .fontSize, .notNumber, .longSheetName,
