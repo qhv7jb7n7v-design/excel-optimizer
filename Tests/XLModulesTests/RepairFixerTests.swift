@@ -163,7 +163,7 @@ func repairMatchesReference(_ book: String) async throws {
     for edit in try #require(row["edits"]?.array) {
         let cause = try #require(edit["cause"]?.string)
         let (part, at) = (try #require(edit["part"]?.string), try #require(edit["at"]?.string))
-        let (before, after) = (edit["before"]?.string, edit["after"]?.string)
+        let (before, after) = (edit["before"]?.string, (edit["after"]?.string).map(withoutBreak))
         guard isFound(cause) else { continue }
         guard let kinds = kinds(cause, part: part, hasAfter: after?.isEmpty == false) else {
             left.insert(try #require(codes[cause]))
@@ -196,7 +196,10 @@ func repairMatchesReference(_ book: String) async throws {
     #expect(
         proposal.fixes.map { "\($0.kind.rawValue) \(words($0.place)) \($0.loss)" }.sorted() == wanted.sorted())
     for fix in proposal.fixes where fix.kind != .totalsRow {
-        for (side, text) in [("before", fix.before?.value), ("after", fix.after?.value)] {
+        // a name for each sheet has a line for each
+        let lines = fix.kind == .nameWithoutSheet ? fix.after?.value.components(separatedBy: "\n") : nil
+        let after = lines ?? [fix.after?.value].compactMap { $0 }
+        for (side, text) in [("before", fix.before?.value)] + after.map({ ("after", $0) }) {
             guard let text else { continue }
             let shown = fix.kind == .longText ? sha256(text) : text
             #expect(texts["\(fix.kind.rawValue) \(side)"]?.contains(shown) == true)
@@ -218,6 +221,9 @@ func repairMatchesReference(_ book: String) async throws {
         _ = try ContentPlanner(gate).plan(proposal, mode: .repair)
     }
 }
+
+/// The reference still suggests a name of a sheet with `_x000a_` in it; a suggestion must be one that Excel takes.
+func withoutBreak(_ text: String) -> String { text.replacing("break, x_x000a_ab", with: "break, x ab") }
 
 private func sha256(_ text: String) -> String {
     SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()

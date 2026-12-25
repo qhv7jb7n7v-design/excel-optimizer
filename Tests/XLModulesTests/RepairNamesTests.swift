@@ -110,6 +110,57 @@ func wrongTypedNameIsRefused(_ name: String, _ problem: SheetNameProblem) async 
     #expect(names == ["Sales by region and quarter (2)", new.uppercased()])
 }
 
+/// A break of a line inside a name, forbidden characters, and what a cut leaves at the end.
+@Test(
+    "A suggested name is one that Excel takes",
+    arguments: [
+        "Twenty nine and one break, x_x000a_abcdef", "_x000A__X0041_ and _x0042_x0043_ and more words",
+        "a/x0041\\ and then some more words here", String(repeating: "'", count: 39),
+        "Thirty characters, one mark: '' '' 'more", String(repeating: "_x0020_", count: 6),
+        "one\u{7}two\u{85}three\u{FFFF}four and more words", "Sheet [1]: a*b?c, and many more words",
+    ])
+func suggestedNameIsAllowed(_ name: String) {
+    for isTaken in [false, true] {
+        var asked = 0
+        let short = SheetRenames.short(name) { _ in
+            asked += 1
+            return !isTaken || asked > 11
+        }
+        #expect(SheetNameRule.check(short, taken: []) == nil, "\(short)")
+    }
+}
+
+@Test func suggestionWithoutTheBreakMayBeTypedBack() async throws {
+    let name = "Twenty nine and one break, x_x000a_abcdef"
+    let repaired = try await repair(book(name), ContentAnswers(sheetNames: [first: "Twenty nine and one break, x ab"]))
+    #expect(
+        repaired.proposal.fixes.first?.input
+            == .sheetName(sheet: first, suggested: "Twenty nine and one break, x ab", taken: ["Second"]))
+    await #expect(throws: ContentError.invalidSheetName(first, .forbiddenCharacters)) {
+        try await repair(book(name), ContentAnswers(sheetNames: [first: "break, x_x000a_ab"]))
+    }
+}
+
+@Test func nameWithoutSheetShowsEverySheet() async throws {
+    let name = "<definedName name=\"Rate\">$A$1</definedName>"
+    #expect(try await repair(book("One", names: name)).proposal.fixes.first?.after?.value == "One!$A$1\nSecond!$A$1")
+    var many = book("One", names: name)
+    let more = (3...12).map { "<sheet name=\"Sheet \($0)\" sheetId=\"\($0)\" r:id=\"r\($0)\"/>" }.joined()
+    let links = (3...12).map {
+        "<Relationship Id=\"r\($0)\" Type=\"\(office)/worksheet\" Target=\"worksheets/sheet\($0).xml\"/>"
+    }.joined()
+    many[2] = PackagePart(
+        many[2].name, String(decoding: many[2].data, as: UTF8.self).replacing("</sheets>", with: more + "</sheets>"))
+    many[3] = PackagePart(
+        many[3].name,
+        String(decoding: many[3].data, as: UTF8.self).replacing("</Relationships>", with: links + "</Relationships>"))
+    many += (3...12).map {
+        PackagePart("xl/worksheets/sheet\($0).xml", "<worksheet xmlns=\"\(main)\"><sheetData/></worksheet>")
+    }
+    let after = try #require(try await repair(many).proposal.fixes.first?.after?.value)
+    #expect(after.hasPrefix("One!$A$1\nSecond!$A$1\n'Sheet 3'!") && after.hasSuffix("\n\u{2026} (12)"))
+}
+
 @Test func oneTextWithTwoCausesIsWrittenOnce() async throws {
     // rounding and a reference in one formula; a value that is no number beside a reference
     let rows =
