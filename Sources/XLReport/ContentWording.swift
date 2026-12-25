@@ -43,9 +43,11 @@ public struct ContentWording: Sendable {
     }
 
     /// What was wrong, for a fix without a text; nil: the kind always comes with one.
-    public func before(_ kind: FixKind) -> String? { own("ui.repair.was.\(Self.key(kind))") }
-    public func after(_ kind: FixKind) -> String? { own("ui.repair.will.\(Self.key(kind))") }
+    public func before(_ kind: FixKind) -> String? { own("ui.repair.was.\(kind.rawValue)") }
+    public func after(_ kind: FixKind) -> String? { own("ui.repair.will.\(kind.rawValue)") }
 
+    /// Only of the loss itself, so true of every kind that has it: `.formula` is another formula or a value in its place,
+    /// and which one the title of its checkbox says.
     public func loss(_ loss: ContentLoss) -> String { self.loss(ContentLossName(loss)) }
     func loss(_ loss: ContentLossName) -> String { localizer.string("ui.repair.loss.\(loss.rawValue)") }
 
@@ -60,11 +62,6 @@ public struct ContentWording: Sendable {
             case .documentProperties: nil
             }
         return key.map { localizer.string("ui.repair.q.mention.\($0)", [.literal(oldName)]) }
-    }
-
-    /// A lost link to the document properties reads as one to custom XML, on the screens too.
-    private static func key(_ kind: FixKind) -> String {
-        (kind == .propertiesLost ? FixKind.customPartLost : kind).rawValue
     }
 
     private func own(_ key: String) -> String? { localizer.hasText(for: key) ? localizer.string(key) : nil }

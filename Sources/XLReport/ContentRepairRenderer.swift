@@ -103,7 +103,11 @@ public struct ContentRepairRenderer: Sendable {
         } else if let before = words.before(fix.kind) {
             pieces.append(before)
         }
-        if fix.loss != .none {
+        switch fix.loss {
+        case .none: break
+        // a sentence of its own
+        case .alreadyLost, .noticeable: pieces.append(words.loss(fix.loss))
+        case .formula, .data:
             pieces.append(localizer.string("md.repair.loss", [.literal(words.loss(fix.loss))]))
         }
         return TextSafety.markdown(pieces.joined(separator: " — "))
