@@ -1,80 +1,4 @@
 {
- "../A-01/pos_broken_relationship.xlsx": {
-  "entries": [
-   {
-    "code": "A-01.brokenRelationship",
-    "count": 1,
-    "first": [],
-    "number": 32,
-    "part": "xl/worksheets/sheet1.xml"
-   }
-  ],
-  "excel": "unchecked"
- },
- "../A-01/pos_no_content_type.xlsx": {
-  "entries": [
-   {
-    "code": "A-01.noContentType",
-    "count": 1,
-    "first": [],
-    "number": 31,
-    "part": "xl/extra.dat"
-   }
-  ],
-  "excel": "unchecked"
- },
- "../A-02/neg_duplicate_sheet_names.xlsx": {
-  "entries": [
-   {
-    "code": "A-02.duplicateSheetName",
-    "count": 1,
-    "first": [],
-    "number": 34,
-    "part": "xl/workbook.xml"
-   }
-  ],
-  "excel": "unchecked"
- },
- "../A-02/neg_sheet_rid_broken.xlsx": {
-  "entries": [
-   {
-    "code": "A-02.sheetPartMissing",
-    "count": 1,
-    "first": [],
-    "number": 33,
-    "part": "xl/workbook.xml"
-   }
-  ],
-  "excel": "unchecked"
- },
- "../A-04/neg_dxf_out_of_range.xlsx": {
-  "entries": [
-   {
-    "code": "A-09.missingRuleFormat",
-    "count": 1,
-    "first": [
-     "A1"
-    ],
-    "number": 1,
-    "part": "xl/worksheets/sheet1.xml"
-   }
-  ],
-  "excel": "unchecked"
- },
- "../RANGE-003-unreadable/cells_out_of_order.xlsx": {
-  "entries": [
-   {
-    "code": "A-09.cellOrder",
-    "count": 1,
-    "first": [
-     "A1"
-    ],
-    "number": 35,
-    "part": "xl/worksheets/sheet1.xml"
-   }
-  ],
-  "excel": "unchecked"
- },
  "../RANGE-003-unreadable/columns_overlap.xlsx": {
   "entries": [],
   "excel": "unchecked"
@@ -201,6 +125,32 @@
     "first": [],
     "number": 5,
     "part": "xl/drawings/drawing1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_broken_relationship.xlsx": {
+  "entries": [
+   {
+    "code": "A-01.brokenRelationship",
+    "count": 1,
+    "first": [],
+    "number": 32,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_cell_order.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.cellOrder",
+    "count": 1,
+    "first": [
+     "C1"
+    ],
+    "number": 35,
+    "part": "xl/worksheets/sheet1.xml"
    }
   ],
   "excel": "fails"
@@ -392,6 +342,18 @@
   ],
   "excel": "fails"
  },
+ "pos_no_content_type.xlsx": {
+  "entries": [
+   {
+    "code": "A-01.noContentType",
+    "count": 1,
+    "first": [],
+    "number": 31,
+    "part": "xl/extra.dat"
+   }
+  ],
+  "excel": "fails"
+ },
  "pos_not_number.xlsx": {
   "entries": [
    {
@@ -444,6 +406,34 @@
   ],
   "excel": "fails"
  },
+ "pos_row_order.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.cellOrder",
+    "count": 1,
+    "first": [
+     "A2"
+    ],
+    "number": 35,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_rule_format.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.missingRuleFormat",
+    "count": 1,
+    "first": [
+     "B2:B4"
+    ],
+    "number": 1,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
  "pos_rules_empty.xlsx": {
   "entries": [
    {
@@ -477,6 +467,30 @@
     "count": 1,
     "first": [],
     "number": 8,
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_sheet_names_same.xlsx": {
+  "entries": [
+   {
+    "code": "A-02.duplicateSheetName",
+    "count": 1,
+    "first": [],
+    "number": 34,
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_sheet_part_missing.xlsx": {
+  "entries": [
+   {
+    "code": "A-02.sheetPartMissing",
+    "count": 1,
+    "first": [],
+    "number": 33,
     "part": "xl/workbook.xml"
    }
   ],

@@ -273,7 +273,7 @@ def formula(address, text, value):
 
 
 def book(*, data=None, name="Data", more=(), names=(), style=None, pr="", view="", cols="", after="", extra_ns="",
-         tables=None, drawing=None, pivots=None, codes=None, external=False, empty_rid=None, last=""):
+         tables=None, drawing=None, pivots=None, codes=None, external=False, lost=None, last=""):
     """The frame with what one fixture adds. `data`: cells over DATA. `more`: further sheets (name, cells, options).
     `after`: sheet sections before pageMargins, and after a "|" those that follow them. `drawing`: anchors. `last`: the extLst of the
     sheet, after the drawing and the tables."""
@@ -340,8 +340,8 @@ def book(*, data=None, name="Data", more=(), names=(), style=None, pr="", view="
         if i in sheet_rels:
             parts[f"xl/worksheets/_rels/sheet{i + 1}.xml.rels"] = rels(sheet_rels[i])
         references.append(f'<sheet name={quoteattr(sheet_name)} sheetId="{i + 1}" r:id="rId{i + 1}"/>')
-    if empty_rid:
-        references.append(f'<sheet name={quoteattr(empty_rid)} sheetId="{len(sheets) + 1}" r:id=""/>')
+    if lost:  # (name, r:id): a sheet with no relationship behind it
+        references.append(f'<sheet name={quoteattr(lost[0])} sheetId="{len(sheets) + 1}" r:id="{lost[1]}"/>')
     defined = "".join(
         f'<definedName name="{n[0]}"' + (n[2] if len(n) > 2 else "")
         + (f">{escape(n[1])}</definedName>" if n[1] is not None else "/>") for n in names)
@@ -467,7 +467,32 @@ def dates_in_code():
                 codes=['<n v="5"/>', '<d v="2026-01-02T00:00:00"/>', '<d v="2026-01-03T00:00:00"/>'])
 
 
+def swapped(parts, pattern):
+    """Sheet 1 with the two neighbouring elements `pattern` captures written the other way round."""
+    xml, count = re.subn(pattern, r"\2\1", parts[S1])
+    assert count == 1
+    return {**parts, S1: xml}
+
+
 def build():
+    # causes other analyzers already report (31-34), a format a rule lacks (1) and the order of a sheet (35)
+    pos("pos_rule_format.xlsx",
+        book(after='<conditionalFormatting sqref="B2:B4"><cfRule type="cellIs" dxfId="1" priority="1" '
+                   'operator="greaterThan"><formula>1</formula></cfRule></conditionalFormatting>'),
+        entry(1, S1, ["B2:B4"]))
+    pos("pos_no_content_type.xlsx", {**book(), "xl/extra.dat": "a part of no type"},
+        entry(31, "xl/extra.dat", code="A-01.noContentType"))
+    missing = book(after='|<drawing r:id="rId1"/>')
+    missing["xl/worksheets/_rels/sheet1.xml.rels"] = rels([("rId1", f"{R}/drawing", "../drawings/drawing1.xml")])
+    pos("pos_broken_relationship.xlsx", missing, entry(32, S1, code="A-01.brokenRelationship"))
+    pos("pos_sheet_part_missing.xlsx", book(lost=("Lost", "rId9")), entry(33, WORKBOOK, code="A-02.sheetPartMissing"))
+    pos("pos_sheet_names_same.xlsx", book(more=[("Data", {"A1": 1}, {})]),
+        entry(34, WORKBOOK, code="A-02.duplicateSheetName"))
+    pos("pos_cell_order.xlsx", swapped(book(), r'(<c r="C1"[^>]*><v>\d+</v></c>)(<c r="D1"[^>]*><v>\d+</v></c>)'),
+        entry(35, S1, ["C1"], code="A-09.cellOrder"))
+    pos("pos_row_order.xlsx", swapped(book(), r'(<row r="2">.*?</row>)(<row r="3">.*?</row>)'),
+        entry(35, S1, ["A2"], code="A-09.cellOrder"))
+
     # names and the sheet list
     pos("pos_name_empty.xlsx", one_name(None), entry(2, WORKBOOK))
     pos("pos_name_no_sheet.xlsx", one_name("$A$1"), entry(13, WORKBOOK))
@@ -582,21 +607,13 @@ def build():
                formula("B5", "SUM(Table1[Qty])*2", 12)))
     neg("neg_pivot_dates.xlsx", book(**dates_in_code()), wider={"6w": 1}, note="mixed types of numbers and dates")
     neg("neg_anchor_alternate.xlsx", book(drawing=[anchor(ALTERNATE)]))
-    neg("neg_sheet_empty_rid.xlsx", book(empty_rid="Module"), wider={"33w": 1})
+    neg("neg_sheet_empty_rid.xlsx", book(lost=("Module", "")), wider={"33w": 1})
     neg("neg_wrong_prefix.xlsx", other_prefixes(FIX["neg_clean.xlsx"]), note="neg_clean under other prefixes")
 
 
-# Books of other cards that the techcard counts as fixtures of A-09 (they are not written here). The part of a broken
-# relationship is the one that holds it.
-EXISTING = {
-    "../A-01/pos_no_content_type.xlsx": [entry(31, "xl/extra.dat", code="A-01.noContentType")],
-    "../A-01/pos_broken_relationship.xlsx": [entry(32, S1, code="A-01.brokenRelationship")],
-    "../A-02/neg_sheet_rid_broken.xlsx": [entry(33, WORKBOOK, code="A-02.sheetPartMissing")],
-    "../A-02/neg_duplicate_sheet_names.xlsx": [entry(34, WORKBOOK, code="A-02.duplicateSheetName")],
-    "../A-04/neg_dxf_out_of_range.xlsx": [entry(1, S1, ["A1"])],
-    "../RANGE-003-unreadable/cells_out_of_order.xlsx": [entry(35, S1, ["A1"], code="A-09.cellOrder")],
-    "../RANGE-003-unreadable/columns_overlap.xlsx": [],
-}
+# The one book of another card that A-09 keeps: allowed by rule 35, and not written here. The cards' positive books of
+# rules 1 and 31-35 stand on a simpler frame, which Excel does not open, so this folder has its own.
+EXISTING = {"../RANGE-003-unreadable/columns_overlap.xlsx": []}
 
 
 def expectations():
@@ -689,7 +706,7 @@ def excel(folder):
     for name, entries in sorted(EXISTING.items()):
         flat = "old__" + name[3:].replace("/", "__")
         shutil.copyfile(os.path.join(HERE, "..", "..", "Tests", "Fixtures", name[3:]), os.path.join(folder, flat))
-        rows.append((flat, "fails" if entries else "?", " ".join(str(x["number"]) for x in entries)))
+        rows.append((flat, "?", " ".join(str(x["number"]) for x in entries)))
     with open(os.path.join(folder, "expected.tsv"), "w", encoding="utf-8") as f:
         f.write("file\texpect\trule\n" + "".join("\t".join(r) + "\n" for r in rows))
     print(f"{len(rows)} books")

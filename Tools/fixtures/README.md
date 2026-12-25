@@ -59,7 +59,7 @@ python3 -I Tools/fixtures/make_name001_fixtures.py Tests/Fixtures            # N
 python3 -I Tools/fixtures/make_name001_fixtures.py check Tests/Fixtures      # 43/43 и 9 подмен
 # A-09: генератор и проверка в одном файле, только stdlib; проверка сверяет expected.json с Tools/a09_measure.py
 python3 -I Tools/fixtures/make_a09_fixtures.py generate Tests/Fixtures/A-09
-python3 -I Tools/fixtures/make_a09_fixtures.py check Tests/Fixtures/A-09             # 58/58 (51 своя и 7 фикстур других карт)
+python3 -I Tools/fixtures/make_a09_fixtures.py check Tests/Fixtures/A-09             # 59/59 (58 своих и columns_overlap из RANGE-003)
 python3 -I Tools/fixtures/make_a09_fixtures.py excel <новая папка>                  # копии и варианты по одному месту для проверки в Excel
 # A-04, STYLE-003, O-06: один генератор и один эталон (style_reference.py), только stdlib; папки Tests/Fixtures/{A-04,STYLE-003,STYLE-002,O-06}
 python3 -I Tools/fixtures/make_style_fixtures.py Tests/Fixtures
