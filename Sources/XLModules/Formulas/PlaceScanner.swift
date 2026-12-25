@@ -9,6 +9,8 @@ struct PartFormulas: Sendable {
     let part: PartName
     /// nil: the part could not be read.
     let facts: PlaceFacts?
+    /// What may keep Excel from opening the workbook (A-09), of drawings and pivot caches.
+    var opening = OpeningFacts()
 }
 
 enum PlaceScanner {
@@ -23,6 +25,7 @@ enum PlaceScanner {
                 try part != main && !sheets.contains(part) && kinds.reading(of: part) == .document
             }
             let limits = context.limits
+            let opened = PartOpeningKind.all(in: context)
             return try await forEachPart(parts, width: limits.maxConcurrentPartReads) { part -> PartFormulas? in
                 let sheet: Int? =
                     if case .sheet(let owner) = context.ownership.owner(of: part) {
@@ -30,20 +33,27 @@ enum PlaceScanner {
                     } else {
                         nil
                     }
+                let opening = opened[part].map { PartOpeningCheck($0, PlacePass.openingIDs) }
                 let facts = try UseScanner.read(part, package) {
-                    let pass = PlacePass(FormulaJudge(search, sheet: sheet))
-                    _ = try readXML(
-                        package.stream(part), vocabulary: PlacePass.vocabulary, limits: limits, handler: pass)
+                    let pass = PlacePass(FormulaJudge(search, sheet: sheet), opening)
+                    _ = try readXML(package.stream(part), vocabulary: pass.vocabulary, limits: limits, handler: pass)
                     return pass.facts
                 }
-                return facts == PlaceFacts() ? nil : PartFormulas(part: part, facts: facts)
+                guard facts != nil else { return PartFormulas(part: part, facts: nil) }
+                let found = opening?.facts ?? OpeningFacts()
+                if facts == PlaceFacts(), found == OpeningFacts() { return nil }
+                return PartFormulas(part: part, facts: facts, opening: found)
             }.compactMap { $0 }
         }
     }
 }
 
 private final class PlacePass: XMLEventHandler {
-    static let vocabulary = XMLVocabulary(FormulaPlaces.names + UseScanner.silentRoots)
+    private static let names = FormulaPlaces.names + UseScanner.silentRoots
+    private static let vocabulary = XMLVocabulary(names)
+    /// For drawings and pivot caches only. The names in front have the same numbers in both.
+    private static let openingVocabulary = XMLVocabulary(names + PartOpeningCheck.names)
+    static let openingIDs = PartOpeningCheck.IDs(openingVocabulary)
     private static let lookup = FormulaPlaces.Lookup(vocabulary)
     private static let silent = Set(UseScanner.silentRoots.compactMap(vocabulary.id(of:)))
     /// A place for every element of `FormulaPlaces` that stands outside the sheets.
@@ -68,12 +78,19 @@ private final class PlacePass: XMLEventHandler {
     private(set) var facts = PlaceFacts()
     private let judge: FormulaJudge
     private var open: (depth: Int, place: FormulaPlace)?
+    private let opening: PartOpeningCheck?
 
-    init(_ judge: FormulaJudge) { self.judge = judge }
+    init(_ judge: FormulaJudge, _ opening: PartOpeningCheck?) {
+        self.judge = judge
+        self.opening = opening
+    }
+
+    var vocabulary: XMLVocabulary { opening == nil ? Self.vocabulary : Self.openingVocabulary }
 
     var wantsTextRuns: Bool { open != nil }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        opening?.start(element)
         guard let name = element.name else { return .proceed }
         if element.depth == 0, Self.silent.contains(name) { return .stop }
         guard let place = Self.places[name] else { return .proceed }
@@ -96,6 +113,7 @@ private final class PlacePass: XMLEventHandler {
 
     func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
         if open?.depth == depth { open = nil }
+        opening?.end(depth: depth)
         return .proceed
     }
 }

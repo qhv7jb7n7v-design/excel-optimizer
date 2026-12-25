@@ -1,0 +1,124 @@
+// The rules of card A-09 for the tables of a sheet: 18, 19, and what rule 20 needs before the cells are read.
+
+import XLCore
+import XLPackage
+
+/// All tables of one sheet.
+struct TableOpening: Sendable {
+    var facts = OpeningFacts()
+    /// The cells of totals rows whose column has no `totalsRowFunction`, by row.
+    var totals: [Int: Set<Int>] = [:]
+    var failures: [PartFailure] = []
+
+    /// Throws `PartReadError.io` and `CancellationError` only.
+    static func load(
+        for sheet: PartName, of package: any ReadOnlyPackage, context: AnalysisContext
+    ) async throws -> TableOpening {
+        let parts = context.graph.parts(of: sheet, "table")
+        if parts.isEmpty { return TableOpening() }
+        return try await context.memo.value(for: MemoKey<TableOpening>("OPENING.tables", part: sheet)) {
+            var found = TableOpening()
+            for part in parts {
+                do {
+                    let pass = TablePass()
+                    _ = try readXML(
+                        package.stream(part), vocabulary: TablePass.vocabulary, limits: context.limits, handler: pass)
+                    pass.finish(into: &found)
+                } catch let error as PartReadError {
+                    if case .io = error { throw error }
+                    found.failures.append(PartFailure(part: part, error: error))
+                }
+            }
+            return found
+        }
+    }
+}
+
+/// A part that could not be read to its end.
+struct PartFailure: Sendable {
+    let part: PartName
+    let error: PartReadError
+
+    /// The part itself is broken. A limit of ours, a part that is not there and one with a DTD are something else.
+    var isDamage: Bool {
+        switch error {
+        case .crcMismatch, .sizeMismatch, .inflate, .xml: true
+        case .missing, .limitExceeded, .dtdForbidden, .io: false
+        }
+    }
+}
+
+extension SheetOpeningSetup {
+    static func load(
+        for sheet: PartName, of package: any ReadOnlyPackage, context: AnalysisContext
+    ) async throws -> SheetOpeningSetup {
+        SheetOpeningSetup(
+            formatCount: try await StyleOpening.load(from: package, context: context).formatCount,
+            totals: try await TableOpening.load(for: sheet, of: package, context: context).totals)
+    }
+}
+
+private final class TablePass: XMLEventHandler {
+    private static let table = XMLName(.spreadsheetML, "table")
+    private static let column = XMLName(.spreadsheetML, "tableColumn")
+    private static let filters = XMLName(.spreadsheetML, "filters")
+    private static let filter = XMLName(.spreadsheetML, "filter")
+    private static let dateGroup = XMLName(.spreadsheetML, "dateGroupItem")
+    private static let ref = XMLName(nil, "ref")
+    private static let totalsRowCount = XMLName(nil, "totalsRowCount")
+    private static let totalsRowFunction = XMLName(nil, "totalsRowFunction")
+    private static let value = XMLName(nil, "val")
+    static let vocabulary = XMLVocabulary([
+        table, column, filters, filter, dateGroup, ref, totalsRowCount, totalsRowFunction, value,
+    ])
+    private static func id(_ name: XMLName) -> XMLNameID? { vocabulary.id(of: name) }
+
+    private let table = id(table)
+    private let column = id(column)
+    private let filters = id(filters)
+    private let filter = id(filter)
+    private let dateGroup = id(dateGroup)
+    private let ref = id(ref)
+    private let totalsRowCount = id(totalsRowCount)
+    private let totalsRowFunction = id(totalsRowFunction)
+    private let value = id(value)
+
+    private var facts = OpeningFacts()
+    private var list = FilterListCheck()
+    /// Of a table with a totals row.
+    private var area: CellArea?
+    /// Columns so far, and the numbers of those without a function.
+    private var columns = 0
+    private var undescribed: Set<Int> = []
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        guard let name = element.name else { return .proceed }
+        switch name {
+        case table where element.depth == 0:
+            if OpeningText.number(element.text(totalsRowCount)) ?? 0 > 0 {
+                area = element.text(ref).flatMap(KeepAreas.area)
+            }
+        case column:
+            let isDescribed = element.text(totalsRowFunction)?.isEmpty == false
+            if let area, !isDescribed, area.firstColumn + columns <= area.lastColumn {
+                undescribed.insert(area.firstColumn + columns)
+            }
+            columns += 1
+        case filters: list.open(at: element.depth)
+        case filter: list.value(element.text(value), at: element.depth)
+        case dateGroup: list.date(at: element.depth)
+        default: break
+        }
+        return .proceed
+    }
+
+    func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
+        list.close(at: depth, into: &facts)
+        return .proceed
+    }
+
+    func finish(into found: inout TableOpening) {
+        found.facts.merge(facts)
+        if let area, !undescribed.isEmpty { found.totals[area.lastRow, default: []].formUnion(undescribed) }
+    }
+}

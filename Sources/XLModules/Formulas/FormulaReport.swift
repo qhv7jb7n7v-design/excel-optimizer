@@ -57,6 +57,16 @@ public enum CellError: String, Codable, Sendable, CaseIterable {
         self = known == .value && hasMetadata ? .valueOrNewer : known
     }
 
+    /// Errors Excel knows and that nobody has seen saved in a cell.
+    private static let others: Set<String> = ["#EXTERNAL!", "#PYTHON!"]
+
+    /// The one list of errors, for the rule about pivot caches too (A-09, rule 21): a new one of Excel goes here.
+    static func isUnknown(_ text: String) -> Bool {
+        if others.contains(text) { return false }
+        guard let error = Self(rawValue: text) else { return true }
+        return error == .other || error == .valueOrNewer
+    }
+
     /// Not the way anybody returns "no data": something the formula needs is gone.
     public var isLoss: Bool { self == .ref || self == .name }
 }

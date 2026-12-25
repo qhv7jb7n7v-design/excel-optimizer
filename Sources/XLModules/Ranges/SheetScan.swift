@@ -87,6 +87,10 @@ struct SheetScan: Sendable {
     /// What its formulas say (A-08). nil: they were not judged, or the sheet was not read to its end.
     var formulas: SheetFormulaFacts?
 
+    /// What may keep Excel from opening the workbook (A-09). nil: it was not looked for, or the sheet was not read to
+    /// its end.
+    var opening: OpeningFacts?
+
     /// What the lists above hold; over a limit when `isOverLimit`.
     var cost = MemoCost.zero
     /// The sheet holds more than the limits of a workbook: the lists are empty, the rest was not read.

@@ -82,6 +82,8 @@ struct StyleSheetScan: Sendable {
     var dxfUses: DxfUses?
     /// Values of `*CellStyle` attributes in this part, by `StyleNameForms`.
     var mentioned: Set<String> = []
+    /// What may keep Excel from opening the workbook (A-09); nil when the part was not read to its end.
+    var opening: StyleOpening?
 
     /// What has to be looked for in the other parts, nil when no style can go, neither unused nor into an equal
     /// one: nothing outside this part matters then.
@@ -147,9 +149,9 @@ struct StyleSheetScan: Sendable {
             let summary = try XMLTagWalk.run(
                 pass, over: source, vocabulary: StyleNames.vocabulary, tracked: StyleNames.tracked,
                 detailed: StyleNames.tracked, limits: limits)
-            if summary.stoppedEarly { pass.forgetDxfs() }
+            if summary.stoppedEarly { pass.forgetUnread() }
         } catch {
-            pass.forgetDxfs()
+            pass.forgetUnread()
             switch error {
             case .read(.io(let code)): throw PartReadError.io(errno: code)
             case .cancelled: throw CancellationError()
@@ -175,7 +177,7 @@ private enum StyleNames {
     static let tracked = [format, style]
     static let vocabulary = XMLVocabulary(
         [styleSheet, sampleList, nameList, formatList, format, style, alignment, protection, sampleNumber]
-            + DxfPlaces.styleElements)
+            + DxfPlaces.styleElements + StyleOpeningCheck.names)
 
     /// What ECMA-376 Part 1 has for an `xf` of `cellStyleXfs` (§18.8.45, §18.8.1, §18.8.33).
     static let sampleAttributes: Set<String> = [
@@ -204,6 +206,7 @@ private final class StylePass: XMLTagHandler {
     private var hasStyleSheet = false
     private var text = StyleItemText()
     private var dxfUses: DxfUses? = DxfUses()
+    private var opening: StyleOpeningCheck? = StyleOpeningCheck(StyleNames.vocabulary)
     /// Tags of samples by their bytes: whether all their attributes are known. Thousands are written alike.
     private var checkedTags: [[UInt8]: Bool] = [:]
 
@@ -225,6 +228,7 @@ private final class StylePass: XMLTagHandler {
         let depth = element.depth
         let name = element.name
         noteAttributes(element, tag, window)
+        opening?.start(element)
         if inStyle || inSample, !text.pass(tag.range, window) { extendItem() }
         if depth == 0 {
             hasStyleSheet = name != nil && name == styleSheet
@@ -291,13 +295,19 @@ private final class StylePass: XMLTagHandler {
             }
         }
         if element.depth == 1 { list = nil }
+        opening?.end(depth: element.depth)
         return .proceed
     }
 
-    func forgetDxfs() { dxfUses = nil }
+    /// What is only good for a part read to its end.
+    func forgetUnread() {
+        dxfUses = nil
+        opening = nil
+    }
 
     func finish() -> StyleSheetScan {
         scan.dxfUses = dxfUses
+        scan.opening = opening?.finish()
         if hasStyleSheet, scan.sampleCount == 0 || scan.styles.isEmpty { refuse(.noStyleSheet) }
         scan.prepareSearch()
         let samples = scan.sampleCount

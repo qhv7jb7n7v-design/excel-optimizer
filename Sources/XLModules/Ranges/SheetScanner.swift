@@ -19,7 +19,10 @@ enum SheetScanner {
                 let styles = try await StyleSheetScan.load(from: package, context: context).search
                 let formulas = try await FormulaSearch.load(from: package, context: context)
                 let sheet = formulas.sheets.number(of: part)
-                return try scan(limits: limits, search: search, styles: styles, formulas: (formulas, sheet)) {
+                let opening = try await SheetOpeningSetup.load(for: part, of: package, context: context)
+                return try scan(
+                    limits: limits, search: search, styles: styles, formulas: (formulas, sheet), opening: opening
+                ) {
                     try package.stream(part)
                 }
             })
@@ -29,12 +32,15 @@ enum SheetScanner {
     /// reading goes without them, so that formulas of a UTF-16 sheet are not missed.
     ///
     /// `limit` bounds what is held while reading; a sheet over it gives a scan with `isOverLimit` and a `cost`
-    /// above `limit`. Nothing but `SheetScan.words` depends on `search`, nothing but `styleMentions` on `styles`, and
-    /// nothing but `formulas` on `formulas`: what to judge them by and the `localSheetId` of the sheet.
+    /// above `limit`. Nothing but `SheetScan.words` depends on `search`, nothing but `styleMentions` on `styles`, nothing
+    /// but `formulas` on `formulas`: what to judge them by and the `localSheetId` of the sheet, and nothing but
+    /// `opening` on `opening`.
     static func scan<Source: ByteSource>(
         limits: ReadLimits, limit: MemoCost = .bookLimit, search: WordSearch = WordSearch(names: nil, hasLinks: false),
-        styles: StyleSearch? = nil, formulas: (search: FormulaSearch, sheet: Int?)? = nil, open: () throws -> Source
+        styles: StyleSearch? = nil, formulas: (search: FormulaSearch, sheet: Int?)? = nil,
+        opening: SheetOpeningSetup? = nil, open: () throws -> Source
     ) throws -> SheetScan {
+        func check() -> SheetOpeningCheck? { opening.map { SheetOpeningCheck($0, SheetNames.vocabulary) } }
         func judge() -> FormulaJudge? { formulas.map { FormulaJudge($0.search, sheet: $0.sheet) } }
         // the reading that succeeds is the one whose bytes count
         var watched: StyleMentionSource?
@@ -55,7 +61,7 @@ enum SheetScanner {
             }
             return scan
         }
-        let pass = SheetPass(limit: limit, knowsBytes: true, search: search, judge: judge())
+        let pass = SheetPass(limit: limit, knowsBytes: true, search: search, judge: judge(), opening: check())
         let first = try source()
         do throws(SpliceError) {
             _ = try XMLTagWalk.run(
@@ -68,20 +74,22 @@ enum SheetScanner {
             case .unsupportedEncoding:
                 return finished(
                     try scanWithoutOffsets(
-                        .encoding, limits: limits, limit: limit, search: search, judge: judge(), open: source))
+                        .encoding, limits: limits, limit: limit, search: search, judge: judge(), opening: check(),
+                        open: source))
             case .desync, .overlap, .matchCount:
                 return finished(
                     try scanWithoutOffsets(
-                        .offsets, limits: limits, limit: limit, search: search, judge: judge(), open: source))
+                        .offsets, limits: limits, limit: limit, search: search, judge: judge(), opening: check(),
+                        open: source))
             }
         }
     }
 
     private static func scanWithoutOffsets(
         _ refusal: SheetScan.Refusal, limits: ReadLimits, limit: MemoCost, search: WordSearch, judge: FormulaJudge?,
-        open: () throws -> any ByteSource
+        opening: SheetOpeningCheck?, open: () throws -> any ByteSource
     ) throws -> SheetScan {
-        let pass = SheetPass(limit: limit, knowsBytes: false, search: search, judge: judge)
+        let pass = SheetPass(limit: limit, knowsBytes: false, search: search, judge: judge, opening: opening)
         _ = try readXML(try open(), vocabulary: SheetNames.vocabulary, limits: limits, handler: pass)
         return pass.finish(refusal: refusal)
     }
@@ -221,7 +229,8 @@ private enum SheetNames {
             "dxfId", "del1", "del2",
         ]
         attributes += ruleAttributes + childAttributes.flatMap(\.attributes)
-        return XMLVocabulary(elements + attributes.map { XMLName(nil, $0) } + FormulaPlaces.names)
+        return XMLVocabulary(
+            elements + attributes.map { XMLName(nil, $0) } + FormulaPlaces.names + OpeningSheetNames.all)
     }()
 
     static let formulaPlaces = FormulaPlaces.Lookup(vocabulary)
@@ -304,7 +313,7 @@ private struct SheetIDs {
 }
 
 extension XMLStartElement {
-    fileprivate func text(_ name: XMLNameID?) -> String? { name.flatMap { attribute($0) } }
+    func text(_ name: XMLNameID?) -> String? { name.flatMap { attribute($0) } }
     fileprivate func has(_ name: XMLNameID?) -> Bool { name.map { hasAttribute($0) } ?? false }
     fileprivate func number(_ name: XMLNameID?) -> XMLAttributeValueOf<Int> { name.map { integer($0) } ?? .absent }
 }
@@ -447,6 +456,14 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         var hasFormula = false
         /// The open element outside the cells whose text is a formula; -1: none.
         var placeDepth = -1
+
+        // for `opening`
+        /// No `t`, or `t="n"`.
+        var isNumber = false
+        var isReadingNumber = false
+        var number = NumberCheck()
+        /// The last row in the order of the file, wherever the rows after it stand.
+        var topRow = 0
     }
 
     /// These five are allocated in `init` and freed in `deinit`: they live exactly as long as the pass.
@@ -468,6 +485,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
 
     /// nil: formulas are not judged.
     private let judge: FormulaJudge?
+    /// nil: what keeps Excel from opening the workbook is not looked for.
+    private let opening: SheetOpeningCheck?
     private var facts = SheetFormulaFacts()
     /// Of the open cell, when it has a formula.
     private var verdict = FormulaVerdict()
@@ -493,8 +512,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private var validationDepth: Int?
     private var validationAreaCount = 0
 
-    init(limit: MemoCost, knowsBytes: Bool, search: WordSearch, judge: FormulaJudge?) {
+    init(limit: MemoCost, knowsBytes: Bool, search: WordSearch, judge: FormulaJudge?, opening: SheetOpeningCheck?) {
         self.judge = judge
+        self.opening = opening
         words = search.isEmpty ? nil : WordCollector(search, watched: judge?.watched ?? [])
         self.limit = limit
         self.knowsBytes = knowsBytes
@@ -589,6 +609,16 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         return .proceed
     }
 
+    var takesTextPieces: Bool { opening != nil }
+
+    func textPiece(_ bytes: UnsafeBufferPointer<UInt8>) {
+        if hot.pointee.isReadingNumber {
+            hot.pointee.number.read(bytes)
+        } else if !hot.pointee.inSheetData, let opening, opening.isCounting {
+            opening.count(bytes)
+        }
+    }
+
     /// A sheet read without its bytes is not edited.
     private var spelling: WordCollector.Spelling { knowsBytes ? .pending : .closed }
 
@@ -615,7 +645,10 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             hold(value)
             editRule { $0.formulas.append(value) }
             noteOutside(value)
-        case .otherFormula: noteOutside(value)
+            opening?.formula(outside: value, of: name)
+        case .otherFormula:
+            noteOutside(value)
+            opening?.formula(outside: value, of: name)
         case .extendedArea:
             extendedAreaCount += 1
             extendedAreas = SheetRangeText.areas(value)
@@ -670,6 +703,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
                 sharedVerdicts.finish(in: &facts)
                 scan.formulas = facts
             }
+            scan.opening = opening?.finish(
+                merges: scan.protected.lazy.filter { $0.reason == .merge }.map(\.area))
         }
         scan.cost = used
         return scan
@@ -722,6 +757,10 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
                 hot.pointee.cellHasContent = true
                 if name == ids.value, depth == 4 {
                     hot.pointee.hasValue = true
+                    if hot.pointee.isNumber {
+                        hot.pointee.number.start()
+                        hot.pointee.isReadingNumber = true
+                    }
                     if hot.pointee.isError, judge != nil { return collect(.cellError) }
                     if hot.pointee.isText, verdict.google.marks.contains(.init(.frozen)) { return collect(.cellError) }
                     // with bytes the end of the element tells an empty one, without collecting every value
@@ -765,6 +804,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         case .value(let number): hot.pointee.row = number
         case .invalid: problem(.rowOrder)
         }
+        if let opening { checkOrder(of: element, opening) }
         if hot.pointee.row <= last || hot.pointee.row > XMLCellAddress.maxRow {
             problem(.rowOrder)
             hot.pointee.row = min(hot.pointee.row, XMLCellAddress.maxRow)
@@ -791,6 +831,15 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         hot.pointee.rowCount += 1
     }
 
+    /// Rule 35 of card A-09: only a row that does not come after all rows before it. What else is wrong with rows is no
+    /// reason for Excel to refuse the workbook.
+    private func checkOrder(of row: borrowing XMLStartElement, _ opening: SheetOpeningCheck) {
+        let top = hot.pointee.topRow
+        let number = row.number(ids.r).value ?? top + 1
+        if number <= top { opening.add(.cellOrder, "A\(number)") }
+        hot.pointee.topRow = max(top, number)
+    }
+
     /// As `L2Tag.integer` reads it: at most ten digits, spaces around them.
     private static func isStyleNumber(_ text: String) -> Bool {
         var bytes = text.utf8[...]
@@ -806,6 +855,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         case .value(let cell):
             known = 1
             hot.pointee.column = cell.column
+            if cell.column <= last, let opening, element.text(ids.r)?.utf8.contains(where: { $0 > 0x60 }) == false {
+                opening.add(.cellOrder, cell.text)
+            }
             if cell.row != hot.pointee.row {
                 problem(.cellAddress)
             } else if hot.pointee.column <= last {
@@ -836,11 +888,13 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         hot.pointee.isText = false
         hot.pointee.hasValue = false
         hot.pointee.hasFormula = false
+        hot.pointee.isNumber = opening != nil
         if element.attributeCount > known, let type = ids.t.flatMap({ element.shortCode($0) }) {
             known += 1
             hot.pointee.isError = type == 0x65  // e
             if hot.pointee.isError { hot.pointee.errorHasMetadata = element.has(ids.vm) }
             hot.pointee.isText = type == 0x737472  // str
+            if type != 0x6E { hot.pointee.isNumber = false }  // n
         }
         hot.pointee.cellIsPlain = element.attributeCount == known
         if !hot.pointee.cellIsPlain { hot.pointee.cellHasContent = element.has(ids.cm) || element.has(ids.vm) }
@@ -856,7 +910,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         case 3: endCell(length: length)
         case 2: endRow()
         case 1: hot.pointee.inSheetData = false
-        default: if depth == hot.pointee.oddDepth { hot.pointee.oddDepth = nil }
+        default:
+            hot.pointee.isReadingNumber = false
+            if depth == hot.pointee.oddDepth { hot.pointee.oddDepth = nil }
         }
     }
 
@@ -864,6 +920,10 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         hot.pointee.inCell = false
         let column = hot.pointee.column
         if hot.pointee.hasFormula || hot.pointee.isError { judgeCell() }
+        if hot.pointee.isNumber, hot.pointee.number.isFault {
+            opening?.add(.notNumber, XMLCellAddress(row: hot.pointee.row, column: column).text)
+        }
+        hot.pointee.number = NumberCheck()
         if hot.pointee.cellHasContent {
             hot.pointee.contentCount += 1
             hot.pointee.rowHasContent = true
@@ -913,6 +973,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     // MARK: formulas of cells
 
     private func startFormula(_ element: borrowing XMLStartElement, at cell: XMLCellAddress?) -> XMLDirective {
+        if let cell, element.depth == 4, opening?.setup.totals[cell.row]?.contains(cell.column) == true {
+            opening?.add(.totalsRow, cell.text)
+        }
         guard target == nil else { return .proceed }
         if words != nil { formulaDepth = element.depth }
         guard element.attributeCount > 0 else {
@@ -959,6 +1022,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         guard let open = formula else { return }
         formula = nil
         if judge != nil, open.cell != nil { judgeFormula(text, open) }
+        if let opening, let cell = open.cell { opening.formula(ofCell: cell, text) }
         let readsFormat = !text.isEmpty && FormatFormulaTest.mayReadFormat(text)
         if open.kind == .shared {
             if !text.isEmpty, open.reference != nil {
@@ -1057,6 +1121,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             }
             return .proceed
         }
+        opening?.start(element)
         // the threshold of a color scale, data bar or icon set: a formula in an attribute; x14 has it in `xm:f`
         if element.name == ids.threshold, let value = element.text(ids.thresholdValue) { noteOutside(value) }
         if element.name != nil { countFormat(element) }
@@ -1114,6 +1179,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     }
 
     private func endOutside(depth: Int) {
+        opening?.end(depth: depth)
         if hot.pointee.placeDepth == depth { hot.pointee.placeDepth = -1 }
         if inRule {
             if ruleChildDepth != nil { editRule { $0.children += ")" } }

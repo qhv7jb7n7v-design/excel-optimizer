@@ -2,14 +2,15 @@
 struct FindingFactory: Sendable {
     let module: ModuleID
 
-    /// `Finding` sorts the subjects.
+    /// `Finding` sorts the subjects. `form` is the end of the key of a message that says the same code differently.
     func finding(
-        _ name: String, _ severity: Severity, arguments: [TextArgument] = [], subjects: [ObjectRef] = []
+        _ name: String, _ severity: Severity, form: String = "", arguments: [TextArgument] = [],
+        subjects: [ObjectRef] = []
     ) -> Finding {
         let code = FindingCode(module: module, name: name)
         return Finding(
             code: code, severity: severity,
-            message: LocalizedText(key: "finding.\(code.rawValue)", arguments: arguments), subjects: subjects)
+            message: LocalizedText(key: "finding.\(code.rawValue)\(form)", arguments: arguments), subjects: subjects)
     }
 
     /// The part is there but could not be read; the analysis goes on without it.

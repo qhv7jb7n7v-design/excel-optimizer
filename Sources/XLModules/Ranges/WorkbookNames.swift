@@ -38,6 +38,8 @@ struct WorkbookNames: Sendable {
     private(set) var linkNumbers: [[UInt32]: Int] = [:]
     /// Names with `Table1[#REF!]`.
     private(set) var lostColumns = 0
+    /// What in the names may keep Excel from opening the workbook (A-09).
+    private(set) var opening = NameOpening()
     private var seeds: [Int: FormulaMarks] = [:]
     /// `GET.*` or `EVALUATE` in a name, a name with `xlm`, or a macro sheet (RANGE-001, 2.8, item 7).
     private(set) var usesXLM: Bool
@@ -154,6 +156,7 @@ struct WorkbookNames: Sendable {
             { (name: NameTable.Definition) in
                 names.define(name.name, localSheetId: name.localSheetId, isXLM: name.isXLM, body: name.body)
                 names.judge(name.index, name.body)
+                names.opening.judge(name.name, body: name.body)
             },
             do: { each in
                 try NameTable.read(
