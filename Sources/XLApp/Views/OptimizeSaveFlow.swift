@@ -44,7 +44,8 @@ struct OptimizeSaveFlow {
             let request = SavePanelRequest(
                 name: target.defaultName, directory: target.directory, fileExtension: target.fileExtension,
                 prompt: localizer.string(UIKey.optimizePanelPrompt.rawValue),
-                message: localizer.string(UIKey.optimizePanelMessage.rawValue))
+                message: localizer.string(
+                    (target.isRepaired ? UIKey.repairPanelMessage : .optimizePanelMessage).rawValue))
             guard let url = await panel.choose(request) else {
                 // Cancel; a panel closed because the window went away or the phase changed is not "back to the plan"
                 if isChoosing, !Task.isCancelled { model.backToPlan() }

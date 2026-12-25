@@ -59,13 +59,16 @@ public struct PlanInput: Sendable {
     public let integrity: PlanIntegrity
     /// The groups ticked inside the card of the names.
     public let nameTicks: Set<NameGroup>
+    /// The workbook was corrected first; nil for any other.
+    public let repaired: RepairedSizes?
 
     public init(
         proposal: PlanProposal, source: PlanSource, selection: Set<OpportunityID>, status: PlanEstimateStatus,
         chosen: SavingsEstimate?, separate: [OpportunityID: PlanSeparate] = [:], selected: PlanAmount? = nil,
         gross: PlanAmount? = nil, heuristic: HeuristicEstimate, integrity: PlanIntegrity,
         counts: [OpportunityID: [OptimizationCount]] = [:], reasons: [Finding] = [],
-        sheetNames: [PartName: String] = [:], nameTicks: Set<NameGroup> = []
+        sheetNames: [PartName: String] = [:], nameTicks: Set<NameGroup> = [],
+        repaired: RepairedSizes? = nil
     ) {
         self.proposal = proposal
         self.source = source
@@ -81,6 +84,19 @@ public struct PlanInput: Sendable {
         self.heuristic = heuristic
         self.integrity = integrity
         self.nameTicks = nameTicks
+        self.repaired = repaired
+    }
+}
+
+/// A corrected workbook may be saved as it is, and its "before" is the workbook the person opened (design 7.2).
+public struct RepairedSizes: Sendable, Equatable {
+    public let source: Int64
+    /// Also the size of a copy with nothing selected.
+    public let corrected: Int64
+
+    public init(source: Int64, corrected: Int64) {
+        self.source = source
+        self.corrected = corrected
     }
 }
 

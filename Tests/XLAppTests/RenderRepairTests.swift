@@ -59,13 +59,15 @@ import XLReport
     @Test(arguments: ReportLanguage.allCases)
     func choice(language: ReportLanguage) throws {
         let many = RepairState.choosing(RepairSamples.many)
-        let untouched = try RepairSamples.input(many, accepted: [], isSigned: true)
+        let untouched = try RepairSamples.input(many, accepted: [], isSigned: true, language: language)
         try RepairMoment(untouched, language).draw("choice")
         // every tick, and the name that is too long typed back
-        let wrongName = try RepairSamples.input(many, sheetName: RepairSamples.longName, isSigned: true)
+        let wrongName = try RepairSamples.input(
+            many, sheetName: RepairSamples.longName, isSigned: true, language: language)
         try RepairMoment(wrongName, language).draw("choice-expanded", expanded: true)
-        try RepairMoment(try RepairSamples.input(many, wasCancelled: true), language).draw("cancelled")
-        let numerous = try RepairSamples.input(.choosing(RepairSamples.numerous), causes: 1)
+        try RepairMoment(try RepairSamples.input(many, wasCancelled: true, language: language), language).draw(
+            "cancelled")
+        let numerous = try RepairSamples.input(.choosing(RepairSamples.numerous), causes: 1, language: language)
         try RepairMoment(numerous, language).draw("numerous", expanded: true)
     }
 
@@ -78,7 +80,7 @@ import XLReport
             ("stopped", .failed(many, .auditFailed([]))), ("noList", .failed(nil, .proposalFailed(nil))),
         ]
         for (name, state) in states {
-            try RepairMoment(try RepairSamples.input(state), language).draw(name, expanded: true)
+            try RepairMoment(try RepairSamples.input(state, language: language), language).draw(name, expanded: true)
         }
     }
 
@@ -96,7 +98,8 @@ import XLReport
         for (size, proposal) in [
             ("one", RepairSamples.one), ("many", RepairSamples.many), ("numerous", RepairSamples.numerous),
         ] {
-            let input = try RepairSamples.input(.repaired(proposal, RepairSamples.report(proposal)))
+            let input = try RepairSamples.input(
+                .repaired(proposal, RepairSamples.report(proposal)), language: language)
             let ordinary = SimpleSaved(
                 title: words(.optimizeResultTitleSaved), fileName: "Prices (fixed).xlsx", sizes: words.sizes,
                 lines: [

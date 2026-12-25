@@ -6,10 +6,14 @@ public struct ReportView: View {
     private let screen: ReportScreen
     private let text: ReportText
     private let optimize: OptimizeContext?
+    private let repair: RepairContext?
     @State private var selection: ReportScreen.Section? = .overview
 
-    init(screen: ReportScreen, language: ReportLanguage, optimize: OptimizeContext? = nil) {
+    init(
+        screen: ReportScreen, language: ReportLanguage, optimize: OptimizeContext? = nil, repair: RepairContext? = nil
+    ) {
         self.screen = screen
+        self.repair = repair
         self.optimize = optimize
         text = ReportText(language: language)
     }
@@ -19,7 +23,9 @@ public struct ReportView: View {
             .navigationTitle(screen.file.name)
             // not in `init`: there the report would follow every step of the write
             .onAppear {
-                if let model = optimize?.model, Self.isAboutCopy(model.phase.stage) { selection = .optimize }
+                guard let model = optimize?.model else { return }
+                // a corrected workbook is still to be saved
+                if Self.isAboutCopy(model.phase.stage) || model.repaired != nil { selection = .optimize }
             }
     }
 
@@ -32,7 +38,7 @@ public struct ReportView: View {
     }
 
     private var sections: [ReportScreen.Section] {
-        screen.sections(withOptimization: optimize != nil)
+        screen.sections(withOptimization: optimize != nil || repair != nil)
     }
 
     @ViewBuilder private var content: some View {
@@ -55,13 +61,14 @@ public struct ReportView: View {
                 let section = selection ?? .overview
                 ScrollView {
                     ReportSectionContent(
-                        screen: screen, section: section, text: text, optimize: optimize, goTo: { selection = $0 })
+                        screen: screen, section: section, text: text, optimize: optimize, repair: repair,
+                        goTo: { selection = $0 })
                 }
                 .id(section)  // every section starts at its top
             }
             // ⇧⌘O and ⌘S show the section of the optimization
             .focusedSceneValue(
-                \.reportGoTo, optimize == nil ? nil : ReportGoToAction { selection = $0 })
+                \.reportGoTo, optimize == nil && repair == nil ? nil : ReportGoToAction { selection = $0 })
         }
     }
 }
@@ -72,6 +79,7 @@ struct ReportSectionContent: View {
     let section: ReportScreen.Section
     let text: ReportText
     var optimize: OptimizeContext?
+    var repair: RepairContext?
     var goTo: (ReportScreen.Section) -> Void = { _ in }
 
     var body: some View {
@@ -80,7 +88,7 @@ struct ReportSectionContent: View {
             case .overview:
                 ReportOverview(screen: screen, text: text, optimize: optimize, goTo: goTo)
             case .findings:
-                ProblemsView(topics: screen.problems, notes: screen.noteGroups, text: text)
+                ProblemsView(topics: screen.problems, notes: screen.noteGroups, text: text, repair: repair)
             case .weightMap:
                 if let module = screen.weightMap {
                     ReportModuleSection(module: module, text: text) { WeightMapView(map: $0, text: text) }
@@ -98,7 +106,12 @@ struct ReportSectionContent: View {
                     ReportModuleSection(module: module, text: text) { StylesView(styles: $0, text: text) }
                 }
             case .optimize:
-                if let optimize { OptimizeSection(context: optimize, text: text) }
+                if let optimize {
+                    OptimizeSection(context: optimize, text: text)
+                } else if let repair {
+                    ReportHeading(text(.optimizeSection))
+                    RepairOffer(context: repair, text: text, lead: .repairAdvFirst)
+                }
             }
         }
         .reportPage(maxWidth: section.pageWidth)

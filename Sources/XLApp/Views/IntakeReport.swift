@@ -9,6 +9,10 @@ struct IntakeReport: View, Equatable {
     let language: ReportLanguage
     /// The optimization of this file; nil when it has none (a refusal, an analysis only).
     var optimization: OptimizationModel?
+    /// The repair of a file Excel may not open; nil: none.
+    var repair: ContentModel?
+    /// "Repair the Workbook" of the advanced view (not part of the equality either).
+    var openRepair: @MainActor () -> Void = {}
     /// "Analyze the file again" of an error (not part of the equality: it only reaches the session).
     var reopen: @MainActor () -> Void = {}
     /// The simple view of the same file; nil: the advanced one.
@@ -19,6 +23,7 @@ struct IntakeReport: View, Equatable {
     nonisolated static func == (left: Self, right: Self) -> Bool {
         guard let leftHash = left.result.file.sha256, let rightHash = right.result.file.sha256 else { return false }
         return left.language == right.language && left.optimization === right.optimization
+            && left.repair === right.repair && left.simple?.isOverReport == right.simple?.isOverReport
             && (left.simple == nil) == (right.simple == nil)
             && left.result.file.name.value == right.result.file.name.value
             && left.result.file.size == right.result.file.size && leftHash == rightHash
@@ -33,7 +38,8 @@ struct IntakeReport: View, Equatable {
         } else {
             ReportView(
                 screen: screen, language: language,
-                optimize: optimization.map { OptimizeContext(model: $0, source: source, reopen: reopen) })
+                optimize: optimization.map { OptimizeContext(model: $0, source: source, reopen: reopen) },
+                repair: repair.map { RepairContext(model: $0, open: openRepair) })
         }
     }
 }

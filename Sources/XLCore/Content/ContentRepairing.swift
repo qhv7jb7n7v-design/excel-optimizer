@@ -36,10 +36,35 @@ public struct RepairedBook: Sendable {
     public let report: ContentReport
     /// Knows the workbook the person opened, and refuses to save over it.
     public let optimization: OptimizationSession
+    /// Of the corrected file, the one `optimization` was made of.
+    public let preflight: PreflightResult
 
-    public init(report: ContentReport, optimization: OptimizationSession) {
+    public init(report: ContentReport, optimization: OptimizationSession, preflight: PreflightResult) {
         self.report = report
         self.optimization = optimization
+        self.preflight = preflight
+    }
+}
+
+extension ExecutionReport {
+    /// The write of a corrected workbook as the person sees it: from the workbook they opened. What the repair itself
+    /// added goes into the overhead, so the rows still add up to the difference of the sizes.
+    public func measured(from repair: ContentReport) -> ExecutionReport {
+        ExecutionReport(
+            target: target, selected: selected, sourceSize: repair.sourceSize, resultSize: resultSize,
+            sourceSHA256: repair.sourceSHA256, parts: parts, becameZip64: becameZip64, l1: l1, l2: l2,
+            savings: savings, overhead: overhead + repair.sourceSize - sourceSize, codecs: codecs,
+            durations: durations, protectionLosses: protectionLosses)
+    }
+}
+
+extension PlanProposal {
+    /// Without the confirmations of the format that were given before the repair: they are not asked for twice.
+    public func confirmed(_ given: Set<WriteConfirmation>) -> PlanProposal {
+        PlanProposal(
+            opportunities: opportunities, findings: findings, examples: examples, blockers: blockers,
+            confirmations: confirmations.filter { !given.contains($0) }, defaultSelection: defaultSelection,
+            heuristic: heuristic, failedModules: failedModules, problem: problem)
     }
 }
 

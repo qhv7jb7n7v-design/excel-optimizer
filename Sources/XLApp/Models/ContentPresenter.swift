@@ -38,6 +38,56 @@ public struct ContentPresenter: Sendable {
         }
     }
 
+    /// Why Excel may not open the workbook, as "Problems" has it: first one reason of each kind, then the same on
+    /// other sheets.
+    static func causes(in report: ReportScreen) -> [RepairCause] {
+        let rows = report.problems.filter { $0.topic == .opening }.flatMap(\.rows)
+        func cause(_ row: ReportProblemRow, _ text: String) -> RepairCause {
+            RepairCause(code: FindingCode(rawValue: row.finding.code), text: text, advice: row.advice?.value)
+        }
+        return rows.map { cause($0, $0.wordings.first ?? $0.finding.message) }
+            + rows.flatMap { row in row.wordings.dropFirst().map { cause(row, $0) } }
+    }
+
+    /// The workbook is repaired, and its figures are on their way: the repair is not over for the user yet.
+    func settling(_ input: RepairInput) -> (screen: RepairScreen, chrome: SimpleChromeModel)? {
+        guard case .repaired(let proposal, _) = input.state else { return nil }
+        let working = RepairInput(
+            fileName: input.fileName, state: .working(proposal, RepairProgress(phase: .measuring, fraction: 1)),
+            answers: input.answers, causes: input.causes, questions: input.questions, isSigned: input.isSigned,
+            wasCancelled: false)
+        guard let screen = screen(working), let chrome = chrome(working) else { return nil }
+        return (screen, chrome)
+    }
+
+    /// The step opened from the report of the advanced view: the way out of it is that report, not another workbook.
+    func overReport(_ frame: SimpleChromeModel) -> SimpleChromeModel {
+        let hasBack = frame.primary?.action == .back || frame.back?.action == .back
+        func out(_ old: SimpleButton?) -> SimpleButton? {
+            guard let old, old.action == .anotherBook else { return old }
+            return hasBack ? nil : button(.simpleBack, .back)
+        }
+        return SimpleChromeModel(
+            steps: frame.steps, current: frame.current, isDone: frame.isDone, spokenStep: frame.spokenStep,
+            safeLine: frame.safeLine, notice: frame.notice, primary: out(frame.primary), back: out(frame.back),
+            extra: frame.extra)
+    }
+
+    /// The corrected workbook cannot be saved after all: its file does not read back, or there is no plan for it.
+    var uncheckedCopy: SimpleStopped {
+        SimpleStopped(
+            title: string(.simpleCopyFailedTitle), reason: string(.repairFailedUnchecked),
+            assurance: string(.simpleCopyFailedSafe))
+    }
+
+    func uncheckedChrome(fileName: String) -> SimpleChromeModel {
+        let steps = SimpleStep.repairCases.filter { $0 != .permissions }
+        return SimpleChromeModel(
+            steps: steps, current: .copy, isDone: false, spokenStep: spoken(.copy, of: steps),
+            safeLine: string(.simpleSafe, .literal(TextSafety.line(fileName))), primary: button(.simpleBack, .back),
+            back: button(.simpleAnother, .anotherBook))
+    }
+
     /// The frame around `screen`; nil with it.
     public func chrome(_ input: RepairInput) -> SimpleChromeModel? {
         let another = button(.simpleAnother, .anotherBook)
@@ -121,7 +171,7 @@ public struct ContentPresenter: Sendable {
             spoken: string(.repairSpoken, .literal(name(question.kind)), .literal(text), number(count)),
             names: question.names.map(field),
             list: list(
-                question.changes, title: string(.repairListShow, number(count)),
+                shownChanges(question), title: string(.repairListShow, number(count)),
                 canSave: question.kind == .longText || count > RepairList.rowLimit))
     }
 
@@ -166,8 +216,34 @@ public struct ContentPresenter: Sendable {
                 ? RepairSaveButton(title: string(.repairListSave), warning: string(.repairListWarning)) : nil)
     }
 
+    /// A name that may not be used is not what the sheet will be called.
+    private func shownChanges(_ question: RepairQuestion) -> [RepairChange] {
+        let wrong = Set(question.names.filter { $0.problem != nil }.map(\.sheet))
+        return question.changes.map { change in
+            guard case .sheet(let sheet, _) = change.place, wrong.contains(sheet) else { return change }
+            return RepairChange(
+                id: change.id, place: change.place, before: change.before, after: .content("\u{2014}"),
+                loss: change.loss)
+        }
+    }
+
+    private static let russianErrors = [
+        "#NUM!": "#ЧИСЛО!", "#N/A": "#Н/Д", "#DIV/0!": "#ДЕЛ/0!", "#REF!": "#ССЫЛКА!", "#NAME?": "#ИМЯ?",
+        "#VALUE!": "#ЗНАЧ!", "#NULL!": "#ПУСТО!",
+    ]
+
+    /// The value of a cell as Excel of this language shows it; the file has the English one.
+    private func shownAfter(_ change: RepairChange) -> String {
+        if localizer.language == .ru, [.notNumber, .badAddress].contains(change.id.kind),
+            case .content(let text) = change.after, let error = Self.russianErrors[text]
+        {
+            return error
+        }
+        return shown(change.after)
+    }
+
     private func row(_ change: RepairChange) -> RepairListRow {
-        let (place, before, after) = (words(change.place), shown(change.before), shown(change.after))
+        let (place, before, after) = (words(change.place), shown(change.before), shownAfter(change))
         var whole: RepairWholeText?
         if case .long(let text) = change.before {
             whole = RepairWholeText(title: string(.repairListWholeText), text: TextSafety.sanitized(text))
@@ -190,7 +266,7 @@ public struct ContentPresenter: Sendable {
 
     /// The last whole words of a text that was cut.
     private func tail(_ text: String) -> String {
-        let end = TextSafety.line(String(text.suffix(40)))
+        let end = TextSafety.line(String(text.suffix(40))).trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count > 40, let space = end.firstIndex(of: " "), end.index(after: space) < end.endIndex else {
             return end
         }
@@ -227,7 +303,7 @@ public struct ContentPresenter: Sendable {
         return RepairListFile(
             name: string(.repairListFileName, .literal(name)),
             header: [.repairListColumnPlace, .repairListWas, .repairListWill, .repairListColumnLoss].map { string($0) },
-            records: input.questions.flatMap(\.changes).map { change in
+            records: input.questions.flatMap(shownChanges).map { change in
                 [words(change.place), whole(change.before), whole(change.after), string(change.loss.words)]
             })
     }
@@ -301,6 +377,12 @@ public struct ContentPresenter: Sendable {
     private func stopped(_ error: ContentError, _ questions: [RepairQuestion]) -> SimpleStopped {
         let reason: String
         switch error {
+        // "choose another place" of 1.1 is no help here: nobody has chosen the place of the temporary file
+        case .execution(.diskFull(let needed, let available)):
+            reason = string(
+                .repairFailedDiskFull, .literal(localizer.byteCount(needed)),
+                .literal(localizer.byteCount(available)))
+        case .execution(.replacementDirectoryUnavailable): reason = string(.repairFailedTemporary)
         case .execution(let failure):
             // the disk and the original, in the words of 1.1
             if case .stopped(let stopped) = simple.copy(
@@ -360,8 +442,11 @@ public struct ContentPresenter: Sendable {
     /// what it says about the values gives way to our words; its warnings stay.
     func saved(_ saved: SimpleSaved, input: RepairInput) -> SimpleSaved {
         let changes = input.questions.flatMap(\.changes)
-        let replaced = [string(.simpleCopyDoneValues), string(.optimizeResultNotExcel)]
-        let rest = saved.lines.filter { !replaced.contains($0.text) }
+        // also "the cells were not changed", which is true of the corrected workbook only
+        let intact = string(.simpleCopyDoneSource)
+        let rest = saved.lines.filter {
+            $0.kind == .passed ? $0.text == intact : $0.text != string(.optimizeResultNotExcel)
+        }
         var lines = [
             SimpleLine(kind: .passed, text: string(.repairDoneFixed, number(max(input.causes.count, 1))))
         ]
@@ -381,7 +466,7 @@ public struct ContentPresenter: Sendable {
                 list: list(changes, title: string(.repairDoneChanges, number(changes.count)), canSave: true),
                 advice: SimpleDisclosure(
                     title: string(.repairDoneStillClosed),
-                    items: [SimpleItem(id: 0, title: string(.repairDoneStillClosedText))])))
+                    items: [SimpleItem(id: 0, title: "", text: string(.repairDoneStillClosedText))])))
     }
 
     // MARK: Pieces

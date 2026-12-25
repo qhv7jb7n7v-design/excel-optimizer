@@ -24,6 +24,8 @@ public final class AnalysisSession {
     typealias Access = @Sendable (URL) -> @Sendable () -> Void
     /// The service of the optimization of a file: its preflight result and the path it was opened from.
     typealias OptimizationFactory = @Sendable (PreflightResult, URL) -> any OptimizationService
+    /// The repair of a file Excel may not open, from the same two; nil: this one is not for us to repair.
+    typealias RepairFactory = @Sendable (PreflightResult, URL) -> (any ContentRepairing)?
 
     public private(set) var state: State = .empty
     /// Set when several files came at once and only the first one was opened: how many came.
@@ -36,8 +38,17 @@ public final class AnalysisSession {
     /// Which file the report on the screen is of.
     @ObservationIgnored private(set) var source: SourceMark?
     /// The optimization of the file of the report on the screen: made when the report has an open package, gone
-    /// with the file (design 2.7 §4). nil for a refused file.
-    public private(set) var optimization: OptimizationModel?
+    /// with the file (design 2.7 §4). nil for a refused file, and for one that is to be repaired until it is: a copy
+    /// that keeps a known reason not to open is not made (design 7.2). Then it is that of the corrected workbook.
+    public var optimization: OptimizationModel? {
+        if let repair {
+            guard case .repaired = repair.state else { return nil }
+        }
+        return current
+    }
+    private var current: OptimizationModel?
+    /// Of a file Excel may not open; nil for any other, and as long as there is nobody to repair it.
+    public private(set) var repair: ContentModel?
     /// Where the file of the report was opened from, kept in memory only while the report is on the screen
     /// (design 2.7 O-1): the save panel opens in its folder and names the copy after it; "analyze again" uses it.
     @ObservationIgnored private(set) var sourceURL: URL?
@@ -47,6 +58,7 @@ public final class AnalysisSession {
     @ObservationIgnored private let service: any AnalysisService
     @ObservationIgnored private let access: Access
     @ObservationIgnored private let makeOptimization: OptimizationFactory
+    @ObservationIgnored private let makeRepair: RepairFactory?
     /// Ends the access to the file; kept while the report is on the screen, because the copy is made from it
     /// (O-1): no URL is stored for later and no bookmark is made. Called once.
     @ObservationIgnored private var release: (@Sendable () -> Void)?
@@ -73,6 +85,7 @@ public final class AnalysisSession {
     init(
         service: any AnalysisService, language: ReportLanguage, access: @escaping Access,
         optimization: @escaping OptimizationFactory = { SessionService(preflight: $0, sourceURL: $1) },
+        repair: RepairFactory? = nil,
         openingDelay: Duration = .milliseconds(300), look: @escaping @Sendable (URL) -> FileFacts = { FileFacts($0) }
     ) {
         self.openingDelay = openingDelay
@@ -81,6 +94,7 @@ public final class AnalysisSession {
         self.language = language
         self.access = access
         self.makeOptimization = optimization
+        self.makeRepair = repair
     }
 
     /// A closed window stops what it started: the analysis, and the optimization with a write that may be on its
@@ -89,7 +103,8 @@ public final class AnalysisSession {
         analysisTask?.cancel()
         probeTask?.cancel()
         openingTimer?.cancel()
-        optimization?.shutDown()
+        current?.shutDown()
+        repair?.shutDown()
         release?()
     }
 
@@ -232,8 +247,10 @@ public final class AnalysisSession {
 
     private func supersede() {
         analysisTask?.cancel()
-        optimization?.shutDown()
-        optimization = nil
+        current?.shutDown()
+        current = nil
+        repair?.shutDown()
+        repair = nil
         sourceURL = nil
         // a running analysis reads the file until it ends: its own task ends the access then (see `finish`)
         if case .analyzing = state {} else { release?() }
@@ -288,23 +305,66 @@ public final class AnalysisSession {
         state = outcome
         if case .report(let result) = outcome, let preflight = result.preflight, result.snapshot.policy.canAnalyze {
             // the access stays: the copy is read from the file (O-1)
-            // the report of A-05 goes with it: the plan reads no sheet for what the analysis already knows
-            optimization = OptimizationModel(
-                service: makeOptimization(preflight, file), source: mark, analyzed: AnalyzedRanges(result.snapshot),
-                opening: result.snapshot.modules.flatMap(\.findings).filter {
-                    ProblemCatalog.topic(of: $0) == .opening
-                }, isOpeningChecked: OpeningWarning.isChecked(result.snapshot.modules))
             sourceURL = file
+            let opening = result.snapshot.modules.flatMap(\.findings).filter {
+                ProblemCatalog.topic(of: $0) == .opening
+            }
+            if !opening.isEmpty, preflight.policy.writeBlockers.isEmpty,
+                let repairing = makeRepair?(preflight, file)
+            {
+                repair = makeRepairModel(repairing, of: result, preflight)
+                return
+            }
+            // the report of A-05 goes with it: the plan reads no sheet for what the analysis already knows
+            current = OptimizationModel(
+                service: makeOptimization(preflight, file), source: mark, analyzed: AnalyzedRanges(result.snapshot),
+                opening: opening, isOpeningChecked: OpeningWarning.isChecked(result.snapshot.modules))
         } else {
             once.call()
             release = nil
         }
     }
 
+    // MARK: The repair
+
+    private func makeRepairModel(
+        _ repairing: any ContentRepairing, of result: AnalysisResult, _ preflight: PreflightResult
+    ) -> ContentModel {
+        let model = ContentModel(
+            repairing: repairing,
+            hasMacros: SimplePresenter.hasMacros(ReportPresenter(language: language).screen(result)),
+            isSigned: preflight.policy.writeConfirmations.contains(.signedPackage))
+        model.onBook = { [weak self] in self?.take($0) }
+        return model
+    }
+
+    /// The corrected workbook is optimized like any other; it may also be saved as it is.
+    private func take(_ book: RepairedBook?) {
+        current?.shutDown()
+        current = nil
+        guard let book, let repair, let source, case .report(let result) = state else { return }
+        let model = OptimizationModel(
+            service: SessionService(repaired: book, granted: repair.isSigned ? [.signedPackage] : []),
+            source: source, analyzed: AnalyzedRanges(result.snapshot),
+            repaired: RepairedSizes(source: book.report.sourceSize, corrected: book.report.correctedSize),
+            renamed: Self.sheetNames(of: book.preflight))
+        model.onSaved = { [weak repair] in repair?.releaseFile() }
+        model.onRepairAgain = { [weak repair] in repair?.back() }
+        current = model
+    }
+
+    private static func sheetNames(of preflight: PreflightResult) -> [PartName: String] {
+        let named = (preflight.context?.sheets.entries ?? []).compactMap { entry -> (PartName, String)? in
+            guard let part = entry.part, case .value(let name) = entry.name else { return nil }
+            return (part, name.value)
+        }
+        return Dictionary(named, uniquingKeysWith: { first, _ in first })
+    }
+
     /// Name, folder and checks of the place of the optimized copy; nil when the file has no optimization.
     var copyTarget: CopyTarget? {
         guard optimization != nil, let sourceURL, let source else { return nil }
-        return CopyTarget(source: sourceURL, mark: source, language: language)
+        return CopyTarget(source: sourceURL, mark: source, language: language, isRepaired: repair != nil)
     }
 
     /// Analyzes the file of the report again (the action of an error that the file itself caused).

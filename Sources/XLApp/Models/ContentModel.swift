@@ -14,7 +14,11 @@ public final class ContentModel {
     /// The corrected workbook, kept until other answers are repaired or the file is given back.
     public private(set) var book: RepairedBook?
 
+    /// Of this repair, for the window that opened it.
+    let id = UUID()
     public let isSigned: Bool
+    /// The corrected workbook that takes the place of the one before; nil: that one is gone, another is being made.
+    @ObservationIgnored var onBook: (@MainActor (RepairedBook?) -> Void)?
     @ObservationIgnored private let repairing: any ContentRepairing
     @ObservationIgnored private let hasMacros: Bool
     /// The first suggestions: a name put back to its suggestion is no answer.
@@ -34,6 +38,7 @@ public final class ContentModel {
         self.repairing = repairing
         self.hasMacros = hasMacros
         self.isSigned = isSigned
+        QuitGuard.shared.register(self)
         list()
     }
 
@@ -100,6 +105,7 @@ public final class ContentModel {
         // the session makes another file in place of this one
         book = nil
         bookAnswers = nil
+        onBook?(nil)
         state = .working(proposal, RepairProgress(phase: .fixing, fraction: 0))
         start { model, run in await model.repair(proposal, wanted, run: run) }
     }
@@ -158,7 +164,7 @@ public final class ContentModel {
         run += 1
         let run = run
         let previous = task
-        task = QuitGuard.shared.guarded(owner: self) { [weak self] in
+        task = QuitGuard.shared.guarded(owner: self, cleans: true) { [weak self] in
             await previous?.value
             guard let self, !Task.isCancelled, self.run == run else { return }
             await work(self, run)
@@ -168,7 +174,7 @@ public final class ContentModel {
     private func discard() {
         let previous = task
         let repairing = repairing
-        task = QuitGuard.shared.guarded(owner: self) {
+        task = QuitGuard.shared.guarded(owner: self, cleans: true) {
             await previous?.value
             await repairing.discard()
         }
@@ -273,6 +279,7 @@ public final class ContentModel {
         case .success(let made):
             book = made
             bookAnswers = wanted
+            onBook?(made)
             state = .repaired(proposal, made.report)
         case .failure(.cancelled):
             wasCancelled = true

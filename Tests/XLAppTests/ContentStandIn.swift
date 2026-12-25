@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import XLCore
+import XLModules
 import XLReport
 
 @testable import XLApp
@@ -30,15 +31,25 @@ final class StubRepair: ContentRepairing {
     /// Holds a repair after its first progress until it is opened, or its task is cancelled.
     private let gate: Latch?
     private let listGate: Latch?
+    /// What the corrected workbook is.
+    private let file: URL
+    /// Where the corrected file lies from the repair to `discard`; nil: `file` itself is used.
+    private let temporary: URL?
+    private let sizes: (source: Int64, corrected: Int64)
 
     /// `errors`: how the repairs end, in turn; nil and after the last one: with a workbook.
     init(
         errors: [ContentError?] = [], gate: Latch? = nil, listGate: Latch? = nil,
+        file: URL = AnalysisFixtures.url("PKG-003/pos_calcchain.xlsx"),
+        temporary: URL? = nil, sizes: (source: Int64, corrected: Int64) = (8_400_000, 8_410_000),
         list: @escaping @Sendable (ContentAnswers) throws(ContentError) -> ContentProposal = { _ in RepairSamples.many }
     ) {
         log = Mutex(Log(errors: errors))
         self.gate = gate
         self.listGate = listGate
+        self.file = file
+        self.temporary = temporary
+        self.sizes = sizes
         self.list = list
     }
 
@@ -81,14 +92,22 @@ final class StubRepair: ContentRepairing {
         if Task.isCancelled { throw .cancelled }
         if let error { throw error }
         let proposal = try list(answers)
+        if let temporary {
+            guard (try? FileManager.default.copyItem(at: file, to: temporary)) != nil else {
+                throw .execution(.io(errno: EIO))
+            }
+        }
+        let made = try await RepairSamples.optimization(temporary ?? file)
         return RepairedBook(
-            report: RepairSamples.report(proposal), optimization: try await RepairSamples.optimization())
+            report: RepairSamples.report(proposal, sizes: sizes), optimization: made.optimization,
+            preflight: made.preflight)
     }
 
     func discard() async {
         enter()
         defer { leave() }
         log.withLock { $0.discards += 1 }
+        if let temporary { try? FileManager.default.removeItem(at: temporary) }
     }
 }
 
@@ -180,18 +199,23 @@ enum RepairSamples {
             leftover("A-09.sharedFormula", at: cell(2, 4, to: 40)), leftover("A-09.sharedFormula", at: cell(2, 5)),
         ])
 
-    static func causes(_ count: Int) -> [RepairCause] {
+    static func causes(_ count: Int, _ language: ReportLanguage = .en) -> [RepairCause] {
         (0..<count).map {
             RepairCause(
-                code: FindingCode(rawValue: "A-09.cause\($0)"), text: "Cause number \($0 + 1) on the sheet “Prices”.",
-                advice: "Correct it in the program that made the workbook.")
+                code: FindingCode(rawValue: "A-09.cause\($0)"),
+                text: language == .ru
+                    ? "Причина номер \($0 + 1) на листе «Prices»." : "Cause number \($0 + 1) on the sheet “Prices”.",
+                advice: language == .ru
+                    ? "Исправьте это в программе, где создана книга."
+                    : "Correct it in the program that made the workbook.")
         }
     }
 
     /// One moment as the model gives it. `accepted` nil: every checkbox is ticked.
     static func input(
         _ state: RepairState, accepted: Set<ConsentKind>? = nil, sheetName: String? = nil, causes: Int = 7,
-        isSigned: Bool = false, wasCancelled: Bool = false, hasMacros: Bool = true
+        isSigned: Bool = false, wasCancelled: Bool = false, hasMacros: Bool = true,
+        language: ReportLanguage = .en
     ) throws -> RepairInput {
         let proposal: ContentProposal? =
             switch state {
@@ -205,21 +229,30 @@ enum RepairSamples {
             proposal?.fixes ?? [], typed: answers.sheetNames, hasMacros: hasMacros)
         answers.accepted = accepted ?? Set(questions.map(\.kind))
         return RepairInput(
-            fileName: "Prices.xlsx", state: state, answers: answers, causes: Self.causes(causes), questions: questions,
+            fileName: "Prices.xlsx", state: state, answers: answers, causes: Self.causes(causes, language),
+            questions: questions,
             isSigned: isSigned, wasCancelled: wasCancelled)
     }
 
-    static func report(_ proposal: ContentProposal) -> ContentReport {
+    static func report(
+        _ proposal: ContentProposal, sizes: (source: Int64, corrected: Int64) = (8_400_000, 8_410_000)
+    ) -> ContentReport {
         ContentReport(
-            mode: .repair, fixes: proposal.fixes, sourceSize: 8_400_000, correctedSize: 8_410_000,
+            mode: .repair, fixes: proposal.fixes, sourceSize: sizes.source, correctedSize: sizes.corrected,
             sourceSHA256: "00", correctedSHA256: "11", askedToRecalculate: false, removedCalculationChain: false,
             l1: L1Report(failures: [], partsChecked: 9, duration: Fixed1(rounding: 0)),
             l2: ContentL2Report(checkedParts: 9, differences: proposal.fixes.count, failures: []))
     }
 
     /// Of a small workbook of the fixtures: what follows a repair is an ordinary optimization.
-    static func optimization() async throws(ContentError) -> OptimizationSession {
-        guard let book = try? await PlannedBook("PKG-003/pos_calcchain.xlsx") else { throw .proposalFailed(nil) }
-        return book.session
+    static func optimization(
+        _ file: URL
+    ) async throws(ContentError) -> (optimization: OptimizationSession, preflight: PreflightResult) {
+        guard let preflight = try? await RunnerService().run(file, progress: { _ in }).preflight else {
+            throw .proposalFailed(nil)
+        }
+        let session = OptimizationSession(
+            preflight: preflight, optimizers: ModuleCatalog.optimizers05, sourceURL: file)
+        return (session, preflight)
     }
 }

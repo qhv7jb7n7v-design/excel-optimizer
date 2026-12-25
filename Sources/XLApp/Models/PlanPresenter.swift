@@ -34,7 +34,9 @@ public struct PlanPresenter: Sendable {
         case .checking, .sound: isDamaged = false
         }
         let isChecking = input.integrity == .checking
-        let writable = proposal.canWrite
+        // nothing to offer is no obstacle to saving a corrected workbook
+        let writable =
+            proposal.canWrite || input.repaired != nil && proposal.blockers.isEmpty && proposal.problem == nil
 
         var banners: [PlanBanner] = []
         if case .damaged(let parts) = input.integrity {
@@ -525,16 +527,21 @@ public struct PlanPresenter: Sendable {
     private func totalLine(
         _ input: PlanInput, selection: Set<OpportunityID>, status: PlanEstimateStatus
     ) -> PlanTotal? {
-        guard !selection.isEmpty else { return nil }
+        let asIs = selection.isEmpty ? input.repaired : nil
+        guard !selection.isEmpty || asIs != nil else { return nil }
         let exact = status == .exact ? input.chosen : nil
-        guard let sourceSize = exact?.sourceSize ?? input.source.size else { return nil }
+        guard let sourceSize = input.repaired?.source ?? exact?.sourceSize ?? input.source.size else { return nil }
         let result: Int64
-        if let exact {
+        if let asIs {
+            result = asIs.corrected
+        } else if let exact {
             result = exact.resultSize
         } else {
-            result = sourceSize - min(max(0, input.heuristic.bytes), sourceSize)
+            let whole = input.repaired?.corrected ?? sourceSize
+            result = whole - min(max(0, input.heuristic.bytes), whole)
         }
-        let approximate = exact == nil
+        let status = asIs == nil ? status : .exact
+        let approximate = exact == nil && asIs == nil
         let saved = sourceSize - result
         let statusKey: UIKey =
             switch status {
@@ -546,8 +553,9 @@ public struct PlanPresenter: Sendable {
         let prefix = approximate ? "≈\u{A0}" : ""
         let sizes = localizer.byteCount(sourceSize) + " → " + prefix + localizer.byteCount(result)
         let savedText = prefix + signed(saving: saved) + " (" + percent(saved, of: sourceSize) + ")"
-        let overhead = exact.flatMap { $0.overhead == 0 ? nil : $0 }.map {
-            localizer.string(UIKey.optimizeTotalOverhead.rawValue, [.literal(localizer.byteCount($0.overhead))])
+        // what the repair itself added is service too
+        let overhead = exact.map { $0.overhead + sourceSize - $0.sourceSize }.flatMap { $0 == 0 ? nil : $0 }.map {
+            localizer.string(UIKey.optimizeTotalOverhead.rawValue, [.literal(localizer.byteCount($0))])
         }
         let statusText = localizer.string(statusKey.rawValue)
         func line(_ key: UIKey, _ amount: PlanAmount) -> String {
@@ -591,6 +599,7 @@ public struct PlanPresenter: Sendable {
     ) -> (Bool, String?) {
         if damaged { return (false, nil) }  // the banner says it
         if checking { return (false, localizer.string(UIKey.optimizeHintChecking.rawValue)) }
+        if input.repaired != nil { return (true, nil) }  // as it is, whatever is selected
         if selection.isEmpty { return (false, localizer.string(UIKey.optimizeHintNothingSelected.rawValue)) }
         if status == .exact, let chosen = input.chosen, !chosen.isWorthWriting {
             return (false, localizer.string(UIKey.optimizeHintNothingToOptimize.rawValue))

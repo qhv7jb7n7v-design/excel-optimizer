@@ -207,12 +207,12 @@ private struct SimpleItemView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(item.title).fontWeight(.medium)
+            if !item.title.isEmpty { Text(item.title).fontWeight(.medium) }
             if let figure = item.figure {
                 Text(figure).monospacedDigit().foregroundStyle(.secondary)
             }
             if let text = item.text {
-                Text(text).foregroundStyle(.secondary)
+                Text(text).foregroundStyle(item.title.isEmpty ? .primary : .secondary)
             }
         }
         .fixedSize(horizontal: false, vertical: true)

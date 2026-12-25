@@ -23,21 +23,28 @@ public struct CopyTarget: Sendable {
     public let fileExtension: String
     /// The panel opens in the folder of the source.
     public let directory: URL
+    /// The copy is of a corrected workbook, made smaller or not: "(fixed)" in both languages (design 7.2).
+    public let isRepaired: Bool
 
     /// - Parameters:
     ///   - source: the URL the workbook was opened from.
     ///   - mark: the identity of the opened file, taken while the access was open.
-    public init(source: URL, mark: SourceMark, language: ReportLanguage) {
+    public init(source: URL, mark: SourceMark, language: ReportLanguage, isRepaired: Bool = false) {
         self.mark = mark
+        self.isRepaired = isRepaired
         self.language = language
         displayName = source.lastPathComponent
         fileExtension = mark.copyExtension
         directory = source.deletingLastPathComponent()
     }
 
-    /// "Budget (optimized).xlsx" / "Бюджет (оптимизировано).xlsx": not hidden, not too long for the disk.
+    /// "Budget (optimized).xlsx" / "Бюджет (оптимизировано).xlsx", "Budget (fixed).xlsx": not hidden, not too long for the disk.
     public var defaultName: String {
-        let suffix = " (" + Localizer(language: language).string(UIKey.optimizeCopySuffix.rawValue) + ")"
+        let localizer = Localizer(language: language)
+        let suffix =
+            isRepaired
+            ? localizer.string(UIKey.repairCopyName.rawValue, [.literal("")])
+            : " (" + localizer.string(UIKey.optimizeCopySuffix.rawValue) + ")"
         let ending = fileExtension.isEmpty ? "" : "." + fileExtension
         var stem = String(
             Self.clean((displayName as NSString).deletingPathExtension).drop { $0 == "." || $0 == " " })

@@ -19,6 +19,8 @@ final class SimpleDesk {
         let stage: OptimizeStage?
         let isAtPermissions: Bool
         let needsPermissions: Bool
+        /// Of a corrected workbook only: its figures end the step "Repair".
+        let isFigured: Bool
     }
 
     let flow: SimpleFlow
@@ -41,6 +43,32 @@ final class SimpleDesk {
         self.threshold = threshold
         self.flow = flow
         self.reveal = reveal
+    }
+
+    /// The repair whose step was opened from the report of the advanced view.
+    private var openedRepair: UUID?
+
+    /// Whether the step "Repair" stands in place of that report. Not when the workbook is repaired: its plan is in the
+    /// report then.
+    func isRepairOpen(in session: AnalysisSession) -> Bool {
+        guard let repair = session.repair, repair.id == openedRepair else { return false }
+        if case .repaired = repair.state { return false }
+        return true
+    }
+
+    func openRepair(of session: AnalysisSession) { openedRepair = session.repair?.id }
+
+    /// The buttons of the step over the report. True: the action was the way back to the report.
+    func leavesRepair(_ action: SimpleAction, session: AnalysisSession) -> Bool {
+        guard isRepairOpen(in: session), let repair = session.repair else { return false }
+        let isLeaving =
+            switch repair.state {
+            case .listing: action == .cancelWrite
+            case .choosing, .blocked, .failed(nil, _): action == .back
+            case .working, .repaired, .failed: false
+            }
+        if isLeaving { openedRepair = nil }
+        return isLeaving
     }
 
     var isExcelInstalled: Bool { excel.isAvailable }
@@ -68,7 +96,8 @@ final class SimpleDesk {
             model: model.map(ObjectIdentifier.init), mode: mode, isOffered: model?.proposal != nil,
             separate: model?.separate ?? [:], selection: model?.selection ?? [], stage: model?.phase.stage,
             isAtPermissions: step(of: model) == .permissions,
-            needsPermissions: plan(for: model)?.needsPermissions == true)
+            needsPermissions: plan(for: model)?.needsPermissions == true,
+            isFigured: model.map { $0.repaired != nil && $0.isFigured } == true)
     }
 
     /// Makes the plan again when it is out of date and tells the steps where the model is. A plan is not touched while
@@ -93,7 +122,8 @@ final class SimpleDesk {
     }
 
     private func mayFollow(_ model: OptimizationModel) -> Bool {
-        model.isPlanActive && step(of: model) == .found
+        // after a repair the plan follows the figures until its questions are shown
+        model.isPlanActive && [.found, .repair].contains(step(of: model))
     }
 
     // MARK: What the user does

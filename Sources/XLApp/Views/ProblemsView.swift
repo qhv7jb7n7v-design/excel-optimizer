@@ -2,12 +2,48 @@ import SwiftUI
 import XLCore
 import XLReport
 
+/// The repair of the file and the way to its step.
+struct RepairContext {
+    let model: ContentModel
+    let open: @MainActor () -> Void
+}
+
+/// "Repair the Workbook" in the advanced view: under the reasons why Excel may not open it, and in place of the plan of
+/// the optimization. Gone when the workbook is repaired.
+struct RepairOffer: View {
+    let context: RepairContext
+    let text: ReportText
+    let lead: UIKey
+
+    /// Something that nobody can put right for the user: the step says what.
+    static func isBlocked(_ state: RepairState) -> Bool {
+        if case .blocked = state { true } else { false }
+    }
+
+    static func isOver(_ state: RepairState) -> Bool {
+        if case .repaired = state { true } else { false }
+    }
+
+    var body: some View {
+        let state = context.model.state
+        if !Self.isOver(state) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(text(Self.isBlocked(state) ? .repairAdvNoCopy : lead))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(text(.repairStart), action: context.open)
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+    }
+}
+
 /// The section "Problems": what is wrong, what it may lead to and what to do, by topic; under it the other findings,
-/// closed. No actions (U-08).
+/// closed. Its one action is the repair, when there is one (U-08, design 7.2).
 struct ProblemsView: View {
     let topics: [ReportProblemTopic]
     let notes: [ReportFindingGroup]
     let text: ReportText
+    var repair: RepairContext?
 
     var body: some View {
         ReportHeading(text(.sectionFindings))
@@ -20,6 +56,9 @@ struct ProblemsView: View {
                 ReportSubheading(topic.title)
                 ForEach(topic.rows) { row in
                     ProblemRow(problem: row, text: text)
+                }
+                if topic.topic == .opening, let repair {
+                    RepairOffer(context: repair, text: text, lead: .repairAdvCanFix)
                 }
             }
         }

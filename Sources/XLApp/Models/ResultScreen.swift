@@ -34,9 +34,9 @@ public struct ResultScreen: Sendable, Equatable {
     public let verification: String
     public let verificationPassed: Bool
     /// "The look of the sheets is checked: sheets 2", or that no sheet was changed.
-    public let semantics: String
+    public internal(set) var semantics: String
     /// nil: no sheet was changed by rule, so nothing was to check.
-    public let semanticsPassed: Bool?
+    public internal(set) var semanticsPassed: Bool?
     /// Under the checks: the copy was not opened in Excel, the user is to look at it. nil without a copy.
     public let notExcel: String?
     public let checksTitle: String

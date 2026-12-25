@@ -169,6 +169,7 @@ public struct SimpleLine: Sendable, Equatable {
 
 public struct SimpleItem: Sendable, Equatable, Identifiable {
     public let id: Int
+    /// Empty: a plain paragraph, `text` is all there is.
     public let title: String
     public var text: String?
     /// "−2.9 MB"
