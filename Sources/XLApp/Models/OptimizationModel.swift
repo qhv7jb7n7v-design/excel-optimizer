@@ -242,6 +242,41 @@ public final class OptimizationModel {
         } else {
             selection.formSymmetricDifference([id])
         }
+        selectionChanged(from: before)
+    }
+
+    /// Ticks or clears the operations of one question of the simple view together. Only for an action of the user:
+    /// MEDIUM operations are never selected by themselves (НФТ-5). What `toggle(_:)` would refuse is left out.
+    public func select(_ ids: Set<OpportunityID>, _ isOn: Bool) {
+        let allowed = ids.filter(isSelectable)
+        guard !allowed.isEmpty else { return }
+        notice = nil
+        if isOn {
+            // the card of the names stands for its ticked groups
+            let ticked = offeredNameGroups.filter(nameTicks.contains).map(NameOptimizer.opportunityID)
+            let added = allowed.contains(NameCardID.card) ? allowed.union(ticked) : allowed
+            setSelection(selection.union(added.subtracting([NameCardID.card])))
+        } else {
+            setSelection(selection.subtracting(operations(allowed)))
+        }
+    }
+
+    /// `ids` with the card of the names replaced by all of its operations.
+    private func operations(_ ids: Set<OpportunityID>) -> Set<OpportunityID> {
+        ids.contains(NameCardID.card) ? ids.union(nameIDs).subtracting([NameCardID.card]) : ids
+    }
+
+    private func setSelection(_ wanted: Set<OpportunityID>) {
+        let before = selection
+        selection = wanted
+        // a card that is on shows by its ticks what is selected; the ticks of a card that is off stay for later
+        if !selection.isDisjoint(with: nameIDs) {
+            nameTicks = Set(offeredNameGroups.filter { selection.contains(NameOptimizer.opportunityID(of: $0)) })
+        }
+        selectionChanged(from: before)
+    }
+
+    private func selectionChanged(from before: Set<OpportunityID>) {
         guard selection != before else { return }
         forgetLinksIfNamesChanged(from: before)
         startFigures(debounced: true)
@@ -294,11 +329,22 @@ public final class OptimizationModel {
     /// "Save a copy…": the sheet first, if the selection needs confirmations or there is a notice; then the panel.
     /// A sheet with a notice only is `.confirming([])`.
     public func requestSave() {
+        requestSave(granted: [])
+    }
+
+    /// The same with the consent the user has just given on the screen (the simple view). The sheet is skipped only
+    /// when `given` covers everything this selection needs now and the notice about opening has been read;
+    /// otherwise it asks for the whole list. What the selection does not need is not taken along.
+    public func requestSave(granted given: Set<WriteConfirmation>, openingAcknowledged: Bool = false) {
         guard !isShutDown, canSave else { return }
         notice = nil
-        let required = requiredConfirmations
         granted = []  // what was ticked before is not valid for this selection
-        phase = required.isEmpty && opening.isEmpty ? .choosingTarget : .confirming(required)
+        let required = requiredConfirmations
+        if Set(required).isSubset(of: given), opening.isEmpty || openingAcknowledged {
+            chooseTarget(required: required)
+        } else {
+            phase = .confirming(required)
+        }
     }
 
     /// The user ticked every confirmation of the sheet. Anything missing keeps the sheet.
@@ -306,8 +352,38 @@ public final class OptimizationModel {
         guard !isShutDown, case .confirming(let required) = phase, Set(required).isSubset(of: granted) else {
             return
         }
-        self.granted = granted
+        chooseTarget(required: required)
+    }
+
+    /// The only way to the panel. The caller has checked that the user gave all of `required`: exactly that is
+    /// granted, for one write.
+    private func chooseTarget(required: [WriteConfirmation]) {
+        granted = Set(required)
         phase = .choosingTarget
+    }
+
+    /// "Do not do this" in the sheet: the selected operations that need `confirmation` leave the selection, and the
+    /// sheet asks for the rest. What the workbook itself needs (a signature) cannot be dropped.
+    public func drop(_ confirmation: WriteConfirmation) {
+        guard !isShutDown, case .confirming(let asked) = phase, confirmation != .signedPackage,
+            asked.contains(confirmation), let proposal, !proposal.confirmations.contains(confirmation)
+        else { return }
+        let refused = proposal.opportunities.filter { $0.confirmations.contains(confirmation) }.map(\.id)
+        guard !selection.isDisjoint(with: refused) else { return }
+        // what only Execution named stays in the list: the plan cannot tell whose it is
+        let unexplained = Set(asked).subtracting(requiredConfirmations)
+        // links that do not go anyway leave too: with the figures gone the sheet would start to ask about them
+        setSelection(writeSelection.subtracting(refused))
+        guard !selection.isEmpty else {
+            backToPlan()
+            return
+        }
+        let rest = unexplained.union(requiredConfirmations).sorted()
+        if rest.isEmpty, opening.isEmpty {
+            chooseTarget(required: rest)
+        } else {
+            phase = .confirming(rest)
+        }
     }
 
     /// The URL of the save panel. The model refuses what Execution would refuse, to say it plainly; the write
@@ -356,6 +432,14 @@ public final class OptimizationModel {
         }
     }
 
+    /// After an error: the plan again, without the operations of `ids`. The caller starts the save; it needs a
+    /// consent of its own.
+    public func retry(without ids: Set<OpportunityID>) {
+        guard !isShutDown, case .failed = phase else { return }
+        backToPlan()
+        setSelection(selection.subtracting(operations(ids)))
+    }
+
     public func dismissNotice() {
         notice = nil
     }
@@ -371,6 +455,7 @@ public final class OptimizationModel {
         isShutDown = true
         phase = .loading  // a held reference (an open panel, a sheet) sees nothing to save any more
         writtenPlan = nil
+        granted = []
         generation += 1
         writeRun += 1
         prepareTask?.cancel()
@@ -496,6 +581,7 @@ public final class OptimizationModel {
     private func write(to target: URL) {
         let chosen = writeSelection
         let confirmed = granted
+        granted = []  // a consent is for one write, however it ends
         writtenPlan = planInput(source: PlanSource(name: "", size: nil))
         writeRun += 1
         let run = writeRun
