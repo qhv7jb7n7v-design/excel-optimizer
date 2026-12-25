@@ -31,22 +31,34 @@ public struct RepairAnswers: Sendable, Equatable {
     public init() {}
 }
 
+/// One reason of "Problems" why Excel may not open the workbook, in its words.
+public struct RepairCause: Sendable, Equatable {
+    public let code: FindingCode
+    public let text: String
+    public let advice: String?
+
+    public init(code: FindingCode, text: String, advice: String?) {
+        self.code = code
+        self.text = text
+        self.advice = advice
+    }
+}
+
 /// Everything the presenter needs about one moment.
 public struct RepairInput: Sendable {
     public let fileName: String
     public let state: RepairState
     public let answers: RepairAnswers
-    /// All the causes in the words of "Problems", the worst first; the first `RepairChoiceScreen.causeLimit` are
-    /// shown.
-    public let causes: [SimpleItem]
-    /// Of `ContentQuestions`; empty outside `.choosing`, `.working` and `.repaired`.
+    /// All the causes, the worst first; the first `RepairChoiceScreen.causeLimit` are shown.
+    public let causes: [RepairCause]
+    /// Of `ContentQuestions`; for `.blocked`, what could be fixed if nothing stood in the way.
     public let questions: [RepairQuestion]
     public let isSigned: Bool
     /// "The repair was stopped. Your ticks are still here."
     public let wasCancelled: Bool
 
     public init(
-        fileName: String, state: RepairState, answers: RepairAnswers, causes: [SimpleItem],
+        fileName: String, state: RepairState, answers: RepairAnswers, causes: [RepairCause],
         questions: [RepairQuestion], isSigned: Bool, wasCancelled: Bool
     ) {
         self.fileName = fileName
