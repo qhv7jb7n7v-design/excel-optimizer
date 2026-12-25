@@ -90,6 +90,11 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         "RANGE-003/excel_cf_base.xlsx": [0],
         "RANGE-001/pos_data_and_form.xlsx": usual + [0, 0, 0, 0],
         "RANGE-001/pos_row_height.xlsx": usual + [0, 0, 0, 0],
+        "RANGE-001/pos_row_lower_fonts.xlsx": usual + [0, 0, 0, 0],
+        "RANGE-001/pos_no_sheet_format.xlsx": usual + [0, 0, 0, 0],
+        "RANGE-001/pos_normal_font_larger.xlsx": usual + [0, 0, 0, 0],
+        "RANGE-001/pos_normal_font_smaller.xlsx": usual + [0, 0, 0, 0],
+        "RANGE-002/pos_no_sheet_format.xlsx": usual + [0, 0, 0, 0],
         "RANGE-001/pos_row_height_of_sheet.xlsx": usual + [0, 0, 0, 0],
         "RANGE-001/pos_row_height_last_cell.xlsx": usual + [0, 0, 0, 0],
         "RANGE-001/pos_no_data_row_height_of_sheet.xlsx": usual + [0, 0, 0, 0],
@@ -178,9 +183,13 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
             let read = try RangeStyles.read(MemoryByteSource(bytes), limits: ReadLimits()).visible.fonts
             let check = try L2Styles.read(MemoryByteSource(bytes), limits: ReadLimits())
             for (index, font) in read.enumerated() {
-                #expect((font == .quiet) == (check.line(index) == 0), "\(index) \(rest)")
+                #expect((font == .quiet || font.isLower) == (check.line(index) == 0), "\(index) \(rest)")
+                // what a row without the base font is measured by
+                let size = font == .quiet || font.face == 0 && !font.isLower ? check.baseSize : font.size
+                #expect(check.baseSize(index) == (font.face == 0 && font.manner == 0 ? size : nil), "\(index) \(rest)")
+                if font.isLower { #expect(!check.baseIsCertain || font.size < check.baseSize ?? 0, "\(index) \(rest)") }
                 #expect((font == .unknown) == (check.line(index) < 0), "\(index) \(rest)")
-                for other in read.indices where font != .unknown {
+                for other in read.indices where font != .unknown && !(font.isLower || read[other].isLower) {
                     #expect((font == read[other]) == (check.line(index) == check.line(other)), "\(index), \(other)")
                 }
             }
@@ -204,23 +213,29 @@ private func keepAreas(of bytes: [UInt8]) async throws -> KeepAreas {
         // the font of the theme may take the place of the name
         #expect(read[18] != .quiet && read[19] != .quiet && read[18] != read[19])
         #expect(read[20] != .unknown && read[21] == .unknown)
-        #expect(read[22] == .quiet && read[23] == read[24] && read[23] == read[17])
-        #expect(read[0..<3].allSatisfy { $0 == .quiet })
+        #expect(read[22] == .quiet && read[1] == .lower(800) && read[23] == read[24] && read[23] == read[17])
+        #expect(read[0] == .quiet && read[2] == .quiet)
         #expect(read[3].size == 1200 && read[3].face == read[17].face && read[17].size == 1250)
         #expect(read[5] == read[6])
         #expect(Set([read[3], read[4], read[5], read[7], read[8], read[9], read[10]].map(\.face)).count == 7)
         #expect(read[11..<17].allSatisfy { $0 == .unknown })
 
-        // the Normal style says which font raises nothing
+        // the font of cellXfs[0] and the one of the Normal style: only what is no larger than both raises nothing, and
+        // none is the base font for sure
         let three = [font("11"), font("20"), font("8", "B")]
         func normal(_ styles: String, _ records: String = "<xf fontId=\"0\"/><xf fontId=\"1\"/>") -> String {
             "<cellStyleXfs>\(records)</cellStyleXfs><cellStyles>\(styles)</cellStyles>"
         }
         let second = "<cellStyle name=\"n\" xfId=\"1\" builtinId=\"0\"/>"
-        #expect(try fonts(three, normal(second))[0..<2].allSatisfy { $0 == .quiet })
+        let different = try fonts(three + [font("6")], normal(second))
+        #expect(different[0] == .lower(1100) && different[3] == .lower(600))
+        #expect(different[1] == StyleFont(face: 0, size: 2000) && different[2].face != 0)
+        #expect(try fonts([font("20"), font("11")], normal(second)) == [StyleFont(face: 0, size: 2000), .lower(1100)])
+        let otherName = try fonts([font("11"), font("11", "B"), font("8")], normal(second))
+        #expect(otherName.allSatisfy { !$0.isLower && $0 != .quiet && $0 != .unknown } && Set(otherName).count == 3)
         #expect(try fonts(three, normal("<cellStyle name=\"n\" xfId=\"1\" builtinId=\"3\"/>"))[1] != .quiet)
         // named twice for one sample; a sample that names no font has the first; no style of number 0
-        #expect(try fonts(three, normal(second + second))[0..<2].allSatisfy { $0 == .quiet })
+        #expect(try fonts(three + [font("6")], normal(second + second)) == different)
         #expect(try fonts(three, normal(second, "<xf/><xf numFmtId=\"1\"/>")) == fonts(three))
         #expect(try fonts(three, normal("<cellStyle name=\"n\" xfId=\"1\"/>")) == fonts(three))
         // which one it is cannot be told: no font raises nothing for certain

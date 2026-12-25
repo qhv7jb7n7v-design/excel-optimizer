@@ -59,7 +59,7 @@ def decide(pkg, sheet, styles, scan, extra=(), with_range001=False, no_data=Fals
             hit = seen[style]
             # the cells of the row show the style of their columns then; their fonts must hold it up alike
             if hit is None and not R.height_is_fixed(R.attrs_of(rattr)) and not all(
-                    R.same_height(styles.font(style), styles.font(f)) for f in fallbacks):
+                    styles.base_certain and R.same_height(styles.font(style), styles.font(f)) for f in fallbacks):
                 hit = "rowHeight"
             # the sheet has a height of its own: what Excel for Windows makes of a row with nothing but a style is unknown
             if hit is None and fr["customHeight"] and not has_cells and not R.height_is_fixed(R.attrs_of(rattr)):
@@ -95,7 +95,8 @@ def decide(pkg, sheet, styles, scan, extra=(), with_range001=False, no_data=Fals
         if not why:
             k = styles.key(int(style)) if style.isdigit() else None
             why = R.Styles.why_different(k, styles.key(0)) if k is None or k != styles.key(0) else None
-            if why is None and not R.same_height(styles.font(int(style)), styles.font(0)):
+            if why is None and not (R.same_height(styles.font(int(style)), styles.font(0))
+                                    and (styles.base_certain or int(style) == 0)):
                 why = "rowHeight"                              # a font of a column raises every row of the sheet
         if why:
             if style != "0":
@@ -248,7 +249,7 @@ def measure_book(job):
             except (ValueError, zlib.error):
                 a["sheetsBad"] += 1
                 continue
-            a["zeroHeight"] += not sc["frame"]["defaultRows"]
+            a["zeroHeight"] += sc["frame"]["hasDefaults"] and not sc["frame"]["defaultRows"]
             a["rows"] += len(d["rows"])
             a["cols"] += len(d["cols"])
             a["colsDropped"] += len(d["colsDropped"])

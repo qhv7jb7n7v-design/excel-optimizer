@@ -447,10 +447,10 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
             return formats.map { _ in .unknown }
         }
         let fonts = (items["fonts"] ?? []).map(LineFont.init)
-        let base = normalFont(fonts)
+        let base = baseFont(of: formats, fonts)
         // 0 is the face that raises nothing
         var faces: [LineFont.Face: UInt32] = [:]
-        if let base { faces[base.face] = 0 }
+        if let base { faces[base.font.face] = 0 }
         var turned: [TurnedFace: UInt32] = [:]
         var manners: [[String]: UInt32] = [:]
         return formats.enumerated().map { index, format in
@@ -463,7 +463,9 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
                 turned[face] = number
                 return StyleFont(face: number, size: font.size, manner: 1)
             }
-            if let base, font.face == base.face, font.size <= base.size { return .quiet }
+            if let base, font.face == base.font.face, font.size <= base.font.size {
+                return base.isCertain && font.size == base.font.size ? .quiet : .lower(font.size)
+            }
             let number = faces[font.face] ?? UInt32(faces.count + 1)
             faces[font.face] = number
             guard case .unsure(let alignment) = manner else { return StyleFont(face: number, size: font.size) }
@@ -507,7 +509,17 @@ private struct StyleSheetDelegate: XMLRewriteDelegate {
         ])
     }
 
-    /// The font Excel measures an empty row by: of the Normal style, and font 0 without one. nil: cannot be told.
+    /// Excel for Mac measures a row by `cellXfs[0]`, not by the Normal style (RANGE-001, 2.3a). A font raises nothing
+    /// only if it is no larger than both; `isCertain`: they are the same. nil: they differ in more than the size, or
+    /// one cannot be told.
+    private func baseFont(of formats: [StyleElement], _ fonts: [LineFont?]) -> (font: LineFont, isCertain: Bool)? {
+        guard let normal = normalFont(fonts), let first = formats.first.flatMap({ Self.font(of: $0, in: fonts) }),
+            normal.face == first.face
+        else { return nil }
+        return (normal.size < first.size ? normal : first, normal.size == first.size)
+    }
+
+    /// The font of the Normal style, and font 0 without one. nil: cannot be told.
     private func normalFont(_ fonts: [LineFont?]) -> LineFont? {
         guard !untrusted.contains("cellStyles"), !untrusted.contains("cellStyleXfs") else { return nil }
         let normal = Set(

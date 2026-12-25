@@ -34,15 +34,25 @@ public struct StyleFont: Codable, Sendable, Hashable {
     /// the row lower, because its text is turned, or wrapped, or nobody has measured it. Such a cell holds up the row
     /// for nothing but empty cells just like it, and if it is empty itself. A turned style has a face of its own.
     public let manner: UInt32
+    /// The face of the base font, but smaller: it raises no row either, yet a row where every place has such a font is
+    /// lower than one of the base font.
+    public let isLower: Bool
 
-    public init(face: UInt32, size: UInt32, manner: UInt32 = 0) {
+    public init(face: UInt32, size: UInt32, manner: UInt32 = 0, isLower: Bool = false) {
         self.face = face
         self.size = size
         self.manner = manner
+        self.isLower = isLower
     }
 
-    /// The face of the Normal style, no larger: it raises no row.
+    /// The base font: of the Normal style and of `cellXfs[0]`, which are the same as a rule.
     public static let quiet = StyleFont(face: 0, size: 0)
+    /// The base face in a size below the base font. Also in the size of the smaller one where the Normal style and
+    /// `cellXfs[0]` differ in size: then no font is the base font for sure.
+    public static func lower(_ size: UInt32) -> StyleFont { StyleFont(face: 0, size: size, isLower: true) }
+
+    /// It raises no row above the base font.
+    var raisesNothing: Bool { self == .quiet || isLower }
     /// Equal to nothing, itself included.
     public static let unknown = StyleFont(face: .max, size: .max)
 }

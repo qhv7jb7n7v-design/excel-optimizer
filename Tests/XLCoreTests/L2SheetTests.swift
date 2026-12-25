@@ -204,12 +204,19 @@ private func basis(_ source: Markup, styles: L2Styles, formatReferences: [CellAr
     }
     let faces = Array(Set(styles.fonts.dropFirst().map(\.face)))
     let manners = Array(Set(styles.fonts.map(\.manner)))
+    let base = (0..<64).first { styles.baseSize($0) != nil && styles.line($0) > 0 }.map {
+        styles.fonts[styles.line($0)].face
+    }
     let fonts = (0..<64).map { index -> StyleFont in
         let line = styles.line(index)
-        guard line > 0 else { return line == 0 ? .quiet : .unknown }
+        guard line > 0 else {
+            if line < 0 { return .unknown }
+            let size = styles.baseSize(index) ?? 0
+            return styles.baseIsCertain && size == styles.baseSize ? .quiet : .lower(size)
+        }
         let font = styles.fonts[line]
         return StyleFont(
-            face: UInt32((faces.firstIndex(of: font.face) ?? 0) + 1), size: font.size,
+            face: font.face == base ? 0 : UInt32((faces.firstIndex(of: font.face) ?? 0) + 1), size: font.size,
             manner: font.manner.isEmpty ? 0 : UInt32((manners.firstIndex(of: font.manner) ?? 0) + 1))
     }
     return SheetBasis(
@@ -707,7 +714,8 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
         #expect(try await check(everything(knobs)).contains { $0.check == .boundary })
         // C1 has a border; an invisible cell there would be lost without a trace in the form
         let source = Array(
-            (head + "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\" s=\"1\"/>"
+            (head
+                + "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\" s=\"1\"/>"
                 + "</row><row r=\"3\"><c r=\"A3\"><v>1</v></c></row></sheetData></worksheet>").utf8)
         let copy = try edited(source, [("<row r=\"2\"><c r=\"A2\" s=\"1\"/></row>", "")])
         let edit = SheetEdit(
@@ -723,7 +731,8 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
     func anAreaThePlanDoesNotNameIsCaught(kind: String) async throws {
         let merge = kind == "merge" ? "<mergeCells count=\"1\"><mergeCell ref=\"A5:B5\"/></mergeCells>" : ""
         let source = Array(
-            (head + "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"5\"><c r=\"A5\" s=\"1\"/></row>"
+            (head
+                + "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"5\"><c r=\"A5\" s=\"1\"/></row>"
                 + "</sheetData>\(merge)</worksheet>").utf8)
         let copy = try edited(source, [("<row r=\"5\"><c r=\"A5\" s=\"1\"/></row>", "")])
         let edit = SheetEdit(
@@ -748,7 +757,8 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
     ])
     func anInputAreaThePlanDoesNotNameIsCaught(validation: String) async throws {
         let source = Array(
-            (head + "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"5\" s=\"1\" customFormat=\"1\"/>"
+            (head
+                + "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"5\" s=\"1\" customFormat=\"1\"/>"
                 + "</sheetData>\(validation)</worksheet>").utf8)
         let copy = try edited(source, [("<row r=\"5\" s=\"1\" customFormat=\"1\"/>", "")])
         let edit = SheetEdit(
@@ -765,7 +775,8 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
     /// The plan claims that a fill looks like nothing, and the copy follows the plan.
     @Test func aWrongStyleClassIsCaughtByTheForm() async throws {
         let source = Array(
-            (head + "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"5\"><c r=\"B5\" s=\"3\"/></row>"
+            (head
+                + "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"5\"><c r=\"B5\" s=\"3\"/></row>"
                 + "</sheetData></worksheet>").utf8)
         let copy = try edited(source, [("<row r=\"5\"><c r=\"B5\" s=\"3\"/></row>", "")])
         for style in [3, 4, 5, 6, 7, 60] {
@@ -851,7 +862,8 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
     /// Differences in many blocks of rows: rows by name first, then one entry per block.
     @Test func manyDifferencesAreCounted() async throws {
         let rows = (1...40_000).map { "<row r=\"\($0)\"><c r=\"A\($0)\"><v>1</v></c></row>" }.joined()
-        let source = Array((head + "<sheetData>\(rows)</sheetData></worksheet>").utf8)
+        let source = Array(
+            (head + "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(rows)</sheetData></worksheet>").utf8)
         let copy = Array(String(decoding: source, as: UTF8.self).replacing("<v>1</v>", with: "<v>2</v>").utf8)
         let sheet = Case(
             part: sheetPart, source: source, copy: copy, edit: SheetEdit(), styles: try styles(), related: [])
@@ -909,7 +921,11 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
                         expected: LineStyleCounts(
                             rows: $0, columns: 0, removedColumns: 0, removedRowsAlone: 0, removedRowsWithCells: 0))
                 })
-            let texts = [row, copy].map { Array((head + "<sheetData>\(data)\($0)</sheetData></worksheet>").utf8) }
+            let texts = [row, copy].map {
+                Array(
+                    (head + "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(data)\($0)</sheetData></worksheet>")
+                        .utf8)
+            }
             return try await XLCoreTests.check(
                 Case(part: sheetPart, source: texts[0], copy: texts[1], edit: edit, styles: styles, related: []))
         }
@@ -929,8 +945,10 @@ private func everything(_ knobs: Knobs = Knobs()) throws -> Case {
         let edit = SheetEdit(
             basis: SheetBasis(boundary: DataBoundary(maxRow: 1, maxColumn: 1), styleClasses: [0, 0], keep: []),
             cells: CellTrim(expected: CellTrimCounts(cells: 1, rows: 1)))
-        let source = head + "<sheetData>\(data)<row r=\"3\"><c r=\"A3\" s=\"1\"/></row></sheetData></worksheet>"
-        let copy = head + "<sheetData>\(data)</sheetData></worksheet>"
+        let source =
+            head
+            + "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(data)<row r=\"3\"><c r=\"A3\" s=\"1\"/></row></sheetData></worksheet>"
+        let copy = head + "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(data)</sheetData></worksheet>"
         let found = try await check(
             Case(
                 part: sheetPart, source: Array(source.utf8), copy: Array(copy.utf8), edit: edit, styles: styles(),

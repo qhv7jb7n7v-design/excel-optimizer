@@ -208,6 +208,18 @@ def write(folder, name, parts):
             z.writestr(zi, data.encode() if isinstance(data, str) else data)
 
 
+NO_FORMAT = '<sheetFormatPr defaultRowHeight="15"/>'    # sheet_xml writes it; the sheets of one fixture have none
+
+
+def base_fonts(parts, normal=0, first=0):
+    """Other fonts for the Normal style and for cellXfs[0], which have the same one everywhere else."""
+    body = parts["xl/styles.xml"]
+    for box, font in (("cellStyleXfs", normal), ("cellXfs", first)):
+        a = body.index("<xf ", body.index(f"<{box} "))
+        body = body[:a] + body[a:].replace('fontId="0"', f'fontId="{font}"', 1)
+    return {**parts, "xl/styles.xml": body}
+
+
 # ------------------------------------------------------------------ fixtures
 
 DATA_3x5 = [row(r, [cell(f"A{r}", v=r), cell(f"B{r}", v=r * 2), cell(f"C{r}", v=r * 3)]) for r in range(1, 6)]
@@ -401,9 +413,9 @@ def build():
     ws = (XML + f"<{px}:worksheet xmlns:{px}='{NS_T}' xmlns:r='{NSR_T}'>{nl}<{px}:dimension ref='A1:C3'/>{nl}"
           f"<{px}:sheetData>{nl}{rows_x}{nl}</{px}:sheetData>{nl}</{px}:worksheet>")
     fx("pos_markup_variants.xlsx", book([ws]),
-       {S1: sx("A1:B2", ["C1", "A3"], rows_removed=[3])},
+       {S1: sx("A1:B2", ["C1", "A3"], rows_kept={"noDefaults": 1})},
        note="B1 (implicit column after A1) is inside the boundary (B2 has an empty <v>, which is content); "
-            "C1 and A3 go; A2 (t=s, no value) is a plain cell inside the boundary and stays")
+            "C1 and A3 go; A2 (t=s, no value) is a plain cell inside the boundary and stays; row 3 stays without sheetFormatPr")
 
     # 7. Strict
     rows = [row(1, [cell("A1", v=1), cell("B1", s=1)])]
@@ -526,6 +538,50 @@ def build():
        {S1: sx("A2:B4")}, offered=False,
        no_data={S1: sx("A2:A4", ["B4"], [("A2", "rowHeight"), ("A4", "rowHeight")])},
        note="the same on a sheet without data: its rows keep a cell")
+
+    # a row whose every place has a font below the base font, or another one, is lower: what its cells have counts
+    lower = [sheet_xml(DATA_3x5 + [
+        row(6, [cell("A6", s=10), cell("B6", s=10)], ' s="10" customFormat="1"'),
+        row(7, [cell("A7", s=1), cell("B7", s=10)], ' s="10" customFormat="1"'),
+        row(8, [cell("A8", s=11), cell("B8", s=1)], ' s="11" customFormat="1"'),
+        row(9, [cell("A9", s=1)], ' s="10" customFormat="1" ht="50" customHeight="1"'), row(10, [cell("A10", s=10)])],
+        dimension="A1:C10"),
+        sheet_xml([DATA_3x5[0], row(2, [cell("A2", s=10), cell("B2", s=10)]), row(3, [cell("A3", s=1), cell("B3", s=10)])],
+                  dimension="A1:C3", cols=[(1, 16384, 10)]),
+        sheet_xml([DATA_3x5[0], row(2, [cell("D2", s=10), cell("E2", s=10)])], dimension="A1:E2",
+                  cols=[(1, 3, 10), (6, 16384, 10)]),
+        sheet_xml([DATA_3x5[0], row(2, [cell("D2", s=10), cell("H2", s=10), cell("I2", s=1)])], dimension="A1:I2",
+                  cols=[(1, 3, 10), (5, 16384, 10)], fmt_pr='<sheetFormatPr defaultRowHeight="15" customHeight="1"/>')]
+    fx("pos_row_lower_fonts.xlsx", book(lower, more_xfs=FONTS_XFS, more_fonts=FONTS),
+       {S1: sx("A1:C8", ["A6", "B6", "B7", "A8", "A9", "A10"], [(r, "rowHeight") for r in ("A7", "B8")],
+               rows_removed=[10], rows_kept={"style": 2}, boundary="A1:C5"),
+        S2: sx("A1:C3", ["A2", "B2", "B3"], [("A3", "rowHeight")], rows_removed=[2], boundary="A1:C1"),
+        "xl/worksheets/sheet3.xml": sx("A1:E2", [], [("D2", "rowHeight"), ("E2", "rowHeight")], boundary="A1:C1"),
+        "xl/worksheets/sheet4.xml": sx("A1:I2", ["H2"], [("D2", "rowHeight"), ("I2", "rowHeight")], boundary="A1:C1")},
+       note="rows 7 and 8 have a style of 8 points or of another name and one cell of the base font, which makes them as high "
+            "as they are; the same in row 3 of a sheet whose columns are all of 8 points. In sheet 3 only columns D and E have the base font, and D2 "
+            "and E2 hide it: both cells stay. In sheet 4 the row has to keep a cell, D2, and I2 makes up for column D")
+    bare = [s.replace(NO_FORMAT, "") for s in (
+        sheet_xml(DATA_3x5 + [row(6, [cell("A6", s=1)]), row(7, [cell("A7", s=10)]), row(8, [cell("A8", s=1)], ' ht="50"'),
+                              row(9, [cell("A9", s=9)]), row(10, [cell("A10", s=1)], ' s="1" customFormat="1"')],
+                  dimension="A1:C10"),
+        sheet_xml([row(2, [cell("A2", s=1)])], dimension="A2"))]
+    fx("pos_no_sheet_format.xlsx", book(bare, more_xfs=FONTS_XFS, more_fonts=FONTS),
+       {S1: sx("A1:C9", ["A6", "A7", "A8", "A10"], [("A9", "rowHeight")],
+               rows_kept={"noDefaults": 2, "height": 1, "style": 1}, boundary="A1:C5"), S2: sx("A2")},
+       no_data={S2: sx("A1", ["A2"], rows_kept={"noDefaults": 1})},
+       note="without sheetFormatPr Excel shows a row that is not in the file 16 points high, whatever the base font, and "
+            "measures an empty one by it: the cells go, the rows stay")
+    three = [sheet_xml(DATA_3x5 + [row(6, [cell("A6", s=8)]), row(7, [cell("A7", s=1)]), row(8, [cell("A8", s=10)])],
+                       dimension="A1:C8")]
+    fx("pos_normal_font_larger.xlsx",
+       base_fonts(book(three, more_xfs=FONTS_XFS, more_fonts=FONTS), normal=2),
+       {S1: sx("A1:C6", ["A7", "A8"], [("A6", "rowHeight")], rows_removed=[7, 8], boundary="A1:C5")},
+       note="Normal has 20 points, cellXfs[0] has 11, and by that Excel for Mac measures: a cell of 20 raises its row")
+    fx("pos_normal_font_smaller.xlsx",
+       base_fonts(book(three, more_xfs=FONTS_XFS, more_fonts=FONTS), first=4),
+       {S1: sx("A1:C7", ["A8"], [("A6", "rowHeight"), ("A7", "rowHeight")], rows_removed=[8], boundary="A1:C5")},
+       note="Normal has 11 points, cellXfs[0] has 8: a cell of 11 raises its row")
 
     # 11b. a cell merged over rows holds up none, whatever its font; one merged within its row does, and so does one in a
     # hidden column (checked in Excel)

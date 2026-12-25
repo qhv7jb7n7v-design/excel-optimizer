@@ -417,7 +417,7 @@ private func write(
         "<sheetData>%</sheetData><cols><col min=\"1\" max=\"1\"/></cols>",
         // without `r` they would move
         "<sheetData>%<row r=\"3\"><c r=\"A3\"/><c ph=\"1\"/></row></sheetData>",
-        "<sheetData>%<row ht=\"5\"/></sheetData>",
+        "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData>%<row ht=\"5\"/></sheetData>",
     ])
     func refusedSheets(sheet: String) async throws {
         try await withBook(sheet: sheet.replacingOccurrences(of: "%", with: data + tail)) { book in
@@ -505,7 +505,7 @@ private func write(
             #expect(!refused.opportunities.contains { $0.id == RangeTrimOptimizer.noDataID }, "\(file)")
             #expect(refused.opportunities.count == output.opportunities.count - 1, "\(file)")
         }
-        #expect(compared == 5)
+        #expect(compared == 6)
     }
 
     /// A-05 has said it: overlapping columns, rows out of order, addresses off the sheet, a merge nobody can read,

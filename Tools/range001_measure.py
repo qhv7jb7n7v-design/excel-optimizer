@@ -297,12 +297,27 @@ def same_height(a, b):
     return a is not NO_FONT and a == b
 
 
+def is_lower(font):
+    """The base face in a smaller size than the base font: raises no row, but a row with nothing else is lower."""
+    return font is not NO_FONT and font[0] == "lower"
+
+
+def base_rank(font):
+    """What a place has of the base font: 0 nothing, inf the base font or a larger one of its face, else the size."""
+    if font == QUIET:
+        return math.inf
+    if is_lower(font):
+        return 1 + font[1]
+    return math.inf if font is not NO_FONT and font[0] == ("base",) and not font[2] else 0
+
+
 class Styles:
     """Visible key per cellXfs index: what an EMPTY cell shows or how it behaves (techcard п. 2.3)."""
 
     def __init__(self, data):
         self.keys, self.raw_count = [], 0
         if data is None:
+            self.base_certain = True
             self.keys = [PLAIN_KEY]     # no styles part: index 0 = default, nothing visible
             self.fonts = [QUIET]
             return
@@ -344,10 +359,21 @@ class Styles:
         else:
             base = fonts[0] if fonts else ((), 0.0)
 
-        def quiet(f):
-            return f is not NO_FONT and base is not NO_FONT and f[0] == base[0] and f[1] <= base[1]
+        # Excel for Mac measures it by cellXfs[0]: a font raises nothing if it is no larger than both
+        formats = listed("cellXfs", "xf")
+        first = font_at(formats[0]) if formats else base
+        same = base is not NO_FONT and first is not NO_FONT and base[0] == first[0]
+        self.base_certain = same and base[1] == first[1]
+        size = min(base[1], first[1]) if same else 0
 
-        self.fonts = [QUIET if quiet(f) else f for f in (with_manner(x, font_at(x), i) for i, x in enumerate(listed("cellXfs", "xf")))] or [QUIET]
+        def ranked(f):
+            if not same or f is NO_FONT or f[0] != base[0]:
+                return f
+            if f[1] <= size:
+                return QUIET if self.base_certain and f[1] == size else ("lower", f[1], "")
+            return (("base",),) + f[1:]
+
+        self.fonts = [ranked(with_manner(x, font_at(x), i)) for i, x in enumerate(formats)] or [QUIET]
         for xf in listed("cellXfs", "xf"):
             self.raw_count += 1
             try:
@@ -610,7 +636,8 @@ def walk_tree(node):
 def sheet_frame(prefix, suffix):
     """What the sheet says outside sheetData: dimension, default dyDescent, cols, merges, hyperlinks, CF, DV."""
     f = {"dimension": None, "dimensionSpan": None, "dyDescent": None, "cols": [], "protected": [],
-         "cf": [], "dv": [], "sheetProtection": False, "defaultRows": True, "defaultColWidth": None, "customHeight": False}
+         "cf": [], "dv": [], "sheetProtection": False, "defaultRows": True, "defaultColWidth": None, "customHeight": False,
+         "hasDefaults": True}
     m = re.search(rb"<" + NAME + rb"dimension\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>", prefix)
     if m:
         a = attrs_of(m.group(1))
@@ -625,6 +652,9 @@ def sheet_frame(prefix, suffix):
         f["customHeight"] = one(a, "customHeight", "0") in TRUE
         # a missing <row> takes the sheet defaults: with hidden or thick default rows a bare <row> is not redundant
         f["defaultRows"] = not any(one(a, k, "0") in TRUE for k in ("zeroHeight", "thickTop", "thickBottom"))
+    else:
+        # Excel shows a missing <row> 16 points high then and measures a bare one by the base font
+        f["defaultRows"] = f["hasDefaults"] = False
     for m in re.finditer(rb"<" + NAME + rb"col\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)/?>", prefix):
         a = attrs_of(m.group(1))
         try:
@@ -656,6 +686,14 @@ class ColStyles:
     def style(self, col):
         i = bisect_right(self.starts, col) - 1
         return self.cols[i][2] if i >= 0 and self.cols[i][0] <= col <= self.cols[i][1] else 0
+
+    def widths(self):
+        """style -> number of columns; those without col have style 0."""
+        width = {}
+        for a, b, s in self.cols:
+            width[s] = width.get(s, 0) + b - a + 1
+        width[0] = width.get(0, 0) + 16384 - sum(width.values())
+        return width
 
 
 def row_style(rattrs):
@@ -909,7 +947,7 @@ class RowFonts:
         self.put(row_font, True)
 
     def put(self, font, empty):
-        if font is NO_FONT or font == QUIET:
+        if font is NO_FONT or font == QUIET or is_lower(font):
             return
         if font[2]:                         # holds up the row only for empty cells just like it
             if empty and len(self.alike) < 64 and not self.holds(font):
@@ -918,7 +956,7 @@ class RowFonts:
             self.top[font[0]] = max(self.top.get(font[0], 0), font[1])
 
     def holds(self, font):
-        return font == QUIET or font is not NO_FONT and (font[1] <= self.top.get(font[0], -1) or font in self.alike)
+        return font == QUIET or is_lower(font) or font is not NO_FONT and (font[1] <= self.top.get(font[0], -1) or font in self.alike)
 
 
 def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row=None, cells_too=True,
@@ -959,12 +997,36 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
         active = rects.at(row_no) if rects.rects else ()
         row_removed = 0
         kept_here = 0
-        spare = None
+        spare = base_cell = None
+        base_top = 0
+
+        def bring_back(one):
+            nonlocal kept_here, row_removed, bbox
+            s, e, col = one
+            a, b = next(cut for cut in cuts if cut[0] <= body_off + s and body_off + e <= cut[1])
+            at = cuts.index((a, b))
+            cuts[at:at + 1] = [x for x in ((a, body_off + s), (body_off + e, b)) if x[0] < x[1]]
+            st["removed"] -= 1
+            st["removedBytes"] -= e - s
+            st["keptVisible"]["rowHeight"] = st["keptVisible"].get("rowHeight", 0) + 1
+            kept_here += 1
+            row_removed -= 1
+            bbox = grow(bbox, row_no, col)
+            if keep_cells:
+                ref = f"{col_letters(col)}{row_no}"
+                removed_refs.remove(ref)
+                kept_refs.append((ref, "rowHeight"))
+            gone.remove(one)
+            places.append(next(place for place in all_places if place[0] == col))
+
+        gone, all_places, places = [], [], []       # of the row: (column, rank), all and those that stay
         fixed = height_is_fixed(ra)
         fonts = RowFonts(styles.font(rstyle) if rstyle is not None and rstyle >= 0 else QUIET)
         merged = [r for r in active if r[4] == "merge"]
         for s, e, col, sidx, kind, _inner in cells:
             aside = left_out(merged, col)
+            all_places.append((col, 0 if aside else base_rank(styles.font(sidx))))
+            places.append(all_places[-1])
             beyond = row_no > max_r or col > max_c
             if kind != "plain" or not beyond or not cells_too or no_data != (not max_r):
                 kept_here += 1
@@ -993,8 +1055,13 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
             still = fixed or same_height(own, behind) or fonts.holds(own) and fonts.holds(behind)
             if a is not None and a == b and still:
                 st["removed"] += 1
-                rank = -1 if aside or own[2] else own[1]
+                rank = -1 if aside or own != QUIET and own[2] else 0 if own == QUIET or is_lower(own) else own[1]
+                gone.append((s, e, col))
+                places.pop()
                 numbered = re.match(rb"<[^>]*\sr\s*=", body[s:e]) is not None
+                base = 0 if aside else base_rank(own)
+                if (numbered or not row_removed) and base > base_top:
+                    base_top, base_cell = base, (s, e, col)
                 if (numbered or not row_removed) and (spare is None or rank > spare[0]):
                     spare = (rank, s, e, col)
                 row_removed += 1
@@ -1013,19 +1080,28 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
                     kept_refs.append((f"{col_letters(col)}{row_no}", why))
         if fr["customHeight"] and not fixed and row_removed and not kept_here:
             # Excel measures the row while it has a cell, and shows it as high as the sheet says without one
-            _rank, s, e, col = spare
-            a, b = next(cut for cut in cuts if cut[0] <= body_off + s and body_off + e <= cut[1])
-            at = cuts.index((a, b))
-            cuts[at:at + 1] = [x for x in ((a, body_off + s), (body_off + e, b)) if x[0] < x[1]]
-            st["removed"] -= 1
-            st["removedBytes"] -= e - s
-            st["keptVisible"]["rowHeight"] = st["keptVisible"].get("rowHeight", 0) + 1
-            kept_here = 1
-            bbox = grow(bbox, row_no, col)
-            if keep_cells:
-                ref = f"{col_letters(col)}{row_no}"
-                removed_refs.remove(ref)
-                kept_refs.append((ref, "rowHeight"))
+            bring_back(spare[1:])
+            if base_cell == spare[1:]:
+                base_cell = None
+        if gone and not fixed and base_cell and top_rank(styles, rstyle, cols, all_places) != top_rank(styles, rstyle, cols, places):
+            # every place of the row has a font below the base font, or another one: a cell makes it as high as it is
+            bring_back(base_cell)
+        if gone and not fixed and top_rank(styles, rstyle, cols, all_places) != top_rank(styles, rstyle, cols, places):
+            # its cells hide the base font of the columns, and all of them stay
+            first = body_off + gone[0][0]
+            while cuts and cuts[-1][0] >= first:
+                cuts.pop()
+            st["removed"] -= len(gone)
+            st["removedBytes"] -= sum(e - s for s, e, _c in gone)
+            st["keptVisible"]["rowHeight"] = st["keptVisible"].get("rowHeight", 0) + len(gone)
+            row_removed = 0
+            for _s, _e, col in gone:
+                kept_here += 1
+                bbox = grow(bbox, row_no, col)
+                if keep_cells:
+                    ref = f"{col_letters(col)}{row_no}"
+                    removed_refs.remove(ref)
+                    kept_refs.append((ref, "rowHeight"))
         if row_no > max_r and rstyle is not None and rstyle > 0:
             st["rowsStyledBeyond"] += 1
         if (row_removed or stripped) and kept_here == 0:
@@ -1050,6 +1126,7 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
                 why = ("style" if "customFormat" in rest or "s" in rest else
                        "height" if rest & {"ht", "customHeight"} else
                        "dyDescent" if rest == {"dyDescent"} else
+                       "noDefaults" if not rest and not fr["hasDefaults"] else
                        "hiddenByDefault" if not rest and not fr["defaultRows"] else
                        "heightByDefault" if not rest and fr["customHeight"] else "other")
                 st["rowsKept"][why] = st["rowsKept"].get(why, 0) + 1
@@ -1061,6 +1138,17 @@ def decide_sheet(pkg, sheet, styles, scan, keep_cells=False, extra=(), strip_row
     if keep_cells:
         out.update(removedCells=removed_refs, keptCells=kept_refs, removedRows=removed_rows)
     return out
+
+
+def top_rank(styles, rstyle, cols, places):
+    """The highest base_rank of a row with cells at places: [(column, rank)]."""
+    best = max((rank for _c, rank in places), default=0)
+    if rstyle != -1:
+        return max(best, base_rank(styles.font(rstyle))) if len(places) < 16384 else best
+    width = cols.widths()
+    for col, _rank in places:
+        width[cols.style(col)] -= 1
+    return max([best] + [base_rank(styles.font(s)) for s, n in width.items() if n])
 
 
 def grow(bbox, r, c):
@@ -1251,25 +1339,23 @@ def row_heights(styles, cells, rows, cols, frame):
 
     def form(places):
         """places: (font, "empty", "content" or "merged")."""
-        best = {}
+        best = {"base": max((base_rank(f) for f, where in places if where != "merged"), default=0)}
         for f, where in places:
             if f is NO_FONT:
                 best[f, where == "merged"] = 0
-            elif f != QUIET and not f[2] and where != "merged":
+            elif f != QUIET and not is_lower(f) and not f[2] and where != "merged":
                 best[f[0]] = max(best.get(f[0], 0), f[1])
         return frozenset(best.items()), frozenset(
             (f, where) for f, where in places
-            if f is not NO_FONT and f != QUIET and (f[2] or where == "merged") and best.get(f[0], -1) < f[1])
+            if f is not NO_FONT and f != QUIET and not is_lower(f) and (f[2] or where == "merged") and best.get(f[0], -1) < f[1])
 
-    width = {}
-    for a, b, s in cols.cols:
-        width[s] = width.get(s, 0) + b - a + 1
-    width[0] = width.get(0, 0) + 16384 - sum(width.values())
+    width = cols.widths()
 
     def behind(left):
         return {(styles.font(s), "empty") for s, n in left.items() if n}
 
-    # a row without an element is as high as the sheet says: not like any row that has one
+    # a row without an element is as high as the sheet says, and 16 points without sheetFormatPr: not like any row that
+    # has one
     out = {0: "default" if frame["customHeight"] else form(behind(width))}
     of_row = {}
     for (r, c), v in cells.items():
@@ -1291,6 +1377,8 @@ def row_heights(styles, cells, rows, cols, frame):
         for c, s, kind in here:
             places.add((styles.font(s), "merged" if left_out(merged, c) else "empty" if kind == "plain" else "content"))
         out[r] = form(places)
+        if rs != -1 and not styles.base_certain:
+            out[r] += ("styled",)               # with the style measured by one of the two fonts, without by the other
         if frame["customHeight"]:
             out[r] += ("cells" if here else "bare" if rs == -1 else "style",)
     return out

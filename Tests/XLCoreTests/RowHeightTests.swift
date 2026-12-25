@@ -17,9 +17,10 @@ import Testing
         "<sz val=\"20\"/><name val=\"A\"/>",
     ]
     private static let plan: [StyleFont] = [
-        .quiet, .quiet, StyleFont(face: 1, size: 2000), StyleFont(face: 1, size: 2800), StyleFont(face: 2, size: 1100),
+        .quiet, .lower(800), StyleFont(face: 0, size: 2000), StyleFont(face: 0, size: 2800),
+        StyleFont(face: 2, size: 1100),
         StyleFont(face: 3, size: 1100), .unknown, .unknown,
-        StyleFont(face: 4, size: 2800, manner: 1), StyleFont(face: 1, size: 2000, manner: 2),
+        StyleFont(face: 4, size: 2800, manner: 1), StyleFont(face: 0, size: 2000, manner: 2),
     ]
     private static let alignments = [8: "textRotation=\"90\"", 9: "wrapText=\"1\""]
     private static let part = PartName(rawValue: "/xl/worksheets/sheet1.xml")
@@ -195,7 +196,8 @@ import Testing
     }
 
     private static func sheet(
-        _ columns: [(column: Int, style: Int)], fixed: Bool, _ rows: String, merged: [CellArea] = []
+        _ columns: [(column: Int, style: Int)], others: Int? = nil, fixed: Bool, _ rows: String,
+        merged: [CellArea] = []
     ) -> [UInt8] {
         let merges = merged.map { area in
             let first = String(UnicodeScalar(UInt8(64 + area.firstColumn))) + String(area.firstRow)
@@ -203,7 +205,8 @@ import Testing
             return "<mergeCell ref=\"\(first):\(last)\"/>"
         }
         let after = merges.isEmpty ? "" : "<mergeCells>" + merges.joined() + "</mergeCells>"
-        let cols = columns.map { "<col min=\"\($0.column)\" max=\"\($0.column)\" width=\"9\" style=\"\($0.style)\"/>" }
+        var cols = columns.map { "<col min=\"\($0.column)\" max=\"\($0.column)\" width=\"9\" style=\"\($0.style)\"/>" }
+        if let others { cols.append("<col min=\"10\" max=\"16384\" width=\"9\" style=\"\(others)\"/>") }
         return Array(
             ("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
                 + "<sheetFormatPr defaultRowHeight=\"15\"\(fixed ? " customHeight=\"1\"" : "")/><cols>\(cols.joined())"
@@ -218,9 +221,13 @@ import Testing
                 match.output.dropFirst().map { $0.substring.map(String.init) ?? "" }
             }
         }
-        var columns: [String: Int] = [:]
+        // one of the columns no cell stands in
+        var columns: [String: Int] = ["others": 0]
+        for name in "ABCDEFGHI" { columns[String(name)] = 0 }
         for column in try values("<col min=\"([0-9]+)\"[^>]*?(?: style=\"([0-9])\")?/>", text[...]) {
-            columns[String(UnicodeScalar(UInt8(64 + (Int(column[0]) ?? 0))))] = Int(column[1]) ?? 0
+            let first = Int(column[0]) ?? 0
+            let name = first > 9 ? "others" : String(UnicodeScalar(UInt8(64 + first)))
+            columns[name] = Int(column[1]) ?? 0
         }
         // the largest size of each face; and the places that hold up nothing, where the row is lower than they ask
         func height(_ styles: [Int], content: [Int] = [], merged: [Int] = []) -> [Int: Int] {
@@ -239,6 +246,8 @@ import Testing
                     }
                 }
             }
+            // the base font, a smaller one if nothing has it, or nothing of that face
+            result[2_000] = (styles + content).map { [11, 8, 11, 11][safe: $0] ?? 0 }.max() ?? 0
             return result
         }
         // `customHeight` of the sheet is the height of the rows without cells, and like none of the others; whether it
@@ -277,7 +286,7 @@ import Testing
             let style = try values(" s=\"([0-9])\"", row[1][...]).first.flatMap { Int($0[0]) }
             result[number] = height(
                 styles + (style.map { [$0] } ?? Array(open.values)), content: content, merged: aside)
-            if fixed { result[number]?[-3] = open.count < columns.count || !row[2].isEmpty ? 1 : style == nil ? 0 : 2 }
+            if fixed { result[number]?[-3] = !row[2].isEmpty ? 1 : style == nil ? 0 : 2 }
         }
         return result
     }
@@ -309,8 +318,14 @@ import Testing
         let styles = try Self.styles()
         var (cells, changed, columns, unnamed) = (Int64(0), 0, 0, 0)
         for round in 0..<600 {
-            let looks = (3...8).compactMap { column -> (column: Int, style: Int)? in
-                Int.random(in: 0..<4, using: &numbers) == 0
+            // in a third of the sheets no column has the base font for sure
+            let others = round % 3 == 0 ? [1, 4].randomElement(using: &numbers) : nil
+            let looks = (1...9).compactMap { column -> (column: Int, style: Int)? in
+                if others != nil, Int.random(in: 0..<8, using: &numbers) > 0 {
+                    return (column, [1, 1, 4].randomElement(using: &numbers) ?? 1)
+                }
+                guard (3...8).contains(column) else { return others.map { (column, $0) } }
+                return Int.random(in: 0..<4, using: &numbers) == 0
                     ? (column, Int.random(in: 0..<Self.fonts.count, using: &numbers)) : nil
             }
             let isFixed = Int.random(in: 0..<4, using: &numbers) == 0
@@ -319,12 +334,14 @@ import Testing
                 var row = Row(number: number)
                 if Int.random(in: 0..<4, using: &numbers) == 0 {
                     row.style = Int.random(in: 0..<Self.fonts.count, using: &numbers)
+                    if Bool.random(using: &numbers) { row.style = 1 }
                 }
                 row.attributes =
                     ["", "", "", " ht=\"30\"", " ht=\"30\" customHeight=\"1\"", " customHeight=\"1\""]
                     .randomElement(using: &numbers) ?? ""
                 for column in 1...9 where number <= 2 && column <= 2 || Bool.random(using: &numbers) {
-                    let style = Int.random(in: 0..<Self.fonts.count, using: &numbers)
+                    var style = Int.random(in: 0..<Self.fonts.count, using: &numbers)
+                    if number % 3 == 0 { style = style % 2 }
                     row.cells.append((column, style, number <= 2 && column <= 2))
                 }
                 rows += row.text
@@ -337,7 +354,7 @@ import Testing
                         firstRow: row, firstColumn: column, lastRow: row + Int.random(in: 0...2, using: &numbers),
                         lastColumn: column + 1))
             }
-            let source = Self.sheet(looks, fixed: isFixed, rows, merged: merged)
+            let source = Self.sheet(looks, others: others, fixed: isFixed, rows, merged: merged)
             let before = try Self.heights(
                 of: String(decoding: source, as: UTF8.self), fixed: isFixed, merged: merged)
             func compare(_ fonts: [StyleFont], names: Bool = true) async throws -> (
@@ -377,8 +394,8 @@ import Testing
                 #expect(!wrong.found.isEmpty, "\(round)")
                 columns += 1
             } else {
-                #expect(wrong.found.map(\.row) == wrong.rows, "\(round)")
-                #expect(wrong.found.allSatisfy { $0.check == .rowAttributes }, "\(round)")
+                // where the base font is lost the check keeps the cells, whatever the plan says: that is seen as well
+                #expect(wrong.found.filter { $0.check == .rowAttributes }.map(\.row) == wrong.rows, "\(round)")
                 changed += wrong.rows.count
             }
         }
@@ -386,6 +403,10 @@ import Testing
             cells > 10_000 && changed > 500 && columns > 100 && unnamed > 20,
             "\(cells) \(changed) \(columns) \(unnamed)")
     }
+}
+
+extension Array {
+    fileprivate subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
 extension RowHeightTests {
@@ -461,6 +482,109 @@ extension RowHeightTests {
                 #expect(found.isEmpty, "\(found)")
             }
         }
+    }
+}
+
+extension RowHeightTests {
+    private static func styles(_ fonts: [(size: String, name: String, more: String)], normal: Int) throws -> L2Styles {
+        let list = fonts.map { "<font>\($0.more)<sz val=\"\($0.size)\"/><name val=\"\($0.name)\"/></font>" }.joined()
+        let formats = fonts.indices.map { "<xf fontId=\"\($0)\"/>" }.joined()
+        let text =
+            "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts>\(list)</fonts>"
+            + "<cellStyleXfs><xf fontId=\"\(normal)\"/></cellStyleXfs><cellXfs>\(formats)</cellXfs>"
+            + "<cellStyles><cellStyle name=\"n\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>"
+        return try L2Styles.read(MemoryByteSource(Array(text.utf8)), limits: ReadLimits())
+    }
+
+    /// Two sheets that differ in row 5, checked without a plan: L2 has to see by itself that the height may differ.
+    private static func rowsOfOtherHeight(
+        _ source: String, _ copy: String, frame: String = "<sheetFormatPr defaultRowHeight=\"15\"/>", styles: L2Styles
+    ) async throws -> [Int?] {
+        func sheet(_ row: String) -> [UInt8] {
+            Array(
+                ("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\(frame)<sheetData>"
+                    + "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>\(row)</sheetData></worksheet>").utf8)
+        }
+        return try await DeclaredChanges.check(
+            part, source: memory(sheet(source)), copy: memory(sheet(copy)), sourceStyles: styles, copyStyles: styles,
+            related: L2Related(), edit: nil, limits: ReadLimits()
+        ).map(\.row)
+    }
+
+    /// Excel: a row whose style has 9 points stands 9 or 11 points high, without the style 16.
+    @Test func theStyleOfARowMayMakeItLower() async throws {
+        // 0 base, 1 smaller, 2 the base font again, 3 another name, 4 the font of the theme
+        let styles = try Self.styles(
+            [
+                ("11", "A", ""), ("8", "A", ""), ("11", "A", "<color/>"), ("11", "B", ""),
+                ("11", "A", "<scheme val=\"minor\"/>"),
+            ],
+            normal: 0)
+        func row(_ style: Int?, _ cells: String = "", _ more: String = "") -> String {
+            "<row r=\"5\"\(style.map { " s=\"\($0)\" customFormat=\"1\"" } ?? "")\(more)>\(cells)</row>"
+        }
+        for style in 1...4 {
+            let isSame = style == 2
+            #expect(
+                try await Self.rowsOfOtherHeight(row(style), row(nil), styles: styles) == (isSame ? [] : [5]),
+                "\(style)")
+            #expect(try await Self.rowsOfOtherHeight(row(style), "", styles: styles) == (isSame ? [] : [5]), "\(style)")
+            // a cell of the base font makes such a row as high as others
+            let cell = "<c r=\"G5\" s=\"2\"/>"
+            #expect(
+                try await Self.rowsOfOtherHeight(row(style, cell), row(style), styles: styles) == (isSame ? [] : [5]),
+                "\(style)")
+            #expect(
+                try await Self.rowsOfOtherHeight(
+                    row(style, cell + "<c r=\"H5\" s=\"0\"/>"), row(style, cell), styles: styles)
+                    == [], "\(style)")
+            let fixed = " ht=\"20\" customHeight=\"1\""
+            #expect(
+                try await Self.rowsOfOtherHeight(row(style, cell, fixed), row(nil, "", fixed), styles: styles) == [],
+                "\(style)")
+        }
+        // smaller fonts of cells under the base font count for nothing
+        #expect(try await Self.rowsOfOtherHeight(row(nil, "<c r=\"G5\" s=\"1\"/>"), "", styles: styles) == [])
+    }
+
+    /// Excel: a row that is not in a file without `sheetFormatPr` stands 16 points high, an empty one by the font.
+    @Test func aSheetWithoutDefaultsKeepsItsRows() async throws {
+        let styles = try Self.styles([("11", "A", ""), ("8", "A", "")], normal: 0)
+        for row in ["<row r=\"5\"/>", "<row r=\"5\"><c r=\"G5\"/></row>", "<row r=\"5\" ht=\"20\"/>"] {
+            #expect(try await Self.rowsOfOtherHeight(row, "", frame: "", styles: styles) == [5], "\(row)")
+        }
+        #expect(
+            try await Self.rowsOfOtherHeight(
+                "<row r=\"5\"><c r=\"G5\"/></row>", "<row r=\"5\"/>", frame: "", styles: styles)
+                == [])
+        for frame in ["<sheetFormatPr/>", "<sheetFormatPr defaultRowHeight=\"15\"/>"] {
+            #expect(try await Self.rowsOfOtherHeight("<row r=\"5\"/>", "", frame: frame, styles: styles) == [])
+        }
+    }
+
+    /// Excel for Mac measures by the font of `cellXfs[0]`, the plan used to go by the one of the Normal style.
+    @Test func theFontsOfNormalAndOfTheFirstFormatDiffer() async throws {
+        func cell(_ style: Int) -> String { "<row r=\"5\"><c r=\"G5\" s=\"\(style)\"/></row>" }
+        // Normal, cellXfs[0], and the styles whose cells may go
+        for (normal, fonts, quiet) in [
+            (1, ["6", "11", "5", "7"], [0, 2]), (1, ["11", "20", "8", "12"], [0, 2]),
+            (0, ["11", "11", "8", "12"], [0, 1, 2]),
+        ] {
+            let styles = try Self.styles(fonts.map { ($0, "A", "") }, normal: normal)
+            for style in 0..<4 {
+                #expect(
+                    try await Self.rowsOfOtherHeight(cell(style), "", styles: styles)
+                        == (quiet.contains(style) ? [] : [5]),
+                    "\(fonts) \(style)")
+            }
+            // which of the two measures a row with a style is not known
+            let row = "<row r=\"5\" s=\"2\" customFormat=\"1\"/>"
+            #expect(try await Self.rowsOfOtherHeight(row, "<row r=\"5\"/>", styles: styles) == [5], "\(fonts)")
+        }
+        let names = try Self.styles([("11", "A", ""), ("11", "B", ""), ("8", "A", "")], normal: 1)
+        // no base font; the smaller one of the first format still counts for nothing beside it
+        #expect(try await Self.rowsOfOtherHeight(cell(1), "", styles: names) == [5])
+        #expect(try await Self.rowsOfOtherHeight(cell(2), "", styles: names) == [])
     }
 }
 

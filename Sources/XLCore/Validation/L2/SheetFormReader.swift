@@ -234,6 +234,7 @@ private final class SheetFormHandler: XMLTagHandler {
     private var defaultWidth: [UInt8]?
     /// False: a row takes something visible from the sheet when its element is missing.
     private var rowsAreRedundant = true
+    private var hasDefaults = false
     /// Excel shows a row without cells as high as the sheet says and measures one that has a cell (RANGE-001 §2.3a).
     private var emptyRowsTakeSheetHeight = false
 
@@ -266,6 +267,8 @@ private final class SheetFormHandler: XMLTagHandler {
     // the height of the row being read
     private var heightIsFixed = false
     private var heights: L2RowHeights
+    /// What the row has of the base font: as it is, and as the edit leaves it.
+    private var baseFont: L2BaseFont
     /// By the fonts of the plan: what holds the row up so far.
     private var heldFonts: [StyleFont] = []
     /// Fonts of empty places that hold up the row only for empty cells of the very same font and alignment.
@@ -274,6 +277,7 @@ private final class SheetFormHandler: XMLTagHandler {
     // the row being read
     private var rowNumber = 0
     private var rowStart: Int64 = 0
+    private var rowTagEnd: Int64 = 0
     private var rowStyle: Int?
     private var rowClass: UInt32 = .max
     private var rowLook: L2Styles.Look?
@@ -283,9 +287,19 @@ private final class SheetFormHandler: XMLTagHandler {
     private var rowCuts: [Range<Int64>] = []
     private var cellsInRow = 0
     private var cutsInRow = 0
+    private var cutColumns = 0...0
     private var foreignInRow = false
     /// The cut cell that comes back if the row would have none.
-    private var returning: (cell: Range<Int64>, column: Int, holdsRow: Bool, size: UInt32)?
+    private var returning: ReturningCell?
+    /// The first of those cut with the largest size of the base font.
+    private var returningBase: ReturningCell?
+
+    private struct ReturningCell {
+        let cell: Range<Int64>
+        let column, style: Int
+        let isAside, holdsRow: Bool
+        let size: UInt32
+    }
     private var keepCells: L2AreaCursor
     private var merges: L2AreaCursor
     private var cellIsAside = false
@@ -322,6 +336,7 @@ private final class SheetFormHandler: XMLTagHandler {
         names = try SheetNames()
         self.styles = styles
         heights = L2RowHeights(styles)
+        baseFont = L2BaseFont(styles)
         self.options = options
         self.tap = tap
         targets = options.targets.flatMap { $0.isIdentity ? nil : $0 }
@@ -568,6 +583,8 @@ private final class SheetFormHandler: XMLTagHandler {
             takeOutside(to: tag.end, window)
             window.hold(from: tag.end)
             if !hasColumns { finishColumns() }
+            // Excel shows a missing row 16 points high then, and measures one that is there by its fonts (§2.6)
+            if !hasDefaults { rowsAreRedundant = false }
         case names.columns:
             guard !hasColumns, !hasSheetData else { return nil }
             hasColumns = true
@@ -620,6 +637,7 @@ private final class SheetFormHandler: XMLTagHandler {
 
     private func readDefaults(_ tag: XMLTagSpan, _ window: XMLTagWindow) -> Bool {
         forgetSpacingIfRedeclared(window, tag)
+        hasDefaults = true
         return window.withBytes(tag.range) { bytes in
             for attribute in tagAttributes {
                 if isSpacing(attribute, in: bytes) {
@@ -878,7 +896,8 @@ private final class SheetFormHandler: XMLTagHandler {
         let own = edit.styleClass(style)
         guard own != .max, own == edit.styleClass(0) else { return true }
         // the font of a column raises every row
-        guard edit.font(style) != .unknown, edit.font(style) == edit.font(0) else { return true }
+        guard edit.font(style) != .unknown, edit.font(style) == edit.font(0), styles.baseIsCertain || style == 0
+        else { return true }
         form.tally.columns += 1
         if item.hasOnlyDefaults {
             form.tally.removedColumns += 1
@@ -908,6 +927,7 @@ private final class SheetFormHandler: XMLTagHandler {
             classes.insert(edit.styleClass(style))
             fonts.insert(edit.font(style))
             let slot = heights.add(columns: last - first + 1, line: styles.line(style))
+            baseFont.add(columns: first...last, style: style)
             segments.append(
                 ColumnSegment(
                     first: first, last: last, look: styles.look(style), styleClass: edit.styleClass(style),
@@ -921,7 +941,7 @@ private final class SheetFormHandler: XMLTagHandler {
         add(next, L2Reference.lastColumn, 0)
         rowFallback = classes.count == 1 ? classes.first.flatMap { $0 == .max ? nil : $0 } : nil
         rowFallbackFont = fonts.count == 1 ? fonts.first.flatMap { $0 == .unknown ? nil : $0 } : nil
-        let bareHeight = heights.finishColumns()
+        let bareHeight = heights.finishColumns() + baseFont.finishColumns()
 
         var looks = L2Digest()
         var bytes: [UInt8] = []
@@ -952,6 +972,14 @@ private final class SheetFormHandler: XMLTagHandler {
             attributes.append(item.attributes.count)
             attributes.append(item.attributes)
         }
+        if !styles.baseIsCertain {
+            // the places of a style may be measured by one of the two fonts, those without by the other
+            for item in columnItems where item.style ?? 0 != 0 {
+                attributes.append(-2)
+                attributes.append(item.first)
+                attributes.append(item.last)
+            }
+        }
         if !bareHeight.isEmpty {
             attributes.append(-1)
             attributes.append(bareHeight)
@@ -980,6 +1008,7 @@ private final class SheetFormHandler: XMLTagHandler {
         takeOutside(to: tag.start, window)
         window.hold(from: tag.start)
         rowStart = tag.start
+        rowTagEnd = tag.end
         rowCuts.removeAll(keepingCapacity: true)
         rowText.removeAll(keepingCapacity: true)
         rowHasStyleAttributes = false
@@ -987,6 +1016,7 @@ private final class SheetFormHandler: XMLTagHandler {
         cutsInRow = 0
         foreignInRow = false
         returning = nil
+        returningBase = nil
         cellColumn = 0
         var number: Int?
         var style: Int?
@@ -1047,6 +1077,7 @@ private final class SheetFormHandler: XMLTagHandler {
         rowClass = rowStyle.map(edit.styleClass) ?? .max
         heightIsFixed = hasHeight && isCustomHeight
         heights.startRow(isFixed: heightIsFixed, line: rowStyle.map(styles.line))
+        baseFont.startRow(style: rowStyle)
         heldFonts.removeAll(keepingCapacity: true)
         heldAlike.removeAll(keepingCapacity: true)
         if let rowStyle { hold(edit.font(rowStyle), isEmpty: true) }
@@ -1058,7 +1089,7 @@ private final class SheetFormHandler: XMLTagHandler {
             keepLines.move(to: position)
             rowIsStripped =
                 rowStyle != nil && rowClass != .max && rowClass == rowFallback && keepLines.isEmpty
-                && (heightIsFixed || rowStyle.map(edit.font) == rowFallbackFont)
+                && (heightIsFixed || rowStyle.map(edit.font) == rowFallbackFont && styles.baseIsCertain)
         }
         if rowIsStripped { form.tally.styledRows += 1 } else { rowCuts.removeAll(keepingCapacity: true) }
 
@@ -1126,7 +1157,16 @@ private final class SheetFormHandler: XMLTagHandler {
             withFormulas(element.range, window) { appendContent(column: cellColumn, $0) }
         } else if edit.removesCells, goes() {
             form.tally.cells += 1
+            baseFont.add(cell: cellStyle, in: cellColumn, isMeasured: !cellIsAside, isLeft: false)
+            if cutsInRow == 0 { cutColumns = cellColumn...cellColumn }
+            cutColumns = cutColumns.lowerBound...cellColumn
             considerReturning(element.range, isNumbered: isNumbered)
+            if !heightIsFixed, !cellIsAside, isNumbered || cutsInRow == 0, case let size = baseFont.size(cellStyle),
+                size > returningBase.map({ baseFont.size($0.style) }) ?? -1
+            {
+                returningBase = ReturningCell(
+                    cell: element.range, column: cellColumn, style: cellStyle, isAside: false, holdsRow: true, size: 0)
+            }
             cutsInRow += 1
             if let last = rowCuts.last, last.upperBound == element.start {
                 rowCuts[rowCuts.count - 1] = last.lowerBound..<element.end
@@ -1135,6 +1175,7 @@ private final class SheetFormHandler: XMLTagHandler {
             }
             return
         }
+        baseFont.add(cell: cellStyle, in: cellColumn, isMeasured: !cellIsAside, isLeft: true)
         if !heightIsFixed, !cellIsAside, edit.removesCells {
             // as the plan does: the cells inside the data are not looked at
             let isPast = rowNumber > edit.boundary.maxRow || cellColumn > edit.boundary.maxColumn
@@ -1181,7 +1222,7 @@ private final class SheetFormHandler: XMLTagHandler {
     }
 
     private func holds(_ font: StyleFont) -> Bool {
-        font == .quiet || heldAlike.contains(font)
+        font == .quiet || font.isLower || heldAlike.contains(font)
             || heldFonts.contains { $0.face == font.face && $0.size >= font.size && font != .unknown }
     }
 
@@ -1191,9 +1232,10 @@ private final class SheetFormHandler: XMLTagHandler {
         guard emptyRowsTakeSheetHeight, !heightIsFixed, isNumbered || cellsInRow == 1 else { return }
         let font = edit.font(cellStyle)
         let holdsRow = !cellIsAside && font.manner == 0
-        let size = holdsRow ? font.size : 0
+        let size = holdsRow && !font.isLower ? font.size : 0
         if let old = returning, old.holdsRow || !holdsRow, old.holdsRow != holdsRow || old.size >= size { return }
-        returning = (cell, cellColumn, holdsRow, size)
+        returning = ReturningCell(
+            cell: cell, column: cellColumn, style: cellStyle, isAside: cellIsAside, holdsRow: holdsRow, size: size)
     }
 
     /// §2.3a: the height of a row nobody has set depends on whether it has cells; without them the style of the row
@@ -1210,20 +1252,49 @@ private final class SheetFormHandler: XMLTagHandler {
             rowIsStripped = false
             rowCuts.removeAll(keepingCapacity: true)
         } else if cutsInRow == cellsInRow, let returning {
-            cutsInRow -= 1
-            form.tally.cells -= 1
-            if let index = rowCuts.firstIndex(where: { $0.contains(returning.cell.lowerBound) }) {
-                let cut = rowCuts[index]
-                let rest = [cut.lowerBound..<returning.cell.lowerBound, returning.cell.upperBound..<cut.upperBound]
-                rowCuts.replaceSubrange(index...index, with: rest.filter { !$0.isEmpty })
-            }
-            stay(in: returning.column)
+            leave(returning)
+            if returning.cell == returningBase?.cell { returningBase = nil }
         }
+    }
+
+    private func leave(_ one: ReturningCell) {
+        cutsInRow -= 1
+        form.tally.cells -= 1
+        if let index = rowCuts.firstIndex(where: { $0.contains(one.cell.lowerBound) }) {
+            let cut = rowCuts[index]
+            let rest = [cut.lowerBound..<one.cell.lowerBound, one.cell.upperBound..<cut.upperBound]
+            rowCuts.replaceSubrange(index...index, with: rest.filter { !$0.isEmpty })
+        }
+        baseFont.leave(cell: one.style, in: one.column, isMeasured: !one.isAside)
+        stay(in: one.column)
+    }
+
+    /// §2.3a: a row all of whose places have fonts below the base font, or others, is as high as they are. If without
+    /// its cells the edit would leave it another height, it leaves one that makes up for them, or if none does, all.
+    private func keepBaseFont() {
+        guard cutsInRow > 0, !heightIsFixed, !baseFont.isLeftAsItIs else { return }
+        if let returningBase {
+            leave(returningBase)
+            if baseFont.isLeftAsItIs { return }
+        }
+        form.tally.cells -= Int64(cutsInRow)
+        cutsInRow = 0
+        // what is cut of the tag stands before the cells
+        rowCuts.removeAll { $0.lowerBound >= rowTagEnd }
+        stay(in: cutColumns.lowerBound)
+        stay(in: cutColumns.upperBound)
     }
 
     /// The fonts Excel measures the row by, if they are not those of a row without an element.
     private func writeHeight() {
-        guard writesGroup, case let height = heights.endRow(), !height.isEmpty else { return }
+        guard writesGroup, !heightIsFixed else { return }
+        if rowStyle != nil, !styles.baseIsCertain {
+            // the row may be measured by the Normal style without it, and by `cellXfs[0]` with it
+            rowForm.append(-3)
+            rowForm.append(rowNumber)
+        }
+        let height = heights.endRow() + baseFont.endRow()
+        guard !height.isEmpty else { return }
         rowForm.append(-1)
         rowForm.append(rowNumber)
         rowForm.append(height.count)
@@ -1284,6 +1355,7 @@ private final class SheetFormHandler: XMLTagHandler {
         }
         writeHeight()
         keepMeasuredRow()
+        keepBaseFont()
         var isRemoved = false
         if cutsInRow > 0 || rowIsStripped, cutsInRow == cellsInRow, !foreignInRow, rowText.isEmpty, rowsAreRedundant,
             isBlankBetweenCuts(element.content, window)

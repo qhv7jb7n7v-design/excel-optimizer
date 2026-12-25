@@ -135,7 +135,7 @@ private struct ReferenceSheet: Decodable, CustomTestStringConvertible, Sendable 
     let maxRow, maxColumn: Int
     /// Visible keys, `nil` = unknown.
     let keys: [[String]?]
-    /// Number of the face, 0 is the quiet font, and hundredths of a point; `nil` = unknown.
+    /// Number of the face, 0 is the base font, hundredths of a point, the manner, 1 = lower; `nil` = unknown.
     let fonts: [[UInt32]?]
     let keep: [Area]
     let input: [Area]
@@ -161,7 +161,10 @@ private struct ReferenceSheet: Decodable, CustomTestStringConvertible, Sendable 
         }
         return SheetBasis(
             boundary: DataBoundary(maxRow: maxRow, maxColumn: maxColumn), styleClasses: classes,
-            fonts: fonts.map { $0.map { StyleFont(face: $0[0], size: $0[1], manner: $0[2]) } ?? .unknown },
+            fonts: fonts.map { font in
+                guard let font else { return .unknown }
+                return font[3] == 1 ? .lower(font[1]) : StyleFont(face: font[0], size: font[1], manner: font[2])
+            },
             keep: keep.compactMap { area in
                 KeptReason(rawValue: area.reason).map { KeepArea(area: area.area, reason: $0) }
             }, merged: keep.filter { $0.reason == "merge" && $0.rows[0] < $0.rows[1] }.map(\.area))
@@ -210,8 +213,10 @@ private enum Reference {
         def count(pairs): return dict(collections.Counter(why for _, why in pairs))
         def fonts(styles):
             faces, manners = {}, {"": 0}
-            return [None if f is R.NO_FONT else [0, 0, 0] if f == R.QUIET
-                    else [faces.setdefault(f[0], len(faces) + 1), round(f[1] * 100), manners.setdefault(f[2], len(manners))] for f in styles.fonts]
+            return [None if f is R.NO_FONT else [0, 0, 0, 0] if f == R.QUIET
+                    else [0, round(f[1] * 100), 0, 1] if f[0] == "lower"
+                    else [0 if f[0] == ("base",) else faces.setdefault(f[0], len(faces) + 1), round(f[1] * 100),
+                          manners.setdefault(f[2], len(manners)), 0] for f in styles.fonts]
         def area(r): return {"rows": [r[0], r[2]], "columns": [r[1], r[3]], "reason": r[4]}
         def result(pkg, name, sc, d, lines):
             h = hashlib.sha256()
@@ -413,7 +418,8 @@ private enum Reference {
     private static let data = "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>"
 
     @Test func aSheetWithoutChangesKeepsEveryByte() throws {
-        let body = "<dimension ref=\"A1:Z99\"/><sheetData>\(Self.data)<row r=\"2\"/></sheetData>"
+        let body =
+            "<dimension ref=\"A1:Z99\"/><sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(Self.data)<row r=\"2\"/></sheetData>"
         for choice in Choice.allCases { #expect(try cut(body, choice) == body) }
         let tally = try count(sheet(body), basis())
         #expect(tally.cellCounts == CellTrimCounts(cells: 0, rows: 0))
@@ -422,7 +428,7 @@ private enum Reference {
 
     @Test func neighbouringCellsAndRowsAreOnePatch() throws {
         let rows = (2...500).map { "<row r=\"\($0)\"><c r=\"A\($0)\" s=\"1\"/><c r=\"B\($0)\"></c></row>" }.joined()
-        let bytes = sheet("<sheetData>\(Self.data)\(rows)</sheetData>")
+        let bytes = sheet("<sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(Self.data)\(rows)</sheetData>")
         let tally = try count(bytes, basis())
         #expect(tally.cellCounts == CellTrimCounts(cells: 998, rows: 499))
         #expect(tally.cellBytes == Int64(rows.utf8.count))
@@ -485,7 +491,8 @@ private enum Reference {
     @Test func unknownStylesStay() throws {
         // what style 4 shows without a cell is not known, a column of style 4 or not
         let columns = "<cols><col min=\"2\" max=\"2\" style=\"4\"/></cols>"
-        let body = "\(columns)<sheetData>\(Self.data)<row r=\"2\"><c r=\"B2\" s=\"4\"/></row></sheetData>"
+        let body =
+            "<sheetFormatPr defaultRowHeight=\"15\"/>\(columns)<sheetData>\(Self.data)<row r=\"2\"><c r=\"B2\" s=\"4\"/></row></sheetData>"
         #expect(try cut(body, .cells) == body)
         #expect(
             try count(sheet(body), basis()).keptCells.styles == [
@@ -501,11 +508,11 @@ private enum Reference {
 
     @Test func theShellOfARowOnlyBothRemoveBelongsToTheLines() throws {
         let row = "<row r=\"3\" s=\"1\" customFormat=\"1\"><c r=\"A3\" s=\"1\"/></row>"
-        let body = "<sheetData>\(Self.data)\(row)</sheetData>"
+        let body = "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(Self.data)\(row)</sheetData>"
         #expect(try cut(body, .cells) == body.replacingOccurrences(of: "<c r=\"A3\" s=\"1\"/>", with: ""))
         #expect(
             try cut(body, .lines) == body.replacingOccurrences(of: " s=\"1\" customFormat=\"1\"", with: ""))
-        #expect(try cut(body, .both) == "<sheetData>\(Self.data)</sheetData>")
+        #expect(try cut(body, .both) == "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(Self.data)</sheetData>")
         let tally = try count(sheet(body), basis())
         let cell = Int64("<c r=\"A3\" s=\"1\"/>".utf8.count)
         #expect(tally.cellBytes == cell)
@@ -566,7 +573,8 @@ private enum Reference {
         let columns =
             "<cols><col min=\"3\" max=\"3\" width=\"9\" style=\"1\"/><col min=\"5\" max=\"5\" width=\"9\" style=\"1\"/></cols>"
         let tally = try count(
-            sheet("\(columns)<sheetData>\(Self.data)\(rows)</sheetData>"), basis(keep: keep),
+            sheet("<sheetFormatPr defaultRowHeight=\"15\"/>\(columns)<sheetData>\(Self.data)\(rows)</sheetData>"),
+            basis(keep: keep),
             input: [area(10, 5, 10, 5)])
         // B3:B5 by the merge, B6:B9 by the table that began inside it
         #expect(tally.keptCells.reasons == [.merge: 3, .table: 4])
@@ -579,7 +587,8 @@ private enum Reference {
         // the order in the plan does not matter
         #expect(
             try count(
-                sheet("\(columns)<sheetData>\(Self.data)\(rows)</sheetData>"), basis(keep: keep.reversed()),
+                sheet("<sheetFormatPr defaultRowHeight=\"15\"/>\(columns)<sheetData>\(Self.data)\(rows)</sheetData>"),
+                basis(keep: keep.reversed()),
                 input: [area(10, 5, 10, 5)]) == tally)
     }
 
@@ -589,7 +598,7 @@ private enum Reference {
             XMLEdit(
                 selector: .pageSetup(relationshipIds: ["rId1"]), removal: .attribute(id), expectedMatches: expected)
         }
-        let start = "<sheetData>\(Self.data)"
+        let start = "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(Self.data)"
         let bytes = sheet("\(start)<row r=\"2\"><c r=\"A2\"/></row></sheetData><pageSetup scale=\"5\" r:id=\"rId1\"/>")
         let tally = try count(bytes, basis())
         let found = try SheetCutter.locate(
@@ -685,7 +694,9 @@ private enum Reference {
         let lines = (3...6).map { "<row r=\"\($0)\" s=\"1\" customFormat=\"1\"/>\n" }.joined()
         let data = "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>"
         func attempt(_ rows: String, limit: Int, _ expected: SheetTally.PatchCounts, _ choice: Choice) throws {
-            let bytes = sheet("<dimension ref=\"A1:C2\"/><sheetData>\(data)\(rows)</sheetData>")
+            let bytes = sheet(
+                "<dimension ref=\"A1:C2\"/><sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(data)\(rows)</sheetData>"
+            )
             let tally = try count(bytes, basis())
             #expect(tally.patches == expected)
             func counted(_ limit: Int) throws {
@@ -714,7 +725,7 @@ private enum Reference {
 
     @Test func withoutAnInputOnlyTheCellsAreCounted() throws {
         let bytes = sheet(
-            "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\" s=\"1\" customFormat=\"1\"><c r=\"A2\"/></row>"
+            "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\" s=\"1\" customFormat=\"1\"><c r=\"A2\"/></row>"
                 + "</sheetData>")
         let tally = try count(bytes, basis(), input: nil)
         #expect(tally.patches.cells == 1 && tally.patches.lines == 0 && tally.patches.together == 0)
@@ -725,7 +736,7 @@ private enum Reference {
 
 @Suite struct SheetCutterRefusalTests {
     private static let body =
-        "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\"/></row></sheetData>"
+        "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\"/></row></sheetData>"
 
     @Test func otherCountsAreRefused() throws {
         let bytes = sheet(Self.body)
@@ -803,7 +814,7 @@ private enum Reference {
             ("<row r=\"2\" s=\"1\" customFormat=\"1\"/><row><c/></row>", [.lines]),
         ] as [(String, [Choice])])
     private func nothingMovesIntoTheGap(rows: String, refused: [Choice]) {
-        let body = "<sheetData>\(firstRow)\(rows)</sheetData>"
+        let body = "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(firstRow)\(rows)</sheetData>"
         #expect(failure(body) == .unexpectedMarkup)
         for choice in Choice.allCases {
             // the counts do not fit: that comes last, after what the walk finds
@@ -829,7 +840,7 @@ private enum Reference {
         ("<row><c/></row><row r=\"3\" ht=\"5\"/><row ht=\"5\"/>", "<row r=\"3\" ht=\"5\"/><row ht=\"5\"/>"),
     ])
     func whatDoesNotMoveIsCut(rows: String, expected: String) throws {
-        let frame = "<sheetData>\(firstRow)"
+        let frame = "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(firstRow)"
         for choice in [Choice.cells, .both] {
             #expect(try cut("\(frame)\(rows)</sheetData>", choice) == "\(frame)\(expected)</sheetData>")
         }
@@ -1161,7 +1172,8 @@ private func renumbered(
         let rows =
             "<row r=\"1\"><c r=\"A1\"><f>[2]S!A1</f><v>1</v></c><c r=\"C1\" s=\"1\"/></row>"
             + "<row r=\"2\"><c r=\"B2\"/><c r=\"C2\"> </c></row>"
-        let bytes = sheet("<dimension ref=\"A1:C2\"/><sheetData>\(rows)</sheetData>")
+        let bytes = sheet(
+            "<dimension ref=\"A1:C2\"/><sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(rows)</sheetData>")
         let own = basis()
         let alone = plan(own, input: [], .cells, try count(bytes, own))
         let both = SheetEdit(basis: alone.basis, cells: alone.cells, numbers: moves([2: 1], 1))
@@ -1170,7 +1182,7 @@ private func renumbered(
             String(decoding: try apply(found, to: MemoryByteSource(bytes)), as: UTF8.self)
                 == String(
                     decoding: sheet(
-                        "<dimension ref=\"A1\"/><sheetData><row r=\"1\"><c r=\"A1\"><f>[1]S!A1</f><v>1</v></c></row></sheetData>"
+                        "<dimension ref=\"A1\"/><sheetFormatPr defaultRowHeight=\"15\"/><sheetData><row r=\"1\"><c r=\"A1\"><f>[1]S!A1</f><v>1</v></c></row></sheetData>"
                     ), as: UTF8.self))
         // the numbers of RANGE-001 are the same with LINK-001 and without
         let without = try SheetCutter.locate(alone, in: MemoryByteSource(bytes), limits: ReadLimits())
