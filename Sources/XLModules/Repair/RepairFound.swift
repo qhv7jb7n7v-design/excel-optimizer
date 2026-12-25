@@ -5,6 +5,7 @@ import XLPackage
 struct RepairDraft {
     let kind: FixKind
     let place: ContentPlace
+    var alsoAt: [ContentPlace] = []
     var before: SensitiveText?
     var after: SensitiveText?
     let loss: ContentLoss
@@ -64,8 +65,9 @@ struct RepairFound {
         let fixes = drafts.map { draft in
             ordinals[draft.kind, default: 0] += 1
             return ContentFix(
-                id: FixID(draft.kind, ordinals[draft.kind, default: 1]), place: draft.place, before: draft.before,
-                after: draft.after, loss: draft.loss, input: draft.input, recalculates: draft.recalculates,
+                id: FixID(draft.kind, ordinals[draft.kind, default: 1]), place: draft.place, alsoAt: draft.alsoAt,
+                before: draft.before, after: draft.after, loss: draft.loss, input: draft.input,
+                recalculates: draft.recalculates,
                 mentions: draft.mentions, edits: draft.edits)
         }
         return ContentProposal(fixes: fixes, leftovers: leftovers)
