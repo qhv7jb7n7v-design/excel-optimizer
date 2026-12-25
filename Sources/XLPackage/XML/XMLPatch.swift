@@ -14,6 +14,11 @@ package struct SplicePatch: Sendable, Hashable {
         case insertion
         /// The number of an external link in a formula: digits between "[" and "]", which stay (design 4.2, 5.1).
         case digits
+        /// All that stands between two neighbouring tags, without markup of its own; may be empty. The replacement is
+        /// escaped already (`XMLEscape.text`).
+        case text
+        /// The name in a start or an end tag, with its prefix.
+        case name
     }
 
     package let kind: Kind
@@ -44,6 +49,27 @@ package struct SplicePatch: Sendable, Hashable {
             }
         case .insertion: return range.isEmpty && Self.isMarkup(replacement)
         case .digits: return !range.isEmpty && !replacement.isEmpty && replacement.allSatisfy(Self.isDigit)
+        case .text: return XMLEscape.isEscapedText(replacement)
+        case .name: return !range.isEmpty && Self.isQualifiedName(replacement)
+        }
+    }
+
+    /// One or two names with a ":" between them. Letters beyond ASCII are not looked at.
+    private static func isQualifiedName(_ bytes: [UInt8]) -> Bool {
+        let parts = bytes.split(separator: UInt8(ascii: ":"), omittingEmptySubsequences: false)
+        return parts.count <= 2
+            && parts.allSatisfy { part in
+                guard let first = part.first, !isDigit(first), first != UInt8(ascii: "-"), first != UInt8(ascii: ".")
+                else { return false }
+                return part.allSatisfy(isNameByte)
+            }
+    }
+
+    static func isNameByte(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"), 0x80...: true
+        case UInt8(ascii: "_"), UInt8(ascii: "-"), UInt8(ascii: "."): true
+        default: isDigit(byte)
         }
     }
 
@@ -61,6 +87,65 @@ package struct SplicePatch: Sendable, Hashable {
 
     static func isQuote(_ byte: UInt8) -> Bool {
         byte == UInt8(ascii: "\"") || byte == UInt8(ascii: "'")
+    }
+}
+
+/// Plain text → the bytes of a UTF-8 part. nil: a character that XML 1.0 (2.2, Char) cannot hold, not even escaped.
+package enum XMLEscape {
+    package static func text(_ text: String) -> [UInt8]? { escaped(text, quote: nil) }
+
+    /// Between quotes of this kind.
+    package static func attribute(_ value: String, quote: UInt8 = UInt8(ascii: "\"")) -> [UInt8]? {
+        escaped(value, quote: quote)
+    }
+
+    private static func escaped(_ text: String, quote: UInt8?) -> [UInt8]? {
+        guard text.unicodeScalars.allSatisfy(isAllowed) else { return nil }
+        var result: [UInt8] = []
+        result.reserveCapacity(text.utf8.count)
+        for byte in text.utf8 {
+            switch byte {
+            case UInt8(ascii: "<"): result += Array("&lt;".utf8)
+            case UInt8(ascii: ">"): result += Array("&gt;".utf8)
+            case UInt8(ascii: "&"): result += Array("&amp;".utf8)
+            // a reader makes a line feed of it
+            case 0x0D: result += Array("&#13;".utf8)
+            // and a space of these, in a value
+            case 0x09 where quote != nil: result += Array("&#9;".utf8)
+            case 0x0A where quote != nil: result += Array("&#10;".utf8)
+            case UInt8(ascii: "\"") where quote == byte: result += Array("&quot;".utf8)
+            case UInt8(ascii: "'") where quote == byte: result += Array("&#39;".utf8)
+            default: result.append(byte)
+            }
+        }
+        return result
+    }
+
+    private static func isAllowed(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x09, 0x0A, 0x0D: true
+        case 0..<0x20, 0xFFFE, 0xFFFF: false
+        default: true
+        }
+    }
+
+    /// What `text` makes: no markup, no raw control character, and every "&" begins a reference of its kind.
+    static func isEscapedText(_ bytes: [UInt8]) -> Bool {
+        var index = 0
+        while index < bytes.count {
+            switch bytes[index] {
+            case UInt8(ascii: "<"), UInt8(ascii: ">"): return false
+            case UInt8(ascii: "&"):
+                let rest = bytes[index...]
+                guard ["&lt;", "&gt;", "&amp;", "&#13;"].contains(where: { rest.starts(with: $0.utf8) }) else {
+                    return false
+                }
+            case 0..<0x20: guard bytes[index] == 0x09 || bytes[index] == 0x0A else { return false }
+            default: break
+            }
+            index += 1
+        }
+        return true
     }
 }
 
@@ -174,8 +259,9 @@ package final class PatchedSource: ByteSource {
 
     private enum Step {
         case copying  // up to the next patch
-        case dropping(until: UInt8?)  // inside its range; the byte that must follow it for a value or digits
+        case dropping(until: UInt8?)  // inside its range; the byte that must follow it for a value, digits or a text
         case closing(UInt8)  // the next source byte must be this one
+        case endingName  // the next source byte must not go on with the name
         case inserting(from: Int)  // bytes of the replacement already written
     }
 
@@ -231,6 +317,10 @@ package final class PatchedSource: ByteSource {
                 let dropped = buffer[index..<(index + count)]
                 if patches[next].kind == .digits {
                     guard dropped.allSatisfy(SplicePatch.isDigit) else { return try fail() }
+                } else if patches[next].kind == .name {
+                    guard dropped.allSatisfy({ SplicePatch.isNameByte($0) || $0 == UInt8(ascii: ":") }) else {
+                        return try fail()
+                    }
                 } else if let closing, dropped.contains(closing) {
                     return try fail()
                 }
@@ -238,6 +328,12 @@ package final class PatchedSource: ByteSource {
                 if position == range.upperBound { try leaveRange(closing: closing) }
             case .closing(let closing):
                 guard buffer[index] == closing else { return try fail() }
+                step = .inserting(from: 0)
+            case .endingName:
+                let byte = buffer[index]
+                guard SplicePatch.isSpace(byte) || byte == UInt8(ascii: "/") || byte == UInt8(ascii: ">") else {
+                    return try fail()
+                }
                 step = .inserting(from: 0)
             case .inserting: break  // handled above
             }
@@ -275,6 +371,19 @@ package final class PatchedSource: ByteSource {
                 return
             }
             step = .dropping(until: UInt8(ascii: "]"))
+        case .text:
+            guard previous == UInt8(ascii: ">") else {
+                _ = try fail()
+                return
+            }
+            let tag = UInt8(ascii: "<")
+            step = patch.range.isEmpty ? .closing(tag) : .dropping(until: tag)
+        case .name:
+            guard previous == UInt8(ascii: "<") || previous == UInt8(ascii: "/") else {
+                _ = try fail()
+                return
+            }
+            step = .dropping(until: nil)
         }
     }
 
@@ -282,6 +391,10 @@ package final class PatchedSource: ByteSource {
     private func leaveRange(closing: UInt8?) throws(PartReadError) {
         if let closing {
             step = .closing(closing)
+            return
+        }
+        if patches[next].kind == .name {
+            step = .endingName
             return
         }
         guard let last = previous,
@@ -303,7 +416,7 @@ package final class PatchedSource: ByteSource {
         switch kind {
         case .element: byte == UInt8(ascii: "<")
         case .attribute: SplicePatch.isSpace(byte)
-        case .value, .insertion, .digits: true
+        case .value, .insertion, .digits, .text, .name: true
         }
     }
 
