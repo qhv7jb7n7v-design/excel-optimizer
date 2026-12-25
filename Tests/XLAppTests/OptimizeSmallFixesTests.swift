@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 import XLReport
 
@@ -76,7 +77,94 @@ import XLReport
 
         #expect(AppSavePanel.parentWindow(main: main, key: sheet) === main)
         #expect(AppSavePanel.parentWindow(main: nil, key: other) === other)
-        #expect(AppSavePanel.parentWindow(main: nil, key: nil) == nil)
+        #expect(AppSavePanel.parentWindow(main: nil, key: nil, windows: []) == nil)
+    }
+
+    /// Live check of 1.1: the app was not active when the panel came, and the panel got a window of its own.
+    @Test func withoutAnActiveWindowThePanelBelongsToTheWorkbookInFront() {
+        final class Window: NSWindow {
+            var shown = true
+            var ownSheet: NSWindow?
+            var parentOfSheet: NSWindow?
+            override var isVisible: Bool { shown }
+            override var attachedSheet: NSWindow? { ownSheet }
+            override var sheetParent: NSWindow? { parentOfSheet }
+        }
+        final class Panel: NSPanel {
+            override var isVisible: Bool { true }
+        }
+        let frame = NSRect(x: 0, y: 0, width: 200, height: 100)
+        func window(_ style: NSWindow.StyleMask = [.titled]) -> Window {
+            let window = Window(contentRect: frame, styleMask: style, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            return window
+        }
+        let panel = Panel(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true)
+        panel.isReleasedWhenClosed = false
+        let hidden = window()
+        hidden.shown = false
+        let front = window()
+        let behind = window()
+        let sheet = window()
+        sheet.parentOfSheet = front
+        let popover = window([.borderless])
+        let list = window()
+        list.identifier = AppSavePanel.namesListWindow
+        let all = [panel, hidden, popover, list, sheet, front, behind]
+
+        #expect(AppSavePanel.parentWindow(main: nil, key: nil, windows: all) === front)
+        #expect(AppSavePanel.parentWindow(main: nil, key: panel, windows: all) === front)
+        #expect(AppSavePanel.parentWindow(main: behind, key: nil, windows: all) === behind)
+        #expect(AppSavePanel.parentWindow(main: nil, key: nil, windows: [panel, hidden, popover]) == nil)
+        // the sheet that is still closing is seen now too: the panel waits for it, or gets a window of its own
+        front.ownSheet = sheet
+        let found = AppSavePanel.parentWindow(main: nil, key: nil, windows: all)
+        #expect(found === front && AppSavePanel.isSheetInTheWay(of: found))
+        // and the list of names, which stays, is the parent itself
+        front.ownSheet = list
+        #expect(AppSavePanel.parentWindow(main: nil, key: nil, windows: all) === list)
+    }
+
+    /// The panel may stand apart from the window of the workbook, whose buttons work then.
+    @Test func whileThePanelIsOpenASaveBringsNoSecondOne() async throws {
+        final class HeldPanel: SavePanel {
+            var asked = 0
+            let answer = Latch()
+            func choose(_ request: SavePanelRequest) async -> URL? {
+                asked += 1
+                await answer.wait()
+                return nil
+            }
+            func refuse(title: String, message: String) async {}
+        }
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (session, found) = await openedSession(try folder.copy("PKG-003/pos_calcchain.xlsx"))
+        let model = try #require(found)
+        await model.settle()
+        let desk = SimpleDesk(threshold: .zero, flow: SimpleFlow(reading: .zero))
+        desk.refresh(model: model, mode: .simple, sourceSize: session.result?.file.size)
+        let panel = HeldPanel()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Color.clear.modifier(OptimizeFlow(session: session, panel: panel)))
+        defer { window.contentView = nil }
+
+        desk.perform(.save, session: session)
+        #expect(try await until { panel.asked == 1 })
+        for _ in 1...3 {
+            desk.perform(.save, session: session)  // the button and ⌘S of the simple view
+            model.requestSave()  // those of the advanced one
+            #expect(OptimizeFlow.saveAction(for: model) == nil)
+            desk.perform(.back, session: session)
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(panel.asked == 1 && model.isChoosing && session.optimization === model)
+        await panel.answer.open()
+        #expect(try await until { model.isPlanActive })
     }
 
     /// Review 0.4, В-1: a panel on a window that already has the list as its sheet is never shown.

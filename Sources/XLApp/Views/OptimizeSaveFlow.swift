@@ -86,7 +86,7 @@ struct OptimizeSaveFlow {
     }
 }
 
-/// `NSSavePanel` as a sheet of the key window (or a window of its own when there is none).
+/// `NSSavePanel` as a sheet of the window of the workbook (or a window of its own when there is none).
 @MainActor
 final class AppSavePanel: SavePanel {
     private var panel: NSSavePanel?
@@ -129,11 +129,24 @@ final class AppSavePanel: SavePanel {
     ///
     /// The list of names is a sheet that stays: a panel or an alert on the window under it is never shown (review
     /// 0.4, В-1), so while the list is up it belongs to the list.
-    static func parentWindow(main: NSWindow? = NSApp.mainWindow, key: NSWindow? = NSApp.keyWindow) -> NSWindow? {
+    ///
+    /// While the app is not active it has neither a main nor a key window, and a panel of its own would leave the
+    /// workbook under it to be worked with: then it is the window of the workbook that is in front.
+    static func parentWindow(
+        main: NSWindow? = NSApp.mainWindow, key: NSWindow? = NSApp.keyWindow,
+        // the ordered ones may leave out a window on another space
+        windows: @autoclosure () -> [NSWindow] = NSApp.orderedWindows + NSApp.windows
+    ) -> NSWindow? {
         if key?.identifier == namesListWindow { return key }
-        let window = main ?? key?.sheetParent ?? key
+        let window = main ?? key?.sheetParent ?? (key is NSPanel ? nil : key) ?? windows().first(where: isBook)
         if let sheet = window?.attachedSheet, sheet.identifier == namesListWindow { return sheet }
         return window
+    }
+
+    /// A window a workbook is shown in: not a panel, an alert, a sheet or a popover.
+    private static func isBook(_ window: NSWindow) -> Bool {
+        window.isVisible && window.styleMask.contains(.titled) && window.sheetParent == nil && !(window is NSPanel)
+            && window.identifier != namesListWindow
     }
 
     static let namesListWindow = NSUserInterfaceItemIdentifier("names-list")
