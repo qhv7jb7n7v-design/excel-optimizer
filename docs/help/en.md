@@ -2,7 +2,7 @@
 
 [RU](ru.md) · **EN**
 
-This help describes version 0.5. What has changed is in the [release notes of 0.5.0](../release-notes/0.5.0.md#english).
+This help describes version 1.0. What has changed is in the [release notes of 1.0.0](../release-notes/1.0.0.md#english).
 
 - [What the app does](#what-the-app-does)
 - [Installation and first launch](#installation-and-first-launch)
@@ -80,8 +80,12 @@ If the app does not open:
 Drop a workbook on the window or click “Choose File…” (⌘O). The analysis writes nothing. Esc cancels it.
 The sections of the report are listed in the sidebar.
 
-**Overview** — whether the file can be worked with. “Analysis only” means that a copy cannot be written; the reason is
-given there too.
+**Overview** — whether the file can be worked with and roughly how much smaller it can be. The button “Optimize the
+Workbook…” leads to the operations. There is no line about the gain if it is below 1%, and no button if there is nothing
+to offer. “This workbook can only be inspected” means that a copy cannot be written; the reason is given there too. If
+Excel may not open the workbook, a warning with the button “Show Problems” says so.
+
+**Optimization** — the operations that can be carried out, see [Optimization](#optimization).
 
 **Weight Map** — what takes up space. An Excel file is an archive of parts: sheets, images, styles and so on.
 
@@ -99,8 +103,6 @@ given there too.
 **Styles** — how many formats and styles the workbook has, how many are unused, how much space the style table takes.
 
 **Problems** — what deserves your attention, see [Problems](#problems).
-
-**Optimization** — the operations that can be carried out, see [Optimization](#optimization).
 
 To save a report, choose “File → Export Report”, as Markdown (to read) or as JSON (for programs). It contains the names
 of the file and the sheets: before you send it to anyone, see [what saved reports contain](#what-saved-reports-contain).
@@ -128,10 +130,10 @@ way Excel does not accept. This is a warning, not a verdict: first try to open t
 - **It does not open** — do what is written under “What to do”: take the workbook from a backup, create it again in the
   program it came from, or correct the formulas in Google Sheets and download it again.
 
-Before a copy is saved the app repeats the warning (`xlopt optimize` does not show it, only `xlopt analyze` does). The
-cause is in the original workbook: the app does not change formulas, so the copy behaves the same. Names are the
-exception: if the cause is in a name that nothing uses, the [removal of unused names](#removal-of-unused-defined-names)
-may clear it. Check such a copy in Excel.
+Before a copy is saved the app repeats the warning, and `xlopt optimize` prints it before it writes. The cause is in the
+original workbook: the app does not change formulas, so the copy behaves the same. Names are the exception: if the cause
+is in a name that nothing uses, the [removal of unused names](#removal-of-unused-defined-names) may clear it. Check such
+a copy in Excel.
 
 The app does not know every cause: no warning does not mean that the workbook is sure to open.
 
@@ -165,23 +167,28 @@ copy it saves behaves like the original workbook. The list of what is found is n
 
 ## Optimization
 
-1. Click “Optimize the Workbook…” on the “Overview” (or press ⇧⌘O). Low-risk operations are already selected,
-   medium-risk ones are not.
+1. Click “Optimize the Workbook…” on the “Overview” (or press ⇧⌘O). Low-risk operations are already selected.
+   Medium-risk ones are not, and their cards are marked “needs confirmation”.
 2. Select the operations you need. “Total of the selection” shows how large the file will be.
 3. Click “Save an optimized copy…” (⌘S). If medium-risk operations are selected or the workbook is signed, the app asks
    you to confirm each consequence separately.
 4. Choose a place. The app suggests the name “Book (optimized).xlsx”.
 5. Open the copy in Excel and look at the main sheets. Only then decide what to do with the original.
 
+After saving, the result screen says what was checked and shows the size before and after. Enter opens the copy in Excel
+if it is on this Mac. “Change the Selection” leads back to the operations.
+
 The savings of single operations cannot simply be added up: a part of them is shared. Trust “Total of the selection”.
+While it is marked “approximately”, it is an estimate and may be too high; “exact” means that the size of the copy has
+been calculated. The other sums are under “How it is counted”.
 
 To save the optimization report, use the result screen (“Save report…”) or “File → Export Report → Optimization Report”.
 
 ## Confirmations
 
-Medium-risk operations are not selected beforehand. They do not change the look of the sheets or the values, but they
-may get in the way of later work. Before saving, the app shows the window “Confirm before saving”, where you tick each
-consequence separately. In `xlopt` you write a name after `--confirm` instead.
+Medium-risk operations are marked “needs confirmation” and are not selected beforehand. They do not change the look of
+the sheets or the values, but they may get in the way of later work. Before saving, the app shows the window “Confirm
+before saving”, where you tick each consequence separately. In `xlopt` you write a name after `--confirm` instead.
 
 | In the window | When it is asked | What you risk | Name for `--confirm` |
 | --- | --- | --- | --- |
@@ -202,14 +209,19 @@ The original file does not change: if a consequence shows up, go back to it.
 
 ## Operations
 
+The sections are called as the operations are called in reports. The name on the card in the app is shorter; it is
+given at the start of the section.
+
 ### Recompression of parts
 
+Card: “Pack the file more tightly”.
 `PKG-001`, low risk. The same data is compressed more tightly, the content of the parts does not change.
 
 **When not to select it:** we know of no such case.
 
 ### Removal of the calculation chain (calcChain)
 
+Card: “Remove the calculation chain”.
 `PKG-003`, low risk. Removes an internal list with the order of calculation. Excel builds it again when it recalculates.
 Formulas and values stay.
 
@@ -219,6 +231,7 @@ recalculation. If such calculation is on, or this could not be determined, the r
 
 ### Removal of the thumbnail
 
+Card: “Remove the file preview image”.
 `META-001.thumbnail`, low risk. Removes the preview image stored in the file.
 
 **When not to select it:** the preview of the workbook in Finder matters to you. We have not checked how exactly Finder
@@ -226,18 +239,20 @@ shows a workbook without a thumbnail.
 
 ### Removal of printer settings
 
-`META-001.printerSettings`, medium risk, confirmation `printerSettingsReset`. Removes printer driver settings, for example
-the tray and two-sided printing. Paper size, orientation, scale and margins stay.
+Card: “Reset printer settings”.
+`META-001.printerSettings`, medium risk, confirmation `printerSettingsReset`. Removes printer driver settings, for
+example the tray and two-sided printing. Paper size, orientation, scale and margins stay.
 
 **When not to select it:** the workbook is printed with special printer settings. If you do select it, check printing on
 the copy.
 
 ### Removal of empty cells past the data
 
-`RANGE-001`, low risk; medium in workbooks with macros. Removes empty cells below and to the right of the data that have a
-format but show nothing on the sheet. They usually appear when a format was dragged over thousands of spare rows. Cells
-with fills, borders, protection and visible alignment stay, and so do those that the height of a row depends on. In
-workbooks with macros the confirmation `usedRangeChange` is needed.
+Card: “Remove empty cells past the data”.
+`RANGE-001`, low risk; medium in workbooks with macros. Removes empty cells below and to the right of the data that have
+a format but show nothing on the sheet. They usually appear when a format was dragged over thousands of spare rows.
+Cells with fills, borders, protection and visible alignment stay, and so do those that the height of a row depends on.
+In workbooks with macros the confirmation `usedRangeChange` is needed.
 
 **What you risk:** data entered there later may get the default format. A date will then show as a number, and a code will
 lose its leading zeros.
@@ -246,24 +261,27 @@ lose its leading zeros.
 
 ### Cleaning of sheets without data
 
+Card: “Clean sheets without data”.
 `RANGE-001.noData`, medium risk, confirmation `blankSheetFormats`. Does the same on sheets that have neither values nor
-formulas. By default such sheets are not changed. In workbooks with macros the confirmation `usedRangeChange` is needed as
-well.
+formulas. By default such sheets are not changed. In workbooks with macros the confirmation `usedRangeChange` is needed
+as well.
 
 **When not to select it:** the workbook has blank forms or templates, see
 [Blank forms and templates](#blank-forms-and-templates).
 
 ### Removal of formats of rows and columns past the data
 
+Card: “Remove the format of empty rows and columns past the data”.
 `RANGE-002`, medium risk, confirmation `futureInputFormat`. Removes the format set for whole empty rows below the data;
 for empty columns, only if the row heights do not depend on it. Column widths, row heights, fills and borders stay. The
-format of a column that holds data does not change. In workbooks with macros the confirmation `usedRangeChange` is needed as
-well. The operation tidies up and rarely saves space; the file may even grow a little.
+format of a column that holds data does not change. In workbooks with macros the confirmation `usedRangeChange` is
+needed as well. The operation tidies up and rarely saves space; the file may even grow a little.
 
 **When not to select it:** columns have a format set in advance for future data, for example date or text.
 
 ### Merging of identical conditional formatting rules
 
+Card: “Merge identical conditional formatting rules”.
 `RANGE-003`, medium risk, confirmation `conditionalFormatMerge`. Identical rules, multiplied by copying rows, become one
 rule with a common range. The file may not get smaller.
 
@@ -271,6 +289,7 @@ rule with a common range. The file may not get smaller.
 
 ### Removal of unused defined names
 
+Card: “Unused defined names”.
 `NAME-001`, medium risk, confirmation `definedNameRemoval`. Removes names that nothing in the workbook itself uses. They
 are in four groups, and the checkbox is on a group:
 
@@ -296,8 +315,9 @@ not recognized either: the name it leads to may be removed.
 
 ### Removal of unused external links
 
-`LINK-001`, medium risk, confirmation `externalLinkRemoval`. An external link is a reference to another workbook. Removes
-the links that nothing refers to, with the saved data of that workbook.
+Card: “Remove unused external links”.
+`LINK-001`, medium risk, confirmation `externalLinkRemoval`. An external link is a reference to another workbook.
+Removes the links that nothing refers to, with the saved data of that workbook.
 
 A link that only an unused name holds goes together with that name. While the name is not selected, the card says how
 many links can be removed together with the names. The figure on the card is what the links add to the saving of the
@@ -307,9 +327,11 @@ selected names.
 
 ### Removal of unused cell styles
 
-`STYLE-003`, low risk; medium in workbooks with macros, confirmation `macrosMayUseStyleNames`. Removes custom cell styles
-that no cell uses and no table refers to by name. Built-in styles of Excel are not removed. A style whose name stands in the
-text of a macro stays; if the macros could not be read, the program says so. Cells look the same.
+Card: “Remove unused cell styles”.
+`STYLE-003`, low risk; medium in workbooks with macros, confirmation `macrosMayUseStyleNames`. Removes custom cell
+styles that no cell uses and no table or PivotTable refers to by name. Built-in styles of Excel are not removed. A style
+whose name stands in the text of a macro stays; if the macros could not be read, the program says so. Cells look the
+same.
 
 **What you risk:** a style name that a macro composes from pieces or takes from a cell is not seen, and such a macro will
 stop with an error. Other workbooks and add-ins that take a style of this workbook by name cannot be checked.
@@ -318,6 +340,7 @@ stop with an error. Other workbooks and add-ins that take a style of this workbo
 
 ### Merging of identical cell styles
 
+Card: “Merge identical cell styles”.
 `STYLE-002`, medium risk, confirmation `namedStyleMerge`, in workbooks with macros `macrosMayUseStyleNames` as well.
 Cell styles that look the same become one. The built-in style stays. Cells look the same, but some of them will have
 another style name.
@@ -326,7 +349,8 @@ another style name.
 not find it or may get another answer. After a merge into the Normal style, Ctrl+End may stop earlier.
 
 **When not to select it:** styles that look alike differ in meaning and you are going to change them separately. The operation
-is not offered if the workbook has a `GET.CELL` or `EVALUATE` formula of Excel 4 macros.
+is not offered if the workbook has a `GET.CELL` or `EVALUATE` formula of Excel 4 macros. In workbooks with macros it is
+enough that these words with a bracket stand in the text of a cell: a macro may run that too.
 
 ## Special cases
 
@@ -384,8 +408,8 @@ The check does not replace opening the copy in Excel: the app does not see how E
 is why before a release we open copies of test and public workbooks in Excel. The copies made by version 0.5 were
 checked in the Russian Excel for Mac and, on one computer, in the Russian Excel for Windows (16.0.14334). No copy was
 damaged. One difference was found on Windows: in a test workbook whose sheet has a row height of its own, 17 rows
-without data became 1.1 points taller. Not checked: the English Excel, printing and macros on Windows, and the app with
-VoiceOver.
+without data became 1.1 points taller. Version 1.0 fixes this, but it has not been checked in Excel for Windows yet. Not
+checked: the English Excel, printing and macros on Windows, and the app with VoiceOver.
 
 ### Why the copy was not saved
 
@@ -394,7 +418,7 @@ in “Details”.
 
 | What you see | What it means and what to do |
 | --- | --- |
-| “The result check failed” or “Copy not saved: the check found a difference” | There is no copy, and the original file is intact. Most likely this is an error in the app. Go back to the plan, deselect the operations that change sheets, and [tell us](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues) |
+| “The result check failed” or “Copy not saved: the check found a difference” | There is no copy, and the original file is intact. Most likely this is an error in the app. Click “Change the Selection”, deselect the operations that change sheets, and [tell us](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues) |
 | “The copy cannot be saved” | The file is damaged or built in an unusual way and cannot be changed safely. The reason is in “Details” and on the “Overview”. Try to open the workbook in Excel, save it again and open the new file here |
 | “The original file has changed” | It was saved after the analysis. Open it again |
 | “It cannot be saved here” | You chose the original file itself, or the extension is not the same as its extension. Choose another name or place |
@@ -536,17 +560,18 @@ Ctrl+End goes to the last cell that Excel considers used, including an empty one
 Ctrl+End lands closer to the data. The data itself is still there. Checked in Excel for Mac.
 
 **Why does Ctrl+End still go far past the data?**
-Something is left there that the app did not remove: a cell with a fill, a row with a set height, a column with a format,
-or an empty cell that the height of a row depends on. The reason is usually given in “What will not be done, and why”.
+Something is left there that the app did not remove: a cell with a
+fill, a row with a set height, a column with a format, or an empty cell that the height of a row depends on. The reason
+is usually given in “What stays as it is, and why”.
 
 **Why is this operation not offered?**
-Expand “Not offered” and “What will not be done, and why”. Common reasons:
+Expand “What stays as it is, and why” below the cards. Common reasons:
 
 - there is nothing to reduce: for example, the copy is already optimized;
 - the empty cells belong to a table, a PivotTable, a merged range or data validation, or have a note or a hyperlink;
 - the empty cells have visible fills or borders, or the height of rows depends on them;
 - a formula reads cell formats through `CELL`, or the workbook has Excel 4.0 macros;
-- the workbook holds too many ranges, rules or formulas;
+- the workbook holds too many ranges, rules or formulas, or has unusually large tags: reading has limits;
 - the sheet is not in UTF-8 or has unexpected markup: usually only that sheet is skipped;
 - the calculation chain, the thumbnail or the printer settings are only called that in the file, but are another part;
 - it is an `.xlsb` file: its sheets are neither checked nor changed;
@@ -558,7 +583,8 @@ Expand “Not offered” and “What will not be done, and why”. Common reason
 - the file is available for analysis only.
 
 **Why is an operation shown but not selected?**
-Its risk is medium. Read the warning and select it if you accept the consequence.
+It is marked “needs confirmation”: its risk is medium. Read the warning
+and select it if you accept the consequence.
 
 **Why did the file hardly get smaller?**
 Look at the weight map. If the space is taken by images or by the data itself, there is almost nothing to reduce in this

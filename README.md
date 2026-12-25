@@ -4,7 +4,7 @@
 
 Приложение для macOS, которое анализирует файлы Excel и безопасно их уменьшает, не меняя того, что они делают. Исходный файл только читается и никогда не изменяется, данные не покидают Mac.
 
-## Что умеет версия 0.5 «Диагностика»
+## Что умеет версия 1.0 «Стабильная»
 
 Создаёт уменьшенную копию книги:
 
@@ -19,10 +19,11 @@
 - **неиспользуемые стили ячеек** удаляет; в книгах с макросами — только с подтверждением;
 - **одинаковые стили ячеек** объединяет — только с подтверждением.
 
-Экономия видна до записи: план показывает итог выбора и суммы экономии по отдельности — для выбранных и для всех
-предложенных операций. Копия проверяется перед сохранением. Если операция меняла ячейки, строки, столбцы или правила,
-листы копии сравниваются с исходным файлом: значения, формулы, видимое оформление. Удалённые имена и связи ещё раз
-ищутся во всей копии. При отличиях копия не сохраняется.
+Экономия видна до записи: «Обзор» говорит, на сколько примерно можно уменьшить файл, а план показывает итог выбора.
+Суммы экономии по отдельности, для выбранных и для всех предложенных операций, – под «Как посчитано». Копия проверяется
+перед сохранением. Если операция меняла ячейки, строки, столбцы или правила, листы копии сравниваются с исходным файлом:
+значения, формулы, видимое оформление. Удалённые имена и связи ещё раз ищутся во всей копии. При отличиях копия не
+сохраняется.
 
 Листы без данных по умолчанию не меняются. Их очистка — отдельная операция с подтверждением: если лист — бланк или
 шаблон, его заготовленные форматы пропадут. В книгах с макросами удаление ячеек и снятие формата требуют ещё одного
@@ -42,7 +43,7 @@
 Отчёт анализа и отчёт об оптимизации можно сохранить в Markdown (на языке интерфейса) или JSON. То же самое делает
 командная строка `xlopt`; ещё она сравнивает две книги (`xlopt validate`).
 
-| Формат | Что доступно в 0.5 |
+| Формат | Что доступно в 1.0 |
 | --- | --- |
 | .xlsx, .xlsm, .xltx, .xltm | полный анализ, в том числе Strict Open XML; оптимизация |
 | .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки. Диапазоны, правила, имена, связи, стили и формулы не проверяются и не меняются, `xlopt validate` такие книги не сравнивает |
@@ -136,7 +137,8 @@ xlopt anonymize книга.xlsx --out обезличенная.xlsx
   Атрибуты, оставленные как есть, но способные хранить текст, перечислены в отчёте — просмотрите их перед отправкой
   файла. В JSON-отчёте поле `stability` равно `experimental`.
 - Коды: 0 готово; 2 файл отклонён; 4 копию сделать нельзя; 5 нужно подтверждение; 6 проверка результата не пройдена,
-  файл не записан; 64 неверные аргументы; 70 внутренняя ошибка; 73 цель отклонена или не записана; 130 прервано.
+  файл не записан; 64 неверные аргументы; 70 внутренняя ошибка; 73 цель отклонена или не записана; 74 копия записана, а
+  отчёт – нет; 130 прервано.
 
 ### Проверка контрольной суммы
 
@@ -153,10 +155,11 @@ shasum -a 256 -c SHA256SUMS --ignore-missing
 
 Подробная справка: что делает каждая операция, чем рискуете и что значат отказы — [docs/help/ru.md](docs/help/ru.md).
 
-**Приложение.** Перетащите файл Excel в окно или нажмите «Выбрать файл…» (⌘O). Можно также открыть книгу в Finder
-через «Открыть в программе → Excel Optimizer». Анализ можно отменить клавишей Esc. Каждое окно показывает свой файл,
-новое окно — ⌘N. Сохранить отчёт анализа: «Файл → Экспорт отчёта → Markdown…» (⇧⌘E) или «JSON…». Отчёт об оптимизации —
-там же, в подменю «Отчёт оптимизации», или с экрана результата.
+**Приложение.** Перетащите файл Excel в окно или нажмите «Выбрать файл…» (⌘O). Можно также открыть книгу в Finder через
+«Открыть в программе → Excel Optimizer». Анализ можно отменить клавишей Esc. Каждое окно показывает свой файл, новое
+окно — ⌘N. К операциям ведёт кнопка «Оптимизировать книгу…» на «Обзоре» (⇧⌘O), копию сохраняет ⌘S. Сохранить отчёт
+анализа: «Файл → Экспорт отчёта → Markdown…» (⇧⌘E) или «JSON…». Отчёт об оптимизации — там же, в подменю «Отчёт
+оптимизации», или с экрана результата.
 
 **Командная строка.**
 
@@ -203,8 +206,9 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm printerSett
 таблиц ниже) или модули (`META-001`). Коды возврата: 0 — готово, пробный прогон или оптимизировать нечего; 2 — файл
 отклонён; 4 — книгу нельзя записывать (в том числе повреждена часть исходного файла); 5 — нужно подтверждение (операция
 названа в `--only` или книга подписана); 6 — проверка результата не пройдена, файл не записан; 64 — неверные аргументы;
-70 — внутренняя ошибка; 73 — цель отклонена или не записана; 130 — прервано. Отчёт выводится и при кодах 2, 4, 5, 6. Все
-опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги и имена листов.
+70 — внутренняя ошибка; 73 — цель отклонена или не записана; 74 — копия записана, а отчёт или список – нет; 130 —
+прервано. Отчёт выводится и при кодах 2, 4, 5, 6. Все опции — `xlopt optimize --help`. Отчёт содержит SHA-256 книги и
+имена листов.
 
 Если книга может не открыться в Excel, `optimize` до записи копии предупредит об этом в потоке ошибок, теми же словами,
 что и приложение. На код возврата это не влияет.
@@ -489,7 +493,7 @@ XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml To
 
 A macOS app that analyzes Excel files and safely makes them smaller without changing what they do. The source file is only read and never modified, and no data leaves your Mac.
 
-### What version 0.5 "Diagnostics" does
+### What version 1.0 "Stable" does
 
 It makes a smaller copy of a workbook:
 
@@ -505,11 +509,12 @@ It makes a smaller copy of a workbook:
 - **unused cell styles** are removed; in workbooks with macros, only with confirmation;
 - **identical cell styles** are merged, only with confirmation.
 
-The saving is shown before writing: the plan gives the total of the selection and two sums of the savings of each
-operation alone, for the selected operations and for all the offered ones. The copy is checked before it is saved. If an
-operation changed cells, rows, columns or rules, the sheets of the copy are compared with the original file: values,
-formulas, visible formatting. Removed names and links are searched for once more in the whole copy. If anything differs,
-the copy is not saved.
+The saving is shown before writing: the “Overview” says roughly how much smaller the file can be, and the plan gives the
+total of the selection. Two sums of the savings of each operation alone, for the selected operations and for all the
+offered ones, are under “How it is counted”. The copy is checked before it is saved. If an operation changed cells,
+rows, columns or rules, the sheets of the copy are compared with the original file: values, formulas, visible
+formatting. Removed names and links are searched for once more in the whole copy. If anything differs, the copy is not
+saved.
 
 Sheets without data are not changed by default. Cleaning them is a separate operation with a confirmation: if a sheet is
 a blank form or a template, its formats set in advance are lost. In workbooks with macros, removing cells and formats
@@ -529,7 +534,7 @@ Before anything is written, the app shows:
 The analysis report and the optimization report can be saved as Markdown (in the interface language) or JSON. The `xlopt`
 command line does the same; it also compares two workbooks (`xlopt validate`).
 
-| Format | In 0.5 |
+| Format | In 1.0 |
 | --- | --- |
 | .xlsx, .xlsm, .xltx, .xltm | full analysis, Strict Open XML included; optimization |
 | .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization. Ranges, rules, names, links, styles and formulas are neither checked nor changed, and `xlopt validate` does not compare such workbooks |
@@ -620,8 +625,8 @@ xlopt anonymize book.xlsx --out anonymized.xlsx
   that no data is left. Attributes kept as they were that may hold text are listed in the report — look them over
   before you send the file. In the JSON report `stability` is `experimental`.
 - Codes: 0 done; 2 the file is rejected; 4 the copy cannot be made; 5 a confirmation is needed; 6 the check of the
-  result failed, nothing written; 64 wrong arguments; 70 internal error; 73 the target is refused or not written;
-  130 interrupted.
+  result failed, nothing written; 64 wrong arguments; 70 internal error; 73 the target is refused or not written; 74 the
+  copy is written, but its report is not; 130 interrupted.
 
 #### Checking the checksum
 
@@ -639,9 +644,10 @@ example with `curl -LO <file address from the Releases page>`.
 Full help — what each operation does, what you risk and what a refusal means: [docs/help/en.md](docs/help/en.md).
 
 **The app.** Drag an Excel file into the window or click “Choose File…” (⌘O). You can also use Open With → Excel
-Optimizer in Finder. Esc cancels the analysis. Each window shows its own file; ⌘N opens a new one. To save the
-analysis report: File → Export Report → Markdown… (⇧⌘E) or JSON…. The optimization report is there too, in the
-Optimization Report submenu, and on the result screen.
+Optimizer in Finder. Esc cancels the analysis. Each window shows its own file; ⌘N opens a new one. “Optimize the
+Workbook…” on the “Overview” (⇧⌘O) leads to the operations, and ⌘S saves the copy. To save the analysis report: File →
+Export Report → Markdown… (⇧⌘E) or JSON…. The optimization report is there too, in the Optimization Report submenu, and
+on the result screen.
 
 **The command line.**
 
@@ -689,9 +695,9 @@ otherwise the code is 73, with `--overwrite` too: Excel may not open a workbook 
 the tables below) or modules (`META-001`). Exit codes: 0 — done, dry run, or nothing to optimize; 2 — the file is
 rejected; 4 — the book may not be written (also when a part of the source is damaged); 5 — a confirmation is needed (the
 operation is named in `--only`, or the workbook is signed); 6 — validation of the result failed, nothing is written; 64
-— wrong arguments; 70 — internal error; 73 — the target is refused or not written; 130 — interrupted. The report is
-printed with codes 2, 4, 5 and 6 too. All options: `xlopt optimize --help`. The report contains the SHA-256 of the
-workbook and the names of sheets.
+— wrong arguments; 70 — internal error; 73 — the target is refused or not written; 74 — the copy is written, but its
+report or list is not; 130 — interrupted. The report is printed with codes 2, 4, 5 and 6 too. All options: `xlopt
+optimize --help`. The report contains the SHA-256 of the workbook and the names of sheets.
 
 If the workbook may not open in Excel, `optimize` says so on standard error before it writes the copy, in the same words
 as the app. The exit code does not depend on it.
