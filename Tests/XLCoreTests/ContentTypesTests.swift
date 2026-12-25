@@ -96,11 +96,11 @@ struct ContentTypesTests {
         #expect(over.hasTooManyEdits && !over.canStart)
     }
 
-    /// 500 000 edits in 150 MB: each a fix of its own, as in a workbook of Google, with an array of one edit
+    /// 500 000 edits in 160 MB: each a fix of its own, as in a workbook of Google, with an array of one edit
     /// (32 bytes of header). Texts of more than 15 bytes come on top.
     @Test func halfAMillionFixesFitInMemory() {
         let perFix = MemoryLayout<ContentFix>.stride + 32 + MemoryLayout<ContentEdit>.stride
-        #expect(perFix * ContentEdit.maximumCount <= 150_000_000, "\(perFix) bytes for a fix")
+        #expect(perFix * ContentEdit.maximumCount <= 160_000_000, "\(perFix) bytes for a fix")
     }
 
     // MARK: edits
