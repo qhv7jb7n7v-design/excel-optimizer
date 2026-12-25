@@ -1,0 +1,581 @@
+import Foundation
+import XLCore
+import XLModules
+import XLReport
+
+// The words and figures of the simple view (design 6.1, sections 3 to 5). Sizes come from `PlanTotal`, `PlanCard` and
+// `ResultScreen`; only the percent of `found.less` is counted here. No SwiftUI.
+
+/// What the step "Copy" is about: `OptimizationModel.Phase` without what the simple view does not need.
+enum SimpleCopyState: Sendable {
+    case writing(WriteProgress)
+    /// `.saved` or `.nothingToOptimize`.
+    case result(ResultScreen)
+    case failed(OptimizeFailure, retry: SimpleRetry?)
+}
+
+/// What the frame depends on.
+struct SimpleChromeInput: Sendable {
+    var step: SimpleStep
+    var finding: SimpleFinding
+    var plan: SimplePlan?
+    var screen: PlanScreen?
+    var fileName: String
+    /// Only for the step "Copy".
+    var copy: SimpleCopyState?
+    /// Of the model: the write was cancelled, a file came during a write.
+    var notice: OptimizeNotice?
+    /// Excel did not open the copy.
+    var excelFailure: ExcelOpener.Failure?
+    var isExcelInstalled = true
+}
+
+struct SimplePresenter: Sendable {
+    private let localizer: Localizer
+    private let titles: PlanPresenter
+    private let confirmations: ConfirmationPresenter
+    private let failures: ExecutionFailurePresenter
+    private let results: ResultPresenter
+
+    init(language: ReportLanguage) {
+        localizer = Localizer(language: language)
+        titles = PlanPresenter(language: language)
+        confirmations = ConfirmationPresenter(language: language)
+        failures = ExecutionFailurePresenter(language: language)
+        results = ResultPresenter(language: language)
+    }
+
+    // MARK: What was found
+
+    /// `unavailable` is that of the phase `.unavailable`; `screen` and `plan` are nil while the plan is being made.
+    func finding(
+        policy: FormatPolicy, unavailable: OptimizeUnavailable?, screen: PlanScreen?, plan: SimplePlan?
+    ) -> SimpleFinding {
+        if let refusal = Self.refusal(policy) { return .refused(refusal) }
+        switch unavailable {
+        case .blocked(let blockers): return .refused(Self.refusal(blockers) ?? .analysisOnly)
+        // the words of its banner are about operations
+        case .planProblem: return .noPlan(string(.optimizeFailureInternal))
+        case .nothingOffered(let failed) where failed.isEmpty: return .compact
+        case .nothingOffered:
+            if case .unavailable(let banner) = screen?.availability { return .noPlan(banner.text) }
+            return .noPlan(string(.optimizeFailureInternal))
+        case nil: break
+        }
+        guard let screen, let plan else { return .loading }
+        // the only error over a plan is a damaged original
+        if screen.banners.contains(where: { $0.kind == .error }) { return .refused(.corrupted) }
+        guard hasNothingToTake(screen, plan) else { return .optimizable }
+        // a module that failed might have found something: not "already compact"
+        if let banner = screen.banners.first(where: { $0.kind == .warning }) { return .noPlan(banner.text) }
+        return .compact
+    }
+
+    /// Nothing is offered to the simple view, or the exact figure says that a copy gains nothing. The signature is
+    /// a consent, not something to remove.
+    private func hasNothingToTake(_ screen: PlanScreen, _ plan: SimplePlan) -> Bool {
+        guard plan.questions.allSatisfy({ $0.kind == .signature }) else { return false }
+        if plan.automatic.isDisjoint(with: screen.cards.map(\.id)) { return true }
+        return screen.total?.status == .exact && !screen.isLocked && !screen.canSave
+    }
+
+    private static func refusal(_ policy: FormatPolicy) -> SimpleRefusal? {
+        switch policy.displayVerdict {
+        case .legacyXls: .legacyXls
+        case .encrypted: .encrypted
+        case .notSpreadsheet: .notSpreadsheet
+        case .corrupted: .corrupted
+        case .unsupported: .unsupported
+        case .analysisOnly: refusal(policy.writeBlockers) ?? .analysisOnly
+        case .supported, .packageOnly: nil
+        }
+    }
+
+    /// The extension comes before the damage: with a wrong one Excel does not open the file to repair it.
+    private static func refusal(_ blockers: [WriteBlocker]) -> SimpleRefusal? {
+        if blockers.isEmpty { return nil }
+        if blockers.contains(.addIn) { return .addIn }
+        if blockers.contains(.extensionMismatch) { return .wrongExtension }
+        return blockers.contains(.crcMismatchInSource) ? .corrupted : .analysisOnly
+    }
+
+    /// Macros of the workbook, as the map of its weight has them.
+    static func hasMacros(_ report: ReportScreen) -> Bool {
+        report.weightMap?.content?.categories.contains { $0.id == .vba } == true
+    }
+
+    // MARK: Step 2
+
+    func found(
+        _ finding: SimpleFinding, plan: SimplePlan?, screen: PlanScreen?, report: ReportScreen, hasMacros: Bool
+    ) -> SimpleFoundScreen {
+        let problems = problems(report)
+        switch finding {
+        case .loading:
+            return SimpleFoundScreen(title: string(.optimizeLoading), lines: [])
+        case .refused(let refusal):
+            return SimpleFoundScreen(
+                title: string(.simpleRefusedTitle), lines: [SimpleLine(text: string(Self.key(refusal)))],
+                details: problems)
+        case .noPlan(let words):
+            return SimpleFoundScreen(
+                title: string(.simpleRefusedTitle), lines: [SimpleLine(text: words)], details: problems)
+        case .compact:
+            // "nothing was found" is not the whole truth when the advanced view has something to offer
+            return SimpleFoundScreen(
+                title: string(.simpleCompactTitle), lines: [SimpleLine(text: string(.simpleCompactText))],
+                details: problems + [plan.flatMap(rest)].compactMap(\.self))
+        case .optimizable:
+            break
+        }
+        let taken = screen?.cards.filter { $0.isSelected && plan?.automatic.contains($0.id) == true } ?? []
+        var lines: [SimpleLine] = []
+        if let will = will(taken) { lines.append(SimpleLine(text: will)) }
+        lines.append(SimpleLine(text: string(.simpleFoundKeep)))
+        if hasMacros { lines.append(SimpleLine(text: string(.simpleFoundMacros))) }
+        if report.mayNotOpen {
+            let fixable = plan?.questions.contains(where: \.fixesOpening) == true
+            lines.append(
+                SimpleLine(
+                    kind: .warning,
+                    text: string(fixable ? .simpleFoundMayNotOpenFixable : .simpleFoundMayNotOpenAsIs)))
+        }
+        return SimpleFoundScreen(
+            title: string(.simpleFoundTitle), sizes: screen?.total.map(sizes), lines: lines,
+            details: whatExactly(taken) + problems)
+    }
+
+    /// "We remove what is not needed: …": the parts by their gain. The service data are always last: their words end
+    /// with a clause.
+    private func will(_ cards: [PlanCard]) -> String? {
+        func bytes(_ ids: String...) -> Int64? {
+            let found = cards.filter { ids.contains($0.id.rawValue) }
+            return found.isEmpty ? nil : found.reduce(0) { $0 + ($1.figure.bytes ?? 0) }
+        }
+        let cleaned: [(key: UIKey, bytes: Int64?)] = [
+            (.simplePartCells, bytes("RANGE-001")), (.simplePartStyles, bytes("STYLE-003")),
+        ]
+        var parts = cleaned.compactMap { part in part.bytes.map { (key: part.key, bytes: $0) } }
+            .sorted { $0.bytes > $1.bytes }.map { string($0.key) }
+        // the preview alone is not named: Excel does not always create it again
+        if bytes("PKG-003") != nil { parts.append(string(.simplePartService)) }
+        if !parts.isEmpty { return string(.simpleFoundWillLead, .literal(parts.joined(separator: ", "))) }
+        return bytes("PKG-001") == nil ? nil : string(.simpleFoundWillPackOnly)
+    }
+
+    private func whatExactly(_ cards: [PlanCard]) -> [SimpleDisclosure] {
+        guard !cards.isEmpty else { return [] }
+        return [
+            SimpleDisclosure(
+                title: string(.simpleFoundWhatExactly),
+                items: cards.enumerated().map { index, card in
+                    SimpleItem(
+                        id: index, title: card.title, text: card.summary.map(Self.firstSentence),
+                        figure: (card.figure.bytes ?? 0) == 0 ? nil : card.figure.text)
+                })
+        ]
+    }
+
+    private func problems(_ report: ReportScreen) -> [SimpleDisclosure] {
+        let rows = report.problems.flatMap(\.rows)
+        guard !rows.isEmpty else { return [] }
+        return [
+            SimpleDisclosure(
+                title: string(.simpleFoundWhatWrong, .integer(Int64(rows.count))),
+                items: rows.enumerated().map { index, row in
+                    SimpleItem(id: index, title: row.finding.message, text: row.advice?.value)
+                })
+        ]
+    }
+
+    private static func firstSentence(_ text: String) -> String {
+        guard let end = text.range(of: ". ") else { return text }
+        return String(text[..<end.lowerBound]) + "."
+    }
+
+    private static func key(_ refusal: SimpleRefusal) -> UIKey {
+        switch refusal {
+        case .legacyXls: .simpleRefusedLegacyXls
+        case .encrypted: .simpleRefusedEncrypted
+        case .corrupted: .simpleRefusedCorrupted
+        case .analysisOnly: .simpleRefusedAnalysisOnly
+        case .wrongExtension: .simpleRefusedWrongExtension
+        case .addIn: .simpleRefusedAddIn
+        case .notSpreadsheet: .simpleRefusedNotSpreadsheet
+        case .unsupported: .simpleRefusedUnsupported
+        }
+    }
+
+    // MARK: Step 3
+
+    /// `selection` is that of the model; the tick at the signature has no operation behind it.
+    func permissions(
+        _ plan: SimplePlan, selection: Set<OpportunityID>, isSignatureTicked: Bool, showsSignatureHint: Bool,
+        screen: PlanScreen?
+    ) -> SimplePermissionsScreen {
+        func rows(_ questions: [SimpleQuestion]) -> [SimpleQuestionRow] {
+            questions.map { question in
+                let isOn =
+                    question.kind == .signature
+                    ? isSignatureTicked : !selection.isDisjoint(with: question.opportunities)
+                return row(question, isOn: isOn, screen: screen)
+            }
+        }
+        let advanced = plan.questions.filter { $0.kind == .fromAdvanced }
+        let signatureOnly = plan.questions.allSatisfy { $0.kind == .signature }
+        return SimplePermissionsScreen(
+            title: string(signatureOnly ? .simplePermTitleSigned : .simplePermTitle),
+            hint: signatureOnly ? nil : string(.simplePermHint),
+            questions: rows(plan.questions.filter { $0.kind != .fromAdvanced }),
+            advancedTitle: advanced.isEmpty ? nil : string(.simplePermFromAdvanced), advanced: rows(advanced),
+            signatureHint: showsSignatureHint ? string(.simpleQSignedHint) : nil, rest: rest(plan))
+    }
+
+    private func row(_ question: SimpleQuestion, isOn: Bool, screen: PlanScreen?) -> SimpleQuestionRow {
+        let title = title(question)
+        let text = consequence(question, screen: screen)
+        let saved = question.savedBytes.flatMap { $0 > 0 ? localizer.byteCount($0) : nil }
+        var spoken = title + ". " + text
+        if let saved { spoken += " " + string(.optimizeFigureSpokenSaves, .literal(saved)) }
+        return SimpleQuestionRow(
+            id: question.id, title: title, text: text, figure: saved.map { "\u{2212}" + $0 }, isOn: isOn,
+            isRequired: question.isRequired, spoken: spoken)
+    }
+
+    private func title(_ question: SimpleQuestion) -> String {
+        let count = TextArgument.integer(Int64(question.count))
+        switch question.kind {
+        case .signature: return string(.simpleQSignedTitle)
+        case .names where question.count == 0: return string(.optimizeOpLink001Title)
+        case .names where question.links == 0: return string(.simpleQNamesTitle, count)
+        case .names: return string(.simpleQNamesTitleWithLinks, count, .integer(Int64(question.links)))
+        case .futureFormat: return string(.simpleQFormatTitle)
+        case .rules: return string(.optimizeOpRange003Title)
+        case .printer: return string(.simpleQPrinterTitle, count)
+        case .macros: return string(.simpleQMacrosTitle)
+        case .fromAdvanced: return question.opportunities.min().map(titles.cardTitle) ?? ""
+        }
+    }
+
+    /// Everything the tick consents to: a confirmation without words of its own in the question gets those of the card.
+    func consequence(_ question: SimpleQuestion, screen: PlanScreen?) -> String {
+        var words: [String] = []
+        var said: Set<WriteConfirmation> = []
+        func say(_ key: UIKey, _ covered: WriteConfirmation...) {
+            words.append(string(key))
+            said.formUnion(covered)
+        }
+        switch question.kind {
+        case .signature: say(.simpleQSignedText, .signedPackage)
+        case .names:
+            // first: "this" is the title, not the loss named after it
+            if question.fixesOpening { say(.simpleQNamesFixes) }
+            if question.count > 0 { say(.simpleQNamesText, .definedNameRemoval) }
+        case .futureFormat:
+            say(.simpleQFormatText, .futureInputFormat)
+            if question.grants.contains(.usedRangeChange) { say(.simpleQFormatMacros, .usedRangeChange) }
+        case .rules: say(.simpleQRulesText, .conditionalFormatMerge)
+        case .printer: say(.simpleQPrinterText, .printerSettingsReset)
+        case .macros: say(.simpleQMacrosText, .usedRangeChange, .macrosMayUseStyleNames)
+        case .fromAdvanced: break
+        }
+        // the warning of a card has all the confirmations of its operation, the number of the sheets and what the
+        // search for names could not see
+        if question.kind == .fromAdvanced, let id = question.opportunities.first,
+            let warning = screen?.cards.first(where: { $0.id == id })?.warning
+        {
+            return warning
+        }
+        words += question.grants.subtracting(said).sorted().compactMap { grant in
+            grant == .signedPackage
+                ? string(.simpleQSignedText) : confirmations.warning(grant, sheets: question.count)
+        }
+        return words.joined(separator: " ")
+    }
+
+    private func rest(_ plan: SimplePlan) -> SimpleDisclosure? {
+        guard plan.advancedOnlyBytes > 0 else { return nil }
+        let amount = TextArgument.literal(localizer.byteCount(plan.advancedOnlyBytes))
+        return SimpleDisclosure(
+            title: string(.simpleMore), items: [SimpleItem(id: 0, title: string(.simplePermMoreAdvanced, amount))])
+    }
+
+    // MARK: Step 4
+
+    /// nil: the phase has nothing for the step "Copy". `screen` is that of the plan the copy was made from.
+    func copyState(
+        _ phase: OptimizationModel.Phase, screen: PlanScreen?, retry: SimpleRetry?
+    ) -> SimpleCopyState? {
+        switch phase {
+        case .writing(let progress): .writing(progress)
+        case .result(let report): .result(results.screen(report, outcome: .saved, plan: screen))
+        case .nothingToOptimize(let report):
+            .result(results.screen(report, outcome: .nothingToOptimize, plan: screen))
+        case .failed(let failure): .failed(failure, retry: retry)
+        case .loading, .unavailable, .plan, .confirming, .choosingTarget: nil
+        }
+    }
+
+    /// `plan` names an operation as its question did.
+    func copy(_ state: SimpleCopyState, plan: SimplePlan?, hasMacros: Bool) -> SimpleCopyScreen {
+        switch state {
+        case .writing(let progress): .writing(writing(progress))
+        case .result(let result) where result.outcome == .saved: .saved(saved(result, hasMacros: hasMacros))
+        case .result:
+            // the words of the result screen are about operations
+            .stopped(
+                SimpleStopped(
+                    title: string(.optimizeResultTitleNothing), reason: string(.optimizeFailureNothing),
+                    assurance: string(.simpleCopyFailedSafe)))
+        case .failed(let failure, let retry): .stopped(stopped(failure, retry: retry, plan: plan))
+        }
+    }
+
+    private func writing(_ progress: WriteProgress) -> SimpleWriting {
+        let stage: SimpleWriting.Stage =
+            switch progress.phase {
+            case .verifyingSource, .writing: .writing
+            case .validating, .committing: .comparing
+            }
+        return SimpleWriting(
+            stage: stage, title: string(stage == .writing ? .simpleCopyWriting : .simpleCopyComparing),
+            note: string(.simpleCopyReadOnly),
+            fraction: progress.total > 0 ? min(1, max(0, Double(progress.done) / Double(progress.total))) : nil)
+    }
+
+    private func saved(_ result: ResultScreen, hasMacros: Bool) -> SimpleSaved {
+        let fileName = TextSafety.line(result.fileName ?? "")
+        let semantics = result.semantics.split(separator: "\n").map(String.init)
+        var lines: [SimpleLine] =
+            switch result.semanticsPassed {
+            case true?: [SimpleLine(kind: .passed, text: string(.simpleCopyDoneValues))]
+            case nil: semantics.map { SimpleLine(kind: .passed, text: $0) }
+            case false?: semantics.map { SimpleLine(kind: .warning, text: $0) }
+            }
+        if result.verificationPassed {
+            lines.append(SimpleLine(kind: .passed, text: string(.simpleCopyDoneSource)))
+        }
+        if let words = result.notExcel { lines.append(SimpleLine(text: words)) }
+        if hasMacros { lines.append(SimpleLine(text: string(.simpleCopyDoneMacros))) }
+        if ExcelOpener.isTemplate(URL(filePath: fileName)) {
+            lines.append(SimpleLine(text: string(.optimizeResultExcelTemplate)))
+        }
+
+        var items = result.rows.filter { !$0.isService }.map { row in
+            (title: row.name, text: row.detail, figure: row.bytes == 0 ? nil : row.text)
+        }
+        // without a comparison of the sheets its words are on the screen already
+        let checks = [result.verification] + (result.semanticsPassed == nil ? [] : semantics)
+        items += checks.map { (title: $0, text: nil, figure: nil) }
+        return SimpleSaved(
+            title: result.headline, fileName: fileName, sizes: sizes(result), lines: lines,
+            details: SimpleDisclosure(
+                title: string(.simpleCopyDoneMore),
+                items: items.enumerated().map { index, item in
+                    SimpleItem(id: index, title: item.title, text: item.text, figure: item.figure)
+                }))
+    }
+
+    private func stopped(_ failure: OptimizeFailure, retry: SimpleRetry?, plan: SimplePlan?) -> SimpleStopped {
+        let shown = failures.presentation(failure)
+        let details = Self.isInternal(failure) ? [] : shown.details
+        return SimpleStopped(
+            title: string(.simpleCopyFailedTitle), reason: reason(failure, shown, retry: retry, plan: plan),
+            assurance: assurance(failure, shown, retry: retry),
+            details: details.isEmpty
+                ? nil
+                : SimpleDisclosure(
+                    title: string(.simpleMore),
+                    items: details.enumerated().map { SimpleItem(id: $0.offset, title: $0.element) }))
+    }
+
+    private func reason(
+        _ failure: OptimizeFailure, _ shown: ExecutionFailurePresentation, retry: SimpleRetry?, plan: SimplePlan?
+    ) -> String {
+        if case .without(let id)? = retry {
+            // a question of several operations would name more than the button leaves out
+            let asked = plan?.questions.first { $0.opportunities == [id] }.map(title)
+            return string(.simpleCopyFailedAfter, .literal(asked ?? titles.cardTitle(id)))
+        }
+        guard case .execution(let error) = failure else { return shown.body }
+        switch error {
+        // their own words speak of operations and of the plan of the advanced view
+        case .semanticsChanged: return string(.simpleCopyFailedDifference)
+        case .confirmationMissing: return string(.optimizeConfirmSheetTitle)
+        case .blocked(let blockers): return Self.refusal(blockers).map { string(Self.key($0)) } ?? shown.body
+        default: return shown.body
+        }
+    }
+
+    private func assurance(
+        _ failure: OptimizeFailure, _ shown: ExecutionFailurePresentation, retry: SimpleRetry?
+    ) -> String? {
+        if shown.action == .reopenSource { return nil }
+        let safe: UIKey =
+            switch failure {
+            // "intact" next to "the file is damaged" would be a contradiction
+            case .execution(.sourcePartUnreadable), .execution(.blocked): .optimizeFailureAssuranceSourceUnchanged
+            default: .simpleCopyFailedSafe
+            }
+        switch retry {
+        case .without?: return string(safe) + " " + string(.simpleCopyFailedRest)
+        case .packOnly?: return string(safe) + " " + string(.simpleCopyFailedPackOnlyNote)
+        case nil: return string(safe)
+        }
+    }
+
+    /// The details of a program error are the values of its types, with the codes of the operations.
+    private static func isInternal(_ failure: OptimizeFailure) -> Bool {
+        guard case .execution(let error) = failure else { return false }
+        switch error {
+        case .plan, .unwritable, .sourceNotWritable, .partNotInSource, .rewriteLengthChanged, .rewriteFailed,
+            .auditFailed:
+            return true
+        default: return false
+        }
+    }
+
+    // MARK: Frame
+
+    func chrome(_ input: SimpleChromeInput) -> SimpleChromeModel {
+        let asks = input.plan?.needsPermissions == true || input.step == .permissions
+        let steps = SimpleStep.allCases.filter { $0 != .permissions || asks }
+        let row = buttons(input)
+        let position = (steps.firstIndex(of: input.step) ?? 0) + 1
+        var isDone = false
+        if input.step == .copy, case .result(let result)? = input.copy { isDone = result.outcome == .saved }
+        return SimpleChromeModel(
+            steps: steps, current: input.step, isDone: isDone,
+            spokenStep: string(
+                .simpleStepSpoken, .integer(Int64(position)), .integer(Int64(steps.count)),
+                .literal(string(input.step.title))),
+            safeLine: safeLine(input),
+            // why the button is off comes before the news
+            notice: row.blocked ?? news(input), primary: row.primary, back: row.back, extra: row.extra)
+    }
+
+    private struct Buttons {
+        var primary: SimpleButton?
+        var back: SimpleButton?
+        var extra: [SimpleButton] = []
+        /// Why `primary` is off.
+        var blocked: String?
+    }
+
+    private func buttons(_ input: SimpleChromeInput) -> Buttons {
+        let back = button(.simpleBack, .back)
+        let another = button(.simpleAnother, .anotherBook)
+        if input.step == .copy { return copyButtons(input, back: back, another: another) }
+        switch input.finding {
+        case .loading: return Buttons(back: back)
+        case .refused, .noPlan, .compact: return Buttons(primary: another)
+        case .optimizable: break
+        }
+        var row = Buttons(back: back)
+        if input.screen?.isLocked == true {
+            row.blocked = string(.optimizeHintChecking)
+        }
+        let asksNext = input.step != .permissions && input.plan?.needsPermissions == true
+        if !asksNext, row.blocked == nil, input.screen?.canSave != true {
+            row.blocked = string(.simplePermNothingYet)
+        }
+        row.primary = button(
+            asksNext ? .simpleNext : .simpleSave, asksNext ? .next : .save, isEnabled: row.blocked == nil)
+        return row
+    }
+
+    private func copyButtons(_ input: SimpleChromeInput, back: SimpleButton, another: SimpleButton) -> Buttons {
+        switch input.copy {
+        case nil: return Buttons()
+        case .writing(let progress)?:
+            return Buttons(
+                back: button(.optimizeProgressCancel, .cancelWrite, isEnabled: progress.phase != .committing))
+        case .result(let result)? where result.outcome == .saved:
+            let finder = button(.optimizeResultFinder, .showInFinder)
+            return input.isExcelInstalled
+                ? Buttons(primary: button(.optimizeResultExcel, .openInExcel), extra: [finder, another])
+                : Buttons(primary: finder, extra: [another])
+        case .result?: return Buttons(primary: another, back: back)
+        case .failed(let failure, let retry)?:
+            switch retry {
+            case .without?:
+                return Buttons(primary: button(.simpleCopyFailedRetry, .retry(retry ?? .packOnly)), back: back)
+            case .packOnly?:
+                return Buttons(primary: button(.simpleCopyFailedRetryPackOnly, .retry(.packOnly)), back: back)
+            case nil: break
+            }
+            switch failures.presentation(failure).action {
+            case .chooseTargetAgain:
+                return Buttons(primary: button(.simpleCopyFailedElsewhere, .chooseTargetAgain), back: back)
+            case .reopenSource: return Buttons(primary: button(.optimizeFailureActionReopen, .reopen))
+            case .backToPlan, .confirmAgain: return Buttons(back: back)
+            }
+        }
+    }
+
+    private func button(_ title: UIKey, _ action: SimpleAction, isEnabled: Bool = true) -> SimpleButton {
+        SimpleButton(title: string(title), action: action, isEnabled: isEnabled)
+    }
+
+    private func news(_ input: SimpleChromeInput) -> String? {
+        if let failure = input.excelFailure { return ExcelOpener.message(failure, localizer: localizer) }
+        return switch input.notice {
+        case .writeCancelled?: string(.optimizeNoticeWriteCancelled)
+        case .waitForWrite?: string(.optimizeNoticeWaitForWrite)
+        case nil: nil
+        }
+    }
+
+    private func safeLine(_ input: SimpleChromeInput) -> String {
+        // "is not changed" next to "the original file changed" would be a contradiction
+        if input.step == .copy, case .failed(let failure, _)? = input.copy,
+            failures.presentation(failure).action == .reopenSource
+        {
+            return string(.simpleCopyReadOnly)
+        }
+        let line = string(.simpleSafe, .literal(TextSafety.line(input.fileName)))
+        guard input.step == .permissions, let total = input.screen?.total else { return line }
+        let size = (total.status == .exact ? "" : "≈\u{A0}") + localizer.byteCount(total.resultSize)
+        return line + " " + string(.simpleSafeWillBe, .literal(size))
+    }
+
+    // MARK: Sizes
+
+    private func sizes(_ total: PlanTotal) -> SimpleSizes {
+        sizes(
+            total.sizesText, saved: total.savedBytes, of: total.sourceSize,
+            status: total.status == .exact ? nil : total.statusText)
+    }
+
+    private func sizes(_ result: ResultScreen) -> SimpleSizes {
+        sizes(
+            result.bars.map(\.text).joined(separator: " → "), saved: result.savedBytes,
+            of: result.bars.first?.bytes ?? 0, status: nil)
+    }
+
+    private func sizes(_ text: String, saved: Int64, of whole: Int64, status: String?) -> SimpleSizes {
+        guard saved > 0 else {
+            return SimpleSizes(
+                sizes: text, less: nil, status: status,
+                spoken: [text, status].compactMap(\.self).joined(separator: ", "))
+        }
+        let amount = localizer.byteCount(saved)
+        let percent = percent(saved, of: whole)
+        let key: UIKey = status == nil ? .optimizeFigureSpokenSaves : .optimizeFigureSpokenRough
+        return SimpleSizes(
+            sizes: text, less: string(.simpleFoundLess, .literal(amount), .literal(percent)), status: status,
+            spoken: text + ", " + string(key, .literal(amount + " (" + percent + ")")))
+    }
+
+    /// As on the screens of the advanced view: whole percent, "< 1 %", and never 100 % of a file that stays.
+    private func percent(_ saved: Int64, of whole: Int64) -> String {
+        let space = localizer.language == .ru ? "\u{A0}%" : "%"
+        guard whole > 0 else { return "0" + space }
+        let rounded = min((saved * 100 + whole / 2) / whole, saved < whole ? 99 : 100)
+        return rounded < 1 ? "<\u{A0}1" + space : "\(rounded)" + space
+    }
+
+    private func string(_ key: UIKey, _ arguments: TextArgument...) -> String {
+        localizer.string(key.rawValue, arguments)
+    }
+}
