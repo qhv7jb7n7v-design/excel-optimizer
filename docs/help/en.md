@@ -91,7 +91,8 @@ that the original file is not changed.
    same. The details are under “What exactly we remove” and “What is wrong with the workbook”. While it says “≈ …,
    refining…”, the size is still being calculated; you can click “Next” already.
 3. **Permissions.** Questions about what may be removed only with your consent. No checkbox is ticked in advance, and you
-   may tick nothing. The button “Save the Copy…” opens the window where you choose the place. If there is no such step,
+   may tick nothing. If there is nothing to save without a tick, the app says: “There is nothing to save yet: tick what
+   else to remove.” The button “Save the Copy…” opens the window where you choose the place. If there is no such step,
    the button on “Findings” has this name.
 4. **Copy.** The app suggests the name “Book (optimized).xlsx” and the folder of the original file, then writes the copy
    and compares it with the original workbook. “Cancel” stops the writing and returns to the previous step. Open the
@@ -101,8 +102,9 @@ that the original file is not changed.
 ### What the app does by itself
 
 It carries out the low-risk [operations](#operations) without asking: those that are selected in advance in the advanced
-view. Removing empty cells past the data is one of them (in workbooks with macros the app asks about it). **If the workbook has a blank form that is still to be filled
-in**, deselect this operation in the advanced view, see [Blank forms and templates](#blank-forms-and-templates).
+view. Removing empty cells past the data is one of them (in workbooks with macros the app asks about it). **If the
+workbook has a blank form that is still to be filled in**, deselect this operation in the advanced view, see [Blank
+forms and templates](#blank-forms-and-templates).
 
 ### What it asks about
 
@@ -111,11 +113,11 @@ not remembered, the question is asked again next time. There are four questions 
 
 | Question | When to leave it off |
 | --- | --- |
-| “Reset the format of empty rows and columns beyond the data.” The sheet will look the same | If you will add data below or to the right: you will have to set the format there again, and 00123 may turn into 123 |
+| “Reset the format of empty rows and columns past the data.” The sheet will look the same | If you will add data below or to the right: you will have to set the format there again, and 00123 may turn into 123 |
 | “Remove unused names” (and links to other workbooks). These are cell names that the workbook itself does not use | If another workbook or a Word document refers to them: it will show an error |
-| “Merge identical conditional formatting rules.” Cells will look the same | If you plan to change colours in separate areas: they will share one rule |
+| “Merge identical conditional formatting rules.” Cells will look the same | If you plan to change colors in separate areas: they will share one rule |
 | “Reset printer settings on sheets”. Paper, orientation and margins stay | If you print from a special tray or on both sides: you will have to set that again. We have not tested printing |
-| “Clean sheets and styles.” (in workbooks with macros). Empty cells beyond the data and unused styles are removed | If you cannot check the macros on the copy: a macro that looks for the last row, or for a style by name, may work differently |
+| “Clean sheets and styles.” (in workbooks with macros). Unneeded empty cells or styles that the workbook does not use are removed | If you cannot check the macros on the copy: a macro that looks for the last row, or for a style by name, may work differently |
 
 Small gains are not turned into questions. A signed workbook also needs your consent to lose the signature, see
 [Signed workbooks](#signed-workbooks).
@@ -446,7 +448,9 @@ broken ones and those that point to other workbooks.
 
 In the simple view the “Findings” step says: “This workbook has macros. We copy them unchanged and never run them.”
 Everything that needs your consent only because of macros is gathered in one question, “Clean sheets and styles”.
-Resetting the format of empty rows and columns beyond the data stays a separate question, with the note “A macro that looks for the last row may work differently”. After saving, the app reminds you to run the main macros on the copy and compare the results.
+Resetting the format of empty rows and columns past the data stays a separate question, with the note “A macro that
+looks for the last row may work differently”. After saving, the app reminds you to run the main macros on the copy and
+compare the results.
 
 ### Conditional formatting
 
@@ -484,8 +488,9 @@ In the simple view the “Findings” step shows a yellow line, “Excel may not
 ### When the workbook cannot be optimized
 
 Instead of the sizes, the “Findings” step shows “This workbook cannot be optimized”, the reason, what to do and the button
-“Another workbook”. This happens with the old .xls format, a workbook with a password, a damaged file or a file written
-with faults, an add-in, or a file that is not an Excel workbook. In most cases it helps to open the file in Excel, save it
+“Another workbook”. This happens with the old .xls format, a workbook with a password, a damaged file, a file written
+with errors, a file whose extension does not match the content, an add-in, a file that is not an Excel workbook, or a
+file that this version cannot read. In most cases it helps to open the file in Excel, save it
 again and open the new file here. For a workbook with a password, remove the password first. An add-in can only be
 inspected in the advanced view.
 
@@ -514,9 +519,11 @@ checked: the English Excel, printing and macros on Windows, and the app with Voi
 
 ### When the check finds a difference in the simple view
 
-The screen says after which action the difference was found; the original file is intact. The button “Save without It…”
-removes that one action and opens the window where you choose the place again. If the action cannot be identified, the
-button is “Save with Packing Only…”: all actions that change sheets are removed. “Back” returns to the permissions.
+The screen says after which action the copy would differ from the original workbook; the app does not save such a copy.
+The original file is intact. The button “Save Without It…” removes that one action and opens the window where you choose
+the place again. If the action cannot be identified, several actions are named or the refusal happens again, the button is
+“Save Without Cleaning…”: the file will only be compressed, without the rest of the cleaning. “Back” returns to the
+permissions.
 
 ### Why the copy was not saved
 
