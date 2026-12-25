@@ -28,13 +28,18 @@ struct OutputFile {
     private let overwrite: Bool
     private let expectedExtension: String?
     private let inputAtStart: FileIdentity?
+    /// The workbooks this file tells about: it is no more open than any of them.
+    private let books: [String]
+    private let readersAtStart: [FileReaders]
 
     /// - Parameters:
+    ///   - other: the second workbook a comparison tells about.
     ///   - workbook: the optimized workbook `--out` names, when this file is `--report`.
     ///   - keepsExtension: this file is the copy of `input` and needs its extension, as in the App (`CopyTarget`).
     ///   - overwrite: an existing regular file may be replaced.
     init(
-        path: String, input: String, keyFile: String?, workbook: String? = nil, keepsExtension: Bool = false,
+        path: String, input: String, other: String? = nil, keyFile: String?, workbook: String? = nil,
+        keepsExtension: Bool = false,
         overwrite: Bool
     ) {
         self.path = path
@@ -43,6 +48,8 @@ struct OutputFile {
         self.workbook = workbook
         self.overwrite = overwrite
         inputAtStart = FileIdentity(path: input)
+        books = [input] + (other.map { [$0] } ?? [])
+        readersAtStart = books.map { FileReaders(path: $0) ?? .owner }
         let real = Self.realExtension(input)
         let source = real.isEmpty ? URL(filePath: input).pathExtension.lowercased() : real
         // without an extension the source is only analyzed, and preflight says so
@@ -87,13 +94,14 @@ struct OutputFile {
         if !overwrite { throw .exists }
     }
 
-    /// A temporary file in the same folder, then `rename`; throws `POSIXError` when that fails.
+    /// A temporary file in the same folder, then `rename`. The permissions are those of a new file, but never wider
+    /// than those of the workbooks, at the start or now, and of the file that is replaced. Throws `POSIXError` when that fails.
     /// Throws `Refusal` if the path has meanwhile become one of the files that were read or, without `overwrite`, has
     /// been taken, and `CancellationError` if the task was cancelled before the rename.
     func write(_ data: Data) throws {
         let folder = URL(filePath: path).deletingLastPathComponent()
         let temporary = folder.appending(path: ".xlopt-\(UUID().uuidString).tmp").path
-        let descriptor = open(temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o666)
+        let descriptor = open(temporary, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         Self.pending.withLock { $0 = temporary }
         var renamed = false
@@ -105,6 +113,8 @@ struct OutputFile {
             let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
             defer { close(descriptor) }
             try handle.write(contentsOf: data)
+            FileProtection.limit(
+                descriptor, to: readersAtStart + (books + [path]).compactMap { FileReaders(path: $0) })
         }
         try Task.checkCancellation()
         try check()

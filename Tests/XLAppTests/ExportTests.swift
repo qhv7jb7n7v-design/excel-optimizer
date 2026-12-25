@@ -239,6 +239,43 @@ private func hashes(_ report: String) -> Set<Substring> {
 
         #expect(try Data(contentsOf: target) == file.data)
     }
+
+    /// The report holds the names of the sheets. A file it replaces may be more closed than the workbook.
+    @MainActor @Test(arguments: [(0o600, nil), (0o600, 0o644), (0o644, 0o600), (0o644, nil)] as [(Int, Int?)])
+    func theReportIsNoMoreOpenThanTheWorkbook(book: Int, replaced: Int?) async throws {
+        let (folder, source) = try workbook("book.xlsx")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func set(_ mode: Int, _ url: URL) throws {
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
+        }
+        try set(book, source)
+        let file = try await report(of: source).export(.json)
+        let target = folder.appending(path: file.defaultName)
+        if let replaced {
+            try Data("old".utf8).write(to: target)
+            try set(replaced, target)
+        }
+
+        try ReportWriter.write(file, to: target)
+
+        let mode = try FileManager.default.attributesOfItem(atPath: target.path)[.posixPermissions] as? Int
+        #expect(mode == book & (replaced ?? 0o666))
+        #expect(try Data(contentsOf: target) == file.data)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
+    }
+
+    /// The link stays a link, and the file behind it gets the report.
+    @MainActor @Test func aLinkToAnotherReportStays() async throws {
+        let (folder, source) = try workbook("book.xlsx")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = try await report(of: source).export(.json)
+        let (old, link) = (folder.appending(path: "old.json"), folder.appending(path: "link.json"))
+        try Data("old".utf8).write(to: old)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: old)
+        try ReportWriter.write(file, to: link)
+        #expect(try Data(contentsOf: old) == file.data)
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == old.path)
+    }
 }
 
 // MARK: - the report of an optimization

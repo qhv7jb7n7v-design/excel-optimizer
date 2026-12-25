@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import XLCore
+import XLPackage
 import XLReport
 
 /// The list of the names and links the plan can remove (design 4.2, 8; techcard NAME-001, 11.1). There may be
@@ -44,6 +45,8 @@ public final class NamesListModel {
     public var linkCount: Int { links.count }
 
     @ObservationIgnored private let source: NamesListSource
+    /// Of the workbook: the saved list is for no one else.
+    @ObservationIgnored let readers: FileReaders
     @ObservationIgnored private var fileTask: Task<Data, any Error>?
     /// The sheet is gone, or the workbook: nothing more is read.
     @ObservationIgnored private(set) var isClosed = false
@@ -63,8 +66,9 @@ public final class NamesListModel {
     /// Characters of what a name refers to that are kept and shown; a formula may be thousands long.
     nonisolated static let referenceLimit = 200
 
-    init(source: NamesListSource, opportunities: [OptimizationOpportunity]) {
+    init(source: NamesListSource, readers: FileReaders, opportunities: [OptimizationOpportunity]) {
         self.source = source
+        self.readers = readers
         let basis = opportunities.lazy.compactMap { $0.changeSet.book?.basis }.first
         let offered = Set(
             opportunities.compactMap { opportunity -> NameGroup? in

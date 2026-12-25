@@ -33,10 +33,13 @@ public struct SourceMark: Sendable, Equatable {
     /// extension to a file without one), the one the user opened it by. The one rule for `CopyTarget` and the
     /// model (review 0.2, M-18).
     let copyExtension: String
+    /// A report about the file is for no one else.
+    let readers: FileReaders
 
     /// Taken while the access to `file` is open.
     init(_ file: URL) {
         identity = FileIdentity(url: file)
+        readers = FileReaders(path: file.path) ?? .owner
         let real = file.resolvingSymlinksInPath().pathExtension.lowercased()
         realExtension = real
         copyExtension = real.isEmpty ? file.pathExtension.lowercased() : real
@@ -76,7 +79,29 @@ enum ReportWriter {
         guard report.source?.isSameFile(as: target) != true, report.copy?.isSameFile(as: target) != true,
             report.kind.panelExtensions.contains(realExtension)
         else { throw ExportError.protectedTarget }
-        try report.data.write(to: target, options: .atomic)
+        try save(report.data, to: target, for: [report.source, report.copy].compactMap { $0?.readers })
+    }
+
+    /// Whole or not at all, and no more open than `books` and the file it replaces. The report is closed until it has
+    /// its permissions, so it is made in the folder the system gives for it, as the copy is.
+    static func save(_ data: Data, to target: URL, for books: [FileReaders]) throws {
+        // the file behind a link is replaced, not the link
+        let target = target.resolvingSymlinksInPath()
+        let readers = books + [FileReaders(path: target.path)].compactMap { $0 }
+        do {
+            let folder = try FileManager.default.url(
+                for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let file = try OutputFile(creating: folder.appending(path: "report.tmp"))
+            try data.withUnsafeBytes { try file.write($0) }
+            file.limitReaders(to: readers)
+            try file.close()
+            try FileCommit.replace(target, with: file.url)
+        } catch {
+            // a volume without such a folder, or a real failure: Foundation knows more ways and has words for the alert
+            try data.write(to: target, options: .atomic)
+            FileProtection.limit(target, to: readers)
+        }
     }
 
     /// The same write off the main actor: the links and the file identity are asked of a disk that may have hung.

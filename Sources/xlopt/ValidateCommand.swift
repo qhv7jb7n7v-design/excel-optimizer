@@ -12,16 +12,18 @@ struct ValidateCommand {
 
     func run() async -> Outcome {
         let start = ContinuousClock.now
+        let books = [(options.source, options.copy), (options.copy, options.source)]
         // neither file replaces one of the two workbooks, nor the list the report
         let files = options.report.map { path in
-            [options.source, options.copy].map {
-                OutputFile(path: path, input: $0, keyFile: nil, overwrite: options.overwrite)
+            books.map {
+                OutputFile(path: path, input: $0, other: $1, keyFile: nil, overwrite: options.overwrite)
             }
         }
         let listFiles = options.removedList.map { path in
-            [options.source, options.copy].map {
+            books.map {
                 OutputFile(
-                    path: path, input: $0, keyFile: nil, workbook: options.report, overwrite: options.overwrite)
+                    path: path, input: $0, other: $1, keyFile: nil, workbook: options.report,
+                    overwrite: options.overwrite)
             }
         }
         do throws(OutputFile.Refusal) {

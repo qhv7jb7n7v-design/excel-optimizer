@@ -495,7 +495,8 @@ written by then, it stays, and its report is still written.
 
 **Who can open the copy.** The copy gets the permissions of the original file, never wider ones. The macOS mark of a file
 from the Internet is carried over too. Access lists (ACL) and other attributes are not. If something could not be carried
-over, `xlopt` warns you.
+over, `xlopt` warns you. The report and the list of what was removed are no more open than the workbook either: they hold
+the names of its sheets.
 
 If the workbook may not open in Excel, `optimize` warns you before it writes the copy. The exit code does not depend on it.
 

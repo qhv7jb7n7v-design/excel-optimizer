@@ -113,6 +113,11 @@ package final class OutputFile: PositionalByteSink {
         }
     }
 
+    /// See `FileProtection.limit`.
+    package func limitReaders(to files: [FileReaders]) {
+        FileProtection.limit(descriptor, to: files)
+    }
+
     /// Closes the descriptor; later writes fail with EBADF.
     package func close() throws(OutputFileError) {
         guard descriptor >= 0 else { return }

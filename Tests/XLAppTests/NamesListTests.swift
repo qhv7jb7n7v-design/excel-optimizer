@@ -386,12 +386,15 @@ private func screen(_ model: OptimizationModel, _ language: ReportLanguage = .en
         let alias = folder.url.appending(path: "alias.txt")
         try FileManager.default.linkItem(at: source, to: alias)
         await #expect(throws: NamesListView.ListWriteError.self) {
-            try await NamesListView.write(data, to: alias, isSource: model.isSource(alias))
+            try await NamesListView.write(data, to: alias, isSource: model.isSource(alias), for: list.readers)
         }
         await #expect(throws: NamesListView.ListWriteError.self) {
-            try await NamesListView.write(data, to: folder.url.appending(path: "a.xlsx"), isSource: false)
+            try await NamesListView.write(
+                data, to: folder.url.appending(path: "a.xlsx"), isSource: false, for: list.readers)
         }
-        try await NamesListView.write(data, to: folder.url.appending(path: "list.txt"), isSource: false)
+        let target = folder.url.appending(path: "list.txt")
+        try await NamesListView.write(data, to: target, isSource: false, for: .owner)
+        #expect(try FileManager.default.attributesOfItem(atPath: target.path)[.posixPermissions] as? Int == 0o600)
         #expect(try sha(source) == digest)
     }
 }
