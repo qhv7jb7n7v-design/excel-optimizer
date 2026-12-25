@@ -292,7 +292,7 @@ public enum Executor {
 
         // 8. Last checks and the commit; from here on cancellation is ignored: one rename, all or nothing
         let protectionLosses = try pipeline.commit(
-            copy, result: result, protection: originFile, progress: progress)
+            copy, result: result, protection: originFile.map { .of($0) } ?? .source, progress: progress)
         let done = clock.now
 
         // 9. The report

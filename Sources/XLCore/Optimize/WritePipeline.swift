@@ -222,17 +222,30 @@ struct WritePipeline {
         return file
     }
 
+    /// Whose permissions and quarantine mark the copy gets.
+    enum Protection {
+        case source
+        /// Of this file: the workbook the person opened.
+        case of(ReadOnlyFile)
+        /// Of none: it stays as it was created, for its owner alone.
+        case closed
+    }
+
     /// Step 8: sources and target once more, then one rename, all or nothing. Does not look at cancellation.
-    /// - Parameter protection: the file whose permissions and quarantine mark the copy gets, if not the source.
     func commit(
-        _ copy: PendingCopy, result: ReadOnlyFile, protection: ReadOnlyFile? = nil,
+        _ copy: PendingCopy, result: ReadOnlyFile, protection: Protection = .source,
         progress: some ExecutionProgress
     ) throws(ExecutionError) -> [ProtectionLoss] {
         progress.report(.committing, done: 0, total: 1)
         hooks.beforeCommit()
         try checkSources()
         try checkTarget()
-        let protectionLosses = FileProtection.carry(from: protection ?? package.file, to: result)
+        let protectionLosses =
+            switch protection {
+            case .source: FileProtection.carry(from: package.file, to: result)
+            case .of(let file): FileProtection.carry(from: file, to: result)
+            case .closed: [ProtectionLoss]()
+            }
         try copy.commit(to: target, overwrite: overwrite)
         FileCommit.synchronizeFolder(folder)
         progress.report(.committing, done: 1, total: 1)
