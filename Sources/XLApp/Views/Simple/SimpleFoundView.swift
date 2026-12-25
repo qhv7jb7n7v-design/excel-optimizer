@@ -41,7 +41,10 @@ struct SimplePage<Content: View>: View {
             .frame(maxWidth: Self.columnWidth, alignment: .leading)
             .padding(margin)
             .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+            .passesDroppedFiles()
         }
+        .passesDroppedFiles()
         .scrollBounceBehavior(.basedOnSize)
     }
 }

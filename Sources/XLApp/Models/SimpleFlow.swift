@@ -87,13 +87,15 @@ public final class SimpleFlow {
     /// (L2) points at.
     public func retry(suspects: Set<OpportunityID>, model: OptimizationModel) -> SimpleRetry? {
         guard case .failed(let failure) = model.phase, let refusal = Self.refusal(failure),
-            model.selection.contains(Self.compression), model.selection.count > 1
+            // the compression comes back also when the user has cleared it: it changes no content
+            model.selection != [Self.compression], !model.notOffered.contains(Self.compression),
+            model.proposal?.opportunities.contains(where: { $0.id == Self.compression }) == true
         else { return nil }
         let memory = memory(of: model)
         let isFirst = memory.refusals - (memory.isRefusalCounted ? 1 : 0) == 0
         // a suspect that is not selected, or the compression itself, names nothing that could be left out
         guard refusal == .semantics, isFirst, suspects.count == 1, let suspect = suspects.first,
-            suspect != Self.compression, model.selection.contains(suspect)
+            suspect != Self.compression, model.selection.contains(suspect), model.selection.count > 1
         else { return .packOnly }
         return .without(suspect)
     }
@@ -234,7 +236,9 @@ public final class SimpleFlow {
         guard let model, let plan, case .failed = model.phase else { return }
         switch way {
         case .without(let suspect): model.retry(without: [suspect])
-        case .packOnly: model.retry(without: model.selection.subtracting([Self.compression]))
+        case .packOnly:
+            model.retry(without: model.selection.subtracting([Self.compression]))
+            model.select([Self.compression], true)
         }
         requestAgain(plan: plan, model: model)
     }
@@ -242,7 +246,9 @@ public final class SimpleFlow {
     /// From an error, where no question is on the screen: only what was asked before this very write counts. A write
     /// that began in the advanced view was agreed to in its sheet, once; so the sheet comes again.
     private func requestAgain(plan: SimplePlan, model: OptimizationModel) {
-        let asked = memory(of: model).asked.flatMap { model.selection.isSubset(of: $0.selection) ? $0.questions : nil }
+        // the compression asks for nothing, so its coming back takes no consent away
+        let chosen = model.selection.subtracting([Self.compression])
+        let asked = memory(of: model).asked.flatMap { chosen.isSubset(of: $0.selection) ? $0.questions : nil }
         request(plan.questions.filter { asked?.contains($0.id) == true }, model: model)
     }
 

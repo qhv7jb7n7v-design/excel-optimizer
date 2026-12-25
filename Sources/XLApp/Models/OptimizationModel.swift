@@ -119,7 +119,7 @@ public final class OptimizationModel {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var isShutDown = false
     /// What the analysis said about the workbook not opening in Excel; said once more before a copy is saved.
-    @ObservationIgnored private let opening: [Finding]
+    @ObservationIgnored let opening: [Finding]
     @ObservationIgnored private var granted: Set<WriteConfirmation> = []
     @ObservationIgnored private var writeRun = 0
     /// proposals → source check; tests wait for it.

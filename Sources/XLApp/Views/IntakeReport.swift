@@ -11,23 +11,29 @@ struct IntakeReport: View, Equatable {
     var optimization: OptimizationModel?
     /// "Analyze the file again" of an error (not part of the equality: it only reaches the session).
     var reopen: @MainActor () -> Void = {}
+    /// The simple view of the same file; nil: the advanced one.
+    var simple: SimpleContext?
 
     /// Without a hash (the file did not open, or the disk failed half way) the name and size do not tell
     /// two files apart, so such reports are never equal: the screen is built again, not kept from another file.
     nonisolated static func == (left: Self, right: Self) -> Bool {
         guard let leftHash = left.result.file.sha256, let rightHash = right.result.file.sha256 else { return false }
         return left.language == right.language && left.optimization === right.optimization
+            && (left.simple == nil) == (right.simple == nil)
             && left.result.file.name.value == right.result.file.name.value
             && left.result.file.size == right.result.file.size && leftHash == rightHash
     }
 
     var body: some View {
-        ReportView(
-            screen: ReportPresenter(language: language).screen(result), language: language,
-            optimize: optimization.map {
-                OptimizeContext(
-                    model: $0, source: PlanSource(name: result.file.name.value, size: result.file.size),
-                    reopen: reopen)
-            })
+        let screen = ReportPresenter(language: language).screen(result)
+        let source = PlanSource(name: result.file.name.value, size: result.file.size)
+        if let simple {
+            SimpleRootView(
+                context: simple, report: screen, policy: result.snapshot.policy, source: source, language: language)
+        } else {
+            ReportView(
+                screen: screen, language: language,
+                optimize: optimization.map { OptimizeContext(model: $0, source: source, reopen: reopen) })
+        }
     }
 }

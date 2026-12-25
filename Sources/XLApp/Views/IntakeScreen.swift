@@ -5,9 +5,24 @@ import XLReport
 /// A window: takes a file by drop, the open panel or the system, shows the analysis and then the report
 /// (design 1.7 §2).
 struct IntakeScreen: View {
-    @State private var session = AnalysisSession(language: Localizer.app.language)
+    @State private var session: AnalysisSession
+    /// Above the switch of the views: the steps, the signature and the refusals outlive it.
+    @State private var desk: SimpleDesk
+    @AppStorage private var mode: ViewMode
     @State private var isChoosing = false
     @State private var isTargeted = false
+
+    init(
+        session: AnalysisSession? = nil, desk: SimpleDesk? = nil, defaults: UserDefaults = .standard
+    ) {
+        _session = State(initialValue: session ?? AnalysisSession(language: Localizer.app.language))
+        _desk = State(initialValue: desk ?? SimpleDesk())
+        _mode = AppStorage(wrappedValue: ViewMode.initial, ViewMode.key, store: defaults)
+    }
+
+    private var hasReport: Bool {
+        if case .report = session.state { true } else { false }
+    }
 
     private var localizer: Localizer { Localizer(language: session.language) }
 
@@ -34,6 +49,13 @@ struct IntakeScreen: View {
             // a file from Finder or the Dock comes to this window, not to a new one
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             .focusedSceneValue(\.intakeOpen, IntakeOpenAction { isChoosing = true })
+            // the empty window and the analysis are the same in both views: nothing to switch there
+            .toolbar {
+                if hasReport {
+                    ToolbarItem { ViewModeSwitch(mode: $mode, localizer: localizer) }
+                }
+            }
+            .modifier(SimpleDeskRefresh(desk: desk, session: session, mode: mode))
             // ⇧⌘E, the toolbar button and the save panel of the report
             .exportingReport(of: session)
             // a disk that is slow to answer about a file that was dropped: the wait is seen and can be cancelled
@@ -51,6 +73,8 @@ struct IntakeScreen: View {
             }
             // the sheet of confirmations, the save panel of the copy, ⌘S
             .optimizeFlow(of: session)
+            // ⌘S of the simple view: outside, to win over the one of `optimizeFlow`
+            .modifier(SimpleSaveCommand(desk: desk, session: session, mode: mode))
             // the end of an analysis is spoken: the screen changes with no action of the user
             .onChange(of: announcement) { _, words in
                 if let words { Announcement.post(words) }
@@ -76,7 +100,8 @@ struct IntakeScreen: View {
             // another file starts at the overview
             IntakeReport(
                 result: result, language: session.language, optimization: session.optimization,
-                reopen: { session.reopenSource() }
+                reopen: { session.reopenSource() },
+                simple: mode == .simple ? SimpleContext(session: session, desk: desk) : nil
             )
             .equatable()
             .id("\(result.file.name.value)\n\(result.file.sha256 ?? "")")

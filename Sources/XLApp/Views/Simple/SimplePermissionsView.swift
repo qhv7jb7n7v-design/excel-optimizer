@@ -4,6 +4,8 @@ import SwiftUI
 /// screen: the view keeps none of its own. The buttons of the step belong to the frame.
 struct SimplePermissionsView: View {
     let screen: SimplePermissionsScreen
+    /// `SimpleFlow.signatureHints`: every press without the signature is answered, also with the hint on the screen.
+    var hintPresses = 0
     /// The id of the question and its new state.
     let toggle: (String, Bool) -> Void
 
@@ -32,7 +34,7 @@ struct SimplePermissionsView: View {
                 if let rest = screen.rest { SimpleDisclosureView(disclosure: rest) }
             }
             .onAppear { pointToSignature(proxy) }
-            .onChange(of: screen.signatureHint) { pointToSignature(proxy) }
+            .onChange(of: hintPresses) { pointToSignature(proxy) }
         }
     }
 

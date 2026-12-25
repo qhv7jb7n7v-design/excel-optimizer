@@ -639,7 +639,8 @@ private let signature = SimpleQuestion(
         #expect(bench.flow.retry(suspects: [suspect], model: other.model) == .without(suspect))
     }
 
-    @Test func withoutTheCompressionThereIsNoRetry() async throws {
+    /// The user has cleared the compression: a copy without the cleaning brings it back and takes nothing else.
+    @Test func withoutTheCleaningTheCompressionComesBack() async throws {
         let bench = try await Bench(printerBook, WriteScript([l2]))
         defer { bench.folder.remove() }
         let printer = try bench.printer()
@@ -650,6 +651,12 @@ private let signature = SimpleQuestion(
         bench.perform(.save, plan)
         await bench.write(plan)
         #expect(bench.model.at == .failed)
-        #expect(bench.flow.retry(suspects: printer.opportunities, model: bench.model) == nil)
+        #expect(bench.model.selection == printer.opportunities)
+        #expect(bench.flow.retry(suspects: printer.opportunities, model: bench.model) == .packOnly)
+        bench.perform(.retry(.packOnly), plan)
+        #expect(bench.model.at == .choosing && bench.model.selection == [compression])
+        await bench.write(plan)
+        #expect(bench.model.at == .result)
+        #expect(bench.script.entries.last == .init(selection: [compression], granted: []))
     }
 }

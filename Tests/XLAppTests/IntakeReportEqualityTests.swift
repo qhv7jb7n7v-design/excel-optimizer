@@ -22,6 +22,14 @@ struct IntakeReportEqualityTests {
         #expect(report(hash: "ab") != report(hash: "cd"))
     }
 
+    @Test func theViewIsPartOfTheEquality() {
+        let session = AnalysisSession(language: .en)
+        var simple = report(hash: "ab")
+        simple.simple = SimpleContext(session: session, desk: SimpleDesk())
+        #expect(simple != report(hash: "ab"))
+        #expect(simple == simple)
+    }
+
     @Test func reportsWithoutHashAreNeverEqual() {
         // two different files with the same name, neither read to its end
         #expect(report(hash: nil, size: nil) != report(hash: nil, size: nil))
