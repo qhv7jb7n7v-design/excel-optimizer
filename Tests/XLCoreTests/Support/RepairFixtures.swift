@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 import Testing
 
@@ -9,7 +10,35 @@ import Testing
 struct RepairFixture: Sendable, CustomTestStringConvertible {
     struct Splice: Decodable, Sendable {
         let offset, length: Int
-        let new: String
+        let new: New
+    }
+
+    enum New: Decodable, Sendable {
+        case text(String)
+        /// A long one: only its digest is written down.
+        case digest(String)
+
+        init(from decoder: any Decoder) throws {
+            struct Long: Decodable { let sha256: String }
+            if let text = try? decoder.singleValueContainer().decode(String.self) {
+                self = .text(text)
+            } else {
+                self = .digest(try Long(from: decoder).sha256)
+            }
+        }
+
+        /// The only long pieces are texts cut behind a blank: ">" and the start of the text, with `xml:space` before it.
+        func bytes(insteadOf old: ArraySlice<UInt8>) throws -> [UInt8] {
+            switch self {
+            case .text(let text): return Array(text.utf8)
+            case .digest(let digest):
+                let copies = (32_700...32_768).map { Array(" xml:space=\"preserve\"".utf8) + old.prefix($0) }
+                return try #require(
+                    copies.last { copy in
+                        SHA256.hash(data: copy).map { String(format: "%02x", $0) }.joined() == digest
+                    })
+            }
+        }
     }
 
     struct Edit: Decodable, Sendable {
@@ -77,7 +106,8 @@ struct RepairFixture: Sendable, CustomTestStringConvertible {
         var copy: [PackagePart] = []
         for var part in source where !removed.contains(part.name) {
             for splice in (splices[part.name] ?? []).sorted(by: { $0.offset > $1.offset }) {
-                part.data.replaceSubrange(splice.offset..<(splice.offset + splice.length), with: Array(splice.new.utf8))
+                let range = splice.offset..<(splice.offset + splice.length)
+                part.data.replaceSubrange(range, with: try splice.new.bytes(insteadOf: part.data[range]))
             }
             copy.append(part)
         }
