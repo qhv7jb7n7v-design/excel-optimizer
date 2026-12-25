@@ -3,7 +3,7 @@ import XLPackage
 
 /// A-09: what in the workbook may keep Excel from opening it (card A-09). Reads only. Every rule is one exact place of
 /// the file that Excel was seen to refuse; there are no guesses. Nearly all of it is found on the way by the readings
-/// the other analyzers need; of its own it reads the shared strings and the tables.
+/// the other analyzers need; of its own it reads the shared strings, the tables and the calculation chain.
 public struct OpeningAnalyzer: Analyzer {
     public let id = ModuleID(rawValue: "A-09")
 
@@ -55,6 +55,7 @@ private struct OpeningRun {
         try await styles()
         try await strings()
         try await sheets()
+        if try await CalcChainOpening.load(from: package, context: context).isUnread { report.isPartial = true }
         try await parts()
         // what was added sheet by sheet and part by part goes by rules; the order within a rule stays
         report.entries = Self.byRule(report.entries, \.rule)
@@ -80,7 +81,7 @@ private struct OpeningRun {
             for rule in OpeningRule.allCases {
                 guard let hits = found.facts.hits[rule] else { continue }
                 // the rules that formulas of cells have too are worded for names
-                let isShared = rule == .badAddress || rule == .argumentCount
+                let isShared = [.badAddress, .argumentCount, .missingArgument].contains(rule)
                 add(rule, main, count: hits.count, listed: found.names[rule] ?? [], form: isShared ? "InNames" : "")
             }
         } catch let error as PartReadError {
@@ -102,22 +103,18 @@ private struct OpeningRun {
         if let hits = found.facts.hits[.elementOrder] {
             add(.elementOrder, part, hits, form: "InStyles", arguments: [.integer(Int64(hits.count))])
         }
+        if let hits = found.facts.hits[.lostFormatPart] {
+            add(.lostFormatPart, part, hits, arguments: [.integer(Int64(hits.count))])
+        }
     }
 
     private mutating func strings() async throws {
-        guard let main = context.format.mainPart, let part = context.graph.parts(of: main, "sharedStrings").first
-        else { return }
-        do {
-            let (package, limits) = (package, context.limits)
-            let facts = try await context.memo.value(for: MemoKey<OpeningFacts>("OPENING.strings")) {
-                try StringOpening.read(limits: limits) { try package.stream(part) }
-            }
-            for rule in [OpeningRule.longText, .emptyRun] {
-                guard let hits = facts.hits[rule] else { continue }
-                add(rule, part, hits, arguments: [.integer(Int64(hits.count))])
-            }
-        } catch let error as PartReadError {
-            try failed(PartFailure(part: part, error: error), .strings)
+        let found = try await StringOpening.load(from: package, context: context)
+        guard let part = found.part else { return }
+        if let error = found.failure { return try failed(PartFailure(part: part, error: error), .strings) }
+        for rule in [OpeningRule.longText, .emptyRun] {
+            guard let hits = found.facts.hits[rule] else { continue }
+            add(rule, part, hits, arguments: [.integer(Int64(hits.count))])
         }
     }
 
@@ -210,6 +207,7 @@ private struct OpeningRun {
     /// These name their places; one with a range nobody can read has none.
     private static let withPlaces: Set<OpeningRule> = [
         .missingRuleFormat, .argumentCount, .badAddress, .validationTable, .emptyRules, .validationLostSheet,
+        .missingArgument, .tableName,
     ]
 
     /// A place on a sheet: its name, how many, and the first addresses.

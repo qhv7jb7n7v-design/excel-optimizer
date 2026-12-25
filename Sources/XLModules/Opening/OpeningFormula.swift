@@ -7,6 +7,11 @@ struct OpeningFormula: Equatable {
     private(set) var hasBadAddress = false
     /// FLOOR or CEILING with anything but two arguments.
     private(set) var hasWrongArguments = false
+    /// ROUND, IFERROR or INDEX with one argument: Google lets the second one be left out, Excel does not.
+    private(set) var lacksArgument = false
+    /// A reference that names a sheet: `Data!A1`, `'My data'!A:B`, `First:Last!$A$1`. A name (`Book!Rate`) is none, and
+    /// neither is what is left of a lost reference.
+    private(set) var hasSheetReference = false
     /// The address of a cell without a sheet in front.
     private(set) var hasBareCell = false
     /// `;` outside array constants.
@@ -21,26 +26,93 @@ struct OpeningFormula: Equatable {
         text.withUTF8 { scan($0) }
     }
 
-    /// For the formulas of cells, where only the first two of the above can come out: false when they cannot. Most
-    /// `$` stand in plain addresses, and these are recognized right here.
+    /// For the formulas of cells, where only the first three of the above can come out: false when they cannot. Most
+    /// `$` stand in plain addresses, and most calls have their commas; both are recognized right here.
     static func mayTell(_ text: String) -> Bool {
         var text = text
         return text.withUTF8 { bytes in
             var index = 0
+            var open = CallsInDoubt()
             while index < bytes.count {
+                // capital letters, digits and signs without a meaning here: nearly all of a formula
+                if 0x2D...0x5A ~= bytes[index] {
+                    index += 1
+                    continue
+                }
                 switch bytes[index] {
                 case UInt8(ascii: "$"):
                     guard let end = endOfPlainAddress(at: index, bytes) else { return true }
                     index = end
+                    continue
                 case UInt8(ascii: "("):
                     // FLOOR( and CEILING(
-                    if endsLikeRounding(before: index, bytes) { return true }
-                    index += 1
-                default: index += 1
+                    if endsLikeRounding(before: index, bytes) || !open.push(mayLackArgument(before: index, bytes)) {
+                        return true
+                    }
+                case UInt8(ascii: ")"): if open.pop() { return true }
+                case UInt8(ascii: ","): open.comma()
+                case UInt8(ascii: "\""), UInt8(ascii: "'"):
+                    guard let end = end(ofQuote: bytes[index], from: index, bytes) else { return true }
+                    index = end
+                case UInt8(ascii: "["):
+                    guard let end = endOfBrackets(from: index, bytes) else { return true }
+                    index = end
+                case UInt8(ascii: "{"):
+                    guard let end = endOfConstant(from: index, bytes) else { return true }
+                    index = end
+                default: break
                 }
+                index += 1
             }
             return false
         }
+    }
+
+    /// The open parentheses of a formula, one bit each: which are calls that need a second argument and have none yet.
+    private struct CallsInDoubt {
+        private var bits: UInt64 = 0
+        private var depth = 0
+
+        /// False: deeper than this can tell.
+        @inline(__always)
+        mutating func push(_ needsArgument: Bool) -> Bool {
+            guard depth < 64 else { return false }
+            if needsArgument { bits |= 1 << UInt64(depth) }
+            depth += 1
+            return true
+        }
+
+        @inline(__always)
+        mutating func comma() {
+            if depth > 0 { bits &= ~(1 << UInt64(depth - 1)) }
+        }
+
+        /// Whether a call ends in doubt.
+        @inline(__always)
+        mutating func pop() -> Bool {
+            guard depth > 0 else { return false }
+            depth -= 1
+            let bit: UInt64 = 1 << UInt64(depth)
+            defer { bits &= ~bit }
+            return bits & bit != 0
+        }
+    }
+
+    /// `ROUND(`, `ROUNDUP(`, `ROUNDDOWN(`, `IFERROR(`, `INDEX(`, or a longer name that ends so.
+    @inline(__always)
+    private static func mayLackArgument(before index: Int, _ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
+        guard index >= 5 else { return false }
+        let ending: StaticString
+        switch bytes[index - 1] & 0xDF {
+        case UInt8(ascii: "D"): ending = "ROUND"
+        case UInt8(ascii: "R"): ending = "ERROR"
+        case UInt8(ascii: "X"): ending = "INDEX"
+        case UInt8(ascii: "P"): ending = "UNDUP"
+        case UInt8(ascii: "N"): ending = "DDOWN"
+        default: return false
+        }
+        for offset in 0..<5 where bytes[index - 5 + offset] & 0xDF != ending.utf8Start[offset] { return false }
+        return true
     }
 
     private static func endsLikeRounding(before index: Int, _ bytes: UnsafeBufferPointer<UInt8>) -> Bool {
@@ -105,15 +177,21 @@ struct OpeningFormula: Equatable {
         var runStart: Int?
         /// What stands in front: `Sheet!`, `A1:`, a bracket.
         var isAfterPrefix = false
+        /// `Sheet!` stands in front.
+        var isAfterSheet = false
+        /// `#` stands in front: `#REF!`.
+        var isError = false
         /// It has a character nobody knows the meaning of in a formula: nothing is said of such a word.
         var isUnknown = false
 
         var isEmpty: Bool { shape == .start }
         var isReference: Bool { shape == .letters || shape == .digits }
 
-        var isCell: Bool {
-            shape == .digits && letters > 0 && isUpperCase && column <= XMLCellAddress.maxColumn
-                && 1...XMLCellAddress.maxRow ~= row
+        var isCell: Bool { isUpperCase && isPlace }
+
+        /// The address of a cell in either case.
+        var isPlace: Bool {
+            shape == .digits && letters > 0 && column <= XMLCellAddress.maxColumn && 1...XMLCellAddress.maxRow ~= row
         }
 
         mutating func addLetter(_ byte: UInt8) {
@@ -158,7 +236,9 @@ struct OpeningFormula: Equatable {
 
     /// An open parenthesis.
     private struct Call {
-        let isRounding: Bool
+        enum Need { case none, exactlyTwo, second }
+
+        let need: Need
         var arguments = 1
     }
 
@@ -184,11 +264,12 @@ struct OpeningFormula: Equatable {
                 index = end
             case UInt8(ascii: "["):
                 if word.runHasLetter, !word.isUnknown { hasTableReference = true }
-                guard let end = endOfBrackets(from: index, bytes) else {
+                guard let end = Self.endOfBrackets(from: index, bytes) else {
                     // what follows is not read, as in a reference that is not closed
                     finish(word, before: byte)
                     return
                 }
+                if (index..<end).contains(where: { Self.isLostSheet(at: $0, bytes) }) { hasLostSheet = true }
                 index = end
                 if word.isEmpty { word.isAfterPrefix = true }
                 word.runStart = -1
@@ -212,9 +293,12 @@ struct OpeningFormula: Equatable {
                     index = end
                 case UInt8(ascii: "("):
                     let name = word.isUnknown ? nil : word.runStart.flatMap { $0 >= 0 ? bytes[$0..<index] : nil }
-                    calls.append(Call(isRounding: name.map(Self.isRounding) ?? false))
+                    calls.append(Call(need: name.map(Self.need(of:)) ?? .none))
                 case UInt8(ascii: ")"):
-                    if let call = calls.popLast(), call.isRounding, call.arguments != 2 { hasWrongArguments = true }
+                    if let call = calls.popLast(), call.arguments != 2 {
+                        if call.need == .exactlyTwo { hasWrongArguments = true }
+                        if call.need == .second, call.arguments < 2 { lacksArgument = true }
+                    }
                 case UInt8(ascii: "{"): braces += 1
                 case UInt8(ascii: "}"): braces = max(0, braces - 1)
                 case UInt8(ascii: ","):
@@ -223,7 +307,10 @@ struct OpeningFormula: Equatable {
                 case UInt8(ascii: "#"): if Self.isLostSheet(at: index, bytes) { hasLostSheet = true }
                 default: break
                 }
+                let namesSheet = byte == UInt8(ascii: "!") && !word.isEmpty && !word.isError && !word.isUnknown
                 word = Word()
+                word.isAfterSheet = namesSheet
+                word.isError = byte == UInt8(ascii: "#")
                 word.isAfterPrefix = byte == UInt8(ascii: "!") || byte == UInt8(ascii: ":")
             }
             index += 1
@@ -234,6 +321,7 @@ struct OpeningFormula: Equatable {
     private mutating func finish(_ word: Word, before next: UInt8) {
         guard !word.isEmpty, !word.isUnknown else { return }
         if word.hasDollar, !word.isReference { hasBadAddress = true }
+        if word.isAfterSheet, word.isPlace || word.isReference && next == UInt8(ascii: ":") { hasSheetReference = true }
         if word.isCell, !word.isAfterPrefix, next != UInt8(ascii: "("), next != UInt8(ascii: "!") { hasBareCell = true }
     }
 
@@ -251,7 +339,7 @@ struct OpeningFormula: Equatable {
     }
 
     /// The bracket that closes the one at `start`. An apostrophe inside makes the next character an ordinary one.
-    private mutating func endOfBrackets(from start: Int, _ bytes: UnsafeBufferPointer<UInt8>) -> Int? {
+    private static func endOfBrackets(from start: Int, _ bytes: UnsafeBufferPointer<UInt8>) -> Int? {
         var depth = 0
         var index = start
         while index < bytes.count {
@@ -261,7 +349,25 @@ struct OpeningFormula: Equatable {
             case UInt8(ascii: "]"):
                 depth -= 1
                 if depth == 0 { return index }
-            case UInt8(ascii: "#"): if Self.isLostSheet(at: index, bytes) { hasLostSheet = true }
+            default: break
+            }
+            index += 1
+        }
+        return nil
+    }
+
+    /// The end of an array constant. nil: it has none, or brackets, which no constant has.
+    private static func endOfConstant(from start: Int, _ bytes: UnsafeBufferPointer<UInt8>) -> Int? {
+        var index = start + 1
+        while index < bytes.count {
+            switch bytes[index] {
+            case UInt8(ascii: "}"): return index
+            case UInt8(ascii: "\""):
+                guard let end = end(ofQuote: bytes[index], from: index, bytes) else { return nil }
+                index = end
+            case UInt8(ascii: "("), UInt8(ascii: ")"), UInt8(ascii: "{"), UInt8(ascii: "["), UInt8(ascii: "'"),
+                UInt8(ascii: "$"):
+                return nil
             default: break
             }
             index += 1
@@ -273,14 +379,17 @@ struct OpeningFormula: Equatable {
         bytes[index...].starts(with: "#REF!!".utf8)
     }
 
-    /// The two functions as they are written in a file, in either case; `FLOOR.MATH` is another one.
-    private static func isRounding(_ name: Slice<UnsafeBufferPointer<UInt8>>) -> Bool {
+    /// The functions as they are written in a file, in either case; `FLOOR.MATH` is another one.
+    private static func need(of name: Slice<UnsafeBufferPointer<UInt8>>) -> Call.Need {
         func matches(_ word: StaticString) -> Bool {
             name.count == word.utf8CodeUnitCount
                 && zip(name, UnsafeBufferPointer(start: word.utf8Start, count: word.utf8CodeUnitCount))
                     .allSatisfy { $0 & 0xDF == $1 }
         }
-        return matches("FLOOR") || matches("CEILING")
+        if matches("FLOOR") || matches("CEILING") { return .exactlyTwo }
+        // not checked in Excel: ROUNDUP and ROUNDDOWN; the others are (card A-09)
+        let others: [StaticString] = ["ROUND", "IFERROR", "INDEX", "ROUNDUP", "ROUNDDOWN"]
+        return others.contains(where: matches) ? .second : .none
     }
 
     /// The text comes from a `String`, so the bytes are UTF-8.

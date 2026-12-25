@@ -10,6 +10,13 @@ struct SheetOpeningSetup: Sendable {
     var formatCount: Int?
     /// The cells of totals rows whose column says nothing of a total, by row.
     var totals: [Int: ColumnSet] = [:]
+    var tables: [HeadingCheck.Table] = []
+    /// The shared strings; nil: not known.
+    var strings: StringOpening?
+    /// The formats of cells; nil: not known.
+    var cellFormatCount: Int?
+    /// The cells of the calculation chain that are on the sheet (`CalcChainOpening.cells`).
+    var chain: ArraySlice<ChainBlock> = []
 }
 
 final class SheetOpeningCheck {
@@ -28,27 +35,44 @@ final class SheetOpeningCheck {
     private var place: String?
     private var hasRules = false
     private var order = ElementOrder()
+    private var sections = ElementOrder()
     private var filters = FilterListCheck()
     private var length = 0
     private var escapes = EscapeCount()
     private var hasLongHeader = false
 
-    init(_ setup: SheetOpeningSetup, _ vocabulary: XMLVocabulary) {
+    var headings: HeadingCheck
+    var chain: ChainCheck
+    /// The cells of the sheet are where the addresses say, all of them.
+    private var isClear = true
+
+    init(_ setup: SheetOpeningSetup, _ ids: OpeningSheetNames.IDs) {
         self.setup = setup
-        ids = OpeningSheetNames.IDs(vocabulary)
+        headings = HeadingCheck(setup)
+        chain = ChainCheck(setup.chain)
+        self.ids = ids
     }
 
     // MARK: cells
 
     func add(_ rule: OpeningRule, _ place: @autoclosure () -> String) { facts.add(rule, place()) }
 
-    func formula(ofCell cell: XMLCellAddress, _ text: String) {
-        if OpeningFormula.mayTell(text) { add(OpeningFormula(text), cell.text) }
+    /// Which cell a value or a formula belongs to is not certain: nothing is said of cells that seem to lack one.
+    func doubtCells() { isClear = false }
+
+    /// - Parameter isGroup: the formula of a group, written in its first cell.
+    func formula(ofCell cell: XMLCellAddress, _ text: String, isGroup: Bool) {
+        let namesSheet = isGroup && text.utf8.contains(UInt8(ascii: "!"))
+        guard namesSheet || OpeningFormula.mayTell(text) else { return }
+        let formula = OpeningFormula(text)
+        add(formula, cell.text)
+        if isGroup, formula.hasSheetReference { facts.add(.sharedFormula, cell.text) }
     }
 
     private func add(_ formula: OpeningFormula, _ place: @autoclosure () -> String?) {
         if formula.hasBadAddress { facts.add(.badAddress, place()) }
         if formula.hasWrongArguments { facts.add(.argumentCount, place()) }
+        if formula.lacksArgument { facts.add(.missingArgument, place()) }
     }
 
     // MARK: around the cells
@@ -62,6 +86,7 @@ final class SheetOpeningCheck {
             if depth == 2, section == .headers { startHeader() }
             return
         }
+        if name == ids.tablePart, let id = element.text(ids.relationship) { headings.name(id) }
         if name == ids.controls || name == ids.sparklines { lists.append((depth, true)) }
         switch section {
         case .properties: if depth == 2 { order.add(ids.properties.firstIndex(of: name)) }
@@ -85,6 +110,7 @@ final class SheetOpeningCheck {
             section = .other
             return
         }
+        sections.add(ids.sections[name])
         switch name {
         case ids.sheetProperties:
             section = .properties
@@ -173,23 +199,40 @@ final class SheetOpeningCheck {
 
     func finish(merges: [CellArea]) throws(CancellationError) -> OpeningFacts {
         for area in try MergeOverlap.ranges(merges) { facts.add(.mergeOverlap, area.reference) }
+        if sections.isWrong { facts.add(.sectionOrder) }
+        headings.finish(into: &facts, isClear: isClear)
+        if isClear { try chain.finish(into: &facts) }
         return facts
     }
 }
 
 /// The names `SheetScanner` adds to its vocabulary for these rules.
 enum OpeningSheetNames {
+    /// The children of `worksheet` in their order (ECMA-376 Part 1, 18.3.1.99).
+    private static let sections = [
+        "sheetPr", "dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData", "sheetCalcPr", "sheetProtection",
+        "protectedRanges", "scenarios", "autoFilter", "sortState", "dataConsolidate", "customSheetViews", "mergeCells",
+        "phoneticPr", "conditionalFormatting", "dataValidations", "hyperlinks", "printOptions", "pageMargins",
+        "pageSetup", "headerFooter", "rowBreaks", "colBreaks", "customProperties", "cellWatches", "ignoredErrors",
+        "smartTags", "drawing", "legacyDrawing", "legacyDrawingHF", "drawingHF", "picture", "oleObjects", "controls",
+        "webPublishItems", "tableParts", "extLst",
+    ]
+
     static let all: [XMLName] =
         [
             "sheetPr", "tabColor", "outlinePr", "pageSetUpPr", "sheetViews", "pane", "headerFooter", "controls",
-            "autoFilter", "filters", "filter", "dateGroupItem", "dataValidations",
+            "autoFilter", "filters", "filter", "dateGroupItem", "dataValidations", "tablePart",
         ].map { XMLName(.spreadsheetML, $0) } + [XMLName(.spreadsheetML2009, "sparklineGroups")]
         + ["xSplit", "ySplit", "topLeftCell", "state", "type"].map { XMLName(nil, $0) }
+        + [XMLName(.officeRelationships, "id")] + sections.map { XMLName(.spreadsheetML, $0) }
 
-    struct IDs {
+    struct IDs: Sendable {
         let sheetProperties, views, pane, headers, controls, sparklines, autoFilter, filters, filter: XMLNameID?
         let dateGroup, validations, validation, formula1, formula2, formatting, rule: XMLNameID?
         let xSplit, ySplit, topLeft, state, sqref, value, formatNumber, ruleType: XMLNameID?
+        let tablePart, relationship: XMLNameID?
+        /// The places of the children of `worksheet`.
+        let sections: [XMLNameID: Int]
         /// The children of `sheetPr` in their order.
         let properties: [XMLNameID?]
 
@@ -221,6 +264,13 @@ enum OpeningSheetNames {
             value = plain("val")
             formatNumber = plain("dxfId")
             ruleType = plain("type")
+            tablePart = main("tablePart")
+            relationship = vocabulary.id(of: XMLName(.officeRelationships, "id"))
+            var places: [XMLNameID: Int] = [:]
+            for (place, name) in OpeningSheetNames.sections.enumerated() {
+                if let id = main(name) { places[id] = place }
+            }
+            sections = places
         }
     }
 }

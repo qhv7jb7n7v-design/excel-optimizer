@@ -8,6 +8,9 @@ public enum OpeningRule: String, Codable, Sendable, CaseIterable {
     case longFontName, fontSize, longHeader, longText, nameWithoutSheet, argumentCount, badAddress, frozenPane
     case validationTable, emptyFilterValue, filterOrder, totalsRow, pivotError, mergeOverlap, elementOrder, emptyRun
     case emptyRules, shapeGroup, validationLostSheet, nameSeparator, cellOrder, damagedPart
+    // since 1.2: K1–K5, K8–K10 of the card, and functions without an argument they need
+    case lostString, emptyHeading, otherHeading, sectionOrder, lostFormatPart, lostCellFormat, calcChain, tableName
+    case sharedFormula, missingArgument
 }
 
 /// Report of A-09. The other causes are findings of A-01, A-02, A-08 and GSHEET-001: see the topic `opening` of

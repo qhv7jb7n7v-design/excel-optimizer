@@ -183,15 +183,16 @@ def properties(names):
 
 # ------------------------------------------------------------------ features added to the frame
 
-def table(columns, ref="A1:D4", totals="", filters=""):
+def table(columns, ref="A1:D4", totals="", filters="", shown="Table1", header=True):
     """`columns`: names or (name, attributes, inner XML). `totals`: the reference of the autoFilter above a totals row."""
     body = ""
     for i, column in enumerate(columns, 1):
         name, attributes, inner = column if isinstance(column, tuple) else (column, "", "")
         body += f'<tableColumn id="{i}" name={quoteattr(name)}{attributes}' + (f">{inner}</tableColumn>" if inner else "/>")
-    shown = ' totalsRowCount="1"' if totals else ' totalsRowShown="0"'
+    rows = ("" if header else ' headerRowCount="0"') + (' totalsRowCount="1"' if totals else ' totalsRowShown="0"')
     auto = f'<autoFilter ref="{totals or ref}">{filters}</autoFilter>' if filters else f'<autoFilter ref="{totals or ref}"/>'
-    return (XML + f'<table xmlns="{MAIN}" id="1" name="Table1" displayName="Table1" ref="{ref}"{shown}>{auto}'
+    auto = auto if header else ""
+    return (XML + f'<table xmlns="{MAIN}" id="1" name="{shown}" displayName="{shown}" ref="{ref}"{rows}>{auto}'
             f'<tableColumns count="{len(columns)}">{body}</tableColumns><tableStyleInfo name="TableStyleMedium2" '
             'showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>')
 
@@ -272,7 +273,8 @@ def pivot(strings, fields, codes):
 
 
 def formula(address, text, value):
-    return f'<c r="{address}"><f>{escape(text)}</f><v>{value}</v></c>'
+    kind = ' t="str"' if isinstance(value, str) else ""
+    return f'<c r="{address}"{kind}><f>{escape(text)}</f><v>{value}</v></c>'
 
 
 def inline(address, item):
@@ -398,7 +400,9 @@ CODES = {1: "missingRuleFormat", 2: "emptyName", 3: "numberFormat", 4: "notNumbe
          7: "emptyList", 8: "longSheetName", 9: "longFontName", 10: "fontSize", 11: "longHeader", 12: "longText", 13: "nameWithoutSheet",
          14: "argumentCount", 15: "badAddress", 16: "frozenPane", 17: "validationTable", 18: "emptyFilterValue",
          19: "filterOrder", 20: "totalsRow", 21: "pivotError", 22: "mergeOverlap", 23: "elementOrder",
-         25: "elementOrder", 26: "emptyRules", 27: "shapeGroup", 29: "validationLostSheet", 30: "nameSeparator"}
+         25: "elementOrder", 26: "emptyRules", 27: "shapeGroup", 29: "validationLostSheet", 30: "nameSeparator",
+         "K1": "lostString", "K2": "emptyHeading", "K2t": "otherHeading", "K3": "sectionOrder", "K4": "lostFormatPart",
+         "K5": "lostCellFormat", "K8": "calcChain", "K9": "tableName", "K10": "sharedFormula", "A": "missingArgument"}
 FIX, EXP, VARIANTS = {}, {}, {}
 PROBES = {}  # name: (parts, rule, what Excel answered on 25.12.2026); for the mode "excel" only
 CLEANED = b"\xff" * 4 + bytes(211)  # a trash item Excel does not mind
@@ -425,6 +429,33 @@ def escaped_name():
             xml.replace("sheets/sheet1.xml", "sheets/sheet%201.xml")
             if part.endswith("workbook.xml.rels") or part == "[Content_Types].xml" else xml
             for part, xml in book().items()}
+
+
+def spaced_name():
+    """The first sheet is "sheet 1.xml" everywhere."""
+    return {part.replace("sheet1.xml", "sheet 1.xml"):
+            xml.replace("sheets/sheet1.xml", "sheets/sheet 1.xml")
+            if part.endswith("workbook.xml.rels") or part == "[Content_Types].xml" else xml
+            for part, xml in book().items()}
+
+
+def chained(parts, *cells):
+    """The book with a calculation chain of these cells of the first sheet."""
+    inner = "".join(f'<c r="{c}"' + (' i="1"/>' if i == 0 else "/>") for i, c in enumerate(cells))
+    types, links = "[Content_Types].xml", "xl/_rels/workbook.xml.rels"
+    return {**parts, "xl/calcChain.xml": XML + f'<calcChain xmlns="{MAIN}">{inner}</calcChain>',
+            types: parts[types].replace(
+                "</Types>", f'<Override PartName="/xl/calcChain.xml" ContentType="{SML}calcChain+xml"/></Types>'),
+            links: parts[links].replace(
+                "</Relationships>", f'<Relationship Id="rId40" Type="{R}/calcChain" Target="calcChain.xml"/></Relationships>')}
+
+
+def shared(text, values, column="F"):
+    """A group of three cells with one formula, written in the first."""
+    cells = [f"{column}{i}" for i in (1, 2, 3)]
+    kind = ' t="str"' if isinstance(values[0], str) else ""
+    first = f'<c r="{cells[0]}"{kind}><f t="shared" ref="{cells[0]}:{cells[-1]}" si="0">{escape(text)}</f><v>{values[0]}</v></c>'
+    return {cells[0]: first, **{c: f'<c r="{c}"{kind}><f t="shared" si="0"/><v>{v}</v></c>' for c, v in zip(cells[1:], values[1:])}}
 
 
 def one_name(text, label="Value"):
@@ -575,6 +606,57 @@ def build():
 
     pos("pos_text_in_cell.xlsx", long_texts(32768), entry(12, S1, ["F2", "F3"], count=2))
     neg("neg_text_in_cell.xlsx", long_texts(32767), note="the longest text that Excel opens in a cell")
+
+    # ---------------- since 1.2 (K1-K5, K8-K10, functions without an argument)
+    pos("pos_lost_string.xlsx", book(data={"F1": '<c r="F1" t="s"><v>999</v></c>'}), entry("K1", S1, ["F1"]))
+    pos("pos_heading_empty.xlsx", book(data={"B1": '<c r="B1"/>'}, tables=table(COLUMNS)), entry("K2", S1, ["B1"]))
+    pos("pos_heading_other.xlsx", book(data={"B1": 1, "C1": "Other"}, tables=table(COLUMNS)),
+        entry("K2t", S1, ["B1", "C1"], 2),
+        variants={"number": book(data={"B1": 1}, tables=table(COLUMNS)),
+                  "text": book(data={"C1": "Other"}, tables=table(COLUMNS))})
+    columns = '<cols><col min="1" max="1" width="12" customWidth="1"/></cols>'
+    pos("pos_section_order.xlsx", swapped(book(cols=columns), r"(<sheetFormatPr[^>]*/>)(<cols>.*?</cols>)"), entry("K3", S1))
+
+    def looks(attribute, cells=True):
+        """The last format of the cells, or the format of the style Normal, with a piece that is not there."""
+        head = '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0"' if cells else '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>'
+        wrong = re.sub(rf'{attribute}="\d"', f'{attribute}="7"', head)
+        assert styles().count(head) == 1
+        return book(style=styles().replace(head, wrong), data={"F1": '<c r="F1" s="3"><v>1</v></c>'})
+    pos("pos_format_font.xlsx", looks("fontId"), entry("K4", STYLES), variants={"fill": looks("fillId"), "border": looks("borderId")})
+    pos("pos_format_sample.xlsx", looks("fontId", cells=False), entry("K4", STYLES))
+    pos("pos_cell_format.xlsx", book(data={"F1": '<c r="F1" s="4"><v>1</v></c>'}), entry("K5", S1, ["F1"]))
+    total = {"F1": formula("F1", "SUM(B2:B4)", 6)}
+    pos("pos_calc_chain.xlsx", chained(book(data=total), "F1", "B2"), entry("K8", S1, ["B2"]))
+    pos("pos_table_name.xlsx", book(tables=table(COLUMNS, shown="T1")), entry("K9", S1, ["A1:D4"]),
+        variants={n.lower(): book(tables=table(COLUMNS, shown=n)) for n in ("C", "R", "C1", "RC1", "R1C")})
+    pos("pos_shared_sheet.xlsx", book(data=shared("Data!B2*2", (2, 4, 6))), entry("K10", S1, ["F1"]),
+        variants={"further": book(data=shared("More!A1*2", (2, 4, 6)), more=[("More", {"A1": 1, "A2": 2, "A3": 3}, {})])})
+    pos("pos_missing_argument.xlsx",
+        book(data={"F1": formula("F1", "ROUND(C2)", 2), "F2": formula("F2", "SUM(B2,IFERROR(B3))", 3),
+                   "F3": formula("F3", "INDEX(B2:B4)", 1)}), entry("A", S1, ["F1", "F2", "F3"], 3),
+        variants={n.lower(): book(data={"F1": formula("F1", f"{n}(C2)", 2)}) for n in ("ROUNDUP", "ROUNDDOWN")})
+    pos("pos_part_name_space.xlsx", spaced_name(), entry("T2", "xl/worksheets/sheet 1.xml", code="F-01.spaceInSheetPartName"))
+
+    neg("neg_headings.xlsx", book(
+        data={"A1": "NAME", "B1": "Qty\nsold", "C1": inline("C1", "<r><t>Co</t></r><r><t>de</t></r>")},
+        tables=table(["Name", "Qty_x000a_sold", "Code", "State"])), note="case, a line break and a text in the cell itself")
+    neg("neg_heading_off.xlsx", book(data={"A1": 1, "B1": None}, tables=table(COLUMNS, header=False)),
+        note="a table without a heading row")
+    neg("neg_table_unnamed.xlsx", {**book(data={"B1": 1}, tables=table(COLUMNS, shown="T1")), S1: re.sub(
+        r"<tableParts.*?</tableParts>", "", book(data={"B1": 1}, tables=table(COLUMNS, shown="T1"))[S1])},
+        note="the sheet does not name the table, and Excel does not look at it")
+    neg("neg_row_format.xlsx", {**book(), S1: book()[S1].replace('<row r="4">', '<row r="4" s="99" customFormat="1">')},
+        note="a row may have a format that is not there")
+    spread = '<c r="F2"><f t="array" ref="F2:F4">B2:B4*2</f><v>2</v></c>'
+    neg("neg_calc_chain.xlsx", chained(book(data={**total, "F2": spread, "F3": 4, "F4": 6}), "F3", "F1", "F2", "F4"),
+        note="the cells of an array formula stand in the chain without a formula of their own")
+    neg("neg_table_name.xlsx", book(tables=table(COLUMNS, shown="XFE1")), note="one column past the last one of a sheet")
+    neg("neg_shared.xlsx", book(data=shared('B2&"Data!A1"&Rate', ("1Data!A11", "2Data!A11", "3Data!A11")),
+                                names=[("Rate", "Data!$B$2")]))
+    neg("neg_arguments.xlsx", book(data={
+        "F1": formula("F1", 'ROUND(SUM(B2,B3),0)&"ROUND(1)"', "3ROUND(1)"), "F2": formula("F2", "TRUNC(C2)", 1),
+        "F3": formula("F3", "IFERROR(INDEX(B2:B4,ROUND(C2,0)),0)", 2)}))
 
     # ---------------- allowed
     neg("neg_frame.xlsx", book(), note="the frame every other book of this folder is built on")
