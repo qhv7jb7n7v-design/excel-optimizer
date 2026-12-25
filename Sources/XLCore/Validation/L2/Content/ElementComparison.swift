@@ -468,6 +468,11 @@ struct ElementComparison {
         return ["f", "v", "is"].contains { name in names.count { $0 == name } > 1 }
     }
 
+    /// nil: there is none, or the row cannot be told by addresses.
+    static func cell(_ address: CellAddress, of row: ObservedElement) -> ObservedCell? {
+        cells(row)?.first { $0.address == address }.map { form($0.element) }
+    }
+
     private static func hasOther(_ element: ObservedElement) -> Bool {
         element.tree.pieces(element.node).contains(where: isWritten)
     }
