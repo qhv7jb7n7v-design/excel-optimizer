@@ -23,8 +23,20 @@ struct L2Styles: Sendable, Equatable {
     private let faceDigests: [[UInt8]]
 
     /// The font of a style as the height of a row sees it: Excel measures rows by the fonts of their cells when it
-    /// opens a book (RANGE-001 §2.3a). 0: the font of the Normal style, or a smaller one. Below 0: unknown.
+    /// opens a book (RANGE-001 §2.3a). 0: the base font, or a smaller one of its face. Below 0: unknown.
     typealias Line = Int
+
+    /// By `cellXfs` index: the size of a font of the base face, cut to that of the base font; nil: another font, or
+    /// one that does not hold up a row.
+    private let baseSizes: [UInt32?]
+    /// The base font: the smaller one of the Normal style and `cellXfs[0]`, if they differ in nothing else.
+    let baseSize: UInt32?
+    /// They are the same.
+    let baseIsCertain: Bool
+
+    func baseSize(_ index: Int) -> UInt32? {
+        baseSizes.indices.contains(index) ? baseSizes[index] : nil
+    }
 
     struct LineFont: Hashable {
         /// 16 bytes for the name, bold and italic and the like; empty for 0.
@@ -186,14 +198,15 @@ struct L2Styles: Sendable, Equatable {
             looks.append(digests.count)
             digests.append(Array(hasher.finalize().prefix(16)))
         }
-        // the font Excel measures an empty row by: of the Normal style, font 0 without such a style
+        // Windows is said to measure an empty row by the Normal style (font 0 without such a style); Excel for Mac
+        // was seen to take cellXfs[0]: a font raises nothing if it is no larger than both
         func font(_ index: Int?) -> LineFont? {
             guard let index, !tables.fontsAreUnknown else { return nil }
             if tables.fonts.isEmpty, index == 0 { return LineFont(face: [], size: 0) }
             return tables.fonts.indices.contains(index) ? tables.fonts[index] : nil
         }
         let normal = Set(tables.normalRecords)
-        let base: LineFont? =
+        let ofNormal: LineFont? =
             switch normal.count {
             case 0: font(0)
             case 1:
@@ -202,6 +215,21 @@ struct L2Styles: Sendable, Equatable {
                 }
             default: nil
             }
+        var base: LineFont?
+        var isCertain = false
+        if let ofNormal, let ofFirst = tables.formats.first.flatMap({ font($0.font) }), ofFirst.face == ofNormal.face {
+            base = ofFirst.size < ofNormal.size ? ofFirst : ofNormal
+            isCertain = ofFirst.size == ofNormal.size
+        }
+        baseSize = base?.size
+        baseIsCertain = isCertain
+        baseSizes = tables.formats.map { format in
+            guard let base, let own = font(format.font), own.face == base.face, format.rotation == 0,
+                format.alignments <= 1
+            else { return nil }
+            if own.size <= base.size { return own.size }
+            return format.isKnown && format.stretch.isEmpty ? base.size : nil
+        }
         var fonts = [LineFont(face: [], size: 0)]
         var known: [LineFont: Line] = [:]
         lines = tables.formats.enumerated().map { index, format in

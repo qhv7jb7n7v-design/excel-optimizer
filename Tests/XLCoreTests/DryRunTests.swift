@@ -536,7 +536,7 @@ final class SheetBook {
         let data = (2...7).map { #"<row r="\#($0)"><c r="A\#($0)"><v>\#($0 * 7919)</v></c></row>"# }.joined()
         let text =
             #"<worksheet xmlns="\#(main)" xmlns:r="\#(office)"><dimension ref="A1:D10"/>"#
-            + #"<cols><col min="1" max="1" width="9" style="1"/><col min="3" max="3" width="9"\#(columnStyle)/></cols>"#
+            + #"<sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="9" style="1"/><col min="3" max="3" width="9"\#(columnStyle)/></cols>"#
             + #"<sheetData><row r="1"><c r="A1"><v>1</v></c>\#(cell)</row>\#(data)\#(styledRow)\#(emptyRow)"#
             + #"<row r="10"\#(rowStyle)>\#(cellOfBoth)</row></sheetData>\#(rules("A1 F1:G59999", 1))\#(secondBlock)"#
             + #"<pageSetup orientation="landscape"\#(relationship)/></worksheet>"#

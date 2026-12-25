@@ -22,6 +22,7 @@ private let main = "http://schemas.openxmlformats.org/"
 /// height, column F a style and a width. Two equal rules, one of which goes.
 private let sheetText =
     "<worksheet xmlns=\"\(main)spreadsheetml/2006/main\"><dimension ref=\"A1:D9\"/>"
+    + "<sheetFormatPr defaultRowHeight=\"15\"/>"
     + "<cols><col min=\"1\" max=\"1\" width=\"12\" customWidth=\"1\"/><col min=\"6\" max=\"6\" width=\"20\" style=\"1\"/></cols>"
     + "<sheetData><row r=\"1\" ht=\"30\" customHeight=\"1\"><c r=\"A1\"><v>10</v></c><c r=\"B1\" s=\"1\"/><c r=\"C1\" s=\"1\"/></row>"
     + "<row r=\"2\"><c r=\"A2\"><f>A1*2</f><v>20</v></c><c r=\"D2\" s=\"2\"/></row>"

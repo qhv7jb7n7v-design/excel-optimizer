@@ -123,9 +123,10 @@ def build():
        F.book([sheet(DATA + [styled(8, 9), styled(9, 9, ' ht="50" customHeight="1"'), styled(10, 10),
                              styled(11, 11, ' hidden="1"'), styled(12, 9, ' ht="50"')],
                      '<col min="5" max="5" width="9" style="10"/>')], more_xfs=F.FONTS_XFS, more_fonts=F.FONTS),
-       "a row style of size 28 or of another face may hold up the row unless its height is fixed; a smaller size of the "
-       "Normal font raises nothing", rows=[9, 10], rowsRemoved=[10], cols=["E:E"],
-       rowsKept=[[8, "rowHeight"], [11, "rowHeight"], [12, "rowHeight"]])
+       "a row style of size 28 or of another face may hold up the row unless its height is fixed; a row whose "
+       "style has a smaller size of the base font is lower than one without it, and so may be one with such a column", rows=[9],
+       colsKept=[["E:E", "rowHeight"]],
+       rowsKept=[[8, "rowHeight"], [10, "rowHeight"], [11, "rowHeight"], [12, "rowHeight"]])
     fx("pos_row_height_of_sheet.xlsx",
        F.book([sheet(DATA + [styled(8, 1), styled(9, 9), styled(10, 9, ' ht="50" customHeight="1"'),
                              styled(11, 1, cells=[cell("A11", s=1)])],
@@ -135,6 +136,17 @@ def build():
        "it is measured as before; row 8 has nothing but its style, and what Excel for Windows makes of it is not known; "
        "row 9 is measured by its font", rows=[10, 11], rowsKept=[[8, "rowHeight"], [9, "rowHeight"]],
        newDimension="A1:C11")
+    fx("pos_no_sheet_format.xlsx",
+       F.book([sheet(DATA + [styled(8, 1), styled(9, 10), styled(10, 1, cells=[cell("A10", s=1)])], dimension="A1:C10")
+               .replace(F.NO_FORMAT, "")], more_xfs=F.FONTS_XFS, more_fonts=F.FONTS),
+       "without sheetFormatPr Excel shows a missing row 16 points high and measures an empty one: the style goes, the row "
+       "stays", rows=[8, 10], rowsKept=[[9, "rowHeight"]], newDimension="A1:C10",
+       both={"removedCells": ["A10"], "newDimension": "A1:C5"})
+    fx("neg_base_fonts_differ.xlsx",
+       F.base_fonts(F.book([sheet(DATA + [styled(8, 1)], '<col min="5" max="5" width="9" style="1"/>')]), normal=2),
+       "the font of cellXfs[0] is not that of the Normal style: which of them measures a row with a style, and which one "
+       "without, is not known for every Excel", offered=False, rowsKept=[[8, "rowHeight"]],
+       colsKept=[["E:E", "rowHeight"]])
     fx("neg_row_height_of_sheet.xlsx",
        F.book([sheet(DATA + [styled(8, 1), styled(9, 1, ' ht="30"')], dimension="A1:C9",
                      fmt_pr='<sheetFormatPr defaultRowHeight="16" customHeight="1"/>')]),

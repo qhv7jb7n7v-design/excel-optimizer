@@ -136,7 +136,7 @@ struct RowFonts {
 
     mutating func hold(_ style: Int, isEmpty: Bool) {
         let font = font(style)
-        guard font != .quiet, font != .unknown, !holds(font) else { return }
+        guard !font.raisesNothing, font != .unknown, !holds(font) else { return }
         guard font.manner == 0 else {
             if isEmpty, loose.count < Self.limit { loose.append(font) }
             return
@@ -149,8 +149,103 @@ struct RowFonts {
     func holds(_ style: Int) -> Bool { holds(font(style)) }
 
     private func holds(_ font: StyleFont) -> Bool {
-        font == .quiet || font != .unknown && held.contains { $0.face == font.face && $0.size >= font.size }
+        font.raisesNothing || font != .unknown && held.contains { $0.face == font.face && $0.size >= font.size }
             || font != .unknown && loose.contains(font)
+    }
+}
+
+/// Whether the row that is read keeps a place of the base font, and if it has none, the largest smaller size of that
+/// face (RANGE-001, 2.3a). `RowFonts` takes the base font for something every row has; a row whose style, or whose
+/// columns and cells, all have another font does not have it, and such a row is lower.
+struct BaseFontPlaces {
+    /// 0: no font of the base face, or its place does not hold up the row; `full`: the base font or a larger size.
+    typealias Rank = UInt64
+    private static let full = Rank.max
+
+    private var ranks: [Rank] = []
+    /// By column, the number of its rank in `levels`; -1: rank 0.
+    private var levelOfColumn: [Int] = []
+    /// The ranks of the columns, the highest first, and how many columns have each.
+    private var levels: [(rank: Rank, width: Int)] = []
+
+    // the row, as it is and without the cells that go
+    private var style: Rank?
+    private var covered: [Int] = []
+    private var coveredByRest: [Int] = []
+    private var touched: [Int] = []
+    private var cells = 0
+    private var rest = 0
+    private var top: Rank = 0
+    private var topOfRest: Rank = 0
+
+    init(_ fonts: [StyleFont]) { ranks = fonts.map(Self.rank) }
+
+    private static func rank(_ font: StyleFont) -> Rank {
+        if font.isLower { return Rank(font.size) + 1 }
+        return font.face == 0 && font.manner == 0 ? full : 0
+    }
+
+    func rank(_ style: Int) -> Rank { ranks.indices.contains(style) ? ranks[style] : 0 }
+
+    /// `styles` by column; index 0 is no column.
+    mutating func setColumns(_ styles: [Int]) {
+        let ofColumns = styles.map(rank)
+        var widths: [Rank: Int] = [:]
+        for rank in ofColumns.dropFirst() where rank > 0 { widths[rank, default: 0] += 1 }
+        levels = widths.sorted { $0.key > $1.key }.map { (rank: $0.key, width: $0.value) }
+        let numbers = Dictionary(uniqueKeysWithValues: levels.enumerated().map { ($1.rank, $0) })
+        levelOfColumn = ofColumns.map { numbers[$0] ?? -1 }
+        covered = [Int](repeating: 0, count: levels.count)
+        coveredByRest = covered
+    }
+
+    mutating func startRow(style: Int?) {
+        self.style = style.map(rank)
+        for level in touched {
+            covered[level] = 0
+            coveredByRest[level] = 0
+        }
+        touched.removeAll(keepingCapacity: true)
+        cells = 0
+        rest = 0
+        top = 0
+        topOfRest = 0
+    }
+
+    /// - Parameter holds: false: Excel does not measure the row by its place.
+    mutating func add(cell style: Int, in column: Int, holds: Bool, goes: Bool) {
+        let rank = holds ? rank(style) : 0
+        cells += 1
+        top = max(top, rank)
+        if !goes {
+            rest += 1
+            topOfRest = max(topOfRest, rank)
+        }
+        guard self.style == nil, levelOfColumn.indices.contains(column) else { return }
+        let level = levelOfColumn[column]
+        guard level >= 0 else { return }
+        if covered[level] == 0 { touched.append(level) }
+        covered[level] += 1
+        if !goes { coveredByRest[level] += 1 }
+    }
+
+    /// One of the cells that go comes back.
+    mutating func giveBack(cell style: Int, in column: Int, holds: Bool) {
+        rest += 1
+        topOfRest = max(topOfRest, holds ? rank(style) : 0)
+        guard self.style == nil, levelOfColumn.indices.contains(column), levelOfColumn[column] >= 0 else { return }
+        coveredByRest[levelOfColumn[column]] += 1
+    }
+
+    /// The row is as high by the base face without the cells that go.
+    func staysAsHigh() -> Bool {
+        max(top, behind(cells, covered)) == max(topOfRest, behind(rest, coveredByRest))
+    }
+
+    /// The highest rank of the places without a cell.
+    private func behind(_ cells: Int, _ covered: [Int]) -> Rank {
+        if let style { return cells < XMLCellAddress.maxColumn ? style : 0 }
+        return levels.indices.first { covered[$0] < levels[$0].width }.map { levels[$0].rank } ?? 0
     }
 }
 

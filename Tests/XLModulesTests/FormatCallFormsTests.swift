@@ -127,7 +127,8 @@ struct FormatCallForm: Sendable, CustomTestStringConvertible {
             text.isEmpty ? "" : "<c r=\"\(cell)\"><f\(attributes)>\(text)</f><v>0</v></c>"
         }
         let first =
-            "<worksheet xmlns=\"\(main)\"><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\"><v>2</v></c></row>"
+            "<worksheet xmlns=\"\(main)\"><sheetFormatPr defaultRowHeight=\"15\"/><sheetData><row r=\"1\">"
+            + "<c r=\"A1\"><v>1</v></c><c r=\"B1\"><v>2</v></c></row>"
             + "<row r=\"2\">\(formula("A2", form.attributes, form.formula))</row>\(form.rows)"
             + "<row r=\"10\"><c r=\"H10\" s=\"1\"/></row><row r=\"20\"><c r=\"K20\" s=\"1\"/></row></sheetData>\(form.after)</worksheet>"
         let second =

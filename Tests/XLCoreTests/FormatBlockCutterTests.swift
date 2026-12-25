@@ -552,7 +552,7 @@ private func cells(_ sqref: String) -> Set<String> {
             #"<extLst><ext \#(x14)><x14:cfRule><xm:f>[\#(number)]S!$A$1</xm:f></x14:cfRule></ext></extLst>"#
         }
         let body =
-            #"<dimension ref="A1:C9"/><sheetData><row r="1"><c r="A1"><f>[2]S!A1</f></c><c r="C1" s="1"/></row>"#
+            #"<dimension ref="A1:C9"/><sheetFormatPr defaultRowHeight="15"/><sheetData><row r="1"><c r="A1"><f>[2]S!A1</f></c><c r="C1" s="1"/></row>"#
             + #"<row r="9"><c r="B9"/></row></sheetData>"# + block("A1:B1", linked(1, "[2]!N") + linked(2, "[3]!N"))
             + block("A2", linked(3, "[2]!N")) + extra(2)
         let basis = SheetBasis(boundary: DataBoundary(maxRow: 1, maxColumn: 1), styleClasses: [0, 0], keep: [])
@@ -568,7 +568,7 @@ private func cells(_ sqref: String) -> Set<String> {
             ], numbers: numbers([2: 1, 3: 12], 5))
         #expect(
             try cut(body, edit)
-                == #"<dimension ref="A1"/><sheetData><row r="1"><c r="A1"><f>[1]S!A1</f></c></row></sheetData>"#
+                == #"<dimension ref="A1"/><sheetFormatPr defaultRowHeight="15"/><sheetData><row r="1"><c r="A1"><f>[1]S!A1</f></c></row></sheetData>"#
                 + block("A1:B2", linked(1, "[1]!N")) + block("A1:B1", linked(2, "[12]!N")) + extra(1))
     }
 }
@@ -580,14 +580,16 @@ private func cells(_ sqref: String) -> Set<String> {
     private static let part = PartName(rawValue: "/xl/worksheets/sheet1.xml")
 
     private static let body =
-        #"<dimension ref="A1:C9"/><cols><col min="1" max="1" width="9" style="1"/><col min="3" max="3" width="9" style="1"/>"#
+        #"<dimension ref="A1:C9"/><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="9" style="1"/>"#
+        + #"<col min="3" max="3" width="9" style="1"/>"#
         + #"</cols><sheetData><row r="1"><c r="A1"><v>1</v></c><c r="C1" s="1"/></row>"#
         + #"<row r="8" s="1" customFormat="1"/><row r="9"><c r="B9"/></row></sheetData>"#
         + block("A1", rule(1)) + block("A2", rule(2)) + #"<pageSetup orientation="landscape" r:id="rId1"/>"#
         + #"<extLst><ext uri="{0}"><z:a>1</z:a></ext></extLst>"#
 
     private static let result =
-        #"<dimension ref="A1"/><cols><col min="1" max="1" width="9" style="1"/><col min="3" max="3" width="9"/></cols>"#
+        #"<dimension ref="A1"/><sheetFormatPr defaultRowHeight="15"/><cols><col min="1" max="1" width="9" style="1"/>"#
+        + #"<col min="3" max="3" width="9"/></cols>"#
         + #"<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>"#
         + block("A1:A2", rule(1)) + #"<pageSetup orientation="landscape"/>"#
         + #"<extLst><ext uri="{0}"><z:a>1</z:a></ext></extLst>"#

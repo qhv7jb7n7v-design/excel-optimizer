@@ -337,7 +337,9 @@ private let styled = "<row r=\"3\" s=\"0\" customFormat=\"1\"><c r=\"A3\" t=\"n\
             ("\(gone)<row ht=\"5\"/>", false), ("\(gone)<row r=\"4\" ht=\"5\"/>", true), ("\(gone)<row/>", false),
             ("\(gone)<row s=\"0\" customFormat=\"1\"/>", true),
         ] {
-            try await withBook(sheet: "<sheetData>\(data)\(rows)</sheetData>") { book in
+            try await withBook(
+                sheet: "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData>\(data)\(rows)</sheetData>"
+            ) { book in
                 let output = try await book.lines()
                 #expect(output.opportunities.count == (isOffered ? 1 : 0), "\(rows)")
                 for (part, edit) in isOffered ? edits(try book.plan([output])) : [:] {
@@ -470,8 +472,12 @@ private let referenceSheets: [String: (alone: String, both: String)] = [
         "fe8a7d773dca713642972b151477f7805dc44cfcf7780846eb76db0f018d17f0"
     ),
     "pos_row_height.xlsx": (
-        "ada34966b67f6f231aa0639fd91136da3a34a61bf328960a39f0e3b9a8452e5b",
-        "ada34966b67f6f231aa0639fd91136da3a34a61bf328960a39f0e3b9a8452e5b"
+        "b5f4687f1e303a0519913fb45f8c48801f9d6d6ca1eeac0ffb7434e9efcf3261",
+        "b5f4687f1e303a0519913fb45f8c48801f9d6d6ca1eeac0ffb7434e9efcf3261"
+    ),
+    "pos_no_sheet_format.xlsx": (
+        "98d2ecc91d4d5b1c1106d606a014c10b9156d00fc3f5180f2cbdbbd474faa0bb",
+        "f369f5d5fb8d6f0044fb6e733d5c90744ceb519a9bb1e70281a83c4dccbe01af"
     ),
     "pos_row_height_of_sheet.xlsx": (
         "d9fe1018a1b74d8c9b4e2ed5d53df24bdfb53c61dcc56292ea98bf4126e3c67d",

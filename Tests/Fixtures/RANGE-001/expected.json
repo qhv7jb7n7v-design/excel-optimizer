@@ -1925,7 +1925,7 @@
  },
  "pos_markup_variants.xlsx": {
   "blockers": [],
-  "note": "B1 (implicit column after A1) is inside the boundary (B2 has an empty <v>, which is content); C1 and A3 go; A2 (t=s, no value) is a plain cell inside the boundary and stays",
+  "note": "B1 (implicit column after A1) is inside the boundary (B2 has an empty <v>, which is content); C1 and A3 go; A2 (t=s, no value) is a plain cell inside the boundary and stays; row 3 stays without sheetFormatPr",
   "offered": true,
   "sheets": {
    "xl/worksheets/sheet1.xml": {
@@ -1935,10 +1935,10 @@
      "C1",
      "A3"
     ],
-    "removedRows": [
-     3
-    ],
-    "rowsKept": {}
+    "removedRows": [],
+    "rowsKept": {
+     "noDefaults": 1
+    }
    }
   }
  },
@@ -2025,6 +2025,109 @@
      "B1"
     ],
     "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_no_sheet_format.xlsx": {
+  "blockers": [],
+  "noData": {
+   "xl/worksheets/sheet2.xml": {
+    "keptCells": [],
+    "newDimension": "A1",
+    "removedCells": [
+     "A2"
+    ],
+    "removedRows": [],
+    "rowsKept": {
+     "noDefaults": 1
+    }
+   }
+  },
+  "note": "without sheetFormatPr Excel shows a row that is not in the file 16 points high, whatever the base font, and measures an empty one by it: the cells go, the rows stay",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "A9",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:C9",
+    "removedCells": [
+     "A6",
+     "A7",
+     "A8",
+     "A10"
+    ],
+    "removedRows": [],
+    "rowsKept": {
+     "height": 1,
+     "noDefaults": 2,
+     "style": 1
+    }
+   },
+   "xl/worksheets/sheet2.xml": {
+    "keptCells": [],
+    "newDimension": "A2",
+    "removedCells": [],
+    "removedRows": [],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_normal_font_larger.xlsx": {
+  "blockers": [],
+  "note": "Normal has 20 points, cellXfs[0] has 11, and by that Excel for Mac measures: a cell of 20 raises its row",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "A6",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:C6",
+    "removedCells": [
+     "A7",
+     "A8"
+    ],
+    "removedRows": [
+     7,
+     8
+    ],
+    "rowsKept": {}
+   }
+  }
+ },
+ "pos_normal_font_smaller.xlsx": {
+  "blockers": [],
+  "note": "Normal has 11 points, cellXfs[0] has 8: a cell of 11 raises its row",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "A6",
+      "rowHeight"
+     ],
+     [
+      "A7",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:C7",
+    "removedCells": [
+     "A8"
+    ],
+    "removedRows": [
+     8
+    ],
     "rowsKept": {}
    }
   }
@@ -2649,6 +2752,96 @@
     "rowsKept": {
      "height": 1
     }
+   }
+  }
+ },
+ "pos_row_lower_fonts.xlsx": {
+  "blockers": [],
+  "note": "rows 7 and 8 have a style of 8 points or of another name and one cell of the base font, which makes them as high as they are; the same in row 3 of a sheet whose columns are all of 8 points. In sheet 3 only columns D and E have the base font, and D2 and E2 hide it: both cells stay. In sheet 4 the row has to keep a cell, D2, and I2 makes up for column D",
+  "offered": true,
+  "sheets": {
+   "xl/worksheets/sheet1.xml": {
+    "boundary": "A1:C5",
+    "keptCells": [
+     [
+      "A7",
+      "rowHeight"
+     ],
+     [
+      "B8",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:C8",
+    "removedCells": [
+     "A6",
+     "B6",
+     "B7",
+     "A8",
+     "A9",
+     "A10"
+    ],
+    "removedRows": [
+     10
+    ],
+    "rowsKept": {
+     "style": 2
+    }
+   },
+   "xl/worksheets/sheet2.xml": {
+    "boundary": "A1:C1",
+    "keptCells": [
+     [
+      "A3",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:C3",
+    "removedCells": [
+     "A2",
+     "B2",
+     "B3"
+    ],
+    "removedRows": [
+     2
+    ],
+    "rowsKept": {}
+   },
+   "xl/worksheets/sheet3.xml": {
+    "boundary": "A1:C1",
+    "keptCells": [
+     [
+      "D2",
+      "rowHeight"
+     ],
+     [
+      "E2",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:E2",
+    "removedCells": [],
+    "removedRows": [],
+    "rowsKept": {}
+   },
+   "xl/worksheets/sheet4.xml": {
+    "boundary": "A1:C1",
+    "keptCells": [
+     [
+      "D2",
+      "rowHeight"
+     ],
+     [
+      "I2",
+      "rowHeight"
+     ]
+    ],
+    "newDimension": "A1:I2",
+    "removedCells": [
+     "H2"
+    ],
+    "removedRows": [],
+    "rowsKept": {}
    }
   }
  },
