@@ -87,6 +87,8 @@ RULES = {
     "K2": "candidate: table heading above an empty cell",
     "K3": "candidate: order of the sections of a sheet",
     "K4": "candidate: cell format with a font, fill or border that is not in the list",
+    "K9": "candidate: table named like the address of a cell",
+    "K10": "candidate: shared formula with a reference to a sheet",
 }
 # how many books have the thing at all: a zero of a rule means little where this is small
 OBJECTS = {
@@ -95,7 +97,7 @@ OBJECTS = {
     "14": "FLOOR, CEILING", "15": "$ in formulas", "16": "frozen panes", "17": "data validation", "18": "filter lists",
     "19": "dates in filter lists", "20": "totals rows", "21": "errors in pivot caches", "22": "merged cells",
     "23": "tab color and page setup", "24": "formatted text", "25": "dxf with two children", "27": "groups of shapes",
-    "K1": "cells with shared strings", "K2": "tables",
+    "K1": "cells with shared strings", "K2": "tables", "K9": "tables", "K10": "shared formulas",
 }
 
 NUMBER = re.compile(r"\s*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*")
@@ -107,6 +109,7 @@ ODD = "\ue000"
 ODD_WORD = re.compile(rf"[\w.$\\?{ODD}]*{ODD}[\w.$\\?{ODD}]*")
 CALL = re.compile(r"(?i)(?<![\w.])(?:FLOOR|CEILING)\(")
 TABLE_REF = re.compile(r"[^\W\d][\w.]*\[")
+ERROR_WORD = re.compile(r"(?<![!\w])#(?:REF!|DIV/0!|NAME\?|NULL!|NUM!|VALUE!)")
 ESCAPE = re.compile(r"_x[0-9A-Fa-f]{4}_")
 ERRORS = {
     "#N/A", "#REF!", "#NAME?", "#DIV/0!", "#NULL!", "#NUM!", "#VALUE!", "#GETTING_DATA", "#SPILL!", "#CALC!", "#FIELD!",
@@ -136,6 +139,12 @@ def local(tag):
 
 def children(element, name):
     return [c for c in element if local(c.tag) == name]
+
+
+def is_address(name):
+    """T1, xfd1048576. Names like R1C1 are not proven, so they do not count."""
+    place = cell((name or "").upper()) if "$" not in (name or "") else None
+    return bool(place) and place[0] <= 16384 and 1 <= place[1] <= 1048576
 
 
 def flag(element, name, default):
@@ -536,7 +545,11 @@ class Book:
                 data = None
                 self.scan_section(element, name)
                 root.clear()
-        self.hits["K2"] += sum(map(len, headings.values()))
+        if SHEET_ORDER.index("tableParts") in sections:
+            # Excel does not look at a table that the sheet itself does not name
+            self.has.add("K9")
+            self.hits["K2"] += sum(map(len, headings.values()))
+            self.hits["K9"] += sum(is_address(table.get("displayName")) for table in tables)
         self.hits["K3"] += sections != sorted(sections)
 
     def scan_row(self, row, last_row, totals, headings):
@@ -560,6 +573,9 @@ class Book:
                     value = child.text
                 elif local(child.tag) == "f":
                     formula = child.text or ""
+                    if child.get("t") == "shared":
+                        self.has.add("K10")
+                        self.hits["K10"] += "!" in ERROR_WORD.sub("", bare(formula))
                     self.scan_formula(formula)
                 elif local(child.tag) == "is":
                     self.has.add("12")
