@@ -1,0 +1,1574 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "ui.google.adv.canAdapt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This can be fixed: “Adapt for Excel”."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это можно исправить: «Адаптировать под Excel»."
+          }
+        }
+      }
+    },
+    "ui.google.adv.first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may not open this workbook. It has to be adapted first and can be made smaller then."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может не открыть эту книгу. Сначала её нужно адаптировать, затем можно уменьшить."
+          }
+        }
+      }
+    },
+    "ui.google.adv.opens": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workbook was exported from Google Sheets. Excel can open it, but some of the formulas will not work there."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книгу выгрузили из Google Таблиц. Открыть её Excel может, но часть формул в нём работать не будет."
+          }
+        }
+      }
+    },
+    "ui.google.cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The changes were stopped. Your ticks are still here."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Замены остановлены. Ваши отметки на месте."
+          }
+        }
+      }
+    },
+    "ui.google.cant.lead": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We cannot change everything that is needed, so there will be no copy: Excel might not open it. This is in the way:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить можем не всё, поэтому копии не будет: Excel мог бы её не открыть. Мешает вот что:"
+          }
+        }
+      }
+    },
+    "ui.google.cant.next": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correct this in the Google spreadsheet, download it again and open it here."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправьте это в таблице Google, скачайте её снова и откройте здесь."
+          }
+        }
+      }
+    },
+    "ui.google.cant.noValue.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to put in its place: the cell is blank or shows an error. Replace the formula in the Google spreadsheet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поставить вместо формулы нечего: в ячейке пусто или ошибка. Замените формулу в таблице Google."
+          }
+        }
+      }
+    },
+    "ui.google.cant.noValue.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel does not understand the formula, and the cell holds no answer"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулу Excel не понимает, а готового ответа в ячейке нет"
+          }
+        }
+      }
+    },
+    "ui.google.cant.ours": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We can change these ourselves: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это мы заменим сами: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.google.cant.outside.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is in conditional formatting, in data validation or in a name. We do not change formulas there. Remove or replace it in the Google spreadsheet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Она в условном форматировании, в проверке вводимых данных или в имени. Там мы формулы не меняем. Уберите или замените её в таблице Google."
+          }
+        }
+      }
+    },
+    "ui.google.cant.outside.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A formula that Excel does not understand is not in a cell"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формула, которую Excel не понимает, стоит не в ячейке"
+          }
+        }
+      }
+    },
+    "ui.google.cant.sheet.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We do not know which formulas it has. Download the spreadsheet from Google again: the file may be incomplete."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Какие в нём формулы, мы не знаем. Скачайте таблицу из Google снова: файл мог записаться не полностью."
+          }
+        }
+      }
+    },
+    "ui.google.cant.sheet.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A sheet could not be read to the end"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист не удалось прочитать до конца"
+          }
+        }
+      }
+    },
+    "ui.google.cant.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We cannot adapt this workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эту книгу мы адаптировать не можем"
+          }
+        }
+      }
+    },
+    "ui.google.cant.tooMany": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than 500,000 places need a change. We do not change that many at once."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мест, которые надо изменить, больше 500 000. Столько за один раз мы не меняем."
+          }
+        }
+      }
+    },
+    "ui.google.done.fixed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy has no cause that we know of for Excel not to open it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Известных нам причин, из-за которых Excel не открыл бы копию, в ней нет."
+          }
+        }
+      }
+    },
+    "ui.google.done.notes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left for you to look at: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осталось посмотреть самим: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.google.done.same": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apart from the changes on the list, the values, formulas and look of the sheets are as in the original workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кроме замен из списка, значения, формулы и вид листов – как в исходной книге."
+          }
+        }
+      }
+    },
+    "ui.google.done.stillClosed.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Then there is a cause that we do not know of. Let Excel repair the copy and compare the result with the Google spreadsheet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значит, есть причина, которой мы не знаем. Согласитесь на восстановление в Excel и сравните результат с таблицей Google."
+          }
+        }
+      }
+    },
+    "ui.google.done.try": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We did not open the copy in Excel. Open it and compare the places listed below with the Google spreadsheet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Excel мы копию не открывали. Откройте её и сверьте с таблицей Google места из списка ниже."
+          }
+        }
+      }
+    },
+    "ui.google.failed.after": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Along with the change “%1$@”, something that is not on the list would have changed, so there is no copy. This is a bug in SheetSlim, not in your workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместе с заменой «%1$@» изменилось бы то, чего нет в списке, поэтому копии нет. Это ошибка SheetSlim, а не вашей книги."
+          }
+        }
+      }
+    },
+    "ui.google.failed.diskFull": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is not enough disk space for the changes: %1$@ needed, %2$@ free. Free some space and try again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для замен не хватает места на диске: нужно %1$@, свободно %2$@. Освободите место и попробуйте ещё раз."
+          }
+        }
+      }
+    },
+    "ui.google.failed.list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We could not make the list of changes. This is a bug in SheetSlim, not in your workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось составить список замен. Это ошибка SheetSlim, а не вашей книги."
+          }
+        }
+      }
+    },
+    "ui.google.failed.remains": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After the changes one more cause was found, so there is no copy: Excel might not open it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После замен нашлась ещё одна причина, поэтому копии нет: Excel мог бы её не открыть."
+          }
+        }
+      }
+    },
+    "ui.google.failed.temporary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A temporary file could not be created, so nothing was changed. Quit SheetSlim, open it again and repeat."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось создать временный файл, поэтому замены не сделаны. Закройте SheetSlim, откройте его снова и повторите."
+          }
+        }
+      }
+    },
+    "ui.google.failed.unchecked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy could not be checked to the end, so we did not save it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить копию до конца не удалось, поэтому сохранять её мы не стали."
+          }
+        }
+      }
+    },
+    "ui.google.frozen.what": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What a frozen formula is"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что такое застывшая формула"
+          }
+        }
+      }
+    },
+    "ui.google.frozen.what.refresh": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you need fresh data, update the spreadsheet in Google, download it again and adapt it once more."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужны свежие данные – измените таблицу в Google, скачайте её снова и ещё раз адаптируйте."
+          }
+        }
+      }
+    },
+    "ui.google.frozen.what.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not every formula of Google Sheets has a counterpart in Excel. Google then puts a ready answer into the file, as it was on the day of the export. The cell looks as usual, but its value no longer changes, even when the data do."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не для каждой формулы Google Таблиц есть замена в Excel. Тогда Google кладёт в файл готовый ответ на день выгрузки. Ячейка выглядит как обычно, но её значение больше не меняется, даже если поменять данные."
+          }
+        }
+      }
+    },
+    "ui.google.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every line has to be ticked: we cannot make only some of the changes."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужны все отметки: сделать только часть замен нельзя."
+          }
+        }
+      }
+    },
+    "ui.google.keep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only what is on the list will change. Everything else goes into the copy as it is."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменим только то, что в списке. Остальное перейдёт в копию как есть."
+          }
+        }
+      }
+    },
+    "ui.google.kind.arrayLiteral": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ranges are joined by an Excel function"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Диапазоны соединены функцией Excel"
+          }
+        }
+      }
+    },
+    "ui.google.kind.frozenError": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The text became a real error"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Надпись стала настоящей ошибкой"
+          }
+        }
+      }
+    },
+    "ui.google.kind.frozenFormula": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The value instead of the frozen formula"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместо застывшей формулы – её значение"
+          }
+        }
+      }
+    },
+    "ui.google.kind.frozenResult": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mark of Google is gone, the value is the same"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пометка Google убрана, значение то же"
+          }
+        }
+      }
+    },
+    "ui.google.kind.functionPrefix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The function is written the way Excel writes it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Функция записана так, как её пишет Excel"
+          }
+        }
+      }
+    },
+    "ui.google.kind.missingArgument": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A value that Excel requires is added"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дописано значение, без которого Excel не обходится"
+          }
+        }
+      }
+    },
+    "ui.google.kind.sortOrder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sort order is written by the rules of Excel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порядок сортировки записан по правилам Excel"
+          }
+        }
+      }
+    },
+    "ui.google.kind.unsupportedFormula": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The last value instead of the formula"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместо формулы – её последнее значение"
+          }
+        }
+      }
+    },
+    "ui.google.lead.closed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some formulas are not written the way Excel reads them, and it may not open the workbook. We will correct this in a copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть формул записана не так, как их читает Excel, и он может не открыть книгу. Исправим это в копии."
+          }
+        }
+      }
+    },
+    "ui.google.lead.frozen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In place of some formulas the workbook holds ready answers from Google. In the copy they will become ordinary values."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместо части формул в книге лежат готовые ответы из Google. В копии они станут обычными значениями."
+          }
+        }
+      }
+    },
+    "ui.google.lead.opens": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some formulas are not written the way Excel reads them. The workbook opens, but some results turn into errors. We will correct this in a copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть формул записана не так, как их читает Excel. Книга откроется, но вместо некоторых результатов будут ошибки. Исправим это в копии."
+          }
+        }
+      }
+    },
+    "ui.google.left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lines left to tick: %1$lld. Without them there will be no copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осталось отметить строк: %1$lld. Без них копии не будет."
+          }
+        }
+      }
+    },
+    "ui.google.list.column.kind": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was done"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что сделано"
+          }
+        }
+      }
+    },
+    "ui.google.listing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Making the list of changes…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Составляем список замен…"
+          }
+        }
+      }
+    },
+    "ui.google.notSaved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The changes are ready, but the copy is not saved yet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Замены готовы, но копия ещё не сохранена."
+          }
+        }
+      }
+    },
+    "ui.google.note.frozenInUse.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cell holds a ready answer from Google that will not change. The formula stays because a macro, a name or another formula of this workbook may look at it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В ячейке готовый ответ из Google, и меняться он не будет. Формулу оставляем: на неё может смотреть макрос, имя или другая формула этой книги."
+          }
+        }
+      }
+    },
+    "ui.google.note.frozenInUse.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frozen formulas that we leave alone"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Застывшие формулы, которые мы не трогаем"
+          }
+        }
+      }
+    },
+    "ui.google.note.frozenUnusual.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usually there is a ready answer from Google here, but we do not know this way of writing it. Compare the value with the Google spreadsheet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обычно здесь лежит готовый ответ из Google, но эта запись нам незнакома. Сверьте значение с таблицей Google."
+          }
+        }
+      }
+    },
+    "ui.google.note.frozenUnusual.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frozen formulas written in an unusual way"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Застывшие формулы с непривычной записью"
+          }
+        }
+      }
+    },
+    "ui.google.note.googleOnly.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel will show #NAME? here. Use another formula. If you need only the result, keep the value instead of the formula in the Google spreadsheet and download it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Excel здесь будет #ИМЯ?. Замените формулу другой. Если нужен только результат, оставьте в таблице Google значение вместо формулы и скачайте её снова."
+          }
+        }
+      }
+    },
+    "ui.google.note.googleOnly.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Functions that Excel does not have"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Функции, которых в Excel нет"
+          }
+        }
+      }
+    },
+    "ui.google.note.image.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There will be #NAME? instead of the picture. Insert it in Excel again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместо картинки будет #ИМЯ?. Вставьте её в Excel заново."
+          }
+        }
+      }
+    },
+    "ui.google.note.image.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pictures from a link"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинки по ссылке"
+          }
+        }
+      }
+    },
+    "ui.google.note.outside.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is conditional formatting, data validation or a name. We do not change formulas there, and in Excel they may not work. Enter them in Excel again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это условное форматирование, проверка вводимых данных или имя. Формулы там мы не меняем, и в Excel они могут не сработать. Введите их в Excel заново."
+          }
+        }
+      }
+    },
+    "ui.google.note.outside.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas outside the cells"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы вне ячеек"
+          }
+        }
+      }
+    },
+    "ui.google.note.textFormat.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The look of such a text depends on the language of Excel: a Russian one may show yyyy instead of 2026. If the workbook will be opened in a Russian Excel, use Russian codes in the function TEXT, for example \"ДД.ММ.ГГГГ\" and \"0,00\"."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид такого текста зависит от языка Excel: в русском вместо 2026 может появиться yyyy. Если книгу откроют в русском Excel, замените в функции ТЕКСТ коды на русские, например \"ДД.ММ.ГГГГ\" и \"0,00\"."
+          }
+        }
+      }
+    },
+    "ui.google.note.textFormat.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dates and numbers that a formula turns into text"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Даты и числа, которые формула превращает в текст"
+          }
+        }
+      }
+    },
+    "ui.google.note.unreadable.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See whether these cells show the right answer and compare it with the Google spreadsheet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Посмотрите, верный ли ответ в этих ячейках, и сверьте его с таблицей Google."
+          }
+        }
+      }
+    },
+    "ui.google.note.unreadable.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas that we could not make out"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы, которые мы не смогли разобрать"
+          }
+        }
+      }
+    },
+    "ui.google.note.unsureFunction.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel has a function with this name, but we have not checked that it gives the same answer. The cell may show #NAME? now. Enter the formula in Excel again and compare the answer with Google."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Функция с таким именем в Excel есть, но даёт ли она тот же ответ, мы не проверяли. Сейчас в ячейке может быть #ИМЯ?. Введите формулу в Excel заново и сверьте ответ с Google."
+          }
+        }
+      }
+    },
+    "ui.google.note.unsureFunction.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Functions that may work differently in Excel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Функции, которые в Excel могут считать иначе"
+          }
+        }
+      }
+    },
+    "ui.google.note.unsureName.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The formula has a name of its own inside, and Excel may take it for a cell, for example x1. If the cell shows an error, enter the formula again with another name, such as price."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Внутри формулы есть своё имя, и Excel может принять его за ячейку, например x1. Если в ячейке ошибка, введите формулу заново с другим именем, например price."
+          }
+        }
+      }
+    },
+    "ui.google.note.unsureName.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas with a name that looks like an address"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы с именем, похожим на адрес"
+          }
+        }
+      }
+    },
+    "ui.google.notes.lead": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We do not change these places. They do not keep the workbook from opening, but Excel may show something else there than Google."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эти места мы не меняем. Открыть книгу они не мешают, но в Excel в них может быть не то, что в Google."
+          }
+        }
+      }
+    },
+    "ui.google.notes.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More places: %1$lld. All of them are in the list that you can save."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "И ещё мест: %1$lld. Все они – в списке, который можно сохранить."
+          }
+        }
+      }
+    },
+    "ui.google.notes.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Have a look yourself: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Посмотрите сами: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.google.q.also.blanks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blank cells of the joined ranges become zeros."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пустые ячейки соединённых диапазонов станут нулями."
+          }
+        }
+      }
+    },
+    "ui.google.q.also.emptyText": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where Google hides an error behind a blank cell, there will be an empty text. If you add a number to it, Excel shows an error."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Там, где Google скрывает ошибку пустой ячейкой, будет пустой текст. Если прибавить к нему число, Excel покажет ошибку."
+          }
+        }
+      }
+    },
+    "ui.google.q.also.formulaText": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where a cell shows the text of another formula, it will be in the language of your Excel."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Там, где ячейка показывает текст другой формулы, он будет на языке вашего Excel."
+          }
+        }
+      }
+    },
+    "ui.google.q.also.frozen": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frozen formulas do not change even now: the file holds a ready answer from Google."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Застывшие формулы не меняются и сейчас: в файле лежит готовый ответ из Google."
+          }
+        }
+      }
+    },
+    "ui.google.q.also.names": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without this Excel shows #NAME? in some of the cells or does not open the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без этого Excel покажет в части ячеек #ИМЯ? или не откроет книгу."
+          }
+        }
+      }
+    },
+    "ui.google.q.also.newExcel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Older versions of Excel lack some of these functions and show #NAME? instead of a result. Open the copy in Excel 2024 or Microsoft 365."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В старых версиях Excel части этих функций нет: там вместо результата будет #ИМЯ?. Открывайте копию в Excel 2024 или Microsoft 365."
+          }
+        }
+      }
+    },
+    "ui.google.q.also.numbersInText": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel writes a decimal number inside a text by its own settings: for example 25,5 instead of 25.5."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дробное число внутри текста Excel пишет по своим настройкам: например, 25,5 вместо 25.5."
+          }
+        }
+      }
+    },
+    "ui.google.q.also.rest": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next to frozen formulas Google left a mark of its own in the cells. We will remove it; the values stay."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рядом с застывшими формулами Google оставил в ячейках свою пометку. Уберём её, значения останутся."
+          }
+        }
+      }
+    },
+    "ui.google.q.also.sort": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texts and blank cells may be sorted in another order."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текст и пустые ячейки при сортировке могут встать в другом порядке."
+          }
+        }
+      }
+    },
+    "ui.google.q.also.unique": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In a list without duplicates Excel may take “Anna” and “anna” for the same thing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В списке без повторов «Анна» и «анна» Excel может посчитать одним и тем же."
+          }
+        }
+      }
+    },
+    "ui.google.q.difference.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The formulas will calculate again, but not always exactly as in Google. Leave this off if the answers have to be the same and you cannot compare them with the Google spreadsheet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы снова будут считать, но не всегда в точности как в Google. Не отмечайте, если ответ должен совпадать полностью, а сверить его с таблицей Google вы не сможете."
+          }
+        }
+      }
+    },
+    "ui.google.q.difference.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make formulas work again, though the answers may differ from Google: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть к работе формулы, у которых ответ может отличаться от Google: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.google.q.error.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now the cell holds a mere text such as #N/A, and other formulas do not notice it. It will become a real error, as in Google, and the cell will have no formula. A sum with such a cell will show an error too. Leave this off if you need those sums without errors: correct the cells in Google first."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас в ячейке просто надпись, например #Н/Д, и другие формулы её не замечают. Она станет настоящей ошибкой, как в Google, а формулы в ячейке не будет. Сумма с такой ячейкой тоже покажет ошибку. Не отмечайте, если эти суммы нужны вам без ошибок: сначала исправьте ячейки в Google."
+          }
+        }
+      }
+    },
+    "ui.google.q.error.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bring back errors that became plain text: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть ошибки, которые стали обычным текстом: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.google.q.record.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The values and the meaning of the formulas stay the same. There is no reason to leave this off."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значения и смысл формул останутся прежними. Причин не отмечать нет."
+          }
+        }
+      }
+    },
+    "ui.google.q.record.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write cells the way Excel reads them: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записать ячейки так, как их читает Excel: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.google.q.rewritten.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel writes the same thing in another way. We do not calculate the results and cannot compare them. Leave this off if you cannot compare these cells with the Google spreadsheet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "То же самое Excel записывает иначе. Результат мы не считаем и сравнить не можем. Не отмечайте, если не сможете сверить эти ячейки с таблицей Google."
+          }
+        }
+      }
+    },
+    "ui.google.q.rewritten.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace formulas with similar Excel formulas: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить формулы похожими формулами Excel: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.google.q.value.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We have no formula for Excel that fits. The numbers and texts stay the same but will not follow the data. Leave this off if you need the formulas in the copy itself: they stay only in the original workbook and on the list below."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подходящей формулы для Excel у нас нет. Числа и текст останутся те же, но меняться вслед за данными не будут. Не отмечайте, если формулы нужны в самой копии: они останутся только в исходной книге и в списке ниже."
+          }
+        }
+      }
+    },
+    "ui.google.q.value.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the last values instead of formulas: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оставить вместо формул их последние значения: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.google.quit.keep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить"
+          }
+        }
+      }
+    },
+    "ui.google.quit.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you quit now, the work stops and there will be no copy. The original file is not changed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если выйти сейчас, адаптация остановится и копии не будет. Исходный файл не изменится."
+          }
+        }
+      }
+    },
+    "ui.google.quit.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Workbook Is Being Adapted"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Идёт адаптация книги"
+          }
+        }
+      }
+    },
+    "ui.google.section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What we will change"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что заменим"
+          }
+        }
+      }
+    },
+    "ui.google.start": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adapt for Excel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Адаптировать под Excel"
+          }
+        }
+      }
+    },
+    "ui.google.step": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Замены"
+          }
+        }
+      }
+    },
+    "ui.google.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workbook is from Google Sheets"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта книга – из Google Таблиц"
+          }
+        }
+      }
+    },
+    "ui.google.was.frozenResult": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a value with a mark of Google"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "значение с пометкой Google"
+          }
+        }
+      }
+    },
+    "ui.google.will.frozenResult": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the same value"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "то же значение"
+          }
+        }
+      }
+    },
+    "ui.google.will.savedValue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the last value of each cell"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "последнее значение каждой ячейки"
+          }
+        }
+      }
+    },
+    "ui.google.working": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changing and checking…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменяем и проверяем…"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
