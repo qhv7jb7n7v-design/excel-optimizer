@@ -335,11 +335,22 @@ class Book:
             self.hits["36"] += 1
         return False
 
+    def is_cleaned(self, key):
+        """What programs leave in a [trash] item: FF FF FF FF, then zeros. Excel did not open a book with other bytes."""
+        info = self.zip.getinfo(self.byKey[key])
+        if not 4 < info.file_size <= MAX_TREE:
+            return False
+        try:
+            data = self.zip.read(info)
+        except (zipfile.BadZipFile, EOFError, OSError, ValueError, NotImplementedError, RuntimeError):
+            return False
+        return data[:4] == b"\xff" * 4 and not any(data[4:])
+
     def scan_types(self, root):
         defaults = {(e.get("Extension") or "").lower() for e in children(root, "Default")}
         overrides = {self.key(e.get("PartName") or "") for e in children(root, "Override")}
         for key in self.byKey:
-            if TRASH.fullmatch(key):
+            if TRASH.fullmatch(key) and self.is_cleaned(key):
                 continue
             if key != "[content_types].xml" and key not in overrides and key.rsplit(".", 1)[-1] not in defaults:
                 self.hits["31"] += 1
