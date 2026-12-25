@@ -1126,13 +1126,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Some of the data"
+            "value": "Some of the data or text"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Часть данных"
+            "value": "Часть данных или текста"
           }
         }
       }
@@ -1142,13 +1142,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The formula: its last value stays"
+            "value": "The original formula"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Формула: останется её последнее значение"
+            "value": "Прежняя формула"
           }
         }
       }
@@ -1174,13 +1174,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No data, but the look or the result may change"
+            "value": "No data, but the look, the names or the results may change"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Данные целы, но вид или результат может измениться"
+            "value": "Данные целы, но вид, названия или результаты могут измениться"
           }
         }
       }
@@ -2721,6 +2721,22 @@
         }
       }
     },
+    "ui.repair.was.propertiesLost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the workbook points to details about itself (author, dates, preview picture) that are not in the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "книга ведёт на сведения о себе (автор, даты, миниатюра), которых в файле нет"
+          }
+        }
+      }
+    },
     "ui.repair.was.shapeGroup": {
       "localizations": {
         "en": {
@@ -3149,6 +3165,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "описаны верно, сами данные те же"
+          }
+        }
+      }
+    },
+    "ui.repair.will.propertiesLost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the needless link is gone"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лишней ссылки нет"
           }
         }
       }

@@ -104,7 +104,7 @@ enum ContentSample {
     @Test func thePlacesAreUnderTheirCheckboxes() throws {
         let text = markdown(try ContentSample.report())
         #expect(text.contains("### Ошибки в записи файла: 1") && text.contains("### Места, где что-то уже пропало: 1"))
-        #expect(text.contains("что теряется: Формула") && text.contains("новое имя «Short»"))
+        #expect(text.contains("что теряется: Прежняя формула") && text.contains("новое имя «Short»"))
         #expect(text.contains("В макросах есть старое имя листа"))
         #expect(text.contains("\\*Rate\\*"))
         #expect(text.contains("Кроме перечисленных мест (4)"))
@@ -122,6 +122,32 @@ enum ContentSample {
         #expect(report.groups[0].fixes[0].alsoAt.count == 7)
         let text = markdown(report)
         #expect(text.contains("Лист «Цены», B3; Лист «Цены», B3") && text.contains("; Ещё листов: 2"))
+    }
+
+    /// What is lost follows from the loss of the fix, whatever its kind and its cell.
+    @Test(arguments: ReportLanguage.allCases)
+    func theLossIsTheWordOfTheFix(language: ReportLanguage) throws {
+        let words = ContentWording(language: language)
+        let all = ContentLoss.allCases.map(words.loss)
+        #expect(Set(all).count == all.count)
+        // another formula stays as well as a value: the word promises neither
+        #expect(words.loss(ContentLoss.formula) == (language == .ru ? "Прежняя формула" : "The original formula"))
+        for kind in FixKind.allCases {
+            let losses = ContentLoss.allCases.filter { kind.consent(for: $0) != nil }
+            #expect(!losses.isEmpty, "\(kind)")
+            for loss in losses {
+                let fix = ContentFix(id: FixID(kind, 0), place: ContentSample.fixes[1].place, loss: loss, edits: [])
+                let line = try #require(
+                    markdown(try ContentSample.report([fix]), language).split(separator: "\n")
+                        .first { $0.contains("B3") })
+                let row = ContentListFile([ContentListRow(fix)], of: "x", language: language).records[0]
+                #expect(row[3] == words.loss(loss), "\(kind)")
+                for other in ContentLoss.allCases where other != .none {
+                    #expect(
+                        line.contains(TextSafety.markdown(words.loss(other))) == (other == loss), "\(kind) \(line)")
+                }
+            }
+        }
     }
 
     @Test func aLongListIsCutInMarkdownOnly() throws {
