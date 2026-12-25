@@ -135,36 +135,3 @@ private struct RepairTextBox: NSViewRepresentable {
         if view.string != text { view.string = text }
     }
 }
-
-/// The file of "Save the List…": CSV that a spreadsheet opens as text only. The cells come from the workbook, so one
-/// that would be read as a formula gets an apostrophe in front (design 7.2 §3.5).
-enum RepairListCSV {
-    /// What Excel splits a CSV at: ";" where the comma is the decimal separator.
-    static func separator(for locale: Locale) -> Character {
-        locale.decimalSeparator == "," ? ";" : ","
-    }
-
-    /// UTF-8 with the mark that makes Excel read it as such, every cell quoted, lines ended by CR LF.
-    static func data(_ file: RepairListFile, separator: Character = separator(for: .current)) -> Data {
-        let lines = ([file.header] + file.records).map { record in
-            record.map(cell).joined(separator: String(separator))
-        }
-        return Data(("\u{FEFF}" + lines.map { $0 + "\r\n" }.joined()).utf8)
-    }
-
-    /// The signs that begin a formula, their full width forms, and the blanks a spreadsheet may skip before them.
-    private static let dangerous: Set<Unicode.Scalar> = [
-        "=", "+", "-", "@", "\t", "\r", "\n", "\u{FF1D}", "\u{FF0B}", "\u{FF0D}", "\u{FF20}",
-    ]
-
-    static func cell(_ value: String) -> String {
-        // by scalars: "=" with a combining mark is one `Character` and still begins a formula
-        let isDangerous = value.unicodeScalars.first.map(dangerous.contains) ?? false
-        var quoted = isDangerous ? "\"'" : "\""
-        for scalar in value.unicodeScalars {
-            if scalar == "\"" { quoted.unicodeScalars.append("\"") }
-            quoted.unicodeScalars.append(scalar)
-        }
-        return quoted + "\""
-    }
-}

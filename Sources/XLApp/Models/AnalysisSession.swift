@@ -47,6 +47,8 @@ public final class AnalysisSession {
         return current
     }
     private var current: OptimizationModel?
+    /// Of the corrected workbook, kept for its report after the file is gone.
+    @ObservationIgnored private(set) var repairedPreflight: PreflightResult?
     /// Of a file Excel may not open; nil for any other, and as long as there is nobody to repair it.
     public private(set) var repair: ContentModel?
     /// Where the file of the report was opened from, kept in memory only while the report is on the screen
@@ -251,6 +253,7 @@ public final class AnalysisSession {
         current = nil
         repair?.shutDown()
         repair = nil
+        repairedPreflight = nil
         sourceURL = nil
         // a running analysis reads the file until it ends: its own task ends the access then (see `finish`)
         if case .analyzing = state {} else { release?() }
@@ -342,6 +345,7 @@ public final class AnalysisSession {
     private func take(_ book: RepairedBook?) {
         current?.shutDown()
         current = nil
+        repairedPreflight = book?.preflight
         guard let book, let repair, let source, case .report(let result) = state else { return }
         let model = OptimizationModel(
             service: SessionService(repaired: book, granted: repair.isSigned ? [.signedPackage] : []),
