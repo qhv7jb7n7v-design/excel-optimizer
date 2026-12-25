@@ -602,6 +602,53 @@ private struct Case {
         }
     }
 
+    @Test func pivotTypes() async throws {
+        let part = "xl/pivotCache/pivotCacheDefinition1.xml"
+        let space = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+        func result(
+            _ old: String, _ values: String, _ new: [String: String?], _ written: String
+        ) async throws -> [ContentL2Failure.Reason] {
+            func field(_ attributes: String) -> String { "<sharedItems \(attributes)>\(values)</sharedItems>" }
+            let parts = Case.parts(more: [
+                PackagePart(
+                    part,
+                    "<pivotCacheDefinition xmlns=\"\(space)\"><cacheFields><cacheField name=\"a\">\(field(old))</cacheField></cacheFields></pivotCacheDefinition>"
+                )
+            ])
+            let path = [NodeStep("cacheFields", 0), NodeStep("cacheField", 0), NodeStep("sharedItems", 0)]
+            let fix = ContentFix(
+                id: FixID(.pivotTypes, 1), place: .workbook, loss: .none,
+                edits: new.map { Case.node(part, path, .setAttribute(XMLName(nil, $0.key), $0.value)) })
+            return try await Case.check(parts, [fix], [(part, old, written)])
+        }
+        let numbers: [String: String?] = [
+            "containsNumber": nil, "containsInteger": nil, "minValue": nil, "maxValue": nil,
+        ]
+        let words = " containsNumber=\"1\" containsInteger=\"1\" minValue=\"1\" maxValue=\"2\""
+        let dates = "containsDate=\"1\" containsMixedTypes=\"1\""
+        let list = "<d v=\"2026-01-01T00:00:00\"/><n v=\"1\"/>"
+        #expect(try await result(dates + words, list, numbers, dates) == [])
+        #expect(try await result(dates + words, "", numbers, dates) == [])
+        // other values among the dates, and the field does not say so
+        let unmixed = "containsDate=\"1\""
+        #expect(try await result(unmixed + words, list, numbers, unmixed) == [.heavierLoss])
+        #expect(try await result(unmixed + words, "<d v=\"2026-01-01T00:00:00\"/><m/>", numbers, unmixed) == [])
+        // no dates in the list, one word left, one more changed
+        #expect(try await result(dates + words, "<n v=\"1\"/>", numbers, dates) == [.heavierLoss])
+        var some = numbers
+        some["maxValue"] = .none
+        #expect(try await result(dates + words, list, some, dates + " maxValue=\"2\"") == [.heavierLoss])
+        var more = numbers
+        more["containsBlank"] = "1"
+        #expect(try await result(dates + words, list, more, dates + " containsBlank=\"1\"") == [.heavierLoss])
+        // numbers alone keep their words
+        #expect(
+            try await result(
+                "containsSemiMixedTypes=\"0\"" + words, "<n v=\"1\"/>", numbers, "containsSemiMixedTypes=\"0\"") == [
+                    .heavierLoss
+                ])
+    }
+
     @Test func validations() async throws {
         func result(
             _ old: String, _ new: String, _ kind: FixKind, _ loss: ContentLoss
