@@ -40,7 +40,8 @@ public struct RecompressionCandidates: Sendable, Equatable {
         var skipped: [SkippedPart] = []
         var bytes: Int64 = 0
         for entry in index.entries {
-            guard let part = entry.part else { continue }  // a directory entry
+            // a directory entry, or a trash item: no part of the workbook, copied as it is
+            guard let part = entry.part, !part.isTrashItem else { continue }
             if let reason = Self.skipReason(
                 method: entry.method, compressed: entry.compressedSize, uncompressed: entry.uncompressedSize,
                 limits: limits)

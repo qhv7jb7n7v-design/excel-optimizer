@@ -181,6 +181,25 @@ struct OptimizationRoundTripTests {
         #expect(try Data(contentsOf: first) == Data(contentsOf: second), "not deterministic")
     }
 
+    /// A trash item is no part of the workbook: the copy is allowed, passes L1 and has its bytes as they were.
+    @Test func aTrashItemIsCopiedAsItIs() async throws {
+        let source = Fixtures.url("A-09/neg_trash_items.xlsx")
+        let folder = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let target = folder.appending(path: "result.xlsx")
+        let run = try await runPackaging(source, target: target)
+        let report = try #require(run.report, "\(run.status)")
+        #expect(report.l1.passed)
+        let (before, after) = (try records(source), try records(target))
+        #expect(before.map(\.name) == after.map(\.name) && before != after)
+        func trash(_ records: [Record]) -> [Record] { records.filter { $0.name.hasPrefix("[trash]/") } }
+        #expect(trash(before).count == 1 && trash(before) == trash(after))
+        // not only because this one cannot get smaller
+        let context = try #require(await preflight(source, limits: ReadLimits(), log: QuietRoundTripLog()).context)
+        let offered = RecompressionCandidates(index: context.index, limits: ReadLimits())
+        #expect(!offered.candidates.isEmpty && !offered.candidates.contains { $0.rawValue.hasPrefix("/[trash]") })
+    }
+
     /// V-02, Q-02: every operation with every confirmation changes only what it must.
     @Test(arguments: writableBooks)
     func everyOperationChangesOnlyWhatItMust(_ path: String) async throws {

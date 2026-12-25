@@ -42,6 +42,10 @@ private let opcBlockers: Set<WriteBlocker> = [.partWithoutContentType, .brokenRe
         #expect(await blockers(orphan) == [.partWithoutContentType])
     }
 
+    @Test func aTrashItemDoesNotBlockTheWrite() async {
+        #expect(await blockers(Fixtures.url("A-09/neg_trash_items.xlsx")) == [])
+    }
+
     @Test func aRelationshipToAMissingPartBlocksTheWrite() async {
         #expect(await blockers(Fixtures.url("PKG-001/excel_dangling_printer_settings.xlsx")) == [.brokenRelationship])
         #expect(await blockers(Fixtures.url("A-01/pos_broken_relationship.xlsx")) == [.brokenRelationship])

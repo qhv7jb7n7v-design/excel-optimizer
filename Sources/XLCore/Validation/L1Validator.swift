@@ -871,14 +871,23 @@ final class L1Run {
 
     // MARK: L1-7
 
+    /// "/[trash]/HHHH.dat", which needs no content type. Not `PartName.isTrashItem`: the plan was made by that one, and
+    /// a mistake in it must not pass here too.
+    private static func isLeftover(_ part: PartName) -> Bool {
+        let pieces = part.rawValue.split(separator: "/", omittingEmptySubsequences: false)
+        guard pieces.count == 3, pieces[0].isEmpty, pieces[1].lowercased() == "[trash]" else { return false }
+        let file = pieces[2].split(separator: ".", omittingEmptySubsequences: false)
+        return file.count == 2 && file[1].lowercased() == "dat" && file[0].utf8.count == 4
+            && file[0].unicodeScalars.allSatisfy { "0123456789abcdefABCDEF".unicodeScalars.contains($0) }
+    }
+
     private func checkOPC(_ preflight: PreflightResult, sourceGraph: PackageGraph) {
         guard let graph = preflight.context?.graph else {
             fail(.opcIntegrity, .graphUnavailable)
             return
         }
-        if !graph.partsWithoutContentType.isEmpty {
-            fail(.opcIntegrity, .partWithoutContentType, graph.partsWithoutContentType.map { .part($0) })
-        }
+        let untyped = graph.partsWithoutContentType.filter { !Self.isLeftover($0) }
+        if !untyped.isEmpty { fail(.opcIntegrity, .partWithoutContentType, untyped.map { .part($0) }) }
         let broken = graph.brokenRelationships.compactMap { relationship -> ObjectRef? in
             if case .missingPart(let target) = relationship.target { .part(target) } else { nil }
         }

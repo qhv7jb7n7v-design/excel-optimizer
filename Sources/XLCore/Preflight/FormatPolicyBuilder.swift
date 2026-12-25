@@ -7,7 +7,7 @@ struct OPCViolations: Sendable, Equatable {
     init() {}
 
     init(_ graph: PackageGraph) {
-        hasPartsWithoutContentType = !graph.partsWithoutContentType.isEmpty
+        hasPartsWithoutContentType = graph.partsWithoutContentType.contains { !$0.isTrashItem }
         hasBrokenRelationships = !graph.brokenRelationships.isEmpty
         hasUnreadableRelationships = !graph.unreadableRelationshipParts.isEmpty
     }
