@@ -1,0 +1,669 @@
+#!/usr/bin/env python3
+"""Corpus measurement for techcard A-09 ("Excel may not open this workbook", release 1.1). Dev tool only, read-only.
+
+Each rule is an exact test of the file; what it means and what Excel answered is in the card, by the same number. A rule
+with "w" is a wider form that the card rejects: it is counted to show why. K1-K4 wait for a check in Excel.
+
+  python3 -I Tools/a09_measure.py measure <folder or book>... [--jobs N]   # numbers of rules and counters only
+  python3 -I Tools/a09_measure.py books <folder or book>...                # with file names: public books only
+
+`measure` prints no names and no content, of files, sheets or parts, not in an error either. Books are read in place and
+nothing is written. A book is taken for untrusted: no part with a DTD is read, no part above MAX_PART.
+"""
+import bisect
+import collections
+import pathlib
+import posixpath
+import re
+import sys
+import time
+import warnings
+import xml.etree.ElementTree as ET
+import zipfile
+from concurrent.futures import ProcessPoolExecutor
+from urllib.parse import unquote
+
+MAX_PART = 6 << 30
+MAX_TREE = 256 << 20  # parts read whole: everything but sheets and shared strings
+SUFFIXES = {".xlsx", ".xlsm", ".xltx", ".xltm"}
+
+MAIN = {"http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://purl.oclc.org/ooxml/spreadsheetml/main"}
+RELS = {
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships",
+}
+XDR = {
+    "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing",
+    "http://purl.oclc.org/ooxml/drawingml/spreadsheetDrawing",
+}
+DRAWING = {"http://schemas.openxmlformats.org/drawingml/2006/main", "http://purl.oclc.org/ooxml/drawingml/main"}
+
+# number: what it finds (the order is that of the card; 1-27 are the causes of docs/spikes/2026.12_broken_books_causes)
+RULES = {
+    "1": "cfRule/@dxfId not below the number of dxf",
+    "2": "definedName without text",
+    "3": "number format with an open quote",
+    "3w": "  wider: a letter outside quotes",
+    "4": "numeric cell whose v is not a number",
+    "5": "drawing anchor without an object",
+    "6": "pivot cache: flags of types against the types",
+    "6w": "  wider: containsMixedTypes without text but with dates",
+    "7": "empty controls or sparklineGroups",
+    "8": "sheet name above 31 characters",
+    "9": "font name above 31 characters",
+    "10": "font size outside 1-409.55",
+    "11": "header or footer above 255 characters",
+    "12": "text above 32,768 characters",
+    "13": "name with a cell reference without a sheet",
+    "14": "FLOOR or CEILING without exactly two arguments",
+    "15": "a word with $ that is no reference",
+    "16": "frozen pane scrolled into its own heading",
+    "17": "data validation with a reference to a table",
+    "18": "empty value in a filter list",
+    "19": "date group before a value in a filter list",
+    "20": "formula in a totals row, column without totalsRowFunction",
+    "20w": "  wider: text in a totals row, column without totalsRowLabel",
+    "21": "unknown error value in a pivot cache",
+    "22": "merged ranges overlap",
+    "23": "order inside sheetPr",
+    "24": "empty text run, not the last",
+    "24w": "  wider: empty text run, the last",
+    "25": "order inside dxf",
+    "26": "conditionalFormatting without rules",
+    "27": "group of shapes in the wrong namespace",
+    "28": "name with $#REF!.",
+    "29": "data validation with #REF!!",
+    "30": "name with ; between ranges",
+    "31": "part without a content type",
+    "32": "relationship to a missing part",
+    "33": "sheet without a part",
+    "33w": "  wider: sheet with an empty r:id",
+    "34": "two sheets with one name",
+    "35": "cells or rows out of order",
+    "36": "XML of the workbook, a sheet, styles, strings or a table is broken",
+    "37": "name with a link the workbook does not have (A-08.lostLinks finds it)",
+    "K1": "candidate: cell with a shared string that is not in the list",
+    "K2": "candidate: table heading above an empty cell",
+    "K3": "candidate: order of the sections of a sheet",
+    "K4": "candidate: cell format with a font, fill or border that is not in the list",
+}
+# how many books have the thing at all: a zero of a rule means little where this is small
+OBJECTS = {
+    "1": "rules with a format", "2": "names", "3": "own number formats", "4": "numeric cells", "5": "anchors",
+    "6": "pivot caches", "7": "controls or sparklines", "11": "headers", "12": "shared strings",
+    "14": "FLOOR, CEILING", "15": "$ in formulas", "16": "frozen panes", "17": "data validation", "18": "filter lists",
+    "19": "dates in filter lists", "20": "totals rows", "21": "errors in pivot caches", "22": "merged cells",
+    "23": "tab color and page setup", "24": "formatted text", "25": "dxf with two children", "27": "groups of shapes",
+    "K1": "cells with shared strings", "K2": "tables",
+}
+
+NUMBER = re.compile(r"\s*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*")
+CELL = re.compile(r"\$?([A-Z]{1,3})\$?(\d{1,7})")
+BARE_CELL = re.compile(r"(?<![!:\w$.\]?])\$?([A-Z]{1,3})\$?(\d{1,7})(?![\w(!.\[])")
+DOLLAR_WORD = re.compile(r"[\w.$\\?]*\$[\w.$\\?]*")
+DOLLAR_REF = re.compile(r"(?i)\$?[A-Z]{1,3}\$?\d{1,7}|\$?[A-Z]{1,3}|\$?\d{1,7}")
+CALL = re.compile(r"(?i)(?<![\w.])(?:FLOOR|CEILING)\(")
+TABLE_REF = re.compile(r"[^\W\d][\w.]*\[")
+ESCAPE = re.compile(r"_x[0-9A-Fa-f]{4}_")
+ERRORS = {
+    "#N/A", "#REF!", "#NAME?", "#DIV/0!", "#NULL!", "#NUM!", "#VALUE!", "#GETTING_DATA", "#SPILL!", "#CALC!", "#FIELD!",
+    "#BLOCKED!", "#CONNECT!", "#UNKNOWN!", "#BUSY!", "#EXTERNAL!", "#PYTHON!",
+}
+SHEET_ORDER = """
+sheetPr dimension sheetViews sheetFormatPr cols sheetData sheetCalcPr sheetProtection protectedRanges scenarios
+autoFilter sortState dataConsolidate customSheetViews mergeCells phoneticPr conditionalFormatting dataValidations
+hyperlinks printOptions pageMargins pageSetup headerFooter rowBreaks colBreaks customProperties cellWatches
+ignoredErrors smartTags drawing legacyDrawing legacyDrawingHF drawingHF picture oleObjects controls webPublishItems
+tableParts extLst
+""".split()
+DXF_ORDER = ["font", "numFmt", "fill", "alignment", "border", "protection", "extLst"]
+
+
+class Skipped(Exception):
+    """A part this script does not read: a DTD or too large. Not a fault of the book."""
+
+
+def space(tag):
+    return tag[1:].split("}")[0] if tag[:1] == "{" else ""
+
+
+def local(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def children(element, name):
+    return [c for c in element if local(c.tag) == name]
+
+
+def flag(element, name, default):
+    return (element.get(name) or default) in ("1", "true")
+
+
+def is_ordered(element, sequence):
+    found = [sequence.index(local(c.tag)) for c in element if local(c.tag) in sequence]
+    return found == sorted(found)
+
+
+def units(text):
+    """Length as Excel counts it: UTF-16 units."""
+    return len(text) + sum(ord(c) > 0xFFFF for c in text)
+
+
+def column(letters):
+    number = 0
+    for letter in letters:
+        number = number * 26 + ord(letter) - 64
+    return number
+
+
+def cell(address):
+    match = CELL.fullmatch(address or "")
+    return (column(match[1]), int(match[2])) if match else None
+
+
+def area(ref):
+    ends = [cell(p) for p in (ref or "").split(":")]
+    return ends[0] + ends[-1] if all(ends) else None
+
+
+def number_of(text, default=0.0):
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return default
+
+
+def bare(formula):
+    """The formula without its string constants, and with quoted sheet names as one letter."""
+    return re.sub(r"'(?:[^']|'')*'", "Q", re.sub(r'"(?:[^"]|"")*"', '""', formula))
+
+
+def without_brackets(formula):
+    out, depth, i = [], 0, 0
+    while i < len(formula):
+        c = formula[i]
+        if depth and c == "'":
+            i += 1
+        elif c == "[":
+            depth += 1
+        elif c == "]" and depth:
+            depth -= 1
+        elif not depth:
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
+def argument_counts(formula):
+    for call in CALL.finditer(formula):
+        depth, count = 0, 1
+        for c in formula[call.end():]:
+            if c in "({[":
+                depth += 1
+            elif c in ")}]":
+                if not depth:
+                    break
+                depth -= 1
+            elif c == "," and not depth:
+                count += 1
+        yield count
+
+
+def format_fault(code):
+    i, quoted, rest = 0, False, []
+    while i < len(code):
+        c = code[i]
+        if quoted:
+            quoted = c != '"'
+        elif c == '"':
+            quoted = True
+        elif c in "\\_*":
+            i += 1
+        elif c == "[" and "]" in code[i:]:
+            i = code.index("]", i)
+        else:
+            rest.append(c)
+        i += 1
+    if quoted:
+        return "3"
+    rest = re.sub(r"(?i)general|am/pm|a/p|e[+-]|[ymdhsbgnea]", "", "".join(rest))
+    return "3w" if re.search(r"[A-Za-z]", rest) else None
+
+
+class Book:
+    def __init__(self, path):
+        self.hits = collections.Counter()
+        self.has = set()
+        self.zip = zipfile.ZipFile(path)
+        self.names = [i.filename for i in self.zip.infolist() if not i.is_dir()]
+        self.byKey = {self.key(n): n for n in self.names}
+        self.relationships = {}
+        self.links = 0
+        self.dxfs = None
+        self.strings = 0
+
+    @staticmethod
+    def key(name):
+        return unquote(name.replace("\\", "/")).lstrip("/").lower()
+
+    # reading
+
+    def open(self, key):
+        info = self.zip.getinfo(self.byKey[key])
+        if info.file_size > MAX_PART:
+            raise Skipped
+        with self.zip.open(info) as stream:
+            head = stream.read(4096).replace(b"\0", b"")
+        if b"<!DOCTYPE" in head:
+            raise Skipped
+        return self.zip.open(info)
+
+    def tree(self, key):
+        if self.zip.getinfo(self.byKey[key]).file_size > MAX_TREE:
+            raise Skipped
+        with self.open(key) as stream:
+            return ET.parse(stream).getroot()
+
+    def part(self, key, watched=True):
+        """The root of a part, or nil; broken XML is rule 36 where Excel needs the part."""
+        if key is None or key not in self.byKey:
+            return None
+        try:
+            return self.tree(key)
+        except Skipped:
+            self.hits["skipped"] += 1
+        except (ET.ParseError, zipfile.BadZipFile, EOFError, OSError, ValueError, LookupError):
+            self.hits["36" if watched else "unread"] += 1
+        except Exception:  # zlib.error and whatever a damaged archive gives
+            self.hits["36" if watched else "unread"] += 1
+        return None
+
+    def targets(self, key, *kinds):
+        return [t for kind, t in self.relationships.get(key, {}).values() if kind in kinds and t]
+
+    # the package
+
+    def scan(self):
+        types = self.part("[content_types].xml")
+        if types is None:
+            self.hits["no package"] += 1
+            return
+        self.scan_types(types)
+        for name in self.names:
+            if name.lower().endswith(".rels"):
+                self.scan_relationships(name)
+        main = next(iter(self.targets("", "officeDocument")), None)
+        if main and main.endswith(".bin"):
+            self.hits["binary workbook"] += 1
+            return
+        root = self.part(main)
+        if root is None or local(root.tag) != "workbook":
+            self.hits["no workbook"] += 1
+            return
+        self.scan_workbook(main, root)
+        styles = next(iter(self.targets(main, "styles")), None)
+        if (root := self.part(styles)) is not None:
+            self.scan_styles(root)
+        for key in self.targets(main, "sharedStrings")[:1]:
+            if not self.stream(self.scan_strings, key):
+                self.strings = float("inf")  # not known, so no number is outside
+        for key in dict.fromkeys(self.targets(main, "worksheet")):
+            tables = [t for t in map(self.part, self.targets(key, "table")) if t is not None]
+            for table in tables:
+                self.scan_filters(table)
+            self.stream(self.scan_sheet, key, tables)
+        every = {pair for d in self.relationships.values() for pair in d.values() if pair[1]}
+        for kind, key in sorted(every):
+            if kind in ("drawing", "pivotCacheDefinition") and (root := self.part(key, watched=False)) is not None:
+                (self.scan_drawing if kind == "drawing" else self.scan_cache)(root)
+
+    def stream(self, scan, key, *more):
+        try:
+            with self.open(key) as stream:
+                events = ET.iterparse(stream, ("start", "end"))
+                scan(events, *more)
+            return True
+        except Skipped:
+            self.hits["skipped"] += 1
+        except KeyError:
+            pass
+        except Exception:
+            self.hits["36"] += 1
+        return False
+
+    def scan_types(self, root):
+        defaults = {(e.get("Extension") or "").lower() for e in children(root, "Default")}
+        overrides = {self.key(e.get("PartName") or "") for e in children(root, "Override")}
+        for key in self.byKey:
+            if key != "[content_types].xml" and key not in overrides and key.rsplit(".", 1)[-1] not in defaults:
+                self.hits["31"] += 1
+
+    def scan_relationships(self, name):
+        name = name.replace("\\", "/")
+        folder = posixpath.dirname(posixpath.dirname(name)).lstrip("/")
+        source = self.key(posixpath.join(folder, posixpath.basename(name)[:-5]))
+        root = self.part(self.key(name), watched=False)
+        if root is None:
+            return
+        found = {}
+        for element in children(root, "Relationship"):
+            kind = (element.get("Type") or "").rsplit("/", 1)[-1]
+            target = None
+            if (element.get("TargetMode") or "").lower() != "external":
+                path = unquote((element.get("Target") or "").split("#")[0]).replace("\\", "/")
+                path = path if path.startswith("/") else posixpath.normpath(posixpath.join(folder, path))
+                target = path.lstrip("/").lower() if (element.get("Target") or "").split("#")[0] else source
+                if target not in self.byKey:
+                    self.hits["32"] += 1
+                    target = None
+            found[element.get("Id")] = (kind, target)
+        self.relationships[source] = found
+
+    def scan_workbook(self, main, root):
+        relations, seen = self.relationships.get(main, {}), set()
+        for sheet in (e for e in root.iter() if local(e.tag) == "sheet" and space(e.tag) in MAIN):
+            name = sheet.get("name") or ""
+            self.hits["8"] += units(name) > 31
+            self.hits["34"] += name.lower() in seen
+            seen.add(name.lower())
+            identifier = next((v for k, v in sheet.attrib.items() if space(k) in RELS and local(k) == "id"), "")
+            if not identifier:
+                self.hits["33w"] += 1
+            elif not relations.get(identifier, (None, None))[1]:
+                self.hits["33"] += 1
+        self.links = sum(local(e.tag) == "externalReference" for e in root.iter())
+        for name in (e for e in root.iter() if local(e.tag) == "definedName" and space(e.tag) in MAIN):
+            self.has.add("2")
+            text = "".join(name.itertext())
+            if not text:
+                self.hits["2"] += 1
+                continue
+            plain = bare(text)
+            places = [(column(m[1]), int(m[2])) for m in BARE_CELL.finditer(plain)]
+            self.hits["13"] += any(c <= 16384 and 0 < r <= 1048576 for c, r in places)
+            self.hits["28"] += "$#REF!." in text
+            self.hits["30"] += ";" in without_brackets(re.sub(r"\{[^}]*\}", "", plain))
+            self.hits["37"] += any(int(n) > self.links for n in re.findall(r"\[(\d{1,9})\]", text))
+            self.scan_formula(text)
+
+    def scan_styles(self, root):
+        groups = {local(e.tag): e for e in root}
+        self.dxfs = len(children(groups["dxfs"], "dxf")) if "dxfs" in groups else 0
+        for dxf in groups.get("dxfs", ()):
+            if len(dxf) > 1:
+                self.has.add("25")
+            self.hits["25"] += not is_ordered(dxf, DXF_ORDER)
+        for font in groups.get("fonts", ()):
+            self.hits["9"] += any(units(e.get("val") or "") > 31 for e in children(font, "name"))
+            self.hits["10"] += any(not 1 <= number_of(e.get("val"), -1) <= 409.55 for e in children(font, "sz"))
+        sizes = [len(groups.get(name, ())) for name in ("fonts", "fills", "borders")]
+        for form in [*groups.get("cellXfs", ()), *groups.get("cellStyleXfs", ())]:
+            used = [number_of(form.get(name)) for name in ("fontId", "fillId", "borderId")]
+            self.hits["K4"] += any(u >= s for u, s in zip(used, sizes))
+        for element in groups.get("numFmts", ()):
+            self.has.add("3")
+            if fault := format_fault(element.get("formatCode") or ""):
+                self.hits[fault] += 1
+
+    def scan_strings(self, events):
+        _, root = next(events)
+        for event, element in events:
+            if event != "end" or local(element.tag) != "si":
+                continue
+            self.has.add("12")
+            self.strings += 1
+            runs = children(element, "r")
+            texts = ["".join(t.text or "" for t in children(run, "t")) for run in runs]
+            if runs:
+                self.has.add("24")
+                self.hits["24"] += sum(not t for t in texts[:-1])
+                self.hits["24w"] += not texts[-1]
+            whole = "".join([t.text or "" for t in children(element, "t")] + texts)
+            self.hits["12"] += units(ESCAPE.sub(".", whole)) > 32768 if len(whole) > 16384 else 0
+            root.clear()
+
+    def scan_drawing(self, root):
+        for anchor in (e for e in root if local(e.tag).endswith("Anchor")):
+            self.has.add("5")
+            self.hits["5"] += all(local(e.tag) in ("from", "to", "ext", "pos", "clientData") for e in anchor)
+            for group in (e for e in anchor.iter() if local(e.tag) == "grpSp" and space(e.tag) in XDR):
+                self.has.add("27")
+                inner = list(group) + [c for e in children(group, "nvGrpSpPr") for c in e]
+                self.hits["27"] += any(
+                    space(e.tag) in DRAWING and local(e.tag) in ("grpSpPr", "nvGrpSpPr", "cNvGrpSpPr", "cNvPr")
+                    for e in inner)
+
+    def scan_cache(self, root):
+        for items in (e for e in root.iter() if local(e.tag) == "sharedItems"):
+            self.has.add("6")
+            strings, numbers = flag(items, "containsString", "1"), flag(items, "containsNumber", "0")
+            wrong = not flag(items, "containsSemiMixedTypes", "1") and (strings or flag(items, "containsBlank", "0"))
+            if flag(items, "containsMixedTypes", "0") and not strings:
+                if flag(items, "containsDate", "0"):
+                    self.hits["6w"] += 1
+                else:
+                    wrong = True
+            values = [e.get("v") or "" for e in children(items, "n")]
+            if numbers and values and not flag(items, "containsInteger", "0"):
+                wrong = wrong or all(number_of(v, 0.5).is_integer() for v in values)
+            self.hits["6"] += wrong
+            for error in children(items, "e"):
+                self.has.add("21")
+                self.hits["21"] += error.get("v") not in ERRORS
+
+    # sheets
+
+    def scan_formula(self, text):
+        if "$" in text:
+            self.has.add("15")
+            words = DOLLAR_WORD.findall(without_brackets(bare(text)))
+            self.hits["15"] += any(not DOLLAR_REF.fullmatch(w) for w in words)
+        if "FLOOR(" in text or "CEILING(" in text:
+            counts = list(argument_counts(bare(text)))
+            if counts:
+                self.has.add("14")
+            self.hits["14"] += any(c != 2 for c in counts)
+
+    def scan_filters(self, root):
+        for filters in (e for e in root.iter() if local(e.tag) == "filters"):
+            self.has.add("18")
+            if children(filters, "dateGroupItem"):
+                self.has.add("19")
+            self.hits["18"] += any(not e.get("val") for e in children(filters, "filter"))
+            self.hits["19"] += not is_ordered(filters, ["filter", "dateGroupItem"])
+
+    def scan_sheet(self, events, tables):
+        totals = {}  # row: {column: tableColumn}
+        headings = {}  # row: columns whose heading has no text yet
+        for table in tables:
+            place = area(table.get("ref"))
+            if place and number_of(table.get("headerRowCount"), 1) > 0:
+                self.has.add("K2")
+                headings.setdefault(place[1], set()).update(range(place[0], place[2] + 1))
+            if place and number_of(table.get("totalsRowCount")) > 0:
+                self.has.add("20")
+                columns = [e for e in table.iter() if local(e.tag) == "tableColumn"]
+                totals.setdefault(place[3], {}).update({place[0] + i: c for i, c in enumerate(columns)})
+        _, root = next(events)
+        if local(root.tag) != "worksheet":
+            return
+        depth, data, last_row, sections = 0, None, 0, []
+        for event, element in events:
+            name = local(element.tag)
+            if event == "start":
+                depth += 1
+                if depth == 1 and name in SHEET_ORDER:
+                    sections.append(SHEET_ORDER.index(name))
+                if depth == 1 and name == "sheetData":
+                    data = element
+                continue
+            depth -= 1
+            if depth == 1 and data is not None and name == "row":
+                last_row = self.scan_row(element, last_row, totals, headings)
+                data.clear()
+            elif depth == 0:
+                data = None
+                self.scan_section(element, name)
+                root.clear()
+        self.hits["K2"] += sum(map(len, headings.values()))
+        self.hits["K3"] += sections != sorted(sections)
+
+    def scan_row(self, row, last_row, totals, headings):
+        number = int(number_of(row.get("r"), last_row + 1))
+        self.hits["35"] += number <= last_row
+        last, wanted, waiting = 0, totals.get(number), headings.get(number)
+        for element in row:
+            if local(element.tag) != "c":
+                continue
+            address = element.get("r")
+            place = cell(address) if address else (last + 1, number)
+            if not place:
+                continue  # Excel opens a book with such an address (bad-13)
+            self.hits["35"] += place[0] <= last
+            last = place[0]
+            if not len(element):
+                continue
+            value = formula = None
+            for child in element:
+                if local(child.tag) == "v":
+                    value = child.text
+                elif local(child.tag) == "f":
+                    formula = child.text or ""
+                    self.scan_formula(formula)
+            if waiting and (value or element.get("t") == "inlineStr"):
+                waiting.discard(last)
+            if element.get("t") == "s" and value:
+                self.has.add("K1")
+                self.hits["K1"] += number_of(value, -1) >= self.strings
+            if (element.get("t") or "n") == "n" and value:
+                self.has.add("4")
+                self.hits["4"] += not NUMBER.fullmatch(value)
+            if wanted and (table := wanted.get(last)) is not None:
+                self.hits["20"] += formula is not None and not table.get("totalsRowFunction")
+                self.hits["20w"] += formula is None and bool(value) and not table.get("totalsRowLabel")
+        return max(number, last_row)
+
+    def scan_section(self, element, name):
+        if name == "sheetPr":
+            if children(element, "tabColor") and children(element, "pageSetUpPr"):
+                self.has.add("23")
+            self.hits["23"] += not is_ordered(element, ["tabColor", "outlinePr", "pageSetUpPr"])
+        elif name == "sheetViews":
+            for pane in (e for e in element.iter() if local(e.tag) == "pane"):
+                if (pane.get("state") or "").startswith("frozen"):
+                    self.has.add("16")
+                    first = cell(pane.get("topLeftCell"))
+                    split = number_of(pane.get("xSplit")), number_of(pane.get("ySplit"))
+                    self.hits["16"] += bool(first) and (first[0] <= split[0] or first[1] <= split[1])
+        elif name == "headerFooter":
+            if len(element):
+                self.has.add("11")
+            self.hits["11"] += any(units(e.text or "") > 255 for e in element)
+        elif name == "mergeCells":
+            self.has.add("22")
+            self.hits["22"] += overlaps([a for a in (area(e.get("ref")) for e in element) if a])
+        elif name == "conditionalFormatting":
+            rules = children(element, "cfRule")
+            self.hits["26"] += not rules
+            for rule in rules:
+                if rule.get("dxfId") is not None and self.dxfs is not None:
+                    self.has.add("1")
+                    self.hits["1"] += number_of(rule.get("dxfId")) >= self.dxfs
+                for formula in children(rule, "formula"):
+                    self.scan_formula(formula.text or "")
+        elif name == "dataValidations":
+            for formula in (e for e in element.iter() if local(e.tag) in ("formula1", "formula2")):
+                self.has.add("17")
+                plain = bare(formula.text or "")
+                self.hits["17"] += bool(TABLE_REF.search(plain))
+                self.hits["29"] += "#REF!!" in plain
+                self.scan_formula(formula.text or "")
+        elif name == "autoFilter":
+            self.scan_filters(element)
+        for list_ in (e for e in element.iter() if local(e.tag) in ("controls", "sparklineGroups")):
+            self.has.add("7")
+            self.hits["7"] += not len(list_)
+
+
+def overlaps(areas):
+    """How many ranges meet an earlier one: a sweep over rows, the columns of the open ranges kept sorted."""
+    count, opened, starts = 0, [], []  # opened: (first column, last column, last row), no two of them meet
+    for left, top, right, bottom in sorted(areas, key=lambda a: (a[1], a[0])):
+        at = bisect.bisect_left(starts, left)
+        while at > 0 and opened[at - 1][2] < top:
+            at -= 1
+            del opened[at], starts[at]
+        while at < len(opened) and opened[at][0] <= right and opened[at][2] < top:
+            del opened[at], starts[at]
+        before = at > 0 and opened[at - 1][1] >= left
+        after = at < len(opened) and opened[at][0] <= right
+        if before or after:
+            count += 1
+            continue
+        opened.insert(at, (left, right, bottom))
+        starts.insert(at, left)
+    return count
+
+
+def scan(path):
+    warnings.simplefilter("ignore")  # zipfile names parts in them
+    started = time.time()
+    try:
+        book = Book(path)
+    except Exception:
+        return {"not a zip": 1}, [], 0.0
+    try:
+        book.scan()
+    except Exception:
+        book.hits["script failed"] += 1
+    return {k: v for k, v in book.hits.items() if v}, sorted(book.has), time.time() - started
+
+
+def books(places):
+    for place in map(pathlib.Path, places):
+        if place.is_dir():
+            yield from sorted(p for p in place.rglob("*") if p.suffix.lower() in SUFFIXES and p.name[:2] != "~$")
+        else:
+            yield place
+
+
+def results(places, jobs):
+    paths = list(dict.fromkeys(books(places)))
+    with ProcessPoolExecutor(jobs) as pool:
+        yield from zip(paths, pool.map(scan, map(str, paths)))
+
+
+def measure(places, jobs):
+    found, total, objects = collections.Counter(), collections.Counter(), collections.Counter()
+    read, longest = 0, 0.0
+    for _, (hits, has, seconds) in results(places, jobs):
+        read, longest = read + 1, max(longest, seconds)
+        found.update(hits.keys())
+        total.update(hits)
+        objects.update(has)
+    print(f"books: {read}; longest: {longest:.0f} s")
+    print(f"{'rule':5}{'books':>6}{'places':>9}{'have it':>9}  what")
+    for rule, text in RULES.items():
+        have = objects[rule] if rule in OBJECTS else ""
+        note = f" [{OBJECTS[rule]}]" if rule in OBJECTS else ""
+        print(f"{rule:5}{found[rule]:>6}{total[rule]:>9}{have:>9}  {text}{note}")
+    for key in sorted(set(found) - set(RULES)):
+        print(f"{key}: {found[key]} books")
+
+
+def main(arguments):
+    jobs = 3
+    if "--jobs" in arguments:
+        at = arguments.index("--jobs")
+        jobs = int(arguments[at + 1])
+        del arguments[at:at + 2]
+    if len(arguments) < 2 or arguments[0] not in ("measure", "books"):
+        sys.exit(__doc__)
+    if arguments[0] == "measure":
+        return measure(arguments[1:], jobs)
+    for path, (hits, _, _) in results(arguments[1:], jobs):
+        print("\t".join([path.name, " ".join(f"{k}:{v}" for k, v in hits.items())]))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
