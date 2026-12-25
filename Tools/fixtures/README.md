@@ -20,6 +20,7 @@ Dev-инструменты, в поставку не входят. Фиксту�
 | [NAME-001 — Неиспользуемые и битые имена](../../docs/techcards/NAME-001.md) | 4.1 | на утверждение |
 | [LINK-001 — Неиспользуемые внешние связи](../../docs/techcards/LINK-001.md) | 4.1 | на утверждение |
 | [A-09 — Почему Excel может не открыть книгу](../../docs/techcards/A-09.md) | 1.1 (релиз) | на утверждении |
+| [REPAIR-001 — Починка книг, которые Excel не открывает](../../docs/techcards/REPAIR-001.md) | 1.2 (релиз) | утверждена |
 | [A-04 — Анализ стилей](../../docs/techcards/A-04.md) | 5.1 | утверждена 23.12.2026 |
 | [STYLE-003 — Неиспользуемые именованные стили](../../docs/techcards/STYLE-003.md) | 5.1 | утверждена 23.12.2026 |
 | [O-06 — Чистка dxfs и слияние именованных стилей](../../docs/techcards/O-06.md) | 5.1 | утверждена 23.12.2026 |
@@ -61,6 +62,11 @@ python3 -I Tools/fixtures/make_name001_fixtures.py check Tests/Fixtures      # 4
 python3 -I Tools/fixtures/make_a09_fixtures.py generate Tests/Fixtures/A-09
 python3 -I Tools/fixtures/make_a09_fixtures.py check Tests/Fixtures/A-09             # 59/59 (58 своих и columns_overlap из RANGE-003)
 python3 -I Tools/fixtures/make_a09_fixtures.py excel <новая папка>                  # копии и варианты по одному месту для проверки в Excel
+
+# REPAIR-001: ожидания написаны вручную по карте, repair001_reference.py выводит то же из самой книги
+python3 -I Tools/fixtures/make_repair001_fixtures.py generate Tests/Fixtures/REPAIR-001
+python3 -I Tools/fixtures/make_repair001_fixtures.py check Tests/Fixtures/REPAIR-001   # 125 книг, 39 лишних правок
+python3 -I Tools/fixtures/make_repair001_fixtures.py excel <новая папка>             # до и после, для проверки в Excel
 # A-04, STYLE-003, O-06: один генератор и один эталон (style_reference.py), только stdlib; папки Tests/Fixtures/{A-04,STYLE-003,STYLE-002,O-06}
 python3 -I Tools/fixtures/make_style_fixtures.py Tests/Fixtures
 python3 -I Tools/fixtures/make_style_fixtures.py check Tests/Fixtures                 # 174/174: план, применение, L2-правила V-07 и подмены
