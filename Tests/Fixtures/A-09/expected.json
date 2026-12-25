@@ -66,6 +66,11 @@
   "entries": [],
   "excel": "opens"
  },
+ "neg_part_name_escaped.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "Excel takes the name as written: with a space in the archive the workbook does not open"
+ },
  "neg_pivot_dates.xlsx": {
   "entries": [],
   "excel": "opens",

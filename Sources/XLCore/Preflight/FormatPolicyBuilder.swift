@@ -3,10 +3,15 @@ struct OPCViolations: Sendable, Equatable {
     var hasPartsWithoutContentType = false
     var hasBrokenRelationships = false
     var hasUnreadableRelationships = false
+    var hasSpaceInSheetPartName = false
 
     init() {}
 
-    init(_ graph: PackageGraph) {
+    init(_ graph: PackageGraph, sheets: SheetDirectory) {
+        // checked in Excel with a worksheet; other parts, and `.xlsb`, are not checked and stay allowed
+        hasSpaceInSheetPartName = sheets.entries.contains {
+            $0.kind == .worksheet && $0.part?.rawValue.contains(" ") == true
+        }
         hasPartsWithoutContentType = graph.partsWithoutContentType.contains { !$0.isTrashItem }
         hasBrokenRelationships = !graph.brokenRelationships.isEmpty
         hasUnreadableRelationships = !graph.unreadableRelationshipParts.isEmpty
@@ -27,6 +32,7 @@ enum FormatPolicyBuilder {
             case .extensionMismatch: !format.extensionMatchesContent
             case .addIn: kind == .xlam
             case .backslashNames: index?.hasBackslashNames == true
+            case .spaceInSheetPartName: kind != .xlsb && opc.hasSpaceInSheetPartName
             case .unaccountedBytes: index?.unaccounted.isEmpty == false
             case .localHeaderMismatch: index?.hasLocalHeaderMismatch == true
             case .crcMismatchInSource: !crcFailures.isEmpty

@@ -410,6 +410,14 @@ def neg(name, parts, wider=None, note=""):
     EXP[name] = {"excel": "opens", "entries": [], **({"wider": wider} if wider else {}), **({"note": note} if note else {})}
 
 
+def escaped_name():
+    """The first sheet is "sheet%201.xml" in the archive, in the relationship and in the Override."""
+    return {part.replace("sheet1.xml", "sheet%201.xml"):
+            xml.replace("sheets/sheet1.xml", "sheets/sheet%201.xml")
+            if part.endswith("workbook.xml.rels") or part == "[Content_Types].xml" else xml
+            for part, xml in book().items()}
+
+
 def one_name(text, label="Value"):
     return book(names=[(label, text)])
 
@@ -572,6 +580,8 @@ def build():
     neg("neg_sheet_name_escape.xlsx", book(name=ESCAPED_NAME), note="above 31 only before _x000a_ is unescaped")
     neg("neg_trash_items.xlsx", {**book(), "[trash]/0000.dat": "left by an update in place"},
         note="a trash item has no content type by design")
+    neg("neg_part_name_escaped.xlsx", escaped_name(),
+        note="Excel takes the name as written: with a space in the archive the workbook does not open")
     neg("neg_font_limits.xlsx",
         book(data={f"F{i}": f'<c r="F{i}" s="{3 + i}"><v>1</v></c>' for i in (1, 2, 3)},
              style=styles(fonts=[(11, FONT_31), (1, "Calibri"), (409, "Calibri")])))

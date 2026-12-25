@@ -263,6 +263,8 @@ private final class BookComparisonRun {
     private let old: Book
     private let new: Book
     private var parts = 0
+    /// Read only if the copy lacks a part.
+    private lazy var sourceNames = PartWitness(old.package, limits: old.limits)
     private var sheets = 0
     private var sheetDifferences: Set<L2Difference> = []
     private var partDifferences: Set<BookPartDifference> = []
@@ -415,7 +417,8 @@ private final class BookComparisonRun {
     /// The part, its relationship and everything that says it is an external link: else it is a lost part.
     private func isLinkGone(_ part: PartName) -> Bool {
         !new.has(part) && isUnrelated(part)
-            && RemovablePart.isExternalLink(part, in: old.graph, package: old.package, limits: old.limits)
+            && RemovablePart.isExternalLink(
+                part, in: old.graph, package: old.package, witness: sourceNames, limits: old.limits)
     }
 
     private func stream(_ part: PartName, _ book: Book) throws(SheetFormError) -> any ByteSource {
@@ -628,7 +631,9 @@ private final class BookComparisonRun {
     /// A part the copy lacks and may lack (`RemovablePart`), with every relationship to it gone too.
     private func findExpected(_ parts: [PartName]) {
         for part in parts where part.relationshipsSource == nil && !new.has(part) {
-            guard let kind = RemovablePart.kind(of: part, in: old.graph, package: old.package, limits: old.limits),
+            guard
+                let kind = RemovablePart.kind(
+                    of: part, in: old.graph, package: old.package, witness: sourceNames, limits: old.limits),
                 isUnrelated(part)
             else { continue }
             expectedParts.insert(part.asciiLowercased)

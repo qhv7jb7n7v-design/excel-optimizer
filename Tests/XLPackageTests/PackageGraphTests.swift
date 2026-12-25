@@ -115,7 +115,7 @@ private let graphFixtures = expectedRows.keys.sorted().filter { $0.hasPrefix("po
         #expect(ContinuousClock.now - start < timeLimit(5))
     }
 
-    /// Current behaviour, see `PartName`: a change of it is to be seen here.
+    /// As Excel does with a sheet (checked 25.12.2026, O-7): it does not open such a workbook.
     @Test func aPercentEncodedTargetIsNotDecoded() throws {
         let graph = try built([
             ("_rels/.rels", relationshipsXML([("r", "image", "image%201.xml")])),

@@ -47,6 +47,7 @@ public enum WriteBlocker: String, Codable, Sendable, CaseIterable {
     case extensionMismatch  // F-01 §9
     case addIn  // .xlam: names and macros are used by other workbooks
     case backslashNames  // APPNOTE 4.4.17.1 violated
+    case spaceInSheetPartName  // "xl/worksheets/sheet 1.xml": Excel does not open such a workbook (O-7)
     case unaccountedBytes  // Excel opens only via repair (A-01, question 1)
     case localHeaderMismatch  // a reader of local headers would see another archive
     case crcMismatchInSource  // ADR-0001: raw copy would carry the damage silently

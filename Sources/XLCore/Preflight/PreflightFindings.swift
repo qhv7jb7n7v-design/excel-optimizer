@@ -21,6 +21,9 @@ enum PreflightFindings {
         if policy.writeBlockers.contains(.backslashNames) {
             findings.append(finding("F-01", "backslashNames", .warning))
         }
+        if policy.writeBlockers.contains(.spaceInSheetPartName) {
+            findings.append(finding("F-01", "spaceInSheetPartName", .warning))
+        }
         if format.isSigned { findings.append(finding("F-01", "signedPackage", .info)) }
         if !index.unaccounted.isEmpty {
             let bytes = index.unaccounted.reduce(0) { $0 + $1.length }

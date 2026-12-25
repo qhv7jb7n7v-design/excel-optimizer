@@ -1377,6 +1377,22 @@
         }
       }
     },
+    "finding.F-01.spaceInSheetPartName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name of a sheet file inside the workbook contains a space, and Excel does not open such a workbook. Analysis only."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В имени файла листа внутри книги есть пробел: такую книгу Excel не открывает. Доступен только анализ."
+          }
+        }
+      }
+    },
     "finding.F-02.crcMismatch": {
       "localizations": {
         "en": {
@@ -2817,6 +2833,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "у части нет типа содержимого"
+          }
+        }
+      }
+    },
+    "md.blocker.spaceInSheetPartName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the name of a sheet file inside the workbook contains a space, and Excel does not open such a workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в имени файла листа внутри книги есть пробел, и Excel такую книгу не открывает"
           }
         }
       }

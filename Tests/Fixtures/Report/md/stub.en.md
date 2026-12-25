@@ -17,6 +17,7 @@ An optimized copy cannot be saved because:
 - the extension does not match the content
 - the file is an add-in
 - entry names use a backslash
+- the name of a sheet file inside the workbook contains a space, and Excel does not open such a workbook
 - the archive holds bytes outside its parts
 - local and central ZIP headers disagree
 - a part of the source file is damaged

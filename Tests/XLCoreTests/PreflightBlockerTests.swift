@@ -51,6 +51,11 @@ private let opcBlockers: Set<WriteBlocker> = [.partWithoutContentType, .brokenRe
         #expect(await blockers(Fixtures.url("A-01/pos_broken_relationship.xlsx")) == [.brokenRelationship])
     }
 
+    /// "%20" in the archive too: Excel opens it (O-7).
+    @Test func anEscapedNameBlocksNothing() async {
+        #expect(await blockers(Fixtures.url("A-09/neg_part_name_escaped.xlsx")) == [])
+    }
+
     /// A target that is a fragment (`#Sheet!A1`) is not a part, so it is not a broken relationship.
     @Test func aFragmentTargetBlocksNothing() async {
         #expect(await blockers(Fixtures.url("A-01/pos_hyperlink_fragment.xlsx")) == [])

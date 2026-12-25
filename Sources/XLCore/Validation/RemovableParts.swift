@@ -2,7 +2,8 @@ import XLPackage
 
 /// The parts a copy may lack: a closed list. A relationship says what its target is meant to be, and in a damaged
 /// workbook it can lie, so the content type and the content must say the same, and so must every relationship. The
-/// checks of the copy (L1) and of two workbooks (`BookComparison`) ask here; the modules have their own check.
+/// checks of the copy (L1) and of two workbooks (`BookComparison`) ask here; the modules have their own check. Which part a
+/// relationship means is asked twice, of the graph and of a `PartWitness`.
 enum RemovablePart {
     private static let calcChainTypes = [
         "application/vnd.openxmlformats-officedocument.spreadsheetml.calcchain+xml",
@@ -13,12 +14,14 @@ enum RemovablePart {
 
     /// nil: the part is none of these, or it is not certain.
     static func kind(
-        of part: PartName, in graph: PackageGraph, package: ZipPackage, limits: ReadLimits
+        of part: PartName, in graph: PackageGraph, package: ZipPackage, witness: PartWitness, limits: ReadLimits
     ) -> BookExpectedAbsence.Kind? {
         guard let type = graph.contentTypes.contentType(of: part)?.lowercased() else { return nil }
         let incoming = graph.incoming(to: part)
         guard !incoming.isEmpty else { return nil }
-        func all(_ kind: String) -> Bool { incoming.allSatisfy { $0.kind.rawValue == kind } }
+        func all(_ kind: String) -> Bool {
+            incoming.allSatisfy { $0.kind.rawValue == kind } && witness.agrees(part, is: kind, contentType: type)
+        }
         if calcChainTypes.contains(type), all("calcChain") {
             return isCalcChain(part, binary: type == calcChainTypes[1], package, limits) ? .calcChain : nil
         }
@@ -28,7 +31,10 @@ enum RemovablePart {
             return isData ? nil : .printerSettings
         }
         // the thumbnail of the package, not of a part
-        if type.hasPrefix("image/"), all("pkg:metadata/thumbnail"), incoming.allSatisfy({ $0.source == nil }) {
+        if type.hasPrefix("image/"),
+            incoming.allSatisfy({ $0.kind.rawValue == "pkg:metadata/thumbnail" && $0.source == nil }),
+            witness.agrees(part, is: "metadata/thumbnail", contentType: type, ofPackage: true)
+        {
             return startsAsPicture(part, package) && !isFalseBitmap(part, package) ? .thumbnail : nil
         }
         return nil
@@ -41,7 +47,7 @@ enum RemovablePart {
     /// all say external link. Not a `kind`: `BookComparison` still calls a lost link a difference, since nobody has
     /// told it that no formula used the link. BIFF12 links are not removed.
     static func isExternalLink(
-        _ part: PartName, in graph: PackageGraph, package: ZipPackage, limits: ReadLimits
+        _ part: PartName, in graph: PackageGraph, package: ZipPackage, witness: PartWitness, limits: ReadLimits
     ) -> Bool {
         let workbooks = graph.relationships(from: nil).filter { $0.kind.rawValue == "officeDocument" }.map {
             if case .part(let workbook) = $0.target { workbook.asciiLowercased } else { "" }
@@ -49,7 +55,8 @@ enum RemovablePart {
         let incoming = graph.incoming(to: part)
         guard graph.contentTypes.contentType(of: part)?.lowercased() == externalLinkType,
             incoming.count == 1, let only = incoming.first, only.kind.rawValue == "externalLink",
-            let owner = only.source, workbooks == [owner.asciiLowercased]
+            let owner = only.source, workbooks == [owner.asciiLowercased],
+            witness.agrees(part, is: "externalLink", contentType: externalLinkType)
         else { return false }
         return root(of: part, package, limits) == RootHandler.externalLink
     }
@@ -161,17 +168,20 @@ extension L1Run {
         source: PackageIndex, result: PackageIndex, graph: PackageGraph, reader: ZipPackage, limits: ReadLimits
     ) {
         func isGone(_ part: PartName) -> Bool { result.entry(for: part)?.part == nil }
+        let gone = source.parts.filter(isGone)
+        guard !gone.isEmpty else { return }
+        let witness = PartWitness(reader, limits: limits)
         func isLink(_ part: PartName) -> Bool {
-            RemovablePart.isExternalLink(part, in: graph, package: reader, limits: limits)
+            RemovablePart.isExternalLink(part, in: graph, package: reader, witness: witness, limits: limits)
         }
-        let lost = source.parts.filter { part in
-            guard isGone(part) else { return false }
+        let lost = gone.filter { part in
             // the `.rels` of a link goes with the link, and no other goes at all
             if let owner = part.relationshipsSource {
                 guard case .part(let link) = owner else { return true }
                 return !(isGone(link) && isLink(link))
             }
-            return RemovablePart.kind(of: part, in: graph, package: reader, limits: limits) == nil && !isLink(part)
+            return RemovablePart.kind(of: part, in: graph, package: reader, witness: witness, limits: limits) == nil
+                && !isLink(part)
         }
         // a part the plan does not delete is `missingEntry` already
         let deleted = lost.filter { isDeleted($0) }
