@@ -87,13 +87,15 @@ that the original file is not changed.
 
 1. **Workbook.** Drag a workbook onto the window or click “Choose File…”. The app looks at what takes up space. This usually
    takes a few seconds. “Cancel” returns to this step.
-2. **Findings.** How much the workbook weighs now and how much the copy will weigh, what the app removes and what stays the
-   same. The details are under “What exactly we remove” and “What is wrong with the workbook”. While it says “≈ …,
-   refining…”, the size is still being calculated; you can click “Next” already.
+2. **Findings.** How much the workbook weighs now and how much the copy will weigh, what the app removes and what stays
+   the same. The details are under “What exactly we remove” and “What is wrong with the workbook”. While it says “≈ …,
+   refining…”, the size is still being calculated; you can click “Next” already. If something could not be worked out, a
+   yellow line says what: the app does not offer it.
 3. **Permissions.** Questions about what may be removed only with your consent. No checkbox is ticked in advance, and you
    may tick nothing; in a signed workbook the line under the heading says: “The first line is required, the rest is up to
    you.” If there is nothing to save without a tick, the app says: “There is nothing to save yet: tick what
-   else to remove.” The button “Save the Copy…” opens the window where you choose the place. If there is no such step,
+   else to remove.” If there is no point in ticking anything: “There is nothing to save: this does not make the workbook
+   smaller.” The button “Save the Copy…” opens the window where you choose the place. If there is no such step,
    the button on “Findings” has this name.
 4. **Copy.** The app suggests the name “Book (optimized).xlsx” and the folder of the original file, then writes the copy
    and compares it with the original workbook. “Cancel” stops the writing and returns to the previous step. Open the
@@ -110,20 +112,24 @@ forms and templates](#blank-forms-and-templates).
 ### What it asks about
 
 A checkbox with the consequence in the same line is your consent: there is no second confirmation window. The consent is
-not remembered, the question is asked again next time. There are four questions at most:
+not remembered, the question is asked again next time. There are four questions at most. The app asks a question if the
+gain is 100 KB or more, or 1% of the file or more (but not less than 10 KB). A question that helps to open the workbook,
+or removes 1,000 unneeded styles or more, is asked even for a smaller gain.
 
 | Question | When to leave it off |
 | --- | --- |
 | “Reset the format of empty rows and columns past the data.” The sheet will look the same | If you will add data below or to the right: you will have to set the format there again, and 00123 may turn into 123 |
-| “Remove unused names” (and links to other workbooks). These are cell names that the workbook itself does not use | If another workbook or a Word document refers to them: it will show an error |
+| “Remove unused names” (and links to other workbooks). These are cell names that the workbook itself does not use | If another workbook, a Word document or a query refers to them: it will show an error |
 | “Merge identical conditional formatting rules.” Cells will look the same | If you plan to change colors in separate areas: they will share one rule |
 | “Reset printer settings on sheets”. Paper, orientation and margins stay | If you print from a special tray or on both sides: you will have to set that again. We have not tested printing |
-| “Clean sheets and styles.” (in workbooks with macros). Unneeded empty cells or styles that the workbook does not use are removed | If you cannot check the macros on the copy: a macro that looks for the last row, or for a style by name, may work differently |
+| “Clean sheets and styles.” (in workbooks with macros). Unneeded empty cells are removed: a macro that looks for the last row, or reads the format of empty cells, may work differently. Styles that the workbook does not use are removed: a macro that refers to one of them by name will stop with an error | If you cannot check the macros on the copy |
 
-In a workbook with macros three of the questions get a sentence about them, see
-[Workbooks with macros](#workbooks-with-macros).
+A question may carry extra sentences: about macros, Power Query queries, ActiveX buttons and fields, formulas, or that the
+macros could not be read. Read them before you tick. If you chose only a part of what the question is about in the
+advanced view, it speaks only of what you chose. A checkbox is turned off if the exact calculation showed that it does not
+make the workbook smaller.
 
-Small gains are not turned into questions. A signed workbook also needs your consent to lose the signature, see
+Everything else is not turned into a question. A signed workbook also needs your consent to lose the signature, see
 [Signed workbooks](#signed-workbooks).
 
 ### What it does not do
@@ -458,9 +464,14 @@ In the simple view the “Findings” step says: “This workbook has macros. We
 Everything that needs your consent only because of macros is gathered in one question, “Clean sheets and styles”. The
 other questions stay separate, with a sentence added:
 
-- resetting the format of empty rows and columns: “A macro that looks for the last row may work differently”;
-- unused names: “A macro that puts such a name together from pieces may stop working”;
+- resetting the format of empty rows and columns: “A macro that looks for the last row, or reads the format of empty
+  cells, may work differently”;
+- unused names: “A macro that puts such a name together from pieces may stop working”, and if links are removed too, “A
+  macro that uses these links may stop working”;
 - merging rules: “A macro that refers to rules by number may work differently”.
+
+If the macros could not be read, the questions about names and about cleaning sheets and styles say so: it is not known
+whether the macros need what the app will remove.
 
 After saving, the app reminds you to run the main macros on the copy and compare the results.
 
@@ -495,6 +506,8 @@ In the simple view the “Findings” step shows a yellow line, “Excel may not
 
 - **“You can fix this at the next step.”** Removing unused names removes the cause. This question comes first, with the
   note “This removes the reason why Excel may not open the workbook.” It is still you who ticks the box.
+- **“The next step may help: there you can remove unused names.”** The app is not sure that this removes every cause.
+  This question comes first too, but without the promise.
 - **“The cause is in the original; the copy will behave the same.”** The app cannot fix this.
 
 ### When the workbook cannot be optimized
@@ -512,8 +525,12 @@ inspected in the advanced view.
 the app has nothing to remove in this workbook, or removing it would not make the file smaller. No copy is created, and
 “Another workbook” starts again.
 
-If there is still something to remove in the advanced view, the second line is different: “It can hardly be made any
-smaller. There is no reason to save a copy.”
+The app says the same if the copy would be only slightly smaller: by less than 10 KB and less than 1%. Then, or if there
+is still something to remove in the advanced view, the second line is different: “It can hardly be made any smaller. There
+is no reason to save a copy.” You can still save a copy in the advanced view.
+
+If there is a noticeable gain left in the advanced view, the screen has another title, “The program can hardly make this
+workbook smaller by itself”, and says below how much more can be removed there.
 
 ### When the plan could not be made
 
@@ -554,9 +571,10 @@ The screen “The copy is not saved” says what happened; the original file is 
   and tables and other names from the workbook, so look through it before you send it.
 
 The button “Save Without It…” removes the named action and opens the window where you choose the place again. If the
-action cannot be identified, several actions are named, the copy came out with an error or the refusal happens again, the
-button is “Save Without Cleaning…”: the file will only be compressed, without the rest of the cleaning. “Back” returns to
-the step you saved from.
+action cannot be identified, several actions are named, the copy came out with an error or the refusal happens again,
+the button is “Save Without Cleaning…”, and the screen says: “You can save a copy without cleaning: the file will only
+be compressed.” “Back” returns to the step you saved from. If that copy is not saved after all (you close the window
+where you choose the place, or cancel the writing), your earlier ticks come back.
 
 ### Why the copy was not saved
 
