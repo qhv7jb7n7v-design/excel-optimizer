@@ -50,9 +50,13 @@ private final class PivotPass: RepairPass {
     private struct Items {
         let depth: Int
         let site: [NodeStep]?
-        let written: [String: String]
+        var written: [String: String]
         var hasText = false
         var hasBlank = false
+        var hasDate = false
+        /// Logical values and errors.
+        var hasRest = false
+        /// What the list has besides texts, numbers and blanks.
         var hasOther = false
         var numbers = 0
         var allWhole = true
@@ -88,8 +92,11 @@ private final class PivotPass: RepairPass {
         case "n": add(number: element.text(names.id("@v")) ?? "")
         case "e":
             items?.hasOther = true
+            items?.hasRest = true
             check(error: element.text(names.id("@v")) ?? "")
-        default: items?.hasOther = true
+        default:
+            items?.hasOther = true
+            if key == "d" { items?.hasDate = true } else { items?.hasRest = true }
         }
         return .proceed
     }
@@ -122,14 +129,30 @@ private final class PivotPass: RepairPass {
                 ]))
     }
 
+    private static let numberSigns = ["containsNumber", "containsInteger", "minValue", "maxValue"]
+
     override func closed(_ key: String, depth: Int) {
         guard let items, items.depth == depth else { return }
         self.items = nil
         let hasValues = items.hasText || items.hasBlank || items.hasOther || items.numbers > 0
-        guard hasValues, isWrong(items) else { return }
+        let mixesDates = Self.mixesDates(items.written)
+        guard mixesDates || hasValues && isWrong(items) else { return }
         seen["pivotTypes", default: 0] += 1
-        guard !items.hasOther, let site = items.site else { return leftovers.append("pivotTypes") }
-        let right = signs(of: items)
+        let right: [String: String]
+        if mixesDates, items.hasDate || !hasValues {
+            // Excel names only the dates of a field with dates and numbers
+            right = items.written.filter { !Self.numberSigns.contains($0.key) }
+            var rest = items
+            rest.written = right
+            let isMixed = items.hasText || items.hasRest || items.numbers > 0
+            guard !hasValues || !isWrong(rest) && (!isMixed || Self.flag("containsMixedTypes", right)) else {
+                return leftovers.append("pivotTypes")
+            }
+        } else {
+            guard !items.hasOther else { return leftovers.append("pivotTypes") }
+            right = signs(of: items)
+        }
+        guard let site = items.site else { return leftovers.append("pivotTypes") }
         let edits = Self.flags.compactMap { flag -> ContentEdit? in
             guard right[flag] != items.written[flag] else { return nil }
             return ContentEdit(part: part, site: .node(site), operation: .setAttribute(XMLName(nil, flag), right[flag]))
@@ -141,13 +164,23 @@ private final class PivotPass: RepairPass {
     /// As rule 6 of card A-09 judges it.
     private func isWrong(_ items: Items) -> Bool {
         func flag(_ name: String, default absent: Bool = false) -> Bool {
-            guard let text = items.written[name], !text.isEmpty else { return absent }
-            return XMLValues.boolean(text) ?? false
+            Self.flag(name, items.written, default: absent)
         }
         let hasText = flag("containsString", default: true)
         if !flag("containsSemiMixedTypes", default: true), hasText || flag("containsBlank") { return true }
         if flag("containsMixedTypes"), !hasText, !flag("containsDate") { return true }
         return flag("containsNumber") && !flag("containsInteger") && items.numbers > 0 && items.allWhole
+    }
+
+    /// The other part of rule 6: dates next to numbers with bounds, with a list of values and without.
+    private static func mixesDates(_ written: [String: String]) -> Bool {
+        flag("containsDate", written) && flag("containsNumber", written)
+            && ["minValue", "maxValue"].contains { written[$0]?.isEmpty == false }
+    }
+
+    private static func flag(_ name: String, _ written: [String: String], default absent: Bool = false) -> Bool {
+        guard let text = written[name], !text.isEmpty else { return absent }
+        return XMLValues.boolean(text) ?? false
     }
 
     /// What Excel writes for a field with texts, numbers and blanks (ECMA-376 Part 1, 18.10.1.90). An attribute with

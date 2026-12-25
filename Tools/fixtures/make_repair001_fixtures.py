@@ -249,6 +249,11 @@ def of_a09():
          change={CACHE: [(f'<sharedItems {semi} count="3"><s', '<sharedItems count="3"><s'),
                          (f"<sharedItems {F.NUMBERS}{whole}", f'<sharedItems {F.NUMBERS} containsInteger="1"{whole}'),
                          (' containsMixedTypes="1"', "")]}, loose=[CACHE])
+    bounds, days = ' minValue="5" maxValue="5"', ' minDate="2026-01-02T00:00:00" maxDate="2026-01-03T00:00:00"'
+    mixed = 'containsDate="1" containsMixedTypes="1"'
+    book(p + "pos_pivot_dates_number.xlsx", None,
+         E(6, "none", CACHE, "field Code", mixed + ' containsNumber="1"' + bounds + days, mixed + days),
+         change={CACHE: [(' containsNumber="1"' + bounds, "")]}, loose=[CACHE])
     book(p + "pos_rule_format.xlsx", None, E(1, "alreadyLost", S1, "Data!B2:B4", 'dxfId="1"', ""), change={S1: [(' dxfId="1"', "")]})
     empty = '<conditionalFormatting sqref="B2:B4"/>'
     book(p + "pos_rules_empty.xlsx", None, E(26, "none", S1, "Data!B2:B4", empty, ""), change={S1: [(empty, "")]})
@@ -438,6 +443,16 @@ def simple():
                        'maxDate="2026-01-03T00:00:00" count="3"><n v="5"/><d v="2026-01-02T00:00:00"/><d v="2026-01-03T00:00:00"/></sharedItems>'}
     dates["codes"] = F.LISTED_CODES
     book("neg_pivot_dates_mixed.xlsx", F.book(**dates), left=[L(6, CACHE, "field Code", "otherTypes")])
+    numbers = ' containsNumber="1" containsInteger="1" minValue="5" maxValue="5"'
+    signs = 'containsDate="1" containsMixedTypes="1"'
+    days = ' minDate="2026-01-02T00:00:00" maxDate="2026-01-03T00:00:00"'
+    values = ' count="3"><n v="5"/><d v="2026-01-02T00:00:00"/><d v="2026-01-03T00:00:00"/></sharedItems>'
+    dates["pivots"] = {"Code": f"<sharedItems {signs}{numbers}{days}{values}"}
+    book("pos_pivot_dates_number_list.xlsx", F.book(**dates),
+         E(6, "none", CACHE, "field Code", signs + numbers + days, signs + days), change={CACHE: [(numbers, "")]}, loose=[CACHE])
+    dates["pivots"] = {"Code": f'<sharedItems containsDate="1"{numbers}{days}{values}'}
+    book("neg_pivot_dates_number_unmixed.xlsx", F.book(**dates), left=[L(6, CACHE, "field Code", "otherTypes")],
+         note="a list of numbers and dates, and nothing says that it is mixed")
 
 
 # ------------------------------------------------------------------ hard edits: 8, 12, 13, 14, 15

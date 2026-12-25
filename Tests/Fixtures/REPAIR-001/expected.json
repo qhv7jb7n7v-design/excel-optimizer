@@ -744,6 +744,38 @@
   "removed": [],
   "warnings": []
  },
+ "../A-09/pos_pivot_dates_number.xlsx": {
+  "changed": {
+   "xl/pivotCache/pivotCacheDefinition1.xml": {
+    "compare": "xml",
+    "sha256": "41462421b92386821127173b37c215fc210e0168e197a31dc5875a0518989ee1",
+    "size": 1094,
+    "splices": [
+     {
+      "length": 45,
+      "new": "",
+      "offset": 870,
+      "old": " containsNumber=\"1\" minValue=\"5\" maxValue=\"5\""
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "containsDate=\"1\" containsMixedTypes=\"1\" minDate=\"2026-01-02T00:00:00\" maxDate=\"2026-01-03T00:00:00\"",
+    "at": "field Code",
+    "before": "containsDate=\"1\" containsMixedTypes=\"1\" containsNumber=\"1\" minValue=\"5\" maxValue=\"5\" minDate=\"2026-01-02T00:00:00\" maxDate=\"2026-01-03T00:00:00\"",
+    "cause": "6",
+    "loss": "none",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "../A-09/pos_pivot_error.xlsx": {
   "changed": {
    "xl/pivotCache/pivotCacheDefinition1.xml": {
@@ -2059,6 +2091,23 @@
     "why": "otherTypes"
    }
   ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_pivot_dates_number_unmixed.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "field Code",
+    "cause": "6",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml",
+    "why": "otherTypes"
+   }
+  ],
+  "note": "a list of numbers and dates, and nothing says that it is mixed",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -3684,6 +3733,38 @@
     "after": "containsBlank=\"1\"",
     "at": "field State",
     "before": "containsSemiMixedTypes=\"0\" containsBlank=\"1\"",
+    "cause": "6",
+    "loss": "none",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_pivot_dates_number_list.xlsx": {
+  "changed": {
+   "xl/pivotCache/pivotCacheDefinition1.xml": {
+    "compare": "xml",
+    "sha256": "aa0e5b3dbcbc3fc066053b7df551193d16ca1d7caed3f5ae5bd686a4998dc366",
+    "size": 1183,
+    "splices": [
+     {
+      "length": 65,
+      "new": "",
+      "offset": 870,
+      "old": " containsNumber=\"1\" containsInteger=\"1\" minValue=\"5\" maxValue=\"5\""
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "containsDate=\"1\" containsMixedTypes=\"1\" minDate=\"2026-01-02T00:00:00\" maxDate=\"2026-01-03T00:00:00\"",
+    "at": "field Code",
+    "before": "containsDate=\"1\" containsMixedTypes=\"1\" containsNumber=\"1\" containsInteger=\"1\" minValue=\"5\" maxValue=\"5\" minDate=\"2026-01-02T00:00:00\" maxDate=\"2026-01-03T00:00:00\"",
     "cause": "6",
     "loss": "none",
     "part": "xl/pivotCache/pivotCacheDefinition1.xml"
