@@ -362,14 +362,21 @@ public final class OptimizationModel {
         phase = .choosingTarget
     }
 
+    /// The items of the sheet that get "Do not do this": those a selected operation asks for. Not what the workbook
+    /// asks itself (a signature), nor what only Execution named: the plan cannot tell whose that is.
+    var droppable: Set<WriteConfirmation> {
+        guard !isShutDown, case .confirming(let asked) = phase, let proposal else { return [] }
+        let chosen = proposal.opportunities.filter { selection.contains($0.id) }
+        return Set(asked)
+            .intersection(chosen.flatMap(\.confirmations))
+            .subtracting(proposal.confirmations + [.signedPackage])
+    }
+
     /// "Do not do this" in the sheet: the selected operations that need `confirmation` leave the selection, and the
-    /// sheet asks for the rest. What the workbook itself needs (a signature) cannot be dropped.
+    /// sheet asks for the rest. Only what is `droppable` can go.
     public func drop(_ confirmation: WriteConfirmation) {
-        guard !isShutDown, case .confirming(let asked) = phase, confirmation != .signedPackage,
-            asked.contains(confirmation), let proposal, !proposal.confirmations.contains(confirmation)
-        else { return }
+        guard droppable.contains(confirmation), case .confirming(let asked) = phase, let proposal else { return }
         let refused = proposal.opportunities.filter { $0.confirmations.contains(confirmation) }.map(\.id)
-        guard !selection.isDisjoint(with: refused) else { return }
         // what only Execution named stays in the list: the plan cannot tell whose it is
         let unexplained = Set(asked).subtracting(requiredConfirmations)
         // links that do not go anyway leave too: with the figures gone the sheet would start to ask about them

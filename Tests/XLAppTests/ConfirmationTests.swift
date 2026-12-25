@@ -62,7 +62,7 @@ import XLReport
         let (_, model) = try await planned("NAME-001/pos_groups_all.xlsx", in: folder)
         model.select([opportunityID("NAME-001.broken"), opportunityID("NAME-001.ordinary")], true)
         model.requestSave()
-        #expect(OptimizeFlow.droppable(of: model) == [.definedNameRemoval, .plainNameRemoval])
+        #expect(model.droppable == [.definedNameRemoval, .plainNameRemoval])
 
         model.drop(.plainNameRemoval)
         guard case .confirming(let rest) = model.phase else {
@@ -71,7 +71,7 @@ import XLReport
         }
         let sheet = ConfirmationPresenter(language: .en).presentation(of: rest, sheets: 0)
         #expect(sheet.items.map(\.confirmation) == [.definedNameRemoval])
-        #expect(OptimizeFlow.droppable(of: model) == [.definedNameRemoval])
+        #expect(model.droppable == [.definedNameRemoval])
     }
 
     @MainActor @Test func aSignatureHasNoButton() async throws {
@@ -80,48 +80,45 @@ import XLReport
         let (_, model) = try await planned("META-001/pos_printer_settings_signed.xlsx", in: folder)
         model.select(try printerOperations(model), true)
         model.requestSave()
-        #expect(OptimizeFlow.droppable(of: model) == [.printerSettingsReset])
+        #expect(model.droppable == [.printerSettingsReset])
 
         model.drop(.printerSettingsReset)
         guard case .confirming([.signedPackage]) = model.phase else {
             Issue.record("phase \(model.phase)")
             return
         }
-        #expect(OptimizeFlow.droppable(of: model).isEmpty)
+        #expect(model.droppable.isEmpty)
     }
 
-    /// The panel is asked for by the task of the window, so the window's own modifier is hosted here: after the last
-    /// item goes, it asks exactly once (0.4.0: the panel once did not come). The window is never shown, and the
-    /// drop follows the request in one turn, so no sheet appears; the panel after a closing sheet is checked live.
-    @MainActor @Test(.timeLimit(.minutes(1)))
-    func theLastDropAsksForThePanelOnce() async throws {
+    /// The panel comes from the task of the window, which runs when `isChoosing` turns true and calls
+    /// `chooseTarget`; both are checked without a window. A hosted window made the test wait in the queue of the
+    /// main actor behind every test that draws. The panel after a closing sheet is checked live (0.4.0).
+    @MainActor @Test func theLastDropAsksForThePanelOnce() async throws {
         let folder = try Workfolder()
         defer { folder.remove() }
         let (session, model) = try await planned("META-001/pos_printer_settings.xlsx", in: folder)
         let panel = StubPanel([folder.url.appending(path: "copy.xlsx")])
-        let host = NSHostingView(rootView: Color.clear.modifier(OptimizeFlow(session: session, panel: panel)))
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        host.layoutSubtreeIfNeeded()
+        let flow = OptimizeFlow(session: session, panel: panel)
+        func chooseTarget() async {
+            await OptimizeFlow.chooseTarget(model: model, target: session.copyTarget, panel: panel, language: .en)
+        }
         model.select(try printerOperations(model), true)
 
         model.requestSave()
-        #expect(panel.requests.isEmpty)
+        #expect(flow.confirmations == [.printerSettingsReset] && !flow.isChoosing)
         model.drop(.printerSettingsReset)
+        #expect(flow.confirmations == nil && flow.isChoosing, "the sheet closes and the task of the panel starts")
         #expect(!model.selection.isEmpty, "the LOW operations stay, so the copy is still offered")
-        while panel.requests.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        await chooseTarget()
+        #expect(!flow.isChoosing)
+        await chooseTarget()  // the plan has moved on: nothing more to ask
         await model.writeTask?.value
-        try await Task.sleep(for: .milliseconds(300))
 
         #expect(panel.requests.count == 1)
         guard case .result = model.phase else {
             Issue.record("phase \(model.phase)")
             return
         }
-        window.contentView = nil
     }
 
     /// With XLOPT_PLAN_SNAPSHOTS=<folder> the sheet with its buttons is written there, to be looked at.

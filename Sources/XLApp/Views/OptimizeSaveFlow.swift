@@ -184,11 +184,13 @@ struct OptimizeFlow: ViewModifier {
     private var model: OptimizationModel? { session.optimization }
     private var localizer: Localizer { Localizer(language: session.language) }
 
-    private var isChoosing: Bool {
+    /// The panel's task runs when this turns true.
+    var isChoosing: Bool {
         if case .choosingTarget? = model?.phase { true } else { false }
     }
 
-    private var confirmations: [WriteConfirmation]? {
+    /// What the sheet asks; nil closes it.
+    var confirmations: [WriteConfirmation]? {
         if case .confirming(let required)? = model?.phase { required } else { nil }
     }
 
@@ -203,17 +205,6 @@ struct OptimizeFlow: ViewModifier {
             return
         }
         await OptimizeSaveFlow(model: model, target: target, panel: panel, language: language).run()
-    }
-
-    /// The items of the sheet that get "Do not do this": what `OptimizationModel.drop(_:)` accepts. A button that
-    /// does nothing is not shown: not for what the workbook asks itself (a signature), nor for what only Execution
-    /// named and no selected operation is known to need.
-    static func droppable(of model: OptimizationModel) -> Set<WriteConfirmation> {
-        guard case .confirming(let asked) = model.phase, let proposal = model.proposal else { return [] }
-        let chosen = proposal.opportunities.filter { model.selection.contains($0.id) }
-        return Set(asked)
-            .intersection(chosen.flatMap(\.confirmations))
-            .subtracting(proposal.confirmations + [.signedPackage])
     }
 
     /// ⌘S: there only while the plan can be saved (a selection, a sound source, something to gain).
@@ -242,7 +233,7 @@ struct OptimizeFlow: ViewModifier {
                             opening: model.openingWarning(language: session.language)),
                         text: ReportText(language: session.language),
                         proceed: { model.confirm($0) }, cancel: { model.backToPlan() },
-                        droppable: Self.droppable(of: model), drop: { model.drop($0) })
+                        droppable: model.droppable, drop: { model.drop($0) })
                 }
             }
             .task(id: isChoosing) {
