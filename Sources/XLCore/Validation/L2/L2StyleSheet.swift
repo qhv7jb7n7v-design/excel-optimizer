@@ -871,15 +871,21 @@ struct L2StyleSearch {
     }
 
     /// `<` is its first sign, whatever the encoding. White space only: nobody knows yet, and that counts as markup.
+    /// Before it stand whole marks of the byte order, not any of their bytes: what begins with those is binary data that
+    /// cannot be read, and it says nothing of styles.
     var beginsAsMarkup: Bool {
-        for byte in head {
-            switch byte {
-            case 0x00, 0x09, 0x0A, 0x0D, 0x20: continue  // white space, and the high bytes of UTF-16 and UTF-32
-            case 0xEF, 0xBB, 0xBF, 0xFE, 0xFF: continue  // the marks of the byte order
-            default: return byte == UInt8(ascii: "<") || head.starts(with: [0x4C, 0x6F, 0xA7, 0x94])
-            }
+        // `<?xm` in EBCDIC
+        if head.starts(with: [0x4C, 0x6F, 0xA7, 0x94]) { return true }
+        let sign = UInt8(ascii: "<")
+        // UTF-32 with its mark; the other order begins with the mark of UTF-16
+        if head.starts(with: [0x00, 0x00, 0xFE, 0xFF, 0x00, 0x00, 0x00, sign]) { return true }
+        var rest = head[...]
+        for mark in [[0xEF, 0xBB, 0xBF], [0xFE, 0xFF], [0xFF, 0xFE]] as [[UInt8]] where rest.starts(with: mark) {
+            rest = rest.dropFirst(mark.count)
         }
-        return true
+        // white space, and the high bytes of UTF-16 and UTF-32
+        let first = rest.first { ![0x00, 0x09, 0x0A, 0x0D, 0x20].contains($0) }
+        return first == nil || first == sign
     }
 
     /// OLE objects and projects of macros, by the signature of [MS-CFB] 2.2.

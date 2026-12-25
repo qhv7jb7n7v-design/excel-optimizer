@@ -249,6 +249,46 @@ private enum StyleReference {
         }
     }
 
+    /// Bytes of the marks of the byte order in no order are no markup: such a part does not stand in the way of a copy.
+    /// Behind a whole mark, or with nothing to be seen yet, a part is still taken for markup, and the style stays.
+    @Test func aPartThatOnlySeemsToBeginAsMarkup() async throws {
+        let far = [UInt8](repeating: 0xFF, count: 5_000)
+        let binary: [[UInt8]] = [
+            [0xFF, 0xFF, 0xFF, 0xFF], [0xFE], [0xBF, 0xBB, 0xEF], [0, 0, 0xFE, 0xFF], [0x20, 0xFF, 0xFE], far,
+            [0xFF, 0xFF] + Array("<a b=\"Foo\"/>".utf8), far + Array("<a".utf8), [0xEF, 0xBB, 0x3C, 0x61],
+        ]
+        for bytes in binary {
+            #expect(try await isWritten(with: bytes), "\(bytes.prefix(8))")
+        }
+        let naming = "<table xmlns=\"urn:a\" dataCellStyle=\"Foo\"/>"
+        let wide = naming.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
+        let markup: [[UInt8]] = [
+            Array(naming.utf8), [0xEF, 0xBB, 0xBF] + Array(naming.utf8), [0xFF, 0xFE] + wide, Array("\n <a".utf8),
+            [0xFF, 0xFE], [0, 0, 0, 0],
+            [0, 0, 0xFE, 0xFF] + naming.unicodeScalars.flatMap { [0, 0, 0, UInt8($0.value)] },
+        ]
+        for bytes in markup {
+            #expect(try await !isWritten(with: bytes), "\(bytes.prefix(8))")
+        }
+    }
+
+    /// Whether the style `Foo` goes from a book with such a binary part. A refusal of L2 is a no.
+    private func isWritten(with bytes: [UInt8]) async throws -> Bool {
+        let file = book(["Foo"], extra: [PackagePart("xl/other.bin", bytes: bytes)])
+        return try await withFile(file, extension: "xlsx") { url in
+            let source = try await RangeSource(url, optimizers: [NamedStyleOptimizer()])
+            guard source.opportunities.contains(where: { $0.id == operation }) else { return false }
+            return try await inTemporaryFolder { folder in
+                do {
+                    let report = try await source.write([operation], to: folder.appending(path: "copy.xlsx"))
+                    return report.l2?.passed == true
+                } catch ExecutionError.semanticsChanged {
+                    return false
+                }
+            }
+        }
+    }
+
     @Test func nothingUnusedIsNotAFinding() async throws {
         let output = try await propose(fixture("neg_nothing.xlsx"))
         #expect(output.opportunities.isEmpty && output.findings.isEmpty)
