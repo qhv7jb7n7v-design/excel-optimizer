@@ -1,0 +1,304 @@
+import Foundation
+import Testing
+import XLPackage
+
+@testable import XLCore
+@testable import XLModules
+
+private struct SilentLog: CoreLog {
+    func debug(_ message: @autoclosure () -> String) {}
+    func warning(_ message: @autoclosure () -> String) {}
+}
+
+private struct Answer {
+    let proposal: ContentProposal
+    let source: PreflightResult
+    let package: any ReadOnlyPackage
+
+    init(_ url: URL, policy: GooglePolicy = GooglePolicy()) async throws {
+        source = await preflight(url, limits: ReadLimits(), log: SilentLog())
+        let context = try #require(source.context)
+        package = try #require(source.package)
+        proposal = try await GoogleContentFixer(policy: policy)
+            .propose(package, context: context, answers: ContentAnswers())
+    }
+
+    func edits(of cell: String) -> [String] {
+        proposal.fixes.flatMap(\.edits).compactMap { edit in
+            guard case .cell(let address, let field) = edit.site, address.description == cell else { return nil }
+            return "\(field) \(edit.operation)"
+        }
+    }
+}
+
+/// A sheet of an export: its cells, and what stands behind `sheetData`.
+private func export(
+    _ cells: String, behind: String = "", names: String = "", isGoogle: Bool = true
+) -> [UInt8] {
+    let main = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\""
+    let marks =
+        isGoogle
+        ? " xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:mx=\"http://schemas.microsoft.com/office/mac/excel/2008/main\""
+        : ""
+    let link = "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+    let workbook =
+        "<workbook \(main) \(link)\(marks)><sheets><sheet name=\"One\" sheetId=\"1\" r:id=\"r1\"/></sheets>"
+        + (names.isEmpty ? "" : "<definedNames>\(names)</definedNames>") + "</workbook>"
+    return zip(
+        smallWorkbook(
+            workbook: workbook,
+            sheet: "<worksheet \(main)><sheetData>\(cells)</sheetData>\(behind)</worksheet>"))
+}
+
+private func row(_ number: Int, _ cells: String...) -> String { "<row r=\"\(number)\">\(cells.joined())</row>" }
+
+private func cell(_ address: String, _ formula: String, _ value: String?, type: String? = nil, f: String = "") -> String
+{
+    "<c r=\"\(address)\"\(type.map { " t=\"\($0)\"" } ?? "")><f\(f)>\(formula)</f>"
+        + (value.map { "<v>\($0)</v>" } ?? "") + "</c>"
+}
+
+@Suite struct GoogleContentFixerTests {
+    /// The kind of the row for each reason of the card.
+    private static func kind(_ reasons: Set<String>) -> FixKind {
+        let order: [(String, FixKind)] = [
+            ("frozenError", .frozenError), ("frozen", .frozenFormula), ("frozenRest", .frozenResult),
+            ("noEquivalent", .unsupportedFormula), ("braces", .arrayLiteral), ("sortOrder", .sortOrder),
+            ("emptyText", .missingArgument), ("defaultArgument", .missingArgument),
+        ]
+        return order.first { reasons.contains($0.0) }?.1 ?? .functionPrefix
+    }
+
+    @Test func everyBookOfTheFixtures() async throws {
+        let data = try Data(contentsOf: Fixtures.url("GSHEET-002/expected.json"))
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let books = try #require(json["books"] as? [String: [String: Any]])
+        #expect(books.count == 20)
+        for (file, book) in books {
+            let answer = try await Answer(Fixtures.url("GSHEET-002/\(file)"))
+            let proposal = answer.proposal
+            var closed = 0
+            for cell in try #require(book["cells"] as? [[String: Any]]) {
+                let address = try #require(cell["cell"] as? String)
+                let note: Comment = "\(file) \(address)"
+                let result = cell["result"] as? String
+                let reasons = Set(cell["reasons"] as? [String] ?? [])
+                switch result {
+                case "formula":
+                    let after = try #require(cell["after"] as? String)
+                    #expect(answer.edits(of: address) == ["formula \(ContentOperation.setText(after))"], note)
+                case "value": #expect(answer.edits(of: address) == ["formula remove"], note)
+                case "error":
+                    #expect(
+                        answer.edits(of: address) == ["formula remove", "type \(ContentOperation.setText("e"))"], note)
+                default:
+                    #expect(answer.edits(of: address).isEmpty, note)
+                    if result == "impossible" { closed += 1 }
+                    continue
+                }
+                let fix = try #require(
+                    proposal.fixes.first {
+                        $0.edits.contains { $0.site.isIn(address) }
+                    }, note)
+                #expect(fix.kind == Self.kind(reasons), note)
+                #expect("\(fix.loss)" == cell["loss"] as? String, note)
+            }
+            let left = proposal.leftovers.map(\.reason)
+            #expect(left == (closed > 0 ? [.noSavedValue] : []), "\(file)")
+            if case .cells(_, _, _, let count) = proposal.leftovers.first?.place { #expect(count == closed) }
+
+            // the core takes the list as it is
+            let consents = try proposal.consents()
+            #expect(consents.flatMap(\.fixes).count == proposal.fixes.count)
+            #expect(proposal.fixes.allSatisfy { !$0.recalculates && $0.kind.mode == .adapt })
+            if proposal.canStart {
+                let plan = try ContentPlanner(answer.source).plan(proposal, mode: .adapt)
+                #expect(!plan.asksToRecalculate)
+                #expect(plan.parts.map(\.edits.count).reduce(0, +) == proposal.editCount)
+            }
+            let again = try await Answer(Fixtures.url("GSHEET-002/\(file)")).proposal
+            #expect(again.fixes == proposal.fixes && again.leftovers == proposal.leftovers, "\(file)")
+            // a corrected workbook has nothing left to correct
+            if closed == 0, let after = book["after"] as? String {
+                let second = try await Answer(Fixtures.url("GSHEET-002/\(after)")).proposal
+                #expect(second.fixes.isEmpty && second.leftovers.isEmpty, "\(after)")
+            }
+        }
+    }
+
+    private func answer(_ book: [UInt8], policy: GooglePolicy = GooglePolicy()) async throws -> Answer {
+        try await withFile(book, extension: "xlsx") { try await Answer($0, policy: policy) }
+    }
+
+    private static func frozen(_ source: String, _ constant: String) -> String {
+        "IFERROR(__xludf.DUMMYFUNCTION(\"\(source)\"),\(constant))"
+    }
+
+    private static let rest = frozen("\"\"COMPUTED_VALUE\"\"", "2")
+
+    @Test func aGroupIsOnePlace() async throws {
+        let shared = " t=\"shared\" si=\"0\""
+        let book = export(
+            row(1, cell("A1", "ROUND(B1)", "1", f: shared + " ref=\"A1:A3\""))
+                + row(2, cell("A2", "", "2", f: shared)) + row(3, cell("A3", "", "3", f: shared)))
+        let found = try await answer(book).proposal
+        #expect(found.fixes.map(\.kind) == [.missingArgument])
+        #expect(found.editCount == 1)
+        guard case .cells(_, _, let range, let count) = found.fixes.first?.place else {
+            Issue.record("no cells")
+            return
+        }
+        #expect(range == CellArea(firstRow: 1, firstColumn: 1, lastRow: 3, lastColumn: 1) && count == 3)
+    }
+
+    /// Where the formula goes, it goes in every cell of the group, and each has to have its value.
+    @Test func aGroupWithoutAFormulaForIt() async throws {
+        func book(_ last: String?) -> [UInt8] {
+            let shared = " t=\"shared\" si=\"7\""
+            return export(
+                row(1, cell("A1", "INDEX(B1:C1)", "1", f: shared + " ref=\"A1:A2\""))
+                    + row(2, cell("A2", "", last, f: shared)))
+        }
+        let whole = try await answer(book("2"))
+        #expect(whole.edits(of: "A1") == ["formula remove"] && whole.edits(of: "A2") == ["formula remove"])
+        #expect(whole.proposal.fixes.map(\.id) == [FixID(.unsupportedFormula, 1)])
+        let part = try await answer(book(nil)).proposal
+        #expect(part.fixes.isEmpty && part.leftovers.map(\.reason) == [.noSavedValue])
+        #expect(!part.canStart)
+    }
+
+    /// `$A$1:A1` grows from cell to cell, so what fits in the first cell need not fit in the others.
+    @Test func bracesOfAGroup() async throws {
+        let shared = " t=\"shared\" si=\"0\""
+        let found = try await answer(
+            export(
+                row(1, cell("C1", "SUM({$A$1:A1;B1:B1})", "1", f: shared + " ref=\"C1:C2\""))
+                    + row(2, cell("C2", "", "2", f: shared))))
+        #expect(found.proposal.fixes.map(\.kind) == [.unsupportedFormula])
+        #expect(found.proposal.editCount == 2)
+    }
+
+    /// Two groups with one number: the cells belong to the last one before them.
+    @Test func aNumberUsedTwice() async throws {
+        let first = " t=\"shared\" si=\"0\" ref=\"A1:A2\""
+        let second = " t=\"shared\" si=\"0\" ref=\"A3:A4\""
+        let found = try await answer(
+            export(
+                row(1, cell("A1", "INDEX(B1:C1)", "1", f: first))
+                    + row(2, cell("A2", "", "1", f: " t=\"shared\" si=\"0\""))
+                    + row(3, cell("A3", "SUM(B3)", "1", f: second))
+                    + row(4, cell("A4", "", "1", f: " t=\"shared\" si=\"0\""))))
+        #expect(found.edits(of: "A2") == ["formula remove"] && found.edits(of: "A4").isEmpty)
+    }
+
+    @Test func theRestIsOneRowPerSheet() async throws {
+        let found = try await answer(
+            export(
+                row(1, cell("A1", Self.frozen("FLATTEN(D1:E2)", "2"), "2"), cell("B1", "ROUND(C1)", "1"))
+                    + row(2, cell("A2", Self.rest, "2")) + row(3, cell("A3", Self.rest, "2"))
+                    + row(4, cell("A4", Self.rest, "3")))
+        ).proposal
+        #expect(found.fixes.map(\.kind) == [.frozenFormula, .missingArgument, .frozenResult])
+        #expect(found.fixes.first?.before?.value == "FLATTEN(D1:E2)" && found.fixes.first?.after?.value == "2")
+        #expect(found.fixes.last?.edits.count == 2)  // A4 shows another value than its constant
+        #expect(try found.consents().map(\.kind) == [.record, .formulaToValue])
+    }
+
+    /// `ISFORMULA` of a cell that would lose its formula, however the cell is named.
+    @Test func whoAsksForAFormula() async throws {
+        let stand = row(1, cell("A1", Self.rest, "2")) + row(2, cell("A2", Self.rest, "2"))
+        func kept(_ asking: String, behind: String = "", names: String = "") async throws -> [String] {
+            let book = export(stand + (asking.isEmpty ? "" : row(9, asking)), behind: behind, names: names)
+            let found = try await answer(book)
+            return ["A1", "A2"].filter { found.edits(of: $0).isEmpty }
+        }
+        #expect(try await kept("") == [])
+        #expect(try await kept(cell("C9", "ISFORMULA(A1)", "1", type: "b")) == ["A1"])
+        #expect(try await kept(cell("C9", "isformula( one!$A$2 )", "1", type: "b")) == ["A2"])
+        #expect(try await kept(cell("C9", "_xlfn.FORMULATEXT('One'!A1:A2)", "x", type: "str")) == ["A1", "A2"])
+        #expect(try await kept(cell("C9", "ISFORMULA(Two!A1)", "1", type: "b")) == [])
+        #expect(try await kept(cell("C9", "ISFORMULA(OFFSET(A1,1,0))", "1", type: "b")) == ["A1", "A2"])
+        #expect(try await kept(cell("C9", "&quot;ISFORMULA(A1)&quot;", "x", type: "str")) == [])
+        let rule =
+            "<conditionalFormatting sqref=\"A1:A2\"><cfRule type=\"expression\" priority=\"1\">"
+            + "<formula>ISFORMULA(A1)</formula></cfRule></conditionalFormatting>"
+        #expect(try await kept("", behind: rule) == ["A1", "A2"])
+        #expect(try await kept("", names: "<definedName name=\"q\">ISFORMULA(One!A1)</definedName>") == ["A1", "A2"])
+        #expect(try await kept("", names: "<definedName name=\"DummyFunction\">1</definedName>") == ["A1", "A2"])
+    }
+
+    /// Nothing is offered while Excel would refuse the workbook for a rule or a name.
+    @Test func formulasOutsideTheCells() async throws {
+        let cells = row(1, cell("A1", "ROUND(B1)", "1"))
+        func rule(_ formula: String) -> String {
+            "<conditionalFormatting sqref=\"A1\"><cfRule type=\"expression\" priority=\"1\">"
+                + "<formula>\(formula)</formula></cfRule></conditionalFormatting>"
+        }
+        let open = try await answer(export(cells, behind: rule("REGEXMATCH(A1,&quot;x&quot;)"))).proposal
+        #expect(open.canStart && open.fixes.count == 1)
+        let shut = try await answer(export(cells, behind: rule("SUM(SORT(A1:A3))&gt;1"))).proposal
+        #expect(!shut.canStart && shut.leftovers.map(\.reason) == [.notSupported])
+        let name = "<definedName name=\"best\">SORT(One!$A$1:$A$3)</definedName>"
+        let named = try await answer(export(cells, names: name)).proposal
+        #expect(
+            named.leftovers.map(\.place) == [.name(SensitiveText(value: "best", sensitivity: .userName))])
+    }
+
+    @Test func otherWorkbooks() async throws {
+        let cells = row(1, cell("A1", "ROUND(B1)", "1"), cell("B1", "INDEX(A1:B2)", nil))
+        let foreign = try await answer(export(cells, isGoogle: false)).proposal
+        #expect(foreign.fixes.isEmpty && foreign.leftovers.isEmpty)
+        // a sheet that ends too early
+        let broken = try await answer(export(cells + "<row>")).proposal
+        #expect(broken.leftovers.map(\.reason) == [.unreadable])
+        let nowhere = try await answer(export("<row><c><f>ROUND(B1)</f><v>1</v></c></row>")).proposal
+        #expect(nowhere.leftovers.map(\.reason) == [.unreadable])
+    }
+
+    @Test func theOwnerDecidesOtherwise() async throws {
+        let book = export(
+            row(1, cell("A1", Self.rest, "2"), cell("B1", "SUM(UNIQUE(C1:C3))", "1"))
+                + row(2, cell("A2", "TEXT(C1,&quot;yyyy&quot;)", "2026", type: "str")))
+        var policy = GooglePolicy()
+        policy.frozen = .keep
+        policy.differing = .value
+        policy.textFormats = .value
+        let found = try await answer(book, policy: policy).proposal
+        #expect(found.fixes.map(\.id) == [FixID(.unsupportedFormula, 1), FixID(.unsupportedFormula, 2)])
+        #expect(try found.consents().map(\.kind) == [.formulaToValue])
+    }
+
+    /// `XLOPT_GSHEET_BOOKS=<folder>`: what the module says of real exports. Prints numbers only.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["XLOPT_GSHEET_BOOKS"] != nil))
+    func realExports() async throws {
+        let folder = URL(filePath: ProcessInfo.processInfo.environment["XLOPT_GSHEET_BOOKS"] ?? "")
+        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "xlsx" }.sorted { $0.path < $1.path }
+        for (number, file) in files.enumerated() {
+            let source = await preflight(file, limits: ReadLimits(), log: SilentLog())
+            guard source.context != nil, source.package != nil else {
+                print("\(number + 1): not readable")
+                continue
+            }
+            let found = try await Answer(file)
+            var kinds: [String: Int] = [:]
+            for fix in found.proposal.fixes { kinds[fix.kind.rawValue, default: 0] += 1 }
+            let left = found.proposal.leftovers.map { "\($0.reason)" }
+            print("\(number + 1): edits \(found.proposal.editCount), \(kinds.sorted { $0.key < $1.key }), left \(left)")
+            _ = try found.proposal.consents()
+            guard found.proposal.canStart else { continue }
+            do {
+                _ = try ContentPlanner(found.source).plan(found.proposal, mode: .adapt)
+            } catch ContentError.execution(let error) {
+                // not a matter of the list: the workbook itself may not be written
+                print("   \(error)")
+            }
+        }
+    }
+}
+
+extension ContentSite {
+    fileprivate func isIn(_ cell: String) -> Bool {
+        if case .cell(let address, _) = self { address.description == cell } else { false }
+    }
+}
