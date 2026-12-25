@@ -446,8 +446,7 @@ broken ones and those that point to other workbooks.
 
 In the simple view the “Findings” step says: “This workbook has macros. We copy them unchanged and never run them.”
 Everything that needs your consent only because of macros is gathered in one question, “Clean sheets and styles”.
-Resetting the format of empty rows and columns beyond the data stays a separate question, with the addition that macros may see fewer
-rows. After saving, the app reminds you to run the main macros on the copy and compare the results.
+Resetting the format of empty rows and columns beyond the data stays a separate question, with the note “A macro that looks for the last row may work differently”. After saving, the app reminds you to run the main macros on the copy and compare the results.
 
 ### Conditional formatting
 
