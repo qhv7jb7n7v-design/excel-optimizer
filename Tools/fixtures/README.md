@@ -23,6 +23,7 @@ Dev-инструменты, в поставку не входят. Фиксту�
 | [A-04 — Анализ стилей](../../docs/techcards/A-04.md) | 5.1 | утверждена 23.12.2026 |
 | [STYLE-003 — Неиспользуемые именованные стили](../../docs/techcards/STYLE-003.md) | 5.1 | утверждена 23.12.2026 |
 | [O-06 — Чистка dxfs и слияние именованных стилей](../../docs/techcards/O-06.md) | 5.1 | утверждена 23.12.2026 |
+| [GSHEET-002 — Адаптация книги из Google Таблиц](../../docs/techcards/GSHEET-002.md) | 1.3 (релиз) | рабочая |
 
 Шаблон новой техкарты: [techcards/_template.md](../../docs/techcards/_template.md).
 
@@ -65,6 +66,11 @@ python3 -I Tools/fixtures/make_a09_fixtures.py excel <новая папка>    
 python3 -I Tools/fixtures/make_style_fixtures.py Tests/Fixtures
 python3 -I Tools/fixtures/make_style_fixtures.py check Tests/Fixtures                 # 174/174: план, применение, L2-правила V-07 и подмены
 python3 -I Tools/fixtures/make_style_speed_books.py <папка>                          # пары «до/после» для замеров скорости в Excel, вне репозитория
+# GSHEET-002: книги «до» и «после» и отдельный эталон замен; второй командой – ответы эталона на формулы настоящих выгрузок,
+# их сверяет тест realFormulasAgainstTheReference при XLOPT_GSHEET_PAIRS=<файл> (файл держать вне репозитория)
+python3 -I Tools/fixtures/make_gsheet002_fixtures.py Tests/Fixtures/GSHEET-002
+python3 -I Tools/fixtures/make_gsheet002_fixtures.py check Tests/Fixtures/GSHEET-002   # 52/52
+python3 -I Tools/fixtures/make_gsheet002_reference.py <папка или книга> > <файл>
 # эталоны: Tools/range001_measure.py, range002_measure.py, range003_measure.py, name001_measure.py (plan <книга>; только чтение)
 # эталон операций 0.2 на одной книге (результат — новый файл, исходник не меняется):
 # python3 -I Tools/fixtures/pkg_reference.py <книга> --ops PKG-003,META-001,PKG-001 --out <результат>

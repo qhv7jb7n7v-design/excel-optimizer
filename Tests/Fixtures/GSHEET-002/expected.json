@@ -1,0 +1,1917 @@
+{
+ "books": {
+  "neg_braces.xlsx": {
+   "after": "neg_braces.after.xlsx",
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "SUM({A1:A2,B1:B3})",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "impossible",
+     "t": "e",
+     "v": "#REF!"
+    },
+    {
+     "after": null,
+     "cell": "A2",
+     "f": "SUM({ROW(A1);A1})",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A3",
+     "f": "SUM({A1;1})",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A4",
+     "f": "SUM({A:A;B:B})",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "the sizes differ, or something other than a range stands in the braces"
+  },
+  "neg_lambda_names.xlsx": {
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "LAMBDA(x1,x1+1)(1)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "parameters"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A2",
+     "f": "LET(f,LAMBDA(x,x*2),f(3))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "parameters"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A3",
+     "f": "LAMBDA(a,SUM(a:a))(1)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "parameters"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A4",
+     "f": "MINIFS(A1:A3,B1:B3,1)+LAMBDA(ab12,ab12)(1)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "parameters"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "how Excel reads these parameters is not checked, and the workbook opens as it is: the whole formula stays"
+  },
+  "neg_not_google.xlsx": {
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "SORT(Data!C1:C6)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A2",
+     "f": "UNIQUE(Data!B1:B6)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A3",
+     "f": "ROUND(A1)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "no sign of Google: not our workbook",
+   "workbook": "the origin"
+  },
+  "neg_not_needed.xlsx": {
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "TRUNC(2.5)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A2",
+     "f": "LOG(8)+ROUND(1,)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A3",
+     "f": "_xlfn.XLOOKUP(1,B1:B7,C1:C7)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A4",
+     "f": "SUM(_xlfn._xlws.SORT(B1:B4,1,-1))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A5",
+     "f": "SUM({1,2;3,4})",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A6",
+     "f": "SUM({\"a\",\"#N/A\";TRUE,-1.5E3})",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A7",
+     "f": "INDEX(B1:B4,2)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A8",
+     "f": "IFERROR(1/0,\"\")",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A9",
+     "f": "my_function(1)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A10",
+     "f": "\"SORT(A1:A3)\"",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A11",
+     "f": "round+sort",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A12",
+     "f": "Sort!A1+'UNIQUE(1)'!B1",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "Excel understands all of them, or nobody knows better"
+  },
+  "neg_shown_only.xlsx": {
+   "after": "neg_shown_only.after.xlsx",
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "TEXT(A1,\"yyyy-mm-dd\")",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "textFormat"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "str",
+     "v": "2026-01-05"
+    },
+    {
+     "after": null,
+     "cell": "A2",
+     "f": "TEXT(A1,\"0.0%\")",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "textFormat"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "str",
+     "v": "1.5%"
+    },
+    {
+     "after": null,
+     "cell": "A3",
+     "f": "TEXT(A1,\"0\")",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "str",
+     "v": "2"
+    },
+    {
+     "after": null,
+     "cell": "A4",
+     "f": "TEXT(A1,\"ГГГГ\")",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "str",
+     "v": "2026"
+    },
+    {
+     "after": "_xlfn.MINIFS(A1:A3,B1:B3,1)&TEXT(A1,\"mmm\")",
+     "cell": "A5",
+     "f": "MINIFS(A1:A3,B1:B3,1)&TEXT(A1,\"mmm\")",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [
+      "textFormat"
+     ],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "str",
+     "v": "1Jan"
+    },
+    {
+     "after": null,
+     "cell": "A6",
+     "f": "IMAGE(\"https://example.com/a.png\")",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "googleFunction"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": null
+    },
+    {
+     "after": null,
+     "cell": "A7",
+     "f": "ISEMAIL(A1)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "googleFunction"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "b",
+     "v": "0"
+    },
+    {
+     "after": null,
+     "cell": "A8",
+     "f": "REGEXEXTRACT(A1,\"a(b)\")",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unknownFunction"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "str",
+     "v": "b"
+    }
+   ],
+   "note": "what has no safe replacement is only shown; the rest of the same formula is still adapted"
+  },
+  "neg_sort_computed.xlsx": {
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "SUM(SORT(Data!A1:C6,A1,TRUE))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "impossible",
+     "t": "e",
+     "v": "#N/A"
+    },
+    {
+     "after": null,
+     "cell": "A2",
+     "f": "SUM(FILTER(A1:A3,B1:B3,C1:C3))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "impossible",
+     "t": "n",
+     "v": null
+    },
+    {
+     "after": null,
+     "cell": "A3",
+     "f": "INDEX(A1:B2)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "impossible",
+     "t": "e",
+     "v": "#REF!"
+    }
+   ],
+   "note": "no formula, and an error or nothing instead of a value: the workbook is not adapted at all"
+  },
+  "neg_wrapper_asked.xlsx": {
+   "after": "neg_wrapper_asked.after.xlsx",
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),1)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "_xlfn.ISFORMULA(A1)",
+     "cell": "A2",
+     "f": "ISFORMULA(A1)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "b",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A3",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A2)\"),3)",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "frozen"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "3"
+    }
+   ],
+   "note": "A2 would answer FALSE",
+   "workbook": "a name DUMMYFUNCTION, or a formula that asks whether the cell holds one"
+  },
+  "neg_wrapper_named.xlsx": {
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),1)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "the name of the workbook may give the function a meaning",
+   "workbook": "a name DUMMYFUNCTION, or a formula that asks whether the cell holds one"
+  },
+  "neg_wrapper_shape.xlsx": {
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),2)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unknownFrozen"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "3"
+    },
+    {
+     "after": null,
+     "cell": "A2",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),2)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unknownFrozen"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "str",
+     "v": "2"
+    },
+    {
+     "after": null,
+     "cell": "A3",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),2)",
+     "kind": "array",
+     "loss": null,
+     "notices": [
+      "unknownFrozen"
+     ],
+     "reasons": [],
+     "ref": "A3",
+     "result": "unchanged",
+     "t": "n",
+     "v": "2"
+    },
+    {
+     "after": null,
+     "cell": "A4",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),2)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unknownFrozen"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": null
+    },
+    {
+     "after": null,
+     "cell": "A5",
+     "f": "SUM(IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),2),1)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unknownFrozen"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "3"
+    },
+    {
+     "after": null,
+     "cell": "A6",
+     "f": "\"__xludf.DUMMYFUNCTION(\"",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "str",
+     "v": "__xludf.DUMMYFUNCTION("
+    },
+    {
+     "after": null,
+     "cell": "A7",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),1+1)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unknownFrozen"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "2"
+    }
+   ],
+   "note": "the constant is not what the cell shows, or it is not exactly the form of Google"
+  },
+  "pos_braces.xlsx": {
+   "after": "pos_braces.after.xlsx",
+   "cells": [
+    {
+     "after": "SUM(_xlfn.VSTACK(Data!A2:A3,Data!A6:A7))",
+     "cell": "A1",
+     "f": "SUM({Data!A2:A3;Data!A6:A7})",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "braces"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn.HSTACK(Data!A2:A3,Data!C2:C3))",
+     "cell": "A2",
+     "f": "SUM({Data!A2:A3,Data!C2:C3})",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "braces"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn.VSTACK(_xlfn.HSTACK(A1:B1,C1),_xlfn.HSTACK(D1:D1,E1:F1)))",
+     "cell": "A3",
+     "f": "SUM({A1:B1,C1;D1:D1,E1:F1})",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "braces"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn.VSTACK('It''s a sheet'!$A$1:$B$2, A1:B1))",
+     "cell": "A4",
+     "f": "SUM({'It''s a sheet'!$A$1:$B$2; A1:B1})",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "braces"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn.VSTACK(A1:B2,_xlfn.HSTACK(C1,D1)))",
+     "cell": "A5",
+     "f": "SUM({A1:B2;C1,D1})",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "braces"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(A1:B2)",
+     "cell": "A6",
+     "f": "SUM({A1:B2})",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "braces"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn._xlws.SORT(_xlfn.VSTACK(A1:A2,B1:B2)))",
+     "cell": "A7",
+     "f": "SUM(SORT({A1:A2;B1:B2}))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "braces",
+      "sort"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "`;` puts one range under the other, `,` side by side"
+  },
+  "pos_frozen_errors.xlsx": {
+   "after": "pos_frozen_errors.after.xlsx",
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"FILTER(A1:A3,B1:B3>9)\"),\"#N/A\")",
+     "kind": "normal",
+     "loss": "data",
+     "notices": [],
+     "reasons": [
+      "frozen",
+      "frozenError"
+     ],
+     "result": "error",
+     "t": "str",
+     "v": "#N/A"
+    },
+    {
+     "after": null,
+     "cell": "A2",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"\"\"COMPUTED_VALUE\"\"\"),\"#REF!\")",
+     "kind": "normal",
+     "loss": "data",
+     "notices": [],
+     "reasons": [
+      "frozenError",
+      "frozenRest"
+     ],
+     "result": "error",
+     "t": "str",
+     "v": "#REF!"
+    },
+    {
+     "after": null,
+     "cell": "A3",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),\"#ERROR!\")",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "frozen"
+     ],
+     "result": "value",
+     "t": "str",
+     "v": "#ERROR!"
+    }
+   ],
+   "note": "an error saved as a text becomes an error, #ERROR! is a word of Google only"
+  },
+  "pos_frozen_values.xlsx": {
+   "after": "pos_frozen_values.after.xlsx",
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(Data!A1:C6,\"\"select A\"\")\"),25.5)",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "frozen"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "25.5"
+    },
+    {
+     "after": null,
+     "cell": "A2",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"\"\"COMPUTED_VALUE\"\"\"),\"x & \"\"y\"\" <z>\")",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "frozenRest"
+     ],
+     "result": "value",
+     "t": "str",
+     "v": "x & \"y\" <z>"
+    },
+    {
+     "after": null,
+     "cell": "A3",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"\"\"COMPUTED_VALUE\"\"\"),TRUE)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "frozenRest"
+     ],
+     "result": "value",
+     "t": "b",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A4",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"\"\"COMPUTED_VALUE\"\"\"),\"\")",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "frozenRest"
+     ],
+     "result": "value",
+     "t": "str",
+     "v": ""
+    },
+    {
+     "after": null,
+     "cell": "A5",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"\"\"COMPUTED_VALUE\"\"\"),46027.0)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "frozenRest"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "46027"
+    },
+    {
+     "after": null,
+     "cell": "A6",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"JOIN(\"\";\"\",A1:A3)\"),\"1;2\")",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "frozen"
+     ],
+     "result": "value",
+     "t": "str",
+     "v": "1;2"
+    },
+    {
+     "after": null,
+     "cell": "A7",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"\"\"COMPUTED_VALUE\"\"\"),-1.5E-7)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "frozenRest"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "-0.00000015"
+    }
+   ],
+   "note": "the stand-in gives its constant in every Excel, and the constant is what the cell shows"
+  },
+  "pos_lambda_scopes.xlsx": {
+   "after": "pos_lambda_scopes.after.xlsx",
+   "cells": [
+    {
+     "after": "_xlfn.BYROW(Data!C2:C7,_xlfn.LAMBDA(_xlpm.r,SUM(_xlpm.r)))",
+     "cell": "A1",
+     "f": "BYROW(Data!C2:C7,LAMBDA(r,SUM(r)))",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "_xlfn.MAP(B1:B3,_xlfn.LAMBDA(_xlpm.r,_xlfn.REDUCE(0,B1:B3,_xlfn.LAMBDA(_xlpm.r,_xlpm.v,_xlpm.r+_xlpm.v))+_xlpm.r))",
+     "cell": "A2",
+     "f": "MAP(B1:B3,LAMBDA(r,REDUCE(0,B1:B3,LAMBDA(r,v,r+v))+r))",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "_xlfn.LET(_xlpm.a,1,_xlpm.b,_xlpm.a+1,_xlpm.a&_xlpm.b&\"a\")",
+     "cell": "A3",
+     "f": "LET(a,1,b,a+1,a&b&\"a\")",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "str",
+     "v": "12a"
+    },
+    {
+     "after": "_xlfn.LAMBDA(_xlpm.a,_xlpm.a*3)(Data!C2)",
+     "cell": "A4",
+     "f": "LAMBDA(a,a*3)(Data!C2)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "_xlfn.LET(_xlpm.x,_xlfn.LET(_xlpm.x,2,_xlpm.x*_xlpm.x),_xlpm.x+1)",
+     "cell": "A5",
+     "f": "LET(x,LET(x,2,x*x),x+1)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "_xlfn.LET(_xlpm.rate,2,_xlpm.Rate*tax)",
+     "cell": "A6",
+     "f": "LET(rate,2,Rate*tax)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "_xlfn.LAMBDA(_xlpm.a,_xlpm.a)(1)+a",
+     "cell": "A7",
+     "f": "LAMBDA(a,a)(1)+a",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn.LAMBDA( _xlpm.a , _xlpm.c , _xlpm.a+_xlpm.c )(1,2))",
+     "cell": "A8",
+     "f": "SUM(LAMBDA( a , c , a+c )(1,2))",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "_xlfn.LAMBDA(_xlpm.a,_xlpm.a*2)(1)",
+     "cell": "A9",
+     "f": "_xlfn.LAMBDA(a,a*2)(1)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "_xlfn.LET(_xlpm.a,a,_xlpm.a)",
+     "cell": "A10",
+     "f": "LET(a,a,a)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "every parameter and every mention of it where it is seen; a name outside is a name of the workbook"
+  },
+  "pos_missing_argument.xlsx": {
+   "after": "pos_missing_argument.after.xlsx",
+   "cells": [
+    {
+     "after": "ROUND(C2,0)",
+     "cell": "A1",
+     "f": "ROUND(C2)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "defaultArgument"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "CEILING(2.5,1)+FLOOR(2.5,1)",
+     "cell": "A2",
+     "f": "CEILING(2.5)+FLOOR(2.5)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "defaultArgument"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "IFERROR(1/0,\"\")",
+     "cell": "A3",
+     "f": "IFERROR(1/0)",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "emptyText"
+     ],
+     "result": "formula",
+     "t": "str",
+     "v": ""
+    },
+    {
+     "after": "ROUND(IFERROR(ROUNDUP(C2,0),\"\"),0)",
+     "cell": "A4",
+     "f": "ROUND(IFERROR(ROUNDUP(C2)))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "defaultArgument",
+      "emptyText"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "ROUNDDOWN(_xlfn.MAXIFS(A1:A3,B1:B3,1) ,0)",
+     "cell": "A5",
+     "f": "ROUNDDOWN(MAXIFS(A1:A3,B1:B3,1) )",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "defaultArgument",
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "Excel does not open a workbook without these arguments"
+  },
+  "pos_prefix_same.xlsx": {
+   "after": "pos_prefix_same.after.xlsx",
+   "cells": [
+    {
+     "after": "_xlfn.MINIFS(Data!C2:C7,Data!B2:B7,\"A\")",
+     "cell": "A1",
+     "f": "MINIFS(Data!C2:C7,Data!B2:B7,\"A\")",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "ROWS(_xlfn.SEQUENCE(3,2))",
+     "cell": "A2",
+     "f": "ROWS(SEQUENCE(3,2))",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "_xlfn.MAXIFS(A1:A3,B1:B3,1)-_xlfn.MAXIFS(A1:A3,B1:B3,2)",
+     "cell": "A3",
+     "f": "MAXIFS(A1:A3,B1:B3,1)-MAXIFS(A1:A3,B1:B3,2)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "_xlfn.IFS(A1>1,\"IFS(1)\",TRUE,\"\")",
+     "cell": "A4",
+     "f": "IFS(A1>1,\"IFS(1)\",TRUE,\"\")",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "str",
+     "v": "IFS(1)"
+    },
+    {
+     "after": "_xlfn.STDEV.S(A1:A3)+Data!A1",
+     "cell": "A5",
+     "f": "STDEV.S(A1:A3)+Data!A1",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn.IFNA(A1,0), 1 )",
+     "cell": "A6",
+     "f": "SUM(IFNA(A1,0), 1 )",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "_xlfn.Switch(A1,1,2)",
+     "cell": "A7",
+     "f": "Switch(A1,1,2)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "functions that need nothing but the prefix; a word in a string is none"
+  },
+  "pos_prefix_shared.xlsx": {
+   "after": "pos_prefix_shared.after.xlsx",
+   "cells": [
+    {
+     "after": "_xlfn.IFS(B1>1,1,TRUE,0)",
+     "cell": "A1",
+     "f": "IFS(B1>1,1,TRUE,0)",
+     "kind": "shared",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "ref": "A1:A3",
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "the main formula of a shared group speaks for all of it"
+  },
+  "pos_saved_value_instead.xlsx": {
+   "after": "pos_saved_value_instead.after.xlsx",
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "INDEX(Data!C1:C6)",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "10"
+    },
+    {
+     "after": null,
+     "cell": "A2",
+     "f": "SUM(SORT(Data!A1:A6,Data!B1:B6,TRUE))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A3",
+     "f": "SUM(FILTER(Data!A1:A6,Data!B1:B6))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A4",
+     "f": "SUM(SORT(Data!A1:C6,3,-1))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A5",
+     "f": "SUM(SORT(Data!A1:C6,3))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A6",
+     "f": "LAMBDA(r,x1,r+x1)(1,2)",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A7",
+     "f": "LAMBDA(r1c1,r1c1)(1)",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A8",
+     "f": "LAMBDA(r,SUM(r:r))(1)",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A9",
+     "f": "LET(x1,1,ROUND(x1))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A10",
+     "f": "INDEX(TEXT(A1,\"yyyy\"))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "str",
+     "v": "1900"
+    }
+   ],
+   "note": "no formula for it, or none that is certain, and the workbook does not open as it is"
+  },
+  "pos_sort_forms.xlsx": {
+   "after": "pos_sort_forms.after.xlsx",
+   "cells": [
+    {
+     "after": "_xlfn._xlws.SORT(Data!C1:C6)",
+     "cell": "A1",
+     "f": "SORT(Data!C1:C6)",
+     "kind": "array",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "sort"
+     ],
+     "ref": "A1:A6",
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6,3,TRUE))",
+     "cell": "A2",
+     "f": "SUM(SORT(Data!A1:C6,3,TRUE))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "sort"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6,3,-1))",
+     "cell": "A3",
+     "f": "SUM(SORT(Data!A1:C6,3,FALSE))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "sort",
+      "sortOrder"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6,{2,3},{1,-1}))",
+     "cell": "A4",
+     "f": "SUM(SORT(Data!A1:C6,2,TRUE,3,FALSE))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "sort",
+      "sortOrder"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn._xlws.SORT(_xlfn.UNIQUE(Data!C1:C6)))",
+     "cell": "A5",
+     "f": "SUM(SORT(UNIQUE(Data!C1:C6)))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "sort",
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6, 3, -1))",
+     "cell": "A6",
+     "f": "SUM(SORT(Data!A1:C6, 3, false))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "sort",
+      "sortOrder"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn._xlws.SORT(Data!A1:C6,3,-1),_xlfn._xlws.SORT(Data!A1:C6,1,1))",
+     "cell": "A7",
+     "f": "SUM(SORT(Data!A1:C6,3,0),SORT(Data!A1:C6,1,1))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "sort",
+      "sortOrder"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "SUM(_xlfn._xlws.SORT(_xlfn._xlws.SORT(Data!A1:C6,3,-1),1,-1))",
+     "cell": "A8",
+     "f": "SUM(SORT(SORT(Data!A1:C6,3,FALSE),1,FALSE))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "sort",
+      "sortOrder"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "TRUE stays as it is, FALSE becomes -1, several columns become two arrays"
+  },
+  "pos_trace.xlsx": {
+   "after": "pos_trace.after.xlsx",
+   "cells": [
+    {
+     "after": null,
+     "cell": "A1",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"FLATTEN(B1:C2)\"),1)",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "frozen"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": null,
+     "cell": "A2",
+     "f": "IFERROR(__xludf.DUMMYFUNCTION(\"\"\"COMPUTED_VALUE\"\"\"),2)",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "frozenRest"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "2"
+    },
+    {
+     "after": null,
+     "cell": "A3",
+     "f": "_xlfn.UNIQUE(B1:B7)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "an export another program has saved: only what is frozen"
+  },
+  "pos_unique_caveat.xlsx": {
+   "after": "pos_unique_caveat.after.xlsx",
+   "cells": [
+    {
+     "after": "_xlfn.UNIQUE(Data!B2:B7)",
+     "cell": "A1",
+     "f": "UNIQUE(Data!B2:B7)",
+     "kind": "array",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "unique"
+     ],
+     "ref": "A1:A3",
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "_xlfn.TEXTJOIN(\"; \",TRUE,Data!C1:C2)",
+     "cell": "A2",
+     "f": "TEXTJOIN(\"; \",TRUE,Data!C1:C2)",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "numbersInText"
+     ],
+     "result": "formula",
+     "t": "str",
+     "v": "10; 25.5"
+    },
+    {
+     "after": "_xlfn.FORMULATEXT(A1)",
+     "cell": "A3",
+     "f": "FORMULATEXT(A1)",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "formulaText"
+     ],
+     "result": "formula",
+     "t": "str",
+     "v": "=UNIQUE(Data!B2:B7)"
+    },
+    {
+     "after": "SUM(_xlfn.VSTACK(A1:A2,B1:B2))",
+     "cell": "A4",
+     "f": "SUM(VSTACK(A1:A2,B1:B2))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "blankCells"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    },
+    {
+     "after": "COUNTA(_xlfn.UNIQUE(_xlfn.CONCAT(A1,B1)))",
+     "cell": "A5",
+     "f": "COUNTA(UNIQUE(CONCAT(A1,B1)))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "numbersInText",
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1"
+    }
+   ],
+   "note": "a prefix is enough, and the answer may differ from that of Google"
+  }
+ },
+ "damaged": [
+  {
+   "after": "_xlfn._xlws.SORT(A1:B3,2,1)",
+   "before": "SORT(A1:B3,2,FALSE)",
+   "why": "the sign is wrong"
+  },
+  {
+   "after": "_xlfn._xlws.SORT(A1:B3,2,FALSE)",
+   "before": "SORT(A1:B3,2,FALSE)",
+   "why": "FALSE is left"
+  },
+  {
+   "after": "_xlfn._xlws.SORT(A1:B3,2,-1)",
+   "before": "SORT(A1:B3,2,TRUE)",
+   "why": "the sign is wrong"
+  },
+  {
+   "after": "_xlfn._xlws.SORT(A1:B3,1,TRUE)",
+   "before": "SORT(A1:B3,2,TRUE)",
+   "why": "another column"
+  },
+  {
+   "after": "_xlfn._xlws.SORT(A1:B3,{1,2},{1,-1})",
+   "before": "SORT(A1:B3,2,TRUE,1,FALSE)",
+   "why": "the columns are swapped"
+  },
+  {
+   "after": "_xlfn._xlws.SORT(A1:B3,{2,1},{-1,1})",
+   "before": "SORT(A1:B3,2,TRUE,1,FALSE)",
+   "why": "the signs are swapped"
+  },
+  {
+   "after": "_xlfn.SORT(A1:B3)",
+   "before": "SORT(A1:B3)",
+   "why": "half of the prefix"
+  },
+  {
+   "after": "_xlfn.HSTACK(A1:A2,B1:B2)",
+   "before": "{A1:A2;B1:B2}",
+   "why": "side by side instead of one under the other"
+  },
+  {
+   "after": "_xlfn.VSTACK(B1:B2,A1:A2)",
+   "before": "{A1:A2;B1:B2}",
+   "why": "the order"
+  },
+  {
+   "after": "_xlfn.VSTACK(A1:A2,B1:B3)",
+   "before": "{A1:A2;B1:B2}",
+   "why": "a longer range"
+  },
+  {
+   "after": "_xlfn.VSTACK(A1:A2)",
+   "before": "{A1:A2;B1:B2}",
+   "why": "a range is lost"
+  },
+  {
+   "after": "_xlfn.VSTACK(A1:A2,B1:C2)",
+   "before": "{A1:A2;B1:C2}",
+   "why": "the widths differ"
+  },
+  {
+   "after": "_xlfn.HSTACK(_xlfn.VSTACK(A1,B1),_xlfn.VSTACK(C1,D1))",
+   "before": "{A1,B1;C1,D1}",
+   "why": "turned by a right angle"
+  },
+  {
+   "after": "_xlfn.LAMBDA(_xlpm.r,SUM(r))(1)",
+   "before": "LAMBDA(r,SUM(r))(1)",
+   "why": "a mention has no prefix"
+  },
+  {
+   "after": "_xlfn.LAMBDA(r,SUM(r))(1)",
+   "before": "LAMBDA(r,SUM(r))(1)",
+   "why": "the parameter has no prefix"
+  },
+  {
+   "after": "_xlfn.LAMBDA(_xlpm.r,_xlpm.r+_xlpm.a)(1)",
+   "before": "LAMBDA(r,r+a)(1)",
+   "why": "a name of the workbook became a parameter"
+  },
+  {
+   "after": "_xlfn.LAMBDA(_xlpm.a,_xlpm.a)(1)+_xlpm.a",
+   "before": "LAMBDA(a,a)(1)+a",
+   "why": "outside of its LAMBDA"
+  },
+  {
+   "after": "_xlfn.LET(_xlpm.a,_xlpm.a,_xlpm.a)",
+   "before": "LET(a,a,a)",
+   "why": "not seen in its own value"
+  },
+  {
+   "after": "_xlfn.LAMBDA(_xlpm.x1,_xlpm.x1)(1)",
+   "before": "LAMBDA(x1,x1)(1)",
+   "why": "a parameter that reads as a cell"
+  },
+  {
+   "after": "ROUND(A1,1)",
+   "before": "ROUND(A1)",
+   "why": "another argument"
+  },
+  {
+   "after": "CEILING(A1,0)",
+   "before": "CEILING(A1)",
+   "why": "another argument"
+  },
+  {
+   "after": "IFERROR(A1,0)",
+   "before": "IFERROR(A1)",
+   "why": "another argument"
+  },
+  {
+   "after": "ROUND(A1)",
+   "before": "ROUND(A1)",
+   "why": "left as it is, and the workbook does not open"
+  },
+  {
+   "after": "ROUND(A1,0)",
+   "before": "ROUND(A1,2)",
+   "why": "nothing was missing"
+  },
+  {
+   "after": "_xlfn.MAXIFS(A1:A3,B1:B3,1)",
+   "before": "MINIFS(A1:A3,B1:B3,1)",
+   "why": "another function"
+  },
+  {
+   "after": "_xlfn.MINIFS(A1:A4,B1:B3,1)",
+   "before": "MINIFS(A1:A3,B1:B3,1)",
+   "why": "another range"
+  },
+  {
+   "after": "_xlfn.CONCAT(A1,\"b\")",
+   "before": "CONCAT(A1,\"a\")",
+   "why": "another text"
+  },
+  {
+   "after": "SUM(UNIQUE(A1:A3))+0",
+   "before": "SUM(UNIQUE(A1:A3))",
+   "why": "something is added"
+  },
+  {
+   "after": "_xlfn.MINIFS(A1:A3,B1:B3,1)+1",
+   "before": "MINIFS(A1:A3,B1:B3,1)",
+   "why": "something is added"
+  },
+  {
+   "after": "_xlfn.my_function(1)",
+   "before": "my_function(1)",
+   "why": "a prefix for a function nobody knows"
+  },
+  {
+   "after": "A1B1",
+   "before": "A1 B1",
+   "why": "the blank is an operator"
+  },
+  {
+   "after": "SUM(_xlfn._xlws.FILTER(A1:A3,B1:B3))",
+   "before": "SUM(FILTER(A1:A3,B1:B3))",
+   "why": "the third argument of FILTER means something else"
+  }
+ ],
+ "policies": [
+  {
+   "after": null,
+   "f": "IFERROR(__xludf.DUMMYFUNCTION(\"QUERY(A1)\"),1)",
+   "kind": "normal",
+   "loss": null,
+   "notices": [
+    "frozenKept"
+   ],
+   "policy": "frozenKept",
+   "reasons": [],
+   "result": "unchanged",
+   "t": "n",
+   "v": "1"
+  },
+  {
+   "after": null,
+   "f": "IFERROR(__xludf.DUMMYFUNCTION(\"\"\"COMPUTED_VALUE\"\"\"),1)",
+   "kind": "normal",
+   "loss": null,
+   "notices": [
+    "frozenKept"
+   ],
+   "policy": "frozenKept",
+   "reasons": [],
+   "result": "unchanged",
+   "t": "n",
+   "v": "1"
+  },
+  {
+   "after": null,
+   "f": "SUM(SORT(A1:A3))",
+   "kind": "normal",
+   "loss": "formula",
+   "notices": [],
+   "policy": "differingByValue",
+   "reasons": [
+    "byPolicy"
+   ],
+   "result": "value",
+   "t": "n",
+   "v": "1"
+  },
+  {
+   "after": null,
+   "f": "UNIQUE(A1:A3)",
+   "kind": "normal",
+   "loss": "formula",
+   "notices": [],
+   "policy": "differingByValue",
+   "reasons": [
+    "byPolicy"
+   ],
+   "result": "value",
+   "t": "n",
+   "v": "1"
+  },
+  {
+   "after": "SUM(_xlfn._xlws.SORT(A1:A3))",
+   "f": "SUM(SORT(A1:A3))",
+   "kind": "normal",
+   "loss": "noticeable",
+   "notices": [],
+   "policy": "differingByValue",
+   "reasons": [
+    "sort"
+   ],
+   "result": "formula",
+   "t": "e",
+   "v": "#N/A"
+  },
+  {
+   "after": "_xlfn.MINIFS(A1:A3,B1:B3,1)",
+   "f": "MINIFS(A1:A3,B1:B3,1)",
+   "kind": "normal",
+   "loss": "none",
+   "notices": [],
+   "policy": "differingByValue",
+   "reasons": [
+    "prefix"
+   ],
+   "result": "formula",
+   "t": "n",
+   "v": "1"
+  },
+  {
+   "after": null,
+   "f": "TEXT(A1,\"yyyy\")",
+   "kind": "normal",
+   "loss": "formula",
+   "notices": [],
+   "policy": "textByValue",
+   "reasons": [
+    "byPolicy"
+   ],
+   "result": "value",
+   "t": "str",
+   "v": "2026"
+  },
+  {
+   "after": null,
+   "f": "TEXT(A1,\"0\")",
+   "kind": "normal",
+   "loss": null,
+   "notices": [],
+   "policy": "textByValue",
+   "reasons": [],
+   "result": "unchanged",
+   "t": "str",
+   "v": "1"
+  }
+ ]
+}

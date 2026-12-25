@@ -1,0 +1,105 @@
+// What the adaptation of a workbook from Google Sheets says about one formula (card GSHEET-002). Nothing here reads or
+// writes a workbook: a formula and its saved value come in, an answer goes out.
+
+/// The three questions the owner may still answer otherwise (card GSHEET-002, «Вопросы владельцу»).
+struct GooglePolicy: Equatable, Sendable {
+    enum Frozen: Sendable { case value, keep }
+    enum Differing: Sendable { case formula, value }
+    enum TextFormats: Sendable { case report, value }
+
+    /// 1. A formula Google has replaced by its result: make it a plain value, or only show it.
+    var frozen = Frozen.value
+    /// 2. SORT and UNIQUE, whose answer may differ from that of Google: a live formula with a warning, or the value.
+    var differing = Differing.formula
+    /// 3. TEXT with format codes another language of Excel does not know: only show it, or the value.
+    var textFormats = TextFormats.report
+}
+
+/// What a person loses, the mildest first. The scale of ADR-0015 without `alreadyLost`, which does not occur here.
+enum GoogleLoss: Int, Comparable, Sendable {
+    case none, noticeable, formula, data
+
+    static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+}
+
+/// Why a formula is changed: the rows of the card, by which the consequences are told.
+enum GoogleReason: String, CaseIterable, Sendable {
+    /// II1, II2, I4: the prefix of a function or of a parameter.
+    case prefix
+    /// I5: `ROUND(x)`.
+    case defaultArgument
+    /// I6: `IFERROR(x)`. The blank cell of Google becomes an empty text.
+    case emptyText
+    /// I1: the order of texts and blanks may differ.
+    case sort
+    /// I2: TRUE and FALSE are written as 1 and -1.
+    case sortOrder
+    /// I3: ranges in braces. A blank cell becomes 0.
+    case braces
+    /// The result of a stacking function: a blank cell becomes 0.
+    case blankCells
+    /// II3: `a` and `A` are the same for Excel.
+    case unique
+    /// II1, TEXTJOIN and CONCAT: a fraction in a text is written the way the language of Excel does it.
+    case numbersInText
+    /// II4: the text of the formula comes in the language of Excel.
+    case formulaText
+    /// I7: Excel has no formula for it, or it is not certain which.
+    case noEquivalent
+    /// III1: another cell of a frozen result, no formula at all.
+    case frozenRest
+    /// III2: a frozen formula.
+    case frozen
+    /// III3: an error Google has saved as a text.
+    case frozenError
+    /// Questions 2 and 3 answered with «the value».
+    case byPolicy
+}
+
+/// What is left as it is, for the list of places a person has to look at.
+enum GoogleNotice: String, CaseIterable, Sendable {
+    /// Question 1 answered with «only show».
+    case frozenKept
+    /// The stand-in does not say what the cell shows, or belongs to a shared or an array formula.
+    case unknownFrozen
+    /// A parameter that reads as a cell (`x1`) or a function kept in a name: how Excel reads it is not checked.
+    case parameters
+    /// A function only Google has, or IMAGE.
+    case googleFunction
+    /// A function of Excel the table does not know as one of Google.
+    case unknownFunction
+    /// The brackets do not match or stand too deep.
+    case unreadable
+    /// II5.
+    case textFormat
+}
+
+enum GoogleAnswer: Equatable, Sendable {
+    struct Change: Equatable, Sendable {
+        enum Result: Equatable, Sendable {
+            case formula(String)
+            /// The formula goes, the saved value of the cell stays. Of an array formula: in every cell of it.
+            case savedValue
+            /// The same, and the text becomes the error it spells.
+            case savedError(String)
+        }
+
+        var result: Result
+        var loss: GoogleLoss
+        var reasons: Set<GoogleReason>
+        var notices: Set<GoogleNotice> = []
+    }
+
+    case unchanged(Set<GoogleNotice>)
+    case change(Change)
+    /// Excel does not open the workbook with this formula, and there is neither a formula nor a value to put here.
+    case impossible
+}
+
+/// The saved value of a cell with a formula: `t` and `v` of the file, a shared string already looked up.
+enum GoogleSaved: Equatable, Sendable {
+    case number(String)
+    case text(String)
+    case boolean(Bool)
+    case error(String)
+}
