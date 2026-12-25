@@ -79,6 +79,8 @@ struct SimplePermissionsView: View {
         // the margins of the card tick too; the checkbox and its words answer by themselves
         .contentShape(Rectangle())
         .onTapGesture { toggle(row.id, !row.isOn) }
+        // what turned out useless cannot be ticked any more, but a tick already there can be taken off
+        .disabled(!row.isEnabled && !row.isOn)
         .id(row.id)
     }
 
