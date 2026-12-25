@@ -298,6 +298,13 @@ public struct ContentPlanner: Sendable {
         guard !parts.isEmpty || !relationships.isEmpty || !declarations.isEmpty else { return ([], []) }
         guard losesFormula else { return ([], []) }
 
+        // the check of the copy lets go of one
+        if parts.count > 1 { throw .proposalFailed(parts.sorted()[1]) }
+        // a relationship that is taken away must lead nowhere, also in another spelling
+        let missing = relationships.filter {
+            if case .missingPart = $0.target { true } else { false }
+        }
+        guard try removal(of: missing).allSatisfy({ $0 != nil }) else { throw .proposalFailed(nil) }
         if !parts.isEmpty {
             // the same closed list that L1 asks: what it does not let go must not be planned
             let witness = PartWitness(package, limits: context.limits)
@@ -341,9 +348,6 @@ public struct ContentPlanner: Sendable {
 
     // MARK: - Relationships
 
-    private static let relationship = XMLName(.packageRelationships, "Relationship")
-    private static let id = XMLName(nil, "Id")
-    private static let type = XMLName(nil, "Type")
     private static let target = XMLName(nil, "Target")
     private static let override = XMLName(.contentTypes, "Override")
     private static let contentType = XMLName(nil, "ContentType")
@@ -372,15 +376,25 @@ public struct ContentPlanner: Sendable {
         context.index.spelling(of: source?.relationshipsPart ?? .rootRelationships)
     }
 
-    private func relationshipElements(
-        of part: PartName
-    ) throws(ContentError) -> [(index: Int, id: [UInt8], kind: RelationshipKind)] {
-        try children(of: part, elements: [Self.relationship], attributes: [Self.id, Self.type])
-            .enumerated().compactMap { index, child in
-                guard child.name == Self.relationship else { return nil }
-                let kind = RelationshipKind(typeURI: child.values[Self.type] ?? "")
-                return (index, Array((child.values[Self.id] ?? "").utf8), kind)
-            }
+    private func relationshipElements(of part: PartName) throws(ContentError) -> [ContentPackageEdits.Element] {
+        do throws(PartReadError) {
+            return try ContentPackageEdits(package, context: context).elements(of: part)
+        } catch {
+            throw Self.unreadable(part, error)
+        }
+    }
+
+    private func removal(of relationships: [Relationship]) throws(ContentError) -> [[ContentEdit]?] {
+        do throws(PartReadError) {
+            return try ContentPackageEdits(package, context: context).removal(of: relationships)
+        } catch {
+            throw Self.unreadable(.contentTypes, error)
+        }
+    }
+
+    private static func unreadable(_ part: PartName, _ error: PartReadError) -> ContentError {
+        if case .io(let code) = error { return .execution(.io(errno: code)) }
+        return .execution(.sourcePartUnreadable(part))
     }
 
     // MARK: - Reading
@@ -401,8 +415,7 @@ public struct ContentPlanner: Sendable {
             let reader = XMLReader(vocabulary: vocabulary, limits: context.limits)
             isCancelled = try reader.parse(try package.stream(part), handler: handler).cancelled
         } catch {
-            if case .io(let code) = error { throw .execution(.io(errno: code)) }
-            throw .execution(.sourcePartUnreadable(part))
+            throw Self.unreadable(part, error)
         }
         // half a part answers nothing
         guard !isCancelled else { throw .cancelled }
@@ -473,38 +486,4 @@ extension PlannedContentEdit {
 
 extension PackageIndex {
     fileprivate func spelling(of part: PartName) -> PartName { entry(for: part)?.part ?? part }
-}
-
-// MARK: - Handlers
-
-/// The children of the root with the numbers `NodeStep` counts them by.
-private final class RootChildren: XMLEventHandler {
-    struct Child {
-        /// nil: not among the names asked for.
-        var name: XMLName?
-        var values: [XMLName: String] = [:]
-    }
-
-    let vocabulary: XMLVocabulary
-    private let elements, attributes: [XMLName]
-    private(set) var children: [Child] = []
-
-    init(elements: [XMLName], attributes: [XMLName]) {
-        self.elements = elements
-        self.attributes = attributes
-        vocabulary = XMLVocabulary(elements + attributes)
-    }
-
-    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
-        guard element.depth > 0 else { return .proceed }
-        var child = Child()
-        if let id = element.name {
-            child.name = elements.first { vocabulary.id(of: $0) == id }
-            for name in attributes {
-                if let id = vocabulary.id(of: name), let value = element.attribute(id) { child.values[name] = value }
-            }
-        }
-        children.append(child)
-        return .skipChildren
-    }
 }
