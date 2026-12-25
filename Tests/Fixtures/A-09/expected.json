@@ -98,6 +98,11 @@
   "excel": "opens",
   "note": "above 31 only before _x000a_ is unescaped"
  },
+ "neg_text_in_cell.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "the longest text that Excel opens in a cell"
+ },
  "neg_totals_custom.xlsx": {
   "entries": [],
   "excel": "opens"

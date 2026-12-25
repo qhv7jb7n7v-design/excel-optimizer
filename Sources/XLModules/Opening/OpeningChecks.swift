@@ -260,13 +260,16 @@ enum MergeOverlap {
 /// The text of a cell that holds its own string, `c/is` (rule 12): counted as Excel does, never kept. The phonetic one
 /// does not count.
 struct InlineTextCheck {
+    /// One less than for a shared string (`StringOpening.limit`): checked in Excel, in one run and in two (card A-09, 2.1).
+    static let limit = 32_767
+
     private var length = 0
     private var escapes = EscapeCount()
     private var isInRun = false
     /// The depth of the open `t`; -1: none.
     private var textDepth = -1
 
-    var isTooLong: Bool { length - escapes.saved > StringOpening.limit }
+    var isTooLong: Bool { length - escapes.saved > Self.limit }
 
     mutating func start(depth: Int, isText: Bool, isRun: Bool) {
         if depth == 5, isRun { isInRun = true }

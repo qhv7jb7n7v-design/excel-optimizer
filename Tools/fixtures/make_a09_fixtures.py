@@ -567,11 +567,14 @@ def build():
     pos("pos_pivot_error.xlsx", book(pivots={"State": CACHE_FIELDS["State"].replace("#N/A", "#NV")}),
         entry(21, CACHE))
 
-    long = "x" * 32769
-    pos("pos_text_in_cell.xlsx",
-        book(data={"F2": inline("F2", f"<t>{long}</t>"),
-                   "F3": inline("F3", f"<r><t>{long[:20000]}</t></r><r><t>{long[20000:]}</t></r>")}),
-        entry(12, S1, ["F2", "F3"], count=2))
+    def long_texts(count):
+        """One text in one run, and in two."""
+        long = "x" * count
+        return book(data={"F2": inline("F2", f"<t>{long}</t>"),
+                          "F3": inline("F3", f"<r><t>{long[:20000]}</t></r><r><t>{long[20000:]}</t></r>")})
+
+    pos("pos_text_in_cell.xlsx", long_texts(32768), entry(12, S1, ["F2", "F3"], count=2))
+    neg("neg_text_in_cell.xlsx", long_texts(32767), note="the longest text that Excel opens in a cell")
 
     # ---------------- allowed
     neg("neg_frame.xlsx", book(), note="the frame every other book of this folder is built on")

@@ -4,7 +4,7 @@ import XLCore
 import XLPackage
 
 enum StringOpening {
-    /// The most Excel opens. The specification of its limits says one less (card A-09, 2.1, rule 12).
+    /// The most Excel opens in the shared strings; in a cell it is `InlineTextCheck.limit`. The specification of its limits says one less (card A-09, 2.1, rule 12).
     static let limit = 32_768
 
     static func read(limits: ReadLimits, open: () throws -> some ByteSource) throws -> OpeningFacts {

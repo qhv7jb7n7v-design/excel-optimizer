@@ -65,7 +65,7 @@ private struct Entry: Hashable {
     @Test func everyBookOfTheCard() async throws {
         let data = try Data(contentsOf: Fixtures.url("A-09/expected.json"))
         let cases = try #require(JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
-        #expect(cases.count == 65)
+        #expect(cases.count == 66)
         var rules: Set<String> = []
         for (file, want) in cases {
             let url = Fixtures.url("A-09/\(file)").standardizedFileURL
@@ -246,17 +246,20 @@ private struct Entry: Hashable {
         #expect(output.report.entries.isEmpty && output.findings.isEmpty && output.report.isPartial)
     }
 
-    /// A text in the cell itself has the same limit; the result of a formula has none.
+    /// A text in the cell itself may be one character shorter than a shared string; the result of a formula has none.
     @Test func aTextInACell() async throws {
         func cells(_ item: String, _ element: String = "is", _ type: String = "inlineStr") async throws -> [String] {
             let cell = "<c r=\"B2\" t=\"\(type)\"><\(element)>\(item)</\(element)></c>"
             return lines(try await opening(smallWorkbook(sheet: sheet("<row r=\"2\">\(cell)</row>"))))
         }
         func text(_ count: Int) -> String { String(repeating: "x", count: count) }
-        #expect(try await cells("<t>\(text(32_768))</t>").isEmpty)
-        #expect(try await cells("<t>\(text(32_767))_x000D_</t>").isEmpty)
-        #expect(try await cells("<t>\(text(32_769))</t>") == ["longText 1 B2"])
-        #expect(try await cells("<t>\(text(32_768))_x000D_</t>") == ["longText 1 B2"])
+        #expect(try await cells("<t>\(text(32_767))</t>").isEmpty)
+        #expect(try await cells("<t>\(text(32_766))_x000D_</t>").isEmpty)
+        #expect(try await cells("<t>\(text(32_768))</t>") == ["longText 1 B2"])
+        #expect(try await cells("<t>\(text(32_767))_x000D_</t>") == ["longText 1 B2"])
+        let run = "<r><t>\(text(20_000))</t></r>"
+        #expect(try await cells("\(run)<r><t>\(text(12_767))</t></r>").isEmpty)
+        #expect(try await cells("\(run)<r><t>\(text(12_768))</t></r>") == ["longText 1 B2"])
         let half = "<r><rPr><b/></rPr><t>\(text(20_000))</t></r>"
         #expect(try await cells(half).isEmpty)
         #expect(try await cells(half + half) == ["longText 1 B2"])

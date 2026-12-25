@@ -564,7 +564,7 @@ class Book:
                 elif local(child.tag) == "is":
                     self.has.add("12")
                     whole = "".join(t.text or "" for t in inline_texts(child))
-                    self.hits["12"] += units(ESCAPE.sub(".", whole)) > 32768 if len(whole) > 16384 else 0
+                    self.hits["12"] += units(ESCAPE.sub(".", whole)) > 32767 if len(whole) > 16384 else 0
             if waiting and (value or element.get("t") == "inlineStr"):
                 waiting.discard(last)
             if element.get("t") == "s" and value:

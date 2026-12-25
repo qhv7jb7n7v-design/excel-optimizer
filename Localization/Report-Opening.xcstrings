@@ -486,13 +486,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sheet “%1$@”: cells with a text longer than 32,768 characters: %2$lld. First cells: %3$@."
+            "value": "Sheet “%1$@”: cells with a text longer than 32,767 characters: %2$lld. First cells: %3$@."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист «%1$@»: ячеек с текстом длиннее 32 768 знаков – %2$lld. Первые ячейки: %3$@."
+            "value": "Лист «%1$@»: ячеек с текстом длиннее 32 767 знаков – %2$lld. Первые ячейки: %3$@."
           }
         }
       }
