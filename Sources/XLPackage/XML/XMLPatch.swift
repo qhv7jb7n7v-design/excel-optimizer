@@ -654,4 +654,10 @@ private final class WalkSession<Handler: XMLTagHandler>: ByteSource, XMLEventHan
     func textRun(_ value: String, depth: Int) -> XMLDirective {
         handler.textRun(value, depth: depth)
     }
+
+    var takesTextPieces: Bool { handler.takesTextPieces }
+
+    func textPiece(_ bytes: UnsafeBufferPointer<UInt8>) {
+        if skipDepth == nil { handler.textPiece(bytes) }
+    }
 }

@@ -42,9 +42,18 @@ public protocol XMLTextRunHandler: AnyObject {
     /// replaced; a CDATA section, a comment or a processing instruction does not split it. `depth` is the element it
     /// stands in. Independent of `.collectText`, with the same limit; of the directives only `.stop` counts.
     func textRun(_ value: String, depth: Int) -> XMLDirective
+
+    /// Whether `textPiece` is called at all. Asked once, before the parse.
+    var takesTextPieces: Bool { get }
+    /// Every piece of text as the parser has it, for a handler that counts or checks the bytes of long or very many
+    /// texts without a string for each. A text may come in several pieces, and a character may be cut in two between
+    /// them. The bytes are valid only inside the call. No limit but those of the part.
+    func textPiece(_ bytes: UnsafeBufferPointer<UInt8>)
 }
 
 extension XMLTextRunHandler {
+    public var takesTextPieces: Bool { false }
+    public func textPiece(_ bytes: UnsafeBufferPointer<UInt8>) {}
     public var wantsTextRuns: Bool { false }
     public func textRun(_ value: String, depth: Int) -> XMLDirective { .proceed }
 }

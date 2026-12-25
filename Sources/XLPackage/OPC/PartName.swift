@@ -24,6 +24,16 @@ extension PartName {
         self.init(rawValue: "/" + zipEntryName.replacing("\\", with: "/"))
     }
 
+    /// "/[trash]/0000.dat": what a program leaves of an old item when it updates a package in place (ECMA-376,
+    /// part 2). It is no part and has no content type by design; Excel opens workbooks with them (card A-09, 6).
+    public var isTrashItem: Bool {
+        let name = asciiLowercased
+        guard name.utf8.count == 17, name.hasPrefix("/[trash]/"), name.hasSuffix(".dat") else { return false }
+        return name.utf8.dropFirst(9).prefix(4).allSatisfy {
+            0x30...0x39 ~= $0 || 0x61...0x66 ~= $0
+        }
+    }
+
     public static let contentTypes = PartName(rawValue: "/[Content_Types].xml")
     public static let rootRelationships = PartName(rawValue: "/_rels/.rels")
 

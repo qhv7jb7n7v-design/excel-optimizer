@@ -56,6 +56,8 @@ final class SAXState {
     private let onText: (String, XMLNameID?, Int) -> XMLDirective
     private let wantsRuns: () -> Bool
     private let onRun: (String, Int) -> XMLDirective
+    /// nil: the handler does not take pieces.
+    private let onPiece: ((UnsafeBufferPointer<UInt8>) -> Void)?
     private let textLimit: Int
     private let drainLimit: Int64
     private let depthLimit: Int
@@ -67,6 +69,7 @@ final class SAXState {
         onText = { value, name, depth in handler.text(value, of: name, depth: depth) }
         wantsRuns = { handler.wantsTextRuns }
         onRun = { value, depth in handler.textRun(value, depth: depth) }
+        onPiece = handler.takesTextPieces ? { bytes in handler.textPiece(bytes) } : nil
         textLimit = limits.maxTextAccumulationBytes
         drainLimit = limits.maxBytesAfterXMLError
         depthLimit = limits.maxXMLDepth
@@ -278,6 +281,7 @@ final class SAXState {
     private func characters(_ bytes: UnsafePointer<xmlChar>, count: Int) {
         guard !ignoresEvents, hot.pointee.skipDepth == nil, count > 0 else { return }
         let added = UnsafeBufferPointer(start: bytes, count: count)
+        if let onPiece { onPiece(added) }
         if hot.pointee.textDepth != nil {
             guard count <= textLimit - hot.pointee.textBytes.count else { return failText() }
             hot.pointee.textBytes.append(contentsOf: added)
