@@ -7,7 +7,7 @@ struct PartPair: Sendable {
     let copy: PartStretches
     /// In the order of both versions. Every stretch without an equal is in exactly one of them.
     let changes: [StretchChange]
-    private let limits: PairWalk.Limits
+    let limits: PairWalk.Limits
 
     init(
         part: PartName, source: PartStretches, copy: PartStretches, limits: PairWalk.Limits
@@ -21,6 +21,12 @@ struct PartPair: Sendable {
         } catch {
             throw PairWalkError(reason: error, side: nil)
         }
+    }
+
+    /// The same two versions with a longer account of the difference: `changes` cover those of `other`.
+    init(_ other: PartPair, changes: [StretchChange]) {
+        (part, source, copy, limits) = (other.part, other.source, other.copy, other.limits)
+        self.changes = changes
     }
 
     /// The characters are written in another way: then every byte may differ, and the stretches still be equal.
