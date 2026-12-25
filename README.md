@@ -10,7 +10,14 @@
 ## Что умеет версия 1.1 «Простой вид»
 
 Приложение ведёт по шагам: книга, что нашли, разрешения, копия. Все операции и отчёты по отдельности — в расширенном
-виде. Книги, которые Excel не открывает, программа не чинит, но называет причину, если знает её.
+виде.
+
+С версии 1.2 программа чинит копию книги, если нашла, из-за чего Excel может её не открыть, и умеет исправить все
+найденные причины: ошибки в записи файла, слишком длинные имена листов и тексты, неверные форматы и шрифты, ссылки на то,
+чего в файле уже нет. Каждое заметное изменение вы отмечаете сами. Некоторые причины программа только называет: например,
+два листа с одним именем, оформление ячеек, которого в файле нет, формулы Google Sheets, которые Excel не принимает,
+нечитаемую часть файла. С такой причиной починенной копии не будет. Саму копию в Excel программа не открывает, поэтому и не
+обещает, что Excel её откроет. Подробно — в [справке](docs/help/ru.md#починка-книги).
 
 Создаёт уменьшенную копию книги:
 
@@ -45,7 +52,8 @@
 - **картинки:** формат, размер, разрешение, точные дубликаты и внешние картинки;
 - **стили:** сколько в книге стилей и форматов и сколько места занимает их таблица;
 - **проблемы** — по темам, с объяснением «чем грозит» и «что делать»: потерянные ссылки в формулах, следы выгрузки из
-  Google Sheets, 35 причин, из-за которых Excel может не открыть книгу. Исправлять их программа не умеет.
+  Google Sheets, несколько десятков причин, из-за которых Excel может не открыть книгу. Многие из этих причин программа с
+  версии 1.2 исправляет в копии, остальное из этого списка только показывает.
 
 Отчёт анализа и отчёт об оптимизации можно сохранить в Markdown (на языке интерфейса) или JSON. То же самое делает
 командная строка `xlopt`; ещё она сравнивает две книги (`xlopt validate`).
@@ -508,7 +516,14 @@ or endorsed by Microsoft.
 ### What version 1.1 "Simple View" does
 
 The app leads you through steps: workbook, findings, permissions, copy. All the operations and reports one by one are in the
-advanced view. The app does not repair workbooks that Excel does not open, but it names the reason if it knows it.
+advanced view.
+
+Since version 1.2 the app repairs a copy of a workbook if it has found what may keep Excel from opening it and can fix all
+the causes it found: errors in how the file was written, sheet names and texts that are too long, wrong formats and fonts,
+references to what is no longer in the file. You tick every noticeable change yourself. Some causes the app only names: for
+example, two sheets with the same name, cell formatting that is not in the file, Google Sheets formulas that Excel does not
+accept, a part of the file that cannot be read. With such a cause there is no repaired copy. The app does not open the copy
+in Excel, so it does not promise that Excel will open it. Details are in the [help](docs/help/en.md#repairing-a-workbook).
 
 It makes a smaller copy of a workbook:
 
@@ -544,7 +559,8 @@ Before anything is written, the app shows:
 - **images:** format, size, resolution, exact duplicates and external images;
 - **styles:** how many styles and formats the workbook has and how much space their table takes;
 - **problems** — by topic, with what each can lead to and what to do: lost references in formulas, traces of an export
-  from Google Sheets, 35 reasons why Excel may not open the workbook. The app cannot fix them.
+  from Google Sheets, several dozen reasons why Excel may not open the workbook. Since version 1.2 the app fixes many of
+  these reasons in a copy; everything else on this list it only shows.
 
 The analysis report and the optimization report can be saved as Markdown (in the interface language) or JSON. The `xlopt`
 command line does the same; it also compares two workbooks (`xlopt validate`).
