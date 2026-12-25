@@ -37,6 +37,8 @@ public actor OptimizationSession {
     private let preflight: PreflightResult
     private let optimizers: [any Optimizer]
     private let sourceURL: URL
+    private let origin: SourceOrigin?
+    private let audit: (any ResultAudit)?
     private let beforeEstimate: @Sendable () async -> Void
 
     private struct Loaded: Sendable {
@@ -78,18 +80,27 @@ public actor OptimizationSession {
     ///   - optimizers: from `XLModules` (`ModuleCatalog.optimizers02`).
     ///   - sourceURL: the path the workbook was opened from: Execution compares the target with it and checks
     ///     that it still leads to the file that was read.
-    public init(preflight: PreflightResult, optimizers: [any Optimizer], sourceURL: URL) {
-        self.init(preflight: preflight, optimizers: optimizers, sourceURL: sourceURL, beforeEstimate: {})
+    ///   - origin: for a corrected workbook, the one the person opened: a write is refused over it and after it changed.
+    ///   - audit: has the last word on every write (`ExecutionRequest.audit`).
+    public init(
+        preflight: PreflightResult, optimizers: [any Optimizer], sourceURL: URL, origin: SourceOrigin? = nil,
+        audit: (any ResultAudit)? = nil
+    ) {
+        self.init(
+            preflight: preflight, optimizers: optimizers, sourceURL: sourceURL, origin: origin, audit: audit,
+            beforeEstimate: {})
     }
 
     /// `beforeEstimate` runs inside the estimate's task, before every dry run: tests hold the estimate there.
     init(
-        preflight: PreflightResult, optimizers: [any Optimizer], sourceURL: URL,
-        beforeEstimate: @escaping @Sendable () async -> Void
+        preflight: PreflightResult, optimizers: [any Optimizer], sourceURL: URL, origin: SourceOrigin? = nil,
+        audit: (any ResultAudit)? = nil, beforeEstimate: @escaping @Sendable () async -> Void
     ) {
         self.preflight = preflight
         self.optimizers = optimizers
         self.sourceURL = sourceURL
+        self.origin = origin
+        self.audit = audit
         self.beforeEstimate = beforeEstimate
     }
 
@@ -369,7 +380,8 @@ public actor OptimizationSession {
         // the cached report: its blockers stop the write here, the phase is not run twice
         let integrity = verified
         let request = ExecutionRequest(
-            plan: plan, granted: granted, destination: destination, source: sourceURL, requireSaving: requireSaving)
+            plan: plan, granted: granted, destination: destination, source: sourceURL, requireSaving: requireSaving,
+            origin: origin, audit: audit)
         let originals = await loaded.dryRun?.originals(of: plan) ?? [:]
         return try await Executor.execute(
             request, source: preflight, integrity: integrity, originals: originals, progress: progress,
