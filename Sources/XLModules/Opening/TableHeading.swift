@@ -43,6 +43,19 @@ enum HeadingText {
         return !isAfterSpace
     }
 
+    /// The first word of a text; nil when it takes a closer look: an escape, another alphabet than Latin and Russian,
+    /// or a space before the text.
+    static func firstWord(_ bytes: UnsafeBufferPointer<UInt8>) -> UnsafeBufferPointer<UInt8>? {
+        var end = 0
+        while end < bytes.count, bytes[end] > 0x20 {
+            switch bytes[end] {
+            case UInt8(ascii: "_"), 0x7F, 0xC0...0xCF, 0xD2...0xFF: return nil
+            default: end += 1
+            }
+        }
+        return end == 0 ? nil : UnsafeBufferPointer(rebasing: bytes[..<end])
+    }
+
     private static func keyOfOther(_ bytes: UnsafeBufferPointer<UInt8>) -> [UInt8] {
         let plain = bytes.contains(UInt8(ascii: "_")) ? unescaped(bytes) : String(decoding: bytes, as: UTF8.self)
         let words = plain.split { $0.isWhitespace }

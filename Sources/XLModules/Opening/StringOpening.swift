@@ -58,13 +58,15 @@ struct StringOpening: Sendable {
     }
 }
 
-/// Finds the shared strings that are names of table columns. Nearly every string is told by its first letter.
+/// Finds the shared strings that are names of table columns. Nearly every string is told by its first letter or word.
 private struct HeadingSearch {
     /// More are not kept: a list with so many is not one Excel writes.
     private static let maxFound = 1_000_000
 
     private let wanted: Set<[UInt8]>
     private let firsts: [Bool]
+    /// The first words of the names.
+    private let words: Set<[UInt8]>
     private(set) var found: [Int: [UInt8]]? = [:]
     private var text: [UInt8] = []
     private var key: [UInt8] = []
@@ -72,6 +74,7 @@ private struct HeadingSearch {
 
     init(_ wanted: Set<[UInt8]>) {
         self.wanted = wanted
+        words = Set(wanted.map { Array($0.prefix { $0 != 0x20 }) })
         var firsts = [Bool](repeating: false, count: 256)
         for name in wanted {
             guard let first = name.first else { continue }
@@ -102,7 +105,14 @@ private struct HeadingSearch {
     mutating func end(_ number: Int) {
         guard !isLong else { return }
         key.removeAll(keepingCapacity: true)
-        text.withUnsafeBufferPointer { HeadingText.append($0, to: &key) }
+        text.withUnsafeBufferPointer { text in
+            if let word = HeadingText.firstWord(text) {
+                NameKey.append(word, to: &key)
+                guard words.contains(key) else { return }
+                key.removeAll(keepingCapacity: true)
+            }
+            HeadingText.append(text, to: &key)
+        }
         guard key.isEmpty || wanted.contains(key) else { return }
         if found.map({ $0.count >= Self.maxFound }) ?? true { found = nil } else { found?[number] = key }
     }

@@ -213,6 +213,29 @@ private struct Book {
     }
 
     /// Of many array formulas, some side by side.
+    @Test func theFirstWordIsTheOneOfTheKey() {
+        let pieces = [
+            "A", "z", "7", "Ж", "ё", "Й", " ", "  ", "\n", "\u{A0}", "\u{2003}", "№", "é", "\u{301}", "_x000a_", "_",
+            "«",
+        ]
+        var random = SystemRandomNumberGenerator()
+        var told = 0
+        for _ in 0..<20_000 {
+            let text = (0..<Int.random(in: 0...6, using: &random)).compactMap { _ in
+                pieces.randomElement(using: &random)
+            }
+            let bytes = Array(text.joined().utf8)
+            bytes.withUnsafeBufferPointer { bytes in
+                guard let word = HeadingText.firstWord(bytes) else { return }
+                told += 1
+                var key: [UInt8] = []
+                NameKey.append(word, to: &key)
+                #expect(key == Array(HeadingText.key(bytes).prefix { $0 != 0x20 }), "\(text)")
+            }
+        }
+        #expect(told > 1_000)
+    }
+
     @Test func cellsOutsideOfRanges() throws {
         func area(_ row: Int, _ column: Int, _ last: Int, _ end: Int) -> CellArea {
             CellArea(firstRow: row, firstColumn: column, lastRow: last, lastColumn: end)
