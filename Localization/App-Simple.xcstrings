@@ -81,6 +81,22 @@
         }
       }
     },
+    "ui.simple.compact.advanced.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The program can hardly make this workbook smaller by itself"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сама программа уменьшить книгу почти не может"
+          }
+        }
+      }
+    },
     "ui.simple.compact.almost": {
       "localizations": {
         "en": {
@@ -497,6 +513,22 @@
         }
       }
     },
+    "ui.simple.found.mayNotOpen.maybe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may not open this workbook. The next step may help: there you can remove unused names."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может не открыть эту книгу. Возможно, поможет следующий шаг: там можно убрать неиспользуемые имена."
+          }
+        }
+      }
+    },
     "ui.simple.found.nothingSelected": {
       "localizations": {
         "en": {
@@ -753,6 +785,22 @@
         }
       }
     },
+    "ui.simple.perm.nothingLeft": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to save: this does not make the workbook smaller."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранять нечего: книга от этого не уменьшится."
+          }
+        }
+      }
+    },
     "ui.simple.perm.nothingYet": {
       "localizations": {
         "en": {
@@ -806,13 +854,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A macro that looks for the last row may work differently."
+            "value": "A macro that looks for the last row, or reads the format of empty cells, may work differently."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Макрос, который ищет последнюю строку, может сработать иначе."
+            "value": "Макрос, который ищет последнюю строку или читает формат пустых ячеек, может сработать иначе."
           }
         }
       }
@@ -849,18 +897,66 @@
         }
       }
     },
-    "ui.simple.q.macros.text": {
+    "ui.simple.q.links.macros": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "We will remove unneeded empty cells or styles that the workbook does not use. Leave this off if you cannot check the macros on the copy: a macro that looks for the last row, or for a style by name, may work differently."
+            "value": "A macro that uses these links may stop working."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Уберём лишние пустые ячейки или стили, которыми книга не пользуется. Не отмечайте, если не сможете проверить макросы на копии: макрос, который ищет последнюю строку или стиль по имени, может сработать иначе."
+            "value": "Макрос, который обращается к этим связям, может перестать работать."
+          }
+        }
+      }
+    },
+    "ui.simple.q.macros.cells": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We will remove unneeded empty cells: a macro that looks for the last row, or reads the format of empty cells, may work differently."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уберём лишние пустые ячейки: макрос, который ищет последнюю строку или читает формат пустых ячеек, может сработать иначе."
+          }
+        }
+      }
+    },
+    "ui.simple.q.macros.styles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We will remove styles that the workbook does not use: a macro that refers to one of them by name will stop with an error."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уберём стили, которыми книга не пользуется: макрос, который обращается к такому стилю по имени, остановится с ошибкой."
+          }
+        }
+      }
+    },
+    "ui.simple.q.macros.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave this off if you cannot check the macros on the copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не отмечайте, если не сможете проверить макросы на копии."
           }
         }
       }
@@ -881,6 +977,38 @@
         }
       }
     },
+    "ui.simple.q.macrosUnread": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We could not read the macros: we do not know whether they need what we will remove."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Прочитать макросы не удалось: неизвестно, нужно ли им то, что мы уберём."
+          }
+        }
+      }
+    },
+    "ui.simple.q.names.controls": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We could not look through ActiveX buttons and fields completely: check them on the copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кнопки и поля ActiveX мы просмотрели не полностью: проверьте их на копии."
+          }
+        }
+      }
+    },
     "ui.simple.q.names.fixes": {
       "localizations": {
         "en": {
@@ -893,6 +1021,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Это уберёт причину, по которой Excel может не открыть книгу."
+          }
+        }
+      }
+    },
+    "ui.simple.q.names.formulas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A formula that puts such a name together from pieces may show an error."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формула, которая собирает такое имя из частей, может показать ошибку."
           }
         }
       }
@@ -913,18 +1057,34 @@
         }
       }
     },
-    "ui.simple.q.names.text": {
+    "ui.simple.q.names.queries": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "These are cell names that the workbook itself does not use. Leave this off if another workbook or a Word document refers to them: it will show an error."
+            "value": "The workbook has Power Query queries: check them on the copy."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Это названия ячеек, которыми сама книга не пользуется. Не отмечайте, если на них ссылается другая книга или документ Word: там появится ошибка."
+            "value": "В книге есть запросы Power Query: проверьте их на копии."
+          }
+        }
+      }
+    },
+    "ui.simple.q.names.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are cell names that the workbook itself does not use. Leave this off if another workbook, a Word document or a query refers to them: it will show an error."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это названия ячеек, которыми сама книга не пользуется. Не отмечайте, если на них ссылается другая книга, документ Word или запрос: там появится ошибка."
           }
         }
       }
@@ -1069,6 +1229,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сохранить копию без действующей подписи"
+          }
+        }
+      }
+    },
+    "ui.simple.q.useless": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We have worked it out exactly: this does not make the workbook smaller, so there is no need to tick it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мы посчитали точнее: книга от этого не уменьшится, отмечать незачем."
           }
         }
       }

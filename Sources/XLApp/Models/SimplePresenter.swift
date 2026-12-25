@@ -114,9 +114,15 @@ struct SimplePresenter: Sendable {
         return blockers.contains(.crcMismatchInSource) ? .corrupted : .analysisOnly
     }
 
-    /// Macros of the workbook, as the map of its weight has them.
+    /// Macros of the workbook: a project of VBA, as the map of its weight has it, or sheets of Excel 4 macros, listed
+    /// in the workbook or only lying in the file.
     static func hasMacros(_ report: ReportScreen) -> Bool {
-        report.weightMap?.content?.categories.contains { $0.id == .vba } == true
+        let map = report.weightMap?.content
+        return map?.categories.contains { $0.id == .vba } == true
+            || map?.parts.contains { $0.id.lowercased().contains("/macrosheets/") } == true
+            || (report.findingGroups + report.noteGroups).contains { group in
+                group.rows.contains { $0.code == "A-02.macroSheetsPresent" }
+            }
     }
 
     // MARK: Step 2
@@ -135,6 +141,11 @@ struct SimplePresenter: Sendable {
         case .noPlan(let words):
             return SimpleFoundScreen(
                 title: string(.simpleNoPlanTitle), lines: [SimpleLine(text: words)], details: problems)
+        case .compact where plan?.hasMoreInAdvanced == true:
+            return SimpleFoundScreen(
+                title: string(.simpleCompactAdvancedTitle),
+                lines: [SimpleLine(text: string(.simplePermMoreAdvanced, amount(plan?.advancedOnlyBytes ?? 0)))]
+                    + mayNotOpen(report, plan), details: problems)
         case .compact:
             // "nothing was found" is not true when a copy would gain a little or the advanced view has something
             let isLeft =
@@ -143,7 +154,7 @@ struct SimplePresenter: Sendable {
             return SimpleFoundScreen(
                 title: string(.simpleCompactTitle),
                 lines: [SimpleLine(text: string(isLeft ? .simpleCompactAlmost : .simpleCompactText))]
-                    + (report.mayNotOpen ? [SimpleLine(kind: .warning, text: string(.simpleFoundMayNotOpenAsIs))] : []),
+                    + mayNotOpen(report, plan),
                 details: problems + [plan.flatMap(rest)].compactMap(\.self))
         case .optimizable:
             break
@@ -153,16 +164,33 @@ struct SimplePresenter: Sendable {
         if let will = will(taken) { lines.append(SimpleLine(text: will)) }
         lines.append(SimpleLine(text: string(.simpleFoundKeep)))
         if hasMacros { lines.append(SimpleLine(text: string(.simpleFoundMacros))) }
-        if report.mayNotOpen {
-            let fixable = plan?.questions.contains(where: \.fixesOpening) == true
-            lines.append(
-                SimpleLine(
-                    kind: .warning,
-                    text: string(fixable ? .simpleFoundMayNotOpenFixable : .simpleFoundMayNotOpenAsIs)))
+        lines += mayNotOpen(report, plan)
+        // a module failed and the others have their plan: on the screen if there is room, else under "Details"
+        var failed: [SimpleDisclosure] = []
+        if let banner = screen?.banners.first(where: { $0.kind == .warning }) {
+            if lines.count < SimpleFoundScreen.lineLimit {
+                lines.append(SimpleLine(kind: .warning, text: banner.text))
+            } else {
+                failed = [SimpleDisclosure(title: string(.simpleMore), items: [SimpleItem(id: 0, title: banner.text)])]
+            }
         }
         return SimpleFoundScreen(
             title: string(.simpleFoundTitle), sizes: screen?.total.map(sizes), lines: lines,
-            details: whatExactly(taken) + problems)
+            details: whatExactly(taken) + problems + failed)
+    }
+
+    private func mayNotOpen(_ report: ReportScreen, _ plan: SimplePlan?) -> [SimpleLine] {
+        guard report.mayNotOpen else { return [] }
+        let questions = plan?.questions ?? []
+        let key: UIKey =
+            if questions.contains(where: \.fixesOpening) {
+                .simpleFoundMayNotOpenFixable
+            } else if questions.contains(where: \.mightFixOpening) {
+                .simpleFoundMayNotOpenMaybe
+            } else {
+                .simpleFoundMayNotOpenAsIs
+            }
+        return [SimpleLine(kind: .warning, text: string(key))]
     }
 
     /// "We remove what is not needed: …": the parts by their gain. The service data are always last: their words end
@@ -234,12 +262,14 @@ struct SimplePresenter: Sendable {
         _ plan: SimplePlan, selection: Set<OpportunityID>, isSignatureTicked: Bool, showsSignatureHint: Bool,
         screen: PlanScreen?, hasMacros: Bool
     ) -> SimplePermissionsScreen {
+        let useless = useless(screen)
         func rows(_ questions: [SimpleQuestion]) -> [SimpleQuestionRow] {
             questions.map { question in
+                if question.isUseless(useless) { return uselessRow(question) }
                 let isOn =
                     question.kind == .signature
                     ? isSignatureTicked : !selection.isDisjoint(with: question.opportunities)
-                return row(question, isOn: isOn, screen: screen, hasMacros: hasMacros)
+                return row(question.shown(for: selection), isOn: isOn, screen: screen, hasMacros: hasMacros)
             }
         }
         let advanced = plan.questions.filter { $0.kind == .fromAdvanced }
@@ -251,6 +281,17 @@ struct SimplePresenter: Sendable {
             questions: rows(plan.questions.filter { $0.kind != .fromAdvanced }),
             advancedTitle: advanced.isEmpty ? nil : string(.simplePermFromAdvanced), advanced: rows(advanced),
             signatureHint: showsSignatureHint ? string(.simpleQSignedHint) : nil, rest: rest(plan))
+    }
+
+    /// The questions do not move while they are on the screen, and the model selects none of these any more.
+    private func useless(_ screen: PlanScreen?) -> Set<String> { Set(screen?.notOffered.map(\.code) ?? []) }
+
+    private func uselessRow(_ question: SimpleQuestion) -> SimpleQuestionRow {
+        let title = title(question)
+        let text = string(.simpleQUseless)
+        return SimpleQuestionRow(
+            id: question.id, title: title, text: text, isOn: false, isRequired: false, isEnabled: false,
+            spoken: title + ". " + text)
     }
 
     private func row(
@@ -270,6 +311,8 @@ struct SimplePresenter: Sendable {
         let count = TextArgument.integer(Int64(question.count))
         switch question.kind {
         case .signature: return string(.simpleQSignedTitle)
+        case .names where question.count == 0 && question.links == 0:
+            return string(.optimizeConfirmDefinedNameRemovalTitle)
         case .names where question.count == 0: return string(.optimizeOpLink001Title)
         case .names where question.links == 0: return string(.simpleQNamesTitle, count)
         case .names: return string(.simpleQNamesTitleWithLinks, count, .integer(Int64(question.links)))
@@ -294,10 +337,7 @@ struct SimplePresenter: Sendable {
         case .names:
             // first: "this" is the title, not the loss named after it
             if question.fixesOpening { say(.simpleQNamesFixes) }
-            if question.count > 0 {
-                say(.simpleQNamesText, .definedNameRemoval)
-                if let risk = macroRisk(screen, hasMacros: hasMacros) { words.append(risk) }
-            }
+            if question.grants.contains(.definedNameRemoval) { say(.simpleQNamesText, .definedNameRemoval) }
         case .futureFormat:
             say(.simpleQFormatText, .futureInputFormat)
             if question.grants.contains(.usedRangeChange) { say(.simpleQFormatMacros, .usedRangeChange) }
@@ -305,7 +345,12 @@ struct SimplePresenter: Sendable {
             say(.simpleQRulesText, .conditionalFormatMerge)
             if hasMacros { say(.simpleQRulesMacros) }
         case .printer: say(.simpleQPrinterText, .printerSettingsReset)
-        case .macros: say(.simpleQMacrosText, .usedRangeChange, .macrosMayUseStyleNames)
+        case .macros:
+            if question.grants.contains(.usedRangeChange) { say(.simpleQMacrosCells, .usedRangeChange) }
+            if question.grants.contains(.macrosMayUseStyleNames) {
+                say(.simpleQMacrosStyles, .macrosMayUseStyleNames)
+            }
+            say(.simpleQMacrosText)
         case .fromAdvanced: break
         }
         // the warning of a card has all the confirmations of its operation, the number of the sheets and what the
@@ -319,25 +364,41 @@ struct SimplePresenter: Sendable {
             grant == .signedPackage
                 ? string(.simpleQSignedText) : confirmations.warning(grant, sheets: question.count)
         }
-        return words.joined(separator: " ")
+        return (words + unseen(question, hasMacros: hasMacros).map { string($0) }).joined(separator: " ")
     }
 
-    /// What the search for names cannot see. A name that a formula or a query may compose is not offered at all, or is
-    /// broken already; one that a macro composes is. The card of the names has the sentence of the module when the
-    /// macros could not be read.
-    private func macroRisk(_ screen: PlanScreen?, hasMacros: Bool) -> String? {
-        let warning = screen?.cards.first { $0.id == NameCardID.card }?.warning ?? ""
-        let unreadable = localizer.string("finding.NAME-001.vbaUnreadable")
-        if warning.contains(unreadable) { return unreadable }
-        let isWarned = warning.contains(localizer.string("finding.NAME-001.vba"))
-        return hasMacros || isWarned ? string(.simpleQNamesMacros) : nil
+    /// What the modules could not look through, in the words of the user. That a macro may name a removed style is in
+    /// the text of its question already.
+    private func unseen(_ question: SimpleQuestion, hasMacros: Bool) -> [UIKey] {
+        func warns(_ warning: BookWarning, _ module: ModuleID) -> Bool {
+            question.warnings.contains("\(module.rawValue).\(warning.rawValue)")
+        }
+        let isUnread = question.warnings.contains { $0.hasSuffix(".\(BookWarning.vbaUnreadable.rawValue)") }
+        let (names, links) = (NameOptimizer.moduleID, LinkOptimizer.moduleID)
+        var words: [UIKey] = []
+        if isUnread {
+            words.append(.simpleQMacrosUnread)
+        } else {
+            if question.grants.contains(.definedNameRemoval), hasMacros || warns(.vba, names) {
+                words.append(.simpleQNamesMacros)
+            }
+            if question.grants.contains(.externalLinkRemoval), hasMacros || warns(.vba, links) {
+                words.append(.simpleQLinksMacros)
+            }
+        }
+        if warns(.indirect, names) { words.append(.simpleQNamesFormulas) }
+        if warns(.powerQuery, names) || warns(.powerQuery, links) { words.append(.simpleQNamesQueries) }
+        if warns(.activeXBinary, names) || warns(.activeXBinary, links) { words.append(.simpleQNamesControls) }
+        return words
     }
+
+    private func amount(_ bytes: Int64) -> TextArgument { .literal(localizer.byteCount(bytes)) }
 
     private func rest(_ plan: SimplePlan) -> SimpleDisclosure? {
         guard plan.advancedOnlyBytes > 0 else { return nil }
-        let amount = TextArgument.literal(localizer.byteCount(plan.advancedOnlyBytes))
         return SimpleDisclosure(
-            title: string(.simpleMore), items: [SimpleItem(id: 0, title: string(.simplePermMoreAdvanced, amount))])
+            title: string(.simpleMore),
+            items: [SimpleItem(id: 0, title: string(.simplePermMoreAdvanced, amount(plan.advancedOnlyBytes)))])
     }
 
     // MARK: Step 4
@@ -527,9 +588,14 @@ struct SimplePresenter: Sendable {
         }
         let asksNext = input.step != .permissions && input.plan?.needsPermissions == true
         // everything is turned off in the advanced view, and here there is nothing to tick
+        let useless = useless(input.screen)
         let isStuck = input.plan?.questions.allSatisfy { $0.kind == .signature } != false
+        let isInVain =
+            !isStuck
+            && input.plan?.questions.allSatisfy { $0.kind == .signature || $0.isUseless(useless) } == true
         if row.blocked == nil, input.screen?.canSave != true, isStuck || !asksNext {
-            row.blocked = string(isStuck ? .simpleFoundNothingSelected : .simplePermNothingYet)
+            row.blocked = string(
+                isStuck ? .simpleFoundNothingSelected : isInVain ? .simplePermNothingLeft : .simplePermNothingYet)
         }
         row.primary = button(
             asksNext ? .simpleNext : .simpleSave, asksNext ? .next : .save, isEnabled: row.blocked == nil)
@@ -629,5 +695,11 @@ struct SimplePresenter: Sendable {
 
     private func string(_ key: UIKey, _ arguments: TextArgument...) -> String {
         localizer.string(key.rawValue, arguments)
+    }
+}
+
+extension SimpleQuestion {
+    fileprivate func isUseless(_ codes: Set<String>) -> Bool {
+        !opportunities.isEmpty && opportunities.allSatisfy { codes.contains($0.rawValue) }
     }
 }

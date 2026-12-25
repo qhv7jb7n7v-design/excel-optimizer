@@ -16,12 +16,12 @@ private let links = opportunityID("LINK-001")
 
 private func question(
     _ kind: SimpleQuestion.Kind, _ ids: Set<OpportunityID> = [], grants: Set<WriteConfirmation> = [],
-    saves: Int64? = nil, fixes: Bool = false, count: Int = 0, links: Int = 0
+    saves: Int64? = nil, fixes: Bool = false, count: Int = 0, links: Int = 0, warnings: Set<String> = []
 ) -> SimpleQuestion {
     SimpleQuestion(
         id: kind == .fromAdvanced ? "adv.\(ids.first?.rawValue ?? "")" : "\(kind)", kind: kind, opportunities: ids,
         grants: grants, savedBytes: saves, isRequired: kind == .signature, fixesOpening: fixes, count: count,
-        links: links)
+        links: links, warnings: warnings)
 }
 
 private let signature = question(.signature, grants: [.signedPackage])
@@ -66,6 +66,15 @@ private func policy(
     let (session, _) = await openedSession(try folder.copy(fixture))
     guard case .report(let result) = session.state else { throw ExportError.noReport }
     return ReportPresenter(language: language).screen(result)
+}
+
+/// The same report with the problem that Excel may not open the workbook.
+private func mayNotOpen(_ report: ReportScreen) -> ReportScreen {
+    let opening = ReportProblemTopic(topic: .opening, title: "", rows: report.problems.first?.rows ?? [])
+    return ReportScreen(
+        verdict: report.verdict, file: report.file, sections: [], errorCount: 0, warningCount: 0, noteCount: 0,
+        findingsSummary: "", findingGroups: [], problems: [opening], noteGroups: [], heaviest: [], weightMap: nil,
+        structure: nil, images: nil, styles: nil)
 }
 
 /// Words that the simple view never says (design 6.1, section 3).
@@ -239,18 +248,17 @@ private func jargon(in value: Any) throws -> [String] {
         let l = Localizer(language: language)
         let presenter = SimplePresenter(language: language)
         let report = try await report("NAME-001/pos_ref_error.xlsx", language)
-        let opening = ReportProblemTopic(topic: .opening, title: "", rows: report.problems.first?.rows ?? [])
-        let book = ReportScreen(
-            verdict: report.verdict, file: report.file, sections: [], errorCount: 0, warningCount: 0, noteCount: 0,
-            findingsSummary: "", findingGroups: [], problems: [opening], noteGroups: [], heaviest: [],
-            weightMap: nil, structure: nil, images: nil, styles: nil)
-        for fixes in [true, false] {
+        let book = mayNotOpen(report)
+        for (fixes, might) in [(true, false), (false, true), (false, false)] {
+            var names = question(.names, fixes: fixes, count: 1)
+            names.mightFixOpening = might
             let screen = presenter.found(
-                .optimizable, plan: simplePlan([pack], [question(.names, fixes: fixes, count: 1)]),
+                .optimizable, plan: simplePlan([pack], [names]),
                 screen: planScreen([card(pack, bytes: 1, language)]), report: book, hasMacros: true)
             #expect(screen.lines.count == SimpleFoundScreen.lineLimit)
             #expect(screen.lines.last?.kind == .warning)
-            let key: UIKey = fixes ? .simpleFoundMayNotOpenFixable : .simpleFoundMayNotOpenAsIs
+            let key: UIKey =
+                fixes ? .simpleFoundMayNotOpenFixable : might ? .simpleFoundMayNotOpenMaybe : .simpleFoundMayNotOpenAsIs
             #expect(screen.lines.last?.text == l.t(key))
         }
     }
@@ -313,7 +321,8 @@ private func jargon(in value: Any) throws -> [String] {
             case (.futureFormat, .usedRangeChange): .simpleQFormatMacros
             case (.rules, .conditionalFormatMerge): .simpleQRulesText
             case (.printer, .printerSettingsReset): .simpleQPrinterText
-            case (.macros, .usedRangeChange), (.macros, .macrosMayUseStyleNames): .simpleQMacrosText
+            case (.macros, .usedRangeChange): .simpleQMacrosCells
+            case (.macros, .macrosMayUseStyleNames): .simpleQMacrosStyles
             default: nil
             }
         }
@@ -382,6 +391,10 @@ private func jargon(in value: Any) throws -> [String] {
                     showsSignatureHint: false, screen: nil, hasMacros: hasMacros
                 ).questions.first)
         }
+        // an operation was left out after an error, and nobody has counted the rest
+        #expect(
+            try row(question(.names, [links], grants: [.definedNameRemoval])).title
+                == l.t(.optimizeConfirmDefinedNameRemovalTitle))
         let both = try row(
             question(
                 .names, [links], grants: [.definedNameRemoval, .externalLinkRemoval], saves: 900_000, fixes: true,
@@ -412,19 +425,240 @@ private func jargon(in value: Any) throws -> [String] {
         #expect(try row(question(.rules)).text == l.t(.simpleQRulesText))
     }
 
-    /// The card of the names knows of the macros: read, or not.
+    /// Everything the sheet of the advanced view warns about is in the text of the question, on every fixture: the
+    /// confirmations and what the modules could not see. The words may be other, so this table pairs them.
     @Test(arguments: [
-        ("NAME-001/neg_vba_names.xlsm", false), ("NAME-001/neg_vba_unreadable_used.xlsm", true),
+        "META-001", "PKG-001", "PKG-003", "NAME-001", "LINK-001", "RANGE-001", "RANGE-002", "RANGE-003", "STYLE-002",
+        "STYLE-003", "A-08",
     ])
-    func theQuestionAboutNamesSaysWhatMacrosHide(fixture: String, isUnreadable: Bool) async throws {
+    func theQuestionWarnsAboutAllThatTheSheetDoes(folder: String) async throws {
+        func words(_ code: String, _ kind: SimpleQuestion.Kind) -> UIKey? {
+            switch (code, kind) {
+            case ("NAME-001.vba", .names): .simpleQNamesMacros
+            case ("LINK-001.vba", .names): .simpleQLinksMacros
+            case ("NAME-001.indirect", .names): .simpleQNamesFormulas
+            case ("NAME-001.powerQuery", .names): .simpleQNamesQueries
+            case ("NAME-001.activeXBinary", .names), ("LINK-001.activeXBinary", .names): .simpleQNamesControls
+            case ("NAME-001.vbaUnreadable", .names), ("LINK-001.vbaUnreadable", .names),
+                ("STYLE-003.vbaUnreadable", .macros):
+                .simpleQMacrosUnread
+            case ("STYLE-003.vba", .macros): .simpleQMacrosStyles
+            default: nil
+            }
+        }
+        func words(_ confirmation: WriteConfirmation, _ kind: SimpleQuestion.Kind) -> UIKey? {
+            switch (confirmation, kind) {
+            case (.definedNameRemoval, .names): .simpleQNamesText
+            case (.externalLinkRemoval, .names): .optimizeWarnExternalLinkRemoval
+            case (.futureInputFormat, .futureFormat): .simpleQFormatText
+            case (.usedRangeChange, .futureFormat): .simpleQFormatMacros
+            case (.usedRangeChange, .macros): .simpleQMacrosCells
+            case (.macrosMayUseStyleNames, .macros): .simpleQMacrosStyles
+            case (.conditionalFormatMerge, .rules): .simpleQRulesText
+            case (.printerSettingsReset, .printer): .simpleQPrinterText
+            case (.signedPackage, .signature): .simpleQSignedText
+            default: nil
+            }
+        }
         let l = Localizer(language: .ru)
-        let book = try await PlannedBook(fixture, optimizers: ModuleCatalog.optimizers05)
-        let screen = PlanPresenter(language: .ru).screen(await book.input())
-        try #require(screen.cards.contains { $0.id == NameCardID.card })
-        let text = SimplePresenter(language: .ru).consequence(
-            question(.names, grants: [.definedNameRemoval], count: 1), screen: screen, hasMacros: false)
-        let unreadable = l.string("finding.NAME-001.vbaUnreadable")
-        #expect(text.hasSuffix(isUnreadable ? unreadable : l.t(.simpleQNamesMacros)))
+        let presenter = SimplePresenter(language: .ru)
+        let sheet = ConfirmationPresenter(language: .ru)
+        let files = try FileManager.default.contentsOfDirectory(
+            at: AnalysisFixtures.url(folder), includingPropertiesForKeys: nil
+        ).filter { $0.pathExtension.hasPrefix("xl") }
+        for file in files {
+            guard
+                let book = try? await PlannedBook(
+                    folder + "/" + file.lastPathComponent, optimizers: ModuleCatalog.optimizers05),
+                book.proposal.canWrite
+            else { continue }
+            let all = Set(book.proposal.opportunities.filter { $0.risk != .high }.map(\.id))
+            let screen = PlanPresenter(language: .ru).screen(await book.input(selection: all))
+            for selection in [[], all] {
+                let plan = SimpleQuestions.plan(
+                    proposal: book.proposal, selection: selection, separate: [:], sourceSize: book.size, opening: [],
+                    threshold: .zero)
+                for question in plan.questions {
+                    let text = presenter.consequence(question, screen: screen, hasMacros: false)
+                    let place = "\(file.lastPathComponent), \(question.id)"
+                    if question.kind == .fromAdvanced {
+                        // the card has them in the words of the sheet; the names have one card for all groups
+                        guard question.opportunities.allSatisfy({ $0.rawValue.hasPrefix("NAME-001.") }) else {
+                            for warning in sheet.warnings(of: book.proposal, selection: question.opportunities) {
+                                #expect(text.contains(warning), "\(place): \(warning)")
+                            }
+                            continue
+                        }
+                    }
+                    let modules = Set(question.opportunities.map { $0.rawValue.prefix { $0 != "." } })
+                    let codes = book.proposal.findings.filter {
+                        PlanPresenter.isBookWarning($0) && modules.contains($0.code.rawValue.prefix { $0 != "." })
+                    }.map(\.code.rawValue)
+                    let kind = question.kind == .fromAdvanced ? .names : question.kind
+                    for code in codes {
+                        // of macros that were read in part the worse is said: what they need is not known
+                        let isUnread = code.hasSuffix(".vba") && codes.contains(code + "Unreadable")
+                        let key = try #require(
+                            words(isUnread ? code + "Unreadable" : code, kind), "\(place): \(code) has no words")
+                        #expect(text.contains(l.t(key)), "\(place): \(code)")
+                    }
+                    let required = Set(
+                        book.proposal.opportunities.filter { question.opportunities.contains($0.id) }
+                            .flatMap(\.confirmations))
+                    for confirmation in required {
+                        let key = words(confirmation, question.kind)
+                        let said = key.map { l.t($0) } ?? sheet.warning(confirmation, sheets: question.count)
+                        #expect(key != nil || question.kind == .fromAdvanced, "\(place): \(confirmation)")
+                        #expect(said.map(text.contains) == true, "\(place): \(confirmation)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The other way round: no words about what the workbook does not have.
+    @Test(arguments: languages)
+    func theQuestionDoesNotWarnInVain(language: ReportLanguage) {
+        let l = Localizer(language: language)
+        let presenter = SimplePresenter(language: language)
+        func text(_ question: SimpleQuestion, hasMacros: Bool = false) -> String {
+            presenter.consequence(question, screen: nil, hasMacros: hasMacros)
+        }
+        let names: Set<WriteConfirmation> = [.definedNameRemoval]
+        #expect(text(question(.names, grants: names, count: 1)) == l.t(.simpleQNamesText))
+        let unread = question(
+            .names, grants: names.union([.externalLinkRemoval]), count: 1, links: 1,
+            warnings: ["NAME-001.vbaUnreadable", "LINK-001.vbaUnreadable"])
+        // said once, and instead of what a macro that was read may do
+        #expect(
+            text(unread, hasMacros: true)
+                == [.simpleQNamesText, .optimizeWarnExternalLinkRemoval, .simpleQMacrosUnread].map { l.t($0) }
+                .joined(separator: " "))
+        #expect(
+            text(question(.names, grants: [.externalLinkRemoval], links: 1), hasMacros: true)
+                == l.t(.optimizeWarnExternalLinkRemoval) + " " + l.t(.simpleQLinksMacros))
+        #expect(
+            text(question(.macros, grants: [.usedRangeChange]))
+                == l.t(.simpleQMacrosCells) + " " + l.t(.simpleQMacrosText))
+        #expect(
+            text(question(.macros, grants: [.macrosMayUseStyleNames], warnings: ["STYLE-003.vbaUnreadable"]))
+                == [.simpleQMacrosStyles, .simpleQMacrosText, .simpleQMacrosUnread].map { l.t($0) }
+                .joined(separator: " "))
+    }
+
+    /// Only the broken names were ticked in the advanced view: the row speaks of them, and without the tick of all.
+    @Test func aTickedPartIsShownAsItIs() async throws {
+        let l = Localizer(language: .ru)
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let (_, opened) = await openedSession(try folder.copy("A-08/pos_lost_in_names.xlsx"))
+        let model = try #require(opened)
+        await model.settle()
+        let proposal = try #require(model.proposal)
+        model.select([opportunityID("NAME-001.broken")], true)
+        let plan = SimpleQuestions.plan(
+            proposal: proposal, selection: model.selection, separate: model.separate, sourceSize: 9_000,
+            opening: model.opening)
+        func row(_ selection: Set<OpportunityID>) -> SimpleQuestionRow? {
+            SimplePresenter(language: .ru).permissions(
+                plan, selection: selection, isSignatureTicked: false, showsSignatureHint: false, screen: nil,
+                hasMacros: false
+            ).questions.first
+        }
+        let part = try #require(row(model.selection))
+        let whole = try #require(row([pack]))
+        let removed = try #require(proposal.opportunities.first { $0.id.rawValue == "NAME-001.broken" })
+            .changeSet.book?.basis.candidates.count { $0.group == .broken }
+        #expect(part.isOn && part.title == l.t(.simpleQNamesTitle, [.integer(Int64(removed ?? 0))]))
+        #expect(!whole.isOn && whole.title != part.title)
+        #expect(!part.text.contains(l.t(.optimizeWarnExternalLinkRemoval)))
+        #expect(whole.text.contains(l.t(.optimizeWarnExternalLinkRemoval)))
+    }
+
+    /// The exact figures came while the questions were on the screen: the model does not select the operation any more.
+    @Test(arguments: languages)
+    func aUselessQuestionSaysWhyItCannotBeTicked(language: ReportLanguage) throws {
+        let l = Localizer(language: language)
+        let presenter = SimplePresenter(language: language)
+        let printer = question(
+            .printer, [opportunityID("META-001.printerSettings")], grants: [.printerSettingsReset], saves: 9, count: 2)
+        func screen(_ useless: [String]) -> PlanScreen {
+            PlanScreen(
+                availability: .plan, sourceLine: "", banners: [], signedNote: nil, cards: [],
+                notOffered: useless.enumerated().map {
+                    PlanNote(id: $0.offset, text: "", code: $0.element, objects: [])
+                },
+                notDone: [], total: nil, risk: nil, riskText: nil, isLocked: false, canSave: false, saveHint: nil)
+        }
+        func row(_ screen: PlanScreen) throws -> SimpleQuestionRow {
+            try #require(
+                presenter.permissions(
+                    simplePlan([], [printer]), selection: [], isSignatureTicked: false, showsSignatureHint: false,
+                    screen: screen, hasMacros: false
+                ).questions.first)
+        }
+        let off = try row(screen(["META-001.printerSettings"]))
+        #expect(!off.isEnabled && !off.isOn && off.figure == nil && off.text == l.t(.simpleQUseless))
+        #expect(off.id == printer.id && off.title == l.t(.simpleQPrinterTitle, [.integer(2)]))
+        #expect(off.spoken.contains(off.text))
+        let on = try row(screen(["PKG-003"]))
+        #expect(on.isEnabled && on.text == l.t(.simpleQPrinterText))
+
+        func notice(_ screen: PlanScreen) -> String? {
+            presenter.chrome(
+                SimpleChromeInput(
+                    step: .permissions, finding: .optimizable, plan: simplePlan([], [printer]), screen: screen,
+                    fileName: "a.xlsx", notice: nil, excelFailure: nil)
+            ).notice
+        }
+        #expect(notice(screen(["META-001.printerSettings"])) == l.t(.simplePermNothingLeft))
+        #expect(notice(screen([])) == l.t(.simplePermNothingYet))
+    }
+
+    /// Sheets of Excel 4 macros are macros without a project of VBA.
+    @Test(arguments: [
+        ("RANGE-001/neg_macro_sheet.xlsx", true), ("NAME-001/neg_macro_sheet_run.xlsm", true),
+        ("RANGE-001/pos_macro_book.xlsm", true), ("NAME-001/pos_ref_error.xlsx", false),
+    ])
+    func whatCountsAsMacros(fixture: String, hasMacros: Bool) async throws {
+        #expect(SimplePresenter.hasMacros(try await report(fixture, .ru)) == hasMacros)
+    }
+
+    /// The plan is there, and a module has failed: said on the screen, and never pushed out by the other lines.
+    @Test(arguments: languages)
+    func aFailedModuleIsNotHidden(language: ReportLanguage) async throws {
+        let l = Localizer(language: language)
+        let report = try await report("PKG-003/pos_calcchain.xlsx", language)
+        let banner = PlanBanner(kind: .warning, text: "no figure", details: [])
+        func found(_ report: ReportScreen, hasMacros: Bool) -> SimpleFoundScreen {
+            SimplePresenter(language: language).found(
+                .optimizable, plan: simplePlan(),
+                screen: planScreen([card(pack, bytes: 1, language)], banners: [banner]),
+                report: report, hasMacros: hasMacros)
+        }
+        let line = try #require(found(report, hasMacros: true).lines.last)
+        #expect(line.kind == .warning && line.text == "no figure")
+        let full = found(mayNotOpen(report), hasMacros: true)
+        #expect(full.lines.count == SimpleFoundScreen.lineLimit && !full.lines.map(\.text).contains("no figure"))
+        #expect(full.details.last?.title == l.t(.simpleMore))
+        #expect(full.details.last?.items.map(\.title) == ["no figure"])
+    }
+
+    /// "Already compact, no reason to save" is not said when the advanced view has much to give.
+    @Test(arguments: languages)
+    func muchIsLeftForTheAdvancedView(language: ReportLanguage) async throws {
+        let l = Localizer(language: language)
+        let report = try await report("PKG-003/pos_calcchain.xlsx", language)
+        var plan = simplePlan(advancedBytes: 30_000_000)
+        plan.hasMoreInAdvanced = true
+        let screen = SimplePresenter(language: language).found(
+            .compact, plan: plan, screen: nil, report: mayNotOpen(report), hasMacros: false)
+        #expect(screen.title == l.t(.simpleCompactAdvancedTitle))
+        #expect(
+            screen.lines.map(\.text) == [
+                l.t(.simplePermMoreAdvanced, [.literal(l.byteCount(30_000_000))]), l.t(.simpleFoundMayNotOpenAsIs),
+            ])
+        #expect(!screen.details.flatMap(\.items).map(\.title).contains(screen.lines[0].text))
     }
 
     @Test(arguments: languages)

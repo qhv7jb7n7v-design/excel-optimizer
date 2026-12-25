@@ -26,6 +26,12 @@ public enum SimpleQuestions {
         static let zero = Threshold(
             bytes: 0, percentOfFile: 0, leastBytes: 0, styles: 0, rules: 0, copyBytes: 0, copyPercentOfFile: 0)
 
+        func isWorthAsking(saved: Int64, sourceSize: Int64?) -> Bool {
+            if saved >= bytes { return true }
+            guard let sourceSize else { return false }
+            return saved >= leastBytes && saved * 100 >= sourceSize * percentOfFile
+        }
+
         func isWorthCopying(saved: Int64, sourceSize: Int64) -> Bool {
             saved >= copyBytes || saved * 100 >= sourceSize * copyPercentOfFile
         }
@@ -66,11 +72,17 @@ public enum SimpleQuestions {
             .filter { isWorthAsking($0.candidate, bytes: $0.bytes, sourceSize: sourceSize, threshold) }
             // stable: equal ones stay in the order of `candidates`
             .sorted {
-                let (left, right) = ($0.candidate.fixesOpening, $1.candidate.fixesOpening)
+                let (left, right) = ($0.candidate.mayOpen, $1.candidate.mayOpen)
                 return left == right ? $0.bytes > $1.bytes : left
             }
             .prefix(SimplePlan.ownQuestionLimit)
-        let own = candidates.map { $0.candidate.question(bytes: $0.bytes, proposal: proposal) }
+        let own = candidates.map { found in
+            var question = found.candidate.question(bytes: found.bytes, proposal: proposal)
+            if let part = part(of: found.candidate, selection, separate, opening: opening) {
+                question.parts = [part.candidate.question(bytes: part.bytes, proposal: proposal)]
+            }
+            return question
+        }
 
         let asked = own.reduce(into: Set<OpportunityID>()) { $0.formUnion($1.opportunities) }
         let rest = consented.filter { !asked.contains($0.id) }
@@ -85,9 +97,30 @@ public enum SimpleQuestions {
         if proposal.confirmations.contains(.signedPackage), !(automatic.isEmpty && questions.isEmpty) {
             questions.insert(signature, at: 0)
         }
+        let more = bytes(left)
         return SimplePlan(
             automatic: Set(automatic.map(\.id)), questions: questions, advancedOnly: Set(left.map(\.id)),
-            advancedOnlyBytes: bytes(left), savesFaster: going(.styles, in: automatic) >= threshold.styles)
+            advancedOnlyBytes: more,
+            hasMoreInAdvanced: more > 0 && threshold.isWorthAsking(saved: more, sourceSize: sourceSize),
+            savesFaster: going(.styles, in: automatic) >= threshold.styles)
+    }
+
+    /// The question about the operations that are selected now, when they are only some of its own: a choice of the
+    /// advanced view. nil also when they would take nothing away.
+    private static func part(
+        of whole: Candidate, _ selection: Set<OpportunityID>, _ separate: [OpportunityID: PlanSeparate],
+        opening: [Finding]
+    ) -> (candidate: Candidate, bytes: Int64)? {
+        let chosen = whole.opportunities.filter { selection.contains($0.id) }
+        guard !chosen.isEmpty, chosen.count < whole.opportunities.count else { return nil }
+        var part = Candidate(kind: whole.kind, opportunities: chosen)
+        if whole.kind == .names {
+            guard let names = names(among: chosen, opening: opening) else { return nil }
+            part = names
+            part.opportunities = chosen
+        }
+        let ids = Set(chosen.map(\.id))
+        return (part, chosen.reduce(0) { $0 + saving($1, separate: separate[$1.id], offered: ids) })
     }
 
     private static let signature = SimpleQuestion(
@@ -98,17 +131,25 @@ public enum SimpleQuestions {
 
     private struct Candidate {
         let kind: SimpleQuestion.Kind
-        let opportunities: [OptimizationOpportunity]
-        var fixesOpening = false
+        var opportunities: [OptimizationOpportunity]
+        var opening = Opening.stays
         var names = 0
         var links = 0
 
+        var mayOpen: Bool { opening != .stays }
+
         func question(bytes: Int64, proposal: PlanProposal) -> SimpleQuestion {
             let ids = Set(opportunities.map(\.id))
+            let modules = Set(opportunities.map(\.module))
+            let warnings = proposal.findings.filter {
+                PlanPresenter.isBookWarning($0) && PlanPresenter.isOf($0, modules)
+            }
             return SimpleQuestion(
                 id: id, kind: kind, opportunities: ids, grants: Set(opportunities.flatMap(\.confirmations)),
-                savedBytes: bytes > 0 ? bytes : nil, isRequired: false, fixesOpening: fixesOpening,
-                count: kind == .printer ? proposal.printerSheetCount(for: ids) : names, links: links)
+                savedBytes: bytes > 0 ? bytes : nil, isRequired: false,
+                fixesOpening: opening == .fixed, mightFixOpening: opening == .unknown,
+                count: kind == .printer ? proposal.printerSheetCount(for: ids) : names, links: links,
+                warnings: Set(warnings.map(\.code.rawValue)))
         }
 
         private var id: String {
@@ -174,26 +215,38 @@ public enum SimpleQuestions {
         let removed = Set(book.removedNames)
         return Candidate(
             kind: .names, opportunities: useful,
-            fixesOpening: opens(
-                opening, without: basis.candidates.filter { removed.contains($0.index) }, links: basis.links.count),
+            opening: outcome(opening, basis: basis, removed: removed),
             names: removed.count, links: book.removedLinks.count)
     }
 
-    /// Whether all that may keep Excel from opening the workbook stands in the names that go. A name with a lost link
-    /// is told by its number. One with a lost column is only known to be broken: with fewer broken names going than
-    /// were found lost, some stay.
-    private static func opens(_ opening: [Finding], without removed: [NameCandidate], links: Int) -> Bool {
+    /// What becomes of the reasons why Excel may not open the workbook.
+    private enum Opening { case stays, unknown, fixed }
+
+    /// `.fixed` is a promise to the user, so it takes a proof: every name with such a reason is among those that go.
+    ///
+    /// A lost link is told by its number, in the names that go and in all that stays. A lost column is not marked in
+    /// the names, and other broken names look the same: that none stays is certain only when no name at all does.
+    private static func outcome(_ opening: [Finding], basis: BookBasis, removed: Set<UInt32>) -> Opening {
         let causes = opening.filter { ProblemCatalog.topic(of: $0) == .opening }
-        return !causes.isEmpty
-            && causes.allSatisfy { cause in
-                guard case .integer(let found) = cause.message.arguments.first else { return false }
-                switch cause.message.key {
-                case "finding.A-08.lostLinksInNames":
-                    return removed.count { $0.holds.contains { Int($0) > links } } >= found
-                case "finding.A-08.lostColumnsInNames": return removed.count { $0.group == .broken } >= found
-                default: return false
-                }
+        guard !causes.isEmpty else { return .stays }
+        func isLost(_ counts: [LinkCount]) -> Bool { counts.contains { $0.number > basis.links.count } }
+        var outcome = Opening.fixed
+        for cause in causes {
+            guard case .integer(let found) = cause.message.arguments.first else { return .stays }
+            switch cause.message.key {
+            case "finding.A-08.lostLinksInNames":
+                let lost = basis.candidates.filter { isLost($0.numbers) }
+                // the count also sees a link that has a number and no part
+                guard lost.count >= found, lost.allSatisfy({ removed.contains($0.index) }),
+                    !basis.places.contains(where: { $0.part == basis.workbook && isLost($0.counts) })
+                else { return .stays }
+            case "finding.A-08.lostColumnsInNames":
+                guard removed.count >= found else { return .stays }
+                if removed.count < basis.names { outcome = .unknown }
+            default: return .stays
             }
+        }
+        return outcome
     }
 
     // MARK: Worth
@@ -202,10 +255,7 @@ public enum SimpleQuestions {
         _ candidate: Candidate, bytes: Int64, sourceSize: Int64?, _ threshold: Threshold
     ) -> Bool {
         if candidate.kind == .rules { return going(.rules, in: candidate.opportunities) >= threshold.rules }
-        if candidate.fixesOpening || bytes >= threshold.bytes { return true }
-        if let sourceSize, bytes >= threshold.leastBytes, bytes * 100 >= sourceSize * threshold.percentOfFile {
-            return true
-        }
+        if candidate.mayOpen || threshold.isWorthAsking(saved: bytes, sourceSize: sourceSize) { return true }
         return candidate.kind == .macros && going(.styles, in: candidate.opportunities) >= threshold.styles
     }
 

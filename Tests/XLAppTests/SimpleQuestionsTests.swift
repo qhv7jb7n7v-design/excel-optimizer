@@ -69,15 +69,16 @@ private func name(
 
 /// The operations NAME-001 and LINK-001 give for these names; `links`: how many the workbook has, all free.
 private func names(
-    _ candidates: [NameCandidate], links: Int = 0, bytes: Int64 = 50_000, linkBytes: Int64 = 150_000
+    _ candidates: [NameCandidate], links: Int = 0, bytes: Int64 = 50_000, linkBytes: Int64 = 150_000,
+    used: Int = 0, places: [NumberedPart] = []
 ) -> [OptimizationOpportunity] {
     let basis = BookBasis(
-        workbook: workbook, names: candidates.count, candidates: candidates,
+        workbook: workbook, names: candidates.count + used, candidates: candidates,
         links: (0..<links).map {
             BookLink(
                 part: PartName(rawValue: "/xl/externalLinks/externalLink\($0 + 1).xml"), relationship: "rId\($0 + 1)",
                 hasRelationships: true, isHeld: false, isMovable: true)
-        }, places: [])
+        }, places: places)
     let groups = NameGroup.allCases.filter { group in candidates.contains { $0.group == group } }
     return groups.map { group in
         operation(
@@ -273,7 +274,7 @@ private func checked(
         ([opening("lostLinksInNames", 1)], true),
         ([opening("lostLinksInNames", 2)], false),
         ([opening("lostColumnsInNames", 1)], true),
-        ([opening("lostColumnsInNames", 2)], false),
+        ([opening("lostColumnsInNames", 4)], false),
         ([opening("lostLinksInNames", 1), opening("lostColumnsInNames", 1)], true),
         ([opening("lostLinksInNames", 1), opening("lostLinks", 1)], false),
         ([opening("lostLinks", 1)], false),
@@ -287,6 +288,90 @@ private func checked(
             [name(0, .broken), name(1, .external, links: [2]), name(2, .external, links: [1])], links: 1)
         let plan = checked(proposal([pack] + offered), opening: findings + [other])
         #expect(plan.questions.map(\.fixesOpening) == [fixes])
+        #expect(plan.questions.allSatisfy { !$0.mightFixOpening })
+    }
+
+    /// Broken names go, and one that stays may be the one with the lost column: not a promise, but still a question.
+    @Test func aLostColumnThatMayStay() throws {
+        let found = [opening("lostColumnsInNames", 1)]
+        func question(_ offered: [OptimizationOpportunity]) throws -> SimpleQuestion {
+            let plan = checked(proposal([pack, printer(bytes: 9_000_000)] + offered), opening: found)
+            #expect(plan.questions.first?.kind == .names)
+            return try #require(plan.questions.first)
+        }
+        let used = try question(names([name(0, .broken)], bytes: 0, used: 1))
+        #expect(!used.fixesOpening && used.mightFixOpening)
+        let ordinary = try question(names([name(0, .broken), name(1, .ordinary)], bytes: 0))
+        #expect(!ordinary.fixesOpening && ordinary.mightFixOpening)
+        #expect(try question(names([name(0, .broken)], bytes: 0)).fixesOpening)
+    }
+
+    /// The lost link of a name that stays is seen by its number, however many other names go.
+    @Test func aLostLinkThatStays() throws {
+        let going = [name(0, .external, links: [7]), name(1, .external, links: [8])]
+        let used = [NumberedPart(part: workbook, isSheet: false, counts: [LinkCount(number: 9, count: 1)])]
+        let inSheet = [NumberedPart(part: sheet, isSheet: true, counts: [LinkCount(number: 9, count: 1)])]
+        func question(_ offered: [OptimizationOpportunity]) -> SimpleQuestion? {
+            checked(proposal([pack] + offered), opening: [opening("lostLinksInNames", 2)], threshold: .zero)
+                .questions.first
+        }
+        #expect(question(names(going))?.fixesOpening == true)
+        #expect(question(names(going, places: inSheet))?.fixesOpening == true)
+        #expect(question(names(going, used: 1, places: used))?.fixesOpening == false)
+        #expect(question(names(going + [name(2, .hidden, links: [9])]))?.fixesOpening == false)
+        // only the text of a constant looks like a link
+        let text = NameCandidate(index: 1, group: .broken, names: [], holds: [8], numbers: [])
+        #expect(question(names([going[0], text]))?.fixesOpening == false)
+    }
+
+    // MARK: A part of a question
+
+    /// Some of the operations were ticked in the advanced view: the numbers are of what goes, not of what is offered.
+    @Test func aPartOfTheNames() throws {
+        let offered = names(
+            [name(0, .broken), name(1, .broken), name(2, .external, links: [1]), name(3, .external, links: [2])],
+            links: 1)
+        let found = [opening("lostLinksInNames", 1)]
+        let broken = ids("PKG-001", "NAME-001.broken")
+        let whole = try #require(checked(proposal([pack] + offered), opening: found).questions.first)
+        #expect(whole.parts.isEmpty && whole.fixesOpening && whole.count == 4 && whole.links == 1)
+        #expect(whole.shown(for: ids("PKG-001")) == whole && whole.shown(for: whole.opportunities) == whole)
+
+        let plan = checked(proposal([pack] + offered), selection: broken, opening: found)
+        let asked = try #require(plan.questions.first)
+        #expect(asked.count == 4 && asked.fixesOpening && asked.opportunities == whole.opportunities)
+        let shown = asked.shown(for: broken)
+        #expect(shown.count == 2 && shown.links == 0 && !shown.fixesOpening && !shown.mightFixOpening)
+        #expect(shown.id == asked.id && shown.savedBytes == 50_000 && shown.grants == [.definedNameRemoval])
+        // unticked, it is again about all that the tick gives
+        #expect(asked.shown(for: ids("PKG-001")).count == 4)
+        // another part than the one that was counted: no number and no promise
+        let other = asked.shown(for: ids("NAME-001.external"))
+        #expect(other.count == 0 && other.links == 0 && !other.fixesOpening && other.savedBytes == nil)
+
+        let fixing = checked(
+            proposal([pack] + offered), selection: ids("PKG-001", "NAME-001.external", "LINK-001"), opening: found)
+        let part = try #require(fixing.questions.first?.shown(for: ids("NAME-001.external", "LINK-001")))
+        #expect(part.count == 2 && part.links == 1 && part.fixesOpening)
+    }
+
+    @Test func aPartOfTheQuestionAboutMacros() throws {
+        let plan = checked(
+            proposal([pack, emptyCells(macros: true), styles(5, macros: true, bytes: 7)]),
+            selection: ids("PKG-001", "STYLE-003"))
+        let asked = try #require(plan.questions.first)
+        #expect(asked.savedBytes == 300_007)
+        let shown = asked.shown(for: ids("STYLE-003"))
+        #expect(shown.savedBytes == 7 && shown.grants == [.macrosMayUseStyleNames])
+    }
+
+    /// As much as would be worth a question, and only then.
+    @Test(arguments: [(99_999, false), (100_000, true), (0, false)] as [(Int64, Bool)])
+    func whatIsLeftForTheAdvancedView(bytes: Int64, isMore: Bool) {
+        let blank = operation("RANGE-001.noData", .medium, [.blankSheetFormats], bytes: bytes)
+        #expect(checked(proposal([pack, blank])).hasMoreInAdvanced == isMore)
+        #expect(checked(proposal([pack, blank]), threshold: .zero).hasMoreInAdvanced == (bytes > 0))
+        #expect(!checked(proposal([pack, blank]), selection: ids("RANGE-001.noData")).hasMoreInAdvanced)
     }
 
     // MARK: Threshold
@@ -564,14 +649,60 @@ private struct RealBook {
         }
     }
 
-    /// Checked in Excel on 24.12.2026: without these names the workbook opens.
+    /// A formula uses the name with the lost column, so it stays, and the copy does not open either.
     @Test func theNamesThatKeepTheWorkbookFromOpening() async throws {
-        let book = try #require(try await RealBook(AnalysisFixtures.url("A-08/pos_lost_in_names.xlsx")))
-        #expect(checked(book.proposal, opening: book.opening).questions.first?.fixesOpening == true)
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let book = try #require(try await RealBook(try folder.copy("A-08/pos_lost_in_names.xlsx")))
+        let asked = try #require(checked(book.proposal, opening: book.opening).questions.first)
+        #expect(asked.kind == .names && !asked.fixesOpening && asked.mightFixOpening)
+        let copy = folder.url.appending(path: "copy.xlsx")
+        _ = try await book.session.execute(
+            asked.opportunities, granted: asked.grants, to: .sibling(copy, overwrite: false),
+            progress: NoExecutionProgress())
+        let after = try #require(try await RealBook(copy)).opening.map(\.message.key)
+        #expect(after.contains("finding.A-08.lostColumnsInNames"))
+        #expect(!after.contains("finding.A-08.lostLinksInNames"))
         for path in ["A-08/pos_lost_column.xlsx", "GSHEET-001/pos_wont_open.xlsx"] {
             let book = try #require(try await RealBook(AnalysisFixtures.url(path)))
             let plan = checked(book.proposal, opening: book.opening, threshold: .zero)
-            #expect(plan.questions.allSatisfy { !$0.fixesOpening }, "\(path)")
+            #expect(plan.questions.allSatisfy { !$0.fixesOpening && !$0.mightFixOpening }, "\(path)")
         }
+    }
+
+    /// What is said to be fixed is: the copy is written and analysed again. The fixture, once without the lost column
+    /// and once with nothing but it, in a name that no formula uses.
+    @Test(arguments: [
+        #"s|Table1\[#REF!\]|Sheet1!$A$1|"#,
+        #"s|<definedNames>.*</definedNames>|<definedNames><definedName name="Gone">Table1[#REF!]</definedName></definedNames>|"#,
+    ])
+    func whatIsPromisedIsKept(edit: String) async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        func run(_ tool: String, _ arguments: String..., at place: URL) throws {
+            let process = Process()
+            process.executableURL = URL(filePath: tool)
+            process.arguments = arguments
+            process.currentDirectoryURL = place
+            process.standardOutput = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            try #require(process.terminationStatus == 0, "\(tool)")
+        }
+        let source = try folder.copy("A-08/pos_lost_in_names.xlsx")
+        let parts = folder.url.appending(path: "parts")
+        try run("/usr/bin/unzip", "-q", source.path, "-d", parts.path, at: folder.url)
+        try run("/usr/bin/sed", "-i", "", edit, "xl/workbook.xml", at: parts)
+        try run("/usr/bin/zip", "-q", "-X", "-D", "-r", "../edited.xlsx", ".", at: parts)
+
+        let book = try #require(try await RealBook(folder.url.appending(path: "edited.xlsx")))
+        let asked = try #require(checked(book.proposal, opening: book.opening).questions.first)
+        try #require(asked.fixesOpening)
+        let copy = folder.url.appending(path: "copy.xlsx")
+        _ = try await book.session.execute(
+            asked.opportunities, granted: asked.grants, to: .sibling(copy, overwrite: false),
+            progress: NoExecutionProgress())
+        let after = try #require(try await RealBook(copy)).opening
+        #expect(after.allSatisfy { ProblemCatalog.topic(of: $0) != .opening })
     }
 }

@@ -34,12 +34,31 @@ public struct SimpleQuestion: Sendable, Equatable, Identifiable {
     public let savedBytes: Int64?
     /// Without it nothing can be saved: the signature.
     public let isRequired: Bool
-    /// It removes the reason why Excel may not open the workbook.
+    /// It removes every reason why Excel may not open the workbook. Only when that is certain.
     public let fixesOpening: Bool
+    /// All the reasons are in names, but whether those that go are the ones is not known: no promise.
+    public var mightFixOpening = false
     /// `.names`: the names that go (0: only links are offered). `.printer`: the sheets. 0 for the others.
     public var count = 0
     /// `.names`: the links that go with the names; 0 for the others.
     public var links = 0
+    /// What the modules of `opportunities` could not see in the workbook, by the codes of their findings.
+    public var warnings: Set<String> = []
+    /// The same question for the operations that were selected when the plan was made; empty unless they were only
+    /// some of `opportunities`.
+    public var parts: [SimpleQuestion] = []
+
+    /// What the row has to say with this selection: about the selected operations when only some of them are, about
+    /// all that the tick gives otherwise.
+    func shown(for selection: Set<OpportunityID>) -> SimpleQuestion {
+        let chosen = opportunities.intersection(selection)
+        if chosen.isEmpty || chosen == opportunities { return self }
+        if let part = parts.first(where: { $0.opportunities == chosen }) { return part }
+        // not counted (an operation was left out after an error): no number and no promise rather than a wrong one
+        return SimpleQuestion(
+            id: id, kind: kind, opportunities: chosen, grants: grants, savedBytes: nil, isRequired: isRequired,
+            fixesOpening: false, warnings: warnings)
+    }
 }
 
 /// What the app takes by itself, what it asks about and what it leaves to the advanced view.
@@ -51,6 +70,8 @@ public struct SimplePlan: Sendable, Equatable {
     /// What the simple view does not ask about and nobody has selected.
     public let advancedOnly: Set<OpportunityID>
     public let advancedOnlyBytes: Int64
+    /// `advancedOnlyBytes` are as many as would be worth a question.
+    public var hasMoreInAdvanced = false
     /// The automatic ones take away so many styles that Excel saves the copy faster: a reason for it of its own.
     public var savesFaster = false
 
@@ -179,6 +200,8 @@ public struct SimpleQuestionRow: Sendable, Equatable, Identifiable {
     public var figure: String?
     public let isOn: Bool
     public let isRequired: Bool
+    /// Off: the exact figures have shown that it takes nothing away, and `text` says so.
+    public var isEnabled = true
     /// "title, consequence, saving"; the state is the value of the checkbox.
     public let spoken: String
 }
