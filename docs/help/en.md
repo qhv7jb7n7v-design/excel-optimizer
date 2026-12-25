@@ -6,11 +6,12 @@ This help describes version 1.0. What has changed is in the [release notes of 1.
 
 - [What the app does](#what-the-app-does)
 - [Installation and first launch](#installation-and-first-launch)
+- [Simple view](#simple-view)
 - [Analyzing a workbook](#analyzing-a-workbook)
 - [Problems](#problems)
 - [Styles](#styles)
 - [Workbooks from Google Sheets](#workbooks-from-google-sheets)
-- [Optimization](#optimization)
+- [Optimization in the advanced view](#optimization-in-the-advanced-view)
 - [Confirmations](#confirmations)
 - [Operations](#operations)
 - [Special cases](#special-cases)
@@ -75,7 +76,73 @@ If the app does not open:
 - **macOS says that the app is damaged.** Do not work around this message. Delete the file, download the archive again
   from the Releases page and compare the checksum.
 
+## Simple view
+
+At the first launch the app opens in the simple view. It leads you through steps: **Workbook → Findings → Permissions →
+Copy**. If there is nothing to ask about, there is no “Permissions” step. The main button is at the bottom right, and Enter
+presses it. Esc goes “Back”, and during the analysis and the writing it cancels. A line at the bottom of the screen says
+that the original file is not changed.
+
+### Four steps
+
+1. **Workbook.** Drag a workbook onto the window or click “Choose File…”. The app looks at what takes up space. This usually
+   takes a few seconds. “Cancel” returns to this step.
+2. **Findings.** How much the workbook weighs now and how much the copy will weigh, what the app removes and what stays the
+   same. The details are under “What exactly we remove” and “What is wrong with the workbook”. While it says “≈ …,
+   refining…”, the size is still being calculated; you can click “Next” already.
+3. **Permissions.** Questions about what may be removed only with your consent. No checkbox is ticked in advance, and you
+   may tick nothing. The button “Save the Copy…” opens the window where you choose the place. If there is no such step,
+   the button on “Findings” has this name.
+4. **Copy.** The app suggests the name “Book (optimized).xlsx” and the folder of the original file, then writes the copy
+   and compares it with the original workbook. “Cancel” stops the writing and returns to the previous step. Open the
+   finished copy with “Open in Excel” or find it with “Show in Finder”. “Another workbook” starts again. The app did not
+   open the copy in Excel: look at the main sheets before you replace the original with it.
+
+### What the app does by itself
+
+It carries out the low-risk [operations](#operations) without asking: those that are selected in advance in the advanced
+view. Removing empty cells past the data is one of them (in workbooks with macros the app asks about it). **If the workbook has a blank form that is still to be filled
+in**, deselect this operation in the advanced view, see [Blank forms and templates](#blank-forms-and-templates).
+
+### What it asks about
+
+A checkbox with the consequence in the same line is your consent: there is no second confirmation window. The consent is
+not remembered, the question is asked again next time. There are four questions at most:
+
+| Question | What you risk |
+| --- | --- |
+| “Remove the format prepared for empty rows and columns.” | If you enter data there later, a date may show as a number and a code may lose its leading zeros |
+| “Remove unused names” (and links to other workbooks) | If another workbook or a Word document refers to them, it will show an error |
+| “Merge identical conditional formatting rules.” | Cells look the same. Editing a merged rule will change its whole range |
+| “Reset printer settings on sheets” | Paper, orientation and margins stay; tray and duplex do not. We have not tested printing |
+| “Clean sheets and styles.” (in workbooks with macros) | A macro that looks for the last row, or for a style by name, may get another answer |
+
+Small gains are not turned into questions. A signed workbook also needs your consent to lose the signature, see
+[Signed workbooks](#signed-workbooks).
+
+### What it does not do
+
+In the simple view the app does not offer to clean sheets without data, to remove ordinary and hidden names, to merge
+identical styles, or to remove the calculation chain in a workbook with iterative calculation. You can do this in the
+advanced view. If there is something to gain there, the “Permissions” step says under “Details”: “Up to … more can be
+removed in the advanced view.”
+
+### Simple and advanced view
+
+The advanced view is the sections of the report in the sidebar and the list of operations with cards. The switch “Simple |
+Advanced” is in the window toolbar. The same two items are in the “View” menu: ⌘1 for simple, ⌘2 for advanced. The app
+remembers which view you chose.
+
+- The selection of operations is shared: switching does not change it. When you return to the simple view, you are on the
+  same step; if the “Permissions” step is no longer needed, on “Findings”.
+- What you ticked in the advanced view and the simple view does not ask about is shown on the “Permissions” step under
+  “Chosen by you in the advanced view”. You can untick it there.
+- Consents given in the simple view are not carried over to the advanced view: there the
+  [confirmation window](#confirmations) opens before saving.
+
 ## Analyzing a workbook
+
+This section and the following ones about the report and the operations describe the advanced view (⌘2).
 
 Drop a workbook on the window or click “Choose File…” (⌘O). The analysis writes nothing. Esc cancels it.
 The sections of the report are listed in the sidebar.
@@ -85,7 +152,8 @@ Workbook…” leads to the operations. There is no line about the gain if it is
 to offer. “This workbook can only be inspected” means that a copy cannot be written; the reason is given there too. If
 Excel may not open the workbook, a warning with the button “Show Problems” says so.
 
-**Optimization** — the operations that can be carried out, see [Optimization](#optimization).
+**Optimization** — the operations that can be carried out, see
+[Optimization in the advanced view](#optimization-in-the-advanced-view).
 
 **Weight Map** — what takes up space. An Excel file is an archive of parts: sheets, images, styles and so on.
 
@@ -165,7 +233,7 @@ If a workbook was downloaded from Google Sheets, the app looks for what does not
 **This version does not repair formulas.** The app shows where they are and what to do in Google Sheets or in Excel. The
 copy it saves behaves like the original workbook. The list of what is found is not complete.
 
-## Optimization
+## Optimization in the advanced view
 
 1. Click “Optimize the Workbook…” on the “Overview” (or press ⇧⌘O). Low-risk operations are already selected.
    Medium-risk ones are not, and their cards are marked “needs confirmation”.
@@ -187,8 +255,9 @@ To save the optimization report, use the result screen (“Save report…”) or
 ## Confirmations
 
 Medium-risk operations are marked “needs confirmation” and are not selected beforehand. They do not change the look of
-the sheets or the values, but they may get in the way of later work. Before saving, the app shows the window “Confirm
-before saving”, where you tick each consequence separately. In `xlopt` you write a name after `--confirm` instead.
+the sheets or the values, but they may get in the way of later work. In the advanced view, before saving the app shows the
+window “Confirm before saving”, where you tick each consequence separately. The [simple view](#simple-view) has
+checkboxes on the “Permissions” step instead of the window. In `xlopt` you write a name after `--confirm` instead.
 
 | In the window | When it is asked | What you risk | Name for `--confirm` |
 | --- | --- | --- | --- |
@@ -375,6 +444,11 @@ Names and external links are searched for in the text of the macros too. A name 
 found, and the same goes for a style name. If the text of the macros cannot be read, the only names removed are the
 broken ones and those that point to other workbooks.
 
+In the simple view the “Findings” step says: “This workbook has macros. We copy them unchanged and never run them.”
+Everything that needs your consent only because of macros is gathered in one question, “Clean sheets and styles”.
+Removing the format of empty rows and columns stays a separate question, with the addition that macros may see fewer
+rows. After saving, the app reminds you to run the main macros on the copy and compare the results.
+
 ### Conditional formatting
 
 - Rules are merged if they have the same condition and format and the result in a cell does not depend on the range the
@@ -394,6 +468,34 @@ A digital signature is valid only for an unchanged file. In any optimized copy i
 confirmation `signedPackage`. The signature of the original file is not affected. If you need a signature, sign the copy
 again.
 
+In the simple view a signed workbook always has the “Permissions” step, and its first line is a required checkbox, “Save
+the copy without a valid signature”. If there is nothing else to ask, the step is called “We need your consent”. Without
+the tick the copy is not saved: the button “Save the Copy…” shows the hint “Tick the first line”.
+
+### When Excel may not open the workbook
+
+In the simple view the “Findings” step shows a yellow line, “Excel may not open this workbook”, with the details under
+“What is wrong with the workbook”. What this means is described in
+[“The workbook may not open in Excel”](#the-workbook-may-not-open-in-excel).
+
+- **“You can fix this at the next step.”** Removing unused names removes the cause. This question comes first, with the
+  note “This removes the reason why Excel may not open the workbook.” It is still you who ticks the box.
+- **“The cause is in the original; the copy will behave the same.”** The app cannot fix this.
+
+### When the workbook cannot be optimized
+
+Instead of the sizes, the “Findings” step shows “This workbook cannot be optimized”, the reason, what to do and the button
+“Another workbook”. This happens with the old .xls format, a workbook with a password, a damaged file or a file written
+with faults, an add-in, or a file that is not an Excel workbook. In most cases it helps to open the file in Excel, save it
+again and open the new file here. For a workbook with a password, remove the password first. An add-in can only be
+inspected in the advanced view.
+
+### When the workbook is already compact
+
+“This workbook is already compact. Nothing unneeded was found. There is no reason to save a copy.” This is not an error:
+the app has nothing to remove in this workbook, or removing it would not make the file smaller. No copy is created, and
+“Another workbook” starts again.
+
 ## Checking the copy, and refusals
 
 The copy is first written to a temporary file and appears in the chosen folder only after the check:
@@ -410,6 +512,12 @@ checked in the Russian Excel for Mac and, on one computer, in the Russian Excel 
 damaged. One difference was found on Windows: in a test workbook whose sheet has a row height of its own, 17 rows
 without data became 1.1 points taller. Version 1.0 fixes this, but it has not been checked in Excel for Windows yet. Not
 checked: the English Excel, printing and macros on Windows, and the app with VoiceOver.
+
+### When the check finds a difference in the simple view
+
+The screen says after which action the difference was found; the original file is intact. The button “Save without It…”
+removes that one action and opens the window where you choose the place again. If the action cannot be identified, the
+button is “Save with Packing Only…”: all actions that change sheets are removed. “Back” returns to the permissions.
 
 ### Why the copy was not saved
 
