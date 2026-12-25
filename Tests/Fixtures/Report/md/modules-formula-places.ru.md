@@ -1,4 +1,4 @@
-# Отчёт анализа Excel Optimizer
+# Отчёт анализа SheetSlim
 
 ## Файл
 

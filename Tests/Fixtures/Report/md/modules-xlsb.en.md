@@ -1,4 +1,4 @@
-# Excel Optimizer analysis report
+# SheetSlim analysis report
 
 ## File
 
