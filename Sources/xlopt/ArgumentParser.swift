@@ -101,14 +101,16 @@ enum ArgumentParser {
     }
 
     /// The words of the command line, sorted out by name. Which names exist is the command's business.
-    private struct Scanned {
+    struct Scanned {
         var values: [String: String] = [:]
+        /// The values of the options that may be given more than once, in the order given.
+        var repeated: [String: [String]] = [:]
         var seen: Set<String> = []
         var files: [String] = []
     }
 
-    private static func scan(
-        _ arguments: [String], valued: Set<String>, flags: Set<String>
+    static func scan(
+        _ arguments: [String], valued: Set<String>, flags: Set<String>, repeatable: Set<String> = []
     ) throws(UsageError) -> Scanned {
         var scanned = Scanned()
         var rest = arguments[...]
@@ -126,10 +128,10 @@ enum ArgumentParser {
             let parts = argument.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             let name = String(parts.first ?? "")
             let attached = parts.count > 1 ? String(parts[1]) : nil
-            guard valued.contains(name) || flags.contains(name) else {
+            guard valued.contains(name) || flags.contains(name) || repeatable.contains(name) else {
                 throw UsageError("cli.error.unknownOption", name)
             }
-            guard scanned.seen.insert(name == "-h" ? "--help" : name).inserted else {
+            guard scanned.seen.insert(name == "-h" ? "--help" : name).inserted || repeatable.contains(name) else {
                 throw UsageError("cli.error.repeatedOption", name)
             }
             if flags.contains(name) {
@@ -143,12 +145,16 @@ enum ArgumentParser {
                 rest = rest.dropFirst()
             }
             guard let value, !value.isEmpty else { throw UsageError("cli.error.missingValue", name) }
-            scanned.values[name] = value
+            if repeatable.contains(name) {
+                scanned.repeated[name, default: []].append(value)
+            } else {
+                scanned.values[name] = value
+            }
         }
         return scanned
     }
 
-    private static func reportFormat(_ scanned: Scanned) throws(UsageError) -> ReportFormat? {
+    static func reportFormat(_ scanned: Scanned) throws(UsageError) -> ReportFormat? {
         var format: ReportFormat?
         if let text = scanned.values["--format"] {
             guard let known = ReportFormat(rawValue: text) else { throw UsageError("cli.error.badFormat") }
@@ -161,9 +167,9 @@ enum ArgumentParser {
     }
 
     /// `--only a,b`: no empty item, no repeat of the option (the scan refuses that).
-    private static func list(_ name: String, in scanned: Scanned) throws(UsageError) -> [String] {
-        guard let text = scanned.values[name] else { return [] }
-        let items = text.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+    static func list(_ name: String, in scanned: Scanned) throws(UsageError) -> [String] {
+        let texts = scanned.repeated[name] ?? scanned.values[name].map { [$0] } ?? []
+        let items = texts.flatMap { $0.split(separator: ",", omittingEmptySubsequences: false).map(String.init) }
         guard !items.contains(where: \.isEmpty) else { throw UsageError("cli.error.missingValue", name) }
         var seen: Set<String> = []
         return items.filter { seen.insert($0).inserted }

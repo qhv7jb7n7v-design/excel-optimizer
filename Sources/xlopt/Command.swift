@@ -2,7 +2,7 @@ import Foundation
 import XLReport
 
 enum Command: String, CaseIterable {
-    case analyze, optimize, anonymize, validate
+    case analyze, optimize, repair, anonymize, validate
 }
 
 extension ReportLanguage {
@@ -26,9 +26,9 @@ enum ExitCode {
     static let success: Int32 = 0
     static let rejected: Int32 = 2
     static let moduleFailed: Int32 = 3
-    static let blocked: Int32 = 4  // `optimize`: the book may not be written
-    static let confirmationRequired: Int32 = 5  // `optimize`: a confirmation is missing
-    /// `optimize`: L1 or L2 refused the result, nothing is written; `validate`: there are differences.
+    static let blocked: Int32 = 4  // `optimize`, `repair`: the book may not be written
+    static let confirmationRequired: Int32 = 5  // `optimize`, `repair`: a confirmation is missing
+    /// `optimize`, `repair`: a check refused the result, nothing is written; `validate`: there are differences.
     static let validationFailed: Int32 = 6
     static let usage: Int32 = 64  // EX_USAGE
     static let software: Int32 = 70  // EX_SOFTWARE
@@ -109,6 +109,16 @@ enum CommandLineInterface {
                 }
             } catch {
                 return messages.usageError(error, help: "cli.usage.optimize")
+            }
+        case .repair:
+            do throws(UsageError) {
+                switch try ArgumentParser.repair(Array(arguments.dropFirst())) {
+                case .help: return messages.help("cli.usage.repair")
+                case .run(let options):
+                    return await RepairCommand(options: options, messages: messages, diagnostics: diagnostics).run()
+                }
+            } catch {
+                return messages.usageError(error, help: "cli.usage.repair")
             }
         case .anonymize:
             do throws(UsageError) {

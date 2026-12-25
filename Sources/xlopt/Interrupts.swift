@@ -24,6 +24,7 @@ enum Interrupts {
                     OutputFile.pending.withLock { path in
                         if let path { _ = unlink(path) }
                     }
+                    RepairCommand.removeCorrectedFile()
                     _exit(128 + number)
                 }
             }

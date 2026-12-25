@@ -1,0 +1,345 @@
+import Darwin
+import Foundation
+import Synchronization
+import Testing
+import XLModules
+import XLPackage
+import XLReport
+
+@testable import xlopt
+
+// `xlopt repair` (design 7.1, T18): the list that writes nothing, the consents, every exit code, the names of the
+// sheets, the copy that has no cause left, and the signals, which leave neither the corrected file nor the copy.
+
+private func fixture(_ path: String) -> String {
+    URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appending(path: "Fixtures/\(path)")
+        .path
+}
+
+private let twoCauses = fixture("REPAIR-001/pos_two_causes.xlsx")
+private let longNames = fixture("REPAIR-001/pos_sheet_name_taken.xlsx")
+private let longText = fixture("REPAIR-001/pos_long_text_two_cells.xlsx")
+private let oneLeft = fixture("REPAIR-001/neg_one_cause_left.xlsx")
+private let sound = fixture("PKG-003/pos_calcchain.xlsx")
+
+private func run(_ arguments: [String], locale: String = "en_US.UTF-8") async -> Outcome {
+    await CommandLineInterface.run(arguments: ["repair"] + arguments, environment: ["LANG": locale])
+}
+
+private func text(_ outcome: Outcome) -> String { String(decoding: outcome.output, as: UTF8.self) }
+
+private func json(_ outcome: Outcome) -> [String: Any] {
+    (try? JSONSerialization.jsonObject(with: outcome.output) as? [String: Any]) ?? [:]
+}
+
+private func makeFolder() throws -> URL {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-repair-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    return folder
+}
+
+private func withFolder(_ body: (URL) async throws -> Void) async throws {
+    let folder = try makeFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try await body(folder)
+}
+
+private func names(in folder: URL) -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? ["<unreadable>"]).sorted()
+}
+
+private func codes(_ url: URL) async -> [AuditFailure] {
+    await RepairCommand.audit.audit(
+        await preflight(url, limits: ReadLimits(), log: SilentOrVerbose(verbose: false, write: { _ in })))
+}
+
+@Suite struct RepairCommandTests {
+    // MARK: The list
+
+    @Test func withoutConsentItOnlyShows() async throws {
+        try await withFolder { folder in
+            let source = folder.appending(path: "Book.xlsx")
+            try FileManager.default.copyItem(atPath: twoCauses, toPath: source.path)
+            let outcome = await run([source.path])
+            #expect(outcome.exitCode == 0 && outcome.errors.isEmpty)
+            #expect(names(in: folder) == ["Book.xlsx"])
+            let shown = text(outcome)
+            #expect(shown.hasPrefix("Excel may not open this workbook\n"))
+            #expect(shown.contains("[record] Fix errors in how the file was written: 1"))
+            #expect(shown.contains("  - Name “Value”. Before: "))
+            #expect(shown.hasSuffix("accept the whole list: --accept record,lost\n"))
+            let russian = text(await run([source.path], locale: "ru_RU.UTF-8"))
+            #expect(russian.contains("[lost] Исправить места, где что-то уже пропало: 1"))
+        }
+    }
+
+    @Test func theListAsJSONHasNoTextsOfTheWorkbook() async throws {
+        let outcome = await run([longText, "--json"])
+        let listing = json(outcome)
+        #expect(outcome.exitCode == 0 && listing["outcome"] as? String == "offered")
+        #expect(listing["missing"] as? [String] == ["long-text"])
+        #expect((listing["groups"] as? [[String: Any]])?.first?["consent"] as? String == "long-text")
+        #expect(outcome.output.count < 5_000)
+    }
+
+    @Test func aSoundWorkbookNeedsNoRepair() async throws {
+        try await withFolder { folder in
+            let out = folder.appending(path: "out.xlsx")
+            let outcome = await run([sound, "--accept", "all", "--out", out.path])
+            #expect(outcome.exitCode == 0 && names(in: folder).isEmpty)
+            #expect(text(outcome).hasPrefix("We found no reason why Excel would not open this workbook."))
+        }
+    }
+
+    // MARK: The copy
+
+    @Test func theCopyIsNextToTheWorkbookAndHasNoCauseLeft() async throws {
+        try await withFolder { folder in
+            let source = folder.appending(path: "Book.xlsx")
+            try FileManager.default.copyItem(atPath: twoCauses, toPath: source.path)
+            let before = try Data(contentsOf: source)
+            let outcome = await run([source.path, "--accept", "record", "--accept=lost"])
+            let copy = folder.appending(path: "Book (fixed).xlsx")
+            #expect(outcome.exitCode == 0)
+            #expect(outcome.errors == ["xlopt: the copy is written: \(copy.path)"])
+            #expect(names(in: folder) == ["Book (fixed).xlsx", "Book.xlsx"])
+            #expect(try Data(contentsOf: source) == before)
+            #expect(await codes(copy).isEmpty)
+            #expect(await !codes(source).isEmpty)
+            #expect(text(outcome).contains("`PKG-001`"))
+            // the name is taken now
+            #expect(await run([source.path, "--accept", "all"]).exitCode == 73)
+            #expect(await run([source.path, "--accept", "all", "--overwrite"]).exitCode == 0)
+        }
+    }
+
+    @Test func withoutTheOperationsNothingButTheFixesChanges() async throws {
+        try await withFolder { folder in
+            let (small, plain) = (folder.appending(path: "a.xlsx"), folder.appending(path: "b.xlsx"))
+            let optimized = await run([twoCauses, "--accept", "all", "--out", small.path, "--json"])
+            let only = await run([twoCauses, "--accept", "all", "--out", plain.path, "--no-optimize", "--json"])
+            #expect(optimized.exitCode == 0 && only.exitCode == 0 && only.errors.isEmpty)
+            func selected(_ outcome: Outcome) -> [String]? {
+                (json(outcome)["optimization"] as? [String: Any])?["selected"] as? [String]
+            }
+            #expect(selected(optimized)?.contains("PKG-001") == true)
+            #expect(selected(only) == [])
+            let sizes = try #require(json(only)["sizes"] as? [String: Any])
+            #expect(sizes["copy"] as? Int == (try Data(contentsOf: plain)).count)
+            #expect(await codes(plain).isEmpty)
+        }
+    }
+
+    @Test func theListOfChangesIsAFileOfItsOwn() async throws {
+        try await withFolder { folder in
+            let list = folder.appending(path: "list.csv")
+            #expect(await run([twoCauses, "--list", list.path]).exitCode == 0)
+            func content() throws -> String { String(decoding: try Data(contentsOf: list).dropFirst(3), as: UTF8.self) }
+            let shown = try content()
+            #expect(shown.hasPrefix("\"Place\",\"Before\",\"After\",\"What is lost\"\r\n"))
+            #expect(shown.split(separator: "\r\n").count == 3)
+            let out = folder.appending(path: "out.xlsx")
+            let arguments = [twoCauses, "--accept", "all", "--out", out.path, "--list", list.path]
+            let refused = await run(arguments)
+            #expect(refused.exitCode == 73 && names(in: folder) == ["list.csv"])
+            #expect(await run(arguments + ["--overwrite", "--lang", "ru"]).exitCode == 0)
+            #expect(try content().hasPrefix("\"Место\";\"Было\";"))
+            let same = await run([twoCauses, "--accept", "all", "--out", out.path, "--list", out.path, "--overwrite"])
+            #expect(same.errors == ["xlopt: --list points to the workbook that the command writes"])
+            #expect(await run([twoCauses, "--list", twoCauses, "--overwrite"]).exitCode == 73)
+        }
+    }
+
+    // MARK: Consent
+
+    @Test func everyConsequenceHasToBeAccepted() async throws {
+        try await withFolder { folder in
+            let out = folder.appending(path: "out.xlsx").path
+            let some = await run([twoCauses, "--accept", "record", "--out", out])
+            #expect(some.exitCode == 5)
+            #expect(
+                some.errors == [
+                    "xlopt: not accepted, add --accept lost: Fix places where something is already gone"
+                ])
+            // a place for the copy is no consent
+            let none = await run([twoCauses, "--out", out, "--json"])
+            #expect(none.exitCode == 5 && none.errors.count == 2)
+            #expect(json(none)["outcome"] as? String == "consentRequired")
+            #expect(names(in: folder).isEmpty)
+        }
+    }
+
+    @Test func aCauseThatStaysMeansNoCopy() async throws {
+        try await withFolder { folder in
+            let out = folder.appending(path: "out.xlsx").path
+            let outcome = await run([oneLeft, "--accept", "all", "--out", out])
+            #expect(outcome.exitCode == 4 && names(in: folder).isEmpty)
+            #expect(outcome.errors == ["xlopt: the workbook cannot be repaired, nothing was written"])
+            #expect(text(outcome).hasPrefix("We cannot repair this workbook\n"))
+            let listing = json(await run([oneLeft, "--json"]))
+            #expect(listing["outcome"] as? String == "notRepairable")
+            #expect((listing["leftovers"] as? [[String: Any]])?.first?["cause"] as? String == "A-09.mergeOverlap")
+        }
+    }
+
+    @Test func otherFormatsAreRefusedInWords() async throws {
+        let binary = try #require(
+            FileManager.default.enumerator(atPath: fixture(""))?.compactMap { $0 as? String }
+                .filter { $0.hasSuffix(".xlsb") }.sorted().first)
+        let outcome = await run([fixture(binary)])
+        #expect([2, 4].contains(outcome.exitCode))
+        #expect(outcome.errors.count == 1 && outcome.output.isEmpty)
+        let missing = await run(["/no/such/file.xlsx"])
+        #expect(missing.exitCode == 2)
+    }
+
+    // MARK: Sheet names
+
+    @Test func aSheetGetsTheNameThatWasTyped() async throws {
+        try await withFolder { folder in
+            let listing = await run([longNames])
+            let line = try #require(text(listing).split(separator: "\n").first { $0.hasPrefix("  - Sheet “") })
+            let old = String(try #require(line.split(separator: "“").last?.split(separator: "”").first))
+            let out = folder.appending(path: "out.xlsx")
+            let arguments = [longNames, "--accept", "all", "--out", out.path]
+            let renamed = await run(arguments + ["--sheet-name", "\(old)=Plan=2026"])
+            #expect(renamed.exitCode == 0)
+            #expect(text(renamed).contains("new name “Plan\\=2026”") || text(renamed).contains("new name “Plan=2026”"))
+            for (typed, code) in [("\(old)=", 64), ("\(old)=a/b", 64), ("No such=New", 64), ("no sign", 64)] {
+                let refused = await run(arguments + ["--overwrite", "--sheet-name", typed])
+                #expect(refused.exitCode == Int32(code), "\(typed)")
+            }
+            let twice = await run(
+                arguments + ["--overwrite", "--sheet-name", "\(old)=A", "--sheet-name", "\(old)=B"])
+            #expect(twice.exitCode == 64)
+        }
+    }
+
+    // MARK: Arguments and words
+
+    @Test func wrongArguments() async {
+        let unknown = await run([twoCauses, "--accept", "record,everything"])
+        #expect(unknown.exitCode == 64 && unknown.errors.first?.contains("everything (record, lost, ") == true)
+        // the kinds of another release
+        #expect(await run([twoCauses, "--accept", "formula-to-value"]).exitCode == 64)
+        #expect(await run([twoCauses, "--accept", "record,"]).exitCode == 64)
+        #expect(await run([twoCauses, "--accept"]).exitCode == 64)
+        #expect(await run([twoCauses, "--confirm", "no"]).exitCode == 64)
+        #expect(await run([]).exitCode == 64)
+        #expect(await run([twoCauses, "--out", twoCauses, "--accept", "all", "--overwrite"]).exitCode == 73)
+        #expect(await run([twoCauses, "--out", "/tmp/out.xlsm", "--accept", "all"]).exitCode == 73)
+    }
+
+    @Test(arguments: ["en", "ru"]) func theHelpNamesEveryKind(language: String) async {
+        let help = text(await run(["--help", "--lang", language]))
+        for kind in ConsentKind.allCases {
+            #expect(help.contains("\n  \(kind.rawValue) ") == RepairWords.hasText(for: kind), "\(kind.rawValue)")
+        }
+        #expect(help.split(separator: "\n").allSatisfy { $0.count <= 80 })
+    }
+
+    @Test func aRefusalOfTheDiagnosisIsSaidInWords() {
+        let failure = AuditFailure.causeRemains(FindingCode(rawValue: "A-09.longText"), count: 2)
+        let command = OptimizeCommand(
+            options: OptimizeOptions(file: "a.xlsx"), messages: Messages(.en), diagnostics: { _ in })
+        for (failures, words) in [
+            ([failure, .unreadable(nil)], "keep Excel from opening it, so nothing was written (A-09.longText)"),
+            ([.unreadable(nil)], "could not be checked to the end, so there is no copy."),
+        ] {
+            #expect(command.messages.refused(by: failures).first?.contains(words) == true)
+        }
+    }
+}
+
+// MARK: - Signals, each in a process of its own (see `InterruptTests`)
+
+private let isWatched = Atomic(false)
+
+private func interrupt() {
+    while !isWatched.load(ordering: .acquiring) { sched_yield() }
+    kill(getpid(), SIGINT)
+    while !Task.isCancelled { sched_yield() }
+}
+
+/// Stops the second write when it has both files, once or for good.
+private struct StopAtWriting: ExecutionProgress {
+    let base: any ExecutionProgress
+    let folder: URL
+    let isTwice: Bool
+
+    func report(_ phase: ExecutionPhase, done: Int64, total: Int64) {
+        base.report(phase, done: done, total: total)
+        guard phase == .writing, done == 0 else { return }
+        let files = [RepairCommand.corrected.withLock { $0 }, OutputFile.pending.withLock { $0 }].compactMap(\.self)
+        let present = files.filter { FileManager.default.fileExists(atPath: $0) }
+        try? Data(present.joined(separator: "\n").utf8).write(to: folder.appending(path: "files.txt"))
+        interrupt()
+        if isTwice {
+            kill(getpid(), SIGINT)
+            while true { sched_yield() }
+        }
+    }
+
+    func temporaryFile(_ url: URL?) { base.temporaryFile(url) }
+}
+
+private struct StopAtFixing: RepairProgressReceiver {
+    let base: any RepairProgressReceiver
+    func report(_ progress: RepairProgress) {
+        base.report(progress)
+        if progress.phase == .checking, !Task.isCancelled { interrupt() }
+    }
+    func temporaryFile(_ url: URL?) { base.temporaryFile(url) }
+}
+
+private func command(_ folder: URL) -> RepairCommand {
+    RepairCommand(
+        options: RepairOptions(file: twoCauses, acceptsAll: true, out: folder.appending(path: "out.xlsx").path),
+        messages: Messages(.en), diagnostics: { _ in })
+}
+
+private func finish(_ command: RepairCommand) async -> Never {
+    let task = Task { await command.run() }
+    let sources = Interrupts.cancel(task)
+    isWatched.store(true, ordering: .releasing)
+    let outcome = await task.value
+    withExtendedLifetime(sources) { exit(Interrupts.exitCode(of: outcome)) }
+}
+
+@Suite struct RepairInterruptTests {
+    @Test(arguments: [false, true]) func bothFilesGo(isTwice: Bool) async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        await #expect(processExitsWith: .exitCode(130)) { [isTwice, path = folder.path as String] in
+            let folder = URL(filePath: path)
+            var command = command(folder)
+            command.write = { book, selection, granted, target, progress async throws(ExecutionError) in
+                try await book.optimization.execute(
+                    selection, granted: granted, to: target,
+                    progress: StopAtWriting(base: progress, folder: folder, isTwice: isTwice))
+            }
+            await finish(command)
+        }
+        let files = try String(contentsOf: folder.appending(path: "files.txt"), encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+        #expect(files.count == 2)
+        for file in files {
+            #expect(!FileManager.default.fileExists(atPath: file), "\(file)")
+        }
+        let corrected = URL(filePath: files.first ?? "")
+        #expect(corrected.path.contains("/sheetslim-repair-"))
+        #expect(!FileManager.default.fileExists(atPath: corrected.deletingLastPathComponent().path))
+        #expect(names(in: folder) == ["files.txt"])
+    }
+
+    @Test func aSignalDuringTheRepairLeavesNothing() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        await #expect(processExitsWith: .exitCode(130)) { [path = folder.path as String] in
+            var command = command(URL(filePath: path))
+            command.repairProgress = { StopAtFixing(base: $0) }
+            await finish(command)
+        }
+        #expect(names(in: folder).isEmpty)
+    }
+}
