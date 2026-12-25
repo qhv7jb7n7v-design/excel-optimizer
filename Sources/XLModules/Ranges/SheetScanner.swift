@@ -40,7 +40,7 @@ enum SheetScanner {
         styles: StyleSearch? = nil, formulas: (search: FormulaSearch, sheet: Int?)? = nil,
         opening: SheetOpeningSetup? = nil, open: () throws -> Source
     ) throws -> SheetScan {
-        func check() -> SheetOpeningCheck? { opening.map { SheetOpeningCheck($0, SheetNames.vocabulary) } }
+        func check() -> SheetOpeningCheck? { opening.map { SheetOpeningCheck($0, SheetNames.opening) } }
         func judge() -> FormulaJudge? { formulas.map { FormulaJudge($0.search, sheet: $0.sheet) } }
         // the reading that succeeds is the one whose bytes count
         var watched: StyleMentionSource?
@@ -237,6 +237,7 @@ private enum SheetNames {
     }()
 
     static let formulaPlaces = FormulaPlaces.Lookup(vocabulary)
+    static let opening = OpeningSheetNames.IDs(vocabulary)
 
     /// What the byte offsets are used for.
     static let tracked = [cell, row]
@@ -470,6 +471,19 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         var isInText = false  // of a cell that holds its own string
         /// The last row in the order of the file, wherever the rows after it stand.
         var topRow = 0
+        /// How many shared strings and formats of cells there are; `.max`: not known.
+        var stringCount = Int.max
+        var formatCount = Int.max
+        /// `t="s"`, and its value while that is read; -1: no digit yet, -2: something else.
+        var isString = false
+        var isReadingString = false
+        var string = -1
+        /// The sheet has a calculation chain.
+        var hasChain = false
+        /// The row, and the open cell, hold a heading of a table.
+        var isHeadingRow = false
+        var isHeading = false
+        var isInHeading = false
     }
 
     /// These five are allocated in `init` and freed in `deinit`: they live exactly as long as the pass.
@@ -527,6 +541,11 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         self.knowsBytes = knowsBytes
         hot = .allocate(capacity: 1)
         hot.initialize(to: Hot())
+        if let setup = opening?.setup {
+            hot.pointee.stringCount = setup.strings?.count ?? .max
+            hot.pointee.formatCount = setup.cellFormatCount ?? .max
+            hot.pointee.hasChain = !setup.chain.isEmpty
+        }
         above = .allocate(capacity: XMLCellAddress.maxColumn + 1)
         above.initialize(repeating: ColumnCount())
         below = .allocate(capacity: XMLCellAddress.maxColumn + 1)
@@ -619,13 +638,30 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     var takesTextPieces: Bool { opening != nil }
 
     func textPiece(_ bytes: UnsafeBufferPointer<UInt8>) {
+        if hot.pointee.isInHeading || hot.pointee.isInText && hot.pointee.isHeading && inline.isOpen {
+            opening?.headings.read(bytes)
+        }
         if hot.pointee.isReadingNumber {
             hot.pointee.number.read(bytes)
+        } else if hot.pointee.isReadingString {
+            readString(bytes)
         } else if hot.pointee.isInText {
             inline.read(bytes)
         } else if !hot.pointee.inSheetData, let opening, opening.isCounting {
             opening.count(bytes)
         }
+    }
+
+    private func readString(_ bytes: UnsafeBufferPointer<UInt8>) {
+        var number = hot.pointee.string
+        for byte in bytes {
+            guard byte &- 0x30 < 10, number != -2, number < 1 << 40 else {
+                number = -2
+                break
+            }
+            number = max(number, 0) * 10 + Int(byte & 0xF)
+        }
+        hot.pointee.string = number
     }
 
     /// A sheet read without its bytes is not edited.
@@ -769,7 +805,11 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
                     if hot.pointee.isNumber {
                         hot.pointee.number.start()
                         hot.pointee.isReadingNumber = true
+                    } else if hot.pointee.isString {
+                        hot.pointee.string = -1
+                        hot.pointee.isReadingString = true
                     }
+                    hot.pointee.isInHeading = hot.pointee.isHeading
                     if hot.pointee.isError, judge != nil { return collect(.cellError) }
                     if hot.pointee.isText, verdict.google.marks.contains(.init(.frozen)) { return collect(.cellError) }
                     // with bytes the end of the element tells an empty one, without collecting every value
@@ -805,6 +845,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     /// Inside markup that is not on the path row/c, such as `mc:AlternateContent`. With a cell in it, what the row
     /// holds depends on the reader, and L2 does not count such a cell.
     private func startStrange(_ element: borrowing XMLStartElement) -> XMLDirective {
+        opening?.doubtCells()
         if element.name == ids.cell || element.name == ids.row {
             problem(.unexpectedMarkup)
         } else if element.name == ids.formula {
@@ -820,7 +861,10 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         case .value(let number): hot.pointee.row = number
         case .invalid: problem(.rowOrder)
         }
-        if let opening { checkOrder(of: element, opening) }
+        if let opening {
+            checkOrder(of: element, opening)
+            hot.pointee.isHeadingRow = opening.headings.isHeading(row: hot.pointee.row)
+        }
         if hot.pointee.row <= last || hot.pointee.row > XMLCellAddress.maxRow {
             problem(.rowOrder)
             hot.pointee.row = min(hot.pointee.row, XMLCellAddress.maxRow)
@@ -851,7 +895,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     /// reason for Excel to refuse the workbook.
     private func checkOrder(of row: borrowing XMLStartElement, _ opening: SheetOpeningCheck) {
         let top = hot.pointee.topRow
-        let number = row.number(ids.r).value ?? top + 1
+        let written = row.number(ids.r)
+        if written == .invalid { opening.doubtCells() }
+        let number = written.value ?? top + 1
         if number <= top { opening.add(.cellOrder, "A\(number)") }
         // no farther than the last row: the next one may count on from here
         hot.pointee.topRow = min(max(top, number), XMLCellAddress.maxRow)
@@ -877,6 +923,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
             }
             if cell.row != hot.pointee.row {
                 problem(.cellAddress)
+                opening?.doubtCells()
             } else if hot.pointee.column <= last {
                 problem(.cellOrder)
             }
@@ -889,6 +936,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         case .invalid:
             known = 1
             problem(.cellAddress)
+            opening?.doubtCells()
         }
         hot.pointee.inCell = true
         hot.pointee.cellHasContent = false
@@ -897,6 +945,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         case .value(let number):
             known += 1
             use(style: number)
+            if number >= hot.pointee.formatCount { report(.lostCellFormat) }
         case .invalid:
             known += 1
             problem(.unexpectedMarkup)
@@ -906,16 +955,37 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         hot.pointee.hasValue = false
         hot.pointee.hasFormula = false
         hot.pointee.isNumber = opening != nil
+        hot.pointee.isString = false
         if element.attributeCount > known, let type = ids.t.flatMap({ element.shortCode($0) }) {
             known += 1
             hot.pointee.isError = type == 0x65  // e
             if hot.pointee.isError { hot.pointee.errorHasMetadata = element.has(ids.vm) }
             hot.pointee.isText = type == 0x737472  // str
             if type != 0x6E { hot.pointee.isNumber = false }  // n
+            hot.pointee.isString = type == 0x73 && opening != nil  // s
         }
+        if hot.pointee.isHeadingRow { startHeading(element) }
         hot.pointee.cellIsPlain = element.attributeCount == known
         if !hot.pointee.cellIsPlain { hot.pointee.cellHasContent = element.has(ids.cm) || element.has(ids.vm) }
         hot.pointee.cellCount += 1
+    }
+
+    private func startHeading(_ element: borrowing XMLStartElement) {
+        guard let opening, opening.headings.isHeading(row: hot.pointee.row, column: hot.pointee.column) else { return }
+        hot.pointee.isHeading = true
+        let kind: HeadingCheck.Kind =
+            switch element.text(ids.t) {
+            case nil, "n": .number
+            case "s": .string
+            case "str", "inlineStr": .text
+            default: .other
+            }
+        opening.headings.open(kind)
+    }
+
+    /// What Excel does not accept in the open cell.
+    private func report(_ rule: OpeningRule) {
+        opening?.add(rule, XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column).text)
     }
 
     private func endInSheetData(depth: Int, length: Int64) {
@@ -929,6 +999,11 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         case 1: hot.pointee.inSheetData = false
         default:
             hot.pointee.isReadingNumber = false
+            hot.pointee.isInHeading = false
+            if hot.pointee.isReadingString {
+                hot.pointee.isReadingString = false
+                if hot.pointee.string >= hot.pointee.stringCount { report(.lostString) }
+            }
             if hot.pointee.isInText { endInline(depth: depth) }
             if depth == hot.pointee.oddDepth { hot.pointee.oddDepth = nil }
         }
@@ -938,9 +1013,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         inline.end(depth: depth)
         guard depth == 4 else { return }
         hot.pointee.isInText = false
-        if inline.isTooLong {
-            opening?.add(.longText, XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column).text)
-        }
+        if inline.isTooLong { report(.longText) }
     }
 
     private func endCell(length: Int64) {
@@ -948,9 +1021,13 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         let column = hot.pointee.column
         if hot.pointee.hasFormula || hot.pointee.isError { judgeCell() }
         if hot.pointee.isNumber, hot.pointee.number.isFault {
-            opening?.add(.notNumber, XMLCellAddress(row: hot.pointee.row, column: column).text)
+            report(.notNumber)
         }
         hot.pointee.number = NumberCheck()
+        if hot.pointee.isHeading {
+            hot.pointee.isHeading = false
+            opening?.headings.close(row: hot.pointee.row, column: column)
+        }
         if hot.pointee.cellHasContent {
             hot.pointee.contentCount += 1
             hot.pointee.rowHasContent = true
@@ -1003,6 +1080,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         if let cell, element.depth == 4, opening?.setup.totals[cell.row]?.contains(cell.column) == true {
             opening?.add(.totalsRow, cell.text)
         }
+        if hot.pointee.isHeading { opening?.headings.addFormula() }
+        if hot.pointee.hasChain, let cell { opening?.chain.formula(row: cell.row, column: cell.column) }
         guard target == nil else { return .proceed }
         if words != nil { formulaDepth = element.depth }
         guard element.attributeCount > 0 else {
@@ -1034,13 +1113,17 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     /// boundary stays where it is.
     private func protectRange(of element: borrowing XMLStartElement, at cell: XMLCellAddress?) {
         guard let areas = SheetRangeText.areas(element.text(ids.ref) ?? ""), areas.count == 1, let area = areas.first
-        else { return problem(.protectedArea) }
+        else {
+            opening?.doubtCells()
+            return problem(.protectedArea)
+        }
         // most array formulas fill their own cell, which is data: nothing to hold
         if let cell, area.firstRow == cell.row, area.lastRow == cell.row, area.firstColumn == cell.column,
             area.lastColumn == cell.column
         {
             return
         }
+        opening?.chain.add(area)
         add(MemoCost(areas: 1))
         scan.protected.append(KeepArea(area: area, reason: .formulaRange))
     }
@@ -1049,7 +1132,9 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         guard let open = formula else { return }
         formula = nil
         if judge != nil, open.cell != nil { judgeFormula(text, open) }
-        if let opening, let cell = open.cell { opening.formula(ofCell: cell, text) }
+        if let opening, let cell = open.cell {
+            opening.formula(ofCell: cell, text, isGroup: open.kind == .shared && open.reference != nil)
+        }
         let readsFormat = !text.isEmpty && FormatFormulaTest.mayReadFormat(text)
         if open.kind == .shared {
             if !text.isEmpty, open.reference != nil {

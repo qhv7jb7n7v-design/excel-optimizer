@@ -27,7 +27,7 @@ public enum ProblemCatalog {
             [
                 ("A-08.lostLinks", nil), ("A-08.lostColumns", nil), ("GSHEET-001.mayNotOpen", nil),
                 ("A-01.noContentType", nil), ("A-01.brokenRelationship", nil), ("A-02.sheetPartMissing", nil),
-                ("A-02.duplicateSheetName", nil),
+                ("A-02.duplicateSheetName", nil), ("F-01.spaceInSheetPartName", nil),
             ] + OpeningRule.allCases.map { ("A-09.\($0.rawValue)", nil) })
         + kinds(
             .formulas,

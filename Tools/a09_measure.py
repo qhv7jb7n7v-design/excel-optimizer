@@ -2,7 +2,7 @@
 """Corpus measurement for techcard A-09 ("Excel may not open this workbook", release 1.1). Dev tool only, read-only.
 
 Each rule is an exact test of the file; what it means and what Excel answered is in the card, by the same number. A rule
-with "w" is a wider form that the card rejects: it is counted to show why. K1-K4 wait for a check in Excel.
+with "w" is a wider form that the card rejects: it is counted to show why.
 
   python3 -I Tools/a09_measure.py measure <folder or book>... [--jobs N]   # numbers of rules and counters only
   python3 -I Tools/a09_measure.py books <folder or book>...                # with file names: public books only
@@ -83,10 +83,18 @@ RULES = {
     "35": "cells or rows out of order",
     "36": "XML of the workbook, a sheet, styles, strings or a table is broken",
     "37": "name with a link the workbook does not have (A-08.lostLinks finds it)",
-    "K1": "candidate: cell with a shared string that is not in the list",
-    "K2": "candidate: table heading above an empty cell",
-    "K3": "candidate: order of the sections of a sheet",
-    "K4": "candidate: cell format with a font, fill or border that is not in the list",
+    "K1": "cell with a shared string that is not in the list",
+    "K2": "empty heading of a table column",
+    "K2t": "heading cell with another text or a number",
+    "K2n": "  wider: heading cell with the name of the column as a number",
+    "K3": "order of the sections of a sheet",
+    "K4": "format with a font, fill or border that is not in the list",
+    "K5": "cell with a format that is not in the list",
+    "K8": "calculation chain with a cell that has no formula",
+    "K9": "table named like the address of a cell",
+    "K10": "shared formula with a reference to a sheet",
+    "T2": "space in the name of a sheet part",
+    "A": "ROUND, ROUNDUP, ROUNDDOWN, IFERROR or INDEX with one argument",
 }
 # how many books have the thing at all: a zero of a rule means little where this is small
 OBJECTS = {
@@ -95,7 +103,8 @@ OBJECTS = {
     "14": "FLOOR, CEILING", "15": "$ in formulas", "16": "frozen panes", "17": "data validation", "18": "filter lists",
     "19": "dates in filter lists", "20": "totals rows", "21": "errors in pivot caches", "22": "merged cells",
     "23": "tab color and page setup", "24": "formatted text", "25": "dxf with two children", "27": "groups of shapes",
-    "K1": "cells with shared strings", "K2": "tables",
+    "K1": "cells with shared strings", "K2": "tables", "K9": "tables", "K10": "shared formulas",
+    "K8": "calculation chains", "A": "such functions",
 }
 
 NUMBER = re.compile(r"\s*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*")
@@ -106,7 +115,11 @@ DOLLAR_REF = re.compile(r"(?i)\$?[A-Z]{1,3}\$?\d{1,7}|\$?[A-Z]{1,3}|\$?\d{1,7}")
 ODD = "\ue000"
 ODD_WORD = re.compile(rf"[\w.$\\?{ODD}]*{ODD}[\w.$\\?{ODD}]*")
 CALL = re.compile(r"(?i)(?<![\w.])(?:FLOOR|CEILING)\(")
+NEEDS_TWO = re.compile(r"(?i)(?<![\w.])(?:ROUND|ROUNDUP|ROUNDDOWN|IFERROR|INDEX)\(")
 TABLE_REF = re.compile(r"[^\W\d][\w.]*\[")
+R1C1 = re.compile(r"(?i)(?=.)(?:R\d*)?(?:C\d*)?")
+ERROR_WORD = re.compile(r"(?:[\w.]+!)?#(?:REF!|DIV/0!|NAME\?|NULL!|NUM!|VALUE!)")
+SHEET_REF = re.compile(r"(?i)[\w.]!(?:\$?[A-Z]{1,3}\$?\d{1,7}(?![\w.(\[!])|\$?[A-Z]{1,3}:|\$?\d{1,7}:)")
 ESCAPE = re.compile(r"_x[0-9A-Fa-f]{4}_")
 ERRORS = {
     "#N/A", "#REF!", "#NAME?", "#DIV/0!", "#NULL!", "#NUM!", "#VALUE!", "#GETTING_DATA", "#SPILL!", "#CALC!", "#FIELD!",
@@ -136,6 +149,15 @@ def local(tag):
 
 def children(element, name):
     return [c for c in element if local(c.tag) == name]
+
+
+def is_address(name):
+    """T1, xfd1048576, T01, and the R1C1 kind: C, RC, R1, R1C1. Excel opens books with XFE1, A1048577 and A0."""
+    if R1C1.fullmatch(name or ""):
+        parts = re.fullmatch(r"(?i)(?:R(\d*))?(?:C(\d*))?", name)
+        return all(not n or 1 <= int(n) <= last for n, last in zip(parts.groups(), (1048576, 16384)))
+    place = cell((name or "").upper()) if "$" not in (name or "") else None
+    return bool(place) and place[0] <= 16384 and 1 <= place[1] <= 1048576
 
 
 def flag(element, name, default):
@@ -210,8 +232,8 @@ def without_brackets(formula):
     return "".join(out)
 
 
-def argument_counts(formula):
-    for call in CALL.finditer(formula):
+def argument_counts(formula, calls=CALL):
+    for call in calls.finditer(formula):
         depth, count = 0, 1
         for c in formula[call.end():]:
             if c in "({[":
@@ -246,6 +268,12 @@ def format_fault(code):
     return "3w" if re.search(r"[A-Za-z]", rest) else None
 
 
+def heading(text):
+    """A heading as it is compared: escapes read, spaces and breaks as one space, no case."""
+    text = re.sub(r"_x([0-9A-Fa-f]{4})_", lambda m: chr(int(m[1], 16)), text or "")
+    return " ".join(text.split()).casefold()
+
+
 class Book:
     def __init__(self, path):
         self.hits = collections.Counter()
@@ -257,6 +285,10 @@ class Book:
         self.links = 0
         self.dxfs = None
         self.strings = 0
+        self.texts = []
+        self.formats = None
+        self.chain = {}  # sheetId: cells
+        self.numbers = {}  # part: sheetId
 
     @staticmethod
     def key(name):
@@ -323,11 +355,13 @@ class Book:
         for key in self.targets(main, "sharedStrings")[:1]:
             if not self.stream(self.scan_strings, key):
                 self.strings = float("inf")  # not known, so no number is outside
+        for key in self.targets(main, "calcChain")[:1]:
+            self.stream(self.scan_chain, key)
         for key in dict.fromkeys(self.targets(main, "worksheet")):
             tables = [t for t in map(self.part, self.targets(key, "table")) if t is not None]
             for table in tables:
                 self.scan_filters(table)
-            self.stream(self.scan_sheet, key, tables)
+            self.stream(self.scan_sheet, key, tables, self.chain.get(self.numbers.get(key), set()))
         every = {pair for d in self.relationships.values() for pair in d.values() if pair[1]}
         for kind, key in sorted(every):
             if kind in ("drawing", "pivotCacheDefinition") and (root := self.part(key, watched=False)) is not None:
@@ -400,6 +434,10 @@ class Book:
                 self.hits["33w"] += 1
             elif not relations.get(identifier, (None, None))[1]:
                 self.hits["33"] += 1
+            else:
+                part = relations[identifier][1]
+                self.numbers[part] = sheet.get("sheetId")
+                self.hits["T2"] += " " in self.byKey[part] and relations[identifier][0] == "worksheet"
         self.links = sum(local(e.tag) == "externalReference" for e in root.iter())
         for name in (e for e in root.iter() if local(e.tag) == "definedName" and space(e.tag) in MAIN):
             self.has.add("2")
@@ -426,6 +464,7 @@ class Book:
             self.hits["9"] += any(units(ESCAPE.sub(".", e.get("val") or "")) > 31 for e in children(font, "name"))
             self.hits["10"] += any(not 1 <= number_of(e.get("val"), -1) <= 409.55 for e in children(font, "sz"))
         sizes = [len(groups.get(name, ())) for name in ("fonts", "fills", "borders")]
+        self.formats = len(groups.get("cellXfs", ())) or None
         for form in [*groups.get("cellXfs", ()), *groups.get("cellStyleXfs", ())]:
             used = [number_of(form.get(name)) for name in ("fontId", "fillId", "borderId")]
             self.hits["K4"] += any(u >= s for u, s in zip(used, sizes))
@@ -433,6 +472,17 @@ class Book:
             self.has.add("3")
             if fault := format_fault(element.get("formatCode") or ""):
                 self.hits[fault] += 1
+
+    def scan_chain(self, events):
+        _, root = next(events)
+        sheet = None
+        for event, element in events:
+            if event == "end" and local(element.tag) == "c":
+                self.has.add("K8")
+                sheet = element.get("i") or sheet
+                if place := cell(element.get("r")):
+                    self.chain.setdefault(sheet, set()).add(place)
+                root.clear()
 
     def scan_strings(self, events):
         _, root = next(events)
@@ -448,6 +498,7 @@ class Book:
                 self.hits["24"] += sum(not t for t in texts[:-1])
                 self.hits["24w"] += not texts[-1]
             whole = "".join([t.text or "" for t in children(element, "t")] + texts)
+            self.texts.append(whole if len(whole) < 4096 else "\0")
             self.hits["12"] += units(ESCAPE.sub(".", whole)) > 32768 if len(whole) > 16384 else 0
             root.clear()
 
@@ -494,6 +545,9 @@ class Book:
             if counts:
                 self.has.add("14")
             self.hits["14"] += any(c != 2 for c in counts)
+        if NEEDS_TWO.search(text):
+            self.has.add("A")
+            self.hits["A"] += any(c < 2 for c in argument_counts(bare(text), NEEDS_TWO))
 
     def scan_filters(self, root):
         for filters in (e for e in root.iter() if local(e.tag) == "filters"):
@@ -503,14 +557,17 @@ class Book:
             self.hits["18"] += any(not e.get("val") for e in children(filters, "filter"))
             self.hits["19"] += not is_ordered(filters, ["filter", "dateGroupItem"])
 
-    def scan_sheet(self, events, tables):
+    def scan_sheet(self, events, tables, chain):
+        chain = set(chain)
         totals = {}  # row: {column: tableColumn}
-        headings = {}  # row: columns whose heading has no text yet
+        headings = {}  # row: {column: [name, what the cell has: None nothing, "" text of the name, a rule]}
         for table in tables:
             place = area(table.get("ref"))
             if place and number_of(table.get("headerRowCount"), 1) > 0:
                 self.has.add("K2")
-                headings.setdefault(place[1], set()).update(range(place[0], place[2] + 1))
+                names = [e.get("name") for e in table.iter() if local(e.tag) == "tableColumn"]
+                headings.setdefault(place[1], {}).update(
+                    {c: [heading(n), "K2"] for c, n in zip(range(place[0], place[2] + 1), names)})
             if place and number_of(table.get("totalsRowCount")) > 0:
                 self.has.add("20")
                 columns = [e for e in table.iter() if local(e.tag) == "tableColumn"]
@@ -530,16 +587,22 @@ class Book:
                 continue
             depth -= 1
             if depth == 1 and data is not None and name == "row":
-                last_row = self.scan_row(element, last_row, totals, headings)
+                last_row = self.scan_row(element, last_row, totals, headings, chain)
                 data.clear()
             elif depth == 0:
                 data = None
                 self.scan_section(element, name)
                 root.clear()
-        self.hits["K2"] += sum(map(len, headings.values()))
+        if SHEET_ORDER.index("tableParts") in sections:
+            # Excel does not look at a table that the sheet itself does not name
+            self.has.add("K9")
+            for _, rule in (pair for row in headings.values() for pair in row.values()):
+                self.hits[rule] += rule != ""
+            self.hits["K9"] += sum(is_address(table.get("displayName")) for table in tables)
+        self.hits["K8"] += len(chain)
         self.hits["K3"] += sections != sorted(sections)
 
-    def scan_row(self, row, last_row, totals, headings):
+    def scan_row(self, row, last_row, totals, headings, chain):
         number = int(number_of(row.get("r"), last_row + 1))
         self.hits["35"] += number <= last_row
         last, wanted, waiting = 0, totals.get(number), headings.get(number)
@@ -552,6 +615,10 @@ class Book:
                 continue  # Excel opens a book with such an address (bad-13)
             self.hits["35"] += place[0] <= last
             last = place[0]
+            if self.formats:
+                self.hits["K5"] += number_of(element.get("s")) >= self.formats
+            if waiting and last in waiting:
+                waiting[last][1] = self.judge_heading(element, waiting[last][0])
             if not len(element):
                 continue
             value = formula = None
@@ -560,13 +627,17 @@ class Book:
                     value = child.text
                 elif local(child.tag) == "f":
                     formula = child.text or ""
+                    chain.discard((last, number))
+                    if child.get("t") in ("array", "dataTable") and (whole := area(child.get("ref"))) and chain:
+                        chain -= {(c, r) for c, r in chain if whole[0] <= c <= whole[2] and whole[1] <= r <= whole[3]}
+                    if child.get("t") == "shared" and child.get("ref"):
+                        self.has.add("K10")
+                        self.hits["K10"] += bool(SHEET_REF.search(ERROR_WORD.sub("", bare(formula))))
                     self.scan_formula(formula)
                 elif local(child.tag) == "is":
                     self.has.add("12")
                     whole = "".join(t.text or "" for t in inline_texts(child))
                     self.hits["12"] += units(ESCAPE.sub(".", whole)) > 32767 if len(whole) > 16384 else 0
-            if waiting and (value or element.get("t") == "inlineStr"):
-                waiting.discard(last)
             if element.get("t") == "s" and value:
                 self.has.add("K1")
                 self.hits["K1"] += number_of(value, -1) >= self.strings
@@ -577,6 +648,24 @@ class Book:
                 self.hits["20"] += formula is not None and not table.get("totalsRowFunction")
                 self.hits["20w"] += formula is None and bool(value) and not table.get("totalsRowLabel")
         return max(number, last_row)
+
+    def judge_heading(self, element, name):
+        """What a heading cell has against the name of its column; "": nothing."""
+        kind, value = element.get("t") or "n", "".join(c.text or "" for c in children(element, "v"))
+        if children(element, "f"):
+            return ""  # not checked in Excel
+        if kind == "inlineStr":
+            value = "".join(t.text or "" for i in children(element, "is") for t in inline_texts(i))
+        elif kind == "s" and value:
+            number = int(number_of(value, -1))
+            if not 0 <= number < len(self.texts):
+                return ""  # K1
+            value = self.texts[number]
+        if not heading(value):
+            return "K2"
+        if heading(value) == name:
+            return "K2n" if kind == "n" else ""
+        return "K2t" if kind in ("n", "s", "str", "inlineStr") else ""
 
     def scan_section(self, element, name):
         if name == "sheetPr":

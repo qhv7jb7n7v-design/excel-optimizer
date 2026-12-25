@@ -1,20 +1,23 @@
-// The rules of card A-09 for the tables of a sheet: 18, 19, and what rule 20 needs before the cells are read.
+// The rules of card A-09 for the tables of a sheet: 18, 19, and what rules 20, K2 and K9 need before the cells are read.
 
 import XLCore
 import XLPackage
 
-/// All tables of one sheet.
+/// All tables of one sheet. It holds names of columns: never print it.
 struct TableOpening: Sendable {
     var facts = OpeningFacts()
     /// The cells of totals rows whose column has no `totalsRowFunction`, by row.
     var totals: [Int: ColumnSet] = [:]
     var failures: [PartFailure] = []
+    /// With what leads to each from the sheet; of one table read by itself, nothing.
+    var tables: [HeadingCheck.Table] = []
 
     /// Each table is read once, however many sheets lead to it. Throws `PartReadError.io` and `CancellationError` only.
     static func load(
         for sheet: PartName, of package: any ReadOnlyPackage, context: AnalysisContext
     ) async throws -> TableOpening {
         var found = TableOpening()
+        let links = context.graph.relationships(from: sheet).filter { $0.kind.rawValue == "table" }
         for part in context.graph.parts(of: sheet, "table") {
             try Task.checkCancellation()
             let limits = context.limits
@@ -32,6 +35,8 @@ struct TableOpening: Sendable {
             found.facts.merge(table.facts)
             for (row, columns) in table.totals { found.totals[row, default: ColumnSet()].formUnion(columns) }
             found.failures += table.failures
+            let ids = links.filter { $0.target == .part(part) }.map(\.id)
+            found.tables += table.tables.map { HeadingCheck.Table(ids: Set(ids), headings: $0.headings) }
         }
         return found
     }
@@ -79,9 +84,14 @@ extension SheetOpeningSetup {
     static func load(
         for sheet: PartName, of package: any ReadOnlyPackage, context: AnalysisContext
     ) async throws -> SheetOpeningSetup {
-        SheetOpeningSetup(
-            formatCount: try await StyleOpening.load(from: package, context: context).formatCount,
-            totals: try await TableOpening.load(for: sheet, of: package, context: context).totals)
+        let styles = try await StyleOpening.load(from: package, context: context)
+        let tables = try await TableOpening.load(for: sheet, of: package, context: context)
+        let strings = try await StringOpening.load(from: package, context: context)
+        let chain = try await CalcChainOpening.load(from: package, context: context)
+        return SheetOpeningSetup(
+            formatCount: styles.formatCount, totals: tables.totals, tables: tables.tables,
+            strings: strings.failure == nil ? strings : nil, cellFormatCount: styles.cellFormatCount,
+            chain: chain.cells(of: sheet))
     }
 }
 
@@ -95,8 +105,12 @@ private final class TablePass: XMLEventHandler {
     private static let totalsRowCount = XMLName(nil, "totalsRowCount")
     private static let totalsRowFunction = XMLName(nil, "totalsRowFunction")
     private static let value = XMLName(nil, "val")
+    private static let name = XMLName(nil, "name")
+    private static let shownName = XMLName(nil, "displayName")
+    private static let headerRowCount = XMLName(nil, "headerRowCount")
     static let vocabulary = XMLVocabulary([
-        table, column, filters, filter, dateGroup, ref, totalsRowCount, totalsRowFunction, value,
+        table, column, filters, filter, dateGroup, ref, totalsRowCount, totalsRowFunction, value, name,
+        shownName, headerRowCount,
     ])
     private static func id(_ name: XMLName) -> XMLNameID? { vocabulary.id(of: name) }
 
@@ -109,6 +123,9 @@ private final class TablePass: XMLEventHandler {
     private let totalsRowCount = id(totalsRowCount)
     private let totalsRowFunction = id(totalsRowFunction)
     private let value = id(value)
+    private let name = id(name)
+    private let shownName = id(shownName)
+    private let headerRowCount = id(headerRowCount)
 
     private var facts = OpeningFacts()
     private var list = FilterListCheck()
@@ -117,6 +134,8 @@ private final class TablePass: XMLEventHandler {
     /// Columns so far, and the numbers of those without a function.
     private var columns = 0
     private var undescribed = ColumnSet()
+    private var headings = TableHeadings()
+    private var lastColumn = 0
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
         guard let name = element.name else { return .proceed }
@@ -125,10 +144,14 @@ private final class TablePass: XMLEventHandler {
             if OpeningText.number(element.text(totalsRowCount)) ?? 0 > 0 {
                 area = element.text(ref).flatMap(KeepAreas.area)
             }
+            startHeadings(element)
         case column:
             let isDescribed = element.text(totalsRowFunction)?.isEmpty == false
             if let area, !isDescribed, area.firstColumn + columns <= area.lastColumn {
                 undescribed.insert(area.firstColumn + columns)
+            }
+            if headings.row != nil, headings.firstColumn + columns <= lastColumn {
+                headings.names.append(element.text(self.name).map(HeadingText.key))
             }
             columns += 1
         case filters: list.open(at: element.depth)
@@ -144,8 +167,19 @@ private final class TablePass: XMLEventHandler {
         return .proceed
     }
 
+    private func startHeadings(_ table: borrowing XMLStartElement) {
+        let place = table.text(ref).flatMap(KeepAreas.area)
+        headings.place = place?.reference
+        headings.isMisnamed = table.text(shownName).map(TableHeadings.isAddress) ?? false
+        // anything but 0 and nothing is not read as a number of rows: then the headings are not judged
+        guard let place, OpeningText.number(table.text(headerRowCount) ?? "1") == 1 else { return }
+        headings.row = place.firstRow
+        headings.firstColumn = place.firstColumn
+        lastColumn = min(place.lastColumn, XMLCellAddress.maxColumn)
+    }
+
     func finish() -> TableOpening {
-        var found = TableOpening(facts: facts)
+        var found = TableOpening(facts: facts, tables: [HeadingCheck.Table(ids: [], headings: headings)])
         if let area, !undescribed.isEmpty { found.totals[area.lastRow] = undescribed }
         return found
     }
