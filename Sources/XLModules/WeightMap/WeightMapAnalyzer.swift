@@ -113,20 +113,27 @@ public struct WeightMapAnalyzer: Analyzer {
         return overflow ? .max : sum
     }
 
+    private static let kindsAboutFile: Set<String> = [
+        "pkg:metadata/core-properties", "pkg:metadata/thumbnail", "extended-properties", "custom-properties",
+    ]
+
     private func findings(_ context: AnalysisContext, parts: [PartWeight]) -> [Finding] {
         let factory = FindingFactory(module: id)
         func about(_ part: PartName, _ name: String, _ severity: Severity) -> Finding {
             factory.finding(name, severity, arguments: [.part(part)], subjects: [.part(part)])
         }
         var findings = parts.filter(\.isOrphan).map { about($0.name, "orphanPart", .info) }
-        findings += context.graph.partsWithoutContentType.map { about($0, "noContentType", .warning) }
+        findings += context.graph.partsWithoutContentType.filter { !$0.isTrashItem }
+            .map { about($0, "noContentType", .warning) }
         findings += context.graph.brokenRelationships.map { relationship in
             // the root relationships have no source part; "/" stands for the package, as in the reference.
             // The missing target is not repeated: it is free text of the file, not the name of a part.
             let source = relationship.source ?? PartName(rawValue: "/")
+            // whether Excel opens a workbook without the parts about the file was not checked (card A-09, 2.2)
             return factory.finding(
-                "brokenRelationship", .warning, arguments: [.part(source)],
-                subjects: [.relationship(source: source, id: relationship.id)])
+                "brokenRelationship", .warning,
+                form: Self.kindsAboutFile.contains(relationship.kind.rawValue) ? "OfProperties" : "",
+                arguments: [.part(source)], subjects: [.relationship(source: source, id: relationship.id)])
         }
         findings += context.graph.contentTypes.overridesWithoutPart.map {
             about(PartName(rawValue: $0), "overrideWithoutPart", .info)

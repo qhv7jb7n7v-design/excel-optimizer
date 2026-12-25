@@ -590,6 +590,21 @@
     },
     {
       "findings" : [
+
+      ],
+      "module" : "A-09",
+      "report" : {
+        "entries" : [
+
+        ],
+        "isPartial" : false
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
         {
           "code" : "GSHEET-001.origin",
           "message" : {
@@ -646,7 +661,7 @@
       "warning" : 0
     },
     "modules" : {
-      "completed" : 9,
+      "completed" : 10,
       "failed" : 0,
       "skipped" : 0
     },

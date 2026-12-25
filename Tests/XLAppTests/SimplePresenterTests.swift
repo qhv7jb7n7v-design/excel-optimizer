@@ -429,7 +429,7 @@ private func jargon(in value: Any) throws -> [String] {
     /// confirmations and what the modules could not see. The words may be other, so this table pairs them.
     @Test(arguments: [
         "META-001", "PKG-001", "PKG-003", "NAME-001", "LINK-001", "RANGE-001", "RANGE-002", "RANGE-003", "STYLE-002",
-        "STYLE-003", "A-08",
+        "STYLE-003", "A-08", "A-09",
     ])
     func theQuestionWarnsAboutAllThatTheSheetDoes(folder: String) async throws {
         func words(_ code: String, _ kind: SimpleQuestion.Kind) -> UIKey? {
@@ -642,6 +642,23 @@ private func jargon(in value: Any) throws -> [String] {
         #expect(full.lines.count == SimpleFoundScreen.lineLimit && !full.lines.map(\.text).contains("no figure"))
         #expect(full.details.last?.title == l.t(.simpleMore))
         #expect(full.details.last?.items.map(\.title) == ["no figure"])
+    }
+
+    /// Nothing can be saved, but that Excel may not open the workbook is still said, and nothing about a copy is.
+    @Test(arguments: languages)
+    func aRefusedWorkbookThatMayNotOpenSaysSo(language: ReportLanguage) async throws {
+        let words = Localizer(language: language).t(.simpleFoundMayNotOpenRefused)
+        let report = try await report("PKG-003/pos_calcchain.xlsx", language)
+        for finding in [SimpleFinding.refused(.analysisOnly), .noPlan("why")] {
+            func lines(_ report: ReportScreen) -> [SimpleLine] {
+                SimplePresenter(language: language).found(
+                    finding, plan: nil, screen: nil, report: report, hasMacros: false
+                ).lines
+            }
+            #expect(lines(report).count == 1)
+            #expect(lines(mayNotOpen(report)).map(\.text) == [lines(report)[0].text, words])
+            #expect(lines(mayNotOpen(report)).last?.kind == .warning)
+        }
     }
 
     /// "Already compact, no reason to save" is not said when the advanced view has much to give.

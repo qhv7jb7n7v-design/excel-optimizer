@@ -529,6 +529,22 @@
         }
       }
     },
+    "ui.simple.found.mayNotOpen.refused": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may not open this workbook. The reason is below, under “What is wrong with the workbook”."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может не открыть эту книгу. Причина названа ниже, в пункте «Что не так с книгой»."
+          }
+        }
+      }
+    },
     "ui.simple.found.nothingSelected": {
       "localizations": {
         "en": {

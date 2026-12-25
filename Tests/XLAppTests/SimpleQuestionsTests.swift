@@ -670,6 +670,52 @@ private struct RealBook {
         }
     }
 
+    /// A cause of A-09 stays in the copy, so nothing is promised about it.
+    @Test func noCauseOfA09IsPromisedToGo() async throws {
+        let files = try FileManager.default.contentsOfDirectory(
+            at: AnalysisFixtures.url("A-09"), includingPropertiesForKeys: nil
+        ).filter { $0.pathExtension.hasPrefix("xl") }
+        var told = 0
+        for file in files {
+            guard let book = try await RealBook(file), book.proposal.canWrite,
+                book.opening.contains(where: { ProblemCatalog.topic(of: $0) == .opening })
+            else { continue }
+            told += 1
+            let all = Set(book.proposal.opportunities.filter { $0.risk != .high }.map(\.id))
+            for selection in [nil, all] {
+                let plan = checked(
+                    book.proposal, selection: selection, size: book.size, opening: book.opening, threshold: .zero)
+                #expect(
+                    plan.questions.allSatisfy { !$0.fixesOpening && !$0.mightFixOpening }, "\(file.lastPathComponent)")
+            }
+        }
+        #expect(told > 20)
+        // a broken name that goes says nothing about the empty one that stays
+        let book = try #require(try await RealBook(AnalysisFixtures.url("LINK-001/pos_after_names.xlsx")))
+        let empty = Finding(
+            code: FindingCode(rawValue: "A-09.emptyName"), severity: .warning,
+            message: LocalizedText(key: "finding.A-09.emptyName", arguments: [.integer(1), .literal("x")]),
+            subjects: [])
+        let plan = checked(book.proposal, size: book.size, opening: [empty], threshold: .zero)
+        #expect(plan.questions.contains { $0.kind == .names })
+        #expect(plan.questions.allSatisfy { !$0.fixesOpening && !$0.mightFixOpening })
+    }
+
+    /// The advice about empty names, that the removal of unused names may help, is true.
+    @Test func theRemovalOfOrdinaryNamesTakesAnEmptyOne() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let book = try #require(try await RealBook(AnalysisFixtures.url("A-09/pos_name_empty.xlsx")))
+        #expect(book.opening.contains { ProblemCatalog.topic(of: $0) == .opening })
+        let ordinary = ids("NAME-001.ordinary")
+        let copy = folder.url.appending(path: "copy.xlsx")
+        _ = try await book.session.execute(
+            ordinary, granted: Set(book.proposal.requiredConfirmations(for: ordinary)),
+            to: .sibling(copy, overwrite: false), progress: NoExecutionProgress())
+        let after = try #require(try await RealBook(copy)).opening
+        #expect(after.allSatisfy { ProblemCatalog.topic(of: $0) != .opening })
+    }
+
     /// What is said to be fixed is: the copy is written and analysed again. The fixture, once without the lost column
     /// and once with nothing but it, in a name that no formula uses.
     @Test(arguments: [

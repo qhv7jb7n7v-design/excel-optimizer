@@ -87,8 +87,8 @@ import Testing
     @Test(arguments: ReportLanguage.allCases)
     func theModulesHaveNamesAndNotCodes(language: ReportLanguage) async throws {
         let text = IntakeText(localizer: Localizer(language: language))
-        for code in ["A-01", "A-02", "A-03", "A-04", "A-05", "A-06", "A-07", "A-08", "GSHEET-001"] {
-            let line = text.stage(.module(ModuleID(rawValue: code), number: 1, total: 9))
+        for code in ["A-01", "A-02", "A-03", "A-04", "A-05", "A-06", "A-07", "A-08", "A-09", "GSHEET-001"] {
+            let line = text.stage(.module(ModuleID(rawValue: code), number: 1, total: 10))
             #expect(!line.contains(code), "\(line)")
         }
         let (session, _) = await openedSession(AnalysisFixtures.url("GSHEET-001/pos_wont_open.xlsx"))

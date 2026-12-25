@@ -455,6 +455,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case simpleFoundMayNotOpenAsIs = "ui.simple.found.mayNotOpen.asIs"
     case simpleFoundMayNotOpenFixable = "ui.simple.found.mayNotOpen.fixable"
     case simpleFoundMayNotOpenMaybe = "ui.simple.found.mayNotOpen.maybe"
+    case simpleFoundMayNotOpenRefused = "ui.simple.found.mayNotOpen.refused"
     case simpleFoundNothingSelected = "ui.simple.found.nothingSelected"
     case simpleFoundTitle = "ui.simple.found.title"
     case simpleFoundWhatExactly = "ui.simple.found.whatExactly"

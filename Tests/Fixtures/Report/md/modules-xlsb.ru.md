@@ -19,9 +19,25 @@
 ## Сводка
 
 - Ошибок: 0, предупреждений: 7, замечаний: 5
-- Модулей выполнено: 9, с ошибкой: 0, пропущено: 0
+- Модулей выполнено: 10, с ошибкой: 0, пропущено: 0
 
 ## Проблемы
+
+### Книга может не открыться
+
+- Предупреждение: `A-01.noContentType` — Случаев: 7
+  - Не сказано, что хранится в части файла /xl/comments1.bin.
+  - Не сказано, что хранится в части файла /xl/externalLinks/externalLink1.bin.
+  - Не сказано, что хранится в части файла /xl/pivotCache/pivotCacheDefinition1.bin.
+  - Не сказано, что хранится в части файла /xl/pivotTables/pivotTable1.bin.
+  - Не сказано, что хранится в части файла /xl/slicers/slicer1.bin.
+  - Не сказано, что хранится в части файла /xl/styles.bin.
+  - Не сказано, что хранится в части файла /xl/tables/table1.bin.
+  - **Чем грозит**
+    - Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть.
+  - **Что делать**
+    - Согласитесь, чтобы Excel восстановил книгу, и проверьте её содержимое. Исходный файл сохраните.
+  - Объекты: /xl/comments1.bin; /xl/externalLinks/externalLink1.bin; /xl/pivotCache/pivotCacheDefinition1.bin; /xl/pivotTables/pivotTable1.bin; /xl/slicers/slicer1.bin; /xl/styles.bin; /xl/tables/table1.bin
 
 ### Связи
 
@@ -46,22 +62,6 @@
   - **Что делать**
     - Проверьте их в редакторе VBA перед отправкой файла.
   - Объекты: /xl/worksheets/sheet3.bin
-
-### Файл
-
-- Предупреждение: `A-01.noContentType` — Случаев: 7
-  - У части /xl/comments1.bin не указан тип содержимого.
-  - У части /xl/externalLinks/externalLink1.bin не указан тип содержимого.
-  - У части /xl/pivotCache/pivotCacheDefinition1.bin не указан тип содержимого.
-  - У части /xl/pivotTables/pivotTable1.bin не указан тип содержимого.
-  - У части /xl/slicers/slicer1.bin не указан тип содержимого.
-  - У части /xl/styles.bin не указан тип содержимого.
-  - У части /xl/tables/table1.bin не указан тип содержимого.
-  - **Чем грозит**
-    - Excel может потребовать восстановления книги при открытии.
-  - **Что делать**
-    - Откройте книгу в Excel и сохраните заново.
-  - Объекты: /xl/comments1.bin; /xl/externalLinks/externalLink1.bin; /xl/pivotCache/pivotCacheDefinition1.bin; /xl/pivotTables/pivotTable1.bin; /xl/slicers/slicer1.bin; /xl/styles.bin; /xl/tables/table1.bin
 
 ## Модули
 
@@ -205,6 +205,14 @@
 #### Замечания
 
 - `A-08.binaryWorkbook` — Формулы не проверены: в книге .xlsb они хранятся в двоичном виде.
+
+### A-09
+
+Выполнен
+
+Проверка неполная: часть файла не удалось прочитать, или это двоичная книга .xlsb.
+
+Находок нет.
 
 ### GSHEET-001
 

@@ -1,4 +1,5 @@
 import XLCore
+import XLModules
 
 /// The topics of "Problems" (design 5.2, section 9), in the order they are listed.
 public enum ProblemTopic: String, CaseIterable, Sendable {
@@ -21,7 +22,13 @@ public struct ProblemKind: Sendable, Equatable {
 /// `problem.<code>.why` and `problem.<code>.advice`.
 public enum ProblemCatalog {
     public static let kinds: [ProblemKind] =
-        kinds(.opening, [("A-08.lostLinks", nil), ("A-08.lostColumns", nil), ("GSHEET-001.mayNotOpen", nil)])
+        kinds(
+            .opening,
+            [
+                ("A-08.lostLinks", nil), ("A-08.lostColumns", nil), ("GSHEET-001.mayNotOpen", nil),
+                ("A-01.noContentType", nil), ("A-01.brokenRelationship", nil), ("A-02.sheetPartMissing", nil),
+                ("A-02.duplicateSheetName", nil),
+            ] + OpeningRule.allCases.map { ("A-09.\($0.rawValue)", nil) })
         + kinds(
             .formulas,
             [
@@ -69,15 +76,15 @@ public enum ProblemCatalog {
         + kinds(
             .sheets,
             [
-                ("A-02.noVisibleSheet", nil), ("A-02.sheetPartMissing", nil), ("A-02.duplicateSheetName", nil),
+                ("A-02.noVisibleSheet", nil),
                 ("A-02.sheetRelationshipUnexpected", nil), ("A-02.sheetRelationshipUnlisted", nil),
                 ("A-02.hiddenSheets", nil), ("A-02.veryHiddenSheets", nil), ("A-02.largeDimension", nil),
             ])
         + kinds(
             .file,
             [
-                ("A-01.orphanPart", nil), ("A-01.noContentType", nil), ("A-01.brokenRelationship", nil),
-                ("A-01.overrideWithoutPart", nil), ("A-02.vbaInNonMacroWorkbook", nil), ("A-02.vbaProjectNotCfb", nil),
+                ("A-01.orphanPart", nil), ("A-01.overrideWithoutPart", nil), ("A-02.vbaInNonMacroWorkbook", nil),
+                ("A-02.vbaProjectNotCfb", nil),
                 ("A-03.exactDuplicates", nil), ("A-03.sameBytesAsOrphan", nil), ("A-03.oversizedResolution", nil),
                 ("A-03.uncompressedBitmap", nil), ("A-03.formatMismatch", nil), ("A-03.brokenImageReference", nil),
             ])
@@ -89,12 +96,22 @@ public enum ProblemCatalog {
     /// The cause stands in defined names. An operation may remove those that nothing uses, and then Excel opens the
     /// copy (checked 24.12.2026); formulas in cells and rules stay as they are.
     static func isInNames(_ finding: Finding) -> Bool {
-        ["finding.A-08.lostLinksInNames", "finding.A-08.lostColumnsInNames"].contains(finding.message.key)
+        ["finding.A-08.lostLinksInNames", "finding.A-08.lostColumnsInNames", "finding.A-09.emptyName"]
+            .contains(finding.message.key)
     }
+
+    /// Forms of a finding that do not keep Excel from opening the workbook, though the others of the same code do
+    /// (card A-09, 2.2): they stay under their old topics and have their own two texts,
+    /// `problem.<code>.whyMinor` and `.adviceMinor`.
+    private static let minor: [String: ProblemTopic] = [
+        "finding.A-01.brokenRelationshipOfProperties": .file, "finding.A-02.sheetPartMissingWithoutLink": .sheets,
+    ]
+
+    static func isMinor(_ finding: Finding) -> Bool { minor[finding.message.key] != nil }
 
     /// nil when the finding is only a note.
     public static func topic(of finding: Finding) -> ProblemTopic? {
-        byCode[finding.code]?.topic ?? (finding.severity == .info ? nil : .file)
+        minor[finding.message.key] ?? byCode[finding.code]?.topic ?? (finding.severity == .info ? nil : .file)
     }
 
     /// For the JSON report: `topic` of a finding.

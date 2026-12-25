@@ -19,12 +19,18 @@ An optimized copy cannot be saved because:
 ## Summary
 
 - Errors: 0, warnings: 4, notes: 3
-- Modules completed: 9, failed: 0, skipped: 0
+- Modules completed: 10, failed: 0, skipped: 0
 
 ## Problems
 
 ### The workbook may not open
 
+- Warning: `A-01.brokenRelationship` — A part that /xl/workbook.xml refers to is missing from the file.
+  - **What it can lead to**
+    - Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair.
+  - **What to do**
+    - Take the workbook from a backup, or create it again in the program it came from.
+  - Objects: relationship rIdL2 of /xl/workbook.xml
 - Warning: `A-08.lostLinks` — Sheet Sheet1: formulas with a link the workbook does not have: 2. First addresses: A2, A3.
   - **What it can lead to**
     - A formula or a name refers to a link to another workbook that is not in the file. In our check Excel did not open such a workbook.
@@ -59,15 +65,6 @@ An optimized copy cannot be saved because:
     - Unused names and links cannot be removed from this workbook.
   - **What to do**
     - Open the workbook in Excel and check its links.
-
-### File
-
-- Warning: `A-01.brokenRelationship` — A relationship from /xl/workbook.xml points to a part that is not in the file.
-  - **What it can lead to**
-    - Excel may repair the workbook when it opens it.
-  - **What to do**
-    - Open the workbook in Excel and save it again.
-  - Objects: relationship rIdL2 of /xl/workbook.xml
 
 ## Modules
 
@@ -270,6 +267,14 @@ Completed
 | Reference to another workbook | 3 | 1 |
 | Reference to another workbook through a name | 1 | 1 |
 | Reference to another workbook by its path | 1 | 1 |
+
+### A-09
+
+Completed
+
+No known reason why Excel might not open the workbook was found.
+
+No findings.
 
 ### GSHEET-001
 

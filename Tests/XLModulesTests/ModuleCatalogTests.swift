@@ -12,7 +12,7 @@ private struct QuietLog: CoreLog {
         let result = try await runner.run(Fixtures.url("A-01/pos_shared_image.xlsx"))
         #expect(
             result.snapshot.modules.map(\.module.rawValue) == [
-                "A-01", "A-02", "A-03", "A-04", "A-05", "A-06", "A-07", "A-08", "GSHEET-001",
+                "A-01", "A-02", "A-03", "A-04", "A-05", "A-06", "A-07", "A-08", "A-09", "GSHEET-001",
             ])
         #expect(result.snapshot.modules.allSatisfy { $0.status == .completed })
     }

@@ -5430,6 +5430,22 @@
         "en": {
           "stringUnit": {
             "state": "translated",
+            "value": "Take the workbook from a backup, or create it again in the program it came from."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возьмите книгу из резервной копии или создайте её заново в программе, из которой она получена."
+          }
+        }
+      }
+    },
+    "problem.A-01.brokenRelationship.adviceMinor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
             "value": "Open the workbook in Excel and save it again."
           }
         },
@@ -5446,13 +5462,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel may repair the workbook when it opens it."
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel может потребовать восстановления книги при открытии."
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-01.brokenRelationship.whyMinor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The content of the sheets does not depend on it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На содержимое листов это не влияет."
           }
         }
       }
@@ -5462,13 +5494,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open the workbook in Excel and save it again."
+            "value": "Let Excel repair the workbook and check its content. Keep the original file."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Откройте книгу в Excel и сохраните заново."
+            "value": "Согласитесь, чтобы Excel восстановил книгу, и проверьте её содержимое. Исходный файл сохраните."
           }
         }
       }
@@ -5478,13 +5510,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel may repair the workbook when it opens it."
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel может потребовать восстановления книги при открытии."
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
           }
         }
       }
@@ -5622,13 +5654,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rename one of the sheets."
+            "value": "Rename one of the sheets in the program that made the workbook."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Переименуйте один из листов."
+            "value": "Переименуйте один из листов в программе, где создана книга."
           }
         }
       }
@@ -5638,13 +5670,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel may repair the workbook when it opens it."
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel может потребовать восстановления книги при открытии."
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
           }
         }
       }
@@ -5942,13 +5974,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Take the workbook from a backup or let Excel repair it."
+            "value": "Take the workbook from a backup, or create it again in the program it came from."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Возьмите книгу из резервной копии или восстановите в Excel."
+            "value": "Возьмите книгу из резервной копии или создайте её заново в программе, из которой она получена."
+          }
+        }
+      }
+    },
+    "problem.A-02.sheetPartMissing.adviceMinor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check this sheet in Excel. If data are missing, take the workbook from a backup."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверьте этот лист в Excel. Если данных не хватает, возьмите книгу из резервной копии."
           }
         }
       }
@@ -5958,13 +6006,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The content of the sheet is lost."
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Содержимое листа потеряно."
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-02.sheetPartMissing.whyMinor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If this sheet held data, they are not in the file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если на этом листе были данные, в файле их нет."
           }
         }
       }
@@ -7702,13 +7766,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The cause is in the original workbook: formulas are not changed, so the copy will behave the same."
+            "value": "The cause is in the original workbook, and the copy will behave the same."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Причина в исходной книге: формулы мы не меняем, поэтому копия поведёт себя так же."
+            "value": "Причина – в исходной книге, копия поведёт себя так же."
           }
         }
       }

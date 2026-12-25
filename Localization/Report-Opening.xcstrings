@@ -1,0 +1,1814 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "finding.A-09.argumentCount": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: formulas where FLOOR or CEILING has a wrong number of arguments: %2$lld. First cells: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: формул, где у функции ОКРВНИЗ или ОКРВВЕРХ неверное число аргументов, – %2$lld. Первые ячейки: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.argumentCountInNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names with a formula where FLOOR or CEILING has a wrong number of arguments: %1$lld. For example: %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имён с формулой, где у функции ОКРВНИЗ или ОКРВВЕРХ неверное число аргументов, – %1$lld. Например: %2$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.argumentCountNoPlace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: formulas where FLOOR or CEILING has a wrong number of arguments: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: формул, где у функции ОКРВНИЗ или ОКРВВЕРХ неверное число аргументов, – %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.badAddress": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: formulas with an address Excel does not understand: %2$lld. First cells: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: формул с адресом, который Excel не понимает, – %2$lld. Первые ячейки: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.badAddressInNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names with an address Excel does not understand: %1$lld. For example: %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имён с адресом, который Excel не понимает, – %1$lld. Например: %2$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.badAddressNoPlace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: formulas with an address Excel does not understand: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: формул с адресом, который Excel не понимает, – %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.cellOrder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: cells or rows out of order: %2$lld. First cells: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: ячеек или строк, записанных не по порядку, – %2$lld. Первые ячейки: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.damagedPart": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The main part of the workbook is damaged: it holds the list of sheets and the names."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повреждена основная часть книги: в ней список листов и имена."
+          }
+        }
+      }
+    },
+    "finding.A-09.damagedPartSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: its content in the file is damaged."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: его содержимое в файле повреждено."
+          }
+        }
+      }
+    },
+    "finding.A-09.damagedPartStrings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part of the file with the texts of cells is damaged."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повреждена часть файла с текстами ячеек."
+          }
+        }
+      }
+    },
+    "finding.A-09.damagedPartStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part of the file with the formatting of cells is damaged."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повреждена часть файла с оформлением ячеек."
+          }
+        }
+      }
+    },
+    "finding.A-09.damagedPartTable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: a table of this sheet is damaged in the file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: таблица на этом листе в файле повреждена."
+          }
+        }
+      }
+    },
+    "finding.A-09.elementOrder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: the settings of the sheet are in the wrong order."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: настройки листа записаны в неверном порядке."
+          }
+        }
+      }
+    },
+    "finding.A-09.elementOrderInStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats of conditional formatting or tables written in the wrong order: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оформлений условного форматирования или таблиц, записанных в неверном порядке, – %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.emptyAnchor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: drawings of which only an empty place is left: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: рисунков, от которых осталось только пустое место, – %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.emptyAnchorInBook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drawings of which only an empty place is left: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рисунков, от которых осталось только пустое место, – %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.emptyFilterValue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: empty values in filter lists: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: пустых значений в списках фильтра – %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.emptyList": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: empty lists of buttons or sparklines: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: пустых списков кнопок или спарклайнов (мини-графиков в ячейках) – %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.emptyName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names that point to nothing: %1$lld. For example: %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имён, которые ни на что не указывают, – %1$lld. Например: %2$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.emptyRules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: areas of conditional formatting without a single rule: %2$lld. First ranges: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: областей условного форматирования, для которых нет ни одного правила, – %2$lld. Первые диапазоны: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.emptyRulesNoPlace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: areas of conditional formatting without a single rule: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: областей условного форматирования, для которых нет ни одного правила, – %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.emptyRun": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty formatted pieces inside the text of cells: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пустых оформленных кусков внутри текста ячеек – %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.filterOrder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: filters with dates and text in the wrong order: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: фильтров, где даты и текст записаны в неверном порядке, – %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.fontSize": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonts with a size outside 1 to 409: %1$lld. For example: %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шрифтов с размером вне пределов от 1 до 409 – %1$lld. Например: %2$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.fontSizeNoPlace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonts without a size, or with one that cannot be read: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шрифтов без размера или с размером, который не читается, – %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.frozenPane": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: the frozen rows or columns are written wrongly."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: закреплённые строки или столбцы записаны с ошибкой."
+          }
+        }
+      }
+    },
+    "finding.A-09.longFontName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonts with a name longer than 31 characters: %1$lld. For example: %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шрифтов с названием длиннее 31 знака – %1$lld. Например: %2$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.longHeader": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: a header or footer is longer than 255 characters, formatting codes included."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: колонтитул длиннее 255 знаков вместе со знаками оформления."
+          }
+        }
+      }
+    },
+    "finding.A-09.longSheetName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheets with a name longer than 31 characters: %1$lld. For example: %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Листов с именем длиннее 31 знака – %1$lld. Например: %2$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.longText": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texts in cells longer than 32,767 characters: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текстов в ячейках длиннее 32 767 знаков – %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.mergeOverlap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: merged areas that overlap others: %2$lld. First ranges: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: объединённых областей, которые накладываются на другие, – %2$lld. Первые диапазоны: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.missingRuleFormat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: conditional formatting rules with a format the workbook does not have: %2$lld. First ranges: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: правил условного форматирования с оформлением, которого в книге нет, – %2$lld. Первые диапазоны: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.missingRuleFormatNoPlace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: conditional formatting rules with a format the workbook does not have: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: правил условного форматирования с оформлением, которого в книге нет, – %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.nameSeparator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names whose ranges are separated by a wrong character: %1$lld. For example: %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имён, в которых области разделены неверным знаком, – %1$lld. Например: %2$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.nameWithoutSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names that give cells without a sheet: %1$lld. For example: %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имён, в которых указаны ячейки, но не указан лист, – %1$lld. Например: %2$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.notNumber": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: cells that hold something else instead of a number: %2$lld. First cells: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: ячеек, в которых вместо числа записано что-то другое, – %2$lld. Первые ячейки: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.numberFormat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Number formats with an unclosed quote: %1$lld. For example: %2$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Числовых форматов с незакрытой кавычкой – %1$lld. Например: %2$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.pivotError": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: errors in the saved data of a pivot table that Excel does not know: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: ошибок в сохранённых данных сводной таблицы, которых Excel не знает, – %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.pivotErrorInBook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Errors in the saved data of a pivot table that Excel does not know: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибок в сохранённых данных сводной таблицы, которых Excel не знает, – %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.pivotTypes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: pivot table fields whose saved data are described wrongly: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: полей сводной таблицы, чьи сохранённые данные описаны неверно, – %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.pivotTypesInBook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pivot table fields whose saved data are described wrongly: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полей сводной таблицы, чьи сохранённые данные описаны неверно, – %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.shapeGroup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: groups of shapes written wrongly: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: групп фигур, записанных с ошибкой, – %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.shapeGroupInBook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Groups of shapes written wrongly: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Групп фигур, записанных с ошибкой, – %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.totalsRow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: formulas in a total row that the table itself says nothing about: %2$lld. First cells: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: формул в строке итогов, о которых ничего не сказано в самой таблице, – %2$lld. Первые ячейки: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.validationLostSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: data validations (such as drop-down lists) that refer to a deleted sheet: %2$lld. First cells: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: проверок данных (например, раскрывающихся списков), которые ссылаются на удалённый лист, – %2$lld. Первые ячейки: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.validationLostSheetNoPlace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: data validations (such as drop-down lists) that refer to a deleted sheet: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: проверок данных (например, раскрывающихся списков), которые ссылаются на удалённый лист, – %2$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.validationTable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: data validations (such as drop-down lists) that refer to a table by its name: %2$lld. First cells: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: проверок данных (например, раскрывающихся списков), которые ссылаются на таблицу по имени, – %2$lld. Первые ячейки: %3$@."
+          }
+        }
+      }
+    },
+    "finding.A-09.validationTableNoPlace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: data validations (such as drop-down lists) that refer to a table by its name: %2$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: проверок данных (например, раскрывающихся списков), которые ссылаются на таблицу по имени, – %2$lld."
+          }
+        }
+      }
+    },
+    "md.a09.found": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There are reasons why Excel may not open the workbook. They are listed under “Problems”."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Найдены причины, по которым Excel может не открыть книгу. Они названы в разделе «Проблемы»."
+          }
+        }
+      }
+    },
+    "md.a09.none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No known reason why Excel might not open the workbook was found."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Известных причин, по которым Excel мог бы не открыть книгу, не найдено."
+          }
+        }
+      }
+    },
+    "md.a09.partial": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The check is incomplete: a part of the file could not be read, or this is a binary .xlsb workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка неполная: часть файла не удалось прочитать, или это двоичная книга .xlsb."
+          }
+        }
+      }
+    },
+    "md.module.A-09": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whether Excel opens the workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откроется ли книга в Excel"
+          }
+        }
+      }
+    },
+    "problem.A-09.argumentCount.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correct the formulas in the program that made the workbook: these functions need two arguments, the number and the significance."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправьте формулы в программе, где создана книга: этим функциям нужны два аргумента – число и точность."
+          }
+        }
+      }
+    },
+    "problem.A-09.argumentCount.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.badAddress.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Correct the addresses in these formulas or names in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправьте адреса в этих формулах или именах в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.badAddress.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.cellOrder.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the workbook in the program that made it and save it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте книгу в программе, где она создана, и сохраните заново."
+          }
+        }
+      }
+    },
+    "problem.A-09.cellOrder.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.damagedPart.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take the workbook from a backup, or create it again in the program it came from."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возьмите книгу из резервной копии или создайте её заново в программе, из которой она получена."
+          }
+        }
+      }
+    },
+    "problem.A-09.damagedPart.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.elementOrder.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let Excel repair the workbook and check how the sheets look. Keep the original file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Согласитесь, чтобы Excel восстановил книгу, и проверьте вид листов. Исходный файл сохраните."
+          }
+        }
+      }
+    },
+    "problem.A-09.elementOrder.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyAnchor.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Insert these drawings again in the program that made the workbook, or create the workbook again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вставьте эти рисунки заново в программе, где создана книга, или создайте книгу ещё раз."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyAnchor.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyFilterValue.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear the filter on this sheet in the program that made the workbook and set it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снимите фильтр на этом листе в программе, где создана книга, и задайте его снова."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyFilterValue.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyList.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Let Excel repair the workbook and check the buttons and sparklines of this sheet. Keep the original file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Согласитесь, чтобы Excel восстановил книгу, и проверьте на этом листе кнопки и спарклайны. Исходный файл сохраните."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyList.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyName.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete these names in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалите эти имена в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyName.adviceNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If nothing uses these names, try the removal of unused names (it needs your confirmation) and check the copy in Excel. Otherwise delete them in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если этими именами ничто не пользуется, попробуйте удаление неиспользуемых имён (нужно подтверждение) и проверьте копию в Excel. Иначе удалите их в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyName.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyRules.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear the conditional formatting of these cells in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалите условное форматирование этих ячеек в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyRules.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyRun.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the program that made the workbook, type again the texts where some characters are formatted differently from the rest."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В программе, где создана книга, введите заново тексты, в которых часть знаков оформлена иначе, чем остальные."
+          }
+        }
+      }
+    },
+    "problem.A-09.emptyRun.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.filterOrder.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear the filter on this sheet in the program that made the workbook and set it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снимите фильтр на этом листе в программе, где создана книга, и задайте его снова."
+          }
+        }
+      }
+    },
+    "problem.A-09.filterOrder.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.fontSize.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the program that made the workbook, set an ordinary font size for these cells."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В программе, где создана книга, задайте этим ячейкам обычный размер шрифта."
+          }
+        }
+      }
+    },
+    "problem.A-09.fontSize.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.frozenPane.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unfreeze the panes in the program that made the workbook and freeze them again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Снимите закрепление областей в программе, где создана книга, и задайте его снова."
+          }
+        }
+      }
+    },
+    "problem.A-09.frozenPane.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.longFontName.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the program that made the workbook, choose another font for these cells."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В программе, где создана книга, выберите для этих ячеек другой шрифт."
+          }
+        }
+      }
+    },
+    "problem.A-09.longFontName.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.longHeader.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorten the header or footer of this sheet in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сократите колонтитул этого листа в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.longHeader.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.longSheetName.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorten the names of these sheets in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сократите имена этих листов в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.longSheetName.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.longText.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the program that made the workbook, find the longest texts and split each into several cells."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В программе, где создана книга, найдите самые длинные тексты и разделите каждый на несколько ячеек."
+          }
+        }
+      }
+    },
+    "problem.A-09.longText.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.mergeOverlap.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unmerge these cells in the program that made the workbook and merge them again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отмените объединение этих ячеек в программе, где создана книга, и объедините их снова."
+          }
+        }
+      }
+    },
+    "problem.A-09.mergeOverlap.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.missingRuleFormat.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete these rules in the program that made the workbook and set them again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Удалите эти правила в программе, где создана книга, и задайте их заново."
+          }
+        }
+      }
+    },
+    "problem.A-09.missingRuleFormat.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.nameSeparator.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set these names again in the program that made the workbook. Print_Titles are the rows and columns printed on every page: set them in the page setup."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задайте эти имена заново в программе, где создана книга. Print_Titles – это строки и столбцы, которые печатаются на каждой странице: их задают в параметрах страницы."
+          }
+        }
+      }
+    },
+    "problem.A-09.nameSeparator.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.nameWithoutSheet.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add the sheet to these names, for example =Sheet1!$A$1, in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавьте в эти имена лист, например =Лист1!$A$1, в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.nameWithoutSheet.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.notNumber.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the values of these cells again in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите значения этих ячеек заново в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.notNumber.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.numberFormat.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the program that made the workbook, choose another number format for the cells with this one."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В программе, где создана книга, выберите для ячеек с таким форматом другой числовой формат."
+          }
+        }
+      }
+    },
+    "problem.A-09.numberFormat.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.pivotError.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create the pivot table again in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте сводную таблицу заново в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.pivotError.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.pivotTypes.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create the pivot table again in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте сводную таблицу заново в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.pivotTypes.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.shapeGroup.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create these groups of shapes again in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте эти группы фигур заново в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.shapeGroup.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.totalsRow.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn the total row of the table off in the program that made the workbook, and on again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключите строку итогов таблицы в программе, где создана книга, и включите её снова."
+          }
+        }
+      }
+    },
+    "problem.A-09.totalsRow.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.validationLostSheet.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the program that made the workbook, choose another source for these data validations or delete them."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В программе, где создана книга, укажите для этих проверок данных другой источник или удалите их."
+          }
+        }
+      }
+    },
+    "problem.A-09.validationLostSheet.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.validationTable.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the program that made the workbook, give these data validations an ordinary range, for example =Sheet1!$A$2:$A$10."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В программе, где создана книга, укажите в этих проверках данных обычный диапазон, например =Лист1!$A$2:$A$10."
+          }
+        }
+      }
+    },
+    "problem.A-09.validationTable.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

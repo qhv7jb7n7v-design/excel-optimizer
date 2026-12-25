@@ -15,7 +15,7 @@
 ## Summary
 
 - Errors: 0, warnings: 3, notes: 3
-- Modules completed: 9, failed: 0, skipped: 0
+- Modules completed: 10, failed: 0, skipped: 0
 
 ## Problems
 
@@ -243,6 +243,14 @@ Completed
 | data validation | Reference to another workbook | 1 |
 | chart | Lost reference (\#REF! in the formula) | 1 |
 | sparkline | Lost reference (\#REF! in the formula) | 1 |
+
+### A-09
+
+Completed
+
+No known reason why Excel might not open the workbook was found.
+
+No findings.
 
 ### GSHEET-001
 

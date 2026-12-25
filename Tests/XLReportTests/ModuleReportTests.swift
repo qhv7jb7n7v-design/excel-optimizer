@@ -41,6 +41,8 @@ private let moduleCodes: [String: [String]] = [
     "GSHEET-001": [
         "mayNotOpen", "unknownFunctions", "frozenFormulas", "frozenErrors", "textFormats", "unknownSaved", "origin",
     ],
+    // A-09 (1.1): why Excel may not open the workbook
+    "A-09": OpeningRule.allCases.map(\.rawValue),
     "RANGE-001": [
         "tail", "tailNoData", "noDataCleared", "formatDependentFormulas", "binaryWorkbook", "unreadableSheet",
         "unsupportedEncoding", "limitExceeded", "keptVisible", "keptProtected",
@@ -194,7 +196,7 @@ private func report(of url: URL) async throws -> AnalysisReport {
     }
 
     /// The text of every finding of the fixtures takes its arguments: the fallback of `Localizer` is the key.
-    @Test(arguments: ["A-01", "A-02", "A-03", "A-04", "A-08", "GSHEET-001"])
+    @Test(arguments: ["A-01", "A-02", "A-03", "A-04", "A-08", "A-09", "GSHEET-001"])
     func findingsOfTheFixturesAreWorded(set: String) async throws {
         for url in try Fixtures.files(set) {
             let report = try await report(of: url)
@@ -226,6 +228,8 @@ private func report(of url: URL) async throws -> AnalysisReport {
             ("A-08/pos_lost_in_names.xlsx", "modules-formula-names"),
             ("A-08/pos_places.xlsx", "modules-formula-places"),
             ("A-08/pos_saved_errors.xlsx", "modules-formula-errors"),
+            ("A-09/pos_name_empty.xlsx", "modules-opening-names"),
+            ("A-09/pos_formula_arguments.xlsx", "modules-opening-sheet"),
         ], ReportLanguage.allCases)
     func golden(fixture: (path: String, name: String), language: ReportLanguage) async throws {
         let text = MarkdownRenderer(language: language, sections: ReportSections.release01).render(

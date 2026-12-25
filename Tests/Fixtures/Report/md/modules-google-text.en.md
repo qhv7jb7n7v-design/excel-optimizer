@@ -15,7 +15,7 @@
 ## Summary
 
 - Errors: 0, warnings: 0, notes: 3
-- Modules completed: 9, failed: 0, skipped: 0
+- Modules completed: 10, failed: 0, skipped: 0
 
 ## Problems
 
@@ -206,6 +206,14 @@ Completed
 | Item | Cells | Sheets |
 | --- | ---: | ---: |
 | Cells with formulas | 15 |  |
+
+No findings.
+
+### A-09
+
+Completed
+
+No known reason why Excel might not open the workbook was found.
 
 No findings.
 

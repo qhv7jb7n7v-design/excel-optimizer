@@ -136,11 +136,13 @@ struct SimplePresenter: Sendable {
             return SimpleFoundScreen(title: string(.optimizeLoading), lines: [])
         case .refused(let refusal):
             return SimpleFoundScreen(
-                title: string(.simpleRefusedTitle), lines: [SimpleLine(text: string(Self.key(refusal)))],
+                title: string(.simpleRefusedTitle),
+                lines: [SimpleLine(text: string(Self.key(refusal)))] + mayNotOpen(report),
                 details: problems)
         case .noPlan(let words):
             return SimpleFoundScreen(
-                title: string(.simpleNoPlanTitle), lines: [SimpleLine(text: words)], details: problems)
+                title: string(.simpleNoPlanTitle), lines: [SimpleLine(text: words)] + mayNotOpen(report),
+                details: problems)
         case .compact where plan?.hasMoreInAdvanced == true:
             return SimpleFoundScreen(
                 title: string(.simpleCompactAdvancedTitle),
@@ -177,6 +179,11 @@ struct SimplePresenter: Sendable {
         return SimpleFoundScreen(
             title: string(.simpleFoundTitle), sizes: screen?.total.map(sizes), lines: lines,
             details: whatExactly(taken) + problems + failed)
+    }
+
+    /// Without a plan there is no copy to speak of.
+    private func mayNotOpen(_ report: ReportScreen) -> [SimpleLine] {
+        report.mayNotOpen ? [SimpleLine(kind: .warning, text: string(.simpleFoundMayNotOpenRefused))] : []
     }
 
     private func mayNotOpen(_ report: ReportScreen, _ plan: SimplePlan?) -> [SimpleLine] {

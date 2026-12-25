@@ -16,6 +16,10 @@ extension StructureRun {
         "mixedConformance",
     ]
 
+    /// `sheetPartMissing` of a sheet whose link is empty: Excel opens such a workbook and refuses one where the link
+    /// leads nowhere (card A-09, 2.2).
+    private static let withoutLink = "sheetPartMissingWithoutLink"
+
     static func severity(_ name: String) -> Severity {
         warnings.contains(name) ? .warning : .info
     }
@@ -24,7 +28,9 @@ extension StructureRun {
         var found: [Finding] = []
         let factory = FindingFactory(module: ModuleID(rawValue: "A-02"))
         func add(_ name: String, _ arguments: [TextArgument] = [], _ subjects: [ObjectRef] = []) {
-            found.append(factory.finding(name, Self.severity(name), arguments: arguments, subjects: subjects))
+            let (name, form) = name == Self.withoutLink ? ("sheetPartMissing", "WithoutLink") : (name, "")
+            found.append(
+                factory.finding(name, Self.severity(name), form: form, arguments: arguments, subjects: subjects))
         }
         func addCounted(_ name: String, _ count: Int, _ subjects: [ObjectRef] = []) {
             if count > 0 { add(name, [.integer(Int64(count))], subjects) }
@@ -70,7 +76,10 @@ extension StructureRun {
             return [sheet.part.map { .part($0) } ?? .literal("?")]
         }
         for (name, position) in sheetNotes {
-            add(name, nameArgument(report.sheets[position]), subject(position).map { [$0] } ?? [])
+            let hasLink = context.sheets.entries[position].relationshipId?.isEmpty == false
+            add(
+                name == "sheetPartMissing" && !hasLink ? Self.withoutLink : name, nameArgument(report.sheets[position]),
+                subject(position).map { [$0] } ?? [])
         }
         for relationship in unlisted {
             add("sheetRelationshipUnlisted", [], main.map { [.relationship(source: $0, id: relationship.id)] } ?? [])

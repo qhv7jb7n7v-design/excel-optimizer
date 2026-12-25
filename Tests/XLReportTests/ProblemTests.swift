@@ -59,6 +59,34 @@ private func problems(_ findings: [Finding], _ language: ReportLanguage) async t
         }
     }
 
+    /// A lost link of the properties of the file, or a sheet without a link, does not keep a workbook from opening.
+    @Test(arguments: ReportLanguage.allCases)
+    func theHarmlessFormOfACauseHasItsOwnTopicAndWords(language: ReportLanguage) throws {
+        let localizer = Localizer(language: language)
+        for (code, form, topic) in [
+            ("A-01.brokenRelationship", "OfProperties", ProblemTopic.file),
+            ("A-02.sheetPartMissing", "WithoutLink", .sheets),
+        ] {
+            func problem(_ form: String) throws -> (ProblemTopic, ProblemDigest.Problem) {
+                let arguments: [TextArgument] = [.literal("X")]
+                let digest = ProblemDigest(
+                    [
+                        Finding(
+                            code: FindingCode(rawValue: code), severity: .warning,
+                            message: LocalizedText(key: "finding.\(code)\(form)", arguments: arguments), subjects: [])
+                    ], localizer: localizer, redaction: testRedaction(.userJSON), describe: { _ in "" })
+                let first = try #require(digest.topics.first)
+                return (first.topic, try #require(first.problems.first))
+            }
+            let (cause, harmless) = (try problem(""), try problem(form))
+            #expect(cause.0 == .opening && harmless.0 == topic)
+            #expect(cause.1.why != harmless.1.why && cause.1.head != harmless.1.head)
+            for text in [harmless.1.why, harmless.1.advice, harmless.1.head] {
+                #expect(text?.contains("problem.") == false && text?.contains("finding.") == false)
+            }
+        }
+    }
+
     @Test func aWarningNobodyKnowsIsAProblemOfTheFileAndANoteIsNot() {
         #expect(ProblemCatalog.topic(of: finding("X-09.new", .warning)) == .file)
         #expect(ProblemCatalog.topic(of: finding("X-09.new", .error)) == .file)

@@ -1,6 +1,6 @@
 import XLCore
 
-/// "The workbook may not open in Excel" (cards A-08 and GSHEET-001): what to show before a copy is saved, so that the
+/// "The workbook may not open in Excel" (cards A-08, A-09 and GSHEET-001): what to show before a copy is saved, so that the
 /// fault of the original is not taken for ours. It is a notice, not a question: nothing depends on the answer.
 public struct OpeningWarning: Sendable, Equatable {
     public let title: String

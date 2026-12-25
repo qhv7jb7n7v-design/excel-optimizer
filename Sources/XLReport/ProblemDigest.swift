@@ -86,12 +86,14 @@ public struct ProblemDigest: Sendable {
         if subjects.count > placeLimit { places.append(more(subjects.count - placeLimit)) }
 
         let kind = ProblemCatalog.kind(of: code)
-        let advice = findings.allSatisfy(ProblemCatalog.isInNames) ? "adviceNames" : "advice"
+        // one topic never has both forms of a code
+        let form = findings.allSatisfy(ProblemCatalog.isMinor) ? "Minor" : ""
+        let advice = findings.allSatisfy(ProblemCatalog.isInNames) ? "adviceNames" : "advice" + form
         return Problem(
             code: code, severity: severity, head: head, wordings: listed,
             whyLabel: localizer.string(severity == .info ? "md.problems.whyNote" : "md.problems.why"),
             adviceLabel: localizer.string("md.problems.advice"),
-            why: kind.map { _ in localizer.string("problem.\(code.rawValue).why") },
+            why: kind.map { _ in localizer.string("problem.\(code.rawValue).why\(form)") },
             advice: kind.map { _ in localizer.string("problem.\(code.rawValue).\(advice)") }, places: places,
             fix: kind?.operation.map { localizer.string("md.optimize.opname.\($0.rawValue)") })
     }

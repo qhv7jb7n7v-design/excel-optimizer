@@ -114,7 +114,7 @@ private let link = ExternalLinkInfo(
     }
 
     @Test(
-        arguments: ["A-01", "A-02", "A-03", "A-08", "GSHEET-001"], ReportLanguage.allCases)
+        arguments: ["A-01", "A-02", "A-03", "A-08", "A-09", "GSHEET-001"], ReportLanguage.allCases)
     func everyFixtureGivesSectionsWithoutKeys(set: String, language: ReportLanguage) async throws {
         for url in try Fixtures.files(set) {
             let runner = AnalysisRunner(analyzers: ModuleCatalog.release01, limits: ReadLimits(), log: QuietLog())

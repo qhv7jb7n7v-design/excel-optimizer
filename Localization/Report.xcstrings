@@ -6,13 +6,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A relationship from %1$@ points to a part that is not in the file."
+            "value": "A part that %1$@ refers to is missing from the file."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Связь из %1$@ ведёт к части, которой нет в файле."
+            "value": "В файле не хватает части, на которую ссылается %1$@."
           }
         }
       }
@@ -22,13 +22,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The part %1$@ has no content type."
+            "value": "The file does not say what its part %1$@ holds."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "У части %1$@ не указан тип содержимого."
+            "value": "Не сказано, что хранится в части файла %1$@."
           }
         }
       }
@@ -4225,6 +4225,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Макросы прочитать не удалось, имена стилей в них не проверены."
+          }
+        }
+      }
+    },
+    "finding.A-01.brokenRelationshipOfProperties": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The details of the workbook (author, dates) or its preview picture are missing from the file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле не хватает сведений о книге (автор, даты) или её миниатюры."
+          }
+        }
+      }
+    },
+    "finding.A-02.sheetPartMissingWithoutLink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@” is in the list of sheets but has no content."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@» есть в списке листов, но содержимого у него нет."
           }
         }
       }

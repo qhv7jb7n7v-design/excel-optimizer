@@ -593,6 +593,87 @@
     },
     {
       "findings" : [
+        {
+          "code" : "A-09.cellOrder",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "sensitive",
+                "text" : {
+                  "sensitivity" : "userName",
+                  "value" : "Tabelle1"
+                }
+              },
+              {
+                "kind" : "integer",
+                "value" : 1
+              },
+              {
+                "kind" : "literal",
+                "token" : "A0"
+              }
+            ],
+            "key" : "finding.A-09.cellOrder"
+          },
+          "severity" : "warning",
+          "subjects" : [
+            {
+              "kind" : "sheet",
+              "sheet" : {
+                "kind" : "part",
+                "part" : "/xl/worksheets/sheet1.xml"
+              }
+            }
+          ]
+        },
+        {
+          "code" : "A-09.longText",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "integer",
+                "value" : 1
+              }
+            ],
+            "key" : "finding.A-09.longText"
+          },
+          "severity" : "warning",
+          "subjects" : [
+            {
+              "kind" : "part",
+              "part" : "/xl/sharedStrings.xml"
+            }
+          ]
+        }
+      ],
+      "module" : "A-09",
+      "report" : {
+        "entries" : [
+          {
+            "count" : 1,
+            "first" : [
+
+            ],
+            "part" : "/xl/sharedStrings.xml",
+            "rule" : "longText"
+          },
+          {
+            "count" : 1,
+            "first" : [
+              "A0"
+            ],
+            "part" : "/xl/worksheets/sheet1.xml",
+            "rule" : "cellOrder"
+          }
+        ],
+        "isPartial" : false
+      },
+      "schemaVersion" : 1,
+      "status" : "completed",
+      "statusMessage" : null
+    },
+    {
+      "findings" : [
 
       ],
       "module" : "GSHEET-001",
@@ -630,10 +711,10 @@
     "findings" : {
       "error" : 0,
       "info" : 1,
-      "warning" : 1
+      "warning" : 3
     },
     "modules" : {
-      "completed" : 9,
+      "completed" : 10,
       "failed" : 0,
       "skipped" : 0
     },

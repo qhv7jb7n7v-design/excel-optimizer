@@ -116,8 +116,8 @@ public struct ReportPresenter: Sendable {
     }
 
     private func moduleTitle(_ module: ModuleID) -> String {
-        // these two have one name for the report and the screen
-        if ["A-08", "GSHEET-001"].contains(module.rawValue) {
+        // these have one name for the report and the screen
+        if ["A-08", "A-09", "GSHEET-001"].contains(module.rawValue) {
             return localizer.string("md.module.\(module.rawValue)")
         }
         let key: UIKey? =

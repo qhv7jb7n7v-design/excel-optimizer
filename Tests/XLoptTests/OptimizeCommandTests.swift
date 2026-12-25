@@ -171,6 +171,7 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
     }
 
     @Test(arguments: [
+        ("A-09/pos_merge.xlsx", true), ("A-09/neg_merge_touching.xlsx", false),
         ("A-08/pos_lost_column.xlsx", true), ("A-08/pos_lost_in_names.xlsx", true),
         ("PKG-003/pos_calcchain.xlsx", false),
     ])
@@ -191,7 +192,7 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
     @Test func theAnalyzersOfTheWarningAreFound() {
         let command = OptimizeCommand(
             options: OptimizeOptions(file: ""), messages: Messages(.en), diagnostics: { _ in })
-        #expect(command.openingAnalyzers.map(\.id.rawValue) == ["A-08", "GSHEET-001"])
+        #expect(command.openingAnalyzers.map(\.id.rawValue) == ["A-01", "A-02", "A-08", "GSHEET-001", "A-09"])
     }
 
     @Test func aConfirmedMediumOperationChoosesItself() async throws {

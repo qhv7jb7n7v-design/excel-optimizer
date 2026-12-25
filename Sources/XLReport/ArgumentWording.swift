@@ -87,6 +87,7 @@ extension Localizer {
                     "A-01": "ui.section.weightMap", "A-02": "ui.section.structure", "A-03": "ui.section.images",
                     "A-04": "ui.section.styles", "A-06": "ui.module.names", "A-07": "ui.module.links",
                     "A-08": "md.module.A-08", "GSHEET-001": "md.module.GSHEET-001",
+                    "A-09": "md.module.A-09",
                 ][code]
                 return title.map { string($0) }
             }

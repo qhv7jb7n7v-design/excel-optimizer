@@ -19,9 +19,25 @@ An optimized copy cannot be saved because:
 ## Summary
 
 - Errors: 0, warnings: 7, notes: 5
-- Modules completed: 9, failed: 0, skipped: 0
+- Modules completed: 10, failed: 0, skipped: 0
 
 ## Problems
+
+### The workbook may not open
+
+- Warning: `A-01.noContentType` — Cases: 7
+  - The file does not say what its part /xl/comments1.bin holds.
+  - The file does not say what its part /xl/externalLinks/externalLink1.bin holds.
+  - The file does not say what its part /xl/pivotCache/pivotCacheDefinition1.bin holds.
+  - The file does not say what its part /xl/pivotTables/pivotTable1.bin holds.
+  - The file does not say what its part /xl/slicers/slicer1.bin holds.
+  - The file does not say what its part /xl/styles.bin holds.
+  - The file does not say what its part /xl/tables/table1.bin holds.
+  - **What it can lead to**
+    - Excel may say that the workbook is damaged and offer to repair it. Some content can be lost in the repair.
+  - **What to do**
+    - Let Excel repair the workbook and check its content. Keep the original file.
+  - Objects: /xl/comments1.bin; /xl/externalLinks/externalLink1.bin; /xl/pivotCache/pivotCacheDefinition1.bin; /xl/pivotTables/pivotTable1.bin; /xl/slicers/slicer1.bin; /xl/styles.bin; /xl/tables/table1.bin
 
 ### Links
 
@@ -46,22 +62,6 @@ An optimized copy cannot be saved because:
   - **What to do**
     - Check them in the VBA editor before sending the file.
   - Objects: /xl/worksheets/sheet3.bin
-
-### File
-
-- Warning: `A-01.noContentType` — Cases: 7
-  - The part /xl/comments1.bin has no content type.
-  - The part /xl/externalLinks/externalLink1.bin has no content type.
-  - The part /xl/pivotCache/pivotCacheDefinition1.bin has no content type.
-  - The part /xl/pivotTables/pivotTable1.bin has no content type.
-  - The part /xl/slicers/slicer1.bin has no content type.
-  - The part /xl/styles.bin has no content type.
-  - The part /xl/tables/table1.bin has no content type.
-  - **What it can lead to**
-    - Excel may repair the workbook when it opens it.
-  - **What to do**
-    - Open the workbook in Excel and save it again.
-  - Objects: /xl/comments1.bin; /xl/externalLinks/externalLink1.bin; /xl/pivotCache/pivotCacheDefinition1.bin; /xl/pivotTables/pivotTable1.bin; /xl/slicers/slicer1.bin; /xl/styles.bin; /xl/tables/table1.bin
 
 ## Modules
 
@@ -205,6 +205,14 @@ Completed
 #### Notes
 
 - `A-08.binaryWorkbook` — Formulas were not checked: an .xlsb workbook keeps them in binary form.
+
+### A-09
+
+Completed
+
+The check is incomplete: a part of the file could not be read, or this is a binary .xlsb workbook.
+
+No findings.
 
 ### GSHEET-001
 

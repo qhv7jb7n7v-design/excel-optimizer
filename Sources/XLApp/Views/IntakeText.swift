@@ -63,7 +63,7 @@ struct IntakeText {
         case "A-05": localizer.t(.moduleRanges)
         case "A-06": localizer.t(.moduleNames)
         case "A-07": localizer.t(.moduleLinks)
-        case "A-08", "GSHEET-001": localizer.string("md.module.\(module.rawValue)")
+        case "A-08", "A-09", "GSHEET-001": localizer.string("md.module.\(module.rawValue)")
         default: module.rawValue
         }
     }
