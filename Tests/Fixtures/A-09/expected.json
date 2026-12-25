@@ -555,6 +555,18 @@
   ],
   "excel": "fails"
  },
+ "pos_pivot_dates_number.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.pivotTypes",
+    "count": 1,
+    "first": [],
+    "number": 6,
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
  "pos_pivot_error.xlsx": {
   "entries": [
    {

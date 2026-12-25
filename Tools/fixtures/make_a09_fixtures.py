@@ -595,6 +595,9 @@ def build():
     pos("pos_pivot_types.xlsx", book(pivots=MIXED_TYPES, codes=LISTED_CODES), entry(6, CACHE, count=3),
         variants={k.lower(): book(pivots={k: v}, codes=LISTED_CODES if k == "Code" else None)
                   for k, v in MIXED_TYPES.items()})
+    dates = dates_in_code()
+    dates["pivots"] = {"Code": DATES.replace(' minDate', ' containsNumber="1" minValue="5" maxValue="5" minDate')}
+    pos("pos_pivot_dates_number.xlsx", book(**dates), entry(6, CACHE))
     pos("pos_pivot_error.xlsx", book(pivots={"State": CACHE_FIELDS["State"].replace("#N/A", "#NV")}),
         entry(21, CACHE))
 
