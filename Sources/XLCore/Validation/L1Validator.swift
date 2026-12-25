@@ -45,6 +45,24 @@ public enum L1Validator {
         let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
         return L1Report(failures: run.failures, partsChecked: run.partsChecked, duration: Fixed1(rounding: seconds))
     }
+
+    /// L1 of a copy with corrected content (ADR-0015): L1-1…L1-4, L1-7 and L1-8 with the rules of `L1Content.swift`.
+    /// Nothing but the calculation chain may be gone, and the copy has no write blocker at all, `brokenRelationship`
+    /// of the source included. What the corrections say is for L2.
+    public static func validate(
+        result: ReadOnlyFile, source: PreflightResult, sourceSHA256: String, content: ContentL1Plan
+    ) throws(L1ValidationError) -> L1Report {
+        let clock = ContinuousClock()
+        let started = clock.now
+        let deletions = content.calculationChain.map { [PlannedChange(part: $0, action: .delete, contributions: [])] }
+        let plan = ExecutionPlan(selected: [], changes: deletions ?? [], scope: .none, requiredConfirmations: [])
+        let run = L1Run(
+            result: result, source: source, sourceSHA256: sourceSHA256, plan: plan, rewritten: [:], content: content)
+        try run.run()
+        let elapsed = (clock.now - started).components
+        let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+        return L1Report(failures: run.failures, partsChecked: run.partsChecked, duration: Fixed1(rounding: seconds))
+    }
 }
 
 // MARK: - The run
@@ -58,6 +76,8 @@ final class L1Run {
     private let actions: [String: PartAction]
     /// Rewritten parts (ADR-0011), by the OPC key of their name.
     private let rewritten: [String: RewriteKind]
+    /// Of a copy with corrected content (ADR-0015); nil for the other two.
+    private let content: ContentL1Plan?
 
     private(set) var failures: [L1Failure] = []
     private(set) var partsChecked = 0
@@ -68,9 +88,10 @@ final class L1Run {
 
     init(
         result: ReadOnlyFile, source: PreflightResult, sourceSHA256: String, plan: ExecutionPlan,
-        rewritten: [String: RewriteKind]
+        rewritten: [String: RewriteKind], content: ContentL1Plan? = nil
     ) {
         self.result = result
+        self.content = content
         self.rewritten = rewritten
         self.source = source
         self.sourceSHA256 = sourceSHA256
@@ -129,8 +150,14 @@ final class L1Run {
 
         // L1-3, then every entry by its kind
         let pairs = checkEntrySet(source: sourcePackage.index, result: index)
-        checkDeletions(
-            source: sourcePackage.index, result: index, graph: context.graph, reader: sourceReader, limits: limits)
+        if let content {
+            checkContentPlan(
+                content, source: source, index: sourcePackage.index, result: index, reader: sourceReader, limits: limits
+            )
+        } else {
+            checkDeletions(
+                source: sourcePackage.index, result: index, graph: context.graph, reader: sourceReader, limits: limits)
+        }
         var comparisons: [Comparison] = []
         for (sourcePosition, resultPosition) in pairs {
             try checkCancellation()
@@ -154,6 +181,16 @@ final class L1Run {
                     try checkRewrittenXML(
                         sourcePart, resultPart, sourceReader: sourceReader, resultReader: resultReader, limits: limits,
                         subject: subject)
+                }
+                continue
+            }
+            if let content, let sourcePart = sourcePackage.index.entries[sourcePosition].part, content.edits(sourcePart)
+            {
+                checkReplacedHeaders(sourceEntry, resultEntry, method: 8, check: .editedParts, subject: subject)
+                if let resultPart = index.entries[resultPosition].part {
+                    try checkCorrected(
+                        sourcePart, resultPart, plan: content, source: source, sourceReader: sourceReader,
+                        resultReader: resultReader, limits: limits)
                 }
                 continue
             }
@@ -212,9 +249,12 @@ final class L1Run {
         try checkCRC(resultReader, index: index)
         checkOPC(
             resultPreflight, sourceGraph: context.graph, result: resultReader, source: sourceReader, limits: limits)
-        checkLostDeclarations(
-            source: context.graph, sourceIndex: sourcePackage.index, result: resultPreflight.context?.graph,
-            index: index)
+        // of corrected content every edited list of relationships and types has been compared already
+        if content == nil {
+            checkLostDeclarations(
+                source: context.graph, sourceIndex: sourcePackage.index, result: resultPreflight.context?.graph,
+                index: index)
+        }
         try checkLostRelationships(
             source: context.graph, result: resultPreflight.context?.graph, index: index, reader: resultReader,
             limits: limits)
@@ -239,7 +279,9 @@ final class L1Run {
         if format.mainPart?.asciiLowercased != source.format.mainPart?.asciiLowercased {
             fail(.packageReadable, .mainPartChanged)
         }
-        if !Set(preflight.policy.writeBlockers).subtracting(source.policy.writeBlockers).isEmpty {
+        // corrected content is the source of the second write, which takes no blocker, an old one either
+        let known = content == nil ? source.policy.writeBlockers : []
+        if !Set(preflight.policy.writeBlockers).subtracting(known).isEmpty {
             fail(.packageReadable, .newWriteBlocker)
         }
     }
@@ -909,7 +951,7 @@ final class L1Run {
     }
 
     /// `%5B` is `[`.
-    private static func unescaped(_ text: [UInt8]) -> [UInt8] {
+    static func unescaped(_ text: [UInt8]) -> [UInt8] {
         var result: [UInt8] = []
         var index = 0
         while index < text.count {
@@ -964,7 +1006,7 @@ final class L1Run {
 
 /// What L1 compares in an edited part, values as bytes: `String` equality would accept canonically
 /// equivalent spellings.
-private struct XMLModel {
+struct XMLModel {
     var root: XMLName?
     var conformance: Conformance?
     /// `Relationship` children of the root: Id, Type, Target, TargetMode.
