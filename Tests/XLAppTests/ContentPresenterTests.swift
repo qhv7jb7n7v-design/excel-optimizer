@@ -102,6 +102,17 @@ import XLCore
         #expect(long[2].count == 32_767 && long[3] == words(.repairLossData, .en))
     }
 
+    /// The list of the command line has the words of the screens.
+    @Test(arguments: ReportLanguage.allCases)
+    func theWordsOfTheKindsAreShared(language: ReportLanguage) {
+        let content = ContentWording(language: language)
+        for kind in FixKind.allCases {
+            #expect(content.before(kind) == kind.beforeWords.map { words($0, language) }, "\(kind)")
+            #expect(content.after(kind) == kind.afterWords.map { words($0, language) }, "\(kind)")
+        }
+        for loss in ContentLoss.allCases { #expect(content.loss(loss) == words(loss.words, language)) }
+    }
+
     @Test func theSignatureComesFirst() throws {
         var input = try RepairSamples.input(.choosing(RepairSamples.one), isSigned: true)
         #expect(try choice(input).signature?.isOn == false)

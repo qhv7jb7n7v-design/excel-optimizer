@@ -7,6 +7,8 @@ import XLReport
 struct OptimizeContext {
     let model: OptimizationModel
     let source: PlanSource
+    /// Of a repaired workbook: what its result lists.
+    var repair: ContentModel?
     /// Analyzes the opened file again (the action of an error that the file itself caused).
     var reopen: @MainActor () -> Void = {}
     /// Shows the copy in Finder. The file was chosen by the user in the save panel, so the sandbox allows it.
@@ -22,6 +24,7 @@ struct OptimizeSection: View {
     @State private var throttle = ThrottleBox()
     /// Set by the buttons that lead back to the plan: VoiceOver continues from the plan, not from nowhere.
     @State private var focusPlan = false
+    @Environment(\.saveRepairList) private var saveList
 
     private var language: ReportLanguage { text.localizer.language }
 
@@ -45,7 +48,12 @@ struct OptimizeSection: View {
                     openInExcel: Self.openInExcel(report.target, excel: context.excel, text: text),
                     toPlan: { backToPlan() }, toPlanLabel: text(.optimizeResultToPlan),
                     finderLabel: text(.optimizeResultFinder),
-                    checkWords: (text(.optimizeA11yCheckPassed), text(.optimizeA11yCheckFailed)))
+                    checkWords: (text(.optimizeA11yCheckPassed), text(.optimizeA11yCheckFailed)),
+                    repair: repairInput.map { ContentPresenter(language: language).savedPart($0) },
+                    saveList: {
+                        guard let input = repairInput else { return }
+                        saveList(ContentPresenter(language: language).listFile(input))
+                    })
             case .nothingToOptimize(let report):
                 OptimizeResultView(
                     screen: Self.resultScreen(
@@ -79,6 +87,12 @@ struct OptimizeSection: View {
         .onChange(of: model.phase.stage) { _, stage in
             if stage != .plan { focusPlan = false }
         }
+    }
+
+    private var repairInput: RepairInput? {
+        guard context.model.repaired != nil else { return nil }
+        // the causes are for the screen of the choice
+        return context.repair?.input(fileName: context.source.name, causes: [])
     }
 
     static func openInExcel(_ copy: URL, excel: ExcelOpener, text: ReportText) -> OpenInExcel? {
@@ -120,7 +134,8 @@ struct OptimizeSection: View {
     ) -> ResultScreen {
         var screen = ResultPresenter(language: language).screen(
             report, outcome: outcome,
-            plan: context.model.savedPlanScreen(source: context.source, language: language))
+            plan: context.model.savedPlanScreen(source: context.source, language: language),
+            repairSaved: context.model.repaired.map { $0.source - $0.corrected } ?? 0)
         if context.model.repaired != nil, screen.semanticsPassed != false {
             // the copy was compared with the corrected workbook, and that one with the original
             screen.semantics = Localizer(language: language).t(.repairDoneSame)

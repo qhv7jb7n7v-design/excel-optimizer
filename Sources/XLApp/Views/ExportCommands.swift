@@ -19,6 +19,8 @@ private struct OptimizationReportExportKey: FocusedValueKey {
 struct OptimizationExport {
     let localizer: Localizer
     let action: ReportExportAction?
+    /// What the file will hold, before it is saved.
+    var warning: UIKey = .optimizeExportWarning
 }
 
 extension EnvironmentValues {

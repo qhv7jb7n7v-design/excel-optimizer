@@ -3,6 +3,7 @@ import XLModules
 
 /// The Markdown of `OptimizationReport` (design 2.2, section 7). Every value from the file goes through
 /// `TextSafety.markdown`, every sensitive one through the redaction first (as `MarkdownRenderer` does).
+/// `ContentRepairRenderer` shows some of its sections too.
 public struct OptimizationRenderer: Sendable {
     private let localizer: Localizer
 
@@ -83,7 +84,7 @@ public struct OptimizationRenderer: Sendable {
         return lines + [""]
     }
 
-    private func operations(_ report: OptimizationReport) -> [String] {
+    func operations(_ report: OptimizationReport) -> [String] {
         var lines = ["## " + text("md.optimize.section.operations"), ""]
         if report.opportunities.isEmpty { return lines + [text("md.optimize.operations.none"), ""] }
         for entry in report.opportunities {
@@ -118,7 +119,7 @@ public struct OptimizationRenderer: Sendable {
     }
 
     /// How many names and links go, and the links that wait for names (design 4.2, 6).
-    private func book(_ report: OptimizationReport) -> [String] {
+    func book(_ report: OptimizationReport) -> [String] {
         guard let book = report.book else { return [] }
         let done = report.outcome == .written ? "done" : "planned"
         func number(_ value: Int) -> TextArgument { .literal(localizer.integer(Int64(value))) }
@@ -147,12 +148,12 @@ public struct OptimizationRenderer: Sendable {
         return ["## " + text("md.optimize.section.book"), ""] + lines + [""]
     }
 
-    private static func isReason(_ finding: Finding) -> Bool {
+    static func isReason(_ finding: Finding) -> Bool {
         OptimizationCounts.reasonCodes.contains(finding.code.rawValue)
     }
 
     /// "Not offered, and why" (design 3.2, section 7): a line for each reason.
-    private func notOffered(_ findings: [Finding], _ redaction: Redaction) -> [String] {
+    func notOffered(_ findings: [Finding], _ redaction: Redaction) -> [String] {
         let reasons = findings.filter(Self.isReason)
         guard !reasons.isEmpty else { return [] }
         var lines = ["## " + text("md.optimize.section.notOffered"), ""]
@@ -239,7 +240,7 @@ public struct OptimizationRenderer: Sendable {
     /// The JSON report holds all the differences L2 lists.
     private static let differencesShown = 20
 
-    private func l1Lines(_ l1: OptimizationL1) -> [String] {
+    func l1Lines(_ l1: OptimizationL1) -> [String] {
         var lines: [String] = []
         if l1.passed {
             lines.append(text("md.optimize.l1.passed", [.integer(Int64(l1.partsChecked))]))
@@ -259,7 +260,7 @@ public struct OptimizationRenderer: Sendable {
     }
 
     /// Grouped by severity, the worst first.
-    private func findings(_ findings: [Finding], _ redaction: Redaction) -> [String] {
+    func findings(_ findings: [Finding], _ redaction: Redaction) -> [String] {
         if findings.isEmpty { return [text("md.optimize.findings.none"), ""] }
         var lines: [String] = []
         for severity in [Severity.error, .warning, .info] {
@@ -295,7 +296,7 @@ public struct OptimizationRenderer: Sendable {
     }
 
     /// Tenths of a percent, rounded half up; "12.3 %" or "12,3 %".
-    private func percent(_ part: Int64, of whole: Int64) -> String {
+    func percent(_ part: Int64, of whole: Int64) -> String {
         guard whole > 0 else { return localizer.language == .ru ? "0,0\u{A0}%" : "0.0%" }
         let tenths = (Int64(Double(part) * 1000 / Double(whole) + (part < 0 ? -0.5 : 0.5)))
         let sign = tenths < 0 ? "-" : ""

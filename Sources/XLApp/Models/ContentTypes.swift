@@ -258,15 +258,6 @@ public struct RepairSaveButton: Sendable, Equatable {
     public let warning: String
 }
 
-/// What "Save the List…" writes: all the changes, whole. The writer escapes the cells, also those that a spreadsheet
-/// would take for a formula. Made when it is asked for.
-public struct RepairListFile: Sendable, Equatable {
-    /// Without the extension.
-    public let name: String
-    public let header: [String]
-    public let records: [[String]]
-}
-
 /// "We cannot repair this workbook". No main button but "Another Workbook".
 public struct RepairCannotScreen: Sendable, Equatable {
     public let title: String

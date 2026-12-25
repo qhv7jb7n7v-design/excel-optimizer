@@ -28,7 +28,11 @@ struct ReportExporting: ViewModifier {
     func body(content: Content) -> some View {
         content
             // the result screen has its own button (design 3.2, section 7)
-            .environment(\.optimizationExport, OptimizationExport(localizer: localizer, action: optimizationAction))
+            .environment(
+                \.optimizationExport,
+                OptimizationExport(
+                    localizer: localizer, action: optimizationAction, warning: session.optimizationReportWarning)
+            )
             .focusedSceneValue(\.reportExport, action)
             .focusedSceneValue(\.optimizationReportExport, optimizationAction)
             .toolbar {
