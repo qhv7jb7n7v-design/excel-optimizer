@@ -213,11 +213,25 @@ struct FilterListCheck {
     private func isChild(_ depth: Int) -> Bool { self.depth.map { $0 + 1 == depth } ?? false }
 }
 
+/// The columns of a range the sweep over the rows is in.
+private struct Open {
+    let first, last, lastRow: Int
+}
+
+extension [Open] {
+    /// The first that does not start before `column`.
+    fileprivate func position(of column: Int) -> Int {
+        var (low, high) = (0, count)
+        while low < high {
+            let middle = (low + high) / 2
+            if self[middle].first < column { low = middle + 1 } else { high = middle }
+        }
+        return low
+    }
+}
+
 /// Merged ranges that have a cell in common (rule 22).
 enum MergeOverlap {
-    private struct Open {
-        let first, last, lastRow: Int
-    }
 
     /// The ranges that meet an earlier one, from the top down: a sweep over the rows with the columns of the open
     /// ranges kept sorted, so many ranges side by side cost no more than their sorting.
@@ -227,7 +241,7 @@ enum MergeOverlap {
         let sorted = areas.sorted { ($0.firstRow, $0.firstColumn) < ($1.firstRow, $1.firstColumn) }
         for (number, area) in sorted.enumerated() {
             if number & 0xFFF == 0, Task.isCancelled { throw CancellationError() }
-            var at = position(of: area.firstColumn, in: open)
+            var at = open.position(of: area.firstColumn)
             while at > 0, open[at - 1].lastRow < area.firstRow {
                 at -= 1
                 open.remove(at: at)
@@ -246,14 +260,42 @@ enum MergeOverlap {
         return found
     }
 
-    /// The first of `open` that does not start before `column`.
-    private static func position(of column: Int, in open: [Open]) -> Int {
-        var (low, high) = (0, open.count)
-        while low < high {
-            let middle = (low + high) / 2
-            if open[middle].first < column { low = middle + 1 } else { high = middle }
+}
+
+/// Tells the cells that stand in none of the areas; the cells are asked for from the top down.
+struct UncoveredCells {
+    private let areas: [CellArea]
+    private var open: [Open] = []  // no two of them have a cell in common
+    private var next = 0
+    private var row = 0
+    /// Where the first of `open` ends.
+    private var firstEnd = Int.max
+
+    /// nil: some of the areas meet, so it is not clear which cells they give a value to.
+    init?(_ areas: [CellArea]) throws(CancellationError) {
+        guard try MergeOverlap.ranges(areas).isEmpty else { return nil }
+        self.areas = areas.sorted { ($0.firstRow, $0.firstColumn) < ($1.firstRow, $1.firstColumn) }
+    }
+
+    mutating func isUncovered(_ cell: XMLCellAddress) -> Bool {
+        if cell.row != row {
+            row = cell.row
+            if firstEnd < row {
+                open.removeAll { $0.lastRow < row }
+                firstEnd = open.lazy.map(\.lastRow).min() ?? .max
+            }
+            while next < areas.count, areas[next].firstRow <= row {
+                let area = areas[next]
+                next += 1
+                guard area.lastRow >= row else { continue }
+                firstEnd = min(firstEnd, area.lastRow)
+                open.insert(
+                    Open(first: area.firstColumn, last: area.lastColumn, lastRow: area.lastRow),
+                    at: open.position(of: area.firstColumn))
+            }
         }
-        return low
+        let at = open.position(of: cell.column + 1)
+        return at == 0 || open[at - 1].last < cell.column
     }
 }
 
@@ -269,6 +311,8 @@ struct InlineTextCheck {
     /// The depth of the open `t`; -1: none.
     private var textDepth = -1
 
+    /// The text that comes now is shown in the cell.
+    var isOpen: Bool { textDepth >= 0 }
     var isTooLong: Bool { length - escapes.saved > Self.limit }
 
     mutating func start(depth: Int, isText: Bool, isRun: Bool) {

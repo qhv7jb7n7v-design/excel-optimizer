@@ -1,4 +1,4 @@
-// The rules of card A-09 for `styles.xml`: 3, 9, 10, 25, and the number of `dxf` for rule 1.
+// The rules of card A-09 for `styles.xml`: 3, 9, 10, 25, K4, and the numbers of formats for rules 1 and K5.
 
 import XLCore
 import XLPackage
@@ -8,6 +8,8 @@ struct StyleOpening: Sendable, Equatable {
     var facts = OpeningFacts()
     /// The children of `dxfs`; nil: the workbook has no styles that can be read.
     var formatCount: Int?
+    /// The formats of cells, children of `cellXfs`; nil: the workbook has none.
+    var cellFormatCount: Int?
     /// The first of what is against rules 3, 9 and 10, each once.
     var formats: [String] = []
     var fontNames: [String] = []
@@ -78,12 +80,27 @@ private final class StyleOpeningPass: XMLEventHandler {
 final class StyleOpeningCheck {
     private static let children = ["font", "numFmt", "fill", "alignment", "border", "protection", "extLst"]
     static let names: [XMLName] =
-        (["fonts", "name", "sz", "numFmts", "dxfs", "dxf"] + children).map { XMLName(.spreadsheetML, $0) }
-        + ["val", "formatCode"].map { XMLName(nil, $0) }
+        ([
+            "fonts", "name", "sz", "numFmts", "dxfs", "dxf", "fills", "borders", "cellXfs", "cellStyleXfs", "xf",
+        ] + children).map { XMLName(.spreadsheetML, $0) }
+        + ["val", "formatCode", "fontId", "fillId", "borderId"].map { XMLName(nil, $0) }
 
-    private enum List { case fonts, formats, differential }
+    private enum List { case fonts, fills, borders, formats, differential, cells, samples }
 
-    private let fonts, name, size, numbers, differential, dxf, value, code: XMLNameID?
+    /// Fonts, fills or borders: how many there are, and what a format calls them by.
+    private struct Pieces {
+        let list, item, number: XMLNameID?
+        var count = 0
+
+        /// A child nobody knows may be one of them.
+        mutating func add(_ name: XMLNameID?) { count = name != nil && name == item ? count + 1 : 1 << 40 }
+    }
+
+    private let fonts, name, size, numbers, differential, dxf, value, code, cells, samples, format: XMLNameID?
+    private var pieces: [Pieces]
+    /// Formats with a piece that is not in its list. Judged as they come: nil when a list comes after them.
+    private var lostPieces: Int? = 0
+    private var hasFormats = false
     /// The children of `dxf` in their order.
     private let children: [XMLNameID?]
     private var found = StyleOpening(formatCount: 0)
@@ -102,6 +119,12 @@ final class StyleOpeningCheck {
         dxf = main("dxf")
         value = vocabulary.id(of: XMLName(nil, "val"))
         code = vocabulary.id(of: XMLName(nil, "formatCode"))
+        cells = main("cellXfs")
+        samples = main("cellStyleXfs")
+        format = main("xf")
+        pieces = [("fonts", "font", "fontId"), ("fills", "fill", "fillId"), ("borders", "border", "borderId")].map {
+            Pieces(list: main($0.0), item: main($0.1), number: vocabulary.id(of: XMLName(nil, $0.2)))
+        }
         children = Self.children.map(main)
     }
 
@@ -109,7 +132,12 @@ final class StyleOpeningCheck {
         if element.depth == 1 { return open(element.name) }
         guard let list else { return }
         switch (element.depth, list) {
-        case (2, .fonts): (hasLongName, hasWrongSize) = (false, false)
+        case (2, .fonts):
+            (hasLongName, hasWrongSize) = (false, false)
+            pieces[0].add(element.name)
+        case (2, .fills): pieces[1].add(element.name)
+        case (2, .borders): pieces[2].add(element.name)
+        case (2, .cells), (2, .samples): check(format: element, isOfCells: list == .cells)
         case (2, .formats): check(format: element.text(code) ?? "")
         case (2, .differential):
             order = ElementOrder()
@@ -129,6 +157,27 @@ final class StyleOpeningCheck {
         if name == fonts { list = .fonts }
         if name == numbers { list = .formats }
         if name == differential { list = .differential }
+        if name == cells { list = .cells }
+        if name == samples { list = .samples }
+        if name == pieces[1].list { list = .fills }
+        if name == pieces[2].list { list = .borders }
+        if hasFormats, pieces.contains(where: { $0.list == name }) { lostPieces = nil }
+    }
+
+    /// Rule K4: a format without a number means the first of the list.
+    private func check(format element: borrowing XMLStartElement, isOfCells: Bool) {
+        guard let name = element.name, name == format else { return }
+        hasFormats = true
+        if isOfCells { found.cellFormatCount = (found.cellFormatCount ?? 0) + 1 }
+        var isLost = false
+        for piece in pieces {
+            switch piece.number.map({ element.integer($0) }) ?? .absent {
+            case .absent: if piece.count == 0 { isLost = true }
+            case .value(let number): if number >= piece.count { isLost = true }
+            case .invalid: break
+            }
+        }
+        if isLost { lostPieces? += 1 }
     }
 
     func end(depth: Int) {
@@ -142,11 +191,14 @@ final class StyleOpeningCheck {
         case .differential:
             if order.isWrong { found.facts.add(.elementOrder) }
             order = ElementOrder()
-        case .formats, nil: break
+        case .fills, .borders, .formats, .cells, .samples, nil: break
         }
     }
 
-    func finish() -> StyleOpening { found }
+    func finish() -> StyleOpening {
+        for _ in 0..<(lostPieces ?? 0) { found.facts.add(.lostFormatPart) }
+        return found
+    }
 
     private func check(fontName: String) {
         guard OpeningText.length(of: fontName) > 31 else { return }

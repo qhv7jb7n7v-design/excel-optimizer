@@ -944,12 +944,51 @@
     },
     {
       "findings" : [
-
+        {
+          "code" : "A-09.tableName",
+          "message" : {
+            "arguments" : [
+              {
+                "kind" : "sensitive",
+                "text" : {
+                  "sensitivity" : "userName",
+                  "value" : "Data"
+                }
+              },
+              {
+                "kind" : "integer",
+                "value" : 1
+              },
+              {
+                "kind" : "literal",
+                "token" : "A1:C2001"
+              }
+            ],
+            "key" : "finding.A-09.tableName"
+          },
+          "severity" : "warning",
+          "subjects" : [
+            {
+              "kind" : "sheet",
+              "sheet" : {
+                "kind" : "part",
+                "part" : "/xl/worksheets/sheet1.xml"
+              }
+            }
+          ]
+        }
       ],
       "module" : "A-09",
       "report" : {
         "entries" : [
-
+          {
+            "count" : 1,
+            "first" : [
+              "A1:C2001"
+            ],
+            "part" : "/xl/worksheets/sheet1.xml",
+            "rule" : "tableName"
+          }
         ],
         "isPartial" : false
       },
@@ -996,7 +1035,7 @@
     "findings" : {
       "error" : 0,
       "info" : 3,
-      "warning" : 0
+      "warning" : 1
     },
     "modules" : {
       "completed" : 10,

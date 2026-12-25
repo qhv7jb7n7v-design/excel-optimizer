@@ -4,7 +4,7 @@
 
 - Name: pos\_dxf\_kinds.xlsx
 - Size: 3.4 KB
-- SHA-256: bdc238698bfd3d26ace19e616485f6105e67527e65653e9bfe488e67ef26f717
+- SHA-256: 1c0fe8c65a098b97203b7cc7759318996ad9121c87741135e25293289bf63d3c
 - Type: Excel workbook (.xlsx), Transitional OOXML
 - Report by xlopt 0.0.0-test
 
@@ -31,11 +31,11 @@ Completed
 
 | Category | Weight | Share of file | Compressed | Uncompressed | Parts |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Package structure | 1.4 KB | 39.5% | 871 B | 2.1 KB | 4 |
+| Package structure | 1.4 KB | 39.6% | 871 B | 2.1 KB | 4 |
 | Styles and theme | 555 B | 16.2% | 453 B | 1.1 KB | 1 |
-| Sheets | 500 B | 14.6% | 376 B | 683 B | 1 |
+| Sheets | 499 B | 14.6% | 375 B | 683 B | 1 |
 | PivotTables | 381 B | 11.1% | 245 B | 400 B | 1 |
-| Tables | 326 B | 9.5% | 210 B | 326 B | 1 |
+| Tables | 320 B | 9.3% | 204 B | 328 B | 1 |
 | Workbook | 294 B | 8.6% | 188 B | 284 B | 1 |
 | ZIP records | 22 B | 0.6% | 0 B | 0 B | 0 |
 
@@ -44,12 +44,12 @@ Completed
 | Part | Category | Weight | Uncompressed |
 | --- | --- | ---: | ---: |
 | /xl/styles.xml | Styles and theme | 555 B | 1.1 KB |
-| /xl/worksheets/sheet1.xml | Sheets | 500 B | 683 B |
+| /xl/worksheets/sheet1.xml | Sheets | 499 B | 683 B |
 | /\[Content\_Types\].xml | Package structure | 410 B | 951 B |
 | /xl/pivotTables/pivotTable1.xml | PivotTables | 381 B | 400 B |
 | /xl/worksheets/\_rels/sheet1.xml.rels | Package structure | 345 B | 443 B |
 | /xl/\_rels/workbook.xml.rels | Package structure | 327 B | 424 B |
-| /xl/tables/table1.xml | Tables | 326 B | 326 B |
+| /xl/tables/table1.xml | Tables | 320 B | 328 B |
 | /xl/workbook.xml | Workbook | 294 B | 284 B |
 | /\_rels/.rels | Package structure | 275 B | 296 B |
 
@@ -57,7 +57,7 @@ Completed
 
 | Sheet | Weight | Uncompressed |
 | --- | ---: | ---: |
-| Sheet1 | 1.6 KB | 1.9 KB |
+| Sheet1 | 1.5 KB | 1.9 KB |
 
 Unaccounted bytes: 0 B
 
