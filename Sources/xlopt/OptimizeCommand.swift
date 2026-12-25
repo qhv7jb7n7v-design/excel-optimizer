@@ -442,7 +442,7 @@ extension OptimizeCommand {
             }
 
             func failed(_ error: ExecutionError, entries: [OptimizationEntry], sizes: OptimizationSizes?) -> RunResult {
-                let failure = command.mapped(error)
+                let failure = command.mapped(error, selected: chosen)
                 if failure.code == ExitCode.interrupted { return RunResult(outcome: command.interrupted) }
                 let draft = failure.outcome.map {
                     report(
@@ -632,7 +632,8 @@ extension OptimizeCommand {
     }
 
     /// `ExecutionError` → exit code and words. Every case is listed: a new one must be placed here.
-    func mapped(_ error: ExecutionError) -> Mapped {
+    /// - Parameter selected: what the refused copy was made with, for the hints of code 6.
+    func mapped(_ error: ExecutionError, selected: [OpportunityID] = []) -> Mapped {
         switch error {
         case .blocked(let blockers):
             return blockedMapping(blockers)
@@ -674,7 +675,10 @@ extension OptimizeCommand {
         case .validationFailed(let l1):
             let checks = l1.failedChecks.map(\.rawValue).joined(separator: ", ")
             return Mapped(
-                code: ExitCode.validationFailed, errors: [messages.error("cli.optimize.error.validation", [checks])],
+                code: ExitCode.validationFailed,
+                errors: [messages.error("cli.optimize.error.validation", [checks])]
+                    // a source that changed is not helped by another selection
+                    + (l1.failedChecks.contains(.sourceUnchanged) ? [] : hints([], selected: selected)),
                 outcome: .validationFailed, l1: l1)
         case .semanticsChanged(let l2):
             return Mapped(
@@ -682,7 +686,7 @@ extension OptimizeCommand {
                 errors: [
                     messages.error(
                         "cli.optimize.error.semantics", [String(l2.differenceCount), Self.places(of: l2)])
-                ], outcome: .validationFailed, l2: l2)
+                ] + hints(l2.suspects, selected: selected), outcome: .validationFailed, l2: l2)
         case .cancelled:
             return Mapped(code: ExitCode.interrupted, errors: [messages.error("cli.optimize.interrupted")])
         case .sourceNotWritable:
@@ -694,6 +698,22 @@ extension OptimizeCommand {
         case .nothingToGain: return internalMapping("nothingToGain")
         case .rewriteLengthChanged, .rewriteFailed, .auditFailed: return internalMapping(caseName(of: error))
         }
+    }
+
+    /// What to run after a check refused the copy (О-5): never run by the program itself, and never a promise. Nothing
+    /// if it would be the same run again.
+    private func hints(_ suspects: [OpportunityID], selected: [OpportunityID]) -> [String] {
+        let compression = "PKG-001"
+        guard selected.contains(where: { $0.rawValue != compression }) else { return [] }
+        var lines: [String] = []
+        if !suspects.isEmpty {
+            let names = suspects.map(\.rawValue)
+            lines.append(messages.error("cli.optimize.hint.suspects", [names.joined(separator: ", ")]))
+            if !Set(selected).isSubset(of: suspects) {
+                lines.append(messages.error("cli.optimize.hint.skip", [names.joined(separator: ",")]))
+            }
+        }
+        return lines + [messages.error("cli.optimize.hint.compression", [compression])]
     }
 
     /// "xl/worksheets/sheet1.xml:12 content, …": parts, rows and checks, never a value. The first five.

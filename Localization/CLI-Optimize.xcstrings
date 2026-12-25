@@ -401,6 +401,54 @@
         }
       }
     },
+    "cli.optimize.hint.compression": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "to make a copy with recompression only, run again with --only %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "чтобы получить копию только со сжатием, повторите с --only %1$@"
+          }
+        }
+      }
+    },
+    "cli.optimize.hint.skip": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "to make a copy without that, run again with --skip %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "чтобы получить копию без этого, повторите с --skip %1$@"
+          }
+        }
+      }
+    },
+    "cli.optimize.hint.suspects": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this is an error of SheetSlim; it may come from: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "это ошибка SheetSlim; возможная причина: %1$@"
+          }
+        }
+      }
+    },
     "cli.optimize.interrupted": {
       "localizations": {
         "en": {

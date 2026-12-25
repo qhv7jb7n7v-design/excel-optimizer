@@ -73,17 +73,32 @@ public struct L2Report: Codable, Sendable, Hashable {
     /// Sorted, without repeats.
     public let differences: [L2Difference]
     public let differenceCount: Int
+    /// The operations a difference may come from, sorted: a hint for the way out that is offered, not a finding. Empty if
+    /// none can be named. Nothing that decides about the copy reads it, `passed` least of all.
+    public let suspects: [OpportunityID]
     public var passed: Bool { differenceCount == 0 }
 
-    public init(sheetsChecked: Int, partsChecked: Int = 0, differences: [L2Difference]) {
+    /// - Parameter plan: only to name `suspects`, from every difference and not only those of the list.
+    init(sheetsChecked: Int, partsChecked: Int = 0, differences: [L2Difference], plan: ExecutionPlan) {
+        self.init(
+            sheetsChecked: sheetsChecked, partsChecked: partsChecked, differences: differences,
+            suspects: L2Suspects.find(for: differences, in: plan))
+    }
+
+    public init(
+        sheetsChecked: Int, partsChecked: Int = 0, differences: [L2Difference], suspects: [OpportunityID] = []
+    ) {
         let sorted = Set(differences).sorted()
         self.sheetsChecked = sheetsChecked
         self.partsChecked = partsChecked
         self.differences = Array(sorted.prefix(Self.listLimit))
         differenceCount = sorted.count
+        self.suspects = suspects
     }
 
-    private enum CodingKeys: String, CodingKey { case sheetsChecked, partsChecked, differences, differenceCount }
+    private enum CodingKeys: String, CodingKey {
+        case sheetsChecked, partsChecked, differences, differenceCount, suspects
+    }
 
     /// A report that lists differences and counts fewer is not decoded: it could pass for a passed one.
     public init(from decoder: any Decoder) throws {
@@ -93,6 +108,8 @@ public struct L2Report: Codable, Sendable, Hashable {
         partsChecked = try container.decodeIfPresent(Int.self, forKey: .partsChecked) ?? 0
         differences = try container.decode([L2Difference].self, forKey: .differences)
         differenceCount = try container.decode(Int.self, forKey: .differenceCount)
+        // reports before 1.1 have none
+        suspects = try container.decodeIfPresent([OpportunityID].self, forKey: .suspects) ?? []
         guard differences.count == min(differenceCount, Self.listLimit) else {
             throw DecodingError.dataCorruptedError(
                 forKey: .differenceCount, in: container,

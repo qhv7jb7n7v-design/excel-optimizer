@@ -449,6 +449,20 @@ private func replacing(_ find: String, with put: String, in name: String) -> Exe
         #expect(found.contains(L2Difference(part: first, check: .visibleStyle, row: 2)))
     }
 
+    /// The copy is tampered with; the real check refuses it and the report names who changed that sheet.
+    @Test func aRefusalNamesTheOperation() async throws {
+        let book = try Book()
+        let plan = Book.plan([(first, try Rule().edit())])
+        do throws(ExecutionError) {
+            _ = try await book.write(plan, hooks: replacing("<v>", with: "<v>9", in: "xl/worksheets/sheet1.xml"))
+            Issue.record("the copy was written")
+        } catch {
+            guard case .semanticsChanged(let report) = error else { throw error }
+            #expect(!report.passed && report.suspects == [OpportunityID(rawValue: "RANGE-001")])
+        }
+        #expect(book.names == ["source.xlsx"])
+    }
+
     /// A copy that is wrong and also not worth writing is reported as wrong.
     @Test func l2ComesBeforeTheQuestionOfTheSaving() async throws {
         let book = try Book()

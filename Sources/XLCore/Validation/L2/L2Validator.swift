@@ -57,7 +57,7 @@ enum L2Validator {
         if let book {
             found += book.differences
             // without the right tables no number can be judged, and the copy is refused anyway
-            guard book.targets != nil else { return L2Report(sheetsChecked: sheets, differences: found) }
+            guard book.targets != nil else { return L2Report(sheetsChecked: sheets, differences: found, plan: plan) }
         }
 
         let targets = book?.targets
@@ -74,7 +74,7 @@ enum L2Validator {
         if Task.isCancelled { throw .cancelled }
         // a part that lost styles may be among those of the book, under a name of another case
         let parts = Set(((book?.parts ?? []) + work.styles).map(\.asciiLowercased))
-        return L2Report(sheetsChecked: sheets, partsChecked: parts.count, differences: found)
+        return L2Report(sheetsChecked: sheets, partsChecked: parts.count, differences: found, plan: plan)
     }
 
     private static func run(
