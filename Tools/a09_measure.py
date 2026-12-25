@@ -515,6 +515,11 @@ class Book:
 
     def scan_cache(self, root):
         for items in (e for e in root.iter() if local(e.tag) == "sharedItems"):
+            if (flag(items, "containsDate", "0") and flag(items, "containsNumber", "0")
+                    and (items.get("minValue") or items.get("maxValue"))):
+                self.has.add("6")
+                self.hits["6"] += 1  # dates and numbers: Excel itself writes only the dates, list or no list
+                continue
             if not len(items):
                 continue  # Excel opens a book with wrong flags of a field that lists no values
             self.has.add("6")
