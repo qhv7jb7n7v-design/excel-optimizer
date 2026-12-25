@@ -239,7 +239,7 @@ extension RepairRun {
         }
         guard let last = name.site.last else { return nil }
         var edits = [ContentEdit(part: main, site: .node(name.site), operation: .remove)]
-        var first: String?
+        var texts: [String] = []
         for (position, entry) in entries.enumerated() where entry.kind == .worksheet && entry.part != nil {
             guard !taken.contains(String(position)) else { continue }
             guard let after = text(entry),
@@ -247,13 +247,19 @@ extension RepairRun {
                     XMLName(.spreadsheetML, "definedName"),
                     name.attributes + [.init(XMLName(nil, "localSheetId"), String(position))], text: after)
             else { return nil }
-            first = first ?? after
+            texts.append(after)
             edits.append(
                 ContentEdit(
                     part: main, site: .node(Array(name.site.dropLast())),
                     operation: .insert(element, before: last.index)))
         }
-        return first.map { (edits, $0) }
+        return texts.isEmpty ? nil : (edits, Self.list(texts))
+    }
+
+    /// The person sees what the name will be on every sheet, and how many there are when it is more than a few.
+    private static func list(_ texts: [String]) -> String {
+        let shown = texts.prefix(10).joined(separator: "\n")
+        return texts.count > 10 ? "\(shown)\n\u{2026} (\(texts.count))" : shown
     }
 
     /// The names that a macro, a query, a chart, a control or a pivot table uses: none of them is on a sheet, so a

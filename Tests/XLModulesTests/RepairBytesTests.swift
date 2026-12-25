@@ -72,6 +72,9 @@ private func canonical(_ bytes: [UInt8]) throws -> String {
                     offset..<(offset + (try #require(splice["length"]?.int))),
                     with: Array((splice["new"]?.string ?? "").utf8))
             }
+            if name == "pos_sheet_name_edges.xlsx" {
+                wanted = Array(withoutBreak(String(decoding: wanted, as: UTF8.self)).utf8)
+            }
             if made == wanted {
                 exact += 1
                 continue

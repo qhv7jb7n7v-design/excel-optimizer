@@ -42,9 +42,15 @@ struct SheetRenames {
         // names the person typed come first: a suggestion has to give way to them
         var names: [Int: (new: String, suggested: String)] = [:]
         var taken = Set(all.map { Self.fold($0.name) })
-        for index in long { if let typed = answers.sheetNames[all[index].key] { taken.insert(Self.fold(typed)) } }
+        let typed = long.reduce(into: [Int: [UInt8]]()) { known, index in
+            known[index] = answers.sheetNames[all[index].key].map(Self.fold)
+        }
         for index in long {
-            let suggested = Self.short(all[index].name) { !taken.contains(Self.fold($0)) }
+            let elsewhere = Set(typed.filter { $0.key != index }.values)
+            let suggested = Self.short(all[index].name) { name in
+                let name = Self.fold(name)
+                return !taken.contains(name) && !elsewhere.contains(name)
+            }
             names[index] = (answers.sheetNames[all[index].key] ?? suggested, suggested)
             if answers.sheetNames[all[index].key] == nil { taken.insert(Self.fold(suggested)) }
         }
@@ -52,9 +58,7 @@ struct SheetRenames {
             let key = all[index].key
             guard let typed = answers.sheetNames[key] else { continue }
             let rest = others + long.filter { $0 != index }.compactMap { names[$0]?.new }
-            // a line break that the old name had is in the suggestion too, and it is not refused there
-            let isOwn = Self.short(all[index].name, isFree: { _ in true }) == typed
-            if let problem = SheetNameRule.check(typed, taken: rest), !(isOwn && problem == .forbiddenCharacters) {
+            if let problem = SheetNameRule.check(typed, taken: rest) {
                 throw .content(.invalidSheetName(key, problem))
             }
         }
@@ -87,27 +91,40 @@ struct SheetRenames {
         return RepairTexts.decoded(name)
     }
 
-    /// The start of the name, and a number when it is taken.
-    private static func short(_ name: String, isFree: (String) -> Bool) -> String {
-        func trimmed(_ text: String, _ character: Character) -> String {
+    /// The start of the name, and a number when it is taken: always a name that `SheetNameRule` takes.
+    static func short(_ name: String, isFree: (String) -> Bool) -> String {
+        func trimmed(_ text: String, _ characters: Set<Character>) -> String {
             var text = text[...]
-            while text.last == character { text.removeLast() }
+            while let last = text.last, characters.contains(last) { text.removeLast() }
             return String(text)
         }
-        // Excel lets none of these into a name
-        let allowed = String(name.map { "\\/?*".contains($0) ? "_" : $0 })
-        var base = trimmed(RepairTexts.cut(allowed, to: SheetNameRule.maximumLength), " ")
+        var base = trimmed(RepairTexts.cut(allowed(name), to: SheetNameRule.maximumLength), [" ", "'"])
         while base.first == "'" { base.removeFirst() }
-        base = trimmed(trimmed(base, "'"), " ")
-        if base.isEmpty { base = "Sheet" }
+        if base.allSatisfy(\.isWhitespace) { base = "Sheet" }
         var short = base
         var number = 2
         while !isFree(short) {
             let tail = " (\(number))"
-            short = trimmed(RepairTexts.cut(base, to: SheetNameRule.maximumLength - tail.utf16.count), " ") + tail
+            short = trimmed(RepairTexts.cut(base, to: SheetNameRule.maximumLength - tail.utf16.count), [" "]) + tail
             number += 1
         }
         return short
+    }
+
+    /// The name without what Excel lets into none: `_x000a_` and the like, and characters that nobody sees, are a space.
+    private static func allowed(_ name: String) -> String {
+        var text = String.UnicodeScalarView()
+        for scalar in name.unicodeScalars {
+            switch scalar {
+            case ":", "\\", "/", "?", "*", "[", "]": text.append("_")
+            default:
+                let isHidden =
+                    scalar.value < 0x20 || 0x7F...0x9F ~= scalar.value || scalar.value & 0xFFFE == 0xFFFE
+                text.append(isHidden ? " " : scalar)
+            }
+        }
+        // after the characters: a new "_" may make such a record
+        return String(text).replacing(#/_[xX][0-9A-Fa-f]{4}_/#, with: " ")
     }
 
     // MARK: searches
