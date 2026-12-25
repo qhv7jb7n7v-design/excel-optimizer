@@ -34,7 +34,7 @@ Dev-инструменты, в поставку не входят. Фиксту�
 
 ```sh
 python3 Tools/fixtures/make_f01_fixtures.py Tests/Fixtures/F-01        # LibreOffice нужен для .xls и зашифрованных файлов
-python3 Tools/fixtures/check_f01.py Tests/Fixtures/F-01                 # 39/39
+python3 Tools/fixtures/check_f01.py Tests/Fixtures/F-01                 # 40/40
 # ответы f01_reference_detector.py по фикстурам A-01…A-03: Tests/Fixtures/other_cards_f01_reference.json,
 # ключ «папка/имя», поля verdict и kind; обновлять при изменении этих фикстур или эталона
 python3 Tools/fixtures/make_a01_fixtures.py Tests/Fixtures/A-01        # после F-01 (берёт оттуда ZIP64); openpyxl, Pillow, LibreOffice — по желанию

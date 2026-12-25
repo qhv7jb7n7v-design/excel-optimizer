@@ -104,7 +104,8 @@ public protocol OptimizationService: Sendable {
     /// The figures of the selection, better with every element. A new call ends the stream before it; a write only
     /// holds it back. A stream that ends early was cancelled, which is no error.
     func figures(for selection: Set<OpportunityID>) async -> AsyncStream<PlanFigures>
-    /// Writes the copy to `target` (the URL of the save panel) after L1; `requireSaving: true`.
+    /// Writes the copy to `target` (the URL of the save panel) after L1; `requireSaving: true`, but
+    /// for a corrected workbook.
     /// `progress` is called from any task.
     func execute(
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
@@ -153,18 +154,33 @@ extension OptimizationService {
 public struct SessionService: OptimizationService {
     private let session: OptimizationSession
     private let preflight: PreflightResult
+    /// Of a corrected workbook: a copy of it is worth writing as it is.
+    private let repair: ContentReport?
+    /// Given before the repair.
+    private let granted: Set<WriteConfirmation>
 
     public init(
         preflight: PreflightResult, sourceURL: URL, optimizers: [any Optimizer] = ModuleCatalog.optimizers05
     ) {
         session = OptimizationSession(preflight: preflight, optimizers: optimizers, sourceURL: sourceURL)
         self.preflight = preflight
+        repair = nil
+        granted = []
+    }
+
+    /// - Parameter granted: what the user agreed to before the repair (the signature); not asked for again.
+    public init(repaired: RepairedBook, granted: Set<WriteConfirmation> = []) {
+        session = repaired.optimization
+        preflight = repaired.preflight
+        repair = repaired.report
+        self.granted = granted
     }
 
     public func listSource() async -> NamesListSource? { NamesListSource(preflight) }
 
     public func proposals() async -> PlanProposal {
-        await session.proposals()
+        let offered = await session.proposals()
+        return granted.isEmpty ? offered : offered.confirmed(granted)
     }
 
     public func verifySource() async throws(ExecutionError) -> SourceIntegrityReport {
@@ -191,9 +207,10 @@ public struct SessionService: OptimizationService {
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
         progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void
     ) async throws(ExecutionError) -> ExecutionReport {
-        try await session.execute(
-            selection, granted: granted, to: .replacementDirectory(target), requireSaving: true,
-            progress: CallbackProgress(callback: progress))
+        let report = try await session.execute(
+            selection, granted: granted.union(self.granted), to: .replacementDirectory(target),
+            requireSaving: repair == nil, progress: CallbackProgress(callback: progress))
+        return repair.map(report.measured) ?? report
     }
 
     public func cancel() async {

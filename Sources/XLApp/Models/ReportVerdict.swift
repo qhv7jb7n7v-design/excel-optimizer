@@ -1,6 +1,19 @@
 import XLCore
 import XLReport
 
+extension FormatPolicy {
+    /// Without what a repair takes away (ADR-0015 §5): a relationship to a part that is not there. nil: something else
+    /// forbids a copy, and no repair helps.
+    var repairable: FormatPolicy? {
+        guard writeBlockers.allSatisfy({ $0 == .brokenRelationship }) else { return nil }
+        guard !writeBlockers.isEmpty else { return self }
+        // such a blocker is known only of a workbook that was read
+        return FormatPolicy(
+            verdict: .spreadsheet, canAnalyze: canAnalyze, writeScope: writeScope,
+            writeConfirmations: writeConfirmations)
+    }
+}
+
 /// The one place that says how a verdict looks and reads (design 1.7 §2).
 public struct VerdictPresentation: Sendable, Equatable {
     /// Never the only carrier of the meaning: there is a symbol and words as well.

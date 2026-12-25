@@ -68,6 +68,7 @@ struct IntakeScreen: View {
             .modifier(SimpleDeskRefresh(desk: desk, session: session, mode: mode))
             // ⇧⌘E, the toolbar button and the save panel of the report
             .exportingReport(of: session, in: book)
+            .modifier(RepairListSaving(session: session, book: book))
             // a disk that is slow to answer about a file that was dropped: the wait is seen and can be cancelled
             .overlay {
                 if let name = session.opening {
@@ -98,7 +99,7 @@ struct IntakeScreen: View {
     private var announcement: String? {
         Announcement.words(
             for: session.state, openedFirstOf: session.openedFirstOf, refused: session.refused,
-            localizer: localizer)
+            hasRepair: session.repair != nil, localizer: localizer)
     }
 
     @ViewBuilder private var content: some View {
@@ -114,8 +115,10 @@ struct IntakeScreen: View {
             // another file starts at the overview
             IntakeReport(
                 result: result, language: session.language, optimization: session.optimization,
+                repair: session.repair, openRepair: { desk.openRepair(of: session) },
                 reopen: { session.reopenSource() },
-                simple: mode == .simple ? SimpleContext(session: session, desk: desk) : nil
+                simple: mode == .simple || desk.isRepairOpen(in: session)
+                    ? SimpleContext(session: session, desk: desk, isOverReport: mode == .advanced) : nil
             )
             .equatable()
             .id("\(result.file.name.value)\n\(result.file.sha256 ?? "")")

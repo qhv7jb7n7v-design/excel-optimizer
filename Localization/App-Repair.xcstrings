@@ -673,6 +673,22 @@
         }
       }
     },
+    "ui.repair.failed.diskFull": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is not enough disk space for the repair: %1$@ needed, %2$@ free. Free some space and try again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Для починки не хватает места на диске: нужно %1$@, свободно %2$@. Освободите место и попробуйте ещё раз."
+          }
+        }
+      }
+    },
     "ui.repair.failed.list": {
       "localizations": {
         "en": {
@@ -701,6 +717,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "После починки нашлась ещё одна причина, поэтому копии нет: Excel мог бы её не открыть."
+          }
+        }
+      }
+    },
+    "ui.repair.failed.temporary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A temporary file could not be created, so the workbook is not repaired. Quit SheetSlim, open it again and repeat the repair."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось создать временный файл, поэтому книга не починена. Закройте SheetSlim, откройте его снова и повторите починку."
           }
         }
       }
@@ -2093,6 +2125,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "Поставить стандартные цвета и шрифты"
+          }
+        }
+      }
+    },
+    "ui.repair.quit.keep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue the Repair"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить починку"
+          }
+        }
+      }
+    },
+    "ui.repair.quit.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you quit now, the repair stops and there will be no copy. The original file is not changed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если выйти сейчас, починка остановится и копии не будет. Исходный файл не изменится."
+          }
+        }
+      }
+    },
+    "ui.repair.quit.stop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop and Quit"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остановить и выйти"
+          }
+        }
+      }
+    },
+    "ui.repair.quit.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Workbook Is Being Repaired"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Идёт починка книги"
           }
         }
       }

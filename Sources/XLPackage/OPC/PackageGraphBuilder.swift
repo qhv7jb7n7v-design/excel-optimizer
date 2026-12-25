@@ -10,6 +10,7 @@ public enum PackageGraphBuilder {
         let index = package.index
         var relationships: [Relationship] = []
         var unreadable: [UnreadablePart] = []
+        var hollow: [(part: PartName, owner: PartName)] = []
         var reached: Set<String> = []
         var (allowance, overflow) = limits.maxMetadataPartBytes.multipliedReportingOverflow(
             by: relationshipBytesFactor)
@@ -26,7 +27,15 @@ public enum PackageGraphBuilder {
             do throws(PartReadError) {
                 guard entry.uncompressedSize <= allowance else { throw PartReadError.limitExceeded(.total) }
                 allowance -= entry.uncompressedSize
-                let found = try readRelationships(package, part: part, limits: limits)
+                let owner = try ownerOfRelationships(part, in: package)
+                let (found, isHollow) = try Relationship.parseAllowingHollow(
+                    metadata(part, of: package, limits: limits), source: owner, index: index, limits: limits)
+                if isHollow {
+                    guard let owner, try mayHaveHollow(owner, package, contentTypes, limits: limits) else {
+                        throw PartReadError.xml(line: 0, column: 0, offset: 0)
+                    }
+                    hollow.append((part, owner))
+                }
                 // the part is taken whole or not at all
                 guard found.count <= limits.maxRelationships - relationships.count else {
                     throw PartReadError.limitExceeded(.total)
@@ -43,6 +52,13 @@ public enum PackageGraphBuilder {
                 unreadable.append(UnreadablePart(part: part, error: error))
             }
         }
+
+        // who leads to the owner is known only now
+        for (part, owner) in hollow
+        where relationships.contains(where: { $0.target == .part(owner) && $0.kind != .pivotCacheDefinition }) {
+            unreadable.append(UnreadablePart(part: part, error: .xml(line: 0, column: 0, offset: 0)))
+        }
+        let refused = Set(unreadable.map(\.part))
 
         let parts = index.parts
         // a relationship part is live if and only if its source part is
@@ -61,8 +77,28 @@ public enum PackageGraphBuilder {
         }
         live.insert(PackageIndex.key(PartName.contentTypes.rawValue))
         return PackageGraph(
-            contentTypes: contentTypes, inFileOrder: relationships, unreadable: unreadable, reachable: live,
-            parts: parts, cleaned: cleanedTrash(of: package, limits: limits))
+            contentTypes: contentTypes, inFileOrder: relationships, unreadable: unreadable,
+            hollow: hollow.map(\.part).filter { !refused.contains($0) }, reachable: live, parts: parts,
+            cleaned: cleanedTrash(of: package, limits: limits))
+    }
+
+    /// A definition of a pivot cache that itself names no relationship: Google writes no records, so there is nothing
+    /// to name, and a name here would be of a relationship that is not there.
+    private static func mayHaveHollow(
+        _ owner: PartName, _ package: ZipPackage, _ contentTypes: ContentTypes, limits: ReadLimits
+    ) throws(PartReadError) -> Bool {
+        let type = "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotcachedefinition+xml"
+        guard contentTypes.contentType(of: owner)?.lowercased() == type else { return false }
+        let handler = RelationshipNameHandler()
+        let reader = XMLReader(vocabulary: XMLVocabulary([]), limits: limits, stopsOnCancellation: false)
+        do throws(PartReadError) {
+            _ = try reader.parse(package.stream(owner), handler: handler)
+        } catch {
+            // a failing disk is told of; otherwise it is the list that may not stand, not its bytes that are damaged
+            if case .io = error { throw error }
+            return false
+        }
+        return !handler.isFound
     }
 
     /// The items of "/[trash]" whose bytes hold nothing, as `PackageGraph.trashItems` needs them.
@@ -91,15 +127,21 @@ public enum PackageGraphBuilder {
     public static func readRelationships(
         _ package: ZipPackage, part: PartName, limits: ReadLimits
     ) throws(PartReadError) -> [Relationship] {
-        guard let owner = part.relationshipsSource else { throw PartReadError.missing }
-        let source: PartName?
-        switch owner {
-        case .packageRoot: source = nil
-        // spelled as the ZIP entry, like every other part name of the graph
-        case .part(let name): source = package.index.entry(for: name)?.part ?? name
-        }
+        let source = try ownerOfRelationships(part, in: package)
         let bytes = try metadata(part, of: package, limits: limits)
         return try Relationship.parse(bytes, source: source, index: package.index, limits: limits)
+    }
+
+    /// nil: the package itself.
+    private static func ownerOfRelationships(
+        _ part: PartName, in package: ZipPackage
+    ) throws(PartReadError) -> PartName? {
+        guard let owner = part.relationshipsSource else { throw PartReadError.missing }
+        return switch owner {
+        case .packageRoot: nil
+        // spelled as the ZIP entry, like every other part name of the graph
+        case .part(let name): package.index.entry(for: name)?.part ?? name
+        }
     }
 
     /// A whole metadata part, size and CRC checked before any XML is looked at.
@@ -107,5 +149,15 @@ public enum PackageGraphBuilder {
         _ part: PartName, of package: ZipPackage, limits: ReadLimits
     ) throws(PartReadError) -> [UInt8] {
         try package.stream(part).readAll(maxBytes: limits.maxMetadataPartBytes)
+    }
+}
+
+/// Any attribute of the relationships namespace, whatever its name.
+private final class RelationshipNameHandler: XMLEventHandler {
+    private(set) var isFound = false
+
+    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        if !element.attributes(in: .officeRelationships).isEmpty { isFound = true }
+        return isFound ? .stop : .proceed
     }
 }

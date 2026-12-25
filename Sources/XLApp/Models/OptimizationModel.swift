@@ -103,13 +103,21 @@ public final class OptimizationModel {
     /// which the screen gives. It goes with the model, so another book never sees it.
     private var writtenPlan: PlanInput?
 
-    /// The names of the sheets the analysis read.
+    /// The names of the sheets the analysis read, with those the repair changed.
     var sheetNames: [PartName: String] {
         let named = analyzed.sheets.compactMap { sheet -> (PartName, String)? in
             if case .value(let name) = sheet.name { (sheet.part, name.value) } else { nil }
         }
-        return Dictionary(named, uniquingKeysWith: { first, _ in first })
+        return Dictionary(named, uniquingKeysWith: { first, _ in first }).merging(renamed) { _, new in new }
     }
+
+    /// The workbook was corrected first: it may be saved as it is, with nothing selected and nothing to gain.
+    @ObservationIgnored let repaired: RepairedSizes?
+    @ObservationIgnored private let renamed: [PartName: String]
+    /// The copy is written.
+    @ObservationIgnored var onSaved: (@MainActor () -> Void)?
+    /// "Back to the plan" from the copy of a corrected workbook, whose temporary file is gone by then.
+    @ObservationIgnored var onRepairAgain: (@MainActor () -> Void)?
 
     @ObservationIgnored private let service: any OptimizationService
     @ObservationIgnored private let source: SourceMark
@@ -133,8 +141,10 @@ public final class OptimizationModel {
     public init(
         service: any OptimizationService, source: SourceMark, analyzed: AnalyzedRanges = AnalyzedRanges(),
         debounce: Duration = .milliseconds(250), opening: [Finding] = [],
-        isOpeningChecked: Bool = true
+        isOpeningChecked: Bool = true, repaired: RepairedSizes? = nil, renamed: [PartName: String] = [:]
     ) {
+        self.repaired = repaired
+        self.renamed = renamed
         self.opening = opening
         self.isOpeningChecked = isOpeningChecked
         self.service = service
@@ -196,13 +206,19 @@ public final class OptimizationModel {
     }
 
     public var canSave: Bool {
-        guard case .plan = phase, !selection.isEmpty else { return false }
+        guard case .plan = phase, !selection.isEmpty || repaired != nil else { return false }
         switch integrity {
         case .checking, .damaged: return false
         case .sound, .unknown: break
         }
-        if estimateStatus == .exact, let estimate, !estimate.isWorthWriting { return false }
+        if repaired == nil, estimateStatus == .exact, let estimate, !estimate.isWorthWriting { return false }
         return true
+    }
+
+    /// The source is checked, and the figures of the selection have come or will not.
+    var isFigured: Bool {
+        guard integrity != .checking else { return false }
+        return estimateStatus == .exact || estimateStatus == .unavailable
     }
 
     public func isSelectable(_ id: OpportunityID) -> Bool {
@@ -385,7 +401,7 @@ public final class OptimizationModel {
         let unexplained = Set(asked).subtracting(requiredConfirmations)
         // links that do not go anyway leave too: with the figures gone the sheet would start to ask about them
         setSelection(writeSelection.subtracting(refused))
-        guard !selection.isEmpty else {
+        guard !selection.isEmpty || repaired != nil else {
             backToPlan()
             return
         }
@@ -432,6 +448,10 @@ public final class OptimizationModel {
 
     /// Back from the sheet, the panel, a result or an error. The selection stays.
     public func backToPlan() {
+        if case .result = phase, repaired != nil, let onRepairAgain {
+            onRepairAgain()
+            return
+        }
         switch phase {
         case .confirming, .choosingTarget, .result, .nothingToOptimize, .failed:
             guard !isShutDown else { return }
@@ -493,7 +513,8 @@ public final class OptimizationModel {
         proposal = offered
         counts = OptimizationCounts.counts(of: offered.opportunities, sheets: analyzed.sheets)
         reasons = OptimizationCounts.reasons(in: analyzed.findings, sheets: analyzed.sheets)
-        guard offered.canWrite else {
+        // nothing to offer is no obstacle to saving a corrected workbook
+        guard offered.canWrite || repaired != nil && offered.blockers.isEmpty && offered.problem == nil else {
             phase = .unavailable(Self.reason(for: offered))
             return
         }
@@ -640,6 +661,7 @@ public final class OptimizationModel {
         switch outcome {
         case .success(let report):
             phase = .result(report)
+            onSaved?()
         case .failure(.nothingToGain(let report)):
             phase = .nothingToOptimize(report)
         case .failure(.cancelled):

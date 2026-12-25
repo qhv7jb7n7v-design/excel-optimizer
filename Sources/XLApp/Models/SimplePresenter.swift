@@ -669,7 +669,7 @@ struct SimplePresenter: Sendable {
         SimpleButton(title: string(title), action: action, isEnabled: isEnabled)
     }
 
-    private func news(_ input: SimpleChromeInput) -> String? {
+    func news(_ input: SimpleChromeInput) -> String? {
         if let failure = input.excelFailure { return ExcelOpener.message(failure, localizer: localizer) }
         return switch input.notice {
         case .writeCancelled?: string(.optimizeNoticeWriteCancelled)
@@ -693,7 +693,7 @@ struct SimplePresenter: Sendable {
 
     // MARK: Sizes
 
-    private func sizes(_ total: PlanTotal) -> SimpleSizes {
+    func sizes(_ total: PlanTotal) -> SimpleSizes {
         sizes(
             total.sizesText, saved: total.savedBytes, of: total.sourceSize,
             status: total.status == .exact ? nil : total.statusText)

@@ -6,18 +6,27 @@ struct ReportOverview: View {
     let screen: ReportScreen
     let text: ReportText
     var optimize: OptimizeContext?
+    var repair: RepairContext?
     var goTo: (ReportScreen.Section) -> Void = { _ in }
+
+    /// A cause that cannot be fixed leaves the verdict of the file: then there really is no copy.
+    var verdict: VerdictPresentation {
+        guard let repair, let lifted = repair.verdict, !RepairOffer.isBlocked(repair.model.state) else {
+            return screen.verdict
+        }
+        return lifted
+    }
 
     var body: some View {
         ReportHeading(text(.sectionOverview))
-        ReportVerdictHeader(verdict: screen.verdict, text: text)
+        ReportVerdictHeader(verdict: verdict, text: text)
         if screen.mayNotOpen {
             OverviewOpeningBanner(text: text, showProblems: { goTo(.findings) })
         }
         if let optimize {
             OverviewOptimizeAction(context: optimize, text: text, open: { goTo(.optimize) })
         }
-        ReportLimits(verdict: screen.verdict)
+        ReportLimits(verdict: verdict)
         ReportFileFacts(file: screen.file, text: text)
 
         VStack(alignment: .leading, spacing: 6) {

@@ -15,6 +15,8 @@ public final class SimpleFlow {
         weak var model: OptimizationModel?
         /// The step 3 rather than the step 2; the step 4 follows from the phase and leaves this as it was.
         var isAtPermissions = false
+        /// Of a corrected workbook: its figures have come, and the questions stay as they are from now on.
+        var isSettled = false
         var isSigned = false
         var showsSignatureHint = false
         var signatureHints = 0
@@ -64,8 +66,10 @@ public final class SimpleFlow {
     // MARK: What the screens ask
 
     /// Never `.book`: the empty window and the analysis are not drawn by the simple view.
-    public func step(plan: SimplePlan?, model: OptimizationModel?) -> SimpleStep {
-        guard let model else { return .found }
+    /// `isRepaired`: the workbook has a repair, so without a model it is at that step.
+    public func step(plan: SimplePlan?, model: OptimizationModel?, isRepaired: Bool = false) -> SimpleStep {
+        guard let model else { return isRepaired ? .repair : .found }
+        if model.repaired != nil { return stepAfterRepair(plan: plan, model: model) }
         switch model.phase {
         case .loading, .unavailable:
             return .found
@@ -73,6 +77,18 @@ public final class SimpleFlow {
             return memory(of: model).isAtPermissions && plan?.needsPermissions == true ? .permissions : .found
         case .writing, .result, .nothingToOptimize, .failed:
             return .copy
+        }
+    }
+
+    /// There is no step "Findings": the questions come by themselves, or else the copy is all that is left. Until the
+    /// figures are there the repair is not over for the user.
+    private func stepAfterRepair(plan: SimplePlan?, model: OptimizationModel) -> SimpleStep {
+        switch model.phase {
+        case .loading: return .repair
+        case .plan, .confirming, .choosingTarget:
+            guard let plan, memory(of: model).isSettled else { return .repair }
+            return plan.needsPermissions ? .permissions : .copy
+        case .unavailable, .writing, .result, .nothingToOptimize, .failed: return .copy
         }
     }
 
@@ -155,6 +171,10 @@ public final class SimpleFlow {
     public func perform(_ action: SimpleAction, plan: SimplePlan?, session: AnalysisSession) {
         let model = session.optimization
         phaseChanged(plan: plan, model: model)
+        if let repair = session.repair, step(plan: plan, model: model, isRepaired: true) == .repair {
+            perform(action, repair: repair, session: session)
+            return
+        }
         switch action {
         case .next: next(plan: plan, model: model)
         case .back: back(plan: plan, session: session)
@@ -173,6 +193,23 @@ public final class SimpleFlow {
         phaseChanged(plan: plan, model: model)
     }
 
+    /// The step "Repair" has the same buttons with a meaning of its own (design 7.2, section 2).
+    private func perform(_ action: SimpleAction, repair: ContentModel, session: AnalysisSession) {
+        switch action {
+        case .next: repair.repair()
+        case .back: repair.back()
+        case .cancelWrite:
+            switch repair.state {
+            case .listing: session.close()  // no list to go back to
+            case .repaired: repair.back()  // the figures were on their way
+            case .choosing, .blocked, .working, .failed: repair.cancel()
+            }
+        case .reopen: session.reopenSource()
+        case .anotherBook: session.close()
+        case .save, .retry, .chooseTargetAgain, .openInExcel, .showInFinder: break
+        }
+    }
+
     /// The window calls it when the phase of the model changes and when the need for the step 3 does. Without it the
     /// steps are still right, but a refusal that the user left in the advanced view is not counted, and the tick of
     /// the signature outlives the saved copy.
@@ -180,6 +217,7 @@ public final class SimpleFlow {
         guard let model else { return }
         restoreAfterRetry(model)
         remember(model) { memory in
+            if plan != nil, model.isFigured { memory.isSettled = true }
             var isRefused = false
             switch model.phase {
             case .plan where plan?.needsPermissions == false:
@@ -226,6 +264,9 @@ public final class SimpleFlow {
             return
         }
         switch model.phase {
+        case .plan where model.repaired != nil, .unavailable where model.repaired != nil:
+            model.dismissNotice()
+            session.repair?.back()
         case .plan where step(plan: plan, model: model) == .permissions:
             model.dismissNotice()
             remember(model) {

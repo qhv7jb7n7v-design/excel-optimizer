@@ -9,6 +9,10 @@ public struct PackageGraph: Sendable {
     public let contentTypes: ContentTypes
     public let relationships: [Relationship]  // sorted by (source, id), the package root first
     public let unreadableRelationshipParts: [UnreadablePart]
+    /// Relationship parts of pivot caches from Google Sheets whose one relationship has no `Id` and no `Target`; sorted.
+    /// Excel opens such a workbook. The relationship is no edge and stands in no list here; the part must be copied as
+    /// it is, so whoever wants to edit it has to refuse (F-01, section 13).
+    public let hollowRelationshipParts: [PartName]
     public let duplicateRelationshipIds: [Relationship]  // second and later occurrences
     public let orphans: [PartName]  // sorted
     public let partsWithoutContentType: [PartName]  // sorted
@@ -25,11 +29,12 @@ public struct PackageGraph: Sendable {
 
     init(
         contentTypes: ContentTypes, inFileOrder: [Relationship], unreadable: [UnreadablePart],
-        reachable: Set<String>, parts: [PartName], cleaned: Set<PartName>
+        hollow: [PartName], reachable: Set<String>, parts: [PartName], cleaned: Set<PartName>
     ) {
         self.contentTypes = contentTypes
         self.reachable = reachable
         unreadableRelationshipParts = unreadable.sorted { $0.part < $1.part }
+        hollowRelationshipParts = hollow.sorted()
         // ids are ordered by their bytes, as they are compared; the position keeps repeated ids in file order
         relationships = inFileOrder.enumerated()
             .sorted { lhs, rhs in

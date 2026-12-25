@@ -282,8 +282,11 @@ extension AnalysisSession {
     /// Whether a result of an optimization is on the screen: there is a report of it to save.
     var hasOptimizationReport: Bool { optimizationRun != nil }
 
+    /// Not of a repaired workbook: this report would say that the copy shows what the original does, and it has no
+    /// place for the list of the fixes, which is saved on its own.
     private var optimizationRun: OptimizationRun? {
-        switch optimization?.phase {
+        guard repair == nil else { return nil }
+        return switch optimization?.phase {
         case .result(let report): OptimizationRun(report: report, outcome: .written)
         case .nothingToOptimize(let report): OptimizationRun(report: report, outcome: .nothingToOptimize)
         default: nil

@@ -33,6 +33,10 @@ struct OptimizeSection: View {
                     text: text(.optimizeNoticeWriteCancelled), dismissLabel: text(.optimizeNoticeDismiss),
                     dismiss: { model.dismissNotice() })
             }
+            if model.repaired != nil, case .plan = model.phase {
+                Label(text(.repairNotSaved), systemImage: "info.circle")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             switch model.phase {
             case .result(let report):
                 OptimizeResultView(
@@ -114,9 +118,15 @@ struct OptimizeSection: View {
     static func resultScreen(
         _ report: ExecutionReport, outcome: ResultScreen.Outcome, context: OptimizeContext, language: ReportLanguage
     ) -> ResultScreen {
-        ResultPresenter(language: language).screen(
+        var screen = ResultPresenter(language: language).screen(
             report, outcome: outcome,
             plan: context.model.savedPlanScreen(source: context.source, language: language))
+        if context.model.repaired != nil, screen.semanticsPassed != false {
+            // the copy was compared with the corrected workbook, and that one with the original
+            screen.semantics = Localizer(language: language).t(.repairDoneSame)
+            screen.semanticsPassed = true
+        }
+        return screen
     }
 
     /// The button of an error: a way back that the text of the error names.

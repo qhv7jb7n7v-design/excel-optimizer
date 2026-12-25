@@ -1,0 +1,169 @@
+import XLCore
+import XLPackage
+
+/// REPAIR-001: how to correct a workbook that Excel does not open (card REPAIR-001). It only proposes. The causes are
+/// what the analyzers of the topic `opening` found; a workbook without a cause is not read once more. Each cause is
+/// corrected in the one way the card names, or it is a leftover: nothing is guessed.
+public struct RepairFixer: ContentFixer {
+    public let id = ModuleID(rawValue: "REPAIR-001")
+    public let mode = ContentMode.repair
+
+    public init() {}
+
+    public func propose(
+        _ package: any ReadOnlyPackage, context: AnalysisContext, answers: ContentAnswers
+    ) async throws -> ContentProposal {
+        var run = RepairRun(package: package, context: context)
+        return try await run.proposal()
+    }
+}
+
+/// One workbook. The order of the list: the package, names, styles, strings, then sheet by sheet.
+struct RepairRun {
+    let package: any ReadOnlyPackage
+    /// With a sheet that was found again it is not the context of the caller.
+    var context: AnalysisContext
+    var found = RepairFound()
+    /// What the rules of A-09 found, by rule and part, as long as nobody took it.
+    var causes: [Cause] = []
+
+    struct Cause {
+        let rule: String
+        let part: PartName
+        let count: Int
+        let first: [String]
+    }
+
+    init(package: any ReadOnlyPackage, context: AnalysisContext) {
+        self.package = package
+        self.context = context
+    }
+
+    mutating func proposal() async throws -> ContentProposal {
+        try repairPackage()
+        causes = try await OpeningAnalyzer().analyze(package, context: context).report.entries.map {
+            Cause(rule: $0.rule.rawValue, part: $0.part, count: $0.count, first: $0.first)
+        }
+        let others = try await otherCauses()
+        try await repairNames(hasLostNames: others.hasLostNames)
+        try await repairStyles()
+        try repairStrings()
+        try await repairSheets()
+        for cause in causes { leaveAll(cause) }
+        for cause in others.cells { found.leave(cause.code, .notSupported, places(cause.addresses, on: cause.part)) }
+        return found.proposal()
+    }
+
+    // MARK: causes
+
+    /// The causes of these rules in the part; from now on somebody answers for them.
+    mutating func take(_ rules: Set<String>, of part: PartName) -> [String: Cause] {
+        var taken: [String: Cause] = [:]
+        causes.removeAll { cause in
+            guard cause.part == part, rules.contains(cause.rule) else { return false }
+            taken[cause.rule] = cause
+            return true
+        }
+        return taken
+    }
+
+    func hasCauses(_ rules: Set<String>, of part: PartName) -> Bool {
+        causes.contains { $0.part == part && rules.contains($0.rule) }
+    }
+
+    /// Whether the pass saw everything the rule had counted. A place that was not found again is a leftover: else a
+    /// copy with a known cause in it would be offered.
+    mutating func settle(_ taken: [String: Cause], seen: [String: Int]) {
+        for (rule, cause) in taken.sorted(by: { $0.key < $1.key }) {
+            // the rule counts cells and rows, the repair rows; one format of cells may name three lost lists
+            let isLoose = rule == "cellOrder" || rule == "lostFormatPart"
+            guard seen[rule, default: 0] < (isLoose ? 1 : cause.count) else { continue }
+            found.leave(.opening(rule), .ambiguous, [place(of: cause.part)])
+        }
+    }
+
+    mutating func leaveAll(_ cause: Cause, _ reason: ContentLeftover.Reason? = nil) {
+        let reason = reason ?? (cause.rule == "damagedPart" ? .unreadable : .notSupported)
+        // the rule names no sheets, only the workbook
+        let long = cause.rule == "longSheetName" ? sheetsWithLongNames : []
+        found.leave(.opening(cause.rule), reason, long.isEmpty ? places(cause.first, on: cause.part) : long)
+    }
+
+    /// Lost links and columns in formulas of cells, and formulas of Google Sheets that Excel does not read.
+    private func otherCauses() async throws -> (
+        cells: [(code: FindingCode, part: PartName, addresses: [String])], hasLostNames: Bool
+    ) {
+        let main = context.format.mainPart
+        let findings =
+            try await FormulaAnalyzer().analyze(package, context: context).findings
+            + GoogleSheetsAnalyzer().analyze(package, context: context).findings
+        var cells: [(code: FindingCode, part: PartName, addresses: [String])] = []
+        var hasLostNames = false
+        for finding in findings
+        where ["A-08.lostLinks", "A-08.lostColumns", "GSHEET-001.mayNotOpen"].contains(finding.code.rawValue) {
+            guard case .sheet(.part(let part)) = finding.subjects.first else {
+                hasLostNames = main != nil
+                continue
+            }
+            var addresses: [String] = []
+            if case .literal(let text) = finding.message.arguments.last {
+                addresses = text.split(separator: ", ").map(String.init)
+            }
+            cells.append((finding.code, part, addresses))
+        }
+        return (cells, hasLostNames)
+    }
+
+    // MARK: places
+
+    private var sheetsWithLongNames: [ContentPlace] {
+        context.sheets.entries.compactMap { entry in
+            guard case .value(let name) = entry.name, OpeningText.length(of: name.value) > SheetNameRule.maximumLength
+            else { return nil }
+            return place(of: entry)
+        }
+    }
+
+    func place(of entry: SheetEntry) -> ContentPlace {
+        let title: SensitiveText =
+            if case .value(let name) = entry.name { name } else { .userName(entry.part?.rawValue ?? "") }
+        return .sheet(entry.part.map { .part($0) } ?? .tabIndex(entry.index ?? 0), name: title)
+    }
+
+    func title(_ part: PartName) -> SensitiveText {
+        if case .value(let name) = context.sheets.entries.first(where: { $0.part == part })?.name { return name }
+        return SensitiveText(value: part.rawValue, sensitivity: .userName)
+    }
+
+    /// The sheet, if the part is one.
+    func place(of part: PartName) -> ContentPlace {
+        guard context.sheets.entries.contains(where: { $0.part == part }) else { return .part(part) }
+        return .sheet(.part(part), name: title(part))
+    }
+
+    func place(_ area: CellArea, on sheet: PartName) -> ContentPlace {
+        let count = (area.lastRow - area.firstRow + 1) * (area.lastColumn - area.firstColumn + 1)
+        return .cells(sheet: .part(sheet), name: title(sheet), range: area, count: count)
+    }
+
+    func places(_ addresses: [String], on sheet: PartName) -> [ContentPlace] {
+        let areas = addresses.compactMap(KeepAreas.area)
+        return areas.isEmpty ? [place(of: sheet)] : areas.map { place($0, on: sheet) }
+    }
+
+    /// Reads a part for a repair. False: it cannot be read to its end, and the causes in it are leftovers.
+    func read(_ part: PartName, _ pass: RepairPass) throws -> Bool {
+        do {
+            _ = try readXML(
+                package.stream(part), vocabulary: pass.names.vocabulary, limits: context.limits, handler: pass)
+            return true
+        } catch let error as PartReadError {
+            if case .io = error { throw error }
+            return false
+        }
+    }
+}
+
+extension FindingCode {
+    static func opening(_ rule: String) -> FindingCode { FindingCode(rawValue: "A-09.\(rule)") }
+}

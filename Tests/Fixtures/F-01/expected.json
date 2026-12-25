@@ -144,6 +144,16 @@
   "verdict": "supported",
   "zip64": false
  },
+ "pos_xlsx_google_pivot.xlsx": {
+  "extension_mismatch": false,
+  "kind": "xlsx",
+  "macro_enabled": false,
+  "main_part": "/xl/workbook.xml",
+  "signed": false,
+  "strict": false,
+  "verdict": "supported",
+  "zip64": false
+ },
  "pos_xlsx_minimal.xlsx": {
   "extension_mismatch": false,
   "kind": "xlsx",

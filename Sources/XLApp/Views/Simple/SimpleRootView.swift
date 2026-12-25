@@ -6,6 +6,8 @@ import XLReport
 struct SimpleContext {
     let session: AnalysisSession
     let desk: SimpleDesk
+    /// Only the step "Repair", opened from the report of the advanced view.
+    var isOverReport = false
 }
 
 /// The simple view of one file (design 6.1): asks the desk where the user is, the presenter for the words, and draws
@@ -18,6 +20,7 @@ struct SimpleRootView: View {
     let language: ReportLanguage
 
     @State private var throttle = ThrottleBox()
+    @Environment(\.saveRepairList) private var saveList
 
     private var model: OptimizationModel? { context.session.optimization }
     private var desk: SimpleDesk { context.desk }
@@ -26,6 +29,8 @@ struct SimpleRootView: View {
         let shown = shown
         SimpleChrome(model: shown.chrome, localizer: Localizer(language: language), perform: perform) {
             switch shown.screen {
+            case .repair(let screen): RepairView(screen: screen, perform: perform)
+            case .ready(let screen): RepairReadyView(screen: screen)
             case .found(let screen):
                 SimpleFoundView(screen: screen, perform: perform)
             case .permissions(let screen):
@@ -34,12 +39,17 @@ struct SimpleRootView: View {
                 }
                 .onAppear { desk.flow.permissionsAppeared(model: model) }
             case .copy(let screen):
-                SimpleCopyView(screen: screen)
+                SimpleCopyView(screen: screen, saveList: { perform(.saveList) })
             }
         }
         .navigationTitle(report.file.name)
         .preference(key: SimpleSaveOffered.self, value: offersSave(shown.chrome))
         .focusedSceneValue(\.simpleQuestions, questionsAction(shown.screen))
+        .onChange(of: repairMoment) { before, now in
+            if let words = Self.words(from: before, to: now) {
+                Announcement.post(Localizer(language: language).t(words))
+            }
+        }
         // the figure turns exact after a tick or at the start: said, but not more often than every 2 s
         .onChange(of: model?.estimateStatus) { _, status in
             guard status == .exact, let model, case .plan = model.phase,
@@ -51,7 +61,48 @@ struct SimpleRootView: View {
     }
 
     private func perform(_ action: SimpleAction) {
+        if context.isOverReport, desk.leavesRepair(action, session: context.session) { return }
         desk.perform(action, session: context.session)
+    }
+
+    private func perform(_ action: RepairAction) {
+        guard let input = repairInput else { return }
+        if case .saveList = action {
+            saveList(ContentPresenter(language: language).listFile(input))
+        } else {
+            context.session.repair?.perform(action)
+        }
+    }
+
+    // MARK: What the repair says by itself
+
+    /// The start of a repair and its error are said by the screen, the rest here.
+    enum RepairMoment { case none, listing, choice, cancelled, working, blocked, ready }
+
+    var repairMoment: RepairMoment {
+        guard let repair = context.session.repair else { return .none }
+        switch repair.state {
+        case .listing: return .listing
+        case .choosing: return repair.wasCancelled ? .cancelled : .choice
+        case .blocked: return .blocked
+        case .working: return .working
+        case .repaired: return desk.step(of: model) == .repair ? .working : model?.isPlanActive == true ? .ready : .none
+        case .failed: return .none
+        }
+    }
+
+    static func words(from before: RepairMoment, to now: RepairMoment) -> UIKey? {
+        switch now {
+        case .cancelled: .repairCancelled
+        case .choice where before == .listing: .repairTitle
+        case .blocked: .repairCantTitle
+        case .ready where before == .working: .repairNotSaved
+        case .none, .listing, .choice, .working, .ready: nil
+        }
+    }
+
+    private var repairInput: RepairInput? {
+        context.session.repair?.input(fileName: source.name, causes: ContentPresenter.causes(in: report))
     }
 
     // MARK: Screens
@@ -60,9 +111,12 @@ struct SimpleRootView: View {
         case found(SimpleFoundScreen)
         case permissions(SimplePermissionsScreen)
         case copy(SimpleCopyScreen)
+        case repair(RepairScreen)
+        case ready(RepairReadyScreen)
     }
 
     var shown: (chrome: SimpleChromeModel, screen: Screen) {
+        if let input = repairInput { return shownRepair(input) }
         let presenter = SimplePresenter(language: language)
         let plan = desk.plan(for: model)
         let screen = model?.planScreen(source: source, language: language)
@@ -94,6 +148,54 @@ struct SimpleRootView: View {
         return (
             presenter.chrome(input),
             .found(presenter.found(finding, plan: plan, screen: screen, report: report, hasMacros: hasMacros))
+        )
+    }
+
+    /// The road of a workbook that has a repair: its step, and after it the steps of 1.1 with the words of design 7.2.
+    private func shownRepair(_ input: RepairInput) -> (chrome: SimpleChromeModel, screen: Screen) {
+        let words = ContentPresenter(language: language)
+        if let screen = words.screen(input), let frame = words.chrome(input) {
+            return (context.isOverReport ? words.overReport(frame) : frame, .repair(screen))
+        }
+        let presenter = SimplePresenter(language: language)
+        let plan = desk.plan(for: model)
+        let step = desk.step(of: model)
+        let stopped = (words.uncheckedChrome(fileName: source.name), Screen.copy(.stopped(words.uncheckedCopy)))
+        guard let model, step != .repair else {
+            return words.settling(input).map { ($0.chrome, .repair($0.screen)) } ?? stopped
+        }
+        let screen = model.planScreen(source: source, language: language)
+        let hasMacros = SimplePresenter.hasMacros(report)
+        let asks = plan?.needsPermissions == true
+        var frame = SimpleChromeInput(
+            step: step, finding: .optimizable, plan: plan, screen: screen, fileName: source.name, notice: model.notice,
+            excelFailure: desk.excelFailure)
+
+        if let state = presenter.copyState(
+            model.phase, screen: model.savedPlanScreen(source: source, language: language),
+            retry: desk.flow.retry(suspects: desk.suspects(of: model), model: model))
+        {
+            frame.copy = state
+            if case .result = model.phase { frame.isExcelInstalled = desk.isExcelInstalled }
+            var copy = presenter.copy(state, plan: plan, hasMacros: hasMacros)
+            if case .saved(let saved) = copy { copy = .saved(words.saved(saved, input: input)) }
+            return (words.chrome(repaired: presenter.chrome(frame), step: .copy, asks: asks), .copy(copy))
+        }
+        // a damaged temporary file; the words of 1.1 would be about the original
+        guard let screen, let total = screen.total, screen.availability == .plan,
+            !screen.banners.contains(where: { $0.kind == .error })
+        else { return stopped }
+        if step == .permissions, let plan {
+            // the signature was asked about before the repair
+            let permissions = presenter.permissions(
+                plan, selection: model.selection, isSignatureTicked: false, showsSignatureHint: false, screen: screen,
+                hasMacros: hasMacros)
+            return (words.chrome(repaired: presenter.chrome(frame), step: step, asks: true), .permissions(permissions))
+        }
+        return (
+            words.readyChrome(
+                fileName: source.name, isChecking: screen.isLocked, notice: presenter.news(frame)),
+            .ready(words.ready(sizes: presenter.sizes(total)))
         )
     }
 
