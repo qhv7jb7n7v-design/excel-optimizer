@@ -418,13 +418,13 @@ struct StyleUses: Sendable {
                     }
                     // what a part is, its bytes say too: the type and the place may be wrong
                     if !isXML { isXML = looksLikeXML(head) }
-                    if count == 0 || (!isXML && isImage(part, context)) { break }
+                    if count == 0 || (!isXML && isPicture(part, head, context)) { break }
                 }
                 if XMLEncodingSniffer.isUTF8OrUTF16(head), !DxfGraph.isWide(head) { use.dxfWords = words.count }
                 use.macros = StyleMacroText.kind(
                     of: part, head: head, isXML: isXML, root: root, related: macroSheets, context)
                 // the word in what is no XML is no attribute
-                guard isXML || !isImage(part, context) else { return use }
+                guard isXML || !isPicture(part, head, context) else { return use }
                 use.hits = source.hits
                 // a program in Basic may have a function of that name
                 if !isXML { use.hits.mayAskStyleName = false }
@@ -537,8 +537,9 @@ struct StyleUses: Sendable {
         return first == nil || first == UInt8(ascii: "<")
     }
 
-    private static func isImage(_ part: PartName, _ context: AnalysisContext) -> Bool {
-        guard !["xml", "vml"].contains(part.opcExtension) else { return false }
+    /// By its bytes too: the type alone may be wrong.
+    private static func isPicture(_ part: PartName, _ head: [UInt8], _ context: AnalysisContext) -> Bool {
+        guard !["xml", "vml"].contains(part.opcExtension), KnownBytes.isPicture(head) else { return false }
         return (context.graph.contentTypes.contentType(of: part) ?? "").lowercased().hasPrefix("image/")
     }
 

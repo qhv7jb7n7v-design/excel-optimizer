@@ -116,7 +116,7 @@ private func numbers(_ action: PartAction) -> LinkNumbers? {
                 }
             }
         }
-        #expect(compared == 83)
+        #expect(compared == 85)
     }
 
     @Test func namesLeftForOthers() async throws {
@@ -147,6 +147,8 @@ private final class SlowBytes: ByteSource {
         return count
     }
 }
+
+private let settingsType = "application/vnd.openxmlformats-officedocument.spreadsheetml.printerSettings"
 
 private struct Book {
     var names = ""
@@ -527,6 +529,36 @@ private func reason(_ path: String, _ text: String) async throws -> NameUse.Reas
         #expect(try found(wide("ставка\u{306}")) == [1, 2])
         #expect(try found(wide("CAFE\u{301}")) == [2, 4])
         #expect(try found([]) == [] && found([0x61]) == [2])
+        // no name is cut where one piece ends and the next begins
+        for shift in [0, 1, 3, 9, 12] {
+            #expect(try found([UInt8](repeating: 1, count: 1 << 20 - shift) + wide("Ставка") + [1, 1]) == [1])
+        }
+    }
+
+    /// Neither the type nor the relationship makes a binary part be passed over: its bytes have to agree.
+    @Test(arguments: [
+        ("media/image1.png", "image", "image/png"), ("customProperty1.bin", "customProperty", "x/customProperty"),
+        ("printerSettings/a.bin", "printerSettings", settingsType),
+        ("printerSettings/a.xml", "printerSettings", settingsType),
+        ("fonts/font1.ttf", "font", "font/ttf"), ("embeddings/a.bin", "oleObject", "x/oleObject"),
+    ])
+    func aBinaryPartIsSearchedWhateverItIsCalled(_ path: String, _ kind: String, _ type: String) async throws {
+        let isPrinter = kind == "printerSettings"
+        let devmode = String(repeating: "\0", count: 65) + "\u{4}\0\0\u{48}" + String(repeating: "\0", count: 3)
+        for (head, isSearched) in [("\u{1}", true), ("BM", true), ("%PDF-1", false), (devmode, !isPrinter)] {
+            let book = try await Book(
+                names: name("Rate", "1"), parts: [(path, kind, head + " Rate ")],
+                overrides: "<Override PartName=\"/xl/\(path)\" ContentType=\"\(type)\"/>"
+            ).open()
+            let use = try #require(book.use)
+            if path.hasSuffix(".xml"), head != devmode {
+                // called XML, and it is none
+                #expect(use.obstacles == [.unreadablePart])
+            } else {
+                #expect((use.names?.reasons[0] == .inMacro) == isSearched, "\(head.prefix(6))")
+                #expect(use.obstacles == [])
+            }
+        }
     }
 
     @Test func aPartThatCannotBeRead() async throws {

@@ -460,6 +460,25 @@ def build_names():
                          "xl/data/two.dat": ("application/vnd.ms-office.activeX", b"\0\2\x20\0InOther\0\0")}),
        ["Plain"], ["InControl", "InOther"], warnings=["activeXBinary"], must_catch=["InControl", "InOther"],
        note="the state of a control, by the relationship and by the type")
+    image = {0: [("rId1", RT + "image", "../media/image1.png")]}
+    fx(c, "neg_binary_called_picture.xlsx",
+       book([sheet("1")], dn("InControl", a1) + dn("InOle", a1) + dn("InProperty", a1) + dn("InFont", a1) + dn("Plain", a1),
+            sheet_rels={0: image[0] + [("rId2", RT + "customProperty", "../customProperty1.bin")]},
+            extra_parts={"xl/activeX/activeX1.png": ("image/png", b"\0\2\x20\0InControl\0\0"),
+                         "xl/media/image1.png": ("image/png", bytes.fromhex("d0cf11e0a1b11ae1") + b"\0" * 9 + "InOle".encode("utf-16-le")),
+                         "xl/customProperty1.bin": (B.CT + "customProperty", "InProperty".encode("utf-16-le")),
+                         "xl/fonts/font1.fntdata": ("application/x-fontdata", b"\0\1\0\0InFont\0")}),
+       ["Plain"], ["InControl", "InFont", "InOle", "InProperty"],
+       must_catch=["InControl", "InFont", "InOle", "InProperty"],
+       note="a part is no picture because the package says so: its bytes decide")
+    devmode = "InDevmode".encode("utf-16-le").ljust(64, b"\0") + struct.pack("<4H", 0x0401, 0, 220, 0) + b"\0" * 148
+    fx(c, "pos_binary_known.xlsx",
+       book([sheet("1", after='<pageSetup orientation="portrait" r:id="rId3"/>')], dn("InPng", a1) + dn("InZip", a1) + dn("InDevmode", a1),
+            sheet_rels={0: image[0] + [("rId3", RT + "printerSettings", "../printerSettings/printerSettings1.bin")]},
+            extra_parts={"xl/media/image1.png": ("image/png", b"\x89PNG\r\n\x1a\nInPng"),
+                         "xl/embeddings/oleObject1.bin": (octets, b"PK\3\4InZip"),
+                         "xl/printerSettings/printerSettings1.bin": (B.CT + "printerSettings", devmode)}),
+       ["InDevmode", "InPng", "InZip"], [], note="what the bytes call a picture, a package or a DEVMODE is not searched")
     own = B.XML + '<view xmlns="http://schemas.microsoft.com/office/of/the/future" link="InView">InText</view>'
     fx(c, "neg_new_part_data.xlsx",
        book([sheet("1")], dn("InView", a1) + dn("InText", a1) + dn("Plain", a1),

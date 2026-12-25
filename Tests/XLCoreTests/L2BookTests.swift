@@ -221,6 +221,8 @@ private func rels(_ items: [(id: String, type: String, target: String)]) -> Stri
 
 /// Links 1 to 4; the first is free, the second and the third have one address and other saved data. Names: `Dead`
 /// and `Live`, of which the sheet uses the second.
+private let spreadsheetType = "application/vnd.openxmlformats-officedocument.spreadsheetml."
+
 private func parts() -> [PackagePart] {
     var parts = smallWorkbook(
         workbook: #"<?xml version="1.0"?><workbook xmlns="\#(spreadsheet)" xmlns:r="\#(officeRels)"><sheets>"#
@@ -306,7 +308,7 @@ private func expected(_ card: String) throws -> [String: Expected] {
     }
 
     @Test func thereAreFixtures() {
-        #expect(Self.fixtures.count == 69)
+        #expect(Self.fixtures.count == 71)
     }
 
     @Test(arguments: fixtures)
@@ -978,12 +980,56 @@ private func expected(_ card: String) throws -> [String: Expected] {
         }
     }
 
+    /// What a part is called, and by what it is related, is no reason to pass it over: only its bytes are.
+    @Test(
+        arguments: [
+            ("xl/media/image1.png", "image/png", "image"), ("xl/activeX/activeX1.png", "image/png", nil),
+            ("docProps/thumbnail.jpeg", "image/jpeg", "thumbnail"), ("xl/media/image1.svg", "image/svg+xml", "image"),
+            ("xl/printerSettings/printerSettings1.bin", spreadsheetType + "printerSettings", "printerSettings"),
+            ("xl/customProperty1.bin", spreadsheetType + "customProperty", "customProperty"),
+            ("customXml/item1.dat", "application/octet-stream", "customXml"),
+            ("xl/fonts/font1.ttf", "font/ttf", "font"),
+            ("xl/media/media1.wav", "audio/wav", "audio"),
+            ("xl/embeddings/a.bin", spreadsheetType + "oleObject", "oleObject"),
+            ("xl/strange.dat", "application/octet-stream", nil),
+        ] as [(String, String, String?)])
+    func aBinaryPartIsSearchedWhateverItIsCalled(_ name: String, _ type: String, _ relationship: String?) async throws {
+        var source = try changed(
+            parts(), "[Content_Types].xml", "</Types>",
+            #"<Override PartName="/\#(name)" ContentType="\#(type)"/></Types>"#)
+        if let relationship {
+            source = try changed(
+                source, "xl/_rels/workbook.xml.rels", "</Relationships>",
+                #"<Relationship Id="b" Type="\#(officeRels)/\#(relationship)" Target="/\#(name)"/></Relationships>"#)
+        }
+        let part = PartName(rawValue: "/\(name)")
+        let compound: [UInt8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]
+        var devmode = [UInt8](repeating: 0, count: 220)
+        (devmode[65], devmode[68]) = (4, 220)
+        let word = Array("\u{2} Dead ".utf8)
+        for (bytes, isRefused) in [
+            (word, true), (compound + word, true), (Array("BM".utf8) + word, true), ([1, 0, 0, 0] + word, true),
+            // no name is cut where one reading ends and the next begins
+            ([UInt8](repeating: 1, count: 1 << 20 - 4) + word, true),
+            ([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + word, false), ([0x50, 0x4B, 3, 4] + word, false),
+            (devmode + word, relationship != "printerSettings"), ([], false),
+        ] {
+            var binary = PackagePart(name, "")
+            binary.data = bytes
+            try await withBook(source + [binary]) { book in
+                let report = try await book.write(try book.plan(names: ["Dead"], links: [], forgotten: [part]))
+                let expected = isRefused ? [L2Difference(part: part, check: .definedNames)] : []
+                #expect(report.differences == expected, "\(bytes.prefix(12))")
+            }
+        }
+    }
+
     /// Data of the user and drawings: words are no formulas there, and a drawing may have a DTD.
     @Test(arguments: [
         ("customXml/item1.xml", #"<list xmlns="urn:x" link="Dead" location="Dead"><f>Dead</f>[2]</list>"#),
         ("xl/media/image1.svg", #"<svg xmlns="http://www.w3.org/2000/svg" link="Dead">Dead</svg>"#),
         ("xl/media/image1.svg", #"<?xml version="1.0"?><!DOCTYPE svg PUBLIC "a" "b"><svg link="Dead"/>"#),
-        ("xl/media/image1.svg", "\u{1}<Dead"), ("xl/media/image1.svg", ""), ("customXml/item1.xml", ""),
+        ("xl/media/image1.svg", ""), ("customXml/item1.xml", ""),
     ])
     func dataOfTheUserMentionsNothing(_ name: String, _ text: String) async throws {
         let parts = try changed(

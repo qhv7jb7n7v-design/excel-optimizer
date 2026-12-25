@@ -237,6 +237,8 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
 
 // MARK: - copies that are fine
 
+private let png: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+
 @Suite struct L2StyleTests {
     @Test func theHonestCopyPasses() async throws {
         #expect(try await differences() == [])
@@ -326,7 +328,7 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
             extras: [StyleBookPart("xl/a.xml", "application/xml", "<a xmlns=\"\(sheetML)\"><b></a>")]),
         Honest(
             testDescription: "the uid in a picture",
-            extras: [StyleBookPart("xl/media/image1.png", "image/png", "{\(guid(2))}")]),
+            extras: [StyleBookPart("xl/media/image1.png", "image/png", bytes: png + Array("{\(guid(2))}".utf8))]),
     ])
     func whatTheModuleTakesPasses(book: Honest) async throws {
         var old = source
@@ -526,6 +528,9 @@ private let unreadable = [L2Difference(part: stylesPart, check: .unreadable)]
         Tampering(
             testDescription: "uid in custom XML",
             extras: [table, StyleBookPart("customXml/item1.xml", "application/xml", "<a>\(guid(2).lowercased())</a>")]),
+        Tampering(
+            testDescription: "uid in what only the type calls a picture",
+            extras: [table, StyleBookPart("xl/media/image1.png", "image/png", bytes: [1] + Array(guid(2).utf8))]),
         Tampering(
             testDescription: "uid in a binary part, in UTF-16",
             extras: [table, StyleBookPart("xl/a.bin", nil, bytes: [0, 7, 1] + utf16(guid(2)))]),
