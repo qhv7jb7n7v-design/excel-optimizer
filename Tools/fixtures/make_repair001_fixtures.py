@@ -635,6 +635,16 @@ def hard():
          E(12, "data", S1, "Data!F2", listed, listed[:32767]), change={S1: [(f"<t>{raw}</t>", f"<t>{kept}</t>")]},
          note="quotes, a separator and line breaks: the saved list keeps the full text")
 
+    spaced = "x" * 32766 + " tail"
+    kept, keep = spaced[:32767], '<t xml:space="preserve">'
+    book("pos_long_text_space.xlsx", F.book(data={"F2": spaced, "F3": RUN % "y" + f"<r><t>{spaced[1:]}</t></r>",
+                                                  "F4": F.inline("F4", f"<t>{spaced}</t>"), "F5": F.inline("F5", f"{keep}{spaced}</t>")}),
+         E(12, "data", STRINGS, "Data!F2", spaced, kept), E(12, "data", STRINGS, "Data!F3", "y" + spaced[1:], "y" + kept[1:]),
+         *(E(12, "data", S1, f"Data!F{i}", spaced, kept) for i in (4, 5)),
+         change={STRINGS: [(f"<si><t>{spaced}</t>", f"<si>{keep}{kept}</t>"), (f"<r><t>{spaced[1:]}</t>", f"<r>{keep}{kept[1:]}</t>")],
+                 S1: [(f"<is><t>{spaced}</t>", f"<is>{keep}{kept}</t>"), (f"<is>{keep}{spaced}</t>", f"<is>{keep}{kept}</t>")]},
+         note="the 32,767th character is a space: t gets xml:space, once")
+
     # 13
     numbers = {"A1": 1, "A2": 2, "A3": 3, "A5": F.formula("A5", "SUM(test_range)", 6)}
     more = [("Sheet2", {"A1": 4, "A2": 5, "A3": 6, "A5": F.formula("A5", "SUM(test_range)", 15)}, {}), ("My data", {"A1": 7}, {})]
@@ -795,6 +805,7 @@ def extra_changes():
     X(10, p + "pos_font_size.xlsx", STYLES, '<font><b/><sz val="11"/>', '<font><sz val="11"/>', "another font loses bold")
     X(11, "pos_header_code_at_255.xlsx", S1, "&amp;C", "&amp;L", "the start of the header")
     X(12, "pos_long_text_two_cells.xlsx", STRINGS, "<t>short</t>", "<t>shorter</t>", "another text")
+    X("12 space", "pos_long_text_space.xlsx", S1, f'<c r="F4" t="inlineStr"><is><t xml:space="preserve">', '<c r="F4" t="inlineStr"><is><t>', "the space at the end is not kept")
     X(13, "pos_name_local.xlsx", WORKBOOK, "Sheet2!$A$1:$A$3", "Sheet2!$A$1:$A$4", "the address of one of the new names")
     X(14, "pos_floor_three.xlsx", S1, "FLOOR(B3,2)", "FLOOR(B3,3)", "the other call in the same formula")
     X(15, "pos_bad_address_value.xlsx", S1, "<v>10</v>", "<v>11</v>", "the number that had to stay")

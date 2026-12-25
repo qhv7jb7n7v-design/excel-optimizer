@@ -18,6 +18,7 @@ Where the card leaves a choice, this file makes one and the fixtures state it:
 - a name takes the sheet in quotes only when Excel needs them;
 - a new relationship is written last in its file, a missing calcPr where the schema has it;
 - the number in mergeCells/@count follows the ranges (keeping the old one is allowed too);
+- a text cut right behind a space gets xml:space="preserve"; a space at its start is no reason, it was there before;
 - after a cut of formatted text, runs wholly behind the cut go away: empty ones could be cause 24;
 - the cells of causes 14 and K1 lose t together with v: it describes a value that is no longer there;
 - a lost string in a heading of a table is one edit, K2: the name of the column takes the cell.
@@ -1658,6 +1659,10 @@ def shortened(item, limit):
                 pieces.append((run.start, run.end, ""))
             else:
                 pieces.append((node.open_end, node.close_start, content(kept)))
+                # a space the cut has put at the end: a reader may drop it without the attribute
+                if kept[-1:] in (" ", "\t", "\n", "\r") and node.get("xml:space") != "preserve":
+                    at = node.attributes.get("xml:space")
+                    pieces.append((at[1], at[2], "preserve") if at else Repair.new_attribute(node, "xml:space", "preserve"))
             left = 0
         else:
             left -= units(text)

@@ -1400,6 +1400,15 @@
    "why": "another text"
   },
   {
+   "book": "pos_long_text_space.xlsx",
+   "kind": "12 space",
+   "new": "<c r=\"F4\" t=\"inlineStr\"><is><t>",
+   "offset": 906,
+   "old": "<c r=\"F4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the space at the end is not kept"
+  },
+  {
    "book": "pos_name_local.xlsx",
    "kind": "13",
    "new": "Sheet2!$A$1:$A$4",
@@ -3085,6 +3094,130 @@
   ],
   "left": [],
   "note": "the run wholly behind the cut goes away",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_long_text_space.xlsx": {
+  "changed": {
+   "xl/sharedStrings.xml": {
+    "compare": "bytes",
+    "sha256": "edf6b883c20c36e2f1bd09a1b24b9470c0ef6028361ef3c0575e9105eb7d4a20",
+    "size": 66001,
+    "splices": [
+     {
+      "length": 32772,
+      "new": {
+       "sha256": "945f88b0025fd4e07639b3be2b4678aa35219cd1d8ab692c7605445ca14f9f19",
+       "units": 32789
+      },
+      "offset": 321,
+      "old": {
+       "sha256": "8afe0a9bd81f5e42e03918ea2d302f43595b3288479ef294d8a1dfd4ff30c9eb",
+       "units": 32772
+      }
+     },
+     {
+      "length": 32771,
+      "new": {
+       "sha256": "daf4a7ed8024ab7539ca054e346e070eefd5f343194acd731a5be7a0300aac3e",
+       "units": 32788
+      },
+      "offset": 33177,
+      "old": {
+       "sha256": "e73fc0274dcc9ee85a307592b77a1022af16a35ce6772f4d458d3f0a0739f298",
+       "units": 32771
+      }
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "026dfb7e717716c8d912c98adfecfb4832bceb110de8b3f4d197a3947a55cc2a",
+    "size": 66705,
+    "splices": [
+     {
+      "length": 32772,
+      "new": {
+       "sha256": "945f88b0025fd4e07639b3be2b4678aa35219cd1d8ab692c7605445ca14f9f19",
+       "units": 32789
+      },
+      "offset": 936,
+      "old": {
+       "sha256": "8afe0a9bd81f5e42e03918ea2d302f43595b3288479ef294d8a1dfd4ff30c9eb",
+       "units": 32772
+      }
+     },
+     {
+      "length": 4,
+      "new": "",
+      "offset": 66557,
+      "old": "tail"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": {
+     "sha256": "70a931fd769ae48fa66a3da2f652bdea148c5a2c4db9a50da36e9207f12eaa9f",
+     "units": 32767
+    },
+    "at": "Data!F2",
+    "before": {
+     "sha256": "cb6428009c119eb98a747c1161852cff57f1bb243558ae4752f91cc95acbdfa3",
+     "units": 32771
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/sharedStrings.xml"
+   },
+   {
+    "after": {
+     "sha256": "6549e546129ce084e6ca0a08037c70143669f8afecc055fa030b8b14e119e2f1",
+     "units": 32767
+    },
+    "at": "Data!F3",
+    "before": {
+     "sha256": "1ea9bb3d8ce049456015063c54137d46ffd428c1c3a2195ee4a1158fab51d8f2",
+     "units": 32771
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/sharedStrings.xml"
+   },
+   {
+    "after": {
+     "sha256": "70a931fd769ae48fa66a3da2f652bdea148c5a2c4db9a50da36e9207f12eaa9f",
+     "units": 32767
+    },
+    "at": "Data!F4",
+    "before": {
+     "sha256": "cb6428009c119eb98a747c1161852cff57f1bb243558ae4752f91cc95acbdfa3",
+     "units": 32771
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": {
+     "sha256": "70a931fd769ae48fa66a3da2f652bdea148c5a2c4db9a50da36e9207f12eaa9f",
+     "units": 32767
+    },
+    "at": "Data!F5",
+    "before": {
+     "sha256": "cb6428009c119eb98a747c1161852cff57f1bb243558ae4752f91cc95acbdfa3",
+     "units": 32771
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "the 32,767th character is a space: t gets xml:space, once",
   "recalculate": false,
   "removed": [],
   "warnings": []
