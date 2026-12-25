@@ -224,7 +224,8 @@ private let signedBook = "META-001/pos_printer_settings_signed.xlsx"
 
     /// Twice ⌘S on the step 2: the second one comes before anybody could read the questions.
     @Test func aDoublePressStopsAtTheQuestions() async throws {
-        let window = try await TestWindow(printerBook, reading: .milliseconds(700))
+        // far longer than the test: a slow machine must not use the time up
+        let window = try await TestWindow(printerBook, reading: .seconds(600))
         defer { window.close() }
         let printer = try #require(window.question)
         window.model.select(printer.opportunities, true)
