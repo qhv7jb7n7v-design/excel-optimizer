@@ -156,6 +156,10 @@ private struct ContentCheck {
         }
 
         checkLosses()
+        let consequences = ContentConsequences(fixes, books, source, changed: changed)
+        for failure in try await consequences.failures() where known.insert(failure).inserted {
+            if self.failures.count < Self.mostFailures { self.failures.append(failure) }
+        }
         let copied = books.copy.index.entries.count
         return report(max(copied, books.source.index.entries.count))
     }

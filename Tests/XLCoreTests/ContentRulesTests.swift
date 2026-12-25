@@ -84,6 +84,9 @@ private struct Case {
         return report.failures.map(\.reason)
     }
 
+    /// A text in a formula of the first sheet says the old name of a sheet, and the person knows.
+    private static let told = ContentMention(kind: .formulaText, part: PartName(zipEntryName: sheet), count: 1)
+
     static func fix(
         _ kind: FixKind, _ loss: ContentLoss, recalculates: Bool = false, before: String? = nil, after: String? = nil,
         ordinal: Int = 1, _ edits: ContentEdit...
@@ -93,7 +96,7 @@ private struct Case {
             before: before.map { SensitiveText(value: $0, sensitivity: .content) },
             after: after.map { SensitiveText(value: $0, sensitivity: .content) }, loss: loss,
             recalculates: recalculates,
-            edits: edits)
+            mentions: kind == .longSheetName ? [told] : [], edits: edits)
     }
 
     static func node(_ part: String, _ path: [NodeStep], _ operation: ContentOperation) -> ContentEdit {
@@ -316,6 +319,16 @@ private struct Case {
         }
         #expect(try await result("NaN", more: [asks]) == [])
         #expect(try await result("7", type: " t=\"s\"", more: [asks]) == [])
+        // the values of an array are of all its cells
+        let array = try await cell(
+            "<c r=\"A1\" t=\"s\"><f t=\"array\" ref=\"A1:B1\">1/0</f><v>7</v></c>",
+            "<c r=\"A1\"><f t=\"array\" ref=\"A1:B1\">1/0</f></c>",
+            [
+                Case.fix(
+                    .missingStringFormula, .none, recalculates: true, try Case.cell(1, .value, .remove),
+                    try Case.cell(1, .type, .remove))
+            ], more: [asks])
+        #expect(array == [.heavierLoss])
         #expect(try await result("#NAME?", type: " t=\"e\"", more: [asks]) == [])
         // a good value
         #expect(try await result("5", more: [asks]) == [.heavierLoss])

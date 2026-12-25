@@ -104,7 +104,9 @@ final class ContentRules {
                 return Self.unproven(fix, .formula)
             }
             let isUseless = isLost || Self.isNotNumber(old) || old.type == "e" && old.value == "#NAME?"
-            if new.value == nil, new.inline == nil, old.inline == nil, isUseless { return .loses(.none) }
+            // the values of an array are of all its cells, not of the first one alone
+            let isShared = isLost && ["array", "dataTable"].contains(before.attributes["t"])
+            if new.value == nil, new.inline == nil, old.inline == nil, isUseless, !isShared { return .loses(.none) }
             return Self.unproven(fix, .data)
         }
         if old.formula != nil { return Self.unproven(fix, isSameText(old.value, new.value) ? .formula : .data) }
