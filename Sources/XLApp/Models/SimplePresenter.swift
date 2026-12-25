@@ -127,7 +127,24 @@ struct SimplePresenter: Sendable {
 
     // MARK: Step 2
 
+    /// That Excel may not open the workbook comes before everything about its size, whatever was found.
     func found(
+        _ finding: SimpleFinding, plan: SimplePlan?, screen: PlanScreen?, report: ReportScreen, hasMacros: Bool
+    ) -> SimpleFoundScreen {
+        var found = ofSize(finding, plan: plan, screen: screen, report: report, hasMacros: hasMacros)
+        guard report.mayNotOpen else { return found }
+        let outcome: String? =
+            switch finding {
+            case .compact, .optimizable: outcome(plan)
+            case .loading, .refused, .noPlan: nil
+            }
+        found.opening = opening(report, outcome: outcome)
+        found.sizeTitle = found.title
+        found.title = string(.simpleFoundMayNotOpenTitle)
+        return found
+    }
+
+    private func ofSize(
         _ finding: SimpleFinding, plan: SimplePlan?, screen: PlanScreen?, report: ReportScreen, hasMacros: Bool
     ) -> SimpleFoundScreen {
         let problems = problems(report)
@@ -137,17 +154,15 @@ struct SimplePresenter: Sendable {
         case .refused(let refusal):
             return SimpleFoundScreen(
                 title: string(.simpleRefusedTitle),
-                lines: [SimpleLine(text: string(Self.key(refusal)))] + mayNotOpen(report),
-                details: problems)
+                lines: [SimpleLine(text: string(Self.key(refusal)))], details: problems)
         case .noPlan(let words):
             return SimpleFoundScreen(
-                title: string(.simpleNoPlanTitle), lines: [SimpleLine(text: words)] + mayNotOpen(report),
-                details: problems)
+                title: string(.simpleNoPlanTitle), lines: [SimpleLine(text: words)], details: problems)
         case .compact where plan?.hasMoreInAdvanced == true:
             return SimpleFoundScreen(
                 title: string(.simpleCompactAdvancedTitle),
-                lines: [SimpleLine(text: string(.simplePermMoreAdvanced, amount(plan?.advancedOnlyBytes ?? 0)))]
-                    + mayNotOpen(report, plan), details: problems)
+                lines: [SimpleLine(text: string(.simplePermMoreAdvanced, amount(plan?.advancedOnlyBytes ?? 0)))],
+                details: problems)
         case .compact:
             // "nothing was found" is not true when a copy would gain a little or the advanced view has something
             let isLeft =
@@ -155,8 +170,7 @@ struct SimplePresenter: Sendable {
                 || plan.map { !$0.advancedOnly.isEmpty || $0.advancedOnlyBytes > 0 } == true
             return SimpleFoundScreen(
                 title: string(.simpleCompactTitle),
-                lines: [SimpleLine(text: string(isLeft ? .simpleCompactAlmost : .simpleCompactText))]
-                    + mayNotOpen(report, plan),
+                lines: [SimpleLine(text: string(isLeft ? .simpleCompactAlmost : .simpleCompactText))],
                 details: problems + [plan.flatMap(rest)].compactMap(\.self))
         case .optimizable:
             break
@@ -166,7 +180,6 @@ struct SimplePresenter: Sendable {
         if let will = will(taken) { lines.append(SimpleLine(text: will)) }
         lines.append(SimpleLine(text: string(.simpleFoundKeep)))
         if hasMacros { lines.append(SimpleLine(text: string(.simpleFoundMacros))) }
-        lines += mayNotOpen(report, plan)
         // a module failed and the others have their plan: on the screen if there is room, else under "Details"
         var failed: [SimpleDisclosure] = []
         if let banner = screen?.banners.first(where: { $0.kind == .warning }) {
@@ -181,23 +194,36 @@ struct SimplePresenter: Sendable {
             details: whatExactly(taken) + problems + failed)
     }
 
-    /// Without a plan there is no copy to speak of.
-    private func mayNotOpen(_ report: ReportScreen) -> [SimpleLine] {
-        report.mayNotOpen ? [SimpleLine(kind: .warning, text: string(.simpleFoundMayNotOpenRefused))] : []
+    /// Whether the next step does anything about it, as `SimpleQuestions` has proved; else the words of the notice.
+    private func outcome(_ plan: SimplePlan?) -> String {
+        let questions = plan?.questions ?? []
+        if questions.contains(where: \.fixesOpening) { return string(.simpleFoundMayNotOpenFixable) }
+        if questions.contains(where: \.mightFixOpening) { return string(.simpleFoundMayNotOpenMaybe) }
+        return localizer.string("problem.opening.note")
     }
 
-    private func mayNotOpen(_ report: ReportScreen, _ plan: SimplePlan?) -> [SimpleLine] {
-        guard report.mayNotOpen else { return [] }
-        let questions = plan?.questions ?? []
-        let key: UIKey =
-            if questions.contains(where: \.fixesOpening) {
-                .simpleFoundMayNotOpenFixable
-            } else if questions.contains(where: \.mightFixOpening) {
-                .simpleFoundMayNotOpenMaybe
-            } else {
-                .simpleFoundMayNotOpenAsIs
+    /// First one reason of each kind, then the same on other sheets. The advice stands once under those it is for.
+    private func opening(_ report: ReportScreen, outcome: String?) -> SimpleOpening {
+        let rows = report.problems.filter { $0.topic == .opening }.flatMap(\.rows)
+        let first = rows.map { (text: $0.wordings.first ?? $0.finding.message, advice: $0.advice?.value) }
+        let other = rows.flatMap { row in row.wordings.dropFirst().map { (text: $0, advice: row.advice?.value) } }
+        let all = first + other
+        func items(_ range: Range<Int>) -> [SimpleItem] {
+            range.map { index in
+                let isRepeated = index + 1 < range.upperBound && all[index + 1].advice == all[index].advice
+                return SimpleItem(id: index, title: all[index].text, text: isRepeated ? nil : all[index].advice)
             }
-        return [SimpleLine(kind: .warning, text: string(key))]
+        }
+        let shown = min(SimpleOpening.reasonLimit, all.count)
+        // the last line of a long list is "and more: 5"
+        let hidden = all.count - shown + rows.reduce(0) { $0 + ($1.unlisted > 0 ? $1.unlisted - 1 : 0) }
+        return SimpleOpening(
+            reasons: items(0..<shown),
+            more: shown == all.count
+                ? nil
+                : SimpleDisclosure(
+                    title: string(.simpleFoundMayNotOpenMore, .integer(Int64(hidden))), items: items(shown..<all.count)),
+            outcome: outcome)
     }
 
     /// "We remove what is not needed: …": the parts by their gain. The service data are always last: their words end
@@ -232,7 +258,8 @@ struct SimplePresenter: Sendable {
     }
 
     private func problems(_ report: ReportScreen) -> [SimpleDisclosure] {
-        let rows = report.problems.flatMap(\.rows)
+        // why it may not open stands above, open
+        let rows = report.problems.filter { $0.topic != .opening }.flatMap(\.rows)
         guard !rows.isEmpty else { return [] }
         return [
             SimpleDisclosure(

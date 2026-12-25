@@ -481,34 +481,18 @@
         }
       }
     },
-    "ui.simple.found.mayNotOpen.asIs": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Excel may not open this workbook. The cause is in the original; the copy will behave the same."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Excel может не открыть эту книгу. Причина – в исходной книге, копия поведёт себя так же."
-          }
-        }
-      }
-    },
     "ui.simple.found.mayNotOpen.fixable": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel may not open this workbook. You can fix this at the next step."
+            "value": "You can fix this at the next step."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel может не открыть эту книгу. На следующем шаге это можно исправить."
+            "value": "На следующем шаге это можно исправить."
           }
         }
       }
@@ -518,29 +502,45 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel may not open this workbook. The next step may help: there you can remove unused names."
+            "value": "The next step may help: there you can remove unused names."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel может не открыть эту книгу. Возможно, поможет следующий шаг: там можно убрать неиспользуемые имена."
+            "value": "Возможно, поможет следующий шаг: там можно убрать неиспользуемые имена."
           }
         }
       }
     },
-    "ui.simple.found.mayNotOpen.refused": {
+    "ui.simple.found.mayNotOpen.more": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel may not open this workbook. The reason is below, under “What is wrong with the workbook”."
+            "value": "More reasons: %1$lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel может не открыть эту книгу. Причина названа ниже, в пункте «Что не так с книгой»."
+            "value": "Ещё причин: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.simple.found.mayNotOpen.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may not open this workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может не открыть эту книгу"
           }
         }
       }

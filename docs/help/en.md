@@ -511,8 +511,9 @@ the tick the copy is not saved: the button “Save the Copy…” shows the hint
 
 ### When Excel may not open the workbook
 
-In the simple view the “Findings” step shows a yellow line, “Excel may not open this workbook”, with the details under
-“What is wrong with the workbook”. What this means is described in
+In the simple view the “Findings” step begins with “Excel may not open this workbook”. The reason is right under it: the
+sheet, the cells and what to do. With more than two reasons the others are under “More reasons”. The size of the
+workbook comes below. What this means is described in
 [“The workbook may not open in Excel”](#the-workbook-may-not-open-in-excel).
 
 - **“You can fix this at the next step.”** Removing unused names removes the cause. This question comes first, with the

@@ -21,6 +21,8 @@ public struct ProblemDigest: Sendable {
         public let head: String
         /// Empty when every finding says the same as `head`; ends with "and more" past the limit.
         public let wordings: [String]
+        /// How many more there are past the limit: the number in that last line.
+        public let unlisted: Int
         /// The labels of the two texts: a note is not a threat, so it says why it matters.
         public let whyLabel, adviceLabel: String
         /// nil for a code the catalog does not know.
@@ -91,6 +93,7 @@ public struct ProblemDigest: Sendable {
         let advice = findings.allSatisfy(ProblemCatalog.isInNames) ? "adviceNames" : "advice" + form
         return Problem(
             code: code, severity: severity, head: head, wordings: listed,
+            unlisted: max(0, wordings.count - wordingLimit),
             whyLabel: localizer.string(severity == .info ? "md.problems.whyNote" : "md.problems.why"),
             adviceLabel: localizer.string("md.problems.advice"),
             why: kind.map { _ in localizer.string("problem.\(code.rawValue).why\(form)") },

@@ -9,16 +9,51 @@ struct SimpleFoundView: View {
 
     var body: some View {
         SimplePage {
-            SimpleHeadline(title: screen.title)
-            if let sizes = screen.sizes { SimpleSizesView(sizes: sizes) }
+            SimpleHeadline(title: screen.title, isWarning: screen.opening != nil)
+            if let opening = screen.opening {
+                SimpleOpeningView(opening: opening)
+                action
+                Divider()
+            }
+            if let title = screen.sizeTitle {
+                Text(title)
+                    .font(.title3.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if let sizes = screen.sizes { SimpleSizesView(sizes: sizes, isSecond: screen.opening != nil) }
             ForEach(Array(screen.lines.enumerated()), id: \.offset) { _, line in
                 SimpleLineView(line: line)
             }
-            if let button = screen.problemAction {
-                Button(button.title) { perform(button.action) }
-                    .disabled(!button.isEnabled)
-            }
+            if screen.opening == nil { action }
             ForEach(screen.details) { SimpleDisclosureView(disclosure: $0) }
+        }
+    }
+
+    @ViewBuilder private var action: some View {
+        if let button = screen.problemAction {
+            Button(button.title) { perform(button.action) }
+                .disabled(!button.isEnabled)
+        }
+    }
+}
+
+/// The reasons in the colour of a warning, then what the copy changes about them.
+private struct SimpleOpeningView: View {
+    let opening: SimpleOpening
+
+    var body: some View {
+        if !opening.reasons.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(opening.reasons) { SimpleItemView(item: $0) }
+                if let more = opening.more { SimpleDisclosureView(disclosure: more) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
+        }
+        if let outcome = opening.outcome {
+            Text(outcome).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -54,6 +89,8 @@ struct SimpleHeadline: View {
     let title: String
     /// A tick beside the words; hidden from VoiceOver.
     var isDone = false
+    /// A sign of warning there; hidden from VoiceOver too.
+    var isWarning = false
     /// false when another element of the screen is to take the focus.
     var takesFocus = true
 
@@ -64,6 +101,11 @@ struct SimpleHeadline: View {
             if isDone {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
+                    .accessibilityHidden(true)
+            }
+            if isWarning {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
                     .accessibilityHidden(true)
             }
             Text(title)
@@ -84,11 +126,13 @@ struct SimpleHeadline: View {
 
 struct SimpleSizesView: View {
     let sizes: SimpleSizes
+    /// Smaller: something else on the screen matters more.
+    var isSecond = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(sizes.sizes)
-                .font(.largeTitle.weight(.semibold))
+                .font((isSecond ? Font.title2 : .largeTitle).weight(.semibold))
                 .monospacedDigit()
             if let less = sizes.less {
                 Text(less)
@@ -148,7 +192,7 @@ struct SimpleDisclosureView: View {
     var body: some View {
         DisclosureGroup(isExpanded: Binding(get: { isExpanded ?? opened }, set: { isExpanded = $0 })) {
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(disclosure.items) { item(of: $0) }
+                ForEach(disclosure.items) { SimpleItemView(item: $0) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 8)
@@ -156,8 +200,12 @@ struct SimpleDisclosureView: View {
             Text(disclosure.title).fixedSize(horizontal: false, vertical: true)
         }
     }
+}
 
-    private func item(of item: SimpleItem) -> some View {
+private struct SimpleItemView: View {
+    let item: SimpleItem
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(item.title).fontWeight(.medium)
             if let figure = item.figure {

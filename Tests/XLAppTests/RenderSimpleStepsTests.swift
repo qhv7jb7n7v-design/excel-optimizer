@@ -143,11 +143,22 @@ private enum FoundCase: String, CaseIterable {
             break
         case .macros:
             lines.append(SimpleLine(text: words(.simpleFoundMacros)))
-        case .mayNotOpenFixable:
-            lines.append(SimpleLine(kind: .warning, text: words(.simpleFoundMayNotOpenFixable)))
-        case .mayNotOpenAsIs:
-            lines.append(SimpleLine(text: words(.simpleFoundMacros)))
-            lines.append(SimpleLine(kind: .warning, text: words(.simpleFoundMayNotOpenAsIs)))
+        case .mayNotOpenFixable, .mayNotOpenAsIs:
+            let isFixable = self == .mayNotOpenFixable
+            if !isFixable { lines.append(SimpleLine(text: words(.simpleFoundMacros))) }
+            // not words of a reason, but as long
+            let reasons = [
+                SimpleItem(id: 0, title: words(.simpleQNamesText), text: words(.simpleQNamesFormulas)),
+                SimpleItem(id: 1, title: words(.simpleQFormatText), text: words(.simpleQMacrosText)),
+            ]
+            let more = SimpleDisclosure(title: words(.simpleFoundMayNotOpenMore, [.integer(2)]), items: reasons)
+            return SimpleFoundScreen(
+                title: words(.simpleFoundMayNotOpenTitle),
+                opening: SimpleOpening(
+                    reasons: reasons, more: isFixable ? nil : more,
+                    outcome: isFixable
+                        ? words(.simpleFoundMayNotOpenFixable) : words.localizer.string("problem.opening.note")),
+                sizeTitle: words(.simpleFoundTitle), sizes: words.sizes, lines: lines, details: details)
         case .refining:
             var sizes = words.sizes
             sizes.status = words(.optimizeLoading)

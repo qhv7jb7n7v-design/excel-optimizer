@@ -84,6 +84,8 @@ public struct ReportProblemRow: Sendable, Equatable, Identifiable {
     public let why, advice: ReportFact?
     /// A whole line: "Can be fixed by: …".
     public let fix: String?
+    /// Of `wordings`: how many more its last line counts.
+    public var unlisted = 0
 
     public var id: Int { finding.id }
 }

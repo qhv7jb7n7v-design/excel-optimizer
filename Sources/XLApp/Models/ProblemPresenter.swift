@@ -24,7 +24,7 @@ extension ReportPresenter {
                         advice: problem.advice.map {
                             ReportFact(id: "advice", label: problem.adviceLabel, value: safe($0))
                         },
-                        fix: problem.fix.map { line("md.problems.fix", $0) })
+                        fix: problem.fix.map { line("md.problems.fix", $0) }, unlisted: problem.unlisted)
                 })
         }
     }

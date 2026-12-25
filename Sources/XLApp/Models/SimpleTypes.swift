@@ -176,15 +176,31 @@ public struct SimpleDisclosure: Sendable, Equatable, Identifiable {
     public let items: [SimpleItem]
 }
 
+/// Why Excel may not open the workbook and what the copy changes about it: the first thing on the step "Findings".
+public struct SimpleOpening: Sendable, Equatable {
+    /// At most `reasonLimit`: what is wrong, with the sheet and the cells, and the advice.
+    public let reasons: [SimpleItem]
+    /// "More reasons: N"
+    public var more: SimpleDisclosure?
+    /// Whether the copy is any better; nil when there is no copy to speak of.
+    public var outcome: String?
+
+    public static let reasonLimit = 2
+}
+
 /// Step 2 in all its states: can be optimized, already compact, refused.
 public struct SimpleFoundScreen: Sendable, Equatable {
-    public let title: String
+    public var title: String
+    /// Excel may not open the workbook: `title` says so, and `sizeTitle` is the heading of all that is below.
+    public var opening: SimpleOpening?
+    public var sizeTitle: String?
     /// nil without a plan.
     public var sizes: SimpleSizes?
-    /// At most `lineLimit`; the `.warning` one is last.
+    /// At most `lineLimit`, a `.warning` last.
     public let lines: [SimpleLine]
     public var details: [SimpleDisclosure] = []
-    /// The place for "Repair" under the last line; always nil in 1.1.
+    /// The place for "Repair", under what `opening` says and above the size, else under the last line; always nil
+    /// in 1.1.
     public var problemAction: SimpleButton?
 
     public static let lineLimit = 4

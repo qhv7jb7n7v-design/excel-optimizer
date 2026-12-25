@@ -127,6 +127,7 @@ private let printer = OpportunityID(rawValue: "META-001.printerSettings")
     /// A gain of a few bytes and small questions: no "2.5 KB → 2.5 KB" and nothing to tick.
     @Test(arguments: [
         ("compactAlmost", signedBook, false), ("compactMayNotOpen", "GSHEET-001/pos_wont_open.xlsx", true),
+        ("compactFormula", "A-09/pos_formula_arguments.xlsx", true),
     ])
     func almostNothingToTake(name: String, fixture: String, mayNotOpen: Bool) async throws {
         let stand = try await Stand(fixture, threshold: .standard)
@@ -137,9 +138,9 @@ private let printer = OpportunityID(rawValue: "META-001.printerSettings")
         #expect(!shown.chrome.steps.contains(.permissions), "a signature with no copy to consent to")
         guard case .found(let screen) = shown.screen else { return }
         let l = Localizer(language: .en)
-        #expect(screen.title == l.t(.simpleCompactTitle) && screen.sizes == nil)
+        #expect((screen.sizeTitle ?? screen.title) == l.t(.simpleCompactTitle) && screen.sizes == nil)
         #expect(screen.lines.first?.text == l.t(.simpleCompactAlmost))
-        #expect((screen.lines.last?.kind == .warning) == mayNotOpen)
+        #expect((screen.opening?.reasons.isEmpty == false) == mayNotOpen)
         // the advanced view still saves it
         #expect(stand.model?.canSave == true)
     }

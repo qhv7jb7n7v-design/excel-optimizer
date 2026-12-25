@@ -69,8 +69,8 @@ private func policy(
 }
 
 /// The same report with the problem that Excel may not open the workbook.
-private func mayNotOpen(_ report: ReportScreen) -> ReportScreen {
-    let opening = ReportProblemTopic(topic: .opening, title: "", rows: report.problems.first?.rows ?? [])
+private func mayNotOpen(_ report: ReportScreen, _ rows: [ReportProblemRow]? = nil) -> ReportScreen {
+    let opening = ReportProblemTopic(topic: .opening, title: "", rows: rows ?? report.problems.first?.rows ?? [])
     return ReportScreen(
         verdict: report.verdict, file: report.file, sections: [], errorCount: 0, warningCount: 0, noteCount: 0,
         findingsSummary: "", findingGroups: [], problems: [opening], noteGroups: [], heaviest: [], weightMap: nil,
@@ -243,8 +243,9 @@ private func jargon(in value: Any) throws -> [String] {
         #expect(try sizes(1, .exact).less?.contains("100") == false)
     }
 
+    /// Excel may not open the workbook: that and the reason come first, then whether the copy helps, then the size.
     @Test(arguments: languages)
-    func theWarningIsLastAndSaysWhetherTheNextStepHelps(language: ReportLanguage) async throws {
+    func theReasonComesBeforeTheSize(language: ReportLanguage) async throws {
         let l = Localizer(language: language)
         let presenter = SimplePresenter(language: language)
         let report = try await report("NAME-001/pos_ref_error.xlsx", language)
@@ -252,15 +253,74 @@ private func jargon(in value: Any) throws -> [String] {
         for (fixes, might) in [(true, false), (false, true), (false, false)] {
             var names = question(.names, fixes: fixes, count: 1)
             names.mightFixOpening = might
-            let screen = presenter.found(
-                .optimizable, plan: simplePlan([pack], [names]),
-                screen: planScreen([card(pack, bytes: 1, language)]), report: book, hasMacros: true)
-            #expect(screen.lines.count == SimpleFoundScreen.lineLimit)
-            #expect(screen.lines.last?.kind == .warning)
-            let key: UIKey =
-                fixes ? .simpleFoundMayNotOpenFixable : might ? .simpleFoundMayNotOpenMaybe : .simpleFoundMayNotOpenAsIs
-            #expect(screen.lines.last?.text == l.t(key))
+            func found(_ report: ReportScreen) -> SimpleFoundScreen {
+                presenter.found(
+                    .optimizable, plan: simplePlan([pack], [names]),
+                    screen: planScreen([card(pack, bytes: 1, language)]), report: report, hasMacros: true)
+            }
+            let (screen, usual) = (found(book), found(report))
+            #expect(usual.opening == nil && usual.sizeTitle == nil)
+            #expect(screen.title == l.t(.simpleFoundMayNotOpenTitle) && screen.sizeTitle == usual.title)
+            #expect(screen.sizes == usual.sizes && screen.lines == usual.lines)
+            let words =
+                fixes
+                ? l.t(.simpleFoundMayNotOpenFixable)
+                : might ? l.t(.simpleFoundMayNotOpenMaybe) : l.string("problem.opening.note")
+            #expect(screen.opening?.outcome == words)
+            let row = try #require(book.problems.first?.rows.first)
+            #expect(screen.opening?.reasons.first?.title == row.wordings.first ?? row.finding.message)
+            #expect(screen.problemAction == nil)
         }
+    }
+
+    /// Two reasons are on the screen, of different kinds if there are; the rest is counted and stands under them.
+    @Test(arguments: languages)
+    func theOtherReasonsAreCounted(language: ReportLanguage) async throws {
+        let l = Localizer(language: language)
+        let report = try await report("NAME-001/pos_ref_error.xlsx", language)
+        func row(_ id: Int, _ wordings: [String], advice: String, unlisted: Int = 0) -> ReportProblemRow {
+            ReportProblemRow(
+                finding: ReportFindingRow(
+                    id: id, severity: .warning, message: "head \(id)", code: "", module: "", objects: []),
+                wordings: wordings, why: nil, advice: ReportFact(id: "advice", label: "", value: advice), fix: nil,
+                unlisted: unlisted)
+        }
+        func opening(_ rows: [ReportProblemRow]) throws -> SimpleOpening {
+            let screen = SimplePresenter(language: language).found(
+                .compact, plan: simplePlan(), screen: nil, report: mayNotOpen(report, rows), hasMacros: false)
+            #expect(screen.details.isEmpty, "said twice")
+            return try #require(screen.opening)
+        }
+        let one = try opening([row(1, [], advice: "a")])
+        #expect(one.reasons.map(\.title) == ["head 1"] && one.reasons.map(\.text) == ["a"] && one.more == nil)
+
+        // the same on two sheets: the advice once, under both
+        let twice = try opening([row(1, ["x", "y"], advice: "a")])
+        #expect(twice.reasons.map(\.title) == ["x", "y"] && twice.reasons.map(\.text) == [nil, "a"])
+        #expect(twice.more == nil)
+
+        let many = try opening([
+            row(1, ["x", "y", "and more: 5"], advice: "a", unlisted: 5), row(2, [], advice: "b"),
+            row(3, [], advice: "c"),
+        ])
+        #expect(many.reasons.map(\.title) == ["x", "head 2"] && many.reasons.map(\.text) == ["a", "b"])
+        let more = try #require(many.more)
+        #expect(more.title == l.t(.simpleFoundMayNotOpenMore, [.integer(7)]), "one kind, one sheet and five more")
+        #expect(more.items.map(\.title) == ["head 3", "y", "and more: 5"])
+        #expect(more.items.map(\.text) == ["c", nil, "a"])
+    }
+
+    /// A workbook of the module A-09, as it is analysed: the sheet, the cells and the advice are on the screen.
+    @Test(arguments: languages)
+    func aRealReasonNamesItsPlace(language: ReportLanguage) async throws {
+        let report = try await report("A-09/pos_formula_arguments.xlsx", language)
+        let screen = SimplePresenter(language: language).found(
+            .compact, plan: simplePlan(), screen: nil, report: report, hasMacros: false)
+        let reasons = try #require(screen.opening).reasons
+        #expect(screen.sizeTitle == Localizer(language: language).t(.simpleCompactTitle))
+        #expect(reasons.first?.title.contains(try Regex("[A-Z]+[0-9]+")) == true, "\(reasons)")
+        #expect(reasons.last?.text?.isEmpty == false)
+        #expect(!screen.details.flatMap(\.items).map(\.title).contains(reasons[0].title))
     }
 
     @Test(arguments: languages)
@@ -627,7 +687,6 @@ private func jargon(in value: Any) throws -> [String] {
     /// The plan is there, and a module has failed: said on the screen, and never pushed out by the other lines.
     @Test(arguments: languages)
     func aFailedModuleIsNotHidden(language: ReportLanguage) async throws {
-        let l = Localizer(language: language)
         let report = try await report("PKG-003/pos_calcchain.xlsx", language)
         let banner = PlanBanner(kind: .warning, text: "no figure", details: [])
         func found(_ report: ReportScreen, hasMacros: Bool) -> SimpleFoundScreen {
@@ -639,25 +698,22 @@ private func jargon(in value: Any) throws -> [String] {
         let line = try #require(found(report, hasMacros: true).lines.last)
         #expect(line.kind == .warning && line.text == "no figure")
         let full = found(mayNotOpen(report), hasMacros: true)
-        #expect(full.lines.count == SimpleFoundScreen.lineLimit && !full.lines.map(\.text).contains("no figure"))
-        #expect(full.details.last?.title == l.t(.simpleMore))
-        #expect(full.details.last?.items.map(\.title) == ["no figure"])
+        #expect(full.lines.last == line && full.lines.count <= SimpleFoundScreen.lineLimit)
     }
 
     /// Nothing can be saved, but that Excel may not open the workbook is still said, and nothing about a copy is.
     @Test(arguments: languages)
     func aRefusedWorkbookThatMayNotOpenSaysSo(language: ReportLanguage) async throws {
-        let words = Localizer(language: language).t(.simpleFoundMayNotOpenRefused)
-        let report = try await report("PKG-003/pos_calcchain.xlsx", language)
-        for finding in [SimpleFinding.refused(.analysisOnly), .noPlan("why")] {
-            func lines(_ report: ReportScreen) -> [SimpleLine] {
+        let title = Localizer(language: language).t(.simpleFoundMayNotOpenTitle)
+        let report = try await report("NAME-001/pos_ref_error.xlsx", language)
+        for finding in [SimpleFinding.refused(.analysisOnly), .noPlan("why"), .loading] {
+            func found(_ report: ReportScreen) -> SimpleFoundScreen {
                 SimplePresenter(language: language).found(
-                    finding, plan: nil, screen: nil, report: report, hasMacros: false
-                ).lines
+                    finding, plan: nil, screen: nil, report: report, hasMacros: false)
             }
-            #expect(lines(report).count == 1)
-            #expect(lines(mayNotOpen(report)).map(\.text) == [lines(report)[0].text, words])
-            #expect(lines(mayNotOpen(report)).last?.kind == .warning)
+            let (screen, usual) = (found(mayNotOpen(report)), found(report))
+            #expect(screen.title == title && screen.sizeTitle == usual.title && screen.lines == usual.lines)
+            #expect(screen.opening?.reasons.isEmpty == false && screen.opening?.outcome == nil)
         }
     }
 
@@ -670,11 +726,9 @@ private func jargon(in value: Any) throws -> [String] {
         plan.hasMoreInAdvanced = true
         let screen = SimplePresenter(language: language).found(
             .compact, plan: plan, screen: nil, report: mayNotOpen(report), hasMacros: false)
-        #expect(screen.title == l.t(.simpleCompactAdvancedTitle))
-        #expect(
-            screen.lines.map(\.text) == [
-                l.t(.simplePermMoreAdvanced, [.literal(l.byteCount(30_000_000))]), l.t(.simpleFoundMayNotOpenAsIs),
-            ])
+        #expect(screen.sizeTitle == l.t(.simpleCompactAdvancedTitle))
+        #expect(screen.lines.map(\.text) == [l.t(.simplePermMoreAdvanced, [.literal(l.byteCount(30_000_000))])])
+        #expect(screen.opening?.outcome == l.string("problem.opening.note"))
         #expect(!screen.details.flatMap(\.items).map(\.title).contains(screen.lines[0].text))
     }
 
