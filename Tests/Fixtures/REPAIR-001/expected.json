@@ -1,0 +1,4711 @@
+{
+ "../A-09/neg_clean.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/neg_floor_math.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/neg_frame.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/neg_part_name_escaped.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/neg_pivot_dates.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/neg_pivot_no_list.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/neg_sheet_name_31.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/neg_sheet_name_escape.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/neg_trash_items.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/neg_wrong_prefix.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_anchor_empty.xlsx": {
+  "changed": {
+   "xl/drawings/drawing1.xml": {
+    "compare": "bytes",
+    "sha256": "0f332b0ebfc9579b07d28455fa3c09e405843612a7e8a502b6bf12d8a22aa979",
+    "size": 221,
+    "splices": [
+     {
+      "length": 279,
+      "new": "",
+      "offset": 210,
+      "old": "<xdr:twoCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>6</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>7</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>10</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:clientData/></xdr:twoCellAnchor>"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "anchor 1",
+    "before": "<xdr:twoCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>6</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>7</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>10</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:clientData/></xdr:twoCellAnchor>",
+    "cause": "5",
+    "loss": "alreadyLost",
+    "part": "xl/drawings/drawing1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_broken_relationship.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "rId1",
+    "cause": "32",
+    "part": "xl/worksheets/_rels/sheet1.xml.rels",
+    "why": "noTarget"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_cell_order.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "a91a6255c9997549483fa2072f5679c229b4e78941ad056dac476f39ab12cd83",
+    "size": 968,
+    "splices": [
+     {
+      "length": 42,
+      "new": "C1\" t=\"s\"><v>2</v></c><c r=\"D1\" t=\"s\"><v>3",
+      "offset": 440,
+      "old": "D1\" t=\"s\"><v>3</v></c><c r=\"C1\" t=\"s\"><v>2"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "A1 B1 C1 D1",
+    "at": "Data!1:1",
+    "before": "A1 B1 D1 C1",
+    "cause": "35",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_dxf_order.xlsx": {
+  "changed": {
+   "xl/styles.xml": {
+    "compare": "bytes",
+    "sha256": "20fb90eb87a44831c65c0263abbbef206900a6588f81cdb31f4a0c413a9e4344",
+    "size": 1415,
+    "splices": [
+     {
+      "length": 98,
+      "new": "ont><color rgb=\"FF9C0006\"/></font><fill><patternFill><bgColor rgb=\"FFFFC7CE\"/></patternFill></fill",
+      "offset": 1190,
+      "old": "ill><patternFill><bgColor rgb=\"FFFFC7CE\"/></patternFill></fill><font><color rgb=\"FF9C0006\"/></font"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "font fill",
+    "at": "dxf 0",
+    "before": "fill font",
+    "cause": "25",
+    "loss": "none",
+    "part": "xl/styles.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_empty_lists.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "a91a6255c9997549483fa2072f5679c229b4e78941ad056dac476f39ab12cd83",
+    "size": 968,
+    "splices": [
+     {
+      "length": 264,
+      "new": "",
+      "offset": 956,
+      "old": "<controls/><extLst><ext uri=\"{05C60535-1F16-4fd2-B633-F4F36F0B64E0}\" xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:sparklineGroups xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"></x14:sparklineGroups></ext></extLst>"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data: controls",
+    "before": "<controls/>",
+    "cause": "7",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "",
+    "at": "Data: sparklineGroups",
+    "before": "<extLst><ext uri=\"{05C60535-1F16-4fd2-B633-F4F36F0B64E0}\" xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\"><x14:sparklineGroups xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"></x14:sparklineGroups></ext></extLst>",
+    "cause": "7",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_filter_empty.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "xml",
+    "sha256": "1e235b49f937a2cd2263132de1b16832aa7660fe39d3abb1655034b97dbec0f0",
+    "size": 1073,
+    "splices": [
+     {
+      "length": 16,
+      "new": " blank=\"1\"",
+      "offset": 924,
+      "old": "><filter val=\"\"/"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "blank=\"1\"",
+    "at": "Data!A1:D4",
+    "before": "<filter val=\"\"/>",
+    "cause": "18",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_filter_order.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "38ed229e703e9228e71acd964a2136d492cbe497af29b0dc1128de4292ea12d4",
+    "size": 1147,
+    "splices": [
+     {
+      "length": 80,
+      "new": "filter val=\"alpha\"/><dateGroupItem year=\"2026\" month=\"1\" dateTimeGrouping=\"month",
+      "offset": 926,
+      "old": "dateGroupItem year=\"2026\" month=\"1\" dateTimeGrouping=\"month\"/><filter val=\"alpha"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "filter dateGroupItem",
+    "at": "Data!A1:D4",
+    "before": "dateGroupItem filter",
+    "cause": "19",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_font_name_32.xlsx": {
+  "changed": {
+   "xl/styles.xml": {
+    "compare": "bytes",
+    "sha256": "d998435ae92214f9c4271922926235d05e71d7f274d359bc464d606ba06395e6",
+    "size": 1598,
+    "splices": [
+     {
+      "length": 1,
+      "new": "",
+      "offset": 518,
+      "old": "!"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "A font name of thirty two chars",
+    "at": "font 2",
+    "before": "A font name of thirty two chars!",
+    "cause": "9",
+    "loss": "noticeable",
+    "part": "xl/styles.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_font_size.xlsx": {
+  "changed": {
+   "xl/styles.xml": {
+    "compare": "bytes",
+    "sha256": "bd4315d2605b2345a92c80eab84ed0cb1225afbf4757aee836ac24015585a0c3",
+    "size": 1733,
+    "splices": [
+     {
+      "length": 1,
+      "new": "11",
+      "offset": 453,
+      "old": "0"
+     },
+     {
+      "length": 3,
+      "new": "11",
+      "offset": 535,
+      "old": "410"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "11",
+    "at": "font 2",
+    "before": "0",
+    "cause": "10",
+    "loss": "noticeable",
+    "part": "xl/styles.xml"
+   },
+   {
+    "after": "11",
+    "at": "font 3",
+    "before": "410",
+    "cause": "10",
+    "loss": "noticeable",
+    "part": "xl/styles.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_format_quote.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "numFmt 165",
+    "cause": "3",
+    "part": "xl/styles.xml",
+    "why": "otherQuote"
+   }
+  ],
+  "note": "no empty pair of quotes to join",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_formula_address.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "7367aa094c0f9ba6d47b9e59e9280c52c61dff7f1a90ce13097819441d28d53a",
+    "size": 990,
+    "splices": [
+     {
+      "length": 13,
+      "new": "",
+      "offset": 500,
+      "old": "<f>$f5a$5</f>"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "0",
+    "at": "Data!F1",
+    "before": "$f5a$5",
+    "cause": "15",
+    "loss": "formula",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "no calcChain in this book",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_formula_arguments.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "xml",
+    "sha256": "d2a894486df402191f3b11fe8e267746dcc912a92fbc09ad1abae4cb90f302b9",
+    "size": 532,
+    "splices": [
+     {
+      "length": 0,
+      "new": " fullCalcOnLoad=\"1\"",
+      "offset": 500,
+      "old": ""
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "2283a7112ea161061436068b9d15e8730ae3449bbe51f04742e6094f7727532b",
+    "size": 1013,
+    "splices": [
+     {
+      "length": 24,
+      "new": "_xlfn.FLOOR.MATH(B2,1,2)</f",
+      "offset": 503,
+      "old": "FLOOR(B2,1,2)</f><v>1</v"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "_xlfn.FLOOR.MATH(B2,1,2)",
+    "at": "Data!F1",
+    "before": "FLOOR(B2,1,2)",
+    "cause": "14",
+    "loss": "formula",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": true,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_header_256.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "faa5108197098574ff54feab527b78a3c4257456ae069ed34725821f70e59a5b",
+    "size": 1279,
+    "splices": [
+     {
+      "length": 1,
+      "new": "",
+      "offset": 1240,
+      "old": "x"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "&Cxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "at": "Data: oddHeader",
+    "before": "&Cxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "cause": "11",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_merge.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!A6:B6",
+    "before": "A6:B6",
+    "cause": "22",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [
+   {
+    "at": "Data!E7:F8",
+    "cause": "22",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "partialOverlap"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_name_empty.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "558bddb47f7ee63644a2da85cc511dffd0a1818184e490a50236dd03b137feb7",
+    "size": 587,
+    "splices": [
+     {
+      "length": 1,
+      "new": ">#REF!</definedName",
+      "offset": 516,
+      "old": "/"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "#REF!",
+    "at": "name Value",
+    "before": "",
+    "cause": "2",
+    "loss": "alreadyLost",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_name_lo_address.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "558bddb47f7ee63644a2da85cc511dffd0a1818184e490a50236dd03b137feb7",
+    "size": 587,
+    "splices": [
+     {
+      "length": 11,
+      "new": "#REF!",
+      "offset": 517,
+      "old": "$#REF!.$A$1"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "#REF!",
+    "at": "name Value",
+    "before": "$#REF!.$A$1",
+    "cause": "15",
+    "loss": "alreadyLost",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_name_no_sheet.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "xml",
+    "sha256": "5dac591f29c684528564162046302b0ae4db8c944423a53b68001675868d48d4",
+    "size": 608,
+    "splices": [
+     {
+      "length": 1,
+      "new": " localSheetId=\"0\">Data!",
+      "offset": 516,
+      "old": ">"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Data!$A$1",
+    "at": "name Value on Data",
+    "before": "$A$1",
+    "cause": "13",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_name_semicolon.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "686996d659bd2339fbddbca27417b395342d51d79a8a1858cb91ad0ba0c9052d",
+    "size": 611,
+    "splices": [
+     {
+      "length": 1,
+      "new": ",",
+      "offset": 531,
+      "old": ";"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Data!$A$1:$A$4,Data!$C$1:$C$4",
+    "at": "name Value",
+    "before": "Data!$A$1:$A$4;Data!$C$1:$C$4",
+    "cause": "30",
+    "loss": "none",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_no_content_type.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "",
+    "cause": "31",
+    "part": "xl/extra.dat",
+    "why": "noContentType"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_not_number.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [
+   {
+    "after": "#NUM!",
+    "at": "Data!F1",
+    "before": "NaN",
+    "cause": "4",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "#NUM!",
+    "at": "Data!F2",
+    "before": "INF",
+    "cause": "4",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [
+   {
+    "at": "Data!F3",
+    "cause": "4",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "otherText"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_pane.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "3be1f17d524e5fef9bc22b563422a9528bd7510fed608316b7df5abca834b6aa",
+    "size": 1145,
+    "splices": [
+     {
+      "length": 1,
+      "new": "F1",
+      "offset": 335,
+      "old": "A"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "F11",
+    "at": "Data",
+    "before": "A1",
+    "cause": "16",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_pivot_error.xlsx": {
+  "changed": {
+   "xl/pivotCache/pivotCacheDefinition1.xml": {
+    "compare": "bytes",
+    "sha256": "62a20c89d847017e971b381069cdb5ab69b53d659461340be769ce861e2aded2",
+    "size": 1089,
+    "splices": [
+     {
+      "length": 1,
+      "new": "/A",
+      "offset": 1020,
+      "old": "V"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "#N/A",
+    "at": "field State",
+    "before": "#NV",
+    "cause": "21",
+    "loss": "none",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_pivot_types.xlsx": {
+  "changed": {
+   "xl/pivotCache/pivotCacheDefinition1.xml": {
+    "compare": "xml",
+    "sha256": "4100bddaba6ef8f951bbb210cf3edafb8c7afaf49e3ebecbb97377ac2c925226",
+    "size": 1148,
+    "splices": [
+     {
+      "length": 27,
+      "new": "",
+      "offset": 478,
+      "old": "ntainsSemiMixedTypes=\"0\" co"
+     },
+     {
+      "length": 0,
+      "new": "containsInteger=\"1\" ",
+      "offset": 695,
+      "old": ""
+     },
+     {
+      "length": 23,
+      "new": "",
+      "offset": 902,
+      "old": " containsMixedTypes=\"1\""
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "field Name",
+    "before": "containsSemiMixedTypes=\"0\"",
+    "cause": "6",
+    "loss": "none",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   },
+   {
+    "after": "containsSemiMixedTypes=\"0\" containsString=\"0\" containsNumber=\"1\" containsInteger=\"1\" minValue=\"1\" maxValue=\"3\"",
+    "at": "field Qty",
+    "before": "containsSemiMixedTypes=\"0\" containsString=\"0\" containsNumber=\"1\" minValue=\"1\" maxValue=\"3\"",
+    "cause": "6",
+    "loss": "none",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   },
+   {
+    "after": "containsSemiMixedTypes=\"0\" containsString=\"0\" containsNumber=\"1\" minValue=\"1.5\" maxValue=\"3.5\"",
+    "at": "field Code",
+    "before": "containsSemiMixedTypes=\"0\" containsString=\"0\" containsNumber=\"1\" containsMixedTypes=\"1\" minValue=\"1.5\" maxValue=\"3.5\"",
+    "cause": "6",
+    "loss": "none",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_row_order.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!2:2",
+    "cause": "35",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "rowOrder"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_rule_format.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "1617aacf23798b9ccda8499f687890777848240b3a49048151754ca1d3fc2317",
+    "size": 1116,
+    "splices": [
+     {
+      "length": 10,
+      "new": "",
+      "offset": 926,
+      "old": " dxfId=\"1\""
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!B2:B4",
+    "before": "dxfId=\"1\"",
+    "cause": "1",
+    "loss": "alreadyLost",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_rules_empty.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "a91a6255c9997549483fa2072f5679c229b4e78941ad056dac476f39ab12cd83",
+    "size": 968,
+    "splices": [
+     {
+      "length": 38,
+      "new": "",
+      "offset": 868,
+      "old": "<conditionalFormatting sqref=\"B2:B4\"/>"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!B2:B4",
+    "before": "<conditionalFormatting sqref=\"B2:B4\"/>",
+    "cause": "26",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_shape_group.xlsx": {
+  "changed": {
+   "xl/drawings/drawing1.xml": {
+    "compare": "bytes",
+    "sha256": "954d41861bfb8a1409c071e694b06c5d2264ea4123dcc5e1d1ba766ead34b0f2",
+    "size": 1305,
+    "splices": [
+     {
+      "length": 1,
+      "new": "xdr",
+      "offset": 479,
+      "old": "a"
+     },
+     {
+      "length": 1,
+      "new": "xdr",
+      "offset": 511,
+      "old": "a"
+     },
+     {
+      "length": 1,
+      "new": "xdr",
+      "offset": 542,
+      "old": "a"
+     },
+     {
+      "length": 1,
+      "new": "xdr",
+      "offset": 705,
+      "old": "a"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "xdr:grpSpPr",
+    "at": "anchor 1",
+    "before": "a:grpSpPr",
+    "cause": "27",
+    "loss": "none",
+    "part": "xl/drawings/drawing1.xml"
+   },
+   {
+    "after": "xdr:cNvPr",
+    "at": "anchor 1",
+    "before": "a:cNvPr",
+    "cause": "27",
+    "loss": "none",
+    "part": "xl/drawings/drawing1.xml"
+   },
+   {
+    "after": "xdr:cNvGrpSpPr",
+    "at": "anchor 1",
+    "before": "a:cNvGrpSpPr",
+    "cause": "27",
+    "loss": "none",
+    "part": "xl/drawings/drawing1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_sheet_name_32.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "177b0851cf96cc10b63e25b590719164f298bdf198000013678efc25d492fe2b",
+    "size": 540,
+    "splices": [
+     {
+      "length": 1,
+      "new": "",
+      "offset": 468,
+      "old": "s"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "A sheet name of thirty two char",
+    "at": "A sheet name of thirty two chars",
+    "before": "A sheet name of thirty two chars",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "note": "docProps/app.xml keeps the old name",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_sheet_names_same.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "34",
+    "part": "xl/workbook.xml",
+    "why": "sameName"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_sheet_part_missing.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Lost",
+    "cause": "33",
+    "part": "xl/workbook.xml",
+    "why": "noSheetPart"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_sheetpr_order.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "16765fb95689deb5a57d608eb483e2f889d7473fc58f758ebde7ca1a91039716",
+    "size": 1041,
+    "splices": [
+     {
+      "length": 50,
+      "new": "tabColor rgb=\"FFFF0000\"/><pageSetUpPr fitToPage=\"1",
+      "offset": 221,
+      "old": "pageSetUpPr fitToPage=\"1\"/><tabColor rgb=\"FFFF0000"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "tabColor pageSetUpPr",
+    "at": "Data",
+    "before": "pageSetUpPr tabColor",
+    "cause": "23",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_text_in_cell.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "715fa3362b669723e7eeb31bce854893c179387d65bfbdc36064295ef4bb4d59",
+    "size": 66611,
+    "splices": [
+     {
+      "length": 1,
+      "new": "",
+      "offset": 33407,
+      "old": "x"
+     },
+     {
+      "length": 1,
+      "new": "",
+      "offset": 66358,
+      "old": "x"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": {
+     "sha256": "23852ee79b203abb6a2eec55fd9480f8c656474dde37421a964905f33df6c4ca",
+     "units": 32767
+    },
+    "at": "Data!F2",
+    "before": {
+     "sha256": "427965f49a857174e308658227325dbd23ff4eccbe399d5ad4817dda3ec79f87",
+     "units": 32768
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": {
+     "sha256": "23852ee79b203abb6a2eec55fd9480f8c656474dde37421a964905f33df6c4ca",
+     "units": 32767
+    },
+    "at": "Data!F3",
+    "before": {
+     "sha256": "427965f49a857174e308658227325dbd23ff4eccbe399d5ad4817dda3ec79f87",
+     "units": 32768
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_totals_formula.xlsx": {
+  "changed": {
+   "xl/tables/table1.xml": {
+    "compare": "xml",
+    "sha256": "8c16092df72efdf114adcc76cb18ec6787f5433563fcbb315cf13ca48b9bb7f3",
+    "size": 575,
+    "splices": [
+     {
+      "length": 0,
+      "new": " totalsRowFunction=\"sum\"",
+      "offset": 337,
+      "old": ""
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "sum",
+    "at": "Data!B5",
+    "before": "",
+    "cause": "20",
+    "loss": "none",
+    "part": "xl/tables/table1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_trash_other_name.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "",
+    "cause": "31",
+    "part": "xl/extra.dat",
+    "why": "noContentType"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_trash_text.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "",
+    "cause": "31",
+    "part": "[trash]/0000.dat",
+    "why": "noContentType"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_trash_zeros.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "",
+    "cause": "31",
+    "part": "[trash]/0000.dat",
+    "why": "noContentType"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_validation_lost_sheet.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "307b366e7a8bde3d2f77c849691677110aa4bd2ddc11f6fdd72a6a32b8a73c42",
+    "size": 1110,
+    "splices": [
+     {
+      "length": 10,
+      "new": "",
+      "offset": 964,
+      "old": "!$A$2:$A$4"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "#REF!",
+    "at": "Data!F2",
+    "before": "#REF!!$A$2:$A$4",
+    "cause": "29",
+    "loss": "alreadyLost",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "../A-09/pos_validation_table.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "xml",
+    "sha256": "bfe583be01432584f61f8eea26307b0bcd20d9c962fea4ddb529f1f94ea235da",
+    "size": 1188,
+    "splices": [
+     {
+      "length": 12,
+      "new": "INDIRECT(\"Table1[Name]\")",
+      "offset": 959,
+      "old": "Table1[Name]"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "INDIRECT(\"Table1[Name]\")",
+    "at": "Data!F2",
+    "before": "Table1[Name]",
+    "cause": "17",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "_extraChanges": [
+  {
+   "book": "../A-09/pos_rule_format.xlsx",
+   "kind": "1",
+   "new": "<formula>2</formula>",
+   "offset": 963,
+   "old": "<formula>1</formula>",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the condition of the repaired rule"
+  },
+  {
+   "book": "pos_name_empty_used.xlsx",
+   "kind": "2",
+   "new": "<f>#REF!+1</f>",
+   "offset": 500,
+   "old": "<f>Value+1</f>",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the formula that uses the name"
+  },
+  {
+   "book": "pos_format_pair.xlsx",
+   "kind": "3",
+   "new": "formatCode='0.00",
+   "offset": 176,
+   "old": "formatCode='0.0",
+   "part": "xl/styles.xml",
+   "why": "another number format"
+  },
+  {
+   "book": "pos_not_number_words.xlsx",
+   "kind": "4",
+   "new": "<f>B2/C3</f>",
+   "offset": 500,
+   "old": "<f>B2/C2</f>",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the formula whose value was removed"
+  },
+  {
+   "book": "pos_anchor_between.xlsx",
+   "kind": "5",
+   "new": "<xdr:row>19</xdr:row>",
+   "offset": 825,
+   "old": "<xdr:row>18</xdr:row>",
+   "part": "xl/drawings/drawing1.xml",
+   "why": "the next shape moves"
+  },
+  {
+   "book": "../A-09/pos_pivot_types.xlsx",
+   "kind": "6",
+   "new": "<n v=\"4\"/>",
+   "offset": 734,
+   "old": "<n v=\"2\"/>",
+   "part": "xl/pivotCache/pivotCacheDefinition1.xml",
+   "why": "a value of the list"
+  },
+  {
+   "book": "pos_controls_wrapped.xlsx",
+   "kind": "7",
+   "new": "left=\"0.8\"",
+   "offset": 955,
+   "old": "left=\"0.7\"",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the margins before the list"
+  },
+  {
+   "book": "pos_sheet_name_everywhere.xlsx",
+   "kind": "8",
+   "new": "SUM('Sales by region and quarter, pl'!B2:B5)",
+   "offset": 556,
+   "old": "SUM('Sales by region and quarter, pl'!B2:B4)",
+   "part": "xl/worksheets/sheet2.xml",
+   "why": "the address behind the new name"
+  },
+  {
+   "book": "pos_sheet_name_everywhere.xlsx",
+   "kind": "8 forgotten",
+   "new": "SUM('Sales by region and quarter, plan 2026'!B2:B4)",
+   "offset": 556,
+   "old": "SUM('Sales by region and quarter, pl'!B2:B4)",
+   "part": "xl/worksheets/sheet2.xml",
+   "why": "one mention keeps the old name"
+  },
+  {
+   "book": "pos_font_list.xlsx",
+   "kind": "9",
+   "new": "<sz val=\"12\"/><color theme=\"1\"/><name val=\"Liberation Sans\"/>",
+   "offset": 444,
+   "old": "<sz val=\"11\"/><color theme=\"1\"/><name val=\"Liberation Sans\"/>",
+   "part": "xl/styles.xml",
+   "why": "the size of the same font"
+  },
+  {
+   "book": "../A-09/pos_font_size.xlsx",
+   "kind": "10",
+   "new": "<font><sz val=\"11\"/>",
+   "offset": 330,
+   "old": "<font><b/><sz val=\"11\"/>",
+   "part": "xl/styles.xml",
+   "why": "another font loses bold"
+  },
+  {
+   "book": "pos_header_code_at_255.xlsx",
+   "kind": "11",
+   "new": "&amp;L",
+   "offset": 981,
+   "old": "&amp;C",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the start of the header"
+  },
+  {
+   "book": "pos_long_text_two_cells.xlsx",
+   "kind": "12",
+   "new": "<t>shorter</t>",
+   "offset": 33102,
+   "old": "<t>short</t>",
+   "part": "xl/sharedStrings.xml",
+   "why": "another text"
+  },
+  {
+   "book": "pos_name_local.xlsx",
+   "kind": "13",
+   "new": "Sheet2!$A$1:$A$4",
+   "offset": 881,
+   "old": "Sheet2!$A$1:$A$3",
+   "part": "xl/workbook.xml",
+   "why": "the address of one of the new names"
+  },
+  {
+   "book": "pos_floor_three.xlsx",
+   "kind": "14",
+   "new": "FLOOR(B3,3)",
+   "offset": 537,
+   "old": "FLOOR(B3,2)",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the other call in the same formula"
+  },
+  {
+   "book": "pos_bad_address_value.xlsx",
+   "kind": "15",
+   "new": "<v>11</v>",
+   "offset": 506,
+   "old": "<v>10</v>",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the number that had to stay"
+  },
+  {
+   "book": "pos_bad_address_value.xlsx",
+   "kind": "15 chain",
+   "new": "",
+   "offset": 648,
+   "old": "<f>B2+1</f>",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "one more formula is gone"
+  },
+  {
+   "book": "../A-09/pos_pane.xlsx",
+   "kind": "16",
+   "new": "ySplit=\"9\"",
+   "offset": 310,
+   "old": "ySplit=\"10\"",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the frozen rows"
+  },
+  {
+   "book": "../A-09/pos_validation_table.xlsx",
+   "kind": "17",
+   "new": "Table1[Code]",
+   "offset": 969,
+   "old": "Table1[Name]",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the text inside INDIRECT"
+  },
+  {
+   "book": "../A-09/pos_filter_empty.xlsx",
+   "kind": "18",
+   "new": "<row r=\"3\" hidden=\"1\">",
+   "offset": 615,
+   "old": "<row r=\"3\">",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "a row is hidden"
+  },
+  {
+   "book": "../A-09/pos_filter_order.xlsx",
+   "kind": "19",
+   "new": "month=\"2\"",
+   "offset": 973,
+   "old": "month=\"1\"",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the moved date"
+  },
+  {
+   "book": "../A-09/pos_totals_formula.xlsx",
+   "kind": "20",
+   "new": "totalsRowFunction=\"count\"",
+   "offset": 338,
+   "old": "totalsRowFunction=\"sum\"",
+   "part": "xl/tables/table1.xml",
+   "why": "a function that is not in the cell"
+  },
+  {
+   "book": "../A-09/pos_pivot_error.xlsx",
+   "kind": "21",
+   "new": "<s v=\"no\"/>",
+   "offset": 1001,
+   "old": "<s v=\"ok\"/>",
+   "part": "xl/pivotCache/pivotCacheDefinition1.xml",
+   "why": "another value of the list"
+  },
+  {
+   "book": "pos_merge_repeated.xlsx",
+   "kind": "22",
+   "new": "",
+   "offset": 914,
+   "old": "<mergeCell ref=\"D6:E7\"/>",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "a range that was there once"
+  },
+  {
+   "book": "../A-09/pos_sheetpr_order.xlsx",
+   "kind": "23",
+   "new": "rgb=\"FF00FF00\"",
+   "offset": 230,
+   "old": "rgb=\"FFFF0000\"",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the colour of the moved element"
+  },
+  {
+   "book": "pos_run_empty.xlsx",
+   "kind": "24",
+   "new": "<t>two </t>",
+   "offset": 439,
+   "old": "<t>two</t>",
+   "part": "xl/sharedStrings.xml",
+   "why": "a run with text"
+  },
+  {
+   "book": "../A-09/pos_dxf_order.xlsx",
+   "kind": "25",
+   "new": "bgColor rgb=\"FFFFFFFF\"",
+   "offset": 1244,
+   "old": "bgColor rgb=\"FFFFC7CE\"",
+   "part": "xl/styles.xml",
+   "why": "the colour of the moved element"
+  },
+  {
+   "book": "../A-09/pos_rules_empty.xlsx",
+   "kind": "26",
+   "new": "<sheetData><row r=\"0\"/>",
+   "offset": 356,
+   "old": "<sheetData>",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "a row nobody asked for"
+  },
+  {
+   "book": "../A-09/pos_shape_group.xlsx",
+   "kind": "27",
+   "new": "name=\"Shape 5\"",
+   "offset": 1043,
+   "old": "name=\"Shape 4\"",
+   "part": "xl/drawings/drawing1.xml",
+   "why": "a shape of the group"
+  },
+  {
+   "book": "../A-09/pos_validation_lost_sheet.xlsx",
+   "kind": "29",
+   "new": "allowBlank=\"0\"",
+   "offset": 923,
+   "old": "allowBlank=\"1\"",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "another property of the check"
+  },
+  {
+   "book": "pos_name_semicolon_quoted.xlsx",
+   "kind": "30",
+   "new": "{1,2}",
+   "offset": 641,
+   "old": "{1;2}",
+   "part": "xl/workbook.xml",
+   "why": "an array is another thing: ; divides its rows"
+  },
+  {
+   "book": "pos_theme_missing.xlsx",
+   "kind": "32",
+   "new": "",
+   "offset": 281,
+   "old": "<Relationship Id=\"rId31\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>",
+   "part": "xl/_rels/workbook.xml.rels",
+   "why": "a link that is alive"
+  },
+  {
+   "book": "pos_sheet_link_one.xlsx",
+   "kind": "33",
+   "new": "sheetId=\"3\"",
+   "offset": 489,
+   "old": "sheetId=\"2\"",
+   "part": "xl/workbook.xml",
+   "why": "the number of the sheet"
+  },
+  {
+   "book": "../A-09/pos_cell_order.xlsx",
+   "kind": "35",
+   "new": "<c r=\"C1\" t=\"s\"><v>3</v></c><c r=\"D1\" t=\"s\"><v>2</v></c>",
+   "offset": 434,
+   "old": "<c r=\"C1\" t=\"s\"><v>2</v></c><c r=\"D1\" t=\"s\"><v>3</v></c>",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the values change places with the cells"
+  },
+  {
+   "book": "pos_name_lost_link_used.xlsx",
+   "kind": "37",
+   "new": "<f>Value+1</f>",
+   "offset": 500,
+   "old": "<f>Value+1</f><v>2</v>",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "a value nobody asked to remove"
+  },
+  {
+   "book": "pos_string_index.xlsx",
+   "kind": "K1",
+   "new": "<c r=\"F1\">",
+   "offset": 490,
+   "old": "<c r=\"F1\" s=\"3\">",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the style of the emptied cell"
+  },
+  {
+   "book": "pos_heading_number.xlsx",
+   "kind": "K2",
+   "new": "<t>Quantity</t>",
+   "offset": 440,
+   "old": "<t>Qty</t>",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "not the name of the column"
+  },
+  {
+   "book": "pos_sections_order.xlsx",
+   "kind": "K3",
+   "new": "width=\"21\"",
+   "offset": 383,
+   "old": "width=\"20\"",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the width of the moved column"
+  },
+  {
+   "book": "pos_font_index.xlsx",
+   "kind": "K4",
+   "new": "<xf numFmtId=\"15\"",
+   "offset": 826,
+   "old": "<xf numFmtId=\"14\"",
+   "part": "xl/styles.xml",
+   "why": "the format of dates"
+  }
+ ],
+ "neg_bad_address_no_value.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!F1",
+    "cause": "15",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "noValue"
+   },
+   {
+    "at": "Data!F2",
+    "cause": "15",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "noValue"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_bad_address_rule.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!B2:B4",
+    "cause": "15",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "inRule"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_bad_address_shared.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!F1",
+    "cause": "15",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "sharedFormula"
+   },
+   {
+    "at": "Data!F3",
+    "cause": "15",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "arrayFormula"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_book_links_missing.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "",
+    "cause": "33",
+    "part": "xl/workbook.xml",
+    "why": "noWorkbookRelationships"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_cells_order_shared_formula.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!2:2",
+    "cause": "35",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "sharedFormula"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_cells_repeated.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!2:2",
+    "cause": "35",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "repeated"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_chain_array.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "note": "cells of an array formula belong to it: nothing to repair",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_floor_four.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!F1",
+    "cause": "14",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "argumentCount"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_heading_formula.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!B1",
+    "cause": "K2",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "formula"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_link_with_space.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data",
+    "cause": "33",
+    "part": "xl/workbook.xml",
+    "why": "spaceInPartName"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_long_name_shared_formula.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [
+   {
+    "after": "Sales by region and quarter, pl",
+    "at": "Sales by region and quarter, plan 2026",
+    "before": "Sales by region and quarter, plan 2026",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!B2",
+    "at": "Second!A1",
+    "before": "'Sales by region and quarter, plan 2026'!B2",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   }
+  ],
+  "left": [
+   {
+    "at": "Second!A1",
+    "cause": "K10",
+    "part": "xl/worksheets/sheet2.xml",
+    "why": "sharedFormula"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_merge_partial.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!E7:F8",
+    "cause": "22",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "partialOverlap"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_name_in_macro.xlsm": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "name Value",
+    "cause": "13",
+    "part": "xl/workbook.xml",
+    "why": "usedInMacro"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_name_in_name.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "name Value",
+    "cause": "13",
+    "part": "xl/workbook.xml",
+    "why": "usedInName"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_name_relative.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "name Value",
+    "cause": "13",
+    "part": "xl/workbook.xml",
+    "why": "relative"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_one_cause_left.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [
+   {
+    "after": "#REF!",
+    "at": "name Value",
+    "before": "",
+    "cause": "2",
+    "loss": "alreadyLost",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [
+   {
+    "at": "Data!E7:F8",
+    "cause": "22",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "partialOverlap"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_pivot_dates_mixed.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "field Code",
+    "cause": "6",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml",
+    "why": "otherTypes"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_pivot_error_unknown.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "field State",
+    "cause": "21",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml",
+    "why": "unknownError"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_round_one_argument.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!F1",
+    "cause": "args",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "noArgument"
+   },
+   {
+    "at": "Data!F2",
+    "cause": "args",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "noArgument"
+   },
+   {
+    "at": "Data!F3",
+    "cause": "args",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "noArgument"
+   }
+  ],
+  "note": "cause 5 of the first stage of GSHEET-002; only ROUND was opened in Excel",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_shared_text.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "note": "! in a text and Sheet!#REF! do no harm in a shared formula",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_sheet_link_two.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Second",
+    "cause": "33",
+    "part": "xl/workbook.xml",
+    "why": "ambiguous"
+   },
+   {
+    "at": "Third",
+    "cause": "33",
+    "part": "xl/workbook.xml",
+    "why": "ambiguous"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_sheet_name_other_book.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "note": "a sheet of another book may have any name: nothing to repair",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_sheet_name_unknown_place.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [
+   {
+    "after": "Sales by region and quarter, pl",
+    "at": "Sales by region and quarter, plan 2026",
+    "before": "Sales by region and quarter, plan 2026",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [
+   {
+    "at": "view/@source",
+    "cause": "8",
+    "part": "xl/workbook.xml",
+    "why": "unknownPlace"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_styles_missing.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "rId31",
+    "cause": "32",
+    "part": "xl/_rels/workbook.xml.rels",
+    "why": "noTarget"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_table_beyond_sheet.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "note": "XFE1 is no cell: nothing to repair",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_validation_no_table.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!F2",
+    "cause": "17",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "noSuchTable"
+   },
+   {
+    "at": "Data!F3",
+    "cause": "17",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "noSuchTable"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_anchor_between.xlsx": {
+  "changed": {
+   "xl/drawings/drawing1.xml": {
+    "compare": "bytes",
+    "sha256": "938d5c63196f9370f463436cd65150a820d70eea3b264cb4bbb49e8e05af2be9",
+    "size": 1302,
+    "splices": [
+     {
+      "length": 280,
+      "new": "",
+      "offset": 750,
+      "old": "<xdr:twoCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>12</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>7</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>16</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:clientData/></xdr:twoCellAnchor>"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "anchor 2",
+    "before": "<xdr:twoCellAnchor><xdr:from><xdr:col>5</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>12</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>7</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>16</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:clientData/></xdr:twoCellAnchor>",
+    "cause": "5",
+    "loss": "alreadyLost",
+    "part": "xl/drawings/drawing1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_bad_address_value.xlsx": {
+  "changed": {
+   "[Content_Types].xml": {
+    "compare": "bytes",
+    "sha256": "7f71788a678fb9b88ca7d3482de6e189790e5f8edd762cb51c95f7cc550d19d8",
+    "size": 1167,
+    "splices": [
+     {
+      "length": 128,
+      "new": "",
+      "offset": 1159,
+      "old": "<Override PartName=\"/xl/calcChain.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml\"/>"
+     }
+    ]
+   },
+   "xl/_rels/workbook.xml.rels": {
+    "compare": "bytes",
+    "sha256": "a8fd5ae14266991e0433f2f85e7b67a5e1f3bcc34ab05cbf5de2ebba15d84d97",
+    "size": 700,
+    "splices": [
+     {
+      "length": 134,
+      "new": "",
+      "offset": 684,
+      "old": "<Relationship Id=\"rId33\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain\" Target=\"calcChain.xml\"/>"
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "dac3b59fdbcd9e0efe36a0ef0ec06dda6e0df173546ec542ca0022567a0e4d56",
+    "size": 1030,
+    "splices": [
+     {
+      "length": 45,
+      "new": "",
+      "offset": 506,
+      "old": "<f>IF(A2&lt;A3,$A$4,IF($f5a$5&lt;A6,7,4))</f>"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "10",
+    "at": "Data!F1",
+    "before": "IF(A2<A3,$A$4,IF($f5a$5<A6,7,4))",
+    "cause": "15",
+    "loss": "formula",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "calcChain goes away whole, the other formula stays",
+  "recalculate": false,
+  "removed": [
+   "xl/calcChain.xml"
+  ],
+  "warnings": []
+ },
+ "pos_ceiling_one.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "xml",
+    "sha256": "03c92136a0f2048b4217c66b266ba23d83c786ab56e73ff36cfc10cc061244e3",
+    "size": 516,
+    "splices": [
+     {
+      "length": 0,
+      "new": "<calcPr fullCalcOnLoad=\"1\"/>",
+      "offset": 477,
+      "old": ""
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "be890b51a7bd0973e29e26f06e3072f3ba96a0d3dee0aadf7d93c1a74f94e862",
+    "size": 1011,
+    "splices": [
+     {
+      "length": 22,
+      "new": "_xlfn.CEILING.MATH(C3)</f",
+      "offset": 503,
+      "old": "CEILING(C3)</f><v>3</v"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "_xlfn.CEILING.MATH(C3)",
+    "at": "Data!F1",
+    "before": "CEILING(C3)",
+    "cause": "14",
+    "loss": "formula",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "the book has no calcPr",
+  "recalculate": true,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_cell_style_index.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!F1",
+    "cause": "K5",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "cellStyle"
+   }
+  ],
+  "note": "the number of the row is no cause",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_chain_no_formula.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "B2 of sheet 1",
+    "cause": "K8",
+    "part": "xl/calcChain.xml",
+    "why": "noFormula"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_controls_wrapped.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "507ad3070536fb924497e9707d251189edad4f43e715edaf3934651e7771eee0",
+    "size": 1042,
+    "splices": [
+     {
+      "length": 163,
+      "new": "",
+      "offset": 1030,
+      "old": "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice Requires=\"x14\"><controls/></mc:Choice></mc:AlternateContent>"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data: controls",
+    "before": "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice Requires=\"x14\"><controls/></mc:Choice></mc:AlternateContent>",
+    "cause": "7",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_custom_xml_missing.xlsx": {
+  "changed": {
+   "xl/_rels/workbook.xml.rels": {
+    "compare": "bytes",
+    "sha256": "a8fd5ae14266991e0433f2f85e7b67a5e1f3bcc34ab05cbf5de2ebba15d84d97",
+    "size": 700,
+    "splices": [
+     {
+      "length": 143,
+      "new": "",
+      "offset": 684,
+      "old": "<Relationship Id=\"rId35\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml\" Target=\"../customXml/item1.xml\"/>"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "rId35",
+    "before": "../customXml/item1.xml",
+    "cause": "32",
+    "loss": "alreadyLost",
+    "part": "xl/_rels/workbook.xml.rels"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_floor_three.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "xml",
+    "sha256": "d2a894486df402191f3b11fe8e267746dcc912a92fbc09ad1abae4cb90f302b9",
+    "size": 532,
+    "splices": [
+     {
+      "length": 0,
+      "new": " fullCalcOnLoad=\"1\"",
+      "offset": 500,
+      "old": ""
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "18a4b444052f446619674adacb8eb1b2d3ead3b4eb5b5c8addf031cc51e30b8a",
+    "size": 1050,
+    "splices": [
+     {
+      "length": 18,
+      "new": "><f>IF(_xlfn.FLOOR.MATH",
+      "offset": 499,
+      "old": " t=\"e\"><f>IF(FLOOR"
+     },
+     {
+      "length": 14,
+      "new": "",
+      "offset": 563,
+      "old": "<v>#VALUE!</v>"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "IF(_xlfn.FLOOR.MATH(-B2,1,1)>0,FLOOR(B3,2),\"FLOOR(1,2,3)\")",
+    "at": "Data!F1",
+    "before": "IF(FLOOR(-B2,1,1)>0,FLOOR(B3,2),\"FLOOR(1,2,3)\")",
+    "cause": "14",
+    "loss": "formula",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "two arguments and the text stay as they are; calcChain stays",
+  "recalculate": true,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_font_index.xlsx": {
+  "changed": {
+   "xl/styles.xml": {
+    "compare": "bytes",
+    "sha256": "149bf8fdd83665d55a0d77c0bcce9723de1c980a1e0f18b00eda0bf653cbae78",
+    "size": 1415,
+    "splices": [
+     {
+      "length": 25,
+      "new": "0\" fillId=\"0\" borderId=\"0",
+      "offset": 1022,
+      "old": "9\" fillId=\"7\" borderId=\"1"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "0",
+    "at": "cellXfs 3 fontId",
+    "before": "9",
+    "cause": "K4",
+    "loss": "noticeable",
+    "part": "xl/styles.xml"
+   },
+   {
+    "after": "0",
+    "at": "cellXfs 3 fillId",
+    "before": "7",
+    "cause": "K4",
+    "loss": "noticeable",
+    "part": "xl/styles.xml"
+   },
+   {
+    "after": "0",
+    "at": "cellXfs 3 borderId",
+    "before": "1",
+    "cause": "K4",
+    "loss": "noticeable",
+    "part": "xl/styles.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_font_list.xlsx": {
+  "changed": {
+   "xl/styles.xml": {
+    "compare": "bytes",
+    "sha256": "a3e9e94c28acc321757b93eb330a57bbbe79fecdd82abfa8c5e2b1fe5c74d707",
+    "size": 1582,
+    "splices": [
+     {
+      "length": 27,
+      "new": "",
+      "offset": 502,
+      "old": ";Arial;Helvetica;sans-serif"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Liberation Sans",
+    "at": "font 2",
+    "before": "Liberation Sans;Arial;Helvetica;sans-serif",
+    "cause": "9",
+    "loss": "noticeable",
+    "part": "xl/styles.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_format_pair.xlsx": {
+  "changed": {
+   "xl/styles.xml": {
+    "compare": "xml",
+    "sha256": "74e6763abfc66fae5ce1fa942c85ff93ad6b9dc7667955f41071ef354a7b4987",
+    "size": 1558,
+    "splices": [
+     {
+      "length": 6,
+      "new": "",
+      "offset": 243,
+      "old": "&quot;"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "0.0\" kNm\"",
+    "at": "numFmt 165",
+    "before": "0.0\"\" kNm\"",
+    "cause": "3",
+    "loss": "noticeable",
+    "part": "xl/styles.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_header_code_at_255.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "31888c5177e0978e69a5689bc96aa27fb1874d7c557c5a8007b0b2aaa3a4fa59",
+    "size": 1277,
+    "splices": [
+     {
+      "length": 21,
+      "new": "",
+      "offset": 1238,
+      "old": "&amp;\"Arial,Bold\"tail"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "&Cxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "at": "Data: oddHeader",
+    "before": "&Cxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&\"Arial,Bold\"tail",
+    "cause": "11",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "253 characters stay: the code of the font would be split",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_heading_empty.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "xml",
+    "sha256": "65db641f1bfa4321469422fdfc1951625ff88d003be20097e694a7c0cca6e0e0",
+    "size": 1073,
+    "splices": [
+     {
+      "length": 0,
+      "new": "B1\" t=\"inlineStr\"><is><t>Qty</t></is></c><c r=\"",
+      "offset": 412,
+      "old": ""
+     },
+     {
+      "length": 1,
+      "new": " t=\"inlineStr\"><is><t>State</t></is></c",
+      "offset": 449,
+      "old": "/"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Qty",
+    "at": "Data!B1",
+    "before": "",
+    "cause": "K2",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "State",
+    "at": "Data!D1",
+    "before": "",
+    "cause": "K2",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "one cell is not there at all, one has a style only",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_heading_number.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "xml",
+    "sha256": "e5007b8058a4ac930835f3b8185d4e03b0444a82af865b6e25c4b0ba1e2143dc",
+    "size": 1072,
+    "splices": [
+     {
+      "length": 36,
+      "new": " t=\"inlineStr\"><is><t>Qty</t></is></c><c r=\"C1\" t=\"inlineStr\"><is><t>Code</t></is",
+      "offset": 421,
+      "old": "><v>1</v></c><c r=\"C1\" t=\"s\"><v>1</v"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Qty",
+    "at": "Data!B1",
+    "before": "1",
+    "cause": "K2",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "Code",
+    "at": "Data!C1",
+    "before": "Other",
+    "cause": "K2",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "NAME above the column Name is no cause: only the case differs",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_long_text_emoji.xlsx": {
+  "changed": {
+   "xl/sharedStrings.xml": {
+    "compare": "bytes",
+    "sha256": "04edeb4968643bebb7be353f34f952911a0fdd4fa2f118240870f4cfd45ddc2f",
+    "size": 65892,
+    "splices": [
+     {
+      "length": 8,
+      "new": "",
+      "offset": 33088,
+      "old": "😀tail"
+     },
+     {
+      "length": 4,
+      "new": "",
+      "offset": 65885,
+      "old": "tail"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": {
+     "sha256": "0d8626e2da47124a03319b0a54a36b3b454dc8874e4152eca5d8ed45a6d81328",
+     "units": 32766
+    },
+    "at": "Data!F2",
+    "before": {
+     "sha256": "544d95b933276eb832fe7a5803dda83dcfc8a70dcda2d8ca1e0f08d111673f7b",
+     "units": 32772
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/sharedStrings.xml"
+   },
+   {
+    "after": {
+     "sha256": "4d64b3d432e8489fa06a71fe15c6e9fcadd30a85a2dd41a44bdea6fe8187ca53",
+     "units": 32767
+    },
+    "at": "Data!F3",
+    "before": {
+     "sha256": "acfcfb0a9a47b7c25f47cdb729ecbc08bb2ec062ad2bada936fc2da724f54b83",
+     "units": 32771
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/sharedStrings.xml"
+   }
+  ],
+  "left": [],
+  "note": "32,766 characters stay before the pair; _x000a_ counts for one and is the 32,767th",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_long_text_in_list.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "b149c953c2102a53ac6e9b7aadf0321719c99b52d99f6999499f8b059871fbdb",
+    "size": 49379,
+    "splices": [
+     {
+      "length": 4333,
+      "new": "",
+      "offset": 49007,
+      "old": {
+       "sha256": "7157494cc03b9287dbb7c1d250c3299858f0007f9733b80e1a5208fbc2891287",
+       "units": 4333
+      }
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": {
+     "sha256": "78b504c8f04eb04208753ff9655b40da8303e5766bc58ffc7d303a778ac0a83e",
+     "units": 32767
+    },
+    "at": "Data!F2",
+    "before": {
+     "sha256": "799dec9de3c68630ba7b2cc8fc0823ba8f4174ba221d0bb10d3464f495281d49",
+     "units": 35700
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "quotes, a separator and line breaks: the saved list keeps the full text",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_long_text_runs.xlsx": {
+  "changed": {
+   "xl/sharedStrings.xml": {
+    "compare": "bytes",
+    "sha256": "b39f82a837de4c167ed5de754b7f99493d01f429824901b566b9c4cf2e1d1005",
+    "size": 33174,
+    "splices": [
+     {
+      "length": 163,
+      "new": "",
+      "offset": 33155,
+      "old": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</t></r><r><rPr><b/><sz val=\"11\"/><rFont val=\"Calibri\"/></rPr><t>ccccc"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": {
+     "sha256": "7c792765295547086d10ab7574f8688bef025bc90214e5282e701ae7e4099440",
+     "units": 32767
+    },
+    "at": "Data!F2",
+    "before": {
+     "sha256": "bb5fcee91a0a93dc1c7022c1b4542ba9854905c61a6a1ab865de83a4087dd8fa",
+     "units": 32865
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/sharedStrings.xml"
+   }
+  ],
+  "left": [],
+  "note": "the run wholly behind the cut goes away",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_long_text_two_cells.xlsx": {
+  "changed": {
+   "xl/sharedStrings.xml": {
+    "compare": "bytes",
+    "sha256": "97939cd395ed88ff63777034e0c158c85ed3767a6bcd13608e5375c028ead437",
+    "size": 33125,
+    "splices": [
+     {
+      "length": 533,
+      "new": "",
+      "offset": 33089,
+      "old": "4 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 abc 1234 "
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": {
+     "sha256": "297a122e05c2c4f880604f1112da8f0f35e20938012f98c0f81e359546db46d2",
+     "units": 32767
+    },
+    "at": "Data!F2, Data!F3",
+    "before": {
+     "sha256": "3d7050a15d1f404ec92c16b53d3b101b765fd04e0ec583ee8fe134c5c22cacd6",
+     "units": 33300
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/sharedStrings.xml"
+   }
+  ],
+  "left": [],
+  "note": "one string of the list, two cells",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_merge_repeated.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "ce23d316cc541d97316211afb3f110b7e07d5b6a31aefab26f181f56de1f3a54",
+    "size": 1051,
+    "splices": [
+     {
+      "length": 26,
+      "new": "2\"",
+      "offset": 887,
+      "old": "3\"><mergeCell ref=\"A6:B6\"/"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "countMayStay": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!A6:B6",
+    "before": "A6:B6",
+    "cause": "22",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_name_empty_used.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "558bddb47f7ee63644a2da85cc511dffd0a1818184e490a50236dd03b137feb7",
+    "size": 587,
+    "splices": [
+     {
+      "length": 1,
+      "new": ">#REF!</definedName",
+      "offset": 516,
+      "old": "/"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "#REF!",
+    "at": "name Value",
+    "before": "",
+    "cause": "2",
+    "loss": "alreadyLost",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "note": "the formula and its value stay",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_name_local.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "xml",
+    "sha256": "ab5b15a6d7e07e35d9a1919db1cec78b4e29af858ddc7c9172215d6ead8919f3",
+    "size": 1043,
+    "splices": [
+     {
+      "length": 1,
+      "new": " localSheetId=\"0\">Data!$A$1:$A$3</definedName><definedName name=\"test_range\" localSheetId=\"1\">Sheet1!$A$1:$A$3</definedName><definedName name=\"test_range\" localSheetId=\"2\">Sheet2!$A$1:$A$3</definedName><definedName name=\"test_range\" localSheetId=\"3\">'My data'!",
+      "offset": 709,
+      "old": ">"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Data!$A$1:$A$3",
+    "at": "name test_range on Data",
+    "before": "$A$1:$A$3",
+    "cause": "13",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "Sheet1!$A$1:$A$3",
+    "at": "name test_range on Sheet1",
+    "before": "$A$1:$A$3",
+    "cause": "13",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "Sheet2!$A$1:$A$3",
+    "at": "name test_range on Sheet2",
+    "before": "$A$1:$A$3",
+    "cause": "13",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "'My data'!$A$1:$A$3",
+    "at": "name test_range on My data",
+    "before": "$A$1:$A$3",
+    "cause": "13",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "note": "6 on Sheet1 and 15 on Sheet2 stay",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_name_local_own.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "cd266ec48937d2aa2ab520f90482796184360c3df4d6118aaff14d882dee3f84",
+    "size": 656,
+    "splices": [
+     {
+      "length": 0,
+      "new": "Second!",
+      "offset": 580,
+      "old": ""
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Second!$B$2",
+    "at": "name Value",
+    "before": "$B$2",
+    "cause": "13",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_name_lost_link_used.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "558bddb47f7ee63644a2da85cc511dffd0a1818184e490a50236dd03b137feb7",
+    "size": 587,
+    "splices": [
+     {
+      "length": 12,
+      "new": "#REF!",
+      "offset": 517,
+      "old": "[1]Data!$A$1"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "#REF!",
+    "at": "name Value",
+    "before": "[1]Data!$A$1",
+    "cause": "37",
+    "loss": "alreadyLost",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_name_semicolon_quoted.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "d79d8f7fcf218ce9ac890cd4c61ef6e497eef16f95d5df8fb77d52bd4431b81e",
+    "size": 756,
+    "splices": [
+     {
+      "length": 17,
+      "new": ",'One; two'!$A$1,",
+      "offset": 574,
+      "old": ";'One; two'!$A$1;"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Data!$A$1,'One; two'!$A$1,Data!$C$1",
+    "at": "name Areas",
+    "before": "Data!$A$1;'One; two'!$A$1;Data!$C$1",
+    "cause": "30",
+    "loss": "none",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_no_fonts.xlsx": {
+  "changed": {
+   "xl/styles.xml": {
+    "compare": "xml",
+    "sha256": "668cc2d7ce79ca4b6cb476981aac1b191d49767e8945bb6f7f53b8efcb10f1a7",
+    "size": 1112,
+    "splices": [
+     {
+      "length": 0,
+      "new": "<fonts count=\"1\"><font/></fonts><fills count=\"1\"><fill><patternFill patternType=\"none\"/></fill></fills><borders count=\"1\"><border/></borders>",
+      "offset": 209,
+      "old": ""
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "<fonts count=\"1\"><font/></fonts>",
+    "at": "fonts",
+    "before": "",
+    "cause": "K4",
+    "loss": "noticeable",
+    "part": "xl/styles.xml"
+   },
+   {
+    "after": "<fills count=\"1\"><fill><patternFill patternType=\"none\"/></fill></fills>",
+    "at": "fills",
+    "before": "",
+    "cause": "K4",
+    "loss": "noticeable",
+    "part": "xl/styles.xml"
+   },
+   {
+    "after": "<borders count=\"1\"><border/></borders>",
+    "at": "borders",
+    "before": "",
+    "cause": "K4",
+    "loss": "noticeable",
+    "part": "xl/styles.xml"
+   }
+  ],
+  "left": [],
+  "note": "all three lists are missing, Excel wants all three",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_not_number_words.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "xml",
+    "sha256": "d2a894486df402191f3b11fe8e267746dcc912a92fbc09ad1abae4cb90f302b9",
+    "size": 532,
+    "splices": [
+     {
+      "length": 0,
+      "new": " fullCalcOnLoad=\"1\"",
+      "offset": 500,
+      "old": ""
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "xml",
+    "sha256": "e5389a12db2fc72c218f0d1ede217982472a64d85fe53c946cc06c29cd8265f1",
+    "size": 1064,
+    "splices": [
+     {
+      "length": 10,
+      "new": "",
+      "offset": 512,
+      "old": "<v>NaN</v>"
+     },
+     {
+      "length": 13,
+      "new": " t=\"e\"><v>#NUM!",
+      "offset": 660,
+      "old": "><v>-Infinity"
+     },
+     {
+      "length": 9,
+      "new": "e\"><v>#NUM!",
+      "offset": 816,
+      "old": "n\"><v>inf"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!F1",
+    "before": "NaN",
+    "cause": "4",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "#NUM!",
+    "at": "Data!F2",
+    "before": "-Infinity",
+    "cause": "4",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "#NUM!",
+    "at": "Data!F3",
+    "before": "inf",
+    "cause": "4",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "calcChain stays: F1 keeps its formula",
+  "recalculate": true,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_pivot_blank_and_text.xlsx": {
+  "changed": {
+   "xl/pivotCache/pivotCacheDefinition1.xml": {
+    "compare": "xml",
+    "sha256": "d88b3f578a1822a0af7fd4f43c4db3d38617f9c2d6522e802022418e7c3c14ef",
+    "size": 1098,
+    "splices": [
+     {
+      "length": 27,
+      "new": "",
+      "offset": 999,
+      "old": "SemiMixedTypes=\"0\" contains"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "containsBlank=\"1\"",
+    "at": "field State",
+    "before": "containsSemiMixedTypes=\"0\" containsBlank=\"1\"",
+    "cause": "6",
+    "loss": "none",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_pivot_error_ru.xlsx": {
+  "changed": {
+   "xl/pivotCache/pivotCacheDefinition1.xml": {
+    "compare": "bytes",
+    "sha256": "62a20c89d847017e971b381069cdb5ab69b53d659461340be769ce861e2aded2",
+    "size": 1089,
+    "splices": [
+     {
+      "length": 5,
+      "new": "N/A",
+      "offset": 1019,
+      "old": "Н/Д"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "#N/A",
+    "at": "field State",
+    "before": "#Н/Д",
+    "cause": "21",
+    "loss": "none",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_restored_sheet_new_cause.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "abee4be5279e30235ff8056636768d0dab96d5f6f67e9130302ebd6c0cbae524",
+    "size": 559,
+    "splices": [
+     {
+      "length": 1,
+      "new": "2",
+      "offset": 510,
+      "old": "9"
+     }
+    ]
+   },
+   "xl/worksheets/sheet2.xml": {
+    "compare": "bytes",
+    "sha256": "44291b07b95b970bfbedb93119244087b02b38c1343f6a285894ea72a3f072ed",
+    "size": 524,
+    "splices": [
+     {
+      "length": 30,
+      "new": "A1\"><v>1</v></c><c r=\"B1\"><v>2",
+      "offset": 368,
+      "old": "B1\"><v>2</v></c><c r=\"A1\"><v>1"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "rId2",
+    "at": "Second",
+    "before": "rId9",
+    "cause": "33",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "A1 B1",
+    "at": "Second!1:1",
+    "before": "B1 A1",
+    "cause": "35",
+    "loss": "none",
+    "part": "xl/worksheets/sheet2.xml"
+   }
+  ],
+  "left": [],
+  "note": "the cells out of order are seen only when the sheet is back",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_run_empty.xlsx": {
+  "changed": {
+   "xl/sharedStrings.xml": {
+    "compare": "bytes",
+    "sha256": "62567d92c136af1ce3c295b4c308480c900a115465e3191cef6fa4f535eac688",
+    "size": 493,
+    "splices": [
+     {
+      "length": 111,
+      "new": "sz val=\"11\"/><rFont val=\"Calibri\"/></rPr><t>one",
+      "offset": 330,
+      "old": "/rPr><t></t></r><r><rPr><b/><sz val=\"11\"/><rFont val=\"Calibri\"/></rPr><t>one</t></r><r><t xml:space=\"preserve\">"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "string 8",
+    "before": "<r><rPr><b/></rPr><t></t></r>",
+    "cause": "24",
+    "loss": "none",
+    "part": "xl/sharedStrings.xml"
+   },
+   {
+    "after": "",
+    "at": "string 8",
+    "before": "<r><t xml:space=\"preserve\"></t></r>",
+    "cause": "24",
+    "loss": "none",
+    "part": "xl/sharedStrings.xml"
+   }
+  ],
+  "left": [],
+  "note": "the last run is empty too, and Excel does not mind it",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_sections_order.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "79c2920d80f673c14c08b5220f9c44fbad2f519c82d139668e12804284e785fc",
+    "size": 1089,
+    "splices": [
+     {
+      "length": 98,
+      "new": "sheetFormatPr defaultRowHeight=\"15\"/><cols><col min=\"1\" max=\"1\" width=\"20\" customWidth=\"1\"/></cols",
+      "offset": 319,
+      "old": "cols><col min=\"1\" max=\"1\" width=\"20\" customWidth=\"1\"/></cols><sheetFormatPr defaultRowHeight=\"15\"/"
+     },
+     {
+      "length": 145,
+      "new": "mergeCells count=\"1\"><mergeCell ref=\"A6:B6\"/></mergeCells><pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/",
+      "offset": 931,
+      "old": "pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/><mergeCells count=\"1\"><mergeCell ref=\"A6:B6\"/></mergeCells"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "dimension sheetViews sheetFormatPr cols sheetData mergeCells pageMargins",
+    "at": "Data",
+    "before": "dimension sheetViews cols sheetFormatPr sheetData pageMargins mergeCells",
+    "cause": "K3",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_shared_other_sheet.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!F1",
+    "cause": "K10",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "sharedFormula"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_sheet_link_new.xlsx": {
+  "changed": {
+   "xl/_rels/workbook.xml.rels": {
+    "compare": "xml",
+    "sha256": "20abd7aacafe2e63fd68b1163cf07a30f125a22b7eb42386c28030ae673ae2c3",
+    "size": 841,
+    "splices": [
+     {
+      "length": 0,
+      "new": "Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/><",
+      "offset": 685,
+      "old": ""
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "worksheets/sheet2.xml",
+    "at": "Second",
+    "before": "",
+    "cause": "33",
+    "loss": "noticeable",
+    "part": "xl/_rels/workbook.xml.rels"
+   }
+  ],
+  "left": [],
+  "note": "no relationship at all: not checked in Excel",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_sheet_link_one.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "abee4be5279e30235ff8056636768d0dab96d5f6f67e9130302ebd6c0cbae524",
+    "size": 559,
+    "splices": [
+     {
+      "length": 1,
+      "new": "2",
+      "offset": 510,
+      "old": "9"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "rId2",
+    "at": "Second",
+    "before": "rId9",
+    "cause": "33",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "note": "the relationship is there under another Id",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_sheet_link_target.xlsx": {
+  "changed": {
+   "xl/_rels/workbook.xml.rels": {
+    "compare": "bytes",
+    "sha256": "0354934d2a5c0c1872a17d0dfedbf28b082a71a216f94855710310cf3b8edfca",
+    "size": 841,
+    "splices": [
+     {
+      "length": 1,
+      "new": "2",
+      "offset": 414,
+      "old": "7"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "worksheets/sheet2.xml",
+    "at": "Second",
+    "before": "worksheets/sheet7.xml",
+    "cause": "33",
+    "loss": "noticeable",
+    "part": "xl/_rels/workbook.xml.rels"
+   }
+  ],
+  "left": [],
+  "note": "the relationship leads nowhere",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_sheet_name_chart_pivot.xlsx": {
+  "changed": {
+   "xl/charts/chart1.xml": {
+    "compare": "bytes",
+    "sha256": "0f182bd19a960a08302bd5628a22ae75e9f9ba783f6d933b030379bdd4c693fc",
+    "size": 1306,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 343,
+      "old": "uarters"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 616,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 787,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 884,
+      "old": "an 2026"
+     }
+    ]
+   },
+   "xl/pivotCache/pivotCacheDefinition1.xml": {
+    "compare": "bytes",
+    "sha256": "f41675567c9b7e5f1f61b9db92c5cbf0174e9c38f8cfde0a4535aec7ae1b8511",
+    "size": 1116,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 413,
+      "old": "an 2026"
+     }
+    ]
+   },
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "6690bf0a899bdf455d505fb45bd85935f7439bd0a01973844c5a37b19f447f8e",
+    "size": 676,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 468,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 546,
+      "old": "uarters"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Sales by region and quarter, pl",
+    "at": "Sales by region and quarter, plan 2026",
+    "before": "Sales by region and quarter, plan 2026",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "Pivot of sales by region, all q",
+    "at": "Pivot of sales by region, all quarters",
+    "before": "Pivot of sales by region, all quarters",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "[Book1.xlsx]Pivot of sales by region, all q!PivotTable1",
+    "at": "pivotSource/name",
+    "before": "[Book1.xlsx]Pivot of sales by region, all quarters!PivotTable1",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/charts/chart1.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$B$1",
+    "at": "strRef/f",
+    "before": "'Sales by region and quarter, plan 2026'!$B$1",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/charts/chart1.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$A$2:$A$4",
+    "at": "strRef/f",
+    "before": "'Sales by region and quarter, plan 2026'!$A$2:$A$4",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/charts/chart1.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$B$2:$B$4",
+    "at": "numRef/f",
+    "before": "'Sales by region and quarter, plan 2026'!$B$2:$B$4",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/charts/chart1.xml"
+   },
+   {
+    "after": "Sales by region and quarter, pl",
+    "at": "worksheetSource/@sheet",
+    "before": "Sales by region and quarter, plan 2026",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "left": [],
+  "note": "pivotSource writes the name without quotes, and the book in brackets is this one",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_sheet_name_chartex.xlsx": {
+  "changed": {
+   "xl/charts/chartEx1.xml": {
+    "compare": "bytes",
+    "sha256": "728a33c5c0c58706a2180af738f897af70fa052e832cb77694ab975158696cd3",
+    "size": 654,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 293,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 391,
+      "old": "an 2026"
+     }
+    ]
+   },
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "a7b1106a444f4fa5c87c7dec494b743ec59d7ea05a559d19e35c31d76f85c59d",
+    "size": 540,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 468,
+      "old": "an 2026"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Sales by region and quarter, pl",
+    "at": "Sales by region and quarter, plan 2026",
+    "before": "Sales by region and quarter, plan 2026",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$A$2:$A$4",
+    "at": "strDim/f",
+    "before": "'Sales by region and quarter, plan 2026'!$A$2:$A$4",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/charts/chartEx1.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$B$2:$B$4",
+    "at": "numDim/f",
+    "before": "'Sales by region and quarter, plan 2026'!$B$2:$B$4",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/charts/chartEx1.xml"
+   }
+  ],
+  "left": [],
+  "note": "a chart of the new kind; not checked in Excel",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_sheet_name_controls.xlsx": {
+  "changed": {
+   "xl/ctrlProps/ctrlProp1.xml": {
+    "compare": "bytes",
+    "sha256": "ee1f889ab2e26046f72625a7ef6abcf6b4304588f08fb6738106dbd8c54e8460",
+    "size": 308,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 227,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 285,
+      "old": "an 2026"
+     }
+    ]
+   },
+   "xl/drawings/_rels/drawing1.xml.rels": {
+    "compare": "bytes",
+    "sha256": "6bd2de3413c0dec878bfa457bbcb1ca6882574fd37a35181119a511380929208",
+    "size": 325,
+    "splices": [
+     {
+      "length": 15,
+      "new": "%2C%20pl",
+      "offset": 294,
+      "old": ",%20plan%202026"
+     }
+    ]
+   },
+   "xl/drawings/drawing1.xml": {
+    "compare": "bytes",
+    "sha256": "c8202916540ea5797467a441f7947637b44abefd15ba40add058116060404903",
+    "size": 915,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 511,
+      "old": "an 2026"
+     }
+    ]
+   },
+   "xl/drawings/vmlDrawing1.vml": {
+    "compare": "bytes",
+    "sha256": "17d317d7deca5c08084392950adbef872f6bcbb8e5e13213c4649c942e1bac7b",
+    "size": 740,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 588,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 659,
+      "old": "an 2026"
+     }
+    ]
+   },
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "a7b1106a444f4fa5c87c7dec494b743ec59d7ea05a559d19e35c31d76f85c59d",
+    "size": 540,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 468,
+      "old": "an 2026"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Sales by region and quarter, pl",
+    "at": "Sales by region and quarter, plan 2026",
+    "before": "Sales by region and quarter, plan 2026",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$B$2",
+    "at": "formControlPr/@fmlaLink",
+    "before": "'Sales by region and quarter, plan 2026'!$B$2",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/ctrlProps/ctrlProp1.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$A$2:$A$4",
+    "at": "formControlPr/@fmlaRange",
+    "before": "'Sales by region and quarter, plan 2026'!$A$2:$A$4",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/ctrlProps/ctrlProp1.xml"
+   },
+   {
+    "after": "#'Sales%20by%20region%20and%20quarter%2C%20pl'!A1",
+    "at": "Relationship/@Target",
+    "before": "#'Sales%20by%20region%20and%20quarter,%20plan%202026'!A1",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/drawings/_rels/drawing1.xml.rels"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$B$2",
+    "at": "sp/@textlink",
+    "before": "'Sales by region and quarter, plan 2026'!$B$2",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/drawings/drawing1.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$B$2",
+    "at": "ClientData/FmlaLink",
+    "before": "'Sales by region and quarter, plan 2026'!$B$2",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/drawings/vmlDrawing1.vml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$A$2:$A$4",
+    "at": "ClientData/FmlaRange",
+    "before": "'Sales by region and quarter, plan 2026'!$A$2:$A$4",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/drawings/vmlDrawing1.vml"
+   }
+  ],
+  "left": [],
+  "note": "%2C or a comma in the target of the shape: both are the same address; a form control beside its old VML",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_sheet_name_edges.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "9159aa411c1d5893dc0811da7af87638df61da28d603b08c5def608bd707d656",
+    "size": 899,
+    "splices": [
+     {
+      "length": 11,
+      "new": "",
+      "offset": 468,
+      "old": "bc 'x' tail"
+     },
+     {
+      "length": 5,
+      "new": "",
+      "offset": 549,
+      "old": " tail"
+     },
+     {
+      "length": 4,
+      "new": "",
+      "offset": 631,
+      "old": "cdef"
+     },
+     {
+      "length": 6,
+      "new": "",
+      "offset": 705,
+      "old": "😀cd"
+     },
+     {
+      "length": 2,
+      "new": "",
+      "offset": 782,
+      "old": "It"
+     },
+     {
+      "length": 4,
+      "new": "",
+      "offset": 855,
+      "old": "'ere"
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "09798b5b0d142829892de60bc6724d8bde9ae91c2745d4d599e5352631741051",
+    "size": 1395,
+    "splices": [
+     {
+      "length": 13,
+      "new": "",
+      "offset": 536,
+      "old": "bc ''x'' tail"
+     },
+     {
+      "length": 5,
+      "new": "",
+      "offset": 732,
+      "old": " tail"
+     },
+     {
+      "length": 4,
+      "new": "",
+      "offset": 930,
+      "old": "cdef"
+     },
+     {
+      "length": 6,
+      "new": "",
+      "offset": 1117,
+      "old": "😀cd"
+     },
+     {
+      "length": 2,
+      "new": "",
+      "offset": 1204,
+      "old": "It"
+     },
+     {
+      "length": 5,
+      "new": "",
+      "offset": 1288,
+      "old": "'ere'"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Bob's plan for the next year, a",
+    "at": "Bob's plan for the next year, abc 'x' tail",
+    "before": "Bob's plan for the next year, abc 'x' tail",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "Thirty characters and a space,",
+    "at": "Thirty characters and a space, tail",
+    "before": "Thirty characters and a space, tail",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "Twenty nine and one break, x_x000a_ab",
+    "at": "Twenty nine and one break, x_x000a_abcdef",
+    "before": "Twenty nine and one break, x_x000a_abcdef",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "Thirty units then an emoji, ab",
+    "at": "Thirty units then an emoji, ab😀cd",
+    "before": "Thirty units then an emoji, ab😀cd",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "NameOfOneWordWithoutAnySpacesIn",
+    "at": "NameOfOneWordWithoutAnySpacesInIt",
+    "before": "NameOfOneWordWithoutAnySpacesInIt",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "An apostrophe is the last one h",
+    "at": "An apostrophe is the last one h'ere",
+    "before": "An apostrophe is the last one h'ere",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "'Bob''s plan for the next year, a'!A1",
+    "at": "Bob's plan for the next year, abc 'x' tail!F1",
+    "before": "'Bob''s plan for the next year, abc ''x'' tail'!A1",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "'Thirty characters and a space,'!A1",
+    "at": "Bob's plan for the next year, abc 'x' tail!F2",
+    "before": "'Thirty characters and a space, tail'!A1",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "'Twenty nine and one break, x_x000a_ab'!A1",
+    "at": "Bob's plan for the next year, abc 'x' tail!F3",
+    "before": "'Twenty nine and one break, x_x000a_abcdef'!A1",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "'Thirty units then an emoji, ab'!A1",
+    "at": "Bob's plan for the next year, abc 'x' tail!F4",
+    "before": "'Thirty units then an emoji, ab😀cd'!A1",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "NameOfOneWordWithoutAnySpacesIn!A1",
+    "at": "Bob's plan for the next year, abc 'x' tail!F5",
+    "before": "NameOfOneWordWithoutAnySpacesInIt!A1",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "'An apostrophe is the last one h'!A1",
+    "at": "Bob's plan for the next year, abc 'x' tail!F6",
+    "before": "'An apostrophe is the last one h''ere'!A1",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "an apostrophe inside, a space and an apostrophe at the cut, _x000a_ and an emoji at the cut, a name without quotes",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_sheet_name_everywhere.xlsx": {
+  "changed": {
+   "xl/tables/table1.xml": {
+    "compare": "bytes",
+    "sha256": "86c583fd2bb97c3189feae4b16dfe328b65d8f681270f1cba0181842097c390e",
+    "size": 632,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 405,
+      "old": "an 2026"
+     }
+    ]
+   },
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "f4ac5e129e00745e2e064e4d846d707a662a910d7d11e2da19c464e1e782f8ea",
+    "size": 914,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 468,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 657,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 777,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 864,
+      "old": "an 2026"
+     }
+    ]
+   },
+   "xl/worksheets/sheet2.xml": {
+    "compare": "bytes",
+    "sha256": "d8dee7eee882c6986235a82b9a113d31ab394bda73ebfabbb8856f6bbd3732a3",
+    "size": 3031,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 407,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 483,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 606,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 805,
+      "old": "an 2026"
+     },
+     {
+      "length": 38,
+      "new": "Sales by region and quarter, pl",
+      "offset": 851,
+      "old": "sales by region and quarter, plan 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 1062,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 1228,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 1410,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 1548,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 2051,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 2526,
+      "old": "an 2026"
+     },
+     {
+      "length": 7,
+      "new": "",
+      "offset": 2968,
+      "old": "an 2026"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Sales by region and quarter, pl",
+    "at": "Sales by region and quarter, plan 2026",
+    "before": "Sales by region and quarter, plan 2026",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$A$1:$D$4",
+    "at": "name _xlnm.Print_Area",
+    "before": "'Sales by region and quarter, plan 2026'!$A$1:$D$4",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$1:$1",
+    "at": "name _xlnm.Print_Titles",
+    "before": "'Sales by region and quarter, plan 2026'!$1:$1",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$B$2",
+    "at": "name First_",
+    "before": "'Sales by region and quarter, plan 2026'!$B$2",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$B$2*2",
+    "at": "tableColumn/calculatedColumnFormula",
+    "before": "'Sales by region and quarter, plan 2026'!$B$2*2",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/tables/table1.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!B2",
+    "at": "Second!A1",
+    "before": "'Sales by region and quarter, plan 2026'!B2",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   },
+   {
+    "after": "SUM('Sales by region and quarter, pl'!B2:B4)",
+    "at": "Second!A2",
+    "before": "SUM('Sales by region and quarter, plan 2026'!B2:B4)",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!B2:B3*2",
+    "at": "Second!A3",
+    "before": "'Sales by region and quarter, plan 2026'!B2:B3*2",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   },
+   {
+    "after": "SUM('Sales by region and quarter, pl:Second'!H1)",
+    "at": "Second!B1",
+    "before": "SUM('Sales by region and quarter, plan 2026:Second'!H1)",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!B4",
+    "at": "Second!B3",
+    "before": "'sales by region and quarter, plan 2026'!B4",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   },
+   {
+    "after": "Sales by region and quarter, pl",
+    "at": "dataRef/@sheet",
+    "before": "Sales by region and quarter, plan 2026",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!B2>2",
+    "at": "cfRule/formula",
+    "before": "'Sales by region and quarter, plan 2026'!B2>2",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$A$2:$A$4",
+    "at": "dataValidation/formula1",
+    "before": "'Sales by region and quarter, plan 2026'!$A$2:$A$4",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!A2",
+    "at": "hyperlink/@location",
+    "before": "'Sales by region and quarter, plan 2026'!A2",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!B3>1",
+    "at": "cfRule/f",
+    "before": "'Sales by region and quarter, plan 2026'!B3>1",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!$A$2:$A$3",
+    "at": "formula1/f",
+    "before": "'Sales by region and quarter, plan 2026'!$A$2:$A$3",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   },
+   {
+    "after": "'Sales by region and quarter, pl'!B2:B4",
+    "at": "sparkline/f",
+    "before": "'Sales by region and quarter, plan 2026'!B2:B4",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet2.xml"
+   }
+  ],
+  "left": [],
+  "note": "the text inside INDIRECT stays; no shared formula: with the name of a sheet it is K10",
+  "recalculate": false,
+  "removed": [],
+  "warnings": [
+   "textInFormula"
+  ]
+ },
+ "pos_sheet_name_macro.xlsm": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "a7b1106a444f4fa5c87c7dec494b743ec59d7ea05a559d19e35c31d76f85c59d",
+    "size": 540,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 468,
+      "old": "an 2026"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Sales by region and quarter, pl",
+    "at": "Sales by region and quarter, plan 2026",
+    "before": "Sales by region and quarter, plan 2026",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "left": [],
+  "note": "vbaProject.bin holds the sources only: for a reader of texts, not for Excel",
+  "recalculate": false,
+  "removed": [],
+  "warnings": [
+   "macro"
+  ]
+ },
+ "pos_sheet_name_other_book.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "9edb08ce1cd17d52775a2bf92c4c05ecebc2126f9ae0527d657310e5ac8c9136",
+    "size": 614,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 468,
+      "old": "an 2026"
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "41141498ba36b9db8b1351646d0f09fc4c487ca34d140e598a133254e27d98af",
+    "size": 1080,
+    "splices": [
+     {
+      "length": 7,
+      "new": "",
+      "offset": 582,
+      "old": "an 2026"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Sales by region and quarter, pl",
+    "at": "Sales by region and quarter, plan 2026",
+    "before": "Sales by region and quarter, plan 2026",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "'[1]Sales by region and quarter, plan 2026'!B2+'Sales by region and quarter, pl'!B2",
+    "at": "Sales by region and quarter, plan 2026!F1",
+    "before": "'[1]Sales by region and quarter, plan 2026'!B2+'Sales by region and quarter, plan 2026'!B2",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "both books have a sheet of this name, ours is renamed",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_sheet_name_taken.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "3931a11824c1880513aefc22baa3cc240952cf5778bf704bd7a3091ce4272b08",
+    "size": 726,
+    "splices": [
+     {
+      "length": 11,
+      "new": " (2)",
+      "offset": 464,
+      "old": ", plan 2026"
+     },
+     {
+      "length": 18,
+      "new": " (3)",
+      "offset": 613,
+      "old": ", plan 2026, north"
+     }
+    ]
+   },
+   "xl/worksheets/sheet4.xml": {
+    "compare": "bytes",
+    "sha256": "26de928040d99907ebbd66ffb1a29c30523a101821d04015d4491706403199a8",
+    "size": 582,
+    "splices": [
+     {
+      "length": 62,
+      "new": " (2)'!B2+'Sales by region and quarter (3)",
+      "offset": 403,
+      "old": ", plan 2026'!B2+'Sales by region and quarter, plan 2026, north"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Sales by region and quarter (2)",
+    "at": "Sales by region and quarter, plan 2026",
+    "before": "Sales by region and quarter, plan 2026",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "Sales by region and quarter (3)",
+    "at": "Sales by region and quarter, plan 2026, north",
+    "before": "Sales by region and quarter, plan 2026, north",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "'Sales by region and quarter (2)'!B2+'Sales by region and quarter (3)'!A1",
+    "at": "Last!A1",
+    "before": "'Sales by region and quarter, plan 2026'!B2+'Sales by region and quarter, plan 2026, north'!A1",
+    "cause": "8",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet4.xml"
+   }
+  ],
+  "left": [],
+  "note": "another sheet has the 31 characters already, in capitals",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_string_index.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "xml",
+    "sha256": "4dcbb431b9049b01467c5024c814714dd92e57c2c5496c9c939f40d4ae029b96",
+    "size": 988,
+    "splices": [
+     {
+      "length": 15,
+      "new": "",
+      "offset": 505,
+      "old": " t=\"s\"><v>99</v"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!F1",
+    "before": "99",
+    "cause": "K1",
+    "loss": "alreadyLost",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_string_index_formula.xlsx": {
+  "changed": {
+   "[Content_Types].xml": {
+    "compare": "bytes",
+    "sha256": "7f71788a678fb9b88ca7d3482de6e189790e5f8edd762cb51c95f7cc550d19d8",
+    "size": 1167,
+    "splices": [
+     {
+      "length": 128,
+      "new": "",
+      "offset": 1159,
+      "old": "<Override PartName=\"/xl/calcChain.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml\"/>"
+     }
+    ]
+   },
+   "xl/_rels/workbook.xml.rels": {
+    "compare": "bytes",
+    "sha256": "a8fd5ae14266991e0433f2f85e7b67a5e1f3bcc34ab05cbf5de2ebba15d84d97",
+    "size": 700,
+    "splices": [
+     {
+      "length": 134,
+      "new": "",
+      "offset": 684,
+      "old": "<Relationship Id=\"rId33\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain\" Target=\"calcChain.xml\"/>"
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "xml",
+    "sha256": "93ab12146cbc29809a4d3faef8792019fdd61afbe334887408335137de907c13",
+    "size": 982,
+    "splices": [
+     {
+      "length": 24,
+      "new": "",
+      "offset": 499,
+      "old": " t=\"s\"><f>D2</f><v>99</v"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!F1",
+    "before": "99",
+    "cause": "K1",
+    "loss": "alreadyLost",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [
+   "xl/calcChain.xml"
+  ],
+  "warnings": []
+ },
+ "pos_table_like_cell.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "T1",
+    "cause": "K9",
+    "part": "xl/tables/table1.xml",
+    "why": "tableLikeCell"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_table_like_r1c1.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "rc",
+    "cause": "K9",
+    "part": "xl/tables/table1.xml",
+    "why": "tableLikeCell"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_theme_missing.xlsx": {
+  "changed": {
+   "[Content_Types].xml": {
+    "compare": "bytes",
+    "sha256": "3a9e9988693d40b6f384c4f4782b33cd4baa955cdfc7354175572d83f7d3b986",
+    "size": 1054,
+    "splices": [
+     {
+      "length": 113,
+      "new": "",
+      "offset": 550,
+      "old": "<Override PartName=\"/xl/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>"
+     }
+    ]
+   },
+   "xl/_rels/workbook.xml.rels": {
+    "compare": "bytes",
+    "sha256": "32a4898af64f9e41e12b819fb212da5c767775f6e1bf49867f451bce87fc80fc",
+    "size": 567,
+    "splices": [
+     {
+      "length": 133,
+      "new": "",
+      "offset": 281,
+      "old": "<Relationship Id=\"rId30\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/>"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "rId30",
+    "before": "theme/theme1.xml",
+    "cause": "32",
+    "loss": "alreadyLost",
+    "part": "xl/_rels/workbook.xml.rels"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_totals_custom.xlsx": {
+  "changed": {
+   "xl/tables/table1.xml": {
+    "compare": "xml",
+    "sha256": "8eac239a2e1ea39401ca85571bb137bde42bc9277fc0f8b635d70c53d1d83def",
+    "size": 646,
+    "splices": [
+     {
+      "length": 1,
+      "new": " totalsRowFunction=\"custom\"><totalsRowFormula>SUM(Table1[Qty])*2</totalsRowFormula></tableColumn",
+      "offset": 337,
+      "old": "/"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "custom: SUM(Table1[Qty])*2",
+    "at": "Data!B5",
+    "before": "",
+    "cause": "20",
+    "loss": "none",
+    "part": "xl/tables/table1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_totals_product.xlsx": {
+  "changed": {
+   "xl/tables/table1.xml": {
+    "compare": "xml",
+    "sha256": "a8f47d369eea075b292ddb89ad4252c3f5c009322beb01d7356bc98420ea29cc",
+    "size": 653,
+    "splices": [
+     {
+      "length": 1,
+      "new": " totalsRowFunction=\"custom\"><totalsRowFormula>SUBTOTAL(106,Table1[Qty])</totalsRowFormula></tableColumn",
+      "offset": 337,
+      "old": "/"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "custom: SUBTOTAL(106,Table1[Qty])",
+    "at": "Data!B5",
+    "before": "",
+    "cause": "20",
+    "loss": "none",
+    "part": "xl/tables/table1.xml"
+   }
+  ],
+  "left": [],
+  "note": "106 is a product: totalsRowFunction has no word for it",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_two_causes.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "bytes",
+    "sha256": "558bddb47f7ee63644a2da85cc511dffd0a1818184e490a50236dd03b137feb7",
+    "size": 587,
+    "splices": [
+     {
+      "length": 1,
+      "new": ">#REF!</definedName",
+      "offset": 516,
+      "old": "/"
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "fbb1765ced031f6ead512e1073051f05a86b978ce233b519b200691fb92cb7fe",
+    "size": 1027,
+    "splices": [
+     {
+      "length": 26,
+      "new": "1\"",
+      "offset": 887,
+      "old": "2\"><mergeCell ref=\"A6:B6\"/"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "countMayStay": true,
+  "edits": [
+   {
+    "after": "#REF!",
+    "at": "name Value",
+    "before": "",
+    "cause": "2",
+    "loss": "alreadyLost",
+    "part": "xl/workbook.xml"
+   },
+   {
+    "after": "",
+    "at": "Data!A6:B6",
+    "before": "A6:B6",
+    "cause": "22",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ }
+}
