@@ -1,0 +1,1238 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "ui.menu.view": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид"
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.drop": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do not do this"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не делать это"
+          }
+        }
+      }
+    },
+    "ui.optimize.confirm.drop.spoken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do not do this: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не делать это: %1$@"
+          }
+        }
+      }
+    },
+    "ui.simple.another": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Другая книга"
+          }
+        }
+      }
+    },
+    "ui.simple.back": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Назад"
+          }
+        }
+      }
+    },
+    "ui.simple.compact.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing unneeded was found. There is no reason to save a copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лишнего в ней не нашлось. Сохранять копию незачем."
+          }
+        }
+      }
+    },
+    "ui.simple.compact.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workbook is already compact"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта книга уже компактная"
+          }
+        }
+      }
+    },
+    "ui.simple.copy.comparing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparing the copy with the original workbook…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сравниваем копию с исходной книгой…"
+          }
+        }
+      }
+    },
+    "ui.simple.copy.done.macros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run the main macros on the copy and compare the results."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запустите главные макросы на копии и сравните результат."
+          }
+        }
+      }
+    },
+    "ui.simple.copy.done.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was removed and what was checked"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что убрано и что проверено"
+          }
+        }
+      }
+    },
+    "ui.simple.copy.done.source": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original file did not change."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходный файл не изменился."
+          }
+        }
+      }
+    },
+    "ui.simple.copy.done.values": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Values, formulas and the look of the sheets match the original workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значения, формулы и вид листов совпадают с исходной книгой."
+          }
+        }
+      }
+    },
+    "ui.simple.copy.failed.after": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The check found a difference after the action “%1$@”."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка нашла отличие после действия «%1$@»."
+          }
+        }
+      }
+    },
+    "ui.simple.copy.failed.difference": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The check found a difference between the copy and the original workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверка нашла отличие копии от исходной книги."
+          }
+        }
+      }
+    },
+    "ui.simple.copy.failed.elsewhere": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Another Place…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрать другое место…"
+          }
+        }
+      }
+    },
+    "ui.simple.copy.failed.rest": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The other actions can still be done."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Остальные действия можно выполнить."
+          }
+        }
+      }
+    },
+    "ui.simple.copy.failed.retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save without it…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить без него…"
+          }
+        }
+      }
+    },
+    "ui.simple.copy.failed.retryPackOnly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save with Packing Only…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить только со сжатием…"
+          }
+        }
+      }
+    },
+    "ui.simple.copy.failed.safe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original file is intact."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходный файл цел."
+          }
+        }
+      }
+    },
+    "ui.simple.copy.failed.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy is not saved"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия не сохранена"
+          }
+        }
+      }
+    },
+    "ui.simple.copy.readOnly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original file is open for reading only."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходный файл открыт только для чтения."
+          }
+        }
+      }
+    },
+    "ui.simple.copy.writing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Writing the copy…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записываем копию…"
+          }
+        }
+      }
+    },
+    "ui.simple.found.keep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Values, formulas and the look of the sheets stay the same. We check this before saving."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значения, формулы и вид листов останутся прежними. Мы проверим это перед сохранением."
+          }
+        }
+      }
+    },
+    "ui.simple.found.less": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "smaller by %1$@ (%2$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "меньше на %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "ui.simple.found.macros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workbook has macros. We copy them unchanged and never run them."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге есть макросы. Мы копируем их без изменений и не запускаем."
+          }
+        }
+      }
+    },
+    "ui.simple.found.mayNotOpen.asIs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may not open this workbook. The cause is in the original; the copy will behave the same."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может не открыть эту книгу. Причина – в исходной книге, копия поведёт себя так же."
+          }
+        }
+      }
+    },
+    "ui.simple.found.mayNotOpen.fixable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may not open this workbook. You can fix this at the next step."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может не открыть эту книгу. На следующем шаге это можно исправить."
+          }
+        }
+      }
+    },
+    "ui.simple.found.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workbook can be optimized"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книгу можно оптимизировать"
+          }
+        }
+      }
+    },
+    "ui.simple.found.whatExactly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What exactly we remove"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что именно уберём"
+          }
+        }
+      }
+    },
+    "ui.simple.found.whatWrong": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What is wrong with the workbook (%1$lld)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что не так с книгой (%1$lld)"
+          }
+        }
+      }
+    },
+    "ui.simple.found.will.lead": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We remove what is not needed: %1$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уберём лишнее: %1$@."
+          }
+        }
+      }
+    },
+    "ui.simple.found.will.packOnly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We pack the file more tightly."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сожмём файл плотнее."
+          }
+        }
+      }
+    },
+    "ui.simple.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подробнее"
+          }
+        }
+      }
+    },
+    "ui.simple.next": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Далее"
+          }
+        }
+      }
+    },
+    "ui.simple.part.cells": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "empty cells past the data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пустые ячейки за данными"
+          }
+        }
+      }
+    },
+    "ui.simple.part.service": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "service data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "служебные данные"
+          }
+        }
+      }
+    },
+    "ui.simple.part.styles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unused styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "неиспользуемые стили"
+          }
+        }
+      }
+    },
+    "ui.simple.perm.fromAdvanced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chosen by you in the advanced view"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выбрано вами в расширенном виде"
+          }
+        }
+      }
+    },
+    "ui.simple.perm.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tick what you agree with. You may tick nothing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметьте то, с чем согласны. Можно не отмечать ничего."
+          }
+        }
+      }
+    },
+    "ui.simple.perm.moreAdvanced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up to %1$@ more can be removed in the advanced view."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё до %1$@ можно убрать в расширенном виде."
+          }
+        }
+      }
+    },
+    "ui.simple.perm.nothingYet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to save yet: tick what else to remove."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранять пока нечего: отметьте, что ещё убрать."
+          }
+        }
+      }
+    },
+    "ui.simple.perm.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What else may we remove?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что ещё можно убрать?"
+          }
+        }
+      }
+    },
+    "ui.simple.perm.titleSigned": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We need your consent"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужно ваше согласие"
+          }
+        }
+      }
+    },
+    "ui.simple.q.format.macros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A macro that looks for the last row may work differently."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Макрос, который ищет последнюю строку, может сработать иначе."
+          }
+        }
+      }
+    },
+    "ui.simple.q.format.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sheet will look the same. Leave this off if you will add data below or to the right: you will have to set the format there again, and 00123 may turn into 123."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид листа не изменится. Не отмечайте, если будете дописывать данные ниже или правее: формат там придётся задать заново, а 00123 может превратиться в 123."
+          }
+        }
+      }
+    },
+    "ui.simple.q.format.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset the format of empty rows and columns beyond the data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить формат пустых строк и столбцов за данными"
+          }
+        }
+      }
+    },
+    "ui.simple.q.macros.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We will remove empty cells beyond the data and unused styles. Leave this off if you cannot check the macros on the copy: a macro that looks for the last row, or for a style by name, may work differently."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уберём пустые ячейки за данными и лишние стили. Не отмечайте, если не сможете проверить макросы на копии: макрос, который ищет последнюю строку или стиль по имени, может сработать иначе."
+          }
+        }
+      }
+    },
+    "ui.simple.q.macros.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean sheets and styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Почистить листы и стили"
+          }
+        }
+      }
+    },
+    "ui.simple.q.names.fixes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This removes the reason why Excel may not open the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это уберёт причину, по которой Excel может не открыть книгу."
+          }
+        }
+      }
+    },
+    "ui.simple.q.names.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are cell names that the workbook itself does not use. Leave this off if another workbook or a Word document refers to them: it will show an error."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это названия ячеек, которыми сама книга не пользуется. Не отмечайте, если на них ссылается другая книга или документ Word: там появится ошибка."
+          }
+        }
+      }
+    },
+    "ui.simple.q.names.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove unused names: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать неиспользуемые имена: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.simple.q.names.titleWithLinks": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove unused names: %1$lld (and links to other workbooks: %2$lld)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать неиспользуемые имена: %1$lld (и связи с другими книгами: %2$lld)"
+          }
+        }
+      }
+    },
+    "ui.simple.q.printer.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paper, orientation and margins stay. Leave this off if you print from a special tray or on both sides: you will have to set that again. We have not tested printing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Бумага, ориентация и поля останутся. Не отмечайте, если печатаете из особого лотка или на двух сторонах: это придётся настроить заново. Печать мы не проверяли."
+          }
+        }
+      }
+    },
+    "ui.simple.q.printer.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset printer settings on sheets: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сбросить настройки принтера на листах: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.simple.q.rules.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cells will look the same. Leave this off if you plan to change colours in separate areas: they will share one rule."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ячейки будут выглядеть так же. Не отмечайте, если собираетесь менять цвета на отдельных участках: у них станет одно общее правило."
+          }
+        }
+      }
+    },
+    "ui.simple.q.signed.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Without this consent a copy of a signed workbook cannot be saved. Tick the first line."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Без этого согласия копию подписанной книги сохранить нельзя. Отметьте первую строку."
+          }
+        }
+      }
+    },
+    "ui.simple.q.signed.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook is signed. In any changed copy the signature stops being valid. The original file and its signature stay as they are."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книга подписана. В любой изменённой копии подпись перестаёт действовать. Исходный файл и его подпись останутся как были."
+          }
+        }
+      }
+    },
+    "ui.simple.q.signed.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the copy without a valid signature"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить копию без действующей подписи"
+          }
+        }
+      }
+    },
+    "ui.simple.refused.addIn": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is an Excel add-in. It can only be inspected in the advanced view."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это надстройка Excel. Её можно только посмотреть в расширенном виде."
+          }
+        }
+      }
+    },
+    "ui.simple.refused.analysisOnly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is written with faults, and saving a copy of it is not safe. Open it in Excel and save it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл записан с нарушениями, и копию по нему сохранять небезопасно. Откройте его в Excel и сохраните заново."
+          }
+        }
+      }
+    },
+    "ui.simple.refused.corrupted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file is damaged. Open it in Excel, let it repair the workbook and save a copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл повреждён. Откройте его в Excel, согласитесь на восстановление и сохраните копию."
+          }
+        }
+      }
+    },
+    "ui.simple.refused.encrypted": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook is protected with a password. Remove the password in Excel and open it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книга защищена паролем. Снимите пароль в Excel и откройте её снова."
+          }
+        }
+      }
+    },
+    "ui.simple.refused.legacyXls": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is in the old .xls format (Excel 97–2003). Open it in Excel, save it as .xlsx and drag the new file here."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это старый формат .xls (Excel 97–2003). Откройте её в Excel, сохраните как .xlsx и перетащите сюда новый файл."
+          }
+        }
+      }
+    },
+    "ui.simple.refused.notSpreadsheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is not an Excel workbook. Choose an .xlsx, .xlsm or .xlsb file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это не книга Excel. Выберите файл .xlsx, .xlsm или .xlsb."
+          }
+        }
+      }
+    },
+    "ui.simple.refused.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workbook cannot be optimized"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эту книгу оптимизировать нельзя"
+          }
+        }
+      }
+    },
+    "ui.simple.refused.unsupported": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version cannot read the file."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта версия не может прочитать файл."
+          }
+        }
+      }
+    },
+    "ui.simple.refused.wrongExtension": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file extension does not match the content. Correct the extension in the file name and open the file again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расширение файла не соответствует содержимому. Исправьте расширение в имени файла и откройте его снова."
+          }
+        }
+      }
+    },
+    "ui.simple.safe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original file “%1$@” is not changed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходный файл «%1$@» не изменяется."
+          }
+        }
+      }
+    },
+    "ui.simple.safe.willBe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It will be %1$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Станет %1$@."
+          }
+        }
+      }
+    },
+    "ui.simple.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the Copy…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить копию…"
+          }
+        }
+      }
+    },
+    "ui.simple.step.book": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Книга"
+          }
+        }
+      }
+    },
+    "ui.simple.step.copy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия"
+          }
+        }
+      }
+    },
+    "ui.simple.step.found": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Findings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что нашли"
+          }
+        }
+      }
+    },
+    "ui.simple.step.permissions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permissions"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Разрешения"
+          }
+        }
+      }
+    },
+    "ui.simple.step.spoken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Step %1$lld of %2$lld: %3$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шаг %1$lld из %2$lld: %3$@"
+          }
+        }
+      }
+    },
+    "ui.view.advanced": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Advanced"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Расширенный"
+          }
+        }
+      }
+    },
+    "ui.view.simple": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simple"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Простой"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
