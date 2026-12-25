@@ -109,7 +109,8 @@ ODD = "\ue000"
 ODD_WORD = re.compile(rf"[\w.$\\?{ODD}]*{ODD}[\w.$\\?{ODD}]*")
 CALL = re.compile(r"(?i)(?<![\w.])(?:FLOOR|CEILING)\(")
 TABLE_REF = re.compile(r"[^\W\d][\w.]*\[")
-ERROR_WORD = re.compile(r"(?<![!\w])#(?:REF!|DIV/0!|NAME\?|NULL!|NUM!|VALUE!)")
+R1C1 = re.compile(r"(?i)(?=.)(?:R\d*)?(?:C\d*)?")
+ERROR_WORD = re.compile(r"(?:[\w.]+!)?#(?:REF!|DIV/0!|NAME\?|NULL!|NUM!|VALUE!)")
 ESCAPE = re.compile(r"_x[0-9A-Fa-f]{4}_")
 ERRORS = {
     "#N/A", "#REF!", "#NAME?", "#DIV/0!", "#NULL!", "#NUM!", "#VALUE!", "#GETTING_DATA", "#SPILL!", "#CALC!", "#FIELD!",
@@ -142,7 +143,9 @@ def children(element, name):
 
 
 def is_address(name):
-    """T1, xfd1048576. Names like R1C1 are not proven, so they do not count."""
+    """T1, xfd1048576, T01, and the R1C1 kind: C, RC, R1, R1C1. Excel opens books with XFE1, A1048577 and A0."""
+    if R1C1.fullmatch(name or ""):
+        return True
     place = cell((name or "").upper()) if "$" not in (name or "") else None
     return bool(place) and place[0] <= 16384 and 1 <= place[1] <= 1048576
 
