@@ -74,7 +74,7 @@ RULES = {
     "28": "name with $#REF!.",
     "29": "data validation with #REF!!",
     "30": "name with ; between ranges",
-    "31": "part without a content type",
+    "31": "part without a content type, trash items aside",
     "32": "relationship to a missing part",
     "33": "sheet without a part",
     "33w": "  wider: sheet with an empty r:id",
@@ -142,6 +142,10 @@ def flag(element, name, default):
 def is_ordered(element, sequence):
     found = [sequence.index(local(c.tag)) for c in element if local(c.tag) in sequence]
     return found == sorted(found)
+
+
+# Trash items of a package (ECMA-376 Part 2) have no content type by design; Excel opens books with them.
+TRASH = re.compile(r"\[trash\]/[0-9a-f]{4}\.dat")
 
 
 def units(text):
@@ -335,6 +339,8 @@ class Book:
         defaults = {(e.get("Extension") or "").lower() for e in children(root, "Default")}
         overrides = {self.key(e.get("PartName") or "") for e in children(root, "Override")}
         for key in self.byKey:
+            if TRASH.fullmatch(key):
+                continue
             if key != "[content_types].xml" and key not in overrides and key.rsplit(".", 1)[-1] not in defaults:
                 self.hits["31"] += 1
 
@@ -363,7 +369,7 @@ class Book:
         relations, seen = self.relationships.get(main, {}), set()
         for sheet in (e for e in root.iter() if local(e.tag) == "sheet" and space(e.tag) in MAIN):
             name = sheet.get("name") or ""
-            self.hits["8"] += units(name) > 31
+            self.hits["8"] += units(ESCAPE.sub(".", name)) > 31
             self.hits["34"] += name.lower() in seen
             seen.add(name.lower())
             identifier = next((v for k, v in sheet.attrib.items() if space(k) in RELS and local(k) == "id"), "")
@@ -394,7 +400,7 @@ class Book:
                 self.has.add("25")
             self.hits["25"] += not is_ordered(dxf, DXF_ORDER)
         for font in groups.get("fonts", ()):
-            self.hits["9"] += any(units(e.get("val") or "") > 31 for e in children(font, "name"))
+            self.hits["9"] += any(units(ESCAPE.sub(".", e.get("val") or "")) > 31 for e in children(font, "name"))
             self.hits["10"] += any(not 1 <= number_of(e.get("val"), -1) <= 409.55 for e in children(font, "sz"))
         sizes = [len(groups.get(name, ())) for name in ("fonts", "fills", "borders")]
         for form in [*groups.get("cellXfs", ()), *groups.get("cellStyleXfs", ())]:
@@ -558,7 +564,7 @@ class Book:
         elif name == "headerFooter":
             if len(element):
                 self.has.add("11")
-            self.hits["11"] += any(units(e.text or "") > 255 for e in element)
+            self.hits["11"] += any(units(ESCAPE.sub(".", e.text or "")) > 255 for e in element)
         elif name == "mergeCells":
             self.has.add("22")
             self.hits["22"] += overlaps([a for a in (area(e.get("ref")) for e in element) if a])
