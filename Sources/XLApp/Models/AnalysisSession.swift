@@ -293,7 +293,7 @@ public final class AnalysisSession {
                 service: makeOptimization(preflight, file), source: mark, analyzed: AnalyzedRanges(result.snapshot),
                 opening: result.snapshot.modules.flatMap(\.findings).filter {
                     ProblemCatalog.topic(of: $0) == .opening
-                })
+                }, isOpeningChecked: OpeningWarning.isChecked(result.snapshot.modules))
             sourceURL = file
         } else {
             once.call()

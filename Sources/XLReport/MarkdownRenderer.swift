@@ -5,6 +5,18 @@ public protocol ModuleSection: Sendable {
     /// Lines of Markdown. Every value from the file goes through `TextSafety.markdown`, every sensitive one
     /// through `redaction` first.
     func lines(for report: any AnalyzerReport, localizer: Localizer, redaction: Redaction) -> [String]
+    /// The same for a section whose words depend on what the other modules found.
+    func lines(
+        for report: any AnalyzerReport, among findings: [Finding], localizer: Localizer, redaction: Redaction
+    ) -> [String]
+}
+
+extension ModuleSection {
+    public func lines(
+        for report: any AnalyzerReport, among findings: [Finding], localizer: Localizer, redaction: Redaction
+    ) -> [String] {
+        lines(for: report, localizer: localizer, redaction: redaction)
+    }
 }
 
 public struct MarkdownRenderer: Sendable {
@@ -34,7 +46,8 @@ public struct MarkdownRenderer: Sendable {
         let notes = report.findings.filter { ProblemCatalog.topic(of: $0) == nil }
         let file = notes.isEmpty ? [] : findings(notes, level: "###", redaction)
         if !file.isEmpty { lines += ["## " + text("md.section.findings"), ""] + file }
-        lines += modules(report.modules, redaction, counted: counted)
+        lines += modules(
+            report.modules, among: report.findings + report.modules.flatMap(\.findings), redaction, counted: counted)
         return lines.joined(separator: "\n")
     }
 
@@ -94,7 +107,9 @@ public struct MarkdownRenderer: Sendable {
         ]
     }
 
-    private func modules(_ modules: [ModuleEntry], _ redaction: Redaction, counted: Bool) -> [String] {
+    private func modules(
+        _ modules: [ModuleEntry], among all: [Finding], _ redaction: Redaction, counted: Bool
+    ) -> [String] {
         var lines = ["## " + text("md.section.modules"), ""]
         if modules.isEmpty { return lines + [text("md.modules.none"), ""] }
         for entry in modules {
@@ -106,7 +121,8 @@ public struct MarkdownRenderer: Sendable {
             }
             lines.append("")
             if let report = entry.report, let section = sections[entry.module] {
-                let body = section.lines(for: report, localizer: localizer, redaction: redaction)
+                let body = section.lines(
+                    for: report, among: all, localizer: localizer, redaction: redaction)
                 if !body.isEmpty { lines += body + [""] }
             }
             let shown = entry.findings.filter { !FindingOverlap.isCovered($0.code, byStyleCounts: counted) }

@@ -70,7 +70,7 @@ private func name(
 /// The operations NAME-001 and LINK-001 give for these names; `links`: how many the workbook has, all free.
 private func names(
     _ candidates: [NameCandidate], links: Int = 0, bytes: Int64 = 50_000, linkBytes: Int64 = 150_000,
-    used: Int = 0, places: [NumberedPart] = []
+    used: Int = 0, places: [NumberedPart] = [], blocking: [UInt32] = []
 ) -> [OptimizationOpportunity] {
     let basis = BookBasis(
         workbook: workbook, names: candidates.count + used, candidates: candidates,
@@ -78,7 +78,7 @@ private func names(
             BookLink(
                 part: PartName(rawValue: "/xl/externalLinks/externalLink\($0 + 1).xml"), relationship: "rId\($0 + 1)",
                 hasRelationships: true, isHeld: false, isMovable: true)
-        }, places: places)
+        }, places: places, blockingNames: blocking)
     let groups = NameGroup.allCases.filter { group in candidates.contains { $0.group == group } }
     return groups.map { group in
         operation(
@@ -285,25 +285,46 @@ private func checked(
             code: FindingCode(rawValue: "A-06.unusedNames"), severity: .info,
             message: LocalizedText(key: "finding.A-06.unusedNames", arguments: [.integer(9)]), subjects: [])
         let offered = names(
-            [name(0, .broken), name(1, .external, links: [2]), name(2, .external, links: [1])], links: 1)
+            [name(0, .broken), name(1, .external, links: [2]), name(2, .external, links: [1])], links: 1,
+            blocking: [0])
         let plan = checked(proposal([pack] + offered), opening: findings + [other])
         #expect(plan.questions.map(\.fixesOpening) == [fixes])
         #expect(plan.questions.allSatisfy { !$0.mightFixOpening })
     }
 
-    /// Broken names go, and one that stays may be the one with the lost column: not a promise, but still a question.
-    @Test func aLostColumnThatMayStay() throws {
-        let found = [opening("lostColumnsInNames", 1)]
-        func question(_ offered: [OptimizationOpportunity]) throws -> SimpleQuestion {
-            let plan = checked(proposal([pack, printer(bytes: 9_000_000)] + offered), opening: found)
-            #expect(plan.questions.first?.kind == .names)
-            return try #require(plan.questions.first)
+    /// A promise takes every name with a reason, and a workbook that was checked whole.
+    @Test(arguments: [
+        "finding.A-08.lostColumnsInNames", "finding.A-09.emptyName", "finding.A-09.nameWithoutSheet",
+        "finding.A-09.nameSeparator", "finding.A-09.badAddressInNames", "finding.A-09.argumentCountInNames",
+    ])
+    func namesThatKeepItFromOpening(key: String) throws {
+        let found = Finding(
+            code: FindingCode(rawValue: String(key.dropFirst(8)).replacing("InNames", with: "")), severity: .warning,
+            message: LocalizedText(key: key, arguments: [.integer(1), .literal("x")]), subjects: [])
+        func question(
+            _ offered: [OptimizationOpportunity], among others: [Finding] = [], isChecked: Bool = true
+        ) throws -> SimpleQuestion {
+            let given = proposal([pack, printer(bytes: 9_000_000)] + offered)
+            let plan = SimpleQuestions.plan(
+                proposal: given, selection: given.defaultSelection, separate: [:], sourceSize: 50_000_000,
+                opening: [found] + others, isOpeningChecked: isChecked, threshold: .zero)
+            return try #require(plan.questions.first { $0.kind == .names })
         }
-        let used = try question(names([name(0, .broken)], bytes: 0, used: 1))
-        #expect(!used.fixesOpening && used.mightFixOpening)
-        let ordinary = try question(names([name(0, .broken), name(1, .ordinary)], bytes: 0))
-        #expect(!ordinary.fixesOpening && ordinary.mightFixOpening)
-        #expect(try question(names([name(0, .broken)], bytes: 0)).fixesOpening)
+        let one = [name(0, .broken)]
+        #expect(try question(names(one, blocking: [0])).fixesOpening)
+        let unchecked = try question(names(one, blocking: [0]), isChecked: false)
+        #expect(!unchecked.fixesOpening && unchecked.mightFixOpening)
+        // another name with a reason stays: a used one, or one the question is not about
+        for offered in [
+            names(one, used: 1, blocking: [0, 1]), names(one + [name(1, .ordinary)], blocking: [0, 1]),
+            names(one, used: 1, blocking: [1]), names(one),
+        ] {
+            let asked = try question(offered)
+            #expect(!asked.fixesOpening && !asked.mightFixOpening)
+        }
+        // and so does a reason in a sheet
+        let other = try question(names(one, blocking: [0]), among: [opening("lostLinks", 1)])
+        #expect(!other.fixesOpening && !other.mightFixOpening)
     }
 
     /// The lost link of a name that stays is seen by its number, however many other names go.
@@ -654,8 +675,10 @@ private struct RealBook {
         let folder = try Workfolder()
         defer { folder.remove() }
         let book = try #require(try await RealBook(try folder.copy("A-08/pos_lost_in_names.xlsx")))
-        let asked = try #require(checked(book.proposal, opening: book.opening).questions.first)
-        #expect(asked.kind == .names && !asked.fixesOpening && asked.mightFixOpening)
+        let plan = checked(book.proposal, opening: book.opening, threshold: .zero)
+        let asked = try #require(plan.questions.first { $0.kind == .names })
+        // some of the names are used and stay
+        #expect(!asked.fixesOpening && !asked.mightFixOpening)
         let copy = folder.url.appending(path: "copy.xlsx")
         _ = try await book.session.execute(
             asked.opportunities, granted: asked.grants, to: .sibling(copy, overwrite: false),
@@ -670,8 +693,10 @@ private struct RealBook {
         }
     }
 
-    /// A cause of A-09 stays in the copy, so nothing is promised about it.
-    @Test func noCauseOfA09IsPromisedToGo() async throws {
+    /// Whatever is promised about a cause of A-09 comes true.
+    @Test func whatIsPromisedAboutA09IsKept() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
         let files = try FileManager.default.contentsOfDirectory(
             at: AnalysisFixtures.url("A-09"), includingPropertiesForKeys: nil
         ).filter { $0.pathExtension.hasPrefix("xl") }
@@ -681,24 +706,22 @@ private struct RealBook {
                 book.opening.contains(where: { ProblemCatalog.topic(of: $0) == .opening })
             else { continue }
             told += 1
-            let all = Set(book.proposal.opportunities.filter { $0.risk != .high }.map(\.id))
-            for selection in [nil, all] {
+            let all = Set(book.proposal.opportunities.map(\.id))
+            for selection in [book.proposal.defaultSelection, all] {
                 let plan = checked(
                     book.proposal, selection: selection, size: book.size, opening: book.opening, threshold: .zero)
-                #expect(
-                    plan.questions.allSatisfy { !$0.fixesOpening && !$0.mightFixOpening }, "\(file.lastPathComponent)")
+                for asked in plan.questions where asked.fixesOpening {
+                    let copy = folder.url.appending(path: "\(UUID()).xlsx")
+                    _ = try await book.session.execute(
+                        asked.opportunities, granted: asked.grants, to: .sibling(copy, overwrite: false),
+                        progress: NoExecutionProgress())
+                    let after = try #require(try await RealBook(copy)).opening
+                    #expect(
+                        after.allSatisfy { ProblemCatalog.topic(of: $0) != .opening }, "\(file.lastPathComponent)")
+                }
             }
         }
         #expect(told > 20)
-        // a broken name that goes says nothing about the empty one that stays
-        let book = try #require(try await RealBook(AnalysisFixtures.url("LINK-001/pos_after_names.xlsx")))
-        let empty = Finding(
-            code: FindingCode(rawValue: "A-09.emptyName"), severity: .warning,
-            message: LocalizedText(key: "finding.A-09.emptyName", arguments: [.integer(1), .literal("x")]),
-            subjects: [])
-        let plan = checked(book.proposal, size: book.size, opening: [empty], threshold: .zero)
-        #expect(plan.questions.contains { $0.kind == .names })
-        #expect(plan.questions.allSatisfy { !$0.fixesOpening && !$0.mightFixOpening })
     }
 
     /// The advice about empty names, that the removal of unused names may help, is true.

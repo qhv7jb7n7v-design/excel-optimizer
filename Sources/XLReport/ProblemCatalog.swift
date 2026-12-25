@@ -96,9 +96,14 @@ public enum ProblemCatalog {
     /// The cause stands in defined names. An operation may remove those that nothing uses, and then Excel opens the
     /// copy (checked 24.12.2026); formulas in cells and rules stay as they are.
     static func isInNames(_ finding: Finding) -> Bool {
-        ["finding.A-08.lostLinksInNames", "finding.A-08.lostColumnsInNames", "finding.A-09.emptyName"]
-            .contains(finding.message.key)
+        inNames.contains(finding.message.key)
     }
+
+    private static let inNames: Set<String> = [
+        "finding.A-08.lostLinksInNames", "finding.A-08.lostColumnsInNames", "finding.A-09.emptyName",
+        "finding.A-09.nameWithoutSheet", "finding.A-09.nameSeparator", "finding.A-09.badAddressInNames",
+        "finding.A-09.argumentCountInNames",
+    ]
 
     /// Forms of a finding that do not keep Excel from opening the workbook, though the others of the same code do
     /// (card A-09, 2.2): they stay under their old topics and have their own two texts,

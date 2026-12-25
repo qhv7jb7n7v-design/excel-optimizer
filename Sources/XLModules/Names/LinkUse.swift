@@ -75,8 +75,10 @@ struct BookUse: Sendable {
                 basis: nil)
         }
         let table: NameTable
+        let blocking: [UInt32]
         do {
-            table = try await WorkbookNames.load(from: package, context: context).table
+            let names = try await WorkbookNames.load(from: package, context: context)
+            (table, blocking) = (names.table, names.blocking)
         } catch let error as PartReadError {
             switch error {
             case .io: throw error
@@ -139,7 +141,7 @@ struct BookUse: Sendable {
                 basis = BookBasis(
                     workbook: workbook, names: table.count, candidates: candidates,
                     links: links,
-                    places: places(mentions.places, workbook, use, main.bodies))
+                    places: places(mentions.places, workbook, use, main.bodies), blockingNames: blocking)
             } else {
                 obstacles.insert(.tooManyMentions)
             }

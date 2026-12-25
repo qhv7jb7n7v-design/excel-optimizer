@@ -317,7 +317,7 @@ Completed
 
 Completed
 
-No known reason why Excel might not open the workbook was found.
+Other checks found reasons why Excel may not open the workbook: they are listed under “Problems”. This check found no more.
 
 No findings.
 

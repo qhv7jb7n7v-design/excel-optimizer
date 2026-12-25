@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "A-09.fontSizeNoPlace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonts without a size, or with one that cannot be read: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шрифтов без размера или с размером, который не читается, – %1$lld."
+          }
+        }
+      }
+    },
     "finding.A-09.argumentCount": {
       "localizations": {
         "en": {
@@ -385,22 +401,6 @@
         }
       }
     },
-    "finding.A-09.fontSizeNoPlace": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fonts without a size, or with one that cannot be read: %1$lld."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Шрифтов без размера или с размером, который не читается, – %1$lld."
-          }
-        }
-      }
-    },
     "finding.A-09.frozenPane": {
       "localizations": {
         "en": {
@@ -470,13 +470,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Texts in cells longer than 32,767 characters: %1$lld."
+            "value": "Texts in cells longer than 32,768 characters: %1$lld."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Текстов в ячейках длиннее 32 767 знаков – %1$lld."
+            "value": "Текстов в ячейках длиннее 32 768 знаков – %1$lld."
+          }
+        }
+      }
+    },
+    "finding.A-09.longTextOnSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”: cells with a text longer than 32,768 characters: %2$lld. First cells: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»: ячеек с текстом длиннее 32 768 знаков – %2$lld. Первые ячейки: %3$@."
           }
         }
       }
@@ -801,6 +817,22 @@
         }
       }
     },
+    "md.a09.others": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other checks found reasons why Excel may not open the workbook: they are listed under “Problems”. This check found no more."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Причины, по которым Excel может не открыть книгу, нашли другие проверки: они названы в разделе «Проблемы». Эта проверка других не нашла."
+          }
+        }
+      }
+    },
     "md.a09.partial": {
       "localizations": {
         "en": {
@@ -849,6 +881,22 @@
         }
       }
     },
+    "problem.A-09.argumentCount.adviceNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If nothing uses these names, try the removal of unused names (it needs your confirmation) and check the copy in Excel. Otherwise correct their formulas in the program that made the workbook: FLOOR and CEILING need two arguments, the number and the significance."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если этими именами ничто не пользуется, попробуйте удаление неиспользуемых имён (нужно подтверждение) и проверьте копию в Excel. Иначе исправьте в них формулы в программе, где создана книга: функциям ОКРВНИЗ и ОКРВВЕРХ нужны два аргумента – число и точность."
+          }
+        }
+      }
+    },
     "problem.A-09.argumentCount.why": {
       "localizations": {
         "en": {
@@ -877,6 +925,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Исправьте адреса в этих формулах или именах в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.badAddress.adviceNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If nothing uses these names, try the removal of unused names (it needs your confirmation) and check the copy in Excel. Otherwise correct their addresses in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если этими именами ничто не пользуется, попробуйте удаление неиспользуемых имён (нужно подтверждение) и проверьте копию в Excel. Иначе исправьте в них адреса в программе, где создана книга."
           }
         }
       }
@@ -1505,6 +1569,22 @@
         }
       }
     },
+    "problem.A-09.nameSeparator.adviceNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If nothing uses these names, try the removal of unused names (it needs your confirmation) and check the copy in Excel. Otherwise set them again in the program that made the workbook. Print_Titles are the rows and columns printed on every page: set them in the page setup."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если этими именами ничто не пользуется, попробуйте удаление неиспользуемых имён (нужно подтверждение) и проверьте копию в Excel. Иначе задайте их заново в программе, где создана книга. Print_Titles – это строки и столбцы, которые печатаются на каждой странице: их задают в параметрах страницы."
+          }
+        }
+      }
+    },
     "problem.A-09.nameSeparator.why": {
       "localizations": {
         "en": {
@@ -1533,6 +1613,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Добавьте в эти имена лист, например =Лист1!$A$1, в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "problem.A-09.nameWithoutSheet.adviceNames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If nothing uses these names, try the removal of unused names (it needs your confirmation) and check the copy in Excel. Otherwise add the sheet to them, for example =Sheet1!$A$1, in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если этими именами ничто не пользуется, попробуйте удаление неиспользуемых имён (нужно подтверждение) и проверьте копию в Excel. Иначе добавьте в них лист, например =Лист1!$A$1, в программе, где создана книга."
           }
         }
       }

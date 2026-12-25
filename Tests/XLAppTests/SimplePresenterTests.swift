@@ -558,7 +558,7 @@ private func jargon(in value: Any) throws -> [String] {
         model.select([opportunityID("NAME-001.broken")], true)
         let plan = SimpleQuestions.plan(
             proposal: proposal, selection: model.selection, separate: model.separate, sourceSize: 9_000,
-            opening: model.opening)
+            opening: model.opening, threshold: .zero)
         func row(_ selection: Set<OpportunityID>) -> SimpleQuestionRow? {
             SimplePresenter(language: .ru).permissions(
                 plan, selection: selection, isSignatureTicked: false, showsSignatureHint: false, screen: nil,

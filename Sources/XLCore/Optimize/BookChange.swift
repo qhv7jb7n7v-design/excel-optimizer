@@ -36,15 +36,20 @@ public struct BookBasis: Codable, Sendable, Hashable {
     /// Where `[N]` stands outside `candidates`. The workbook itself may be here: the names in use and whatever else in
     /// it is no candidate.
     public let places: [NumberedPart]
+    /// The names that may keep Excel from opening the workbook, by index, used ones too. The write has no use for them:
+    /// they are for what is said about the copy before it is made.
+    public let blockingNames: [UInt32]
 
     public init(
-        workbook: PartName, names: Int, candidates: [NameCandidate], links: [BookLink], places: [NumberedPart]
+        workbook: PartName, names: Int, candidates: [NameCandidate], links: [BookLink], places: [NumberedPart],
+        blockingNames: [UInt32] = []
     ) {
         self.workbook = workbook
         self.names = names
         self.candidates = candidates
         self.links = links
         self.places = places
+        self.blockingNames = blockingNames
     }
 }
 

@@ -48,12 +48,15 @@ public enum SimpleQuestions {
     ///     question `.fromAdvanced` would disappear under the pointer as soon as its tick is taken off.
     ///   - separate: `OptimizationModel.separate`; empty until the figures come, those of the modules serve then.
     ///   - sourceSize: nil when it is not known; then only the threshold in bytes counts.
-    ///   - opening: the findings that say the workbook may not open in Excel; others among them do no harm.
+    ///   - opening: why Excel may not open the workbook; other findings among them do no harm.
+    ///   - isOpeningChecked: false when a part of the workbook could not be checked: there may be more reasons.
     ///   - threshold: what is worth a question; it never decides what needs consent.
     public static func plan(
         proposal: PlanProposal, selection: Set<OpportunityID>, separate: [OpportunityID: PlanSeparate],
-        sourceSize: Int64?, opening: [Finding], threshold: Threshold = .standard
+        sourceSize: Int64?, opening findings: [Finding], isOpeningChecked: Bool = true,
+        threshold: Threshold = .standard
     ) -> SimplePlan {
+        let opening = OpeningCauses(findings: findings, isComplete: isOpeningChecked)
         guard proposal.canWrite else {
             return SimplePlan(automatic: [], questions: [], advancedOnly: [], advancedOnlyBytes: 0)
         }
@@ -109,7 +112,7 @@ public enum SimpleQuestions {
     /// advanced view. nil also when they would take nothing away.
     private static func part(
         of whole: Candidate, _ selection: Set<OpportunityID>, _ separate: [OpportunityID: PlanSeparate],
-        opening: [Finding]
+        opening: OpeningCauses
     ) -> (candidate: Candidate, bytes: Int64)? {
         let chosen = whole.opportunities.filter { selection.contains($0.id) }
         guard !chosen.isEmpty, chosen.count < whole.opportunities.count else { return nil }
@@ -168,7 +171,7 @@ public enum SimpleQuestions {
     /// Everything the simple view knows how to ask about, in the order of equal savings. Whatever is not named here is
     /// for the advanced view, new operations included.
     private static func candidates(
-        among opportunities: [OptimizationOpportunity], opening: [Finding]
+        among opportunities: [OptimizationOpportunity], opening: OpeningCauses
     ) -> [Candidate] {
         func only(_ kind: SimpleQuestion.Kind, _ belongs: (OptimizationOpportunity) -> Bool) -> Candidate? {
             let found = opportunities.filter(belongs)
@@ -188,7 +191,7 @@ public enum SimpleQuestions {
     /// The broken names and those of other workbooks, with the links they free. The numbers are those of the plan the
     /// write makes of these operations, so a name that another one holds is not counted, and an operation that would
     /// take nothing away is not in the question.
-    private static func names(among opportunities: [OptimizationOpportunity], opening: [Finding]) -> Candidate? {
+    private static func names(among opportunities: [OptimizationOpportunity], opening: OpeningCauses) -> Candidate? {
         let asked = opportunities.filter {
             switch $0.changeSet.book?.part {
             case .names(.broken), .names(.external), .links: true
@@ -219,19 +222,21 @@ public enum SimpleQuestions {
             names: removed.count, links: book.removedLinks.count)
     }
 
+    private struct OpeningCauses {
+        let findings: [Finding]
+        let isComplete: Bool
+    }
+
     /// What becomes of the reasons why Excel may not open the workbook.
     private enum Opening { case stays, unknown, fixed }
 
-    /// `.fixed` is a promise to the user, so it takes a proof: every name with such a reason is among those that go.
-    ///
-    /// A lost link is told by its number, in the names that go and in all that stays. A lost column is not marked in
-    /// the names, and other broken names look the same: that none stays is certain only when no name at all does.
-    private static func outcome(_ opening: [Finding], basis: BookBasis, removed: Set<UInt32>) -> Opening {
-        let causes = opening.filter { ProblemCatalog.topic(of: $0) == .opening }
-        guard !causes.isEmpty else { return .stays }
+    /// `.fixed` is a promise to the user, so it takes a proof: every name with such a reason is among those that go, and
+    /// all of the workbook was checked. When one of the names is known to stay, so does the reason.
+    private static func outcome(_ causes: OpeningCauses, basis: BookBasis, removed: Set<UInt32>) -> Opening {
+        let findings = causes.findings.filter { ProblemCatalog.topic(of: $0) == .opening }
+        guard !findings.isEmpty else { return .stays }
         func isLost(_ counts: [LinkCount]) -> Bool { counts.contains { $0.number > basis.links.count } }
-        var outcome = Opening.fixed
-        for cause in causes {
+        for cause in findings {
             guard case .integer(let found) = cause.message.arguments.first else { return .stays }
             switch cause.message.key {
             case "finding.A-08.lostLinksInNames":
@@ -240,13 +245,15 @@ public enum SimpleQuestions {
                 guard lost.count >= found, lost.allSatisfy({ removed.contains($0.index) }),
                     !basis.places.contains(where: { $0.part == basis.workbook && isLost($0.counts) })
                 else { return .stays }
-            case "finding.A-08.lostColumnsInNames":
-                guard removed.count >= found else { return .stays }
-                if removed.count < basis.names { outcome = .unknown }
+            case "finding.A-08.lostColumnsInNames", "finding.A-09.emptyName", "finding.A-09.nameWithoutSheet",
+                "finding.A-09.nameSeparator", "finding.A-09.badAddressInNames", "finding.A-09.argumentCountInNames":
+                guard basis.blockingNames.count >= found, basis.blockingNames.allSatisfy(removed.contains) else {
+                    return .stays
+                }
             default: return .stays
             }
         }
-        return outcome
+        return causes.isComplete ? .fixed : .unknown
     }
 
     // MARK: Worth

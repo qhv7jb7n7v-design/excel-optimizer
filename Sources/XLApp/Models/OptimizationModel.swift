@@ -120,6 +120,8 @@ public final class OptimizationModel {
     @ObservationIgnored private var isShutDown = false
     /// What the analysis said about the workbook not opening in Excel; said once more before a copy is saved.
     @ObservationIgnored let opening: [Finding]
+    /// Whether all of the workbook was looked at for `opening`.
+    @ObservationIgnored let isOpeningChecked: Bool
     @ObservationIgnored private var granted: Set<WriteConfirmation> = []
     @ObservationIgnored private var writeRun = 0
     /// proposals → source check; tests wait for it.
@@ -130,9 +132,11 @@ public final class OptimizationModel {
 
     public init(
         service: any OptimizationService, source: SourceMark, analyzed: AnalyzedRanges = AnalyzedRanges(),
-        debounce: Duration = .milliseconds(250), opening: [Finding] = []
+        debounce: Duration = .milliseconds(250), opening: [Finding] = [],
+        isOpeningChecked: Bool = true
     ) {
         self.opening = opening
+        self.isOpeningChecked = isOpeningChecked
         self.service = service
         self.source = source
         self.analyzed = analyzed

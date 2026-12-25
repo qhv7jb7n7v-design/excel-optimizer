@@ -85,7 +85,7 @@ final class SimpleDesk {
         if mode == .simple, madeFor !== model || made == nil || isEntering || mayFollow(model) {
             let plan = SimpleQuestions.plan(
                 proposal: proposal, selection: model.selection, separate: model.separate, sourceSize: sourceSize,
-                opening: model.opening, threshold: threshold)
+                opening: model.opening, isOpeningChecked: model.isOpeningChecked, threshold: threshold)
             madeFor = model
             if plan != made { made = plan }
         }

@@ -211,6 +211,28 @@ private func report(of url: URL) async throws -> AnalysisReport {
         }
     }
 
+    /// The section of A-09 never says that no reason is known under a report that begins with one of another module.
+    @Test(arguments: [
+        "A-09/pos_no_content_type.xlsx", "A-09/pos_sheet_part_missing.xlsx", "A-08/pos_lost_in_names.xlsx",
+        "A-09/pos_name_empty.xlsx", "A-09/neg_clean.xlsx",
+    ])
+    func reasonsOfOtherModules(path: String) async throws {
+        let report = try await report(of: Fixtures.url(path))
+        let hasReason = (report.findings + report.modules.flatMap(\.findings)).contains {
+            ProblemCatalog.topic(of: $0) == .opening
+        }
+        #expect(hasReason == !path.contains("neg"))
+        for language in ReportLanguage.allCases {
+            let localizer = Localizer(language: language)
+            let text = MarkdownRenderer(language: language, sections: ReportSections.release01).render(
+                report, redaction: testRedaction(.userJSON))
+            let own = path.contains("name_empty")
+            #expect(text.contains(localizer.string("md.a09.none")) == !hasReason)
+            #expect(text.contains(localizer.string("md.a09.others")) == (hasReason && !own))
+            #expect(text.contains(localizer.string("md.a09.found")) == own)
+        }
+    }
+
     @Test(
         arguments: [
             ("A-02/pos_sheet_states.xlsx", "modules-sheet-states"),

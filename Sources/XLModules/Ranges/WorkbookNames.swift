@@ -40,6 +40,8 @@ struct WorkbookNames: Sendable {
     private(set) var lostColumns = 0
     /// What in the names may keep Excel from opening the workbook (A-09).
     private(set) var opening = NameOpening()
+    /// The names of `opening` and of `lostColumns`, by index.
+    private(set) var blocking: [UInt32] = []
     private var seeds: [Int: FormulaMarks] = [:]
     /// `GET.*` or `EVALUATE` in a name, a name with `xlm`, or a macro sheet (RANGE-001, 2.8, item 7).
     private(set) var usesXLM: Bool
@@ -107,11 +109,13 @@ struct WorkbookNames: Sendable {
         bodies[key] = bodies.keys.contains(key) ? .some(nil) : .some(body)
     }
 
-    private mutating func judge(_ index: Int, _ body: String) {
+    /// Whether the body has a lost column.
+    private mutating func judge(_ index: Int, _ body: String) -> Bool {
         let seed = FormulaJudge.seed(of: body)
         if !seed.marks.isEmpty { seeds[index] = seed.marks }
         if !seed.links.isEmpty { linkNumbers[seed.links, default: 0] += 1 }
         if seed.hasLostColumn { lostColumns += 1 }
+        return seed.hasLostColumn
     }
 
     private mutating func add(link: String?) {
@@ -155,8 +159,9 @@ struct WorkbookNames: Sendable {
         let table = try withoutActuallyEscaping(
             { (name: NameTable.Definition) in
                 names.define(name.name, localSheetId: name.localSheetId, isXLM: name.isXLM, body: name.body)
-                names.judge(name.index, name.body)
-                names.opening.judge(name.name, body: name.body)
+                let hasLostColumn = names.judge(name.index, name.body)
+                let isAtFault = names.opening.judge(name.name, body: name.body)
+                if hasLostColumn || isAtFault { names.blocking.append(UInt32(clamping: name.index)) }
             },
             do: { each in
                 try NameTable.read(

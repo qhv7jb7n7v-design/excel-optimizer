@@ -8,13 +8,18 @@ struct NameOpening: Sendable, Equatable {
     /// The first names of each rule, in the order of the file.
     private(set) var names: [OpeningRule: [String]] = [:]
 
-    mutating func judge(_ name: String, body: String) {
-        guard !body.isEmpty else { return add(.emptyName, name) }
+    /// Whether something is wrong with the name.
+    mutating func judge(_ name: String, body: String) -> Bool {
+        guard !body.isEmpty else {
+            add(.emptyName, name)
+            return true
+        }
         let formula = OpeningFormula(body)
         if formula.hasBareCell { add(.nameWithoutSheet, name) }
         if formula.hasSemicolon { add(.nameSeparator, name) }
         if formula.hasBadAddress { add(.badAddress, name) }
         if formula.hasWrongArguments { add(.argumentCount, name) }
+        return formula.hasBareCell || formula.hasSemicolon || formula.hasBadAddress || formula.hasWrongArguments
     }
 
     private mutating func add(_ rule: OpeningRule, _ name: String) {
