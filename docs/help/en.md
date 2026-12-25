@@ -91,7 +91,8 @@ that the original file is not changed.
    same. The details are under “What exactly we remove” and “What is wrong with the workbook”. While it says “≈ …,
    refining…”, the size is still being calculated; you can click “Next” already.
 3. **Permissions.** Questions about what may be removed only with your consent. No checkbox is ticked in advance, and you
-   may tick nothing. If there is nothing to save without a tick, the app says: “There is nothing to save yet: tick what
+   may tick nothing; in a signed workbook the line under the heading says: “The first line is required, the rest is up to
+   you.” If there is nothing to save without a tick, the app says: “There is nothing to save yet: tick what
    else to remove.” The button “Save the Copy…” opens the window where you choose the place. If there is no such step,
    the button on “Findings” has this name.
 4. **Copy.** The app suggests the name “Book (optimized).xlsx” and the folder of the original file, then writes the copy
@@ -118,6 +119,9 @@ not remembered, the question is asked again next time. There are four questions 
 | “Merge identical conditional formatting rules.” Cells will look the same | If you plan to change colors in separate areas: they will share one rule |
 | “Reset printer settings on sheets”. Paper, orientation and margins stay | If you print from a special tray or on both sides: you will have to set that again. We have not tested printing |
 | “Clean sheets and styles.” (in workbooks with macros). Unneeded empty cells or styles that the workbook does not use are removed | If you cannot check the macros on the copy: a macro that looks for the last row, or for a style by name, may work differently |
+
+In a workbook with macros three of the questions get a sentence about them, see
+[Workbooks with macros](#workbooks-with-macros).
 
 Small gains are not turned into questions. A signed workbook also needs your consent to lose the signature, see
 [Signed workbooks](#signed-workbooks).
@@ -267,14 +271,17 @@ checkboxes on the “Permissions” step instead of the window. In `xlopt` you w
 | Iterative calculation | the calculation chain is removed, and iterative calculation is on or could not be determined | the result may change after a recalculation | `iterativeCalculation` |
 | Printer settings | printer settings are removed | the tray, two-sided printing and other driver settings are reset | `printerSettingsReset` |
 | Used range | empty cells or formats are removed in a workbook with macros | a macro may go through fewer rows | `usedRangeChange` |
-| Format for future input | formats of rows and columns past the data are removed | a date entered later may show as a number, a code may lose its leading zeros | `futureInputFormat` |
+| Format for future input | formats of rows and columns past the data are removed | the format has to be set again, and 00123 entered later may turn into 123 | `futureInputFormat` |
 | Sheets without data | sheets without data are cleaned | blank forms lose the formats set in advance | `blankSheetFormats` |
 | Conditional formatting rules | identical rules are merged | editing a merged rule changes its whole range | `conditionalFormatMerge` |
 | Remove unused names | names are removed | other workbooks, documents and queries that need them will show an error | `definedNameRemoval` |
 | Remove ordinary and hidden names | the group “Ordinary” or “Hidden” is ticked | names for navigation and settings of add-ins are lost | `plainNameRemoval` |
-| Remove unused external links | external links are removed | the saved data of other workbooks is lost | `externalLinkRemoval` |
+| Remove unused external links | external links are removed | the values that the workbook remembered from the links are lost | `externalLinkRemoval` |
 | Macros and style names | styles are removed or merged in a workbook with macros | a macro that refers to a style by name will stop with an error | `macrosMayUseStyleNames` |
 | Merging styles | identical styles are merged | editing a merged style changes all its cells | `namedStyleMerge` |
+
+If one of the consequences does not suit you, click “Do not do this” under it in this window of the advanced view: the
+operations that need that confirmation are deselected. There is no such button for the signature.
 
 The original file does not change: if a consequence shows up, go back to it.
 
@@ -325,8 +332,8 @@ a format but show nothing on the sheet. They usually appear when a format was dr
 Cells with fills, borders, protection and visible alignment stay, and so do those that the height of a row depends on.
 In workbooks with macros the confirmation `usedRangeChange` is needed.
 
-**What you risk:** data entered there later may get the default format. A date will then show as a number, and a code will
-lose its leading zeros.
+**What you risk:** data entered there later may get the default format. You will have to set the format again, and 00123
+may turn into 123.
 
 **When not to select it:** data will still be entered into the prepared rows.
 
@@ -388,13 +395,13 @@ not recognized either: the name it leads to may be removed.
 
 Card: “Remove unused external links”.
 `LINK-001`, medium risk, confirmation `externalLinkRemoval`. An external link is a reference to another workbook.
-Removes the links that nothing refers to, with the saved data of that workbook.
+Removes the links that nothing refers to, with the values that the workbook remembered from them.
 
 A link that only an unused name holds goes together with that name. While the name is not selected, the card says how
 many links can be removed together with the names. The figure on the card is what the links add to the saving of the
 selected names.
 
-**When not to select:** you need the saved data of the other workbook and the workbook itself is gone.
+**When not to select:** you need the values remembered from the link and the other workbook itself is gone.
 
 ### Removal of unused cell styles
 
@@ -428,8 +435,9 @@ enough that these words with a bracket stand in the text of a cell: a macro may 
 ### Blank forms and templates
 
 To the app, an empty form is a sheet that has no data, only formats. By default the app leaves it alone. If you select
-“Cleaning of sheets without data”, the formats in the empty cells of the form are lost: dates, numbers, leading zeros. The
-visible formatting stays, so you will notice the loss only when you enter data.
+“Cleaning of sheets without data”, the formats set in advance in the empty cells of the form are lost: you will have to
+set them again, and 00123 may turn into 123. The visible formatting stays, so you will notice the loss only when you
+enter data.
 
 A form with headings or labels is already a sheet with data. Its empty cells below and to the right of the labels are
 removed by `RANGE-001`, which is selected by default. **If such a form is still to be filled in, deselect that operation.**
@@ -447,10 +455,14 @@ found, and the same goes for a style name. If the text of the macros cannot be r
 broken ones and those that point to other workbooks.
 
 In the simple view the “Findings” step says: “This workbook has macros. We copy them unchanged and never run them.”
-Everything that needs your consent only because of macros is gathered in one question, “Clean sheets and styles”.
-Resetting the format of empty rows and columns past the data stays a separate question, with the note “A macro that
-looks for the last row may work differently”. After saving, the app reminds you to run the main macros on the copy and
-compare the results.
+Everything that needs your consent only because of macros is gathered in one question, “Clean sheets and styles”. The
+other questions stay separate, with a sentence added:
+
+- resetting the format of empty rows and columns: “A macro that looks for the last row may work differently”;
+- unused names: “A macro that puts such a name together from pieces may stop working”;
+- merging rules: “A macro that refers to rules by number may work differently”.
+
+After saving, the app reminds you to run the main macros on the copy and compare the results.
 
 ### Conditional formatting
 
@@ -500,6 +512,20 @@ inspected in the advanced view.
 the app has nothing to remove in this workbook, or removing it would not make the file smaller. No copy is created, and
 “Another workbook” starts again.
 
+If there is still something to remove in the advanced view, the second line is different: “It can hardly be made any
+smaller. There is no reason to save a copy.”
+
+### When the plan could not be made
+
+The “Findings” step shows “We could not make an optimization plan” and the reason. There is an “Another workbook”
+button.
+
+### When everything is turned off in the advanced view
+
+If you turned off every action in the advanced view and there is nothing to tick in the simple view, the main button
+does not work, and the line under it says: “Everything that can be removed is turned off in the advanced view. Tick at
+least one action there.”
+
 ## Checking the copy, and refusals
 
 The copy is first written to a temporary file and appears in the chosen folder only after the check:
@@ -517,13 +543,20 @@ damaged. One difference was found on Windows: in a test workbook whose sheet has
 without data became 1.1 points taller. Version 1.0 fixes this, but it has not been checked in Excel for Windows yet. Not
 checked: the English Excel, printing and macros on Windows, and the app with VoiceOver.
 
-### When the check finds a difference in the simple view
+### When the check refuses the copy in the simple view
 
-The screen says after which action the copy would differ from the original workbook; the app does not save such a copy.
-The original file is intact. The button “Save Without It…” removes that one action and opens the window where you choose
-the place again. If the action cannot be identified, several actions are named or the refusal happens again, the button is
-“Save Without Cleaning…”: the file will only be compressed, without the rest of the cleaning. “Back” returns to the
-permissions.
+The screen “The copy is not saved” says what happened; the original file is intact.
+
+- **The copy would differ from the original workbook.** The app does not save such a copy. When it can, the screen names
+  the likely cause, one action.
+- **“The copy came out with an error, so we did not save it.”** This is a bug in SheetSlim, not in your workbook.
+  “Details” says which report you can attach if you write to us about the error: it holds the names of the file, sheets
+  and tables and other names from the workbook, so look through it before you send it.
+
+The button “Save Without It…” removes the named action and opens the window where you choose the place again. If the
+action cannot be identified, several actions are named, the copy came out with an error or the refusal happens again, the
+button is “Save Without Cleaning…”: the file will only be compressed, without the rest of the cleaning. “Back” returns to
+the step you saved from.
 
 ### Why the copy was not saved
 
@@ -637,6 +670,10 @@ over, `xlopt` warns you. The report and the list of what was removed are no more
 the names of its sheets.
 
 If the workbook may not open in Excel, `optimize` warns you before it writes the copy. The exit code does not depend on it.
+
+If the check refuses the copy (code 6), `optimize` names the possible cause and suggests what to run again: with
+`--skip` and the named operation, or with `--only PKG-001`, that is, with recompression only. The command repeats
+nothing by itself.
 
 If the confirmation of an operation is not given, `optimize` just leaves the operation out. Code 5 appears when the
 operation is named in `--only` or the workbook is signed.
