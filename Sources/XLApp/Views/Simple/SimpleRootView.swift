@@ -32,6 +32,7 @@ struct SimpleRootView: View {
                 SimplePermissionsView(screen: screen, hintPresses: desk.flow.signatureHints(model: model)) {
                     desk.toggle($0, $1, model: model)
                 }
+                .onAppear { desk.flow.permissionsAppeared(model: model) }
             case .copy(let screen):
                 SimpleCopyView(screen: screen)
             }

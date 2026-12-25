@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Synchronization
 import Testing
 import XLCore
 import XLReport
@@ -27,23 +28,46 @@ private struct MenuReader: View {
     }
 }
 
+/// A disk that answers at once until it is held.
+private final class HeldDisk: Sendable {
+    private let gate = Mutex<DispatchSemaphore?>(nil)
+
+    func hold() { gate.withLock { $0 = DispatchSemaphore(value: 0) } }
+    func answer() {
+        gate.withLock {
+            $0?.signal()
+            $0 = nil
+        }
+    }
+    func look(_ file: URL) -> AnalysisSession.FileFacts {
+        gate.withLock { $0 }?.wait()
+        return AnalysisSession.FileFacts(file)
+    }
+}
+
 @MainActor private final class TestWindow {
     let folder: Workfolder
     let session: AnalysisSession
     let model: OptimizationModel
     /// The books of the tests are of a few kilobytes: nothing in them is worth a question.
-    let desk = SimpleDesk(threshold: .zero)
+    let desk: SimpleDesk
     let ear = MenuEar()
+    let disk = HeldDisk()
     let defaults: UserDefaults
     private let suite = "xlopt-tests-" + UUID().uuidString
     private let window: NSWindow
 
     /// `saved`: a copy is made before there is a window, so no panel comes.
-    init(_ fixture: String, mode: ViewMode? = nil, saved: Bool = false) async throws {
+    init(_ fixture: String, mode: ViewMode? = nil, saved: Bool = false, reading: Duration = .zero) async throws {
+        desk = SimpleDesk(threshold: .zero, flow: SimpleFlow(reading: reading))
         folder = try Workfolder()
-        let (session, found) = await openedSession(try folder.copy(fixture))
-        self.session = session
-        model = try #require(found)
+        let disk = disk
+        session = AnalysisSession(
+            service: RunnerService(), language: .en, access: Recorder().access,
+            openingDelay: .milliseconds(20), look: { disk.look($0) })
+        session.open([try folder.copy(fixture)])
+        await session.task?.value
+        model = try #require(session.optimization)
         await model.settle()
         if saved {
             model.requestSave()
@@ -62,6 +86,16 @@ private struct MenuReader: View {
                 MenuReader(ear: ear)
             })
         await settle()
+    }
+
+    /// As `NSWindow` does it before the menu gets the key.
+    func press(_ characters: String, code: UInt16) throws -> Bool {
+        let event = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false,
+                keyCode: code))
+        return window.contentView?.performKeyEquivalent(with: event) == true
     }
 
     func settle() async {
@@ -186,6 +220,70 @@ private let signedBook = "META-001/pos_printer_settings_signed.xlsx"
             return
         }
         window.model.backToPlan()
+    }
+
+    /// Twice ⌘S on the step 2: the second one comes before anybody could read the questions.
+    @Test func aDoublePressStopsAtTheQuestions() async throws {
+        let window = try await TestWindow(printerBook, reading: .milliseconds(700))
+        defer { window.close() }
+        let printer = try #require(window.question)
+        window.model.select(printer.opportunities, true)
+        await window.settle()
+        try #require(window.ear.save).run()
+        try #require(window.ear.save).run()
+        #expect(window.model.isPlanActive && window.step == .permissions)
+        await window.settle()
+        try #require(window.ear.save).run()
+        #expect(window.model.isPlanActive, "on the screen, but only just")
+        // the step has told the flow that it is there: `aSaveCountsOnlyWhen…` goes on from here without a panel
+    }
+
+    // MARK: Under the wait for a disk
+
+    @Test(arguments: [ViewMode.simple, .advanced])
+    func escCancelsOnlyTheOpening(mode: ViewMode) async throws {
+        let window = try await TestWindow(printerBook, mode: mode)
+        defer { window.close() }
+        window.disk.hold()
+        defer { window.disk.answer() }
+        window.session.open([try window.folder.copy(signedBook)])
+        #expect(try await until { window.session.opening != nil })
+        await window.settle()
+        let selection = window.model.selection
+
+        // Enter is the main button of the step, ⌘S and ⌥⌘1 come from the menu
+        _ = try window.press("\r", code: 36)
+        try #require(window.ear.save).run()
+        #expect(window.ear.questions?.items.isEmpty != false)
+        await window.settle()
+        #expect(window.model.isPlanActive && window.step == .found && window.session.opening != nil)
+
+        #expect(try window.press("\u{1b}", code: 53))
+        await window.settle()
+        #expect(window.session.opening == nil)
+        #expect(window.session.optimization === window.model && window.session.result != nil)
+        #expect(window.model.selection == selection)
+
+        // and then the keys are those of the step again
+        if mode == .simple {
+            #expect(try window.press("\r", code: 36))
+            await window.settle()
+            #expect(window.step == .permissions)
+        }
+    }
+
+    /// The same for the place of the copy: "Back" under it does nothing, so Esc had no effect at all.
+    @Test func escCancelsTheCheckOfThePlace() async throws {
+        let window = try await TestWindow(printerBook)
+        defer { window.close() }
+        window.model.isCheckingPlace = true
+        await window.settle()
+        _ = try window.press("\r", code: 36)
+        await window.settle()
+        #expect(window.step == .found)
+        #expect(try window.press("\u{1b}", code: 53))
+        #expect(window.session.result != nil && window.session.optimization === window.model)
+        window.model.isCheckingPlace = false
     }
 
     @Test func theMenuTicksTheQuestionsOfTheStep() async throws {

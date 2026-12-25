@@ -447,6 +447,13 @@ public final class OptimizationModel {
         setSelection(selection.subtracting(operations(ids)))
     }
 
+    /// Back to a choice the user made before, such as after a retry that brought no copy. Says nothing, so a notice
+    /// stays; what cannot be selected any more is left out.
+    func reselect(_ ids: Set<OpportunityID>) {
+        guard !isShutDown, case .plan = phase else { return }
+        setSelection(ids.filter(isSelectable))
+    }
+
     public func dismissNotice() {
         notice = nil
     }

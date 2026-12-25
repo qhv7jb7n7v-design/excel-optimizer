@@ -52,7 +52,7 @@ private struct FailingWrite: OptimizationService {
         session = await openedSession(file, wrap: wrap).session
         desk = SimpleDesk(
             excel: ExcelOpener(application: { excel }, launch: { _, _ in excelSays }), threshold: threshold,
-            reveal: { _ in })
+            flow: SimpleFlow(reading: .zero), reveal: { _ in })
         await model?.settle()
         refresh()
     }

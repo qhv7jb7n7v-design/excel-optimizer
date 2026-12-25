@@ -24,10 +24,17 @@ struct IntakeScreen: View {
         if case .report = session.state { true } else { false }
     }
 
+    /// `IntakeOpeningView` is over the screen.
+    private var isWaiting: Bool {
+        session.opening != nil || session.optimization?.isCheckingPlace == true
+    }
+
     private var localizer: Localizer { Localizer(language: session.language) }
 
     var body: some View {
         content
+            // Esc, Enter and the rest of the keys belong to what is over the screen
+            .disabled(isWaiting)
             .frame(minWidth: WindowMetrics.minimumWidth, maxWidth: .infinity)
             .frame(minHeight: WindowMetrics.minimumHeight, maxHeight: .infinity)
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -75,6 +82,9 @@ struct IntakeScreen: View {
             .optimizeFlow(of: session)
             // ⌘S of the simple view: outside, to win over the one of `optimizeFlow`
             .modifier(SimpleSaveCommand(desk: desk, session: session, mode: mode))
+            // the commands of the menu do not know that the screen is off; the outer value wins, but only if not nil
+            .focusedSceneValue(\.optimizeSave, isWaiting ? OptimizeSaveAction {} : nil)
+            .focusedSceneValue(\.simpleQuestions, isWaiting ? SimpleQuestionsAction(items: []) { _, _ in } : nil)
             // the end of an analysis is spoken: the screen changes with no action of the user
             .onChange(of: announcement) { _, words in
                 if let words { Announcement.post(words) }

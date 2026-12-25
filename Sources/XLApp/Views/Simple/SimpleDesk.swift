@@ -21,7 +21,7 @@ final class SimpleDesk {
         let needsPermissions: Bool
     }
 
-    let flow = SimpleFlow()
+    let flow: SimpleFlow
     /// What is worth a question and a copy.
     let threshold: SimpleQuestions.Threshold
     private var made: SimplePlan?
@@ -34,10 +34,12 @@ final class SimpleDesk {
 
     init(
         excel: ExcelOpener = .system, threshold: SimpleQuestions.Threshold = .standard,
+        flow: SimpleFlow = SimpleFlow(),
         reveal: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
     ) {
         self.excel = excel
         self.threshold = threshold
+        self.flow = flow
         self.reveal = reveal
     }
 

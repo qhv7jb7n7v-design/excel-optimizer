@@ -23,6 +23,15 @@ public final class SimpleFlow {
         var isRefusalCounted = false
         /// What the last save of the simple view was asked with.
         var asked: Asked?
+        /// While a retry leaves something out: what it began from and what it has left.
+        var retried: Retried?
+        /// The step 3 came on the screen, or a save was pressed too early after that.
+        var readingSince: ContinuousClock.Instant?
+    }
+
+    private struct Retried {
+        let before: Set<OpportunityID>
+        let left: Set<OpportunityID>
     }
 
     /// The questions that were on the screen when the user pressed "Save the Copy…", and what was selected then.
@@ -34,8 +43,13 @@ public final class SimpleFlow {
     private static let compression = OpportunityID(rawValue: "PKG-001")
 
     private var memory = Memory()
+    /// "Next" and "Save the Copy…" stand in one place and have one key: a save counts only when the questions have
+    /// been on the screen for so long. Zero, for the tests without a screen: always.
+    @ObservationIgnored private let reading: Duration
 
-    public init() {}
+    public convenience init() { self.init(reading: .milliseconds(500)) }
+
+    init(reading: Duration) { self.reading = reading }
 
     private func memory(of model: OptimizationModel) -> Memory {
         memory.model === model ? memory : Memory(model: model)
@@ -100,6 +114,12 @@ public final class SimpleFlow {
         return .without(suspect)
     }
 
+    /// The questions of the step 3 are on the screen.
+    func permissionsAppeared(model: OptimizationModel?) {
+        guard let model else { return }
+        remember(model) { $0.readingSince = .now }
+    }
+
     private enum Refusal { case package, semantics }
 
     /// The check of the copy said no. A source that changed under the write is not that: its button is "Open again".
@@ -158,6 +178,7 @@ public final class SimpleFlow {
     /// the signature outlives the saved copy.
     public func phaseChanged(plan: SimplePlan?, model: OptimizationModel?) {
         guard let model else { return }
+        restoreAfterRetry(model)
         remember(model) { memory in
             var isRefused = false
             switch model.phase {
@@ -169,6 +190,7 @@ public final class SimpleFlow {
                 memory.refusals = 0
                 memory.isSigned = false  // the consent was for the copy that is saved now
                 memory.asked = nil
+                memory.retried = nil
             case .nothingToOptimize:
                 memory.refusals = 0
             case .failed(let failure):
@@ -181,10 +203,21 @@ public final class SimpleFlow {
         }
     }
 
+    /// What a retry left out was left out of that copy only: without a copy the choice of the user comes back. Not what
+    /// left the selection since then ("Do not do this" in the sheet).
+    private func restoreAfterRetry(_ model: OptimizationModel) {
+        guard case .plan = model.phase, let retried = memory(of: model).retried else { return }
+        remember(model) { $0.retried = nil }
+        model.reselect(retried.before.subtracting(retried.left.subtracting(model.selection)))
+    }
+
     private func next(plan: SimplePlan?, model: OptimizationModel?) {
         guard let model, case .plan = model.phase, plan?.needsPermissions == true else { return }
         model.dismissNotice()
-        remember(model) { $0.isAtPermissions = true }
+        remember(model) {
+            $0.isAtPermissions = true
+            $0.readingSince = nil  // until the step is on the screen
+        }
     }
 
     private func back(plan: SimplePlan?, session: AnalysisSession) {
@@ -216,7 +249,7 @@ public final class SimpleFlow {
             next(plan: plan, model: model)  // ⌘S on the step 2: nobody has read the questions yet
             return
         }
-        guard model.canSave else { return }
+        guard model.canSave, !plan.needsPermissions || isRead(model) else { return }
         guard plan.questions.allSatisfy({ !$0.isRequired || isOn($0, model: model) }) else {
             remember(model) {
                 $0.showsSignatureHint = true
@@ -231,15 +264,28 @@ public final class SimpleFlow {
         request(plan.questions, model: model)
     }
 
+    /// Whether the step 3 has been on the screen for long enough. A press that came too early starts the wait again, so
+    /// a key that is held does not get through.
+    private func isRead(_ model: OptimizationModel) -> Bool {
+        guard reading > .zero else { return true }
+        guard let since = memory(of: model).readingSince else { return false }
+        if since.duration(to: .now) >= reading { return true }
+        remember(model) { $0.readingSince = .now }
+        return false
+    }
+
     /// Leaves out what failed and asks for a place at once, on one press of the user.
     private func retry(_ way: SimpleRetry, plan: SimplePlan?, model: OptimizationModel?) {
         guard let model, let plan, case .failed = model.phase else { return }
+        // a second retry in a row still goes back to what the user chose
+        let before = memory(of: model).retried?.before ?? model.selection
         switch way {
         case .without(let suspect): model.retry(without: [suspect])
         case .packOnly:
             model.retry(without: model.selection.subtracting([Self.compression]))
             model.select([Self.compression], true)
         }
+        remember(model) { $0.retried = Retried(before: before, left: model.selection) }
         requestAgain(plan: plan, model: model)
     }
 

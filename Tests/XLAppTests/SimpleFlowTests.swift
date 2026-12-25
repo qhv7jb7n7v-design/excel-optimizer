@@ -103,10 +103,11 @@ private struct Bench {
     let session: AnalysisSession
     let model: OptimizationModel
     let script: WriteScript
-    let flow = SimpleFlow()
+    let flow: SimpleFlow
 
-    init(_ fixture: String, _ script: WriteScript = WriteScript()) async throws {
+    init(_ fixture: String, _ script: WriteScript = WriteScript(), reading: Duration = .zero) async throws {
         self.script = script
+        flow = SimpleFlow(reading: reading)
         folder = try Workfolder()
         let (session, found) = await openedSession(try folder.copy(fixture)) {
             SimpleFlowService(inner: $0, script: script)
@@ -538,6 +539,8 @@ private let signature = SimpleQuestion(
         bench.model.backToPlan()
 
         // asked here about one of them, then saved there with both: the other one was not asked about here
+        bench.flow.phaseChanged(plan: plan, model: bench.model)
+        bench.model.select([ordinary], false)
         bench.perform(.next, plan)
         bench.perform(.save, plan)
         #expect(bench.model.at == .choosing)
@@ -597,6 +600,7 @@ private let signature = SimpleQuestion(
         await bench.write(plan)
         #expect(bench.flow.retry(suspects: [broken], model: bench.model) == nil, "the disk")
         bench.perform(.back, plan)
+        #expect(bench.model.selection.isSuperset(of: [broken, ordinary]), "nothing was saved without it")
         bench.perform(.save, plan)
         await bench.write(plan)
         #expect(bench.flow.retry(suspects: [broken], model: bench.model) == .packOnly, "the check, twice")
@@ -658,5 +662,99 @@ private let signature = SimpleQuestion(
         await bench.write(plan)
         #expect(bench.model.at == .result)
         #expect(bench.script.entries.last == .init(selection: [compression], granted: []))
+    }
+
+    /// Every way out of a retry that brings no copy: the choice of the user is as it was, the notice stays.
+    @Test(arguments: [true, false], ["cancel", "error", "write", "twice"])
+    func aRetryWithoutACopyGivesTheChoiceBack(isNamed: Bool, end: String) async throws {
+        let second: ExecutionError = end == "twice" ? l2 : end == "write" ? .cancelled : .io(errno: 5)
+        let bench = try await Bench(namesBook, WriteScript([l2, second]))
+        defer { bench.folder.remove() }
+        let names = try bench.question("names", .names, [broken, ordinary])
+        let plan = bench.plan([names])
+        bench.perform(.next, plan)
+        bench.flow.toggle(names, model: bench.model)
+        let chosen = bench.model.selection
+        try #require(chosen.isSuperset(of: [compression, broken, ordinary]))
+        bench.perform(.save, plan)
+        await bench.write(plan)
+        bench.perform(.retry(isNamed ? .without(ordinary) : .packOnly), plan)
+        #expect(bench.model.at == .choosing)
+        #expect(bench.model.selection == (isNamed ? chosen.subtracting([ordinary]) : [compression]))
+        switch end {
+        case "cancel":
+            bench.model.backToPlan()  // the panel
+            bench.flow.phaseChanged(plan: plan, model: bench.model)
+        case "write":
+            await bench.write(plan)
+            #expect(bench.model.notice == .writeCancelled)
+        case "twice" where isNamed:
+            await bench.write(plan)
+            bench.perform(.retry(.packOnly), plan)
+            #expect(bench.model.selection == [compression])
+            bench.model.backToPlan()
+            bench.flow.phaseChanged(plan: plan, model: bench.model)
+        default:
+            await bench.write(plan)
+            #expect(bench.model.at == .failed)
+            bench.perform(.back, plan)
+        }
+        #expect(bench.model.at == .plan && bench.step(plan) == .permissions)
+        #expect(bench.model.selection == chosen)
+        #expect(bench.flow.ticked(plan: plan, model: bench.model) == ["names"])
+        // once: what the user clears now stays cleared
+        bench.flow.toggle(names, model: bench.model)
+        bench.flow.phaseChanged(plan: plan, model: bench.model)
+        #expect(bench.model.selection == chosen.subtracting([broken, ordinary]))
+    }
+
+    /// "Do not do this" in the sheet of a retry is a choice too.
+    @Test func whatTheSheetDroppedDoesNotComeBack() async throws {
+        let bench = try await Bench(namesBook, WriteScript([l2]))
+        defer { bench.folder.remove() }
+        let plan = bench.plan([
+            try bench.question("names", .names, [broken]),
+            try bench.question("adv.NAME-001.ordinary", .fromAdvanced, [ordinary]),
+        ])
+        bench.model.select([broken, ordinary], true)
+        bench.model.requestSave()  // in the advanced view, so the retry asks with the sheet
+        bench.model.confirm([.definedNameRemoval, .plainNameRemoval])
+        await bench.write(plan)
+        bench.perform(.retry(.without(broken)), plan)
+        try #require(bench.model.at == .confirming([.definedNameRemoval, .plainNameRemoval]))
+        bench.model.drop(.plainNameRemoval)
+        bench.model.backToPlan()
+        bench.flow.phaseChanged(plan: plan, model: bench.model)
+        #expect(bench.model.selection.contains(broken) && !bench.model.selection.contains(ordinary))
+    }
+
+    // MARK: Two presses
+
+    @Test func aSaveCountsOnlyWhenTheQuestionsHaveBeenOnTheScreen() async throws {
+        let bench = try await Bench(printerBook, reading: .milliseconds(150))
+        defer { bench.folder.remove() }
+        let printer = try bench.printer()
+        let plan = bench.plan([printer])
+        bench.model.select(printer.opportunities, true)
+        for _ in 1...3 {
+            bench.perform(.save, plan)
+            #expect(bench.model.at == .plan && bench.step(plan) == .permissions, "not drawn yet")
+        }
+        bench.flow.permissionsAppeared(model: bench.model)
+        bench.perform(.save, plan)
+        #expect(bench.model.at == .plan, "just drawn")
+        try await Task.sleep(for: .milliseconds(200))
+        bench.perform(.save, plan)
+        #expect(bench.model.at == .choosing)
+        bench.model.backToPlan()
+
+        // the same after "Back"; without questions there is nothing to read
+        bench.perform(.back, plan)
+        bench.perform(.next, plan)
+        bench.perform(.save, plan)
+        #expect(bench.model.at == .plan)
+        bench.perform(.back, plan)
+        bench.perform(.save, bench.plan([]))
+        #expect(bench.model.at != .plan)
     }
 }
