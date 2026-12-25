@@ -86,7 +86,8 @@ that the original file is not changed.
 ### Four steps
 
 1. **Workbook.** Drag a workbook onto the window or click “Choose File…”. The app looks at what takes up space. This usually
-   takes a few seconds. “Cancel” returns to this step.
+   takes a few seconds. “Cancel” returns to this step. If the workbook is open in Excel now, you need not look for it, see
+   [below](#a-workbook-open-in-excel).
 2. **Findings.** How much the workbook weighs now and how much the copy will weigh, what the app removes and what stays
    the same. The details are under “What exactly we remove” and “What is wrong with the workbook”. While it says “≈ …,
    refining…”, the size is still being calculated; you can click “Next” already. If something could not be worked out, a
@@ -101,6 +102,16 @@ that the original file is not changed.
    and compares it with the original workbook. “Cancel” stops the writing and returns to the previous step. Open the
    finished copy with “Open in Excel” or find it with “Show in Finder”. “Another workbook” starts again. The app did not
    open the copy in Excel: look at the main sheets before you replace the original with it.
+
+### A workbook open in Excel
+
+Click “Use the Workbook Open in Excel…” on the first screen or in the “File” menu (in both views). The app asks Excel where
+the workbook in front is and opens the file window in its folder: click “Open” there. You can also choose another file. The
+first time, macOS asks whether SheetSlim may control Excel. In fact the app only learns the path of the workbook and whether
+its changes are saved: it does not start Excel and changes nothing in it. After you install a new version macOS may ask
+again. If you said no, turn the permission on in “System Settings → Privacy & Security → Automation”, or simply choose the
+file yourself. The file on the disk is read, so save the workbook in Excel first. A workbook that Excel opened directly from
+OneDrive or SharePoint cannot be taken this way: choose it in the OneDrive folder in Finder, or save a copy to your Mac.
 
 ### What the app does by itself
 

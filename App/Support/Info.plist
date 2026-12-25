@@ -71,6 +71,8 @@
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>SheetSlim asks Excel only where the open workbook is and whether it has unsaved changes. It changes nothing in Excel.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright 2026 Stepan Popov. License: FSL-1.1-MIT.</string>
 	<key>XLSourceDate</key>

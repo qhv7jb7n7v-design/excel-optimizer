@@ -1,0 +1,326 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "ui.menu.takeOpenWorkbook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the Workbook Open in Excel…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Взять книгу, открытую в Excel…"
+          }
+        }
+      }
+    },
+    "ui.take.asking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking Excel which workbook is open…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Спрашиваем у Excel, какая книга открыта…"
+          }
+        }
+      }
+    },
+    "ui.take.close": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Понятно"
+          }
+        }
+      }
+    },
+    "ui.take.denied.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open “System Settings → Privacy & Security → Automation”, find SheetSlim and turn on “Microsoft Excel”. Then try again. You can always choose the file yourself: that needs no permission."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте «Системные настройки → Конфиденциальность и безопасность → Автоматизация», найдите SheetSlim и включите «Microsoft Excel». Потом повторите. Выбрать файл самому можно всегда: для этого разрешение не нужно."
+          }
+        }
+      }
+    },
+    "ui.take.denied.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS does not let the app ask Excel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS не разрешает программе спросить у Excel"
+          }
+        }
+      }
+    },
+    "ui.take.failed.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The question to Excel ended with an error (code %1$@). Choose the file yourself or drag it onto the window."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вопрос к Excel закончился ошибкой (код %1$@). Выберите файл сами или перетащите его в окно."
+          }
+        }
+      }
+    },
+    "ui.take.failed.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not find out which workbook is open"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось узнать, какая книга открыта"
+          }
+        }
+      }
+    },
+    "ui.take.neverSaved.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no file on the disk to read yet. Save the workbook in Excel and try again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файла на диске пока нет, читать нечего. Сохраните книгу в Excel и повторите."
+          }
+        }
+      }
+    },
+    "ui.take.neverSaved.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workbook has never been saved"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта книга ещё ни разу не сохранена"
+          }
+        }
+      }
+    },
+    "ui.take.noAnswer.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It may be busy, or waiting for you: a cell is being edited or a window with a question is open. Finish that in Excel and try again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возможно, он занят или ждёт вас: открыта для правки ячейка или окно с вопросом. Закончите с этим в Excel и повторите."
+          }
+        }
+      }
+    },
+    "ui.take.noAnswer.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel is not answering"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel не отвечает"
+          }
+        }
+      }
+    },
+    "ui.take.noWorkbook.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the workbook in Excel and try again. Or choose the file yourself."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте книгу в Excel и повторите. Или выберите файл сами."
+          }
+        }
+      }
+    },
+    "ui.take.noWorkbook.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No workbook is open in Excel"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Excel нет открытой книги"
+          }
+        }
+      }
+    },
+    "ui.take.notRunning.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the workbook in Excel and try again. Or choose the file yourself."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Откройте книгу в Excel и повторите. Или выберите файл сами."
+          }
+        }
+      }
+    },
+    "ui.take.notRunning.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel is not running"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel не запущен"
+          }
+        }
+      }
+    },
+    "ui.take.online.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel opened it from OneDrive or SharePoint, and the app does not go online. If you have a OneDrive folder in Finder, choose the workbook there. Or save a copy to this Mac in Excel and choose the copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel открыл её из OneDrive или SharePoint, а программа в интернет не выходит. Если в Finder есть папка OneDrive, выберите книгу там. Или сохраните в Excel копию на этот Mac и выберите её."
+          }
+        }
+      }
+    },
+    "ui.take.online.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This workbook is stored online"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эта книга хранится в интернете"
+          }
+        }
+      }
+    },
+    "ui.take.panel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose “%1$@”, the workbook open in Excel, and click “Open”. macOS lets the app read only the files you choose yourself."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите «%1$@» – книгу, открытую в Excel, – и нажмите «Открыть». macOS разрешает программе читать только те файлы, которые вы выбрали сами."
+          }
+        }
+      }
+    },
+    "ui.take.settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Открыть настройки"
+          }
+        }
+      }
+    },
+    "ui.take.unsaved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel has unsaved changes in this workbook. The app reads the file from the disk and will not see them. To include them, save the workbook in Excel first."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Excel есть несохранённые изменения. Программа читает файл с диска и их не увидит. Чтобы учесть их, сначала сохраните книгу в Excel."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

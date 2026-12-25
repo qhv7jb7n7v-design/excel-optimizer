@@ -7,6 +7,8 @@ struct IntakeEmptyView: View {
     let notice: IntakeNotice?
     var isTargeted = false
     let choose: () -> Void
+    /// The workbook that is open in Excel; nil without Excel on the Mac.
+    var take: (() -> Void)?
     let dismiss: () -> Void
 
     var body: some View {
@@ -29,6 +31,11 @@ struct IntakeEmptyView: View {
             Button(localizer.t(.intakeChooseFile), action: choose)
                 .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
+            if let take {
+                // the second way in, quieter than the first
+                Button(localizer.t(.menuTakeOpenWorkbook), action: take)
+                    .buttonStyle(.link)
+            }
         }
         .padding(32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
