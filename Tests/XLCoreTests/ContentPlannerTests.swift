@@ -149,7 +149,6 @@ struct ContentPlannerTests {
             (edit(row, .setNamespace("urn:a")), edit(row, .setAttribute(height, "1"))),
             // below an element that goes
             (edit(row, .remove), edit(node(("sheetData", 0), ("row", 0), ("c", 1)), .setText("a"))),
-            (edit(row, .setNamespace("urn:a")), edit(node(("sheetData", 0), ("row", 0), ("c", 1)), .remove)),
             // one element under two names
             (edit(row, .setAttribute(height, "1")), edit(node(("sheetData", 0), ("c", 0)), .reorder([0]))),
         ]
@@ -178,6 +177,12 @@ struct ContentPlannerTests {
         ]
         let plan = try await Book().plan([fix(1, edits)])
         #expect(plan.parts.first?.edits.map(\.operation) == edits.map(\.operation))
+        // only the element itself changes its namespace
+        let nested = [
+            edit(row, .setNamespace("urn:a")),
+            edit(node(("sheetData", 0), ("row", 0), ("c", 0)), .setNamespace("urn:a")),
+        ]
+        #expect(try await Book().plan([fix(1, nested)]).parts.first?.edits.count == 2)
     }
 
     @Test func anOperationHasToGoWithItsSite() async throws {

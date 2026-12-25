@@ -25,8 +25,8 @@ public struct ContentPartPlan: Sendable, Hashable {
     ///
     /// What the planner guarantees:
     /// - every operation goes with its site, `reorder` holds each number from 0 once;
-    /// - an element that is removed, gets a new text or another namespace has no edit below it, and none beside it
-    ///   but attributes with a new text;
+    /// - an element that is removed or gets a new text has no edit below it; beside a new text there are only
+    ///   attributes, beside a removal or a new namespace nothing;
     /// - an element has at most one `reorder`, without an `insert`; its children may have edits of their own;
     /// - one edit for an attribute, one for a field of a cell, and none beside `CellField.content`.
     public let edits: [PlannedContentEdit]
@@ -200,7 +200,8 @@ public struct ContentPlanner: Sendable {
         var hasInsert = false
         var hasReorder = false
         var hasText = false
-        var isWhole = false  // removed, or in another namespace
+        var isWhole = false  // removed, or in another namespace: nothing beside it
+        var isRemoved = false
         var previous: FixID?
         for (offset, edit) in group.enumerated() {
             var fits = !isWhole
@@ -219,12 +220,13 @@ public struct ContentPlanner: Sendable {
             case .remove, .setNamespace:
                 fits = fits && offset == 0
                 isWhole = true
+                isRemoved = edit.operation == .remove
             case .setFormula, .setInlineString: fits = false
             }
             guard fits else { throw conflict(edit.fix, previous) }
             previous = edit.fix ?? previous
         }
-        return isWhole || hasText
+        return isRemoved || hasText
     }
 
     /// The core's own edits never meet each other, so one of the two is a fix.
