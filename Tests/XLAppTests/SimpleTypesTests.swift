@@ -26,6 +26,8 @@ import XLCore
         #expect(words.count >= Self.keys.count)
         for (key, text) in words {
             for word in ["риск", "risk", "пакет", "package", "calcChain", "операци", "operation", "SheetSlim"] {
+                // the one place that says whose fault it is
+                if word == "SheetSlim", key == UIKey.simpleCopyFailedCheck.rawValue { continue }
                 #expect(!text.localizedCaseInsensitiveContains(word), "\(key): \(word)")
             }
             #expect(text.firstMatch(of: try Regex("[A-Z]+-[0-9]{3}")) == nil, "\(key)")

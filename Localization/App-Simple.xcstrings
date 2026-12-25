@@ -81,6 +81,22 @@
         }
       }
     },
+    "ui.simple.compact.almost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It can hardly be made any smaller. There is no reason to save a copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уменьшить её почти нечем. Сохранять копию незачем."
+          }
+        }
+      }
+    },
     "ui.simple.compact.text": {
       "localizations": {
         "en": {
@@ -198,13 +214,29 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "After “%1$@” the copy would differ from the original workbook, so we did not save it."
+            "value": "The copy would differ from the original workbook, so we did not save it. The likely cause is “%1$@”."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "После действия «%1$@» копия отличалась бы от исходной книги, поэтому мы её не сохранили."
+            "value": "Копия отличалась бы от исходной книги, поэтому мы её не сохранили. Вероятная причина – действие «%1$@»."
+          }
+        }
+      }
+    },
+    "ui.simple.copy.failed.check": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy came out with an error, so we did not save it. This is a bug in SheetSlim, not in your workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия получилась с ошибкой, поэтому мы её не сохранили. Это ошибка SheetSlim, а не вашей книги."
           }
         }
       }
@@ -253,6 +285,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Файл будет только сжат, без остальной чистки."
+          }
+        }
+      }
+    },
+    "ui.simple.copy.failed.report": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you write to us about this error, you can attach the analysis report (“File → Export Report”). It holds the names of the file, sheets and tables and other names from the workbook: look through it before you send it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если вы напишете нам об этой ошибке, можно приложить отчёт анализа («Файл → Экспорт отчёта»). В нём есть имена файла, листов, таблиц и другие имена из книги: просмотрите его перед отправкой."
           }
         }
       }
@@ -449,6 +497,22 @@
         }
       }
     },
+    "ui.simple.found.nothingSelected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything that can be removed is turned off in the advanced view. Tick at least one action there."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В расширенном виде снято всё, что можно убрать. Отметьте там хотя бы одно действие."
+          }
+        }
+      }
+    },
     "ui.simple.found.title": {
       "localizations": {
         "en": {
@@ -561,6 +625,22 @@
         }
       }
     },
+    "ui.simple.noPlan.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We could not make an optimization plan"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось составить план оптимизации"
+          }
+        }
+      }
+    },
     "ui.simple.part.cells": {
       "localizations": {
         "en": {
@@ -637,6 +717,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Отметьте то, с чем согласны. Можно не отмечать ничего."
+          }
+        }
+      }
+    },
+    "ui.simple.perm.hintRequired": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first line is required, the rest is up to you."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первая строка обязательна, остальное – по желанию."
           }
         }
       }
@@ -801,6 +897,22 @@
         }
       }
     },
+    "ui.simple.q.names.macros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A macro that puts such a name together from pieces may stop working."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Макрос, который собирает такое имя из частей, может перестать работать."
+          }
+        }
+      }
+    },
     "ui.simple.q.names.text": {
       "localizations": {
         "en": {
@@ -877,6 +989,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Сбросить настройки принтера на листах: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.simple.q.rules.macros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A macro that refers to rules by number may work differently."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Макрос, который обращается к правилам по номеру, может сработать иначе."
           }
         }
       }

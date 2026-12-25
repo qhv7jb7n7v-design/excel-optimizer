@@ -251,7 +251,11 @@ private func jargon(in value: Any) throws -> [String] {
         #expect(found(.loading).title == l.t(.optimizeLoading))
         #expect(found(.noPlan("words")).lines.map(\.text) == ["words"])
         // compact, but the advanced view has something: it is not hidden
+        #expect(found(.noPlan("words")).title == l.t(.simpleNoPlanTitle))
         let compact = found(.compact)
+        #expect(compact.lines.map(\.text) == [l.t(.simpleCompactAlmost)])
+        let whole = presenter.found(.compact, plan: simplePlan(), screen: nil, report: report, hasMacros: false)
+        #expect(whole.lines.map(\.text) == [l.t(.simpleCompactText)])
         #expect(compact.title == l.t(.simpleCompactTitle))
         #expect(compact.details.last?.items.first?.title.contains(l.byteCount(400_000)) == true)
     }
@@ -283,12 +287,12 @@ private func jargon(in value: Any) throws -> [String] {
         for kind in kinds {
             for confirmation in WriteConfirmation.allCases {
                 let asked = question(kind, [links], grants: [confirmation], count: 3)
-                let text = presenter.consequence(asked, screen: nil)
+                let text = presenter.consequence(asked, screen: nil, hasMacros: true)
                 let words = own(kind, confirmation).map { l.t($0) } ?? warnings.warning(confirmation, sheets: 3)
                 #expect(words.map(text.contains) == true, "\(kind) \(confirmation): \(text)")
             }
             let all = presenter.consequence(
-                question(kind, grants: Set(WriteConfirmation.allCases), count: 3), screen: nil)
+                question(kind, grants: Set(WriteConfirmation.allCases), count: 3), screen: nil, hasMacros: true)
             for confirmation in WriteConfirmation.allCases {
                 let words = own(kind, confirmation).map { l.t($0) } ?? warnings.warning(confirmation, sheets: 3)
                 #expect(words.map(all.contains) == true, "\(kind) \(confirmation)")
@@ -315,7 +319,7 @@ private func jargon(in value: Any) throws -> [String] {
             let question = question(.fromAdvanced, [opportunity.id], grants: Set(opportunity.confirmations))
             let shown = SimplePresenter(language: .ru).permissions(
                 simplePlan([pack], [question]), selection: [opportunity.id], isSignatureTicked: false,
-                showsSignatureHint: false, screen: screen)
+                showsSignatureHint: false, screen: screen, hasMacros: false)
             let row = try #require(shown.advanced.first)
             #expect(shown.questions.isEmpty && shown.advancedTitle != nil && row.isOn)
             #expect(row.title == PlanPresenter(language: .ru).cardTitle(opportunity.id))
@@ -335,11 +339,11 @@ private func jargon(in value: Any) throws -> [String] {
     func theQuestionsReadAsTheirKind(language: ReportLanguage) throws {
         let l = Localizer(language: language)
         let presenter = SimplePresenter(language: language)
-        func row(_ question: SimpleQuestion) throws -> SimpleQuestionRow {
+        func row(_ question: SimpleQuestion, hasMacros: Bool = false) throws -> SimpleQuestionRow {
             try #require(
                 presenter.permissions(
                     simplePlan([], [question]), selection: [links], isSignatureTicked: false,
-                    showsSignatureHint: false, screen: nil
+                    showsSignatureHint: false, screen: nil, hasMacros: hasMacros
                 ).questions.first)
         }
         let both = try row(
@@ -362,6 +366,29 @@ private func jargon(in value: Any) throws -> [String] {
         #expect(alone.text == l.t(.optimizeWarnExternalLinkRemoval))
         #expect(try row(question(.printer, count: 4)).title == l.t(.simpleQPrinterTitle, [.integer(4)]))
         #expect(try row(question(.rules)).title == l.t(.optimizeOpRange003Title))
+
+        // what only a workbook with macros may lose
+        let named = question(.names, grants: [.definedNameRemoval], count: 5)
+        #expect(try row(named, hasMacros: true).text.hasSuffix(l.t(.simpleQNamesMacros)))
+        #expect(
+            !(try row(question(.names, [links], links: 1), hasMacros: true).text.contains(l.t(.simpleQNamesMacros))))
+        #expect(try row(question(.rules), hasMacros: true).text.hasSuffix(l.t(.simpleQRulesMacros)))
+        #expect(try row(question(.rules)).text == l.t(.simpleQRulesText))
+    }
+
+    /// The card of the names knows of the macros: read, or not.
+    @Test(arguments: [
+        ("NAME-001/neg_vba_names.xlsm", false), ("NAME-001/neg_vba_unreadable_used.xlsm", true),
+    ])
+    func theQuestionAboutNamesSaysWhatMacrosHide(fixture: String, isUnreadable: Bool) async throws {
+        let l = Localizer(language: .ru)
+        let book = try await PlannedBook(fixture, optimizers: ModuleCatalog.optimizers05)
+        let screen = PlanPresenter(language: .ru).screen(await book.input())
+        try #require(screen.cards.contains { $0.id == NameCardID.card })
+        let text = SimplePresenter(language: .ru).consequence(
+            question(.names, grants: [.definedNameRemoval], count: 1), screen: screen, hasMacros: false)
+        let unreadable = l.string("finding.NAME-001.vbaUnreadable")
+        #expect(text.hasSuffix(isUnreadable ? unreadable : l.t(.simpleQNamesMacros)))
     }
 
     @Test(arguments: languages)
@@ -370,7 +397,8 @@ private func jargon(in value: Any) throws -> [String] {
         let presenter = SimplePresenter(language: language)
         func screen(_ plan: SimplePlan, ticked: Bool, hint: Bool) -> SimplePermissionsScreen {
             presenter.permissions(
-                plan, selection: [], isSignatureTicked: ticked, showsSignatureHint: hint, screen: nil)
+                plan, selection: [], isSignatureTicked: ticked, showsSignatureHint: hint, screen: nil,
+                hasMacros: false)
         }
         let only = screen(simplePlan([pack], [signature], advancedBytes: 0), ticked: true, hint: false)
         #expect(only.title == l.t(.simplePermTitleSigned) && only.hint == nil && only.rest == nil)
@@ -379,7 +407,9 @@ private func jargon(in value: Any) throws -> [String] {
 
         let more = screen(
             simplePlan([pack], [signature, question(.rules)], advancedBytes: 9), ticked: false, hint: true)
-        #expect(more.title == l.t(.simplePermTitle) && more.hint == l.t(.simplePermHint))
+        #expect(more.title == l.t(.simplePermTitle) && more.hint == l.t(.simplePermHintRequired))
+        let free = screen(simplePlan([pack], [question(.rules)]), ticked: false, hint: false)
+        #expect(free.hint == l.t(.simplePermHint))
         #expect(more.questions.first?.isOn == false && more.signatureHint == l.t(.simpleQSignedHint))
         #expect(more.rest?.title == l.t(.simpleMore))
     }
@@ -509,6 +539,12 @@ private func jargon(in value: Any) throws -> [String] {
             #expect(!stopped.reason.isEmpty)
             #expect(try jargon(in: stopped) == [], "\(failure)")
         }
+        let damaged = presenter.copy(
+            .failed(.execution(.validationFailed(l1)), retry: .packOnly), plan: nil, hasMacros: false)
+        guard case .stopped(let stopped) = damaged else { return }
+        let l = Localizer(language: language)
+        #expect(stopped.reason == l.t(.simpleCopyFailedCheck))
+        #expect(stopped.details?.items.first?.title == l.t(.simpleCopyFailedReport))
     }
 
     // MARK: Frame
@@ -556,6 +592,11 @@ private func jargon(in value: Any) throws -> [String] {
         #expect(checking.primary?.isEnabled == false && checking.notice == l.t(.optimizeHintChecking))
         let empty = Self.chrome(.permissions, plan: asked, screen: planScreen([], canSave: false))
         #expect(empty.primary?.isEnabled == false && empty.notice == l.t(.simplePermNothingYet))
+        // everything is off in the advanced view and there is nothing to tick here, the signature does not count
+        for plan in [simplePlan(), simplePlan([pack], [signature])] {
+            let stuck = Self.chrome(.found, plan: plan, screen: planScreen([], canSave: false))
+            #expect(stuck.primary?.isEnabled == false && stuck.notice == l.t(.simpleFoundNothingSelected))
+        }
         // the way to the questions stays open: a tick there may give something to save
         let next = Self.chrome(.found, plan: asked, screen: planScreen([], canSave: false), notice: .writeCancelled)
         #expect(next.primary?.isEnabled == true && next.notice == l.t(.optimizeNoticeWriteCancelled))

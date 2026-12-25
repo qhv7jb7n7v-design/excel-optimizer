@@ -119,11 +119,13 @@ struct SimplePresenter: Sendable {
                 details: problems)
         case .noPlan(let words):
             return SimpleFoundScreen(
-                title: string(.simpleRefusedTitle), lines: [SimpleLine(text: words)], details: problems)
+                title: string(.simpleNoPlanTitle), lines: [SimpleLine(text: words)], details: problems)
         case .compact:
-            // "nothing was found" is not the whole truth when the advanced view has something to offer
+            // "nothing was found" is not true when the advanced view has something to offer
+            let isLeft = plan.map { !$0.advancedOnly.isEmpty || $0.advancedOnlyBytes > 0 } == true
             return SimpleFoundScreen(
-                title: string(.simpleCompactTitle), lines: [SimpleLine(text: string(.simpleCompactText))],
+                title: string(.simpleCompactTitle),
+                lines: [SimpleLine(text: string(isLeft ? .simpleCompactAlmost : .simpleCompactText))],
                 details: problems + [plan.flatMap(rest)].compactMap(\.self))
         case .optimizable:
             break
@@ -208,32 +210,36 @@ struct SimplePresenter: Sendable {
 
     // MARK: Step 3
 
-    /// `selection` is that of the model; the tick at the signature has no operation behind it.
+    /// `selection` is that of the model; the tick at the signature has no operation behind it. `hasMacros` adds what
+    /// a macro may lose to the questions about names and rules.
     func permissions(
         _ plan: SimplePlan, selection: Set<OpportunityID>, isSignatureTicked: Bool, showsSignatureHint: Bool,
-        screen: PlanScreen?
+        screen: PlanScreen?, hasMacros: Bool
     ) -> SimplePermissionsScreen {
         func rows(_ questions: [SimpleQuestion]) -> [SimpleQuestionRow] {
             questions.map { question in
                 let isOn =
                     question.kind == .signature
                     ? isSignatureTicked : !selection.isDisjoint(with: question.opportunities)
-                return row(question, isOn: isOn, screen: screen)
+                return row(question, isOn: isOn, screen: screen, hasMacros: hasMacros)
             }
         }
         let advanced = plan.questions.filter { $0.kind == .fromAdvanced }
         let signatureOnly = plan.questions.allSatisfy { $0.kind == .signature }
+        let hint: UIKey = plan.questions.contains(where: \.isRequired) ? .simplePermHintRequired : .simplePermHint
         return SimplePermissionsScreen(
             title: string(signatureOnly ? .simplePermTitleSigned : .simplePermTitle),
-            hint: signatureOnly ? nil : string(.simplePermHint),
+            hint: signatureOnly ? nil : string(hint),
             questions: rows(plan.questions.filter { $0.kind != .fromAdvanced }),
             advancedTitle: advanced.isEmpty ? nil : string(.simplePermFromAdvanced), advanced: rows(advanced),
             signatureHint: showsSignatureHint ? string(.simpleQSignedHint) : nil, rest: rest(plan))
     }
 
-    private func row(_ question: SimpleQuestion, isOn: Bool, screen: PlanScreen?) -> SimpleQuestionRow {
+    private func row(
+        _ question: SimpleQuestion, isOn: Bool, screen: PlanScreen?, hasMacros: Bool
+    ) -> SimpleQuestionRow {
         let title = title(question)
-        let text = consequence(question, screen: screen)
+        let text = consequence(question, screen: screen, hasMacros: hasMacros)
         let saved = question.savedBytes.flatMap { $0 > 0 ? localizer.byteCount($0) : nil }
         var spoken = title + ". " + text
         if let saved { spoken += " " + string(.optimizeFigureSpokenSaves, .literal(saved)) }
@@ -258,7 +264,7 @@ struct SimplePresenter: Sendable {
     }
 
     /// Everything the tick consents to: a confirmation without words of its own in the question gets those of the card.
-    func consequence(_ question: SimpleQuestion, screen: PlanScreen?) -> String {
+    func consequence(_ question: SimpleQuestion, screen: PlanScreen?, hasMacros: Bool) -> String {
         var words: [String] = []
         var said: Set<WriteConfirmation> = []
         func say(_ key: UIKey, _ covered: WriteConfirmation...) {
@@ -270,11 +276,16 @@ struct SimplePresenter: Sendable {
         case .names:
             // first: "this" is the title, not the loss named after it
             if question.fixesOpening { say(.simpleQNamesFixes) }
-            if question.count > 0 { say(.simpleQNamesText, .definedNameRemoval) }
+            if question.count > 0 {
+                say(.simpleQNamesText, .definedNameRemoval)
+                if let risk = macroRisk(screen, hasMacros: hasMacros) { words.append(risk) }
+            }
         case .futureFormat:
             say(.simpleQFormatText, .futureInputFormat)
             if question.grants.contains(.usedRangeChange) { say(.simpleQFormatMacros, .usedRangeChange) }
-        case .rules: say(.simpleQRulesText, .conditionalFormatMerge)
+        case .rules:
+            say(.simpleQRulesText, .conditionalFormatMerge)
+            if hasMacros { say(.simpleQRulesMacros) }
         case .printer: say(.simpleQPrinterText, .printerSettingsReset)
         case .macros: say(.simpleQMacrosText, .usedRangeChange, .macrosMayUseStyleNames)
         case .fromAdvanced: break
@@ -291,6 +302,17 @@ struct SimplePresenter: Sendable {
                 ? string(.simpleQSignedText) : confirmations.warning(grant, sheets: question.count)
         }
         return words.joined(separator: " ")
+    }
+
+    /// What the search for names cannot see. A name that a formula or a query may compose is not offered at all, or is
+    /// broken already; one that a macro composes is. The card of the names has the sentence of the module when the
+    /// macros could not be read.
+    private func macroRisk(_ screen: PlanScreen?, hasMacros: Bool) -> String? {
+        let warning = screen?.cards.first { $0.id == NameCardID.card }?.warning ?? ""
+        let unreadable = localizer.string("finding.NAME-001.vbaUnreadable")
+        if warning.contains(unreadable) { return unreadable }
+        let isWarned = warning.contains(localizer.string("finding.NAME-001.vba"))
+        return hasMacros || isWarned ? string(.simpleQNamesMacros) : nil
     }
 
     private func rest(_ plan: SimplePlan) -> SimpleDisclosure? {
@@ -378,7 +400,8 @@ struct SimplePresenter: Sendable {
 
     private func stopped(_ failure: OptimizeFailure, retry: SimpleRetry?, plan: SimplePlan?) -> SimpleStopped {
         let shown = failures.presentation(failure)
-        let details = Self.isInternal(failure) ? [] : shown.details
+        var details = Self.isInternal(failure) ? [] : shown.details
+        if Self.isDamagedCopy(failure, shown) { details.insert(string(.simpleCopyFailedReport), at: 0) }
         return SimpleStopped(
             title: string(.simpleCopyFailedTitle), reason: reason(failure, shown, retry: retry, plan: plan),
             assurance: assurance(failure, shown, retry: retry),
@@ -397,6 +420,7 @@ struct SimplePresenter: Sendable {
             let asked = plan?.questions.first { $0.opportunities == [id] }.map(title)
             return string(.simpleCopyFailedAfter, .literal(asked ?? titles.cardTitle(id)))
         }
+        if Self.isDamagedCopy(failure, shown) { return string(.simpleCopyFailedCheck) }
         guard case .execution(let error) = failure else { return shown.body }
         switch error {
         // their own words speak of operations and of the plan of the advanced view
@@ -422,6 +446,12 @@ struct SimplePresenter: Sendable {
         case .packOnly?: return string(safe) + " " + string(.simpleCopyFailedPackOnlyNote)
         case nil: return string(safe)
         }
+    }
+
+    /// The check of the file itself (L1) failed, and not because the original changed.
+    private static func isDamagedCopy(_ failure: OptimizeFailure, _ shown: ExecutionFailurePresentation) -> Bool {
+        guard case .execution(.validationFailed) = failure else { return false }
+        return shown.action != .reopenSource
     }
 
     /// The details of a program error are the values of its types, with the codes of the operations.
@@ -476,8 +506,10 @@ struct SimplePresenter: Sendable {
             row.blocked = string(.optimizeHintChecking)
         }
         let asksNext = input.step != .permissions && input.plan?.needsPermissions == true
-        if !asksNext, row.blocked == nil, input.screen?.canSave != true {
-            row.blocked = string(.simplePermNothingYet)
+        // everything is turned off in the advanced view, and here there is nothing to tick
+        let isStuck = input.plan?.questions.allSatisfy { $0.kind == .signature } != false
+        if row.blocked == nil, input.screen?.canSave != true, isStuck || !asksNext {
+            row.blocked = string(isStuck ? .simpleFoundNothingSelected : .simplePermNothingYet)
         }
         row.primary = button(
             asksNext ? .simpleNext : .simpleSave, asksNext ? .next : .save, isEnabled: row.blocked == nil)

@@ -241,7 +241,7 @@ private struct ManyStyles: Optimizer {
         #expect(asked == [.namedStyleMerge])
         // add-ins, macros and Ctrl+End are said before the word is given
         let question = ConfirmationPresenter(language: language).item(.namedStyleMerge, sheets: 0).text
-        for word in ru ? ["Надстройки", "молча", "Ctrl+End"] : ["Add-ins", "silently", "Ctrl+End"] {
+        for word in ru ? ["Надстройка", "молча", "Ctrl+End"] : ["add-in", "silently", "Ctrl+End"] {
             #expect(question.contains(word), "\(word)")
         }
 

@@ -282,13 +282,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On sheets without data, empty cells that show nothing will be removed together with their format. The sheets look the same now. If a sheet is a blank form, data entered into it later may get the default format: for example, a date will show as a number, and a code will lose its leading zeros. Check that the workbook has no such forms. The original file does not change."
+            "value": "The sheets will look the same. On sheets without data we will remove empty cells that show nothing, together with their format. Leave this off if there are blank forms or templates to fill in among these sheets: the formats set in them in advance will be lost, and 00123, for example, may turn into 123. The original file does not change."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "На листах без данных будут удалены пустые ячейки, в которых ничего не видно, вместе с их форматом. Сейчас листы выглядят так же. Если это бланк, данные, введённые в него позже, могут получить обычный формат: например, дата отобразится как число, а код потеряет ведущие нули. Проверьте, что таких бланков в книге нет. Исходный файл не изменится."
+            "value": "Листы будут выглядеть так же. На листах без данных уберём пустые ячейки, в которых ничего не видно, вместе с их форматом. Не отмечайте, если среди этих листов есть бланки или шаблоны для заполнения: пропадут их заранее заданные форматы, и, например, 00123 может превратиться в 123. Исходный файл не изменится."
           }
         }
       }
@@ -330,13 +330,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Identical conditional formatting rules will be merged. Cells will look the same and the order of the rules is kept. Editing a merged rule changes its whole range at once. If macros refer to rules by number, check that they still work."
+            "value": "Cells will look the same, and the order of the rules is kept. Leave this off if you plan to change colors in separate areas: they will share one rule, and editing it changes its whole range at once. A macro that refers to rules by number may work differently."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Одинаковые правила условного форматирования будут объединены. Ячейки будут выглядеть так же, порядок правил сохранится. Правка общего правила изменит сразу весь его диапазон. Если макросы обращаются к правилам по номеру, проверьте их работу."
+            "value": "Ячейки будут выглядеть так же, порядок правил сохранится. Не отмечайте, если собираетесь менять цвета на отдельных участках: у них станет одно общее правило, и его правка изменит сразу весь диапазон. Макрос, который обращается к правилам по номеру, может сработать иначе."
           }
         }
       }
@@ -378,13 +378,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "If other workbooks, Word documents or queries refer to these names, they will show an error."
+            "value": "These are cell names that the workbook itself does not use. Leave this off if another workbook, a Word document or a query refers to them: it will show an error."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Если на эти имена ссылаются другие книги, документы Word или запросы, там появится ошибка."
+            "value": "Это названия ячеек, которыми сама книга не пользуется. Не отмечайте, если на них ссылается другая книга, документ Word или запрос: там появится ошибка."
           }
         }
       }
@@ -410,13 +410,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "External links that nothing refers to will be removed, with the saved data of those workbooks."
+            "value": "We will remove links to other workbooks that nothing in this workbook refers to. The values that the workbook remembers from them will go too. Leave this off if you still need those values."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Будут удалены внешние связи, на которые ничто не ссылается, и сохранённые данные этих книг."
+            "value": "Уберём связи с другими книгами, на которые в этой книге ничто не ссылается. Вместе с ними пропадут значения, которые книга запомнила из них. Не отмечайте, если эти значения вам ещё нужны."
           }
         }
       }
@@ -442,13 +442,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The format set in advance for empty rows below the data and for some of the empty columns to the right of it will be removed. The sheet looks the same now. But data entered there later may get the default format: for example, a date will show as a number, and a code will lose its leading zeros. Column widths, row heights, fills and borders are kept."
+            "value": "The sheet will look the same: column widths, row heights, fills and borders stay. We will remove the format set in advance for empty rows below the data and for some of the empty columns to the right. Leave this off if you will add data there: you will have to set the format again, and 00123 may turn into 123."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Будет убран формат, заранее заданный для пустых строк ниже данных и части пустых столбцов правее данных. Сейчас лист выглядит так же. Но если позже ввести туда данные, они могут получить обычный формат: например, дата отобразится как число, а код потеряет ведущие нули. Ширина столбцов, высота строк, заливка и границы останутся."
+            "value": "Лист будет выглядеть так же: ширина столбцов, высота строк, заливка и границы останутся. Уберём формат, заранее заданный для пустых строк ниже данных и части пустых столбцов правее. Не отмечайте, если будете дописывать туда данные: формат придётся задать заново, а 00123 может превратиться в 123."
           }
         }
       }
@@ -474,13 +474,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Iterative calculation is on in this workbook, or we could not check it. Excel rebuilds the calculation chain itself, but with iterations the order of recalculation can affect the results. Formulas and values in the copy do not change."
+            "value": "Formulas and values in the copy do not change. But iterative calculation is on in this workbook, or we could not check it: Excel will build the order of calculation again, and the results may differ after a recalculation. Leave this off if you cannot compare the results."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В книге включён итеративный расчёт, или мы не смогли это проверить. Excel восстановит цепочку вычислений сам, но при итерациях порядок пересчёта может повлиять на результат. Формулы и значения в копии не меняются."
+            "value": "Формулы и значения в копии не изменятся. Но в книге включён итеративный расчёт, или мы не смогли это проверить: Excel заново составит порядок вычислений, и после пересчёта результат может стать другим. Не отмечайте, если не сможете сверить результаты."
           }
         }
       }
@@ -506,13 +506,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Some styles will be gone. A macro that refers to one of them by name will stop with an error. Check the macros in the copy."
+            "value": "Cells will look the same, but some styles will be gone from the workbook. Leave this off if you cannot check the macros on the copy: a macro that refers to one of these styles by name will stop with an error."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Некоторые стили исчезнут из книги. Если макрос обращается к такому стилю по имени, он остановится с ошибкой. Проверьте работу макросов в копии."
+            "value": "Вид ячеек не изменится, но некоторые стили исчезнут из книги. Не отмечайте, если не сможете проверить макросы на копии: макрос, который обращается к такому стилю по имени, остановится с ошибкой."
           }
         }
       }
@@ -538,13 +538,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Identical styles become one. Cells will look the same, but editing that style will change all of them at once. Add-ins and macros that look a style up by name may not find it, or may silently get another answer. After a merge into the Normal style, Ctrl+End may stop earlier."
+            "value": "Cells will look the same, but identical styles become one. Leave this off if you plan to change these styles separately: an edit will change all their cells at once. An add-in or a macro that looks a style up by name may not find it, or may silently get another answer. After a merge into the Normal style, Ctrl+End may stop earlier."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Одинаковые стили станут одним. Ячейки будут выглядеть так же, но правка этого стиля изменит их все сразу. Надстройки и макросы, которые ищут стиль по имени, могут его не найти или молча получить другой ответ. После объединения со стилем «Обычный» Ctrl+End может останавливаться ближе."
+            "value": "Ячейки будут выглядеть так же, но одинаковые стили станут одним. Не отмечайте, если собираетесь менять эти стили по отдельности: правка изменит сразу все их ячейки. Надстройка или макрос, который ищет стиль по имени, может его не найти или молча получить другой ответ. После объединения со стилем «Обычный» Ctrl+End может останавливаться ближе."
           }
         }
       }
@@ -570,13 +570,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "They may have been made for navigation, for another workbook or by an add-in that keeps its settings there."
+            "value": "These are ordinary and hidden names that the workbook itself does not use. Leave this off if you use them to go to places in the workbook, if another workbook refers to them, or if an add-in keeps its settings in them: all of that will stop working."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Их могли завести для навигации, для другой книги или надстройка хранит в них настройки."
+            "value": "Это обычные и скрытые имена, которыми сама книга не пользуется. Не отмечайте, если по ним переходят к нужным местам, если на них ссылается другая книга или если надстройка хранит в них свои настройки: всё это перестанет работать."
           }
         }
       }
@@ -602,13 +602,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Printer driver settings will be reset on sheets: %1$lld (for example, tray and duplex). Paper size, orientation, scaling and margins are kept. Excel creates the settings again the next time you set up printing. We have not checked how this affects printing: try printing from the copy."
+            "value": "Printer driver settings will be reset on sheets: %1$lld. Paper, orientation, scaling and margins stay. Leave this off if you print from a special tray or on both sides: you will have to set that again. We have not tested printing: try printing the copy."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Будут сброшены настройки драйвера принтера на листах: %1$lld (например, лоток и двусторонняя печать). Размер бумаги, ориентация, масштаб и поля сохранятся. Excel создаст настройки заново при следующей настройке печати. Как это скажется на печати, мы не проверяли: проверьте её на копии."
+            "value": "Настройки драйвера принтера сбросятся на листах: %1$lld. Бумага, ориентация, масштаб и поля останутся. Не отмечайте, если печатаете из особого лотка или на двух сторонах: это придётся настроить заново. Печать мы не проверяли: попробуйте напечатать копию."
           }
         }
       }
@@ -650,13 +650,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The workbook is signed. In the optimized copy the signature becomes invalid; the original file and its signature do not change."
+            "value": "The workbook is signed. In any changed copy the signature stops being valid. The original file and its signature stay as they are."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Книга подписана. В оптимизированной копии подпись станет недействительной; исходный файл и его подпись не меняются."
+            "value": "Книга подписана. В любой изменённой копии подпись перестаёт действовать. Исходный файл и его подпись останутся как были."
           }
         }
       }
@@ -682,13 +682,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This workbook has macros, and the area of a sheet that holds data and formats may get smaller. A macro that looks for the last row, or reads the format of empty cells, may go through fewer rows or get another answer. Check the macros on the copy."
+            "value": "This workbook has macros, and the area of a sheet that holds data and formats may get smaller. Leave this off if you cannot check the macros on the copy: a macro that looks for the last row, or reads the format of empty cells, may go through fewer rows or get another answer."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "В книге есть макросы, а область листа с данными и форматами может стать меньше. Макрос, который ищет последнюю строку или читает формат пустых ячеек, может обработать меньше строк или получить другой ответ. Проверьте макросы на копии."
+            "value": "В книге есть макросы, а область листа с данными и форматами может стать меньше. Не отмечайте, если не сможете проверить макросы на копии: макрос, который ищет последнюю строку или читает формат пустых ячеек, может обработать меньше строк или получить другой ответ."
           }
         }
       }
@@ -2218,13 +2218,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave this out if the workbook has blank forms or templates to fill in."
+            "value": "Leave this out if the workbook has blank forms or templates to fill in: the formats set in them in advance will be lost."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Не выбирайте, если в книге есть бланки или шаблоны для заполнения."
+            "value": "Не выбирайте, если в книге есть бланки или шаблоны для заполнения: пропадут их заранее заданные форматы."
           }
         }
       }
@@ -2266,13 +2266,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The saved data of those workbooks goes with the links."
+            "value": "The values that the workbook remembers from the links will go with them."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Вместе со связями пропадут сохранённые данные этих книг."
+            "value": "Вместе со связями пропадут значения, которые книга запомнила из них."
           }
         }
       }
