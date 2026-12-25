@@ -7,42 +7,97 @@ All notable changes by version. Full release notes (RU/EN) are in [docs/release-
 
 ## [1.0.0]
 
-- **`xlopt` не заменяет существующий файл без `--overwrite`: теперь и отчёт** (`--out` у `analyze`, `--report` у остальных).
-  Без опции — код 73 до начала работы. Сценарии, которые пишут отчёт на место старого, нужно дополнить. / **`xlopt` does
-  not replace an existing file without `--overwrite`, a report included** (`--out` of `analyze`, `--report` of the others).
-  Without the option the code is 73, before the work begins. Scripts that write a report over an old one need the option.
-- Копия книги получает права исходного файла, не шире; пока она пишется, её может открыть только владелец. `xlopt`
-  переносит и отметку macOS «файл из интернета». / A copy of a workbook gets the permissions of the original file, never
-  wider ones; while it is being written, only its owner can open it. `xlopt` also carries over the macOS mark of a file from
-  the Internet.
-- Отчёт и список удалённого тоже открыты не шире, чем сама книга, а при сравнении двух книг – чем более закрытая из них.
-  Замена старого отчёта его прав не расширяет. Так же сохраняет отчёты приложение. / The report and the list of what was
-  removed are no more open than the workbook either, and for two compared workbooks than the more closed of them.
-  Replacing an old report does not widen its permissions. The app saves its reports the same way.
+«Стабильная»: новых операций нет. Экраны понятнее, книги со множеством стилей анализируются быстрее, необычные файлы
+не мешают работе. / “Stable”: no new operations. The screens are clearer, workbooks with very many styles are analyzed
+faster, and unusual files do not get in the way.
+
+### Приложение / The app
+
+- «Обзор»: кнопка «Оптимизировать книгу…» и строка о том, на сколько примерно можно уменьшить файл (если это хотя бы
+  1 %). Там же предупреждение, если Excel может не открыть книгу. Раздел «Оптимизация» стоит сразу после «Обзора». /
+  “Overview”: the button “Optimize the Workbook…” and a line about how much smaller the file can be, roughly (if it is
+  at least 1%). A warning is there too if Excel may not open the workbook. “Optimization” comes right after
+  “Overview”.
+- Карточки операций названы по тому, что они делают. Вместо уровня риска – пометка «нужно подтверждение» у тех
+  операций, о которых программа спросит. Одна большая цифра итога, остальные – под «Как посчитано». Все причины, по
+  которым что-то не меняется, – в одном списке «Что останется как есть и почему». / The cards of operations are named
+  by what they do. Instead of a risk level, the operations the app will ask about are marked “needs confirmation”. One
+  large figure for the total, the others under “How it is counted”. Every reason why something does not change is in
+  one list, “What stays as it is, and why”.
+- Экран результата говорит, что проверено: сначала листы, потом файл, и напоминает, что в Excel программа копию не
+  открывала. Enter открывает копию в Excel. / The result screen says what was checked, the sheets first, then the
+  file, and reminds you that the app did not open the copy in Excel. Enter opens the copy in Excel.
+- Стартовый экран объясняет, что будет с книгой, а ход анализа описан простыми словами. / The start screen explains
+  what will happen to the workbook, and the progress of the analysis is told in plain words.
+- «Проблемы»: ошибки в ячейках названы так, как их показывает русский Excel (`#ПЕРЕНОС!`, `#ВЫЧИСЛ!`, `#ЗАНЯТО!` и
+  другие, `#ССЫЛКА!` вместо `#REF!`). `#ДЕЛ/0!` и подобные ошибки больше не стоят под «Предупреждением» вместе с
+  `#ИМЯ?`. / “Problems”: in Russian, errors in cells are called as the Russian Excel shows them. `#DIV/0!` and the
+  like no longer stand under “Warning” together with `#NAME?`.
+
+### Анализ, оптимизация и проверка / Analysis, optimization and checks
+
+- Книги с тысячами стилей анализируются быстрее и занимают меньше памяти. / Workbooks with thousands of styles are
+  analyzed faster and take less memory.
+- Высота строк в Excel для Windows: на листе, где задана общая высота строк, в строке теперь остаётся одна пустая
+  ячейка, а у строки без ячеек – её стиль. Раньше такие строки могли стать немного выше. `xlopt validate` тоже видит
+  эту разницу, поэтому в копии такой книги, сделанной прежней версией, может назвать отличие. / Row heights in Excel
+  for Windows: on a sheet with a row height of its own, one empty cell of a row now stays, and a row without cells
+  keeps its style. Before, such rows could become slightly taller. `xlopt validate` sees this difference too, so it
+  may report it for a copy of such a workbook made by an earlier version.
+- Стиль ячейки, названный в сводной таблице или в незнакомой разметке, считается используемым и не удаляется. / A cell
+  style named by a PivotTable or in unknown markup counts as used and is not removed.
+- Объединение стилей: `GET.CELL` и `EVALUATE` ищутся там, где может стоять формула, и находятся в необычной записи. Те
+  же слова в обычном тексте ячейки, фигуры или диаграммы больше не мешают, если в книге нет макросов. / Merging of
+  styles: `GET.CELL` and `EVALUATE` are looked for where a formula may stand, and are found in an unusual notation
+  too. The same words in the plain text of a cell, a shape or a chart no longer get in the way, unless the workbook
+  has macros.
+- Необычные файлы: у чтения появились новые пределы, в том числе для книг с необычно большими тегами, а долгое
+  сравнение правил ограничено на всю книгу и сразу отменяется. То, что в пределы не поместилось, программа не меняет.
+  Книга с редким устройством архива открывается только для анализа, а не заканчивается внутренней ошибкой. / Unusual
+  files: reading has new limits, for workbooks with unusually large tags among others; the comparison of rules is
+  limited for the whole workbook, and it is cancelled at once. What does not fit the limits is not changed. A workbook
+  with a rare archive structure is open for analysis only instead of ending in an internal error.
+- Если связанная с листом часть не читается в этих пределах, лист не чистится. / If a part related to a sheet cannot
+  be read within these limits, the sheet is not cleaned.
 - Если свойства документа (`docProps/app.xml`, `docProps/core.xml`) повреждены, удаление имён и связей не предлагается, а
   отчёт называет причину. Раньше из-за этого не сохранялась вся копия. / If the properties of the document
   (`docProps/app.xml`, `docProps/core.xml`) are damaged, the removal of names and links is not offered, and the report says
   why. Before, the whole copy was refused.
-- Ctrl+C после записи копии больше не говорит «файл не записан»: копия остаётся, отчёт и список удалённого дописываются. Если
-  отчёт записать нельзя, `xlopt` скажет, где лежит копия, и вернёт новый код 74, а не 73; папку отчёта он проверяет до
-  начала работы. / Ctrl+C after the copy is written no longer says that nothing was
-  written: the copy stays, and the report and the list of what was removed are still written. If the report cannot be
-  written, `xlopt` says where the copy is and returns the new code 74, not 73; it checks the folder of the report before
-  it begins to work.
-- SIGTERM и закрытие терминала прерывают `xlopt` так же, как Ctrl+C: временный файл убирается, коды 143 и 129. / SIGTERM and
-  closing the terminal interrupt `xlopt` as Ctrl+C does: the temporary file is removed, the codes are 143 and 129.
+- Копия книги получает права исходного файла, не шире; пока она пишется, её может открыть только владелец. Отчёты и
+  списки имён открыты не шире, чем сама книга, а при сравнении двух книг – чем более закрытая из них. Замена старого
+  отчёта его прав не расширяет. / A copy of a workbook gets the permissions of the original file, never wider ones;
+  while it is being written, only its owner can open it. Reports and lists of names are no more open than the
+  workbook, and for two compared workbooks than the more closed of them. Replacing an old report does not widen its
+  permissions.
+- Комментарий в списке имён больше не называется повреждением части. / A comment in the list of names is no longer
+  called damage.
+
+### xlopt
+
+- **`xlopt` не заменяет существующий файл без `--overwrite`: теперь и отчёт** (`--out` у `analyze`, `--report` у
+  остальных). Без опции – код 73 до начала работы. Сценарии, которые пишут отчёт на место старого, нужно дополнить. /
+  **`xlopt` does not replace an existing file without `--overwrite`, a report included** (`--out` of `analyze`,
+  `--report` of the others). Without the option the code is 73, before the work begins. Scripts that write a report
+  over an old one need the option.
+- Новый код 74: копия записана, а отчёт или список удалённого – нет; `xlopt` скажет, где лежит копия. Папку отчёта он
+  проверяет до начала работы. / New code 74: the copy is written, but the report or the list of what was removed is
+  not; `xlopt` says where the copy is. It checks the folder of the report before it begins to work.
+- Ctrl+C после записи копии больше не говорит «файл не записан»: копия остаётся, отчёт и список дописываются. SIGTERM
+  и закрытие терминала прерывают работу так же: временный файл убирается, коды 143 и 129. / Ctrl+C after the copy is
+  written no longer says that nothing was written: the copy stays, and the report and the list are still written.
+  SIGTERM and closing the terminal interrupt the work in the same way: the temporary file is removed, the codes are
+  143 and 129.
 - `xlopt optimize` предупреждает, если книга может не открыться в Excel. / `xlopt optimize` warns if the workbook may not
   open in Excel.
+- Копия получает и отметку macOS «файл из интернета», если она есть у исходного файла. / The copy also gets the macOS
+  mark of a file from the Internet if the original has it.
 - Управляющие символы и символы направления текста из имён в книге: в JSON записываются как `\uXXXX`, в Markdown
   заменяются. Адреса в именах не становятся ссылками в отчёте Markdown. / Control characters and characters that turn the
   direction of text in names from the workbook: written as `\uXXXX` in JSON, replaced in Markdown. Addresses in names do not
   become links in the Markdown report.
-- Тексты точнее. Справка `validate` говорит, что невидимые форматы пустых ячеек не сравниваются. Комментарий в списке имён
-  больше не называется повреждением части. `#ДЕЛ/0!` и подобные ошибки в «Проблемах» не стоят под «Предупреждением» вместе
-  с `#ИМЯ?`. / Texts say it better. The help of `validate` says that formats of empty cells that show nothing are not
-  compared. A comment in the list of names is no longer called damage. `#DIV/0!` and the like do not stand under "Warning"
-  together with `#NAME?` in "Problems".
-- `xlopt --help --lang ru` показывает справку на нужном языке. / `xlopt --help --lang ru` shows the help in that language.
+- Справка `validate` говорит, что невидимые форматы пустых ячеек не сравниваются. `xlopt --help --lang ru` показывает
+  справку на нужном языке. / The help of `validate` says that formats of empty cells that show nothing are not
+  compared. `xlopt --help --lang ru` shows the help in that language.
 
 ## [0.5.0]
 
