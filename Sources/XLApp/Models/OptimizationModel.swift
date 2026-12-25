@@ -270,7 +270,7 @@ public final class OptimizationModel {
     func namesList() async -> NamesListModel? {
         guard let proposal, let listed = await service.listSource(), !isShutDown else { return nil }
         openList?.close()
-        openList = NamesListModel(source: listed, opportunities: proposal.opportunities)
+        openList = NamesListModel(source: listed, readers: source.readers, opportunities: proposal.opportunities)
         return openList
     }
 

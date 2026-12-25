@@ -15,6 +15,10 @@ All notable changes by version. Full release notes (RU/EN) are in [docs/release-
   переносит и отметку macOS «файл из интернета». / A copy of a workbook gets the permissions of the original file, never
   wider ones; while it is being written, only its owner can open it. `xlopt` also carries over the macOS mark of a file from
   the Internet.
+- Отчёт и список удалённого тоже открыты не шире, чем сама книга, а при сравнении двух книг – чем более закрытая из них.
+  Замена старого отчёта его прав не расширяет. Так же сохраняет отчёты приложение. / The report and the list of what was
+  removed are no more open than the workbook either, and for two compared workbooks than the more closed of them.
+  Replacing an old report does not widen its permissions. The app saves its reports the same way.
 - Если свойства документа (`docProps/app.xml`, `docProps/core.xml`) повреждены, удаление имён и связей не предлагается, а
   отчёт называет причину. Раньше из-за этого не сохранялась вся копия. / If the properties of the document
   (`docProps/app.xml`, `docProps/core.xml`) are damaged, the removal of names and links is not offered, and the report says

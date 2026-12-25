@@ -16,6 +16,27 @@ public enum ProtectionLoss: String, Codable, Sendable, CaseIterable {
     case quarantine
 }
 
+/// Who may read and write a file, as far as its permissions say.
+package struct FileReaders: Sendable, Equatable {
+    fileprivate let mode: mode_t
+    fileprivate let group: gid_t
+
+    /// Its owner alone.
+    package static let owner = FileReaders(mode: 0o600, group: 0)
+
+    private init(mode: mode_t, group: gid_t) {
+        self.mode = mode
+        self.group = group
+    }
+
+    /// Links followed. nil when there is no such file or nothing can be said about it.
+    package init?(path: String) {
+        var status = stat()
+        guard stat(path, &status) == 0 else { return nil }
+        self.init(mode: status.st_mode, group: status.st_gid)
+    }
+}
+
 /// The copy of a workbook is as closed as the workbook: its permissions, never wider, and the quarantine mark of macOS.
 /// Access lists and other attributes stay behind.
 package enum FileProtection {
@@ -35,6 +56,27 @@ package enum FileProtection {
         }
         if !carryQuarantine(from: source, to: copy) { losses.append(.quarantine) }
         return losses
+    }
+
+    /// For a file that tells about workbooks: a report has the names of their sheets. No more open than the most closed
+    /// of `files` and than any other new file. Called before the file, created for its owner alone, takes its name;
+    /// it stays closed if this fails.
+    package static func limit(_ descriptor: Int32, to files: [FileReaders]) {
+        var made = stat()
+        guard fstat(descriptor, &made) == 0 else { return }
+        let mode = files.reduce(0o666 & ~mask) { mode, file in
+            var source = stat()
+            source.st_mode = file.mode
+            source.st_gid = file.group
+            return mode & permissions(of: source, group: made.st_gid, mask: mask)
+        }
+        _ = fchmod(descriptor, mode | 0o600)
+    }
+
+    /// The same for a file that is already in its place.
+    package static func limit(_ file: URL, to files: [FileReaders]) {
+        guard let file = try? ReadOnlyFile(url: file) else { return }
+        limit(file.descriptor, to: files)
     }
 
     /// Reading and writing only, and always both for the owner: a copy of a locked file can be changed.

@@ -44,6 +44,37 @@ import Testing
         #expect(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int == 0o600)
     }
 
+    /// A report tells about its workbooks: the most closed of them decides, and no umask is widened.
+    @Test func aReportIsAsClosedAsTheMostClosedWorkbook() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func mode(_ url: URL) throws -> Int? {
+            try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int
+        }
+        func readers(_ mode: Int) throws -> FileReaders {
+            let url = folder.appending(path: UUID().uuidString)
+            try Data().write(to: url)
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
+            return try #require(FileReaders(path: url.path))
+        }
+        func report(_ files: [FileReaders]) throws -> Int? {
+            let url = folder.appending(path: UUID().uuidString)
+            let file = try OutputFile(creating: url)
+            file.limitReaders(to: files)
+            try file.close()
+            return try mode(url)
+        }
+        let plain = folder.appending(path: "plain")
+        try Data().write(to: plain)
+        #expect(try report([]) == mode(plain))
+        #expect(try report([readers(0o666)]) == mode(plain))
+        #expect(try report([readers(0o644), readers(0o600)]) == 0o600)
+        #expect(try report([readers(0o640), readers(0o604)]) == 0o600)
+        #expect(try report([.owner]) == 0o600)
+        #expect(FileReaders(path: folder.appending(path: "none").path) == nil)
+    }
+
     @Test func aFailureIsToldAndNothingIsThrown() throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "xlopt-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: url) }

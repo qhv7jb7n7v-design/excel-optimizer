@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XLCore
+import XLPackage
 import XLReport
 
 /// The sheet with the names and links the plan can remove: a search, the group, and the list saved to a file through
@@ -142,7 +143,7 @@ struct NamesListView: View {
         guard let url = await panel.choose(request) else { return }
         do {
             let data = try await model.file(language: localizer.language)
-            try await Self.write(data, to: url, isSource: isSource(url))
+            try await Self.write(data, to: url, isSource: isSource(url), for: model.readers)
         } catch is CancellationError {
             // the sheet or the workbook is gone
         } catch ListWriteError.protected {
@@ -157,11 +158,11 @@ struct NamesListView: View {
     }
 
     /// Whole or not at all, and only to a text file that is not the opened one, links followed.
-    static func write(_ data: Data, to url: URL, isSource: Bool) async throws {
+    static func write(_ data: Data, to url: URL, isSource: Bool, for readers: FileReaders) async throws {
         guard !isSource, url.resolvingSymlinksInPath().pathExtension.lowercased() == "txt" else {
             throw ListWriteError.protected
         }
-        let outcome = await OffMain.run { Result { try data.write(to: url, options: .atomic) } }
+        let outcome = await OffMain.run { Result { try ReportWriter.save(data, to: url, for: [readers]) } }
         guard let outcome else { throw CancellationError() }
         try outcome.get()
     }
