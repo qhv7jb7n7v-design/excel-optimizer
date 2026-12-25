@@ -249,6 +249,8 @@ final class L1Run {
         try checkCRC(resultReader, index: index)
         checkOPC(
             resultPreflight, sourceGraph: context.graph, result: resultReader, source: sourceReader, limits: limits)
+        checkIncompleteRelationships(
+            source: sourceReader, result: resultReader, graph: resultPreflight.context?.graph, limits: limits)
         // of corrected content every edited list of relationships and types has been compared already
         if content == nil {
             checkLostDeclarations(

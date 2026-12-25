@@ -18,6 +18,7 @@ public struct RelationshipKind: RawRepresentable, Hashable, Comparable, Codable,
     public static let dialogsheet = RelationshipKind(rawValue: "dialogsheet")
     public static let xlMacrosheet = RelationshipKind(rawValue: "ms:xlMacrosheet")
     public static let xlIntlMacrosheet = RelationshipKind(rawValue: "ms:xlIntlMacrosheet")
+    public static let pivotCacheDefinition = RelationshipKind(rawValue: "pivotCacheDefinition")
     public static let digitalSignatureOrigin = RelationshipKind(rawValue: "pkg:digital-signature/origin")
 
     private static let sheetKinds: Set<RelationshipKind> = [
@@ -112,11 +113,25 @@ public struct Relationship: Sendable, Hashable {
     static func parse(
         _ bytes: [UInt8], source: PartName?, index: PackageIndex, limits: ReadLimits
     ) throws(PartReadError) -> [Relationship] {
+        let parsed = try parseAllowingHollow(bytes, source: source, index: index, limits: limits)
+        guard !parsed.isHollow else { throw PartReadError.xml(line: 0, column: 0, offset: 0) }
+        return parsed.relationships
+    }
+
+    /// As `parse`, but tells of a part that holds nothing but the one relationship Google Sheets writes for the cache of
+    /// a pivot table: `externalLinkPath`, external, without `Id` and `Target`. Nothing can refer to it and it leads
+    /// nowhere, so it is no edge. Whether its owner is such a cache is for the caller to ask.
+    static func parseAllowingHollow(
+        _ bytes: [UInt8], source: PartName?, index: PackageIndex, limits: ReadLimits
+    ) throws(PartReadError) -> (relationships: [Relationship], isHollow: Bool) {
         let handler = RelationshipsHandler()
         let reader = XMLReader(vocabulary: RelationshipsHandler.vocabulary, limits: limits, stopsOnCancellation: false)
         _ = try reader.parse(MemoryByteSource(bytes), handler: handler)
-        guard !handler.isInvalid else { throw PartReadError.xml(line: 0, column: 0, offset: 0) }
-        return handler.items.map { item in
+        let isHollow = handler.hollowCount == 1 && handler.childCount == 1
+        guard !handler.isInvalid, isHollow || handler.hollowCount == 0 else {
+            throw PartReadError.xml(line: 0, column: 0, offset: 0)
+        }
+        let relationships = handler.items.map { item in
             let type = RelationshipKind.normalize(item.type)
             let target: RelationshipTarget
             if item.isExternal {
@@ -135,6 +150,7 @@ public struct Relationship: Sendable, Hashable {
                 source: source, id: item.id, typeURI: item.type, kind: RelationshipKind(rawValue: type.kind),
                 conformance: type.conformance, target: target)
         }
+        return (relationships, isHollow)
     }
 }
 
@@ -154,18 +170,37 @@ private final class RelationshipsHandler: XMLEventHandler {
 
     private(set) var items: [(id: String, type: String, target: String, isExternal: Bool)] = []
     private(set) var isInvalid = false
+    private(set) var hollowCount = 0
+    private(set) var childCount = 0
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
         guard element.depth > 0 else { return .proceed }
+        childCount += 1
         guard element.name == elementID, let idID, let typeID, let targetID, let modeID else { return .skipChildren }
         let mode = element.attribute(modeID) ?? "Internal"
         guard let id = element.attribute(idID), let type = element.attribute(typeID),
             let target = element.attribute(targetID), mode == "Internal" || mode == "External"
         else {
+            if Self.isHollow(element) {
+                hollowCount += 1
+                return .skipChildren
+            }
             isInvalid = true
             return .stop
         }
         items.append((id, type, target, mode == "External"))
         return .skipChildren
+    }
+
+    /// Two attributes and no other.
+    private static func isHollow(_ element: borrowing XMLStartElement) -> Bool {
+        let type = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath"
+        var found: [String] = []
+        element.forEachNamedAttribute { name, namespace, value in
+            found.append(namespace == nil ? "\(name)=\(value)" : "")
+        }
+        return found.count == 2
+            && Set(found.map { Array($0.utf8) })
+                == [Array("Type=\(type)".utf8), Array("TargetMode=External".utf8)]
     }
 }

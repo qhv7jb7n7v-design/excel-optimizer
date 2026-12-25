@@ -87,6 +87,10 @@ public struct ContentPlanner: Sendable {
                 guard let part = context.index.entry(for: edit.part)?.part else {
                     throw .invalidFix(fix.id, .sourceDiffers)
                 }
+                // such a list of relationships is copied as it is, or the workbook is not written
+                guard !context.graph.hollowRelationshipParts.contains(part) else {
+                    throw .execution(.blocked([.unreadableRelationships]))
+                }
                 byPart[part, default: []]
                     .append(PlannedContentEdit(site: edit.site, operation: edit.operation, fix: fix.id))
             }
