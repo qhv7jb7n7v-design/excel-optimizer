@@ -103,6 +103,17 @@ private struct Entry: Hashable {
         #expect(rules.count == 31)
     }
 
+    /// That Excel refuses a workbook without its properties or thumbnail was not shown (card A-09, 2.2).
+    @Test func aLostThumbnailIsNoCause() async throws {
+        for (file, key) in [
+            ("META-001/neg_thumbnail_missing.xlsx", "finding.A-01.brokenRelationshipOfProperties"),
+            ("A-01/pos_broken_relationship.xlsx", "finding.A-01.brokenRelationship"),
+        ] {
+            let keys = try await analyze(Fixtures.url(file), WeightMapAnalyzer()).findings.map(\.message.key)
+            #expect(keys.filter { $0.contains("brokenRelationship") } == [key], "\(file)")
+        }
+    }
+
     /// Names go into the finding as sensitive texts, and into the report not at all.
     @Test func namesOfTheWorkbookAreSensitive() async throws {
         for file in ["pos_name_empty", "pos_sheet_name_32", "pos_font_name_32", "pos_format_quote"] {

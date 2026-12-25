@@ -798,23 +798,29 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
 
     /// What programs leave under "[trash]" needs no type; anything else there does, in the source and in the result.
     @Test func onlyATrashItemMayHaveNoContentType() async throws {
-        func report(_ name: String) async throws -> L1Report {
+        func report(_ name: String, isTrash: Bool) async throws -> L1Report {
             let entry = Entry.stored(name, [1, 2, 3])
             let folder = archive(sourceEntries() + [entry])
             let url = try temporaryFile(folder, extension: "xlsx")
             defer { try? FileManager.default.removeItem(at: url) }
             let source = await preflight(url, limits: ReadLimits(), log: SilentLog())
             #expect(
-                source.policy.writeBlockers.contains(.partWithoutContentType) == !name.hasPrefix("[trash]/0"), "\(name)"
+                source.policy.writeBlockers.contains(.partWithoutContentType) == !isTrash, "\(name)"
             )
             // the result alone has the entry: L1 answers by its own reading of the name
             return try await validate(result: archive(sourceEntries() + [entry]))
         }
         for name in ["[trash]/0000.dat", "[trash]/00aF.dat"] {
-            #expect(failure(try await report(name), .opcIntegrity, .partWithoutContentType) == nil, "\(name)")
+            #expect(
+                failure(try await report(name, isTrash: true), .opcIntegrity, .partWithoutContentType) == nil, "\(name)"
+            )
         }
-        for name in ["[trash]/x000.dat", "[trash]/readme.txt", "xl/0000.dat", "[trash]/x/0000.dat"] {
-            let subjects = failure(try await report(name), .opcIntegrity, .partWithoutContentType)?.subjects
+        for name in [
+            "[trash]/x000.dat", "[trash]/000.dat", "[trash]/00000.dat", "[trash]/readme.txt", "xl/0000.dat",
+            "[trash]/x/0000.dat",
+        ] {
+            let found = try await report(name, isTrash: false)
+            let subjects = failure(found, .opcIntegrity, .partWithoutContentType)?.subjects
             #expect(subjects == [subject("/" + name)], "\(name)")
         }
     }
