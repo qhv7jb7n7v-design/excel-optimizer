@@ -343,7 +343,7 @@ extension FixKind {
         case .shapeGroup: (.repairWasShapeGroup, .repairWillShapeGroup)
         case .validationLostSheet: (.repairWasValidationLostSheet, .repairWillValidationLostSheet)
         case .nameSeparator: (.repairWasNameSeparator, .repairWillNameSeparator)
-        case .customPartLost: (.repairWasCustomPartLost, .repairWillCustomPartLost)
+        case .customPartLost, .propertiesLost: (.repairWasCustomPartLost, .repairWillCustomPartLost)
         case .cellOrder: (.repairWasCellOrder, .repairWillCellOrder)
         case .nameLostLink: (.repairWasNameLostLink, .repairWillNameLostLink)
         case .missingString: (.repairWasMissingString, .repairWillMissingString)

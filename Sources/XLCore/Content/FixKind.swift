@@ -46,6 +46,7 @@ public enum FixKind: String, Codable, Sendable, CaseIterable {
     case validationLostSheet  // 29
     case nameSeparator  // 30
     case customPartLost  // 32, custom XML
+    case propertiesLost  // 32, `docProps`
     case cellOrder  // 35
     case nameLostLink  // 37
     case missingString  // K1, no formula
@@ -120,8 +121,8 @@ public enum FixKind: String, Codable, Sendable, CaseIterable {
             }
         case .missingRuleFormat, .emptyName, .emptyAnchor, .pivotTypes, .emptyList, .nameLostSheet, .frozenPane,
             .emptyFilterValue, .filterOrder, .totalsRow, .pivotError, .mergeOverlap, .elementOrder, .emptyRun,
-            .emptyRules, .shapeGroup, .validationLostSheet, .nameSeparator, .customPartLost, .cellOrder,
-            .nameLostLink, .missingString, .frozenResult:
+            .emptyRules, .shapeGroup, .validationLostSheet, .nameSeparator, .customPartLost, .propertiesLost,
+            .cellOrder, .nameLostLink, .missingString, .frozenResult:
             consent = loss == .none ? .record : .lost
         }
         return loss <= consent.heaviestLoss ? consent : nil
