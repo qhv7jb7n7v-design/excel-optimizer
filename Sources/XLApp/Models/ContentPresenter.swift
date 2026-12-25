@@ -224,8 +224,8 @@ public struct ContentPresenter: Sendable {
         return question.changes.map { change in
             guard case .sheet(let sheet, _) = change.place, wrong.contains(sheet) else { return change }
             return RepairChange(
-                id: change.id, place: change.place, before: change.before, after: .content("\u{2014}"),
-                loss: change.loss)
+                id: change.id, place: change.place, alsoAt: change.alsoAt, before: change.before,
+                after: .content("\u{2014}"), loss: change.loss)
         }
     }
 
@@ -250,8 +250,14 @@ public struct ContentPresenter: Sendable {
         if case .long(let text) = change.before {
             whole = RepairWholeText(title: string(.repairListWholeText), text: TextSafety.sanitized(text))
         }
+        let others: RepairOtherPlaces? =
+            change.alsoAt.isEmpty
+            ? nil
+            : RepairOtherPlaces(
+                title: string(.repairListOtherSheets, number(change.alsoAt.count)),
+                places: change.alsoAt.map(content.place))
         return RepairListRow(
-            id: change.id, place: place, beforeTitle: string(.repairListWas), before: before,
+            id: change.id, place: place, others: others, beforeTitle: string(.repairListWas), before: before,
             afterTitle: string(.repairListWill), after: after, whole: whole,
             spoken: string(.repairListSpoken, .literal(place), .literal(before), .literal(after)))
     }
@@ -285,8 +291,8 @@ public struct ContentPresenter: Sendable {
         }
         let rows = input.questions.flatMap(shownChanges).map { change in
             ContentListRow(
-                kind: change.id.kind, place: change.place, before: whole(change.before), after: whole(change.after),
-                loss: change.loss)
+                kind: change.id.kind, place: change.place, alsoAt: change.alsoAt, before: whole(change.before),
+                after: whole(change.after), loss: change.loss)
         }
         return ContentListFile(rows, of: input.fileName, language: localizer.language)
     }

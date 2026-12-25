@@ -18,6 +18,10 @@ public struct ContentWording: Sendable {
     func place(_ place: ContentPlaceEntry, redaction: Redaction) -> String {
         let name = TextArgument.literal(place.name.map { self.name($0, redaction) } ?? "")
         return switch place.kind {
+        case .cells where (place.cells ?? 1) > 1:
+            localizer.string(
+                "ui.repair.place.manyCells",
+                [name, .literal(place.range ?? ""), .integer(Int64(place.cells ?? 1))])
         case .cells: localizer.string("ui.repair.place.cells", [name, .literal(place.range ?? "")])
         case .sheet: localizer.string("ui.repair.place.sheet", [name])
         case .name: localizer.string("ui.repair.place.name", [name])

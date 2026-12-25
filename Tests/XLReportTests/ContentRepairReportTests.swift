@@ -113,6 +113,17 @@ enum ContentSample {
         #expect(!markdown(try ContentSample.report(isPassed: false)).contains("Кроме перечисленных мест"))
     }
 
+    @Test func theOtherSheetsOfAFixAreNamed() throws {
+        let place = ContentSample.fixes[1].place
+        let fix = ContentFix(
+            id: FixID(.mergeOverlap, 0), place: place, alsoAt: Array(repeating: place, count: 7), loss: .none,
+            edits: [])
+        let report = try ContentSample.report([fix])
+        #expect(report.groups[0].fixes[0].alsoAt.count == 7)
+        let text = markdown(report)
+        #expect(text.contains("Лист «Цены», B3; Лист «Цены», B3") && text.contains("; Ещё листов: 2"))
+    }
+
     @Test func aLongListIsCutInMarkdownOnly() throws {
         let fixes = (0..<60).map { index in
             ContentFix(

@@ -5,6 +5,8 @@ import XLCore
 public struct ContentRepairRenderer: Sendable {
     /// Places of one checkbox; the JSON report and the list of changes have all of them.
     static let placeLimit = 50
+    /// Other sheets of one fix.
+    static let sheetLimit = 5
 
     private let localizer: Localizer
     private let words: ContentWording
@@ -92,7 +94,10 @@ public struct ContentRepairRenderer: Sendable {
 
     /// The place, the new name of a sheet or what was wrong in our own words, and what is lost.
     private func fix(_ fix: ContentFixEntry, _ redaction: Redaction) -> String {
-        var pieces = [words.place(fix.place, redaction: redaction)]
+        var places = ([fix.place] + fix.alsoAt.prefix(Self.sheetLimit)).map { words.place($0, redaction: redaction) }
+        let hidden = fix.alsoAt.count - Self.sheetLimit
+        if hidden > 0 { places.append(localizer.string("ui.repair.list.otherSheets", [number(hidden)])) }
+        var pieces = [places.joined(separator: "; ")]
         if let name = fix.newName {
             pieces.append(localizer.string("md.repair.newName", [.literal(words.name(name, redaction))]))
         } else if let before = words.before(fix.kind) {

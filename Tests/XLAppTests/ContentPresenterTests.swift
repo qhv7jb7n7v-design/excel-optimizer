@@ -75,7 +75,7 @@ import XLCore
         #expect(sheet.text.contains("«\(RepairSamples.longName)»"))
         #expect(sheet.names.map(\.text) == [RepairSamples.shortName] && sheet.names[0].error == nil)
         let address = try #require(rows.first { $0.id == .address })
-        #expect(address.list.rows[0].place == "Лист «Prices», E4:E9")
+        #expect(address.list.rows[0].place == "Лист «Prices», E4:E9, ячеек: 6")
     }
 
     @Test func aLongTextHasItsLengthAndAllOfIt() throws {
@@ -84,6 +84,23 @@ import XLCore
         #expect(list.save != nil && list.rows[0].whole?.text == RepairSamples.longText)
         #expect(!list.rows[0].before.contains("terms") && list.rows[0].after.contains("…"))
         #expect(list.rows[0].spoken.count < 300)
+    }
+
+    @Test func aTextOnSeveralSheetsNamesThemAll() throws {
+        let input = try RepairSamples.input(.choosing(RepairSamples.spread))
+        let rows = try choice(input).rows
+        let text = try #require(rows.first { $0.id == .longText }?.list.rows.first)
+        #expect(text.place == "Лист «Prices», A1:A3, ячеек: 3")
+        #expect(text.others?.title == "Ещё листов: 2")
+        #expect(text.others?.places == ["Лист «Archive», B7", "Лист «Notes», B7"])
+        let name = try #require(rows.first { $0.id == .localName }?.list.rows.first)
+        #expect(name.others == nil && name.after.split(separator: "\n").count == 11)
+        let file = ContentPresenter(language: .ru).listFile(input)
+        #expect(file.records.count == 2)
+        #expect(
+            file.records.contains {
+                $0[0] == "Лист «Prices», A1:A3, ячеек: 3\nЛист «Archive», B7\nЛист «Notes», B7"
+            })
     }
 
     @Test func aLongListIsCutAndCanBeSaved() throws {
@@ -181,7 +198,7 @@ import XLCore
         let screen = try cannot(RepairSamples.input(.blocked(RepairSamples.blocked)))
         #expect(screen.obstacles.count == 2 && screen.ours?.items.count == 1)
         #expect(screen.obstacles[0].title == "Имя таблицы похоже на адрес ячейки: Таблица «T1»")
-        #expect(screen.obstacles[1].title.hasSuffix("Лист «Prices», D2:D40; Лист «Prices», E2"))
+        #expect(screen.obstacles[1].title.hasSuffix("Лист «Prices», D2:D40, ячеек: 39; Лист «Prices», E2"))
         #expect(screen.next == words(.repairCantNextOurs, .ru))
     }
 
