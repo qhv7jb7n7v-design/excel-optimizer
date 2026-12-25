@@ -2577,6 +2577,22 @@
         }
       }
     },
+    "ui.repair.was.missingStringFormula": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the cell has a formula, but its result points to a text that is not in the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "формула в ячейке есть, а её результат ведёт на текст, которого в файле нет"
+          }
+        }
+      }
+    },
     "ui.repair.was.nameLostLink": {
       "localizations": {
         "en": {
@@ -2989,6 +3005,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "ячейка пустая, оформление прежнее"
+          }
+        }
+      }
+    },
+    "ui.repair.will.missingStringFormula": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the formula stays, and Excel will calculate the result when it opens the copy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "формула останется, результат посчитает Excel при открытии"
           }
         }
       }

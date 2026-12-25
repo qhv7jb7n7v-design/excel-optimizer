@@ -48,7 +48,7 @@ public enum FixKind: String, Codable, Sendable, CaseIterable {
     case customPartLost  // 32, custom XML
     case cellOrder  // 35
     case nameLostLink  // 37
-    case missingString  // K1
+    case missingString  // K1, no formula
     // Repair, each with a consequence of its own.
     case numberFormat  // 3
     case lostSheetLink  // 33
@@ -56,6 +56,7 @@ public enum FixKind: String, Codable, Sendable, CaseIterable {
     case longHeader  // 11
     case longFontName  // 9
     case notNumberFormula  // 4, the cell has a formula
+    case missingStringFormula  // K1, the cell has a formula
     case fontSize  // 10
     case notNumber  // 4, no formula
     case themeLost  // 32, the theme
@@ -96,7 +97,7 @@ public enum FixKind: String, Codable, Sendable, CaseIterable {
         case .validationTable: consent = .list
         case .longHeader: consent = .header
         case .longFontName: consent = .fontName
-        case .notNumberFormula: consent = .recalculate
+        case .notNumberFormula, .missingStringFormula: consent = .recalculate
         case .fontSize: consent = .fontSize
         case .notNumber: consent = .notNumber
         case .themeLost: consent = .theme

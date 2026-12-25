@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 import Testing
 import XLPackage
@@ -10,6 +11,10 @@ import XLPackage
 private struct SilentLog: CoreLog {
     func debug(_ message: @autoclosure () -> String) {}
     func warning(_ message: @autoclosure () -> String) {}
+}
+
+private func sha256(_ bytes: [UInt8]) -> String {
+    SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
 }
 
 /// Order of attributes, `<a/>` for `<a></a>` and the ways to escape do not count.
@@ -41,15 +46,6 @@ private func canonical(_ bytes: [UInt8]) throws -> String {
         for (path, change) in changed {
             let part = PartName(rawValue: "/" + path)
             let old = try package.stream(part).readAll(maxBytes: 1 << 24)
-            var wanted = old
-            for splice in (change["splices"]?.array ?? []).sorted(by: {
-                ($0["offset"]?.int ?? 0) > ($1["offset"]?.int ?? 0)
-            }) {
-                let offset = try #require(splice["offset"]?.int)
-                wanted.replaceSubrange(
-                    offset..<(offset + (try #require(splice["length"]?.int))),
-                    with: Array((splice["new"]?.string ?? "").utf8))
-            }
             guard let patches = cuts.parts[part] else { continue }
             let stream = PatchedSource(MemoryByteSource(old), patches: patches)
             var made: [UInt8] = []
@@ -60,6 +56,22 @@ private func canonical(_ bytes: [UInt8]) throws -> String {
                 made += buffer[..<count]
             }
             parts += 1
+            let splices = change["splices"]?.array ?? []
+            // of a long text the reference keeps only the hash, and of the part it makes too
+            if splices.contains(where: { $0["new"]?["sha256"] != nil }) {
+                #expect(sha256(made) == change["sha256"]?.string, "\(name) \(path)")
+                exact += 1
+                continue
+            }
+            var wanted = old
+            for splice in splices.sorted(by: {
+                ($0["offset"]?.int ?? 0) > ($1["offset"]?.int ?? 0)
+            }) {
+                let offset = try #require(splice["offset"]?.int)
+                wanted.replaceSubrange(
+                    offset..<(offset + (try #require(splice["length"]?.int))),
+                    with: Array((splice["new"]?.string ?? "").utf8))
+            }
             if made == wanted {
                 exact += 1
                 continue
