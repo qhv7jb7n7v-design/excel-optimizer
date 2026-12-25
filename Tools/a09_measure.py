@@ -452,6 +452,8 @@ class Book:
 
     def scan_cache(self, root):
         for items in (e for e in root.iter() if local(e.tag) == "sharedItems"):
+            if not len(items):
+                continue  # Excel opens a book with wrong flags of a field that lists no values
             self.has.add("6")
             strings, numbers = flag(items, "containsString", "1"), flag(items, "containsNumber", "0")
             wrong = not flag(items, "containsSemiMixedTypes", "1") and (strings or flag(items, "containsBlank", "0"))
@@ -547,6 +549,10 @@ class Book:
                 elif local(child.tag) == "f":
                     formula = child.text or ""
                     self.scan_formula(formula)
+                elif local(child.tag) == "is":
+                    self.has.add("12")
+                    whole = "".join(t.text or "" for t in inline_texts(child))
+                    self.hits["12"] += units(ESCAPE.sub(".", whole)) > 32768 if len(whole) > 16384 else 0
             if waiting and (value or element.get("t") == "inlineStr"):
                 waiting.discard(last)
             if element.get("t") == "s" and value:
@@ -600,6 +606,11 @@ class Book:
         for list_ in (e for e in element.iter() if local(e.tag) in ("controls", "sparklineGroups")):
             self.has.add("7")
             self.hits["7"] += not len(list_)
+
+
+def inline_texts(item):
+    """The visible texts of a cell that holds its own string: phonetic runs are left out."""
+    return [t for part in [item, *children(item, "r")] for t in children(part, "t")]
 
 
 def overlaps(areas):
