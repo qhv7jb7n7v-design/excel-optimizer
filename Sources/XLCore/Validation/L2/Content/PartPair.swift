@@ -94,7 +94,7 @@ extension PartPair {
 }
 
 /// The text of one version, stretch by stretch.
-private final class StretchReader {
+final class StretchReader {
     /// Numbers the children of one element.
     private struct Counter {
         private var all = 0
@@ -123,14 +123,20 @@ private final class StretchReader {
     private var rootTag: [UInt8] = []
     private var sectionTag: [UInt8] = []
 
-    init(_ name: PartName, _ side: PairSide, _ part: PartStretches, _ books: PairedBooks) throws(PairWalkError) {
-        self.side = side
-        self.part = part
+    convenience init(
+        _ name: PartName, _ side: PairSide, _ part: PartStretches, _ books: PairedBooks
+    ) throws(PairWalkError) {
         do throws(PartReadError) {
-            source = XMLUTF8View(try books.package(side).stream(name))
+            self.init(try books.package(side).stream(name), side, part)
         } catch {
             throw PairWalkError(reason: .unreadable(error), side: side)
         }
+    }
+
+    init(_ source: any ByteSource, _ side: PairSide, _ part: PartStretches) {
+        self.source = XMLUTF8View(source)
+        self.side = side
+        self.part = part
     }
 
     func take(_ range: Range<Int>) throws(PairWalkError) -> [StretchContent] {

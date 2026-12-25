@@ -43,6 +43,19 @@ struct RepairFixture: Sendable, CustomTestStringConvertible {
 
     struct Edit: Decodable, Sendable {
         let at, cause, loss, part: String
+        /// Empty for a long text: only its digest is written down.
+        let before: String
+
+        private enum CodingKeys: CodingKey { case at, cause, loss, part, before }
+
+        init(from decoder: any Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            at = try values.decode(String.self, forKey: .at)
+            cause = try values.decode(String.self, forKey: .cause)
+            loss = try values.decode(String.self, forKey: .loss)
+            part = try values.decode(String.self, forKey: .part)
+            before = (try? values.decode(String.self, forKey: .before)) ?? ""
+        }
     }
 
     struct Extra: Decodable, Sendable {
