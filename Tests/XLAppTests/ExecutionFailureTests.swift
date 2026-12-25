@@ -149,7 +149,7 @@ import XLReport
         #expect(line.contains(ResultWording(language: language).label(.opcIntegrity)))
         #expect(line.contains(Self.part.rawValue))
         #expect(!line.contains("brokenRelationship") && !line.contains("opcIntegrity"))
-        #expect(shown.body.contains(language == .ru ? "ошибка Excel Optimizer" : "error of Excel Optimizer"))
+        #expect(shown.body.contains(language == .ru ? "ошибка SheetSlim" : "error of SheetSlim"))
     }
 
     @Test(arguments: languages)
@@ -161,7 +161,7 @@ import XLReport
         let changed = presenter.presentation(error: .sourceChanged)
         #expect(shown.action == .reopenSource)
         #expect(shown.title == changed.title && shown.body == changed.body)
-        #expect(!shown.body.contains(language == .ru ? "ошибка Excel Optimizer" : "error of Excel Optimizer"))
+        #expect(!shown.body.contains(language == .ru ? "ошибка SheetSlim" : "error of SheetSlim"))
 
         // a failure of the result next to it is still the program's
         let mixed = L1Report(

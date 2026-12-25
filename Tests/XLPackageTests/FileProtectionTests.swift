@@ -117,7 +117,7 @@ import Testing
 
         /// macOS marks the files of a sandboxed app itself.
         @Test func aMarkOfTheSystemStays() throws {
-            let system = "0082;5f000001;Excel Optimizer;"
+            let system = "0082;5f000001;SheetSlim;"
             #expect(try carry(sourceMark: Self.mark, copyMark: system).mark == system)
             #expect(try carry(sourceMark: nil, copyMark: system).mark == system)
         }

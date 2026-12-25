@@ -1,8 +1,11 @@
-# Excel Optimizer
+# SheetSlim
 
 **RU** · [EN](#english)
 
 Приложение для macOS, которое анализирует файлы Excel и безопасно их уменьшает, не меняя того, что они делают. Исходный файл только читается и никогда не изменяется, данные не покидают Mac.
+
+До версии 0.5 программа называлась Excel Optimizer. Excel – товарный знак Microsoft; SheetSlim не связан с Microsoft и
+не одобрен ею.
 
 ## Что умеет версия 1.0 «Стабильная»
 
@@ -58,17 +61,17 @@
 
 ## Установка
 
-Версии публикуются на странице [Releases](https://github.com/qhv7jb7n7v-design/excel-optimizer/releases). Файлы
+Версии публикуются на странице [Releases](https://github.com/qhv7jb7n7v-design/sheetslim/releases). Файлы
 версии:
 
 | Файл | Что внутри |
 | --- | --- |
-| `ExcelOptimizer-<версия>-macos-arm64.zip` | приложение `ExcelOptimizer.app` |
+| `SheetSlim-<версия>-macos-arm64.zip` | приложение `SheetSlim.app` |
 | `xlopt-<версия>-macos-arm64.zip` | командная строка `xlopt`, `LICENSE`, `NOTICE` |
 | `SHA256SUMS` | контрольные суммы двух архивов |
 
 1. Скачайте архив и распакуйте его (двойной щелчок в Finder).
-2. Перенесите `ExcelOptimizer.app` в папку «Программы».
+2. Перенесите `SheetSlim.app` в папку «Программы».
 
 ### Первый запуск
 
@@ -79,9 +82,9 @@
 
 На macOS 15 и новее:
 
-1. Дважды щёлкните `ExcelOptimizer.app`. В предупреждении нажмите «Готово» — **не** «Переместить в Корзину».
+1. Дважды щёлкните `SheetSlim.app`. В предупреждении нажмите «Готово» — **не** «Переместить в Корзину».
 2. Откройте «Системные настройки → Конфиденциальность и безопасность» и прокрутите до раздела «Безопасность».
-3. Рядом с сообщением об Excel Optimizer нажмите «Все равно открыть» и подтвердите паролем или Touch ID.
+3. Рядом с сообщением об SheetSlim нажмите «Все равно открыть» и подтвердите паролем или Touch ID.
 4. В следующем окне снова нажмите «Все равно открыть». Дальше приложение запускается как обычно.
 
 Кнопка «Все равно открыть» видна примерно час после попытки запуска. Если её нет, откройте приложение ещё раз. Другие
@@ -156,7 +159,7 @@ shasum -a 256 -c SHA256SUMS --ignore-missing
 Подробная справка: что делает каждая операция, чем рискуете и что значат отказы — [docs/help/ru.md](docs/help/ru.md).
 
 **Приложение.** Перетащите файл Excel в окно или нажмите «Выбрать файл…» (⌘O). Можно также открыть книгу в Finder через
-«Открыть в программе → Excel Optimizer». Анализ можно отменить клавишей Esc. Каждое окно показывает свой файл, новое
+«Открыть в программе → SheetSlim». Анализ можно отменить клавишей Esc. Каждое окно показывает свой файл, новое
 окно — ⌘N. К операциям ведёт кнопка «Оптимизировать книгу…» на «Обзоре» (⇧⌘O), копию сохраняет ⌘S. Сохранить отчёт
 анализа: «Файл → Экспорт отчёта → Markdown…» (⇧⌘E) или «JSON…». Отчёт об оптимизации — там же, в подменю «Отчёт
 оптимизации», или с экрана результата.
@@ -313,7 +316,7 @@ Excel перенумеровывает стили и общие строки. К
 
 ## Сообщить о проблеме
 
-[Issues](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues): версия macOS, версия Excel Optimizer, что
+[Issues](https://github.com/qhv7jb7n7v-design/sheetslim/issues): версия macOS, версия SheetSlim, что
 сделали и что увидели. Не прикладывайте конфиденциальные книги и отчёты по ним — опишите структуру словами или
 приложите JSON-отчёт, если имена в нём можно показывать.
 
@@ -341,7 +344,7 @@ swift run xlopt analyze <книга.xlsx> --lang ru
 ```
 
 Приложение: проект `App/`, экраны и view models — таргет `XLApp`. Release-сборка — в
-`.build/xcode/Build/Products/Release/ExcelOptimizer.app`, подпись ad hoc, App Sandbox и Hardened Runtime.
+`.build/xcode/Build/Products/Release/SheetSlim.app`, подпись ad hoc, App Sandbox и Hardened Runtime.
 `Tools/build-app.sh` записывает в приложение дату коммита (`XLSourceDate`): от неё считается возраст версии. В сборке из
 Xcode даты нет, и приложение о возрасте молчит.
 
@@ -493,6 +496,9 @@ XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml To
 
 A macOS app that analyzes Excel files and safely makes them smaller without changing what they do. The source file is only read and never modified, and no data leaves your Mac.
 
+Up to version 0.5 the app was called Excel Optimizer. Excel is a trademark of Microsoft; SheetSlim is not affiliated with
+or endorsed by Microsoft.
+
 ### What version 1.0 "Stable" does
 
 It makes a smaller copy of a workbook:
@@ -549,16 +555,16 @@ command line does the same; it also compares two workbooks (`xlopt validate`).
 
 ### Installation
 
-Versions are published on the [Releases](https://github.com/qhv7jb7n7v-design/excel-optimizer/releases) page:
+Versions are published on the [Releases](https://github.com/qhv7jb7n7v-design/sheetslim/releases) page:
 
 | File | Contents |
 | --- | --- |
-| `ExcelOptimizer-<version>-macos-arm64.zip` | the app, `ExcelOptimizer.app` |
+| `SheetSlim-<version>-macos-arm64.zip` | the app, `SheetSlim.app` |
 | `xlopt-<version>-macos-arm64.zip` | the `xlopt` command line, `LICENSE`, `NOTICE` |
 | `SHA256SUMS` | checksums of the two archives |
 
 1. Download the archive and unpack it (double-click in Finder).
-2. Move `ExcelOptimizer.app` to the Applications folder.
+2. Move `SheetSlim.app` to the Applications folder.
 
 #### First launch
 
@@ -568,9 +574,9 @@ it cannot verify the app and does not open it. This happens with any app outside
 
 On macOS 15 and later:
 
-1. Double-click `ExcelOptimizer.app`. In the warning, click “Done” — **not** “Move to Trash”.
+1. Double-click `SheetSlim.app`. In the warning, click “Done” — **not** “Move to Trash”.
 2. Open System Settings → Privacy & Security and scroll to the Security section.
-3. Next to the message about Excel Optimizer, click “Open Anyway” and confirm with your password or Touch ID.
+3. Next to the message about SheetSlim, click “Open Anyway” and confirm with your password or Touch ID.
 4. In the next window, click “Open Anyway” again. From then on the app opens as usual.
 
 The “Open Anyway” button is there for about an hour after you try to open the app. If it is not, open the app once more.
@@ -804,7 +810,7 @@ sheets that differ.
 
 ### Reporting a problem
 
-[Issues](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues): your macOS version, the Excel Optimizer
+[Issues](https://github.com/qhv7jb7n7v-design/sheetslim/issues): your macOS version, the SheetSlim
 version, what you did and what you saw. Do not attach confidential workbooks or their reports — describe the
 structure in words, or attach the JSON report if the names in it can be shown.
 

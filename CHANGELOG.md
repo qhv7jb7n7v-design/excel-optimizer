@@ -13,6 +13,9 @@ faster, and unusual files do not get in the way.
 
 ### Приложение / The app
 
+- Новое имя: SheetSlim вместо Excel Optimizer. Команда `xlopt` прежняя. Старое приложение удалите сами: для macOS это
+  другая программа. / A new name: SheetSlim instead of Excel Optimizer. The `xlopt` command is the same. Delete the old
+  app yourself: to macOS it is a different one.
 - «Обзор»: кнопка «Оптимизировать книгу…» и строка о том, на сколько примерно можно уменьшить файл (если это хотя бы
   1 %). Там же предупреждение, если Excel может не открыть книгу. Раздел «Оптимизация» стоит сразу после «Обзора». /
   “Overview”: the button “Optimize the Workbook…” and a line about how much smaller the file can be, roughly (if it is

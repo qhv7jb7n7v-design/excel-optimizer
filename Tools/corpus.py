@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Corpus runner and gate sets of Excel Optimizer (design docs/design/1.8-testing.md, sections 2, 3.3, 4).
+"""Corpus runner and gate sets of SheetSlim (design docs/design/1.8-testing.md, sections 2, 3.3, 4).
 
 Run as `python3 -I Tools/corpus.py <command> ...` (stdlib only, no third-party packages).
 

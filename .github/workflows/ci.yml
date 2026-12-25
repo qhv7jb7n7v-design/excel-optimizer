@@ -103,9 +103,9 @@ jobs:
           set -euo pipefail
           (cd dist && shasum -a 256 -c SHA256SUMS)
           mkdir -p unpacked/cli
-          ditto -x -k dist/ExcelOptimizer-*-macos-arm64.zip unpacked
+          ditto -x -k dist/SheetSlim-*-macos-arm64.zip unpacked
           ditto -x -k dist/xlopt-*-macos-arm64.zip unpacked/cli
-          Tools/check-app.sh unpacked/ExcelOptimizer.app
+          Tools/check-app.sh unpacked/SheetSlim.app
           codesign --verify --strict unpacked/cli/xlopt
           unpacked/cli/xlopt --version
       - name: xlopt analyze over the fixtures, compared with the goldens
@@ -161,8 +161,8 @@ jobs:
       - name: Launch the app, then open a workbook in it
         run: |
           set -euo pipefail
-          app="$PWD/unpacked/ExcelOptimizer.app"
-          binary="$app/Contents/MacOS/ExcelOptimizer"
+          app="$PWD/unpacked/SheetSlim.app"
+          binary="$app/Contents/MacOS/SheetSlim"
           alive() { pgrep -f "^$binary" >/dev/null; }
           touch launch.stamp
           open -n "$app"
@@ -174,7 +174,7 @@ jobs:
           sleep 10
           alive || { echo "the app exited after opening a workbook"; exit 1; }
           pkill -f "^$binary"
-          crashes=$(find ~/Library/Logs/DiagnosticReports -name 'ExcelOptimizer*' -newer launch.stamp 2>/dev/null || true)
+          crashes=$(find ~/Library/Logs/DiagnosticReports -name 'SheetSlim*' -newer launch.stamp 2>/dev/null || true)
           [[ -z "$crashes" ]] || { echo "crash reports: $crashes"; exit 1; }
           echo "the app ran 20 s and opened a workbook"
 

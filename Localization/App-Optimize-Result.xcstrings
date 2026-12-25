@@ -486,13 +486,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A part of the workbook could not be rewritten safely. Most likely this is an error of Excel Optimizer, not of your workbook."
+            "value": "A part of the workbook could not be rewritten safely. Most likely this is an error of SheetSlim, not of your workbook."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Часть книги не удалось безопасно переписать. Скорее всего, это ошибка Excel Optimizer, а не вашей книги."
+            "value": "Часть книги не удалось безопасно переписать. Скорее всего, это ошибка SheetSlim, а не вашей книги."
           }
         }
       }
@@ -502,13 +502,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A sheet in the copy would not match the original. Most likely this is an error of Excel Optimizer, not of your workbook. Go back to the plan and leave out the operations that change sheets."
+            "value": "A sheet in the copy would not match the original. Most likely this is an error of SheetSlim, not of your workbook. Go back to the plan and leave out the operations that change sheets."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Лист в копии не совпал бы с исходным. Скорее всего, это ошибка Excel Optimizer, а не вашей книги. Вернитесь к плану и снимите выбор с операций, которые меняют листы."
+            "value": "Лист в копии не совпал бы с исходным. Скорее всего, это ошибка SheetSlim, а не вашей книги. Вернитесь к плану и снимите выбор с операций, которые меняют листы."
           }
         }
       }
@@ -790,13 +790,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The result check failed. Most likely this is an error of Excel Optimizer, not of your workbook. If you report it, you can attach the analysis report (File → Export Report), but it contains the names of the file, sheets and tables and other names from the workbook: look it over before you send it."
+            "value": "The result check failed. Most likely this is an error of SheetSlim, not of your workbook. If you report it, you can attach the analysis report (File → Export Report), but it contains the names of the file, sheets and tables and other names from the workbook: look it over before you send it."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверка результата не пройдена. Скорее всего, это ошибка Excel Optimizer, а не вашей книги. Если вы напишете о ней, можно приложить отчёт анализа («Файл → Экспорт отчёта»), но в нём есть имена файла, листов, таблиц и другие имена из книги: просмотрите его перед отправкой."
+            "value": "Проверка результата не пройдена. Скорее всего, это ошибка SheetSlim, а не вашей книги. Если вы напишете о ней, можно приложить отчёт анализа («Файл → Экспорт отчёта»), но в нём есть имена файла, листов, таблиц и другие имена из книги: просмотрите его перед отправкой."
           }
         }
       }

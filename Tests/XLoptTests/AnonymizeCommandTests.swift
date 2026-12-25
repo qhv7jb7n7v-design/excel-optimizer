@@ -128,7 +128,7 @@ private func keyFile(in folder: URL, byte: UInt8 = 7) throws -> URL {
             let target = folder.appending(path: "copy.xlsx")
             let outcome = await run([source.path, "--out", target.path])
             #expect(outcome.exitCode == 0 && outcome.errors.isEmpty)
-            #expect(output(outcome).hasPrefix("# Excel Optimizer anonymization report\n"))
+            #expect(output(outcome).hasPrefix("# SheetSlim anonymization report\n"))
             #expect(!output(outcome).contains("Zqsrcname") && !output(outcome).contains("copy.xlsx"))
             #expect(bytes(source) == before)
             #expect(bytes(target) != nil && bytes(target) != before)
@@ -141,7 +141,7 @@ private func keyFile(in folder: URL, byte: UInt8 = 7) throws -> URL {
             let russian = await run(
                 [cells, "--out", folder.appending(path: "ru.xlsx").path, "--lang", "ru"])
             #expect(russian.exitCode == 0)
-            #expect(output(russian).hasPrefix("# Отчёт об обезличивании Excel Optimizer\n"))
+            #expect(output(russian).hasPrefix("# Отчёт об обезличивании SheetSlim\n"))
             #expect(output(russian).contains("Обезличенная копия записана"))
             let english = await run([cells, "--out", folder.appending(path: "en.xlsx").path])
             #expect(output(english).contains("The anonymized copy was written"))

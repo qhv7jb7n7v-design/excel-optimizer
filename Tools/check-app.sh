@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-app=${1:-.build/xcode/Build/Products/Release/ExcelOptimizer.app}
+app=${1:-.build/xcode/Build/Products/Release/SheetSlim.app}
 failed=0
 fail() {
     echo "check-app: $1"
@@ -15,7 +15,7 @@ if [[ ! -d "$app" ]]; then
     echo "check-app: no app at $app (run Tools/build-app.sh)"
     exit 1
 fi
-binary="$app/Contents/MacOS/ExcelOptimizer"
+binary="$app/Contents/MacOS/SheetSlim"
 
 codesign --verify --strict --deep "$app" || fail "the signature does not verify"
 

@@ -10,7 +10,7 @@ extension ReleasesPage {
     }
 }
 
-/// «Excel Optimizer → New Versions…», below «About»: the page of the releases in the browser.
+/// «SheetSlim → New Versions…», below «About»: the page of the releases in the browser.
 public struct VersionCommands: Commands {
     public init() {}
 

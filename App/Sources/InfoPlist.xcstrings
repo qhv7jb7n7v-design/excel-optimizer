@@ -4,8 +4,8 @@
     "CFBundleDisplayName" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Excel Optimizer" } },
-        "ru" : { "stringUnit" : { "state" : "translated", "value" : "Excel Optimizer" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "SheetSlim" } },
+        "ru" : { "stringUnit" : { "state" : "translated", "value" : "SheetSlim" } }
       }
     },
     "Excel Add-In" : {

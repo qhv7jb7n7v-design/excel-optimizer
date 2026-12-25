@@ -55,7 +55,7 @@ check_published() {
 # One version for the CLI and the app: Sources/XLReport/Version.swift and MARKETING_VERSION of the project.
 cli_version=$(sed -nE 's/^public let xloptVersion = "([^"]+)"$/\1/p' Sources/XLReport/Version.swift)
 [[ -n "$cli_version" ]] || die "no xloptVersion in Sources/XLReport/Version.swift"
-app_versions=$(sed -nE 's/^[[:space:]]*MARKETING_VERSION = ([^;]+);$/\1/p' App/ExcelOptimizer.xcodeproj/project.pbxproj | sort -u)
+app_versions=$(sed -nE 's/^[[:space:]]*MARKETING_VERSION = ([^;]+);$/\1/p' App/SheetSlim.xcodeproj/project.pbxproj | sort -u)
 [[ $(wc -l <<<"$app_versions") -eq 1 && -n "$app_versions" ]] || die "MARKETING_VERSION differs between configurations"
 version=$app_versions
 if [[ $release -eq 1 ]]; then
@@ -68,7 +68,7 @@ fi
 commit=$(git rev-parse --short=12 HEAD)
 out=${out:-.build/dist/$version}
 [[ "$out" == /* ]] || out="$PWD/$out"
-app_zip="ExcelOptimizer-$version-macos-arm64.zip"
+app_zip="SheetSlim-$version-macos-arm64.zip"
 cli_zip="xlopt-$version-macos-arm64.zip"
 
 echo "package-release: version $version (xlopt $cli_version), commit $commit"
@@ -80,7 +80,7 @@ xlopt=$(swift build -c release --arch arm64 --show-bin-path)/xlopt
 
 # 2. The app (Tools/build-app.sh: Release, ad hoc, Sandbox, Hardened Runtime) and its checks.
 Tools/build-app.sh
-app=.build/xcode/Build/Products/Release/ExcelOptimizer.app
+app=.build/xcode/Build/Products/Release/SheetSlim.app
 Tools/check-app.sh "$app"
 built_version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
 [[ "$built_version" == "$version" ]] || die "the built app says $built_version"
@@ -97,7 +97,7 @@ ditto --norsrc -c -k --keepParent "$app" "$out/$app_zip"
 
 mkdir "$stage/cli"
 cp "$xlopt" "$stage/cli/xlopt"
-codesign --force --sign - --options runtime --identifier io.github.excel-optimizer.xlopt "$stage/cli/xlopt"
+codesign --force --sign - --options runtime --identifier io.github.sheetslim.xlopt "$stage/cli/xlopt"
 cp LICENSE NOTICE "$stage/cli/"
 (cd "$stage/cli" && ditto --norsrc -c -k . "$out/$cli_zip")
 
@@ -108,7 +108,7 @@ mkdir "$stage/check"
 (cd "$out" && shasum -a 256 -c SHA256SUMS)
 ditto -x -k "$out/$app_zip" "$stage/check"
 ditto -x -k "$out/$cli_zip" "$stage/check/cli"
-Tools/check-app.sh "$stage/check/ExcelOptimizer.app"
+Tools/check-app.sh "$stage/check/SheetSlim.app"
 codesign --verify --strict "$stage/check/cli/xlopt" || die "the signature of xlopt does not verify"
 # Not a pipe: grep -q stops reading at the match, codesign then dies of SIGPIPE and pipefail fails the check.
 details=$(codesign -dv "$stage/check/cli/xlopt" 2>&1) || die "xlopt is not signed"

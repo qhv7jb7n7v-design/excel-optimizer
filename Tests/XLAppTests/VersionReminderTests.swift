@@ -88,7 +88,7 @@ private let released = Date(timeIntervalSince1970: 1_800_000_000)
     @Test func theAddressIsThePageOfTheReleases() throws {
         let url = try #require(URL(string: ReleasesPage.address))
 
-        #expect(url.absoluteString == "https://github.com/qhv7jb7n7v-design/excel-optimizer/releases")
+        #expect(url.absoluteString == "https://github.com/qhv7jb7n7v-design/sheetslim/releases")
     }
 
     /// One line in the narrowest window, in both languages and themes.

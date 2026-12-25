@@ -2486,13 +2486,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel Optimizer optimization report"
+            "value": "SheetSlim optimization report"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Отчёт оптимизации Excel Optimizer"
+            "value": "Отчёт оптимизации SheetSlim"
           }
         }
       }

@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # The app must be built from the same dependency versions as the package (only the pins: originHash differs).
-python3 -I - Package.resolved App/ExcelOptimizer.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved <<'PY'
+python3 -I - Package.resolved App/SheetSlim.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved <<'PY'
 import json, sys
 
 root, app = (json.load(open(path))["pins"] for path in sys.argv[1:])
@@ -18,8 +18,8 @@ source_date=$(git log -1 --format=%ct 2>/dev/null || true)
 
 derived=.build/xcode
 # ARCHS on the command line reaches the package targets too, which ignore the setting of the project.
-xcodebuild -project App/ExcelOptimizer.xcodeproj -scheme ExcelOptimizer -configuration Release \
+xcodebuild -project App/SheetSlim.xcodeproj -scheme SheetSlim -configuration Release \
     -destination 'platform=macOS,arch=arm64' -derivedDataPath "$derived" \
     -onlyUsePackageVersionsFromResolvedFile -quiet ARCHS=arm64 "XL_SOURCE_DATE=$source_date" "$@" build
 
-echo "Built $derived/Build/Products/Release/ExcelOptimizer.app"
+echo "Built $derived/Build/Products/Release/SheetSlim.app"

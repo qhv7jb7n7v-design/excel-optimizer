@@ -91,9 +91,9 @@ private func names(in folder: URL) throws -> [String] {
     @Test func markdownByDefaultInBothLanguages() async {
         let english = await run(["analyze", minimal])
         #expect(english.exitCode == 0 && english.errors.isEmpty)
-        #expect(output(english).hasPrefix("# Excel Optimizer analysis report\n"))
+        #expect(output(english).hasPrefix("# SheetSlim analysis report\n"))
         let russian = await run(["analyze", minimal, "--lang", "ru"])
-        #expect(output(russian).hasPrefix("# Отчёт анализа Excel Optimizer\n"))
+        #expect(output(russian).hasPrefix("# Отчёт анализа SheetSlim\n"))
     }
 
     @Test func jsonDoesNotDependOnTheLanguage() async {

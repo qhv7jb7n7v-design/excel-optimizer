@@ -3,7 +3,7 @@ import SwiftUI
 import XLApp
 
 @main
-struct ExcelOptimizerApp: App {
+struct SheetSlimApp: App {
     @NSApplicationDelegateAdaptor(QuitDelegate.self) private var quitDelegate
 
     var body: some Scene {

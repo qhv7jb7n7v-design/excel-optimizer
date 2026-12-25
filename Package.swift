@@ -68,7 +68,7 @@ var targets: [Target] = [
 #endif
 
 let package = Package(
-    name: "excel-optimizer",
+    name: "sheetslim",
     platforms: [.macOS(.v15)],
     products: products,
     dependencies: [

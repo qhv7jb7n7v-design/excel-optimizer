@@ -4,7 +4,7 @@
 DerivedData/
 *.xcodeproj/
 # the only project kept: the thin one of the app (design 1.7)
-!App/ExcelOptimizer.xcodeproj/
+!App/SheetSlim.xcodeproj/
 xcuserdata/
 
 # python, macOS

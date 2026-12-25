@@ -774,13 +774,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel Optimizer anonymization report"
+            "value": "SheetSlim anonymization report"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Отчёт об обезличивании Excel Optimizer"
+            "value": "Отчёт об обезличивании SheetSlim"
           }
         }
       }

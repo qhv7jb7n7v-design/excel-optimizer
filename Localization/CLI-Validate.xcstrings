@@ -838,13 +838,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel Optimizer comparison report"
+            "value": "SheetSlim comparison report"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Отчёт сравнения Excel Optimizer"
+            "value": "Отчёт сравнения SheetSlim"
           }
         }
       }

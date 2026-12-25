@@ -15,9 +15,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "E00000000000000000000009"
-               BuildableName = "ExcelOptimizer.app"
-               BlueprintName = "ExcelOptimizer"
-               ReferencedContainer = "container:ExcelOptimizer.xcodeproj">
+               BuildableName = "SheetSlim.app"
+               BlueprintName = "SheetSlim"
+               ReferencedContainer = "container:SheetSlim.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -36,9 +36,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "E00000000000000000000009"
-               BuildableName = "ExcelOptimizer.app"
-               BlueprintName = "ExcelOptimizer"
-               ReferencedContainer = "container:ExcelOptimizer.xcodeproj">
+               BuildableName = "SheetSlim.app"
+               BlueprintName = "SheetSlim"
+               ReferencedContainer = "container:SheetSlim.xcodeproj">
             </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -52,9 +52,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "E00000000000000000000009"
-               BuildableName = "ExcelOptimizer.app"
-               BlueprintName = "ExcelOptimizer"
-               ReferencedContainer = "container:ExcelOptimizer.xcodeproj">
+               BuildableName = "SheetSlim.app"
+               BlueprintName = "SheetSlim"
+               ReferencedContainer = "container:SheetSlim.xcodeproj">
             </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

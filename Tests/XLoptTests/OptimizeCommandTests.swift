@@ -91,7 +91,7 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
             let outcome = await run([calcChain, "--out", out.path, "--report", report.path])
             #expect(outcome.exitCode == 0 && outcome.output.isEmpty)
             let text = try String(contentsOf: report, encoding: .utf8)
-            #expect(text.hasPrefix("# Excel Optimizer optimization report\n"))
+            #expect(text.hasPrefix("# SheetSlim optimization report\n"))
             #expect(names(in: folder) == ["out.xlsx", "report.md"])
         }
     }
@@ -574,10 +574,10 @@ private func copy(_ path: String, to folder: URL, as name: String = "source.xlsx
 
     @Test func theMarkdownIsInBothLanguages() async {
         let english = await run([calcChain, "--dry-run"])
-        #expect(output(english).hasPrefix("# Excel Optimizer optimization report\n"))
+        #expect(output(english).hasPrefix("# SheetSlim optimization report\n"))
         #expect(output(english).contains("Dry run"))
         let russian = await run([calcChain, "--dry-run", "--lang", "ru"])
-        #expect(output(russian).hasPrefix("# Отчёт оптимизации Excel Optimizer\n"))
+        #expect(output(russian).hasPrefix("# Отчёт оптимизации SheetSlim\n"))
         #expect(output(russian).contains("Пробный прогон"))
         #expect(output(russian).contains("Пересжатие частей пакета"))
     }

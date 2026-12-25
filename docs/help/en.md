@@ -1,4 +1,4 @@
-# Excel Optimizer Help
+# SheetSlim Help
 
 [RU](ru.md) · **EN**
 
@@ -22,7 +22,7 @@ This help describes version 1.0. What has changed is in the [release notes of 1.
 
 ## What the app does
 
-Excel Optimizer shows what takes up space in an Excel workbook and writes a smaller copy with the changes you choose. The
+SheetSlim shows what takes up space in an Excel workbook and writes a smaller copy with the changes you choose. The
 values, formulas and look of the sheets stay the same in the copy. If the check finds a difference, the copy is not saved.
 
 What the app never does:
@@ -56,11 +56,11 @@ What it cannot do:
 
 You need a Mac with Apple silicon (M1 or newer) and macOS 15 or newer.
 
-1. Download `ExcelOptimizer-<version>-macos-arm64.zip` from the
-   [Releases](https://github.com/qhv7jb7n7v-design/excel-optimizer/releases) page and unpack it.
-2. Move `ExcelOptimizer.app` to the Applications folder.
+1. Download `SheetSlim-<version>-macos-arm64.zip` from the
+   [Releases](https://github.com/qhv7jb7n7v-design/sheetslim/releases) page and unpack it.
+2. Move `SheetSlim.app` to the Applications folder.
 3. Open the app. macOS warns that it cannot check it. Click “Done”, **not** “Move to Trash”.
-4. Open “System Settings → Privacy & Security”, find the message about Excel Optimizer and click “Open Anyway”. Confirm
+4. Open “System Settings → Privacy & Security”, find the message about SheetSlim and click “Open Anyway”. Confirm
    with your password or Touch ID and click “Open Anyway” once more.
 
 The warning appears because the app does not have a paid Apple signature. You need to allow it only once. To make sure
@@ -418,13 +418,13 @@ in “Details”.
 
 | What you see | What it means and what to do |
 | --- | --- |
-| “The result check failed” or “Copy not saved: the check found a difference” | There is no copy, and the original file is intact. Most likely this is an error in the app. Click “Change the Selection”, deselect the operations that change sheets, and [tell us](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues) |
+| “The result check failed” or “Copy not saved: the check found a difference” | There is no copy, and the original file is intact. Most likely this is an error in the app. Click “Change the Selection”, deselect the operations that change sheets, and [tell us](https://github.com/qhv7jb7n7v-design/sheetslim/issues) |
 | “The copy cannot be saved” | The file is damaged or built in an unusual way and cannot be changed safely. The reason is in “Details” and on the “Overview”. Try to open the workbook in Excel, save it again and open the new file here |
 | “The original file has changed” | It was saved after the analysis. Open it again |
 | “It cannot be saved here” | You chose the original file itself, or the extension is not the same as its extension. Choose another name or place |
 | “The copy could not be written” | There is too little space, a disk error, or this disk does not allow a safe write. Free some space or choose a folder on this Mac |
 | “A part of the workbook cannot be read” | Most likely the file is damaged. Open it in Excel, save a copy and try with that copy |
-| “Internal error” | This is an error in the app. Open the workbook again; if that does not help, deselect some of the operations and [tell us](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues) |
+| “Internal error” | This is an error in the app. Open the workbook again; if that does not help, deselect some of the operations and [tell us](https://github.com/qhv7jb7n7v-design/sheetslim/issues) |
 | The button “Save an optimized copy…” is not available | No operation is selected, the selected ones do not make the file smaller, or the original file is still being checked. The reason is under the button |
 | “There is nothing to optimize here” | The selected operations do not make the file smaller. No copy is created |
 
@@ -503,7 +503,7 @@ Compare the original file and the copy:
 xlopt validate Book.xlsx Book.small.xlsx --lang en
 ```
 
-`validate` is meant for copies written by Excel Optimizer. If you save the copy again in Excel, the command may find
+`validate` is meant for copies written by SheetSlim. If you save the copy again in Excel, the command may find
 many differences: Excel renumbers styles and shared strings. It does not compare `.xlsb` workbooks. Nor
 does it compare formats that show nothing now, such as a number format of an empty cell: data entered there later may look
 different.
@@ -550,7 +550,7 @@ guarantee that none of your data is left in the copy. See the [README](../../REA
 
 ## Updates
 
-The app does not check for updates itself. “Excel Optimizer → New Versions…” opens the releases page in the browser. When a
+The app does not check for updates itself. “SheetSlim → New Versions…” opens the releases page in the browser. When a
 version is more than 60 days old, a line on the start screen reminds you; you can hide it until the next launch.
 
 ## Questions and problems
@@ -607,5 +607,5 @@ open](#the-workbook-may-not-open-in-excel), the cause is in it. Otherwise do not
 file has not changed.
 
 **How do I report a problem?**
-Write to [Issues](https://github.com/qhv7jb7n7v-design/excel-optimizer/issues): the versions of macOS and Excel Optimizer,
+Write to [Issues](https://github.com/qhv7jb7n7v-design/sheetslim/issues): the versions of macOS and SheetSlim,
 what you did and what you saw. The page is public: do not attach work files or reports with names that must not be shown.

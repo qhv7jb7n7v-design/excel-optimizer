@@ -3962,13 +3962,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excel Optimizer analysis report"
+            "value": "SheetSlim analysis report"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Отчёт анализа Excel Optimizer"
+            "value": "Отчёт анализа SheetSlim"
           }
         }
       }

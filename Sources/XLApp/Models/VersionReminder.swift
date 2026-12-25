@@ -3,7 +3,7 @@ import Observation
 
 /// Where the versions are published. The app only hands the address to the browser: it has no network access.
 enum ReleasesPage {
-    static let address = "https://github.com/qhv7jb7n7v-design/excel-optimizer/releases"
+    static let address = "https://github.com/qhv7jb7n7v-design/sheetslim/releases"
 }
 
 /// How old this version is, without the network: from the date of the commit it was built from. The date of the
