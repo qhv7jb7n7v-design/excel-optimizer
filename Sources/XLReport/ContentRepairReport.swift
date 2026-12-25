@@ -60,6 +60,8 @@ public struct ContentPlaceEntry: Codable, Sendable, Hashable {
 public struct ContentFixEntry: Codable, Sendable, Hashable {
     public let kind: FixKind
     public let place: ContentPlaceEntry
+    /// The other sheets with the same text.
+    public let alsoAt: [ContentPlaceEntry]
     public let loss: ContentLossName
     /// Of a sheet that got another one: a name, not a text of the workbook.
     public let newName: SensitiveText?
@@ -69,6 +71,7 @@ public struct ContentFixEntry: Codable, Sendable, Hashable {
     public init(_ fix: ContentFix) {
         kind = fix.kind
         place = ContentPlaceEntry(fix.place)
+        alsoAt = fix.alsoAt.map(ContentPlaceEntry.init)
         loss = ContentLossName(fix.loss)
         newName = fix.kind == .longSheetName && fix.after?.sensitivity == .userName ? fix.after : nil
         mentions = fix.mentions.filter { $0.count > 0 }.map(ContentMentionEntry.init)

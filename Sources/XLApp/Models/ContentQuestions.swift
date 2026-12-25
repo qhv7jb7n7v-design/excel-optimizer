@@ -47,7 +47,8 @@ public enum ContentQuestions {
         }
         // an empty row would hide what the consent is to
         guard let before, let after else { throw .proposalFailed(nil) }
-        return RepairChange(id: fix.id, place: fix.place, before: before, after: after, loss: fix.loss)
+        return RepairChange(
+            id: fix.id, place: fix.place, alsoAt: fix.alsoAt, before: before, after: after, loss: fix.loss)
     }
 
     // MARK: Names of sheets

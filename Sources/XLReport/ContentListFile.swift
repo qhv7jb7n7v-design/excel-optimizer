@@ -5,12 +5,18 @@ import XLCore
 public struct ContentListRow: Sendable {
     public let kind: FixKind
     public let place: ContentPlace
+    /// The other sheets with the same text.
+    public let alsoAt: [ContentPlace]
     public let before, after: String?
     public let loss: ContentLoss
 
-    public init(kind: FixKind, place: ContentPlace, before: String?, after: String?, loss: ContentLoss) {
+    public init(
+        kind: FixKind, place: ContentPlace, alsoAt: [ContentPlace] = [], before: String?, after: String?,
+        loss: ContentLoss
+    ) {
         self.kind = kind
         self.place = place
+        self.alsoAt = alsoAt
         self.before = before
         self.after = after
         self.loss = loss
@@ -18,7 +24,8 @@ public struct ContentListRow: Sendable {
 
     public init(_ fix: ContentFix) {
         self.init(
-            kind: fix.kind, place: fix.place, before: fix.before?.value, after: fix.after?.value, loss: fix.loss)
+            kind: fix.kind, place: fix.place, alsoAt: fix.alsoAt, before: fix.before?.value, after: fix.after?.value,
+            loss: fix.loss)
     }
 }
 
@@ -46,7 +53,9 @@ public struct ContentListFile: Sendable, Equatable {
             },
             records: rows.map { row in
                 [
-                    words.place(row.place), row.before ?? words.before(row.kind) ?? "",
+                    // a line for each sheet: a long text is not said again
+                    ([row.place] + row.alsoAt).map(words.place).joined(separator: "\n"),
+                    row.before ?? words.before(row.kind) ?? "",
                     row.after ?? words.after(row.kind) ?? "", words.loss(row.loss),
                 ]
             })

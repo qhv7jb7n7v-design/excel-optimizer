@@ -75,6 +75,7 @@ private struct RepairChangeView: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(row.spoken)
+            if let others = row.others { RepairOtherPlacesView(others: others) }
             if let whole = row.whole { RepairWholeTextView(whole: whole) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -88,6 +89,28 @@ private struct RepairChangeView: View {
             Text(value)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+private struct RepairOtherPlacesView: View {
+    let others: RepairOtherPlaces
+
+    @Environment(\.opensSimpleDisclosures) private var opened
+    @State private var isExpanded: Bool?
+
+    var body: some View {
+        DisclosureGroup(isExpanded: Binding(get: { isExpanded ?? opened }, set: { isExpanded = $0 })) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(others.places.enumerated()), id: \.offset) { _, place in
+                    Text(place).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 4)
+        } label: {
+            Text(others.title).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

@@ -70,7 +70,7 @@ import XLCore
         let file = ContentListFile(ContentSample.fixes.map(ContentListRow.init), of: "Book.xlsx", language: .ru)
         #expect(file.name == "Book – список изменений" && file.records.count == ContentSample.fixes.count)
         #expect(file.header == ["Место", "Было", "Станет", "Что теряется"])
-        #expect(file.records[0][0] == "Лист «Цены», B14:B20" && !file.records[0][1].isEmpty)
+        #expect(file.records[0][0] == "Лист «Цены», B14:B20, ячеек: 7" && !file.records[0][1].isEmpty)
         #expect(file.records[1][1...2] == [ContentSample.formula, "42"])
     }
 }
