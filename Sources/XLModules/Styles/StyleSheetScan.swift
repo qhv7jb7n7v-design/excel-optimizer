@@ -385,12 +385,17 @@ private final class StylePass: XMLTagHandler {
             // behind the name of the element, `cellStyle` itself
             let name = bytes.firstIndex { $0 <= 0x20 } ?? bytes.count
             let attributes = UnsafeRawBufferPointer(rebasing: UnsafeRawBufferPointer(bytes)[name...])
-            return (AnchoredWord.cellStyle.isIn(attributes), AnchoredWord.dxfID.isIn(attributes))
+            var mayNameStyle = false
+            AnchoredWord.style.forEach(in: attributes, from: 0) {
+                mayNameStyle = StyleNamePlace.attribute(at: $0, in: attributes, isCut: false) != .no
+                return !mayNameStyle
+            }
+            return (mayNameStyle, AnchoredWord.dxfID.isIn(attributes))
         }
         guard let signs else { return }
         if signs.0 {
             element.forEachNamedAttribute { local, _, value in
-                if StyleGraph.namesStyle(local) { scan.mentioned.formUnion(StyleNameForms.of(value)) }
+                if StyleNamePlace.isAttribute(local) { scan.mentioned.formUnion(StyleNameForms.of(value)) }
             }
         }
         if signs.1 { dxfUses?.add(element, root: .styles, in: StyleNames.vocabulary) }

@@ -151,8 +151,9 @@ extension DxfUses {
 
 /// A word in small letters looked for in either case. `memchr` goes to its rarest letter, the rest is compared there.
 struct AnchoredWord: Sendable {
-    /// An attribute that ends so names a style.
-    static let cellStyle = AnchoredWord("cellstyle", rarest: 6)
+    /// An attribute called so may name a style: `StyleNamePlace`.
+    static let style = AnchoredWord("style", rarest: 2)
+    static let xmlns = AnchoredWord("xmlns", rarest: 0)
     /// An attribute that ends so points at a differential format.
     static let dxfID = AnchoredWord("dxfid", rarest: 1)
 
@@ -172,7 +173,7 @@ struct AnchoredWord: Sendable {
 
     func isIn(_ bytes: UnsafeRawBufferPointer, from first: Int = 0) -> Bool {
         var found = false
-        forEach(in: bytes, from: first) {
+        forEach(in: bytes, from: first) { _ in
             found = true
             return false
         }
@@ -181,15 +182,16 @@ struct AnchoredWord: Sendable {
 
     func occurrences(in bytes: UnsafeRawBufferPointer) -> Int {
         var found = 0
-        forEach(in: bytes, from: 0) {
+        forEach(in: bytes, from: 0) { _ in
             found += 1
             return true
         }
         return found
     }
 
-    /// `body` answers whether to go on.
-    private func forEach(in bytes: UnsafeRawBufferPointer, from first: Int, _ body: () -> Bool) {
+    /// `body` gets where the word begins and answers whether to go on. Not in the order of the bytes: the places of
+    /// one case of the rarest letter come before those of the other.
+    func forEach(in bytes: UnsafeRawBufferPointer, from first: Int, _ body: (Int) -> Bool) {
         guard let base = bytes.baseAddress, bytes.count - first >= word.count else { return }
         let last = bytes.count - word.count + anchor
         for letter in [word[anchor], word[anchor] & ~0x20] {
@@ -197,7 +199,7 @@ struct AnchoredWord: Sendable {
             while position <= last, let next = memchr(base + position, Int32(letter), last - position + 1) {
                 position = base.distance(to: UnsafeRawPointer(next))
                 let begin = position - anchor
-                if word.indices.allSatisfy({ bytes[begin + $0] | 0x20 == word[$0] }), !body() { return }
+                if word.indices.allSatisfy({ bytes[begin + $0] | 0x20 == word[$0] }), !body(begin) { return }
                 position += 1
             }
         }

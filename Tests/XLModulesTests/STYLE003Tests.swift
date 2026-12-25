@@ -128,7 +128,7 @@ private enum StyleReference {
                 pairs.append([source.url.path, copy.path])
                 wanted.append((file, removed))
             }
-            #expect(pairs.count == 26, "\(pairs.count)")
+            #expect(pairs.count == 28, "\(pairs.count)")
             let answers = try #require(try StyleReference.answers(pairs), "the reference failed")
             #expect(answers.count == wanted.count)
             for (answer, want) in Swift.zip(answers, wanted) {
@@ -235,11 +235,12 @@ private enum StyleReference {
     /// An object of another program is a compound file too, and it has no macros to read.
     @Test func whichPartsAreMacros() async throws {
         let compound: [UInt8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0, 0]
+        let sheet = "<macrosheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">"
         let cases: [(PackagePart, [String])] = [
             (PackagePart("xl/embeddings/oleObject1.bin", bytes: compound), []),
             (PackagePart("xl/vbaProject.bin", bytes: compound), ["STYLE-003.vbaUnreadable"]),
-            (PackagePart("xl/macrosheets/sheet1.xml", "<macrosheet><f>1</f></macrosheet>"), ["STYLE-003.vba"]),
-            (PackagePart("xl/macrosheets/sheet1.xml", "<macrosheet><f>1</macrosheet>"), ["STYLE-003.vbaUnreadable"]),
+            (PackagePart("xl/macrosheets/sheet1.xml", sheet + "<f>1</f></macrosheet>"), ["STYLE-003.vba"]),
+            (PackagePart("xl/macrosheets/sheet1.xml", sheet + "<f>1</macrosheet>"), ["STYLE-003.vbaUnreadable"]),
         ]
         for (part, codes) in cases {
             let output = try await withFile(book(["Foo"], extra: [part]), extension: "xlsx") { try await propose($0) }
