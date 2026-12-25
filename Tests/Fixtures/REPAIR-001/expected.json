@@ -1400,6 +1400,15 @@
    "why": "another text"
   },
   {
+   "book": "pos_long_text_space.xlsx",
+   "kind": "12 space",
+   "new": "<c r=\"F4\" t=\"inlineStr\"><is><t>",
+   "offset": 906,
+   "old": "<c r=\"F4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the space at the end is not kept"
+  },
+  {
    "book": "pos_name_local.xlsx",
    "kind": "13",
    "new": "Sheet2!$A$1:$A$4",
@@ -1607,6 +1616,24 @@
    "why": "the style of the emptied cell"
   },
   {
+   "book": "pos_string_index_formula.xlsx",
+   "kind": "K1 formula",
+   "new": "",
+   "offset": 500,
+   "old": "<f>D2</f>",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the formula that had to stay"
+  },
+  {
+   "book": "pos_string_index_shared_cell.xlsx",
+   "kind": "K1 group",
+   "new": "<c r=\"F3\" t=\"str\"><f t=\"shared\" si=\"0\"/>",
+   "offset": 849,
+   "old": "<c r=\"F3\" t=\"str\"><f t=\"shared\" si=\"0\"/><v>gamma!</v>",
+   "part": "xl/worksheets/sheet1.xml",
+   "why": "the value of another cell of the group"
+  },
+  {
    "book": "pos_heading_number.xlsx",
    "kind": "K2",
    "new": "<t>Quantity</t>",
@@ -1768,18 +1795,99 @@
   "removed": [],
   "warnings": []
  },
- "neg_heading_formula.xlsx": {
+ "neg_floor_name.xlsx": {
   "changed": {},
   "copy": false,
   "edits": [],
   "left": [
    {
-    "at": "Data!B1",
-    "cause": "K2",
-    "part": "xl/worksheets/sheet1.xml",
-    "why": "formula"
+    "at": "name Value",
+    "cause": "14",
+    "part": "xl/workbook.xml",
+    "why": "inName"
    }
   ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_floor_rule.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!B2:B4",
+    "cause": "14",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "inRule"
+   },
+   {
+    "at": "Data!F2",
+    "cause": "14",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "inRule"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_floor_shared.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!F1",
+    "cause": "14",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "sharedFormula"
+   },
+   {
+    "at": "Data!F3",
+    "cause": "14",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "arrayFormula"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_format_two_ways.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "numFmt 165",
+    "cause": "3",
+    "part": "xl/styles.xml",
+    "why": "twoWays"
+   }
+  ],
+  "note": "d is a text or the day of a date",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_heading_formula.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "note": "no cause until an experiment in Excel says otherwise (waits for 116-a)",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_heading_same_number.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "note": "no cause until an experiment in Excel says otherwise (waits for 116-d)",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -1829,6 +1937,23 @@
     "why": "sharedFormula"
    }
   ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_merge_inside.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!B6:B7",
+    "cause": "22",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "partialOverlap"
+   }
+  ],
+  "note": "one range inside another",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -2050,6 +2175,55 @@
   "removed": [],
   "warnings": []
  },
+ "neg_string_index_address.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!F1",
+    "before": "99",
+    "cause": "K1",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [
+   {
+    "at": "Data!F1",
+    "cause": "15",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "noValue"
+   }
+  ],
+  "note": "the formula cannot stay, and there is no value to put in its place",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_string_index_array.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!F2",
+    "cause": "K1",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "arrayFormula"
+   },
+   {
+    "at": "Data!F3",
+    "cause": "K1",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "arrayFormula"
+   }
+  ],
+  "note": "F3 has no formula of its own, its value is of the array",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "neg_styles_missing.xlsx": {
   "changed": {},
   "copy": false,
@@ -2072,6 +2246,105 @@
   "edits": [],
   "left": [],
   "note": "XFE1 is no cell: nothing to repair",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_totals_empty.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!B5",
+    "cause": "20",
+    "part": "xl/tables/table1.xml",
+    "why": "noText"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_totals_other_formula.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!B5",
+    "cause": "20",
+    "part": "xl/tables/table1.xml",
+    "why": "otherFormula"
+   }
+  ],
+  "note": "the table says one formula, the cell another",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_totals_shared.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!B5",
+    "cause": "20",
+    "part": "xl/tables/table1.xml",
+    "why": "groupFormula"
+   },
+   {
+    "at": "Data!C5",
+    "cause": "20",
+    "part": "xl/tables/table1.xml",
+    "why": "groupFormula"
+   },
+   {
+    "at": "Data!D5",
+    "cause": "20",
+    "part": "xl/tables/table1.xml",
+    "why": "groupFormula"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_validation_lost_inside.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [
+   {
+    "at": "Data!F2",
+    "cause": "29",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "insideFormula"
+   },
+   {
+    "at": "Data!F3",
+    "cause": "29",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "insideFormula"
+   },
+   {
+    "at": "Data!F4",
+    "cause": "29",
+    "part": "xl/worksheets/sheet1.xml",
+    "why": "insideFormula"
+   }
+  ],
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "neg_validation_lost_text.xlsx": {
+  "changed": {},
+  "copy": false,
+  "edits": [],
+  "left": [],
+  "note": "the mark in a text of the list: nothing to repair",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -2578,6 +2851,72 @@
   "removed": [],
   "warnings": []
  },
+ "pos_heading_lost_string.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "xml",
+    "sha256": "5675dfadcebabacd69b4cdae92c2372037c755e130ba04835c0e5848e36b3b4a",
+    "size": 1046,
+    "splices": [
+     {
+      "length": 11,
+      "new": "inlineStr\"><is><t>Qty</t></is",
+      "offset": 419,
+      "old": "s\"><v>99</v"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "Qty",
+    "at": "Data!B1",
+    "before": "",
+    "cause": "K2",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "K1 and K2 in one cell are one edit",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_heading_next_to_formula.xlsx": {
+  "changed": {
+   "xl/worksheets/sheet1.xml": {
+    "compare": "xml",
+    "sha256": "91cc908eb056d4d66f1194dddcde3141a43faa691a99eaa58bede473a06f8567",
+    "size": 1068,
+    "splices": [
+     {
+      "length": 8,
+      "new": " t=\"inlineStr\"><is><t>State</t></is",
+      "offset": 491,
+      "old": "><v>7</v"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "State",
+    "at": "Data!D1",
+    "before": "7",
+    "cause": "K2",
+    "loss": "noticeable",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "the heading with a formula stays as it is and does not stop the repair (waits for 116-a)",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
  "pos_heading_number.xlsx": {
   "changed": {
    "xl/worksheets/sheet1.xml": {
@@ -2755,6 +3094,130 @@
   ],
   "left": [],
   "note": "the run wholly behind the cut goes away",
+  "recalculate": false,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_long_text_space.xlsx": {
+  "changed": {
+   "xl/sharedStrings.xml": {
+    "compare": "bytes",
+    "sha256": "edf6b883c20c36e2f1bd09a1b24b9470c0ef6028361ef3c0575e9105eb7d4a20",
+    "size": 66001,
+    "splices": [
+     {
+      "length": 32772,
+      "new": {
+       "sha256": "945f88b0025fd4e07639b3be2b4678aa35219cd1d8ab692c7605445ca14f9f19",
+       "units": 32789
+      },
+      "offset": 321,
+      "old": {
+       "sha256": "8afe0a9bd81f5e42e03918ea2d302f43595b3288479ef294d8a1dfd4ff30c9eb",
+       "units": 32772
+      }
+     },
+     {
+      "length": 32771,
+      "new": {
+       "sha256": "daf4a7ed8024ab7539ca054e346e070eefd5f343194acd731a5be7a0300aac3e",
+       "units": 32788
+      },
+      "offset": 33177,
+      "old": {
+       "sha256": "e73fc0274dcc9ee85a307592b77a1022af16a35ce6772f4d458d3f0a0739f298",
+       "units": 32771
+      }
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "026dfb7e717716c8d912c98adfecfb4832bceb110de8b3f4d197a3947a55cc2a",
+    "size": 66705,
+    "splices": [
+     {
+      "length": 32772,
+      "new": {
+       "sha256": "945f88b0025fd4e07639b3be2b4678aa35219cd1d8ab692c7605445ca14f9f19",
+       "units": 32789
+      },
+      "offset": 936,
+      "old": {
+       "sha256": "8afe0a9bd81f5e42e03918ea2d302f43595b3288479ef294d8a1dfd4ff30c9eb",
+       "units": 32772
+      }
+     },
+     {
+      "length": 4,
+      "new": "",
+      "offset": 66557,
+      "old": "tail"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": {
+     "sha256": "70a931fd769ae48fa66a3da2f652bdea148c5a2c4db9a50da36e9207f12eaa9f",
+     "units": 32767
+    },
+    "at": "Data!F2",
+    "before": {
+     "sha256": "cb6428009c119eb98a747c1161852cff57f1bb243558ae4752f91cc95acbdfa3",
+     "units": 32771
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/sharedStrings.xml"
+   },
+   {
+    "after": {
+     "sha256": "6549e546129ce084e6ca0a08037c70143669f8afecc055fa030b8b14e119e2f1",
+     "units": 32767
+    },
+    "at": "Data!F3",
+    "before": {
+     "sha256": "1ea9bb3d8ce049456015063c54137d46ffd428c1c3a2195ee4a1158fab51d8f2",
+     "units": 32771
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/sharedStrings.xml"
+   },
+   {
+    "after": {
+     "sha256": "70a931fd769ae48fa66a3da2f652bdea148c5a2c4db9a50da36e9207f12eaa9f",
+     "units": 32767
+    },
+    "at": "Data!F4",
+    "before": {
+     "sha256": "cb6428009c119eb98a747c1161852cff57f1bb243558ae4752f91cc95acbdfa3",
+     "units": 32771
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": {
+     "sha256": "70a931fd769ae48fa66a3da2f652bdea148c5a2c4db9a50da36e9207f12eaa9f",
+     "units": 32767
+    },
+    "at": "Data!F5",
+    "before": {
+     "sha256": "cb6428009c119eb98a747c1161852cff57f1bb243558ae4752f91cc95acbdfa3",
+     "units": 32771
+    },
+    "cause": "12",
+    "loss": "data",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "the 32,767th character is a space: t gets xml:space, once",
   "recalculate": false,
   "removed": [],
   "warnings": []
@@ -4454,40 +4917,27 @@
  },
  "pos_string_index_formula.xlsx": {
   "changed": {
-   "[Content_Types].xml": {
-    "compare": "bytes",
-    "sha256": "7f71788a678fb9b88ca7d3482de6e189790e5f8edd762cb51c95f7cc550d19d8",
-    "size": 1167,
+   "xl/workbook.xml": {
+    "compare": "xml",
+    "sha256": "d2a894486df402191f3b11fe8e267746dcc912a92fbc09ad1abae4cb90f302b9",
+    "size": 532,
     "splices": [
      {
-      "length": 128,
-      "new": "",
-      "offset": 1159,
-      "old": "<Override PartName=\"/xl/calcChain.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml\"/>"
-     }
-    ]
-   },
-   "xl/_rels/workbook.xml.rels": {
-    "compare": "bytes",
-    "sha256": "a8fd5ae14266991e0433f2f85e7b67a5e1f3bcc34ab05cbf5de2ebba15d84d97",
-    "size": 700,
-    "splices": [
-     {
-      "length": 134,
-      "new": "",
-      "offset": 684,
-      "old": "<Relationship Id=\"rId33\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain\" Target=\"calcChain.xml\"/>"
+      "length": 0,
+      "new": " fullCalcOnLoad=\"1\"",
+      "offset": 500,
+      "old": ""
      }
     ]
    },
    "xl/worksheets/sheet1.xml": {
-    "compare": "xml",
-    "sha256": "93ab12146cbc29809a4d3faef8792019fdd61afbe334887408335137de907c13",
-    "size": 982,
+    "compare": "bytes",
+    "sha256": "288b8cd4400cd8cff52652670c82afe28fc47799b22166ba822d5ecc7438b277",
+    "size": 991,
     "splices": [
      {
       "length": 24,
-      "new": "",
+      "new": "><f>D2</f",
       "offset": 499,
       "old": " t=\"s\"><f>D2</f><v>99</v"
      }
@@ -4501,15 +4951,160 @@
     "at": "Data!F1",
     "before": "99",
     "cause": "K1",
-    "loss": "alreadyLost",
+    "loss": "none",
     "part": "xl/worksheets/sheet1.xml"
    }
   ],
   "left": [],
-  "recalculate": false,
-  "removed": [
-   "xl/calcChain.xml"
+  "note": "the formula and calcChain stay, Excel works the value out",
+  "recalculate": true,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_string_index_rounding.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "xml",
+    "sha256": "d2a894486df402191f3b11fe8e267746dcc912a92fbc09ad1abae4cb90f302b9",
+    "size": 532,
+    "splices": [
+     {
+      "length": 0,
+      "new": " fullCalcOnLoad=\"1\"",
+      "offset": 500,
+      "old": ""
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "2283a7112ea161061436068b9d15e8730ae3449bbe51f04742e6094f7727532b",
+    "size": 1013,
+    "splices": [
+     {
+      "length": 35,
+      "new": "><f>_xlfn.FLOOR.MATH(B2,1,2)</f",
+      "offset": 499,
+      "old": " t=\"s\"><f>FLOOR(B2,1,2)</f><v>99</v"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!F1",
+    "before": "99",
+    "cause": "K1",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   },
+   {
+    "after": "_xlfn.FLOOR.MATH(B2,1,2)",
+    "at": "Data!F1",
+    "before": "FLOOR(B2,1,2)",
+    "cause": "14",
+    "loss": "formula",
+    "part": "xl/worksheets/sheet1.xml"
+   }
   ],
+  "left": [],
+  "note": "two causes in one cell: the value goes away once",
+  "recalculate": true,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_string_index_shared_cell.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "xml",
+    "sha256": "d2a894486df402191f3b11fe8e267746dcc912a92fbc09ad1abae4cb90f302b9",
+    "size": 532,
+    "splices": [
+     {
+      "length": 0,
+      "new": " fullCalcOnLoad=\"1\"",
+      "offset": 500,
+      "old": ""
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "4022d010cdbb99b33ef7bc49e89faabf539d9368986c32b451150107583b4fc2",
+    "size": 1143,
+    "splices": [
+     {
+      "length": 37,
+      "new": "><f t=\"shared\" si=\"0\"/",
+      "offset": 700,
+      "old": " t=\"s\"><f t=\"shared\" si=\"0\"/><v>99</v"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!F2",
+    "before": "99",
+    "cause": "K1",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "the formula and calcChain stay, Excel works the value out; the rest of the group keeps its values",
+  "recalculate": true,
+  "removed": [],
+  "warnings": []
+ },
+ "pos_string_index_shared_master.xlsx": {
+  "changed": {
+   "xl/workbook.xml": {
+    "compare": "xml",
+    "sha256": "d2a894486df402191f3b11fe8e267746dcc912a92fbc09ad1abae4cb90f302b9",
+    "size": 532,
+    "splices": [
+     {
+      "length": 0,
+      "new": " fullCalcOnLoad=\"1\"",
+      "offset": 500,
+      "old": ""
+     }
+    ]
+   },
+   "xl/worksheets/sheet1.xml": {
+    "compare": "bytes",
+    "sha256": "2f16e0adcc7798ea90e7f0a805bd67c16f1cae5cd73469d2ea0ee1f905dd1c16",
+    "size": 1142,
+    "splices": [
+     {
+      "length": 62,
+      "new": "><f t=\"shared\" ref=\"F1:F3\" si=\"0\">A2&amp;\"!\"</f",
+      "offset": 499,
+      "old": " t=\"s\"><f t=\"shared\" ref=\"F1:F3\" si=\"0\">A2&amp;\"!\"</f><v>99</v"
+     }
+    ]
+   }
+  },
+  "copy": true,
+  "edits": [
+   {
+    "after": "",
+    "at": "Data!F1",
+    "before": "99",
+    "cause": "K1",
+    "loss": "none",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "left": [],
+  "note": "the formula and calcChain stay, Excel works the value out; the rest of the group keeps its values",
+  "recalculate": true,
+  "removed": [],
   "warnings": []
  },
  "pos_table_like_cell.xlsx": {

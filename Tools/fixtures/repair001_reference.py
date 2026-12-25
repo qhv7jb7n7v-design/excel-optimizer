@@ -18,8 +18,10 @@ Where the card leaves a choice, this file makes one and the fixtures state it:
 - a name takes the sheet in quotes only when Excel needs them;
 - a new relationship is written last in its file, a missing calcPr where the schema has it;
 - the number in mergeCells/@count follows the ranges (keeping the old one is allowed too);
+- a text cut right behind a space gets xml:space="preserve"; a space at its start is no reason, it was there before;
 - after a cut of formatted text, runs wholly behind the cut go away: empty ones could be cause 24;
-- the cell of cause 14 loses t together with v: it describes a value that is no longer there.
+- the cells of causes 14 and K1 lose t together with v: it describes a value that is no longer there;
+- a lost string in a heading of a table is one edit, K2: the name of the column takes the cell.
 """
 import collections
 import json
@@ -717,12 +719,12 @@ class Repair:
             if not open_quote(code):
                 continue
             at, item = node.attributes["formatCode"], "numFmt " + (node.get("numFmtId") or "")
-            better = next((code[:m.start()] + '"' + code[m.end():] for m in re.finditer(r'""(?=[^";])', code)
-                           if not open_quote(code[:m.start()] + '"' + code[m.end():])
-                           and not stray_letters(code[:m.start()] + '"' + code[m.end():])), None)
-            if better is None:
-                self.leave(3, part, item, "otherQuote")
+            ways = {code[:m.start()] + '"' + code[m.end():] for m in re.finditer(r'""(?=[^";])', code)}
+            ways = {w for w in ways if not open_quote(w) and not stray_letters(w)}
+            if len(ways) != 1:
+                self.leave(3, part, item, "twoWays" if ways else "otherQuote")
                 continue
+            better = ways.pop()
             pieces.append((at[1], at[2], attribute(better)))
             self.edit(3, "noticeable", part, item, code, better)
         fonts = groups["fonts"].named("font") if "fonts" in groups else []
@@ -959,9 +961,7 @@ class Repair:
                     self.leave(30, self.book, at, "notAreas")
                     continue
                 self.edit(30, "none", self.book, at, text, new)
-            fixed = self.functions(new, self.book, at)
-            if fixed is not None:
-                new = fixed
+            self.functions(new, self.book, at, "inName")
             bare = bare_references(new)
             if bare:
                 self.localize(node, name, new, bare, nodes, texts, pieces)
@@ -1014,15 +1014,16 @@ class Repair:
     def opened(node):
         return node.source[node.start:node.open_end - 2].rstrip() + ">"
 
-    def functions(self, formula, part, at):
-        """14 and "args" in one formula: the new text, None when nothing changes or it is left."""
+    def functions(self, formula, part, at, why=""):
+        """14 and "args" in one formula: the new text, None when nothing changes or it is left. `why`: the formula is not
+        the plain one of a cell, and 14 stays."""
         if any(count == 1 for _, _, count in calls(formula, {"ROUND", "ROUNDUP", "ROUNDDOWN"})):
             self.leave("args", part, at, "noArgument")
         found = [c for c in calls(formula, {"FLOOR", "CEILING"}) if c[2] != 2]
         if not found:
             return None
-        if any(count not in (1, 3) for _, _, count in found):
-            self.leave(14, part, at, "argumentCount")
+        if why or any(count not in (1, 3) for _, _, count in found):
+            self.leave(14, part, at, why or "argumentCount")
             return None
         out, last = [], 0
         for start, end, _ in found:
@@ -1189,7 +1190,7 @@ class Repair:
                     pieces.append((at[3], at[4], ""))
                     self.edit(1, "alreadyLost", part, where, f'dxfId="{form}"', "")
                 for node in rule.named("formula"):
-                    self.other_formula(node, part, where, pieces)
+                    self.other_formula(node, part, where)
         for check in root.all("dataValidation"):
             if check.uri != root.uri:
                 continue
@@ -1198,7 +1199,10 @@ class Repair:
                 text = node.text
                 if node.local not in ("formula1", "formula2"):
                     continue
-                if re.search(r"#REF!!", text):
+                if any(k == "error" and text[a:b + 1] == "#REF!!" for k, a, b in lex(text)):
+                    if not text.startswith("#REF!!") or "!" in text[6:] or not is_area(text[6:]):
+                        self.leave(29, part, where, "insideFormula")
+                        continue
                     pieces.append((node.open_end, node.close_start, "#REF!"))
                     self.edit(29, "alreadyLost", part, where, text, "#REF!")
                     continue
@@ -1213,16 +1217,14 @@ class Repair:
                     else:
                         self.leave(17, part, where, "noSuchTable" if m else "notOneColumn")
                     continue
-                self.other_formula(node, part, where, pieces)
+                self.other_formula(node, part, where)
         self.splice(part, pieces)
 
-    def other_formula(self, node, part, where, pieces):
-        """A formula of a rule or of a validation: 14 is repaired, 15 is not."""
+    def other_formula(self, node, part, where):
+        """A formula of a rule or of a validation: neither 14 nor 15 is repaired."""
         if bad_address(node.text):
             return self.leave(15, part, where, "inRule")
-        new = self.functions(node.text, part, where)
-        if new is not None:
-            pieces.append((node.open_end, node.close_start, content(new)))
+        self.functions(node.text, part, where, "inRule")
 
     def filters_of_sheet(self, name, part):
         root = self.tree(part)
@@ -1270,20 +1272,36 @@ class Repair:
     def cells(self, name, part):
         pieces = []
         data = self.tree(part).kid("sheetData")
+        headings = {ref for table in self.of_sheet[part] for ref, _ in self.heading_cells(table)}
+        arrays = [box for f in (data.all("f") if data else ()) if f.get("t") in ("array", "dataTable")
+                  and all(box := [address(x) for x in (f.get("ref") or "").split(":")])]
         for cell in data.all("c") if data else ():
             f, v, text = cell.kid("f"), cell.kid("v"), cell.kid("is")
             kind, value, where = cell.get("t") or "n", v.text if v else "", f"{name}!{cell.get('r')}"
+            place, group = address(cell.get("r")), f.get("t") if f is not None else None
+            why = {"shared": "sharedFormula", "array": "arrayFormula", "dataTable": "dataTable"}.get(group, "")
             if self.forms is not None and number(cell.get("s")) >= max(1, self.forms):
                 self.leave("K5", part, where, "cellStyle")
             if text is not None and units(whole := "".join(t.text for t in texts_of(text))) > 32767:
                 self.edit(12, "data", part, where, whole, cut(whole, 32767))
                 pieces += shortened(text, 32767)
             if kind == "s" and value and not self.unknown_strings and number(value, -1) >= len(self.texts):
-                self.edit("K1", "alreadyLost", part, where, value, "")
+                if f is None and cell.get("r") in headings:
+                    continue            # K2 writes the whole cell
+                if place and any(b[0][0] <= place[0] <= b[-1][0] and b[0][1] <= place[1] <= b[-1][1] for b in arrays):
+                    self.leave("K1", part, where, "arrayFormula")
+                    continue
                 at = cell.attributes["t"]
-                pieces += [(at[3], at[4], ""), (cell.open_end, cell.close_start, "")]
-                self.formula_gone |= f is not None
-                continue
+                pieces.append((at[3], at[4], ""))
+                if f is None:
+                    self.edit("K1", "alreadyLost", part, where, value, "")
+                    pieces.append((cell.open_end, cell.close_start, ""))
+                    continue
+                # Excel works the value out again; the formula may have a cause of its own
+                self.edit("K1", "none", part, where, value, "")
+                pieces.append((v.start, v.end, ""))
+                self.recalculate = True
+                kind, value, v = "", "", None
             if f is not None and f.text and f.get("t") == "shared" and names_sheet(f.text):
                 self.leave("K10", part, where, "sharedFormula")
             if f is not None and bad_address(f.text):
@@ -1296,12 +1314,12 @@ class Repair:
                     pieces.append((f.start, f.end, ""))
                     self.formula_gone = True
                 continue
-            new = self.functions(f.text, part, where) if f is not None and f.text else None
+            new = self.functions(f.text, part, where, why) if f is not None and f.text else None
             if new is not None:
                 pieces.append((f.open_end, f.close_start, content(new)))
                 if v:
                     pieces.append((v.start, v.end, ""))
-                if (at := cell.attributes.get("t")):
+                if kind and (at := cell.attributes.get("t")):
                     pieces.append((at[3], at[4], ""))
                 self.recalculate = True
                 continue
@@ -1319,15 +1337,17 @@ class Repair:
                     pieces.append((v.open_end, v.close_start, "#NUM!"))
         self.splice(part, pieces)
 
-    def headings(self, name, part, table):
+    def heading_cells(self, table):
+        """(address, name of the column) of every heading."""
         root = self.tree(table)
         ends = [address(x) for x in (root.get("ref") or "").split(":")]
         if not all(ends) or number(root.get("headerRowCount"), 1) <= 0:
-            return
-        line = ends[0][1]
-        for i, column in enumerate(root.all("tableColumn")):
-            wanted, at = column.get("name") or "", ends[0][0] + i
-            ref = f"{letters_of(at)}{line}"
+            return []
+        return [(f"{letters_of(ends[0][0] + i)}{ends[0][1]}", c.get("name") or "") for i, c in enumerate(root.all("tableColumn"))]
+
+    def headings(self, name, part, table):
+        for ref, wanted in self.heading_cells(table):
+            at, line = address(ref)
             data = self.tree(part).kid("sheetData")
             row = next((r for r in data.kids if r.get("r") == str(line)), None)
             cell = next((c for c in row.kids if c.get("r") == ref), None) if row else None
@@ -1338,13 +1358,10 @@ class Repair:
                 found = self.texts[int(found)] if int(found) < len(self.texts) else ""
             elif kind == "inlineStr" and text:
                 found = "".join(t.text for t in texts_of(text))
-            is_text = kind in ("s", "str", "inlineStr")
-            if found and is_text and same_heading(found, wanted):
+            # a formula, a logical value and an error: what Excel does there is not known, A-09 calls none of them a cause
+            if f is not None or found and (kind in ("b", "e") or same_heading(found, wanted)):
                 continue
             where = f"{name}!{ref}"
-            if f is not None:
-                self.leave("K2", part, where, "formula")
-                continue
             p = data.prefix + ":" if data.prefix else ""
             space = ' xml:space="preserve"' if wanted != wanted.strip() else ""
             inner = f"<{p}is><{p}t{space}>{content(wanted)}</{p}t></{p}is>"
@@ -1391,6 +1408,10 @@ class Repair:
             if f is None or column.get("totalsRowFunction"):
                 continue
             text, title = f.text, column.get("name") or ""
+            known = column.kid("totalsRowFormula")
+            if not text or f.get("t") in ("shared", "array", "dataTable") or known and known.text != text:
+                self.leave(20, table, f"{name}!{cell.get('r')}", "otherFormula" if known else "groupFormula" if f.get("t") else "noText")
+                continue
             m = re.fullmatch(r"(?i)SUBTOTAL\((\d+),(?:([^\W\d][\w.]*)?)\[((?:[^\[\]']|'.)+)\]\)", text)
             own = m and (not m[2] or m[2].casefold() == (root.get("displayName") or "").casefold())
             own = own and same_heading(re.sub(r"'(.)", r"\1", m[3]), title)
@@ -1403,6 +1424,8 @@ class Repair:
             p = column.prefix + ":" if column.prefix else ""
             inner = f"<{p}totalsRowFormula>{content(text)}</{p}totalsRowFormula>"
             self.edit(20, "none", table, where, "", "custom: " + text)
+            if known:
+                continue
             calculated = column.kid("calculatedColumnFormula")
             if column.empty:
                 a, _, extra = pieces.pop()
@@ -1636,6 +1659,10 @@ def shortened(item, limit):
                 pieces.append((run.start, run.end, ""))
             else:
                 pieces.append((node.open_end, node.close_start, content(kept)))
+                # a space the cut has put at the end: a reader may drop it without the attribute
+                if kept[-1:] in (" ", "\t", "\n", "\r") and node.get("xml:space") != "preserve":
+                    at = node.attributes.get("xml:space")
+                    pieces.append((at[1], at[2], "preserve") if at else Repair.new_attribute(node, "xml:space", "preserve"))
             left = 0
         else:
             left -= units(text)
