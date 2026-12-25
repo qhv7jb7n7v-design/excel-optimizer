@@ -2,13 +2,14 @@
 
 [RU](ru.md) · **EN**
 
-This help describes version 1.1. What has changed is in the [release notes of 1.1.0](../release-notes/1.1.0.md#english).
+This help describes version 1.2. What changed from version to version is in the [changelog](../../CHANGELOG.md).
 
 - [What the app does](#what-the-app-does)
 - [Installation and first launch](#installation-and-first-launch)
 - [Simple view](#simple-view)
 - [Analyzing a workbook](#analyzing-a-workbook)
 - [Problems](#problems)
+- [Repairing a workbook](#repairing-a-workbook)
 - [Styles](#styles)
 - [Workbooks from Google Sheets](#workbooks-from-google-sheets)
 - [Optimization in the advanced view](#optimization-in-the-advanced-view)
@@ -26,18 +27,23 @@ This help describes version 1.1. What has changed is in the [release notes of 1.
 SheetSlim shows what takes up space in an Excel workbook and writes a smaller copy with the changes you choose. The
 values, formulas and look of the sheets stay the same in the copy. If the check finds a difference, the copy is not saved.
 
+If Excel may not open the workbook and the cause can be fixed, the app repairs a copy. Then only what you ticked changes in
+it, see [Repairing a workbook](#repairing-a-workbook).
+
 What the app never does:
 
 - it never changes the original file: it is opened only for reading, and the result is always a new file;
 - it never sends data: it does not go online itself, and only on your command opens the releases page in the browser;
 - it never runs macros or opens the addresses of external images and links;
-- it never performs medium-risk operations without your confirmation.
+- it never performs medium-risk operations without your confirmation;
+- it never fixes anything in the workbook that you did not tick.
 
 What it cannot do:
 
 - remove sheets, images, table and slicer styles or the formats of rules. The analysis shows them, but they stay in the copy.
   Of the styles, only cell styles are removed, see [Styles](#styles);
-- repair workbooks that Excel does not open, or correct formulas. The app shows what is wrong but does not fix it;
+- repair every workbook that Excel does not open. The app fixes the causes it knows and only names some of them, see
+  [Repairing a workbook](#repairing-a-workbook). Errors such as `#REF!` in formulas are only shown too;
 - remove names and external links that the workbook uses;
 - reduce the resolution or quality of images;
 - promise that the workbook will open or calculate faster: we have not measured this. The one thing measured: the more
@@ -79,9 +85,10 @@ If the app does not open:
 ## Simple view
 
 At the first launch the app opens in the simple view. It leads you through steps: **Workbook → Findings → Permissions →
-Copy**. If there is nothing to ask about, there is no “Permissions” step. The main button is at the bottom right, and Enter
-presses it. Esc goes “Back”, and during the analysis and the writing it cancels. A line at the bottom of the screen says
-that the original file is not changed.
+Copy**. If there is nothing to ask about, there is no “Permissions” step. If Excel may not open the workbook, the step
+“Repair” takes the place of “Findings”, see [Repairing a workbook](#repairing-a-workbook). The main button is at the
+bottom right, and Enter presses it. Esc goes “Back”, and during the analysis and the writing it cancels. A line at the
+bottom of the screen says that the original file is not changed.
 
 ### Four steps
 
@@ -194,7 +201,8 @@ names, styles, formatting, sheets, file. Cases of one kind are one line. Under t
 
 - errors and warnings have “What it can lead to”, notes have “Why it matters”;
 - “What to do”;
-- “Can be fixed by”, if one of the operations does that. Without this line the app does not fix it;
+- “Can be fixed by”, if one of the operations does that. Without this line the optimization does not fix it. The causes that
+  may keep Excel from opening the workbook are fixed by the [repair](#repairing-a-workbook); its button is under them;
 - “Details”: the code, the module and the addresses.
 
 Levels: **error** — something in the file is broken or cannot be read; **warning** — a possible problem or a cause of extra
@@ -203,19 +211,19 @@ weight; **note** — good to know. Everything else the analysis noticed is folde
 ### “The workbook may not open in Excel”
 
 It means that the workbook has something because of which Excel usually does not open a file or offers to repair it. The
-app knows 35 such reasons. For example: a sheet name or a text in a cell is too long, two merged areas overlap, a filter
-or a frozen area is written wrongly, a sheet is missing from the file. Besides these there are references to links and
-table columns that the workbook does not have, and Google Sheets formulas that Excel does not accept. This is a warning,
-not a verdict: first try to open the original workbook.
+app knows several dozen such reasons. For example: a sheet name or a text in a cell is too long, two merged areas
+overlap, a filter or a frozen area is written wrongly, a sheet is missing from the file. Besides these there are
+references to links and table columns that the workbook does not have, and Google Sheets formulas that Excel does not
+accept. This is a warning, not a verdict: first try to open the original workbook.
 
-- **It opens** — nothing needs to be done.
-- **It does not open** — do what is written under “What to do”: for example, correct the named place in the program that
-  made the workbook, take a backup copy, or correct the formulas in Google Sheets and download the workbook again.
-  SheetSlim itself does not repair the workbook.
+- **It opens** — it does not need a repair. But to make such a workbook smaller in the app you still have to repair it first.
+- **It does not open** — click “Repair the Workbook”, see [Repairing a workbook](#repairing-a-workbook). If it cannot be
+  repaired, do what is written under the cause: for example, correct the named place in the program that made the workbook,
+  take a backup copy, or correct the formulas in Google Sheets and download the workbook again.
 
-Before a copy is saved the app repeats the warning, and `xlopt optimize` prints it before it writes. The cause is in the
-original workbook, and the copy behaves the same. Names are the exception: if the cause is in a name that nothing uses,
-the [removal of unused names](#removal-of-unused-defined-names) may clear it. Check such a copy in Excel.
+The command `xlopt optimize` does not repair the workbook: it warns you before it writes, and the copy behaves like the
+original workbook. Names are the exception: if the cause is in a name that nothing uses, the
+[removal of unused names](#removal-of-unused-defined-names) may clear it. Check such a copy in Excel.
 
 The app does not know every cause: no warning does not mean that the workbook is sure to open. `.xlsb` workbooks are
 checked only in part.
@@ -224,6 +232,113 @@ checked only in part.
 
 The app only shows formulas with errors: references to deleted cells, names that have lost their reference, references to
 links the workbook does not have, errors saved in cells. Formulas of `.xlsb` workbooks are not checked.
+
+## Repairing a workbook
+
+If the app has found something in a workbook that may keep Excel from opening it, it offers to repair a copy. The original
+file is not changed. The repair works for .xlsx, .xlsm, .xltx and .xltm; the app does not repair .xlsb workbooks.
+
+### How to repair
+
+1. **Workbook.** Open the file. If there is a cause, the next screen is called “Excel may not open this workbook” and lists
+   what is in the way. In the advanced view, click “Repair the Workbook” in the “Problems” or “Optimization” section.
+2. **Repair.** Under the heading “What we will fix” there are checkboxes. One is for all the fixes that do not change the
+   data, formulas or look of the sheets, and there is one for each kind of noticeable change. The text under a checkbox says
+   what will change and when to leave it off, and “Show the changes” opens a list: the place, before, after, what is lost.
+   Nothing is ticked in advance.
+3. Tick every line and click “Repair the Workbook”. **Every line has to be ticked:** one cause left may keep Excel from
+   opening the workbook. Until then the button is not available. If you do not agree with a fix, correct that place in the
+   program that made the workbook and open the file here again.
+4. **Permissions.** The repaired workbook can be made smaller at once: the app asks what else to remove, as in the
+   [simple view](#simple-view). You do not have to tick anything. If there is nothing to ask, you see “Now save the copy”
+   instead of this step.
+5. **Copy.** Click “Save the Copy…”. You get one file, both repaired and made smaller. The app suggests the name
+   “Book (fixed).xlsx”, the same in the Russian and the English interface.
+
+**Until you click “Save the Copy…”, there is no copy.** The app keeps the fixes in a temporary file and removes it after
+saving, when you quit and when you open another workbook. “Cancel” stops the repair, and your ticks stay.
+
+### What the app repairs
+
+The table lists the names of the checkboxes. On the screen you see only those that your workbook needs.
+
+| Checkbox | What changes | When to leave it off |
+| --- | --- | --- |
+| “Fix errors in how the file was written” | Data, formulas and the look of the sheets stay the same | There is no reason to leave it off |
+| “Fix places where something is already gone” | Places that point to drawings, colors, texts or sheets that are not in the file. The app cannot bring back what is gone | You have an earlier copy with everything in place |
+| “Fix an extra quote in a number format” | Only the format is corrected, the numbers stay the same | You cannot check on the copy how these numbers look |
+| “Put a lost sheet back in place” | A sheet that is in the file, but that the workbook does not refer to, appears again | The sheet was deleted on purpose |
+| “Fix drop-down lists” | The lists hold the same values | You plan to rename the table |
+| “Cut headers and footers to 255 characters” | The end of the text will not be printed | You need the whole header or footer |
+| “Replace a wrong font name” | The text may become a little wider or narrower | The print layout matters |
+| “Calculate again the cells that hold something other than a number” | Excel calculates the whole workbook when it opens: today’s date and random numbers will be updated | You need the numbers calculated earlier |
+| “Replace a wrong font size” | The main font size of the workbook is used | You know the right size |
+| “Write the error #NUM! in place of values that are not numbers” | Formulas that use these cells will show an error too | You know the right numbers |
+| “Use the standard colors and fonts” | Some cells may look different: the workbook’s own set is no longer in the file | You have an earlier copy of the workbook |
+| “Shorten sheet names to 31 characters” | You can enter a name of your own. The app corrects the references to the sheet inside the workbook, but not in macros, queries and formulas that build the name from text | Another workbook refers to the sheet |
+| “Give the names to each sheet separately” | On each sheet a name points to that sheet’s own cells | A name should point to one common sheet |
+| “Shorten text that is too long for a cell” | The cell keeps the start, 32,767 characters. The full text stays in the original workbook | The workbook itself needs all of the text |
+| “Replace the rounding function” | A similar function that Excel understands is used; the result may change | The number and the rounding step may have different signs |
+| “Keep the numbers instead of formulas with a wrong address” | The cell keeps its last value, but it will not be calculated again | You know the right address |
+| “Fill in empty table headings” | The headings get the names of the table columns | A heading should be different |
+| “Replace the text in table headings” | The name of the table column replaces the text in the cell | The text in the cell is right |
+| “Use the ordinary font where none is described” | Some cells may look different | You have an earlier copy with the right fonts |
+
+In a signed workbook one more required line comes first: the signature of the copy will no longer be valid, see
+[Signed workbooks](#signed-workbooks).
+
+### What the app only names
+
+If even one cause cannot be fixed, there is no repair: Excel might not open such a copy either. The screen is called “We
+cannot repair this workbook” and shows where the cause is and what you can do yourself. This happens if:
+
+- cells use formatting that is not in the file;
+- the file still has a list of formulas that are no longer on the sheets;
+- the name of a table looks like a cell address, T1 for example;
+- one formula is written for many cells at once and names a sheet;
+- a formula lacks a value that it needs, for example ROUND(A1) instead of ROUND(A1,0);
+- a formula holds an address that makes no sense, and there is no last value to keep;
+- a sheet name is longer than 31 characters, and not every reference to it can be corrected;
+- two sheets have the same name;
+- the workbook has Google Sheets formulas that Excel does not accept, see
+  [Workbooks from Google Sheets](#workbooks-from-google-sheets);
+- a part of the file cannot be read;
+- there is more than one way to correct it, and the app does not know the right one;
+- more than 500,000 places need a fix.
+
+Correct these places in the program that made the workbook and open the file here again: SheetSlim will repair the rest, if
+anything is left.
+
+### What the app does not promise
+
+- **That Excel will open the copy.** The app does not open the copy in Excel. It checks something else: the copy has no
+  cause left that the app knows of, and apart from the fixes the values, formulas and look of the sheets are as in the
+  original workbook. If this is not so, the copy is not saved. But Excel has more reasons to refuse a file than the app
+  knows.
+- **That what is gone will come back.** Drawings, texts and colors that are not in the file cannot be taken from anywhere.
+- **That a fix will guess what you meant.** Look at the places from the list of changes in the copy.
+
+If the copy does not open, there is a cause that the app does not know of. Let Excel repair the copy and compare the
+result with the original workbook.
+
+### The list of changes
+
+After saving, “What was changed” lists every fix: the place, before, after, what is lost. The button “Save the List…”
+writes it to a CSV file. If the list is long or holds the shortened text of a cell, you can save it before the repair too.
+You do not have to: the copy does not depend on the list.
+
+**The file will hold sheet names, formulas and texts from the workbook**, including the full text of the long cells. Look
+through it before you send it.
+
+### If the repair did not work
+
+The original file is intact, there is no copy, and your ticks are still there. The screen gives the reason:
+
+- **After the repair one more cause was found**, or the corrected workbook could not be checked to the end. The app does not
+  save such a copy.
+- **Something that is not on the list would have changed.** This is a bug in SheetSlim, not in your workbook: [tell
+  us](https://github.com/qhv7jb7n7v-design/sheetslim/issues), but do not attach the workbook or the list of changes.
+- **There is not enough disk space.** The screen says how much is needed and how much is free.
 
 ## Styles
 
@@ -245,8 +360,10 @@ If a workbook was downloaded from Google Sheets, the app looks for what does not
 - errors saved as plain text;
 - format codes in `TEXT` that Excel with Russian settings reads differently.
 
-**This version does not repair formulas.** The app shows where they are and what to do in Google Sheets or in Excel. The
-copy it saves behaves like the original workbook. The list of what is found is not complete.
+**The app does not repair these formulas.** It shows where they are and what to do in Google Sheets or in Excel. If they may
+keep Excel from opening the workbook, the app does not save a copy: first replace these formulas in Google Sheets and
+download the workbook again. Everything else in the copy behaves as in the original workbook. The list of what is found is
+not complete.
 
 ## Optimization in the advanced view
 
@@ -503,16 +620,13 @@ the tick the copy is not saved: the button “Save the Copy…” shows the hint
 
 ### When Excel may not open the workbook
 
-In the simple view the “Findings” step begins with “Excel may not open this workbook”. The reason is right under it: the
-sheet, the cells and what to do. With more than two reasons the others are under “More reasons”. The size of the
-workbook comes below. What this means is described in
+Instead of “Findings” the step “Repair” opens, with the heading “Excel may not open this workbook”. The workbook has to be
+repaired first and can be made smaller then: both go into one copy. How this works is described in
+[Repairing a workbook](#repairing-a-workbook), and what the warning itself means in
 [“The workbook may not open in Excel”](#the-workbook-may-not-open-in-excel).
 
-- **“You can fix this at the next step.”** Removing unused names removes the cause. This question comes first, with the
-  note “This removes the reason why Excel may not open the workbook.” It is still you who ticks the box.
-- **“The next step may help: there you can remove unused names.”** The app is not sure that this removes every cause.
-  This question comes first too, but without the promise.
-- **“The cause is in the original; the copy will behave the same.”** The app cannot fix this.
+If the “Findings” step says “The cause is in the original; the copy will behave the same” instead, no repair is offered for
+this workbook.
 
 ### When the workbook cannot be optimized
 
@@ -609,6 +723,7 @@ Look a report through before you send it: the names of files and sheets may them
 | Analysis report | the file name and the SHA-256; the names of sheets, tables and PivotTables, VBA code names; up to 200 unused names; up to five style names; the addresses of cells with problems (up to five in a line), the names of errors and functions | the path of the file; cell values; the text of formulas; the addresses of external links and images, which are replaced by hashes |
 | Optimization report | the SHA-256; the sizes; what was done and what was not; the names of sheets | the file name and path; cell values; the removed names themselves, only their number |
 | List of names and links (“Save the list…”, `--removed-list`) | the names, their sheets and what they contain; link addresses and URLs are replaced by hashes | cell values. But what a name contains stays readable: it may be a number, a text, a server name or an e-mail address |
+| List of changes after a [repair](#repairing-a-workbook) (“Save the List…”) | the names of sheets and tables, addresses, formulas and texts before and after the fix, the full text of shortened cells | what was not changed |
 | `xlopt validate` report | the names of both files, the names of the sheets that differ, the removed names | cell values |
 
 The SHA-256 is a fingerprint of the file. The workbook cannot be restored from it, but it can show that two people have
@@ -775,12 +890,21 @@ For example, a workbook with macros was renamed to `.xlsx`. Give it back the rig
 open the file again.
 
 **The file is rejected as damaged.**
-Open it in Excel, agree to the repair, save a copy and open that copy here.
+Open it in Excel, agree to the repair, save a copy and open that copy here. SheetSlim does not repair a file when a part of
+it cannot be read.
+
+**The app says “We cannot repair this workbook”.**
+There is at least one cause that it cannot fix, and with it Excel might not open the copy either. The screen says what is in
+the way and what to do; more in [What the app only names](#what-the-app-only-names).
+
+**The repaired copy did not open in Excel.**
+There is a cause that the app does not know of. Let Excel repair the copy and compare the result with the original workbook.
+Tell us what Excel said: this is how the app learns of new causes.
 
 **Excel offers to repair the optimized copy.**
-Check whether the original workbook opens: if the app said before saving that [it may not
-open](#the-workbook-may-not-open-in-excel), the cause is in it. Otherwise do not use the copy, and tell us. The original
-file has not changed.
+For a repaired copy, see the answer above. Otherwise check whether the original workbook opens: if the app said that [it
+may not open](#the-workbook-may-not-open-in-excel), the cause is in it. If it opens, do not use the copy, and tell us.
+The original file has not changed.
 
 **How do I report a problem?**
 Write to [Issues](https://github.com/qhv7jb7n7v-design/sheetslim/issues): the versions of macOS and SheetSlim,
