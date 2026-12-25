@@ -1,0 +1,3094 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "ui.repair.adv.canFix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This can be fixed: “Repair the Workbook”."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это можно исправить: «Починить книгу»."
+          }
+        }
+      }
+    },
+    "ui.repair.adv.first": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may not open this workbook. It has to be repaired first and can be made smaller then."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может не открыть эту книгу. Сначала её нужно починить, затем можно уменьшить."
+          }
+        }
+      }
+    },
+    "ui.repair.adv.noCopy": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Until this is corrected, a repaired copy cannot be saved."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пока это не исправлено, починенную копию сохранить нельзя."
+          }
+        }
+      }
+    },
+    "ui.repair.cancelled": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The repair was stopped. Your ticks are still here."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Починка остановлена. Ваши отметки на месте."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.address.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We do not know which address should be here, and there is no last value to use instead. Correct the formula in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Какой адрес здесь должен быть, мы не знаем, и подставить последнее значение нельзя. Исправьте формулу в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.address.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A formula holds an address that Excel does not understand"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В формуле адрес, который Excel не понимает"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.ambiguous.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is more than one way to correct this, and we do not know the right one."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить это можно по-разному, и верный способ нам неизвестен."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.calcChain.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The sheets themselves may be fine. Open the workbook in the program that made it and save it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "С самими листами всё может быть в порядке. Откройте книгу в программе, где она создана, и сохраните заново."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.calcChain.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file still has a list of formulas that are no longer on the sheets"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле остался список формул, которых на листах уже нет"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.cellFormat.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no way to know what it was. Set the format of these cells again in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Каким оно было, узнать нельзя. В программе, где создана книга, задайте этим ячейкам формат заново."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.cellFormat.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cells use formatting that is not in the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ячейкам назначено оформление, которого в файле нет"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.damaged.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing to restore it from. Take an earlier copy or make the workbook again. If you cannot, open the file in Excel and let it repair the workbook: it may bring back some of the data."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Восстановить её не из чего. Возьмите более раннюю копию или создайте книгу заново. Если это невозможно, откройте файл в Excel и согласитесь на восстановление: часть данных он может вернуть."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.damaged.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A part of the file cannot be read"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть содержимого файла не читается"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.lead": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We cannot fix all the causes, so there will be no copy: Excel might not open it. This is in the way:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить можем не все причины, поэтому копии не будет: Excel мог бы её не открыть. Мешает вот что:"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.missingArgument.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For example, ROUND(A1) instead of ROUND(A1,0): Excel has to be told how many digits to keep. Add it in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Например, ОКРУГЛ(A1) вместо ОКРУГЛ(A1;0): Excel требует указать, до скольких знаков округлять. Допишите его в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.missingArgument.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A formula lacks a value that it needs"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В формуле не хватает обязательного значения"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More places: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "И ещё мест: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.next": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you have corrected this, open the workbook here again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда исправите это, откройте книгу здесь снова."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.nextOurs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you have corrected this, open the workbook here again: we will repair the rest."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Когда исправите это, откройте книгу здесь снова: остальное починим мы."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.notSupported.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We can find this, but not correct it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мы умеем это найти, но не исправить."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.ours": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We can fix these ourselves: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Это мы исправим сами: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.sameSheets.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We do not know which of them the formulas need. Rename one sheet in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мы не знаем, какой из них нужен формулам. Переименуйте один лист в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.sameSheets.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two sheets have the same name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "У двух листов одно имя"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.sharedFormula.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel reads such formulas one by one, but not as one shared record. In the program that made the workbook, enter the formula in each cell separately."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "По отдельности такие формулы Excel читает, а одной общей записью – нет. В программе, где создана книга, введите формулу в каждую ячейку отдельно."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.sharedFormula.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One formula is written for many cells at once and names a sheet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Одна формула записана сразу на много ячеек и называет лист по имени"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.sheetName.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorten the sheet name in the program that made the workbook: it will correct the references itself."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сократите имя листа в программе, где создана книга: она исправит ссылки сама."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.sheetName.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A sheet name is longer than 31 characters, and we cannot correct every reference to it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя листа длиннее 31 знака, а исправить все ссылки на него мы не можем"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.tableName.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel takes such a name, T1 for one, for a cell. Rename the table in the program that made the workbook, for example to Table_1."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel путает такое имя, например T1, с ячейкой. Переименуйте таблицу в программе, где создана книга, например в Table_1."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.tableName.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name of a table looks like a cell address"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя таблицы похоже на адрес ячейки"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We cannot repair this workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Эту книгу мы починить не можем"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.tooMany": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than 500,000 places need a fix. We do not change that many at once."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мест, которые надо исправить, больше 500 000. Столько за один раз мы не меняем."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.tooMany.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Make the workbook again in the program it came from, in parts if you can."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создайте книгу заново в программе, из которой она получена, по возможности – частями."
+          }
+        }
+      }
+    },
+    "ui.repair.copyName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (fixed)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ (fixed)"
+          }
+        }
+      }
+    },
+    "ui.repair.done.changes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was changed: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что изменено: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.done.fixed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Causes fixed: %1$lld. The copy has no other cause that we know of."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправлено причин: %1$lld. Других известных нам причин в копии нет."
+          }
+        }
+      }
+    },
+    "ui.repair.done.longText": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The full text of the long cells is still in the original workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Полный текст длинных ячеек остался в исходной книге."
+          }
+        }
+      }
+    },
+    "ui.repair.done.same": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apart from the fixes, the values, formulas and look of the sheets are as in the original workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кроме исправленного, значения, формулы и вид листов – как в исходной книге."
+          }
+        }
+      }
+    },
+    "ui.repair.done.stillClosed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If the copy does not open"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Если копия не открылась"
+          }
+        }
+      }
+    },
+    "ui.repair.done.stillClosed.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Then there is a cause that we do not know of. Let Excel repair the copy and compare the result with the original workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значит, есть причина, которой мы не знаем. Согласитесь на восстановление в Excel и сравните результат с исходной книгой."
+          }
+        }
+      }
+    },
+    "ui.repair.done.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The copy is saved"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Копия сохранена"
+          }
+        }
+      }
+    },
+    "ui.repair.done.try": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We did not open the copy in Excel. Try to open it and look at the places listed below."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В Excel мы копию не открывали. Попробуйте открыть её и посмотрите на места из списка ниже."
+          }
+        }
+      }
+    },
+    "ui.repair.failed.after": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Along with the fix “%1$@”, something that is not on the list would have changed, so there is no copy. This is a bug in SheetSlim, not in your workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместе с исправлением «%1$@» изменилось бы то, чего нет в списке, поэтому копии нет. Это ошибка SheetSlim, а не вашей книги."
+          }
+        }
+      }
+    },
+    "ui.repair.failed.list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We could not make the list of fixes. This is a bug in SheetSlim, not in your workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось составить список исправлений. Это ошибка SheetSlim, а не вашей книги."
+          }
+        }
+      }
+    },
+    "ui.repair.failed.remains": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After the repair one more cause was found, so there is no copy: Excel might not open it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После починки нашлась ещё одна причина, поэтому копии нет: Excel мог бы её не открыть."
+          }
+        }
+      }
+    },
+    "ui.repair.failed.unchecked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The corrected workbook could not be checked to the end, so there is no copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить исправленную книгу до конца не удалось, поэтому копии нет."
+          }
+        }
+      }
+    },
+    "ui.repair.failed.unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something that is not on the list would have changed, so there is no copy. This is a bug in SheetSlim, not in your workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменилось бы то, чего нет в списке, поэтому копии нет. Это ошибка SheetSlim, а не вашей книги."
+          }
+        }
+      }
+    },
+    "ui.repair.hint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every line has to be ticked: one cause left may keep Excel from opening the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужны все отметки: из-за одной оставшейся причины Excel может не открыть книгу."
+          }
+        }
+      }
+    },
+    "ui.repair.keep": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only what you ticked will change. Everything else goes into the copy as it is."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Изменим только отмеченное. Остальное перейдёт в копию без изменений."
+          }
+        }
+      }
+    },
+    "ui.repair.lead.many": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Causes found: %1$lld. All of them can be fixed in a copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нашли причин: %1$lld. Все можно исправить в копии."
+          }
+        }
+      }
+    },
+    "ui.repair.lead.one": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We found the cause and can fix it in a copy:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нашли причину, её можно исправить в копии:"
+          }
+        }
+      }
+    },
+    "ui.repair.left": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixes left to tick: %1$lld. Without them Excel may not open the copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осталось отметить исправлений: %1$lld. Без них Excel может не открыть копию."
+          }
+        }
+      }
+    },
+    "ui.repair.list.characters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Characters: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Знаков: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.list.column.loss": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What is lost"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что теряется"
+          }
+        }
+      }
+    },
+    "ui.repair.list.column.place": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Место"
+          }
+        }
+      }
+    },
+    "ui.repair.list.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list could not be saved. The workbook is not affected."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось сохранить список. Книгу это не задело."
+          }
+        }
+      }
+    },
+    "ui.repair.list.fileName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ – list of changes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ – список изменений"
+          }
+        }
+      }
+    },
+    "ui.repair.list.firstCharacters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first characters: %1$lld, up to “…%2$@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Первые знаки: %1$lld, до слов «…%2$@»"
+          }
+        }
+      }
+    },
+    "ui.repair.list.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More changes: %1$lld. All of them are in the list that you can save."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "И ещё изменений: %1$lld. Все они – в списке, который можно сохранить."
+          }
+        }
+      }
+    },
+    "ui.repair.list.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the List…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить список…"
+          }
+        }
+      }
+    },
+    "ui.repair.list.show": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show the changes: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать изменения: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.list.spoken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@. Before: %2$@. After: %3$@."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@. Было: %2$@. Станет: %3$@."
+          }
+        }
+      }
+    },
+    "ui.repair.list.warning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file will hold sheet names, formulas and texts from the workbook. Look through it before you send it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле будут имена листов, формулы и тексты из книги. Просмотрите его, прежде чем отправлять."
+          }
+        }
+      }
+    },
+    "ui.repair.list.was": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Before"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Было"
+          }
+        }
+      }
+    },
+    "ui.repair.list.wholeText": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The whole text"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Весь текст"
+          }
+        }
+      }
+    },
+    "ui.repair.list.will": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Станет"
+          }
+        }
+      }
+    },
+    "ui.repair.listing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Making the list of fixes…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Составляем список исправлений…"
+          }
+        }
+      }
+    },
+    "ui.repair.loss.alreadyLost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It was already missing from the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этого в файле уже не было"
+          }
+        }
+      }
+    },
+    "ui.repair.loss.data": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some of the data"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть данных"
+          }
+        }
+      }
+    },
+    "ui.repair.loss.formula": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The formula: its last value stays"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формула: останется её последнее значение"
+          }
+        }
+      }
+    },
+    "ui.repair.loss.none": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ничего"
+          }
+        }
+      }
+    },
+    "ui.repair.loss.noticeable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No data, but the look or the result may change"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные целы, но вид или результат может измениться"
+          }
+        }
+      }
+    },
+    "ui.repair.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More causes: %1$lld. All the fixes are below."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "И ещё причин: %1$lld. Все исправления – ниже."
+          }
+        }
+      }
+    },
+    "ui.repair.name.apostrophe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A sheet name cannot begin or end with an apostrophe."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя листа не может начинаться или заканчиваться апострофом."
+          }
+        }
+      }
+    },
+    "ui.repair.name.characters": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A sheet name cannot contain : \\ / ? * [ ] or anything like _x0041_: Excel reads that as a single letter."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В имени листа нельзя использовать знаки : \\ / ? * [ ] и запись вида _x0041_: Excel прочитает её как одну букву."
+          }
+        }
+      }
+    },
+    "ui.repair.name.empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a sheet name: spaces alone are not enough."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Введите имя листа: одних пробелов мало."
+          }
+        }
+      }
+    },
+    "ui.repair.name.label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New sheet name"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое имя листа"
+          }
+        }
+      }
+    },
+    "ui.repair.name.labelOf": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New name of the sheet “%1$@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Новое имя листа «%1$@»"
+          }
+        }
+      }
+    },
+    "ui.repair.name.long": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A sheet name cannot be longer than 31 characters. Characters now: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя листа не может быть длиннее 31 знака. Сейчас знаков: %1$lld."
+          }
+        }
+      }
+    },
+    "ui.repair.name.taken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook already has a sheet with this name."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист с таким именем уже есть."
+          }
+        }
+      }
+    },
+    "ui.repair.notSaved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The fixes are ready, but the copy is not saved yet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправления готовы, но копия ещё не сохранена."
+          }
+        }
+      }
+    },
+    "ui.repair.panel.message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose where to save the copy. The original file is not changed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите, куда сохранить копию. Исходный файл не изменится."
+          }
+        }
+      }
+    },
+    "ui.repair.place.cells": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”, %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@», %2$@"
+          }
+        }
+      }
+    },
+    "ui.repair.place.name": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name “%1$@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя «%1$@»"
+          }
+        }
+      }
+    },
+    "ui.repair.place.pivot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PivotTable “%1$@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сводная таблица «%1$@»"
+          }
+        }
+      }
+    },
+    "ui.repair.place.sheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@»"
+          }
+        }
+      }
+    },
+    "ui.repair.place.table": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Table “%1$@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Таблица «%1$@»"
+          }
+        }
+      }
+    },
+    "ui.repair.place.workbook": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The whole workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вся книга"
+          }
+        }
+      }
+    },
+    "ui.repair.q.address.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We do not know which address should be in the formula. The cell keeps its last value, but it will not be calculated again. Leave this off if you know the right address: correct the formula in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Какой адрес должен быть в формуле, мы не знаем. В ячейке останется последнее значение, но пересчитываться оно не будет. Не отмечайте, если знаете верный адрес: исправьте формулу в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.q.address.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the numbers instead of formulas with a wrong address: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оставить числа вместо формул с неверным адресом: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.also.formulaMacros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A macro that reads the text of these formulas may work differently."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Макрос, который читает текст этих формул, может сработать иначе."
+          }
+        }
+      }
+    },
+    "ui.repair.q.also.recalculates": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the copy opens, Excel calculates the whole workbook: today’s date and random numbers will be updated."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При открытии Excel посчитает всю книгу: сегодняшняя дата и случайные числа обновятся."
+          }
+        }
+      }
+    },
+    "ui.repair.q.cellFont.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some cells may look different. Leave this off if you have an earlier copy of the workbook with the right fonts."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вид части ячеек может измениться. Не отмечайте, если есть более ранняя копия книги с верными шрифтами."
+          }
+        }
+      }
+    },
+    "ui.repair.q.cellFont.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the ordinary font where none is described: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поставить обычный шрифт там, где он не описан: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.fontName.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We take the first font written in the file. The text may become a little wider or narrower. Leave this off if the print layout matters: first choose a font in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Берём первый шрифт из записи в файле. Текст может стать немного шире или уже. Не отмечайте, если важна вёрстка для печати: сначала выберите шрифт в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.q.fontName.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace a wrong font name: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить неверное название шрифта: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.fontSize.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We set the main font size of the workbook: the old one cannot be read. Leave this off if you know the right size: set it in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поставим основной размер шрифта книги: прежний прочитать нельзя. Не отмечайте, если знаете нужный размер: задайте его в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.q.fontSize.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace a wrong font size: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить неверный размер шрифта: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.format.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The numbers stay the same, only the format is corrected. Leave this off if you cannot check on the copy how these numbers look: then set the format again in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Числа останутся прежними, правим только формат. Не отмечайте, если не сможете проверить на копии, как эти числа выглядят: тогда задайте формат заново в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.q.format.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix an extra quote in a number format: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить лишнюю кавычку в формате чисел: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.header.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel does not allow longer ones. The end of the text will not be printed; it is shown below. Leave this off if you need it: first shorten the header or footer in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Длиннее Excel не допускает. Конец текста не будет печататься, он показан ниже. Не отмечайте, если он нужен: сначала сократите колонтитул в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.q.header.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cut headers and footers to 255 characters: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Обрезать колонтитулы до 255 знаков: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.heading.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The table itself has names for these columns, but the heading cells are empty. We write the column names there. Leave this off if a heading should be different: enter it in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В самой таблице эти столбцы названы, а в ячейках заголовков пусто. Впишем туда названия столбцов. Не отмечайте, если заголовок должен быть другим: впишите его в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.q.heading.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fill in empty table headings: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вписать пустые заголовки таблиц: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.headingText.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The heading cell says one thing, but the table column itself has another name. We write the column name in the cell; the old text is shown below. Leave this off if the text in the cell is right: rename the column in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В ячейке заголовка написано одно, а сам столбец таблицы называется иначе. Впишем в ячейку название столбца, прежний текст показан ниже. Не отмечайте, если верен текст в ячейке: переименуйте столбец в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.q.headingText.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the text in table headings: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить текст в заголовках таблиц: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.list.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The lists will hold the same values. Leave this off if you plan to rename the table: you will have to correct these lists by hand."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В списках будут те же значения. Не отмечайте, если собираетесь переименовать таблицу: эти списки тогда придётся исправить вручную."
+          }
+        }
+      }
+    },
+    "ui.repair.q.list.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix drop-down lists: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить списки для выбора: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.localName.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file does not say which sheet these names point to. On each sheet a name will point to that sheet’s own cells. Leave this off if a name should point to one common sheet: set that sheet in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В файле не сказано, на какой лист ведут эти имена. На каждом листе имя будет вести на его собственные ячейки. Не отмечайте, если имя должно вести на один общий лист: укажите этот лист в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.q.localName.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Give the names to each sheet separately: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Дать имена каждому листу отдельно: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.longText.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cell keeps the start, 32,767 characters. The full text stays in the original workbook and is shown below: you can save it separately. Leave this off if the workbook itself needs all of it: first split it into several cells in the program that made it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В ячейке останется начало, 32 767 знаков. Полный текст останется в исходной книге и виден ниже: его можно сохранить отдельно. Не отмечайте, если весь текст нужен в самой книге: сначала разделите его на несколько ячеек в программе, где она создана."
+          }
+        }
+      }
+    },
+    "ui.repair.q.longText.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorten text that is too long for a cell: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сократить слишком длинный текст в ячейках: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.lost.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The drawings, colors, texts or sheets that these places point to are not in the file, and we cannot bring them back. Leave this off if you have an earlier copy of the workbook with everything in place: better use that one."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рисунков, цветов, текстов или листов, на которые ведут эти места, в файле нет, и вернуть их мы не можем. Не отмечайте, если есть более ранняя копия книги, где всё на месте: лучше взять её."
+          }
+        }
+      }
+    },
+    "ui.repair.q.lost.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix places where something is already gone: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить места, где что-то уже пропало: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.mention.connections": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data connections contain the old sheet name “%1$@”: correct it there by hand."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В подключениях к данным есть старое имя листа «%1$@»: исправьте его там вручную."
+          }
+        }
+      }
+    },
+    "ui.repair.q.mention.formulas": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas that build the sheet name from text will not find the sheet “%1$@”."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы, которые собирают имя листа из текста, лист «%1$@» не найдут."
+          }
+        }
+      }
+    },
+    "ui.repair.q.mention.macros": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The macros contain the old sheet name “%1$@”: correct it there by hand, or a macro may stop with an error."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В макросах есть старое имя листа «%1$@»: исправьте его там вручную, иначе макрос может остановиться с ошибкой."
+          }
+        }
+      }
+    },
+    "ui.repair.q.mention.queries": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Power Query queries contain the old sheet name “%1$@”: correct it there by hand."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В запросах Power Query есть старое имя листа «%1$@»: исправьте его там вручную."
+          }
+        }
+      }
+    },
+    "ui.repair.q.notNumber.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas that use these cells will show an error too. Leave this off if you know the right numbers: enter them in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы, которые берут эти ячейки, тоже покажут ошибку. Не отмечайте, если знаете верные числа: впишите их в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.q.notNumber.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write the error #NUM! in place of values that are not numbers: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Записать ошибку #ЧИСЛО! вместо значений, которые не являются числами: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.recalculate.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The formulas stay the same. When the copy opens, Excel calculates the whole workbook. Leave this off if you need the numbers calculated earlier: today’s date and random numbers will be updated."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы останутся прежними. При открытии Excel посчитает всю книгу. Не отмечайте, если в копии нужны числа, посчитанные раньше: сегодняшняя дата и случайные числа обновятся."
+          }
+        }
+      }
+    },
+    "ui.repair.q.recalculate.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calculate again the cells that hold something other than a number: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Посчитать заново ячейки, где записано не число: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.record.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Data, formulas and the look of the sheets stay the same. There is no reason to leave this off: without it Excel may not open the copy."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Данные, формулы и вид листов останутся прежними. Причин не отмечать нет: без этого Excel может не открыть копию."
+          }
+        }
+      }
+    },
+    "ui.repair.q.record.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix errors in how the file was written: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить ошибки в записи файла: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.rounding.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel does not understand the function with these arguments, so we use a similar one. Leave this off if the number and the rounding step may have different signs: the result may change. Then correct the formula in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Функцию с такими аргументами Excel не понимает, ставим похожую. Не отмечайте, если у числа и шага округления бывают разные знаки: результат может измениться. Тогда исправьте формулу в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "ui.repair.q.rounding.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Replace the rounding function: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменить функцию округления: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.sheet.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its content is in the file, but the workbook does not refer to it. Leave this off if the sheet was deleted on purpose; check on the copy what is in it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Его содержимое в файле есть, но книга на него не ссылается. Не отмечайте, если этот лист был удалён нарочно; на копии проверьте, что в нём."
+          }
+        }
+      }
+    },
+    "ui.repair.q.sheet.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put a lost sheet back in place"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть на место потерянный лист"
+          }
+        }
+      }
+    },
+    "ui.repair.q.sheetName.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel does not allow longer names. You can change the new name; we correct the references to the sheet inside the workbook. Leave this off if another workbook refers to the sheet: you will have to correct the name there by hand."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Длиннее Excel не допускает. Новое имя можно изменить, ссылки на лист внутри книги мы исправим. Не отмечайте, если на лист ссылается другая книга: там имя придётся исправить вручную."
+          }
+        }
+      }
+    },
+    "ui.repair.q.sheetName.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shorten sheet names to 31 characters: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сократить имена листов до 31 знака: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.q.theme.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook’s own set of colors and fonts is no longer in the file. Some cells may look different. Leave this off if you have an earlier copy of the workbook: it may still have them."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Своего набора цветов и шрифтов в файле больше нет. Вид части ячеек может измениться. Не отмечайте, если есть более ранняя копия книги: в ней они могли сохраниться."
+          }
+        }
+      }
+    },
+    "ui.repair.q.theme.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the standard colors and fonts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поставить стандартные цвета и шрифты"
+          }
+        }
+      }
+    },
+    "ui.repair.ready.nothingMore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is nothing else to ask."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Больше спрашивать не о чем."
+          }
+        }
+      }
+    },
+    "ui.repair.ready.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Now save the copy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Осталось сохранить копию"
+          }
+        }
+      }
+    },
+    "ui.repair.section": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What we will fix"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что исправим"
+          }
+        }
+      }
+    },
+    "ui.repair.spoken": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@. %2$@ Changes: %3$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@. %2$@ Изменений: %3$lld."
+          }
+        }
+      }
+    },
+    "ui.repair.start": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repair the Workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Починить книгу"
+          }
+        }
+      }
+    },
+    "ui.repair.step": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repair"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Починка"
+          }
+        }
+      }
+    },
+    "ui.repair.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel may not open this workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel может не открыть эту книгу"
+          }
+        }
+      }
+    },
+    "ui.repair.was.cellFont": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the font is not described in the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "шрифт не описан в файле"
+          }
+        }
+      }
+    },
+    "ui.repair.was.cellOrder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cells of a row written out of order"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ячейки в строке записаны не по порядку"
+          }
+        }
+      }
+    },
+    "ui.repair.was.customPartLost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the workbook points to service data that is not in the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "книга ведёт на служебные данные, которых в файле нет"
+          }
+        }
+      }
+    },
+    "ui.repair.was.elementOrder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "settings written out of order"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "настройки записаны не по порядку"
+          }
+        }
+      }
+    },
+    "ui.repair.was.emptyAnchor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an empty place left of a drawing"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пустое место от рисунка"
+          }
+        }
+      }
+    },
+    "ui.repair.was.emptyFilterValue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the filter holds an empty value"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в фильтре записано пустое значение"
+          }
+        }
+      }
+    },
+    "ui.repair.was.emptyHeading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "empty"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пусто"
+          }
+        }
+      }
+    },
+    "ui.repair.was.emptyList": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an empty list of buttons or sparklines"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "пустой список кнопок или мини-графиков"
+          }
+        }
+      }
+    },
+    "ui.repair.was.emptyName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the name has no content"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "у имени нет содержимого"
+          }
+        }
+      }
+    },
+    "ui.repair.was.emptyRules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "conditional formatting without a single rule"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "условное форматирование без единого правила"
+          }
+        }
+      }
+    },
+    "ui.repair.was.emptyRun": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the text has an empty piece with its own formatting"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в тексте есть пустой кусок со своим оформлением"
+          }
+        }
+      }
+    },
+    "ui.repair.was.filterOrder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the filter conditions are out of order"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "условия фильтра не по порядку"
+          }
+        }
+      }
+    },
+    "ui.repair.was.frozenPane": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the sheet is scrolled into its frozen header"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лист прокручен внутрь закреплённой шапки"
+          }
+        }
+      }
+    },
+    "ui.repair.was.lostSheetLink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the workbook does not find this sheet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "книга не находит этот лист"
+          }
+        }
+      }
+    },
+    "ui.repair.was.mergeOverlap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "merged cells written twice"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "объединение ячеек записано дважды"
+          }
+        }
+      }
+    },
+    "ui.repair.was.missingRuleFormat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the rule points to a color that is not in the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "правило ведёт на цвет, которого в файле нет"
+          }
+        }
+      }
+    },
+    "ui.repair.was.missingString": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the cell points to a text that is not in the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ячейка ведёт на текст, которого в файле нет"
+          }
+        }
+      }
+    },
+    "ui.repair.was.nameLostLink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the name points to another workbook, and the link to it is not in the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "имя ведёт в другую книгу, связи с которой в файле нет"
+          }
+        }
+      }
+    },
+    "ui.repair.was.nameLostSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the name points to a missing sheet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "имя ведёт на пропавший лист"
+          }
+        }
+      }
+    },
+    "ui.repair.was.nameSeparator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a wrong character between the parts of the address"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "между частями адреса стоит не тот знак"
+          }
+        }
+      }
+    },
+    "ui.repair.was.notNumberFormula": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a word is written in place of a number"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "вместо числа записано слово"
+          }
+        }
+      }
+    },
+    "ui.repair.was.pivotError": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an error written in another language"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ошибка записана на другом языке"
+          }
+        }
+      }
+    },
+    "ui.repair.was.pivotTypes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the data of the PivotTable is described wrongly"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "данные сводной таблицы описаны неверно"
+          }
+        }
+      }
+    },
+    "ui.repair.was.shapeGroup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a group of shapes written with an error"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "группа фигур записана с ошибкой"
+          }
+        }
+      }
+    },
+    "ui.repair.was.themeLost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the theme colors and fonts are not in the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "цветов и шрифтов темы в файле нет"
+          }
+        }
+      }
+    },
+    "ui.repair.was.totalsRow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the total row of the table is not described"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в таблице не описана строка итогов"
+          }
+        }
+      }
+    },
+    "ui.repair.was.validationLostSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a drop-down list points to a missing sheet"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "список для выбора ведёт на пропавший лист"
+          }
+        }
+      }
+    },
+    "ui.repair.will.cellFont": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the ordinary font"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "обычный шрифт"
+          }
+        }
+      }
+    },
+    "ui.repair.will.cellOrder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the same cells in order"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "те же ячейки, по порядку"
+          }
+        }
+      }
+    },
+    "ui.repair.will.customPartLost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the needless link is gone"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лишней ссылки нет"
+          }
+        }
+      }
+    },
+    "ui.repair.will.elementOrder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the same settings in order"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "те же настройки, по порядку"
+          }
+        }
+      }
+    },
+    "ui.repair.will.emptyAnchor": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no such place"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "места нет"
+          }
+        }
+      }
+    },
+    "ui.repair.will.emptyFilterValue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the filter has “Blanks” ticked"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в фильтре отмечены «Пустые»"
+          }
+        }
+      }
+    },
+    "ui.repair.will.emptyList": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no list"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "списка нет"
+          }
+        }
+      }
+    },
+    "ui.repair.will.emptyName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the name stays with the error #REF!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "имя останется с ошибкой #ССЫЛКА!"
+          }
+        }
+      }
+    },
+    "ui.repair.will.emptyRules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "none"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "его нет"
+          }
+        }
+      }
+    },
+    "ui.repair.will.emptyRun": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the same text without the empty piece"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "тот же текст без пустого куска"
+          }
+        }
+      }
+    },
+    "ui.repair.will.filterOrder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the same conditions in order"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "те же условия, по порядку"
+          }
+        }
+      }
+    },
+    "ui.repair.will.frozenPane": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the sheet is scrolled to the first cell under the header"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лист прокручен к первой ячейке под шапкой"
+          }
+        }
+      }
+    },
+    "ui.repair.will.lostSheetLink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the sheet is back in place"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лист снова на месте"
+          }
+        }
+      }
+    },
+    "ui.repair.will.mergeOverlap": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "written once"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "записано один раз"
+          }
+        }
+      }
+    },
+    "ui.repair.will.missingRuleFormat": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the same rule without a color"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "то же правило, но без цвета"
+          }
+        }
+      }
+    },
+    "ui.repair.will.missingString": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "an empty cell with the same formatting"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ячейка пустая, оформление прежнее"
+          }
+        }
+      }
+    },
+    "ui.repair.will.nameLostLink": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the name stays with the error #REF!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "имя останется с ошибкой #ССЫЛКА!"
+          }
+        }
+      }
+    },
+    "ui.repair.will.nameLostSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the name stays with the error #REF!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "имя останется с ошибкой #ССЫЛКА!"
+          }
+        }
+      }
+    },
+    "ui.repair.will.nameSeparator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the same cells with the right character"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "те же ячейки, знак верный"
+          }
+        }
+      }
+    },
+    "ui.repair.will.notNumberFormula": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel will calculate the number when it opens the copy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "число посчитает Excel при открытии"
+          }
+        }
+      }
+    },
+    "ui.repair.will.pivotError": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the same error the way Excel writes it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "та же ошибка, как её пишет Excel"
+          }
+        }
+      }
+    },
+    "ui.repair.will.pivotTypes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "described correctly; the data is the same"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "описаны верно, сами данные те же"
+          }
+        }
+      }
+    },
+    "ui.repair.will.shapeGroup": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the record is corrected; the shapes are the same"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "запись исправлена, фигуры прежние"
+          }
+        }
+      }
+    },
+    "ui.repair.will.themeLost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the standard colors and fonts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "стандартные цвета и шрифты"
+          }
+        }
+      }
+    },
+    "ui.repair.will.totalsRow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "described; the formula is the same"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "описана, формула та же"
+          }
+        }
+      }
+    },
+    "ui.repair.will.validationLostSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the list stays empty"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "список останется пустым"
+          }
+        }
+      }
+    },
+    "ui.repair.working": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fixing and checking…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправляем и проверяем…"
+          }
+        }
+      }
+    },
+    "ui.repair.working.note": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Then we will show what else may be removed. The original file is not changed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Затем покажем, что ещё можно убрать. Исходный файл не изменяется."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

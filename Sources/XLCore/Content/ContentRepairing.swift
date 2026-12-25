@@ -1,0 +1,58 @@
+import Foundation
+
+public enum RepairPhase: String, Codable, Sendable, CaseIterable {
+    case fixing, checking, measuring
+}
+
+public struct RepairProgress: Sendable, Hashable {
+    public let phase: RepairPhase
+    /// Of the whole way, 0...1; never goes back.
+    public let fraction: Double
+
+    public init(phase: RepairPhase, fraction: Double) {
+        self.phase = phase
+        self.fraction = min(max(fraction, 0), 1)
+    }
+}
+
+public protocol RepairProgressReceiver: Sendable {
+    func report(_ progress: RepairProgress)
+    /// The corrected file while it exists, then nil: the CLI removes it on a second SIGINT.
+    func temporaryFile(_ url: URL?)
+}
+
+extension RepairProgressReceiver {
+    public func temporaryFile(_ url: URL?) {}
+}
+
+public struct NoRepairProgress: RepairProgressReceiver {
+    public init() {}
+    public func report(_ progress: RepairProgress) {}
+}
+
+/// The corrected workbook, written, checked and opened as an ordinary one: from here on it is an optimization with
+/// exact figures. An empty selection saves it as it is.
+public struct RepairedBook: Sendable {
+    public let report: ContentReport
+    /// Knows the workbook the person opened, and refuses to save over it.
+    public let optimization: OptimizationSession
+
+    public init(report: ContentReport, optimization: OptimizationSession) {
+        self.report = report
+        self.optimization = optimization
+    }
+}
+
+/// One workbook from the list of fixes to the corrected temporary file, which it owns. `RepairSession` is the real
+/// one; the screens are tested with another.
+public protocol ContentRepairing: Sendable {
+    func proposal(_ answers: ContentAnswers) async throws(ContentError) -> ContentProposal
+    /// `accepted` must be all the checkboxes. For the same answers returns the workbook already made. A cancelled task
+    /// throws `.cancelled` and leaves no file.
+    func repair(
+        _ answers: ContentAnswers, accepted: Set<ConsentKind>, granted: Set<WriteConfirmation>,
+        progress: any RepairProgressReceiver
+    ) async throws(ContentError) -> RepairedBook
+    /// Removes the temporary file: another workbook, the way out, the copy is saved.
+    func discard() async
+}

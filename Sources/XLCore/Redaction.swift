@@ -4,11 +4,12 @@ import Foundation
 public enum Sensitivity: String, Codable, Sendable {
     case address  // external link / external image target
     case userName  // sheet, table, pivot, defined name, codeName
+    case content  // text of a cell or a formula (ADR-0015): hidden in every export but the list of changes
 }
 
 public enum ExportProfile: String, Sendable {
     case interface  // full values; in-memory only, never written by xlopt
-    case userJSON  // U-03, `xlopt analyze --json`: addresses hashed, names in clear
+    case userJSON  // U-03, `xlopt analyze --json`: addresses and contents hashed, names in clear
     case corpus  // `xlopt analyze --corpus`: addresses and names hashed
 }
 
@@ -41,7 +42,7 @@ public struct Redaction: Sendable {
     func hides(_ sensitivity: Sensitivity) -> Bool {
         switch profile {
         case .interface: false
-        case .userJSON: sensitivity == .address
+        case .userJSON: sensitivity != .userName
         case .corpus: true
         }
     }

@@ -3,13 +3,20 @@ import XLCore
 // The contract of the simple view (design 6.1): types only. The rules make a `SimplePlan`, the presenter turns it into
 // screens of ready words, the views draw them, the frame draws `SimpleChromeModel`. No logic and no SwiftUI here.
 
-/// "Workbook · Findings · Permissions · Copy".
+/// "Workbook · Findings · Permissions · Copy", or "Workbook · Repair · Permissions · Copy". The raw values are the
+/// order: a step with a lower one is behind.
 public enum SimpleStep: Int, Sendable, CaseIterable {
-    case book, found, permissions, copy
+    case book, repair, found, permissions, copy
+
+    /// Of a workbook that needs no repair; `repair` is not among them.
+    public static let allCases: [SimpleStep] = [.book, .found, .permissions, .copy]
+    /// Of a workbook that is repaired (design 7.2); without `.permissions` when nothing is asked.
+    public static let repairCases: [SimpleStep] = [.book, .repair, .permissions, .copy]
 
     public var title: UIKey {
         switch self {
         case .book: .simpleStepBook
+        case .repair: .repairStep
         case .found: .simpleStepFound
         case .permissions: .simpleStepPermissions
         case .copy: .simpleStepCopy
@@ -199,8 +206,8 @@ public struct SimpleFoundScreen: Sendable, Equatable {
     /// At most `lineLimit`, a `.warning` last.
     public let lines: [SimpleLine]
     public var details: [SimpleDisclosure] = []
-    /// The place for "Repair", under what `opening` says and above the size, else under the last line; always nil
-    /// in 1.1.
+    /// The place for an action about a problem, under what `opening` says and above the size, else under the last
+    /// line. nil so far: "Repair the Workbook" has a step of its own.
     public var problemAction: SimpleButton?
 
     public static let lineLimit = 4
@@ -266,6 +273,8 @@ public struct SimpleSaved: Sendable, Equatable {
     public let lines: [SimpleLine]
     /// "What was removed and what was checked"
     public let details: SimpleDisclosure
+    /// What the repair changed; nil for a workbook that needed none.
+    public var repair: RepairSavedPart?
 }
 
 public struct SimpleStopped: Sendable, Equatable {
