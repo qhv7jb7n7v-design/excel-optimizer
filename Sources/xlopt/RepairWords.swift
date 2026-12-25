@@ -9,6 +9,8 @@ struct RepairWords {
 
     /// Places of one checkbox, as many as the app shows.
     static let placeLimit = 50
+    /// Of the places of one fix, and of a cause that stays.
+    private static let sheetsShown = 5
     /// Of a text of the workbook; a longer one is told by its length.
     private static let textLimit = 120
 
@@ -122,7 +124,13 @@ struct RepairWords {
     private func row(_ fix: ContentFix) -> String {
         let before = fix.before.map { shown($0.value, isCut: false) } ?? content.before(fix.kind) ?? ""
         let after = fix.after.map { shown($0.value, isCut: true) } ?? content.after(fix.kind) ?? ""
-        return messages.text("cli.repair.change", [content.place(fix.place), before, after])
+        return messages.text("cli.repair.change", [shown([fix.place] + fix.alsoAt), before, after])
+    }
+
+    private func shown(_ places: [ContentPlace]) -> String {
+        let hidden = places.count - Self.sheetsShown
+        return places.prefix(Self.sheetsShown).map(content.place).joined(separator: "; ")
+            + (hidden > 0 ? ". " + text("ui.repair.cant.more", [.integer(Int64(hidden))]) : "")
     }
 
     private func shown(_ value: String, isCut: Bool) -> String {
@@ -196,9 +204,7 @@ struct RepairWords {
             default: true
             }
         }
-        let list = named.prefix(5).map(content.place).joined(separator: "; ")
-        let more = named.count > 5 ? ". " + text("ui.repair.cant.more", [.integer(Int64(named.count - 5))]) : ""
-        return ["- " + text(title) + (named.isEmpty ? "" : ": " + list + more), own]
+        return ["- " + text(title) + (named.isEmpty ? "" : ": " + shown(named)), own]
     }
 
     private func text(_ key: String, _ arguments: [TextArgument] = []) -> String {
