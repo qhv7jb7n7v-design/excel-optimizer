@@ -57,6 +57,10 @@ faster, and unusual files do not get in the way.
   files: reading has new limits, for workbooks with unusually large tags among others; the comparison of rules is
   limited for the whole workbook, and it is cancelled at once. What does not fit the limits is not changed. A workbook
   with a rare archive structure is open for analysis only instead of ending in an internal error.
+- Имена и связи: часть файла больше не пропускается только потому, что названа картинкой, шрифтом или настройками
+  принтера. Программа смотрит на её содержимое, и имя, найденное там, остаётся. / Names and links: a part of the file is
+  no longer passed over just because it is called a picture, a font or printer settings. The app looks at what is in it,
+  and a name found there stays.
 - Если связанная с листом часть не читается в этих пределах, лист не чистится. / If a part related to a sheet cannot
   be read within these limits, the sheet is not cleaned.
 - Если свойства документа (`docProps/app.xml`, `docProps/core.xml`) повреждены, удаление имён и связей не предлагается, а
