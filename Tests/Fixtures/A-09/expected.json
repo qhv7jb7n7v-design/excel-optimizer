@@ -74,10 +74,12 @@
  "neg_pivot_dates.xlsx": {
   "entries": [],
   "excel": "opens",
-  "note": "mixed types of numbers and dates",
-  "wider": {
-   "6w": 1
-  }
+  "note": "mixed types of numbers and dates"
+ },
+ "neg_pivot_no_list.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "mixed types of numbers alone, but no list of values: Excel opens it"
  },
  "neg_sheet_empty_rid.xlsx": {
   "entries": [],
@@ -111,7 +113,7 @@
  "neg_trash_items.xlsx": {
   "entries": [],
   "excel": "opens",
-  "note": "a trash item has no content type by design"
+  "note": "a cleaned trash item, as three books of the corpus have it"
  },
  "neg_validation_indirect.xlsx": {
   "entries": [],
@@ -513,6 +515,21 @@
   ],
   "excel": "fails"
  },
+ "pos_text_in_cell.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.longText",
+    "count": 2,
+    "first": [
+     "F2",
+     "F3"
+    ],
+    "number": 12,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
  "pos_totals_formula.xlsx": {
   "entries": [
    {
@@ -523,6 +540,42 @@
     ],
     "number": 20,
     "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_trash_other_name.xlsx": {
+  "entries": [
+   {
+    "code": "A-01.noContentType",
+    "count": 1,
+    "first": [],
+    "number": 31,
+    "part": "xl/extra.dat"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_trash_text.xlsx": {
+  "entries": [
+   {
+    "code": "A-01.noContentType",
+    "count": 1,
+    "first": [],
+    "number": 31,
+    "part": "[trash]/0000.dat"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_trash_zeros.xlsx": {
+  "entries": [
+   {
+    "code": "A-01.noContentType",
+    "count": 1,
+    "first": [],
+    "number": 31,
+    "part": "[trash]/0000.dat"
    }
   ],
   "excel": "fails"

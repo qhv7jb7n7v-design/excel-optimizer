@@ -30,14 +30,15 @@ final class PartOpeningCheck {
         "containsSemiMixedTypes", "containsString", "containsBlank", "containsMixedTypes", "containsDate",
         "containsNumber", "containsInteger",
     ]
+    private static let values = ["s", "n", "m", "d", "b", "e"]
     static let names: [XMLName] =
         (anchors + fillers + ["grpSp", "nvGrpSpPr"]).map { XMLName(.spreadsheetDrawing, $0) }
         + groupParts.map { XMLName(.drawingML, $0) }
-        + ["sharedItems", "n", "e"].map { XMLName(.spreadsheetML, $0) } + (flags + ["v"]).map { XMLName(nil, $0) }
+        + (["sharedItems"] + values).map { XMLName(.spreadsheetML, $0) } + (flags + ["v"]).map { XMLName(nil, $0) }
 
     /// Looked up once for all parts.
     struct IDs: Sendable {
-        fileprivate let anchors, fillers, groupParts: Set<XMLNameID>
+        fileprivate let anchors, fillers, groupParts, values: Set<XMLNameID>
         fileprivate let group, groupHead, foreignHead, items, number, error, value: XMLNameID?
         fileprivate let flags: [String: XMLNameID]
 
@@ -48,6 +49,7 @@ final class PartOpeningCheck {
             anchors = ids(.spreadsheetDrawing, PartOpeningCheck.anchors)
             fillers = ids(.spreadsheetDrawing, PartOpeningCheck.fillers)
             groupParts = ids(.drawingML, PartOpeningCheck.groupParts)
+            values = ids(.spreadsheetML, PartOpeningCheck.values)
             group = vocabulary.id(of: XMLName(.spreadsheetDrawing, "grpSp"))
             groupHead = vocabulary.id(of: XMLName(.spreadsheetDrawing, "nvGrpSpPr"))
             foreignHead = vocabulary.id(of: XMLName(.drawingML, "nvGrpSpPr"))
@@ -69,9 +71,12 @@ final class PartOpeningCheck {
 
     private struct Items {
         let depth: Int
+        /// What is said of the types contradicts itself.
         let isWrong: Bool
         /// There are numbers, and it is not said that all of them are whole.
         let deniesWhole: Bool
+        /// Excel opens a field that lists no values, whatever is said of its types.
+        var hasValues = false
         var hasNumbers = false
         var allWhole = true
     }
@@ -109,7 +114,9 @@ final class PartOpeningCheck {
             }
         }
         if let found = items, found.depth == depth {
-            if found.isWrong || found.deniesWhole && found.hasNumbers && found.allWhole { facts.add(.pivotTypes) }
+            if found.hasValues, found.isWrong || found.deniesWhole && found.hasNumbers && found.allWhole {
+                facts.add(.pivotTypes)
+            }
             items = nil
         }
     }
@@ -143,6 +150,7 @@ final class PartOpeningCheck {
         if name == ids.items {
             items = Items(depth: element.depth, isWrong: isContradictory(element), deniesWhole: deniesWhole(element))
         } else if let found = items, element.depth == found.depth + 1 {
+            if ids.values.contains(name) { items?.hasValues = true }
             if name == ids.number, found.deniesWhole, found.allWhole {
                 let number = OpeningText.number(element.text(ids.value)) ?? 0.5
                 items?.hasNumbers = true

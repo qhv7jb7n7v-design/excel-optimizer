@@ -101,7 +101,7 @@ struct PKG001Tests {
             let expectedSkipped = table(fields["skipped"])
             let reported = Dictionary(
                 uniqueKeysWithValues: RecompressionCandidates(
-                    index: try #require(done.gate.context).index, limits: ReadLimits()
+                    index: try #require(done.gate.context).index, trash: [], limits: ReadLimits()
                 ).skipped.map { (entryName($0.part), $0.reason.rawValue) })
             // `crcMismatchInSource` belongs to the blockers, not to this module
             #expect(reported == expectedSkipped.filter { $0.value != "crcMismatchInSource" }, "\(name): skipped")
@@ -219,7 +219,7 @@ struct PKG001Tests {
     {
         try await withFile(zip(parts), extension: "xlsx") { url in
             let gate = await preflight(url, limits: limits, log: QuietLog())
-            return RecompressionCandidates(index: try #require(gate.context).index, limits: limits)
+            return RecompressionCandidates(index: try #require(gate.context).index, trash: [], limits: limits)
         }
     }
 

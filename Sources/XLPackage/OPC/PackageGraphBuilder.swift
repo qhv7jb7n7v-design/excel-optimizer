@@ -62,7 +62,22 @@ public enum PackageGraphBuilder {
         live.insert(PackageIndex.key(PartName.contentTypes.rawValue))
         return PackageGraph(
             contentTypes: contentTypes, inFileOrder: relationships, unreadable: unreadable, reachable: live,
-            parts: parts)
+            parts: parts, cleaned: cleanedTrash(of: package, limits: limits))
+    }
+
+    /// The items of "/[trash]" whose bytes hold nothing, as `PackageGraph.trashItems` needs them.
+    private static func cleanedTrash(of package: ZipPackage, limits: ReadLimits) -> Set<PartName> {
+        var found: Set<PartName> = []
+        var allowance = limits.maxMetadataPartBytes  // for all of them
+        for entry in package.index.entries {
+            guard let part = entry.part, part.isTrashItem, entry.uncompressedSize <= allowance else { continue }
+            allowance -= entry.uncompressedSize
+            guard let bytes = try? metadata(part, of: package, limits: limits), bytes.count >= 4,
+                bytes.prefix(4).allSatisfy({ $0 == 0xFF }), bytes.dropFirst(4).allSatisfy({ $0 == 0 })
+            else { continue }
+            found.insert(part)
+        }
+        return found
     }
 
     public static func readContentTypes(

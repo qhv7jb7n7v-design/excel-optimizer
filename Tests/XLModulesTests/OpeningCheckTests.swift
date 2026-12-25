@@ -39,6 +39,9 @@ import XLPackage
         for placed in [
             "Sheet1!$A$1:$B$2", "\"A1\"", "LOG10(5)", "Таблица[A1]", "[1]Лист!A1", "A1!B2", "XFE1", "A1048577",
             "A:A", "$1:$1", "Name1x", "5",
+            // letters with marks of their own, and what nobody knows in a formula
+            "\u{0921}\u{0947}A1", "\u{041A}\u{0418}\u{0306}A1", "e\u{0301}B2", "\u{2122}A1", "A1\u{1F600}",
+            "\u{20AC}A1+1",
         ] { #expect(!OpeningFormula(placed).hasBareCell, "\(placed)") }
         #expect(OpeningFormula("S!$A:$B;S!$1:$2").hasSemicolon)
         #expect(!OpeningFormula("{1;2}").hasSemicolon && !OpeningFormula("\";\"").hasSemicolon)
@@ -46,6 +49,15 @@ import XLPackage
         #expect(!OpeningFormula("[1]S!A1").hasTableReference && !OpeningFormula("\"T[a]\"").hasTableReference)
         #expect(OpeningFormula("#REF!!$A$1").hasLostSheet && !OpeningFormula("#REF!").hasLostSheet)
         #expect(!OpeningFormula("\"#REF!!\"").hasLostSheet)
+    }
+
+    /// A word with a sign nobody knows is not judged at all.
+    @Test func signsNobodyKnows() {
+        for text in ["\u{2122}$A$1", "$x\u{2122}", "\u{2122}FLOOR(1)", "\u{1F600}Table[a]"] {
+            #expect(OpeningFormula(text) == OpeningFormula("5"), "\(text)")
+        }
+        // the words around it still are
+        #expect(OpeningFormula("\u{2122}+A1").hasBareCell && OpeningFormula("\u{00A0}A1").hasBareCell)
     }
 
     /// What `mayTell` leaves out has nothing to tell.
@@ -80,7 +92,7 @@ import XLPackage
     }
 
     /// Against every pair, one by one: an area counts when it meets another one that stands before it.
-    @Test func mergedAreas() {
+    @Test func mergedAreas() throws {
         for _ in 0..<2_000 {
             let areas = (0..<Int.random(in: 0...8)).map { _ in
                 let (row, column) = (Int.random(in: 1...9), Int.random(in: 1...6))
@@ -93,7 +105,7 @@ import XLPackage
                     && b.firstColumn <= a.lastColumn
             }
             let isWrong = areas.indices.contains { i in areas[..<i].contains { meet($0, areas[i]) } }
-            let found = MergeOverlap.ranges(areas)
+            let found = try MergeOverlap.ranges(areas)
             #expect(found.isEmpty == !isWrong, "\(areas.map(\.reference))")
             #expect(found.allSatisfy { area in areas.contains(area) })
         }
@@ -106,6 +118,91 @@ import XLPackage
         for good in ["0.00", "0\\\"", "_\"0", "*\"0", "0\"kg\"", "[$\"-409]0", "\"\"", "0\\", "[Red"] {
             #expect(!StyleOpeningCheck.hasOpenQuote(good), "\(good)")
         }
+    }
+
+    @Test func aFormatOfOpenBracketsIsReadOnce() {
+        let clock = ContinuousClock()
+        let start = clock.now
+        let brackets = String(repeating: "[", count: 1 << 20)
+        #expect(!StyleOpeningCheck.hasOpenQuote(brackets))
+        #expect(StyleOpeningCheck.hasOpenQuote(brackets + "\"x"))
+        #expect(StyleOpeningCheck.hasOpenQuote(brackets + "]\"x"))
+        #expect(clock.now - start < timeLimit(5))
+    }
+
+    @Test func theSearchForOverlapsCanBeStopped() async {
+        let areas = (1...10_000).map { CellArea(firstRow: $0, firstColumn: 1, lastRow: $0, lastColumn: 2) }
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try MergeOverlap.ranges(areas).count
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
+    @Test func columnsAsBits() {
+        var random = SystemRandomNumberGenerator()
+        for _ in 0..<200 {
+            var (bits, set) = (ColumnSet(), Set<Int>())
+            for _ in 0..<3 {
+                var other = ColumnSet()
+                for _ in 0..<Int.random(in: 0...6, using: &random) {
+                    let column = Int.random(in: 1...300, using: &random)
+                    other.insert(column)
+                    set.insert(column)
+                }
+                bits.formUnion(other)
+            }
+            #expect((0...400).allSatisfy { bits.contains($0) == set.contains($0) })
+            #expect(bits.isEmpty == set.isEmpty)
+        }
+        var edges = ColumnSet()
+        for column in [0, -1, 16_385, Int.max] { edges.insert(column) }
+        #expect(edges.isEmpty && !edges.contains(-1) && !edges.contains(Int.max))
+        edges.insert(16_384)
+        #expect(edges.contains(16_384))
+    }
+
+    /// The search with vectors says of a formula what the plain one, byte by byte, does.
+    @Test func theFastSearchForSignsIsTheSame() {
+        func plain(_ formula: String) -> Bool {
+            let bytes = Array(formula.utf8).map { 0x41...0x5A ~= $0 ? $0 | 0x20 : $0 }
+            func holds(_ word: String, _ at: Int) -> Bool { bytes[at...].starts(with: Array(word.utf8)) }
+            var hasBracket = false
+            for index in bytes.indices {
+                if holds("#ref!", index) || holds("_xludf.", index) { return true }
+                if bytes[index] == UInt8(ascii: "[") {
+                    if index + 1 < bytes.count, 0x30...0x39 ~= bytes[index + 1] { return true }
+                    hasBracket = true
+                } else if bytes[index] == UInt8(ascii: "]") {
+                    hasBracket = false
+                } else if hasBracket, holds(".xl", index) {
+                    return true
+                }
+            }
+            return false
+        }
+        let pieces = [
+            "#", "#REF!", "#ref", "[", "]", "[1]", "[a", "_", "_xludf.", "_XLUDF.", "_xl", ".xl", ".XLSX", "$", "\"",
+            "[[",
+            "é", "\u{1F600}",
+        ]
+        let filler = Array("ABCDEFxyz0123456789+-*/(),!: ~^\\WY{}")
+        var random = SystemRandomNumberGenerator()
+        var told = 0
+        for _ in 0..<20_000 {
+            var text = ""
+            for _ in 0..<Int.random(in: 0...6, using: &random) {
+                text += String((0..<Int.random(in: 0...20, using: &random)).compactMap { _ in filler.randomElement() })
+                if Bool.random() { text += pieces.randomElement() ?? "" }
+            }
+            let expected = plain(text)
+            told += expected ? 1 : 0
+            #expect(FormulaJudge.mayTell(text) == expected, "\(text)")
+            let bytes = Array(text.utf8)
+            let first = bytes.firstIndex { [0x23, 0x5B, 0x5F].contains($0) } ?? bytes.count
+            #expect(bytes.withUnsafeBufferPointer { FormulaJudge.firstSign(in: $0) } <= first, "\(text)")
+        }
+        #expect(told > 500)
     }
 
     @Test func lengthsAreUnitsOfUTF16AfterEscapes() {

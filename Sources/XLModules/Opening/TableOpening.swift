@@ -7,30 +7,57 @@ import XLPackage
 struct TableOpening: Sendable {
     var facts = OpeningFacts()
     /// The cells of totals rows whose column has no `totalsRowFunction`, by row.
-    var totals: [Int: Set<Int>] = [:]
+    var totals: [Int: ColumnSet] = [:]
     var failures: [PartFailure] = []
 
-    /// Throws `PartReadError.io` and `CancellationError` only.
+    /// Each table is read once, however many sheets lead to it. Throws `PartReadError.io` and `CancellationError` only.
     static func load(
         for sheet: PartName, of package: any ReadOnlyPackage, context: AnalysisContext
     ) async throws -> TableOpening {
-        let parts = context.graph.parts(of: sheet, "table")
-        if parts.isEmpty { return TableOpening() }
-        return try await context.memo.value(for: MemoKey<TableOpening>("OPENING.tables", part: sheet)) {
-            var found = TableOpening()
-            for part in parts {
+        var found = TableOpening()
+        for part in context.graph.parts(of: sheet, "table") {
+            try Task.checkCancellation()
+            let limits = context.limits
+            let table = try await context.memo.value(for: MemoKey<TableOpening>("OPENING.table", part: part)) {
                 do {
                     let pass = TablePass()
                     _ = try readXML(
-                        package.stream(part), vocabulary: TablePass.vocabulary, limits: context.limits, handler: pass)
-                    pass.finish(into: &found)
+                        package.stream(part), vocabulary: TablePass.vocabulary, limits: limits, handler: pass)
+                    return pass.finish()
                 } catch let error as PartReadError {
                     if case .io = error { throw error }
-                    found.failures.append(PartFailure(part: part, error: error))
+                    return TableOpening(failures: [PartFailure(part: part, error: error)])
                 }
             }
-            return found
+            found.facts.merge(table.facts)
+            for (row, columns) in table.totals { found.totals[row, default: ColumnSet()].formUnion(columns) }
+            found.failures += table.failures
         }
+        return found
+    }
+}
+
+/// Columns of a sheet as bits: many tables of one row are put together at no cost.
+struct ColumnSet: Sendable, Equatable {
+    private var words: [UInt64] = []
+
+    var isEmpty: Bool { words.isEmpty }
+
+    func contains(_ column: Int) -> Bool {
+        column >= 0 && column >> 6 < words.count && words[column >> 6] >> UInt64(column & 63) & 1 != 0
+    }
+
+    /// A column past the last one of a sheet is left out.
+    mutating func insert(_ column: Int) {
+        guard 1...XMLCellAddress.maxColumn ~= column else { return }
+        while words.count <= column >> 6 { words.append(0) }
+        words[column >> 6] |= 1 << UInt64(column & 63)
+    }
+
+    mutating func formUnion(_ other: ColumnSet) {
+        if words.isEmpty { words = other.words }
+        while words.count < other.words.count { words.append(0) }
+        for index in other.words.indices { words[index] |= other.words[index] }
     }
 }
 
@@ -89,7 +116,7 @@ private final class TablePass: XMLEventHandler {
     private var area: CellArea?
     /// Columns so far, and the numbers of those without a function.
     private var columns = 0
-    private var undescribed: Set<Int> = []
+    private var undescribed = ColumnSet()
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
         guard let name = element.name else { return .proceed }
@@ -117,8 +144,9 @@ private final class TablePass: XMLEventHandler {
         return .proceed
     }
 
-    func finish(into found: inout TableOpening) {
-        found.facts.merge(facts)
-        if let area, !undescribed.isEmpty { found.totals[area.lastRow, default: []].formUnion(undescribed) }
+    func finish() -> TableOpening {
+        var found = TableOpening(facts: facts)
+        if let area, !undescribed.isEmpty { found.totals[area.lastRow] = undescribed }
+        return found
     }
 }

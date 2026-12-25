@@ -150,6 +150,7 @@ struct EscapeCount: Sendable {
     private var matched = 0
 
     mutating func read(_ bytes: UnsafeBufferPointer<UInt8>) {
+        if matched == 0, !bytes.contains(UInt8(ascii: "_")) { return }
         for byte in bytes {
             let fits: Bool
             switch matched {
@@ -220,10 +221,12 @@ enum MergeOverlap {
 
     /// The ranges that meet an earlier one, from the top down: a sweep over the rows with the columns of the open
     /// ranges kept sorted, so many ranges side by side cost no more than their sorting.
-    static func ranges(_ areas: [CellArea]) -> [CellArea] {
+    static func ranges(_ areas: [CellArea]) throws(CancellationError) -> [CellArea] {
         var found: [CellArea] = []
         var open: [Open] = []  // no two of them meet
-        for area in areas.sorted(by: { ($0.firstRow, $0.firstColumn) < ($1.firstRow, $1.firstColumn) }) {
+        let sorted = areas.sorted { ($0.firstRow, $0.firstColumn) < ($1.firstRow, $1.firstColumn) }
+        for (number, area) in sorted.enumerated() {
+            if number & 0xFFF == 0, Task.isCancelled { throw CancellationError() }
             var at = position(of: area.firstColumn, in: open)
             while at > 0, open[at - 1].lastRow < area.firstRow {
                 at -= 1
@@ -251,5 +254,33 @@ enum MergeOverlap {
             if open[middle].first < column { low = middle + 1 } else { high = middle }
         }
         return low
+    }
+}
+
+/// The text of a cell that holds its own string, `c/is` (rule 12): counted as Excel does, never kept. The phonetic one
+/// does not count.
+struct InlineTextCheck {
+    private var length = 0
+    private var escapes = EscapeCount()
+    private var isInRun = false
+    /// The depth of the open `t`; -1: none.
+    private var textDepth = -1
+
+    var isTooLong: Bool { length - escapes.saved > StringOpening.limit }
+
+    mutating func start(depth: Int, isText: Bool, isRun: Bool) {
+        if depth == 5, isRun { isInRun = true }
+        if isText, depth == 5 || depth == 6 && isInRun { textDepth = depth }
+    }
+
+    mutating func read(_ bytes: UnsafeBufferPointer<UInt8>) {
+        guard textDepth >= 0 else { return }
+        length += OpeningText.units(bytes)
+        escapes.read(bytes)
+    }
+
+    mutating func end(depth: Int) {
+        if depth == textDepth { textDepth = -1 }
+        if depth == 5 { isInRun = false }
     }
 }

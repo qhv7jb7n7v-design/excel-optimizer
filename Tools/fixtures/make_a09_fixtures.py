@@ -234,10 +234,13 @@ CACHE_FIELDS = {
 MIXED_TYPES = {  # conditions ж, к, з of MS-OI29500 2.1.797, one field each
     "Name": f'<sharedItems containsSemiMixedTypes="0" count="3">{NAME_ITEMS}</sharedItems>',
     "Qty": f'<sharedItems {NUMBERS} minValue="1" maxValue="3" count="3">{QTY_ITEMS}</sharedItems>',
-    "Code": f'<sharedItems {NUMBERS} containsMixedTypes="1" minValue="1.5" maxValue="3.5"/>',
+    "Code": f'<sharedItems {NUMBERS} containsMixedTypes="1" minValue="1.5" maxValue="3.5" count="3">'
+            '<n v="1.5"/><n v="2.5"/><n v="3.5"/></sharedItems>',
 }
-DATES = (f'<sharedItems {NUMBERS} containsInteger="1" containsDate="1" containsMixedTypes="1" minValue="5" maxValue="5" '
-         'minDate="2026-01-02T00:00:00" maxDate="2026-01-03T00:00:00"/>')
+LISTED_CODES = [f'<x v="{i}"/>' for i in range(3)]
+MIXED_NUMBERS = f'<sharedItems {NUMBERS} containsMixedTypes="1" minValue="1.5" maxValue="3.5"/>'  # condition к
+DATES = ('<sharedItems containsDate="1" containsMixedTypes="1" minDate="2026-01-02T00:00:00" '
+         'maxDate="2026-01-03T00:00:00"/>')
 
 
 def pivot(strings, fields, codes):
@@ -270,6 +273,10 @@ def pivot(strings, fields, codes):
 
 def formula(address, text, value):
     return f'<c r="{address}"><f>{escape(text)}</f><v>{value}</v></c>'
+
+
+def inline(address, item):
+    return f'<c r="{address}" t="inlineStr"><is>{item}</is></c>'
 
 
 def book(*, data=None, name="Data", more=(), names=(), style=None, pr="", view="", cols="", after="", extra_ns="",
@@ -388,11 +395,13 @@ def other_prefixes(parts):
 # ------------------------------------------------------------------ fixtures
 
 CODES = {1: "missingRuleFormat", 2: "emptyName", 3: "numberFormat", 4: "notNumber", 5: "emptyAnchor", 6: "pivotTypes",
-         7: "emptyList", 8: "longSheetName", 9: "longFontName", 10: "fontSize", 11: "longHeader", 13: "nameWithoutSheet",
+         7: "emptyList", 8: "longSheetName", 9: "longFontName", 10: "fontSize", 11: "longHeader", 12: "longText", 13: "nameWithoutSheet",
          14: "argumentCount", 15: "badAddress", 16: "frozenPane", 17: "validationTable", 18: "emptyFilterValue",
          19: "filterOrder", 20: "totalsRow", 21: "pivotError", 22: "mergeOverlap", 23: "elementOrder",
          25: "elementOrder", 26: "emptyRules", 27: "shapeGroup", 29: "validationLostSheet", 30: "nameSeparator"}
 FIX, EXP, VARIANTS = {}, {}, {}
+PROBES = {}  # name: (parts, rule, what Excel answered on 25.12.2026); for the mode "excel" only
+CLEANED = b"\xff" * 4 + bytes(211)  # a trash item Excel does not mind
 
 
 def entry(number, part, first=(), count=1, code=None):
@@ -552,10 +561,17 @@ def build():
     pos("pos_shape_group.xlsx", book(drawing=[anchor(group("a", "a"))]), entry(27, DRAWING))
 
     # pivot caches
-    pos("pos_pivot_types.xlsx", book(pivots=MIXED_TYPES), entry(6, CACHE, count=3),
-        variants={k.lower(): book(pivots={k: v}) for k, v in MIXED_TYPES.items()})
+    pos("pos_pivot_types.xlsx", book(pivots=MIXED_TYPES, codes=LISTED_CODES), entry(6, CACHE, count=3),
+        variants={k.lower(): book(pivots={k: v}, codes=LISTED_CODES if k == "Code" else None)
+                  for k, v in MIXED_TYPES.items()})
     pos("pos_pivot_error.xlsx", book(pivots={"State": CACHE_FIELDS["State"].replace("#N/A", "#NV")}),
         entry(21, CACHE))
+
+    long = "x" * 32769
+    pos("pos_text_in_cell.xlsx",
+        book(data={"F2": inline("F2", f"<t>{long}</t>"),
+                   "F3": inline("F3", f"<r><t>{long[:20000]}</t></r><r><t>{long[20000:]}</t></r>")}),
+        entry(12, S1, ["F2", "F3"], count=2))
 
     # ---------------- allowed
     neg("neg_frame.xlsx", book(), note="the frame every other book of this folder is built on")
@@ -578,10 +594,16 @@ def build():
     neg("neg_empty_table_parts.xlsx", book(after='|<tableParts count="0"/>'))
     neg("neg_sheet_name_31.xlsx", book(name=EMOJI_NAME), note="31 UTF-16 units, one of them a surrogate pair")
     neg("neg_sheet_name_escape.xlsx", book(name=ESCAPED_NAME), note="above 31 only before _x000a_ is unescaped")
-    neg("neg_trash_items.xlsx", {**book(), "[trash]/0000.dat": "left by an update in place"},
-        note="a trash item has no content type by design")
     neg("neg_part_name_escaped.xlsx", escaped_name(),
         note="Excel takes the name as written: with a space in the archive the workbook does not open")
+    neg("neg_trash_items.xlsx", {**book(), "[trash]/0000.dat": CLEANED},
+        note="a cleaned trash item, as three books of the corpus have it")
+    pos("pos_trash_zeros.xlsx", {**book(), "[trash]/0000.dat": bytes(215)},
+        entry(31, "[trash]/0000.dat", code="A-01.noContentType"))
+    pos("pos_trash_other_name.xlsx", {**book(), "xl/extra.dat": CLEANED},
+        entry(31, "xl/extra.dat", code="A-01.noContentType"))
+    pos("pos_trash_text.xlsx", {**book(), "[trash]/0000.dat": "left by an update in place"},
+        entry(31, "[trash]/0000.dat", code="A-01.noContentType"))
     neg("neg_font_limits.xlsx",
         book(data={f"F{i}": f'<c r="F{i}" s="{3 + i}"><v>1</v></c>' for i in (1, 2, 3)},
              style=styles(fonts=[(11, FONT_31), (1, "Calibri"), (409, "Calibri")])))
@@ -615,7 +637,10 @@ def build():
     neg("neg_totals_custom.xlsx",
         totals(("Qty", ' totalsRowFunction="custom"', "<totalsRowFormula>SUM(Table1[Qty])*2</totalsRowFormula>"),
                formula("B5", "SUM(Table1[Qty])*2", 12)))
-    neg("neg_pivot_dates.xlsx", book(**dates_in_code()), wider={"6w": 1}, note="mixed types of numbers and dates")
+    neg("neg_pivot_dates.xlsx", book(**dates_in_code()),
+        note="mixed types of numbers and dates")
+    neg("neg_pivot_no_list.xlsx", book(pivots={"Code": MIXED_NUMBERS}),
+        note="mixed types of numbers alone, but no list of values: Excel opens it")
     neg("neg_anchor_alternate.xlsx", book(drawing=[anchor(ALTERNATE)]))
     neg("neg_sheet_empty_rid.xlsx", book(lost=("Module", "")), wider={"33w": 1})
     neg("neg_wrong_prefix.xlsx", other_prefixes(FIX["neg_clean.xlsx"]), note="neg_clean under other prefixes")
@@ -626,9 +651,49 @@ def build():
 EXISTING = {"../RANGE-003-unreadable/columns_overlap.xlsx": []}
 
 
+def scale(inner, dxf=99):
+    kind = re.match(r"<(\w+)", inner)[1]
+    return book(after=f'<conditionalFormatting sqref="B2:B4"><cfRule type="{kind}" dxfId="{dxf}" priority="1">{inner}'
+                      "</cfRule></conditionalFormatting>")
+
+
+def probes():
+    odd = styles(fonts=[("x", "Arial")])
+    bold = {"F2": 3}
+    PROBES["unk_font_size_text.xlsx"] = (book(style=odd, data=bold), 10, "fails")
+    PROBES["unk_font_size_absent.xlsx"] = (book(style=odd.replace('<sz val="x"/>', "<sz/>"), data=bold), 10, "fails")
+    PROBES["unk_run_without_t.xlsx"] = (book(data={"F2": "<r><rPr><b/></rPr></r><r><t>tail</t></r>"}), 24, "fails")
+    ends = '<cfvo type="min"/><cfvo type="max"/>'
+    PROBES["unk_rule_color_scale.xlsx"] = (
+        scale(f'<colorScale>{ends}<color rgb="FFFFFFFF"/><color rgb="FF63BE7B"/></colorScale>'), 1, "opens")
+    PROBES["unk_rule_data_bar.xlsx"] = (scale(f'<dataBar>{ends}<color rgb="FF638EC6"/></dataBar>'), 1, "opens")
+    PROBES["unk_rule_icon_set.xlsx"] = (
+        scale('<iconSet><cfvo type="percent" val="0"/><cfvo type="percent" val="33"/><cfvo type="percent" val="67"/>'
+              "</iconSet>"), 1, "opens")
+    PROBES["unk_rule_format_text.xlsx"] = (
+        book(after='<conditionalFormatting sqref="B2:B4"><cfRule type="cellIs" dxfId="x" priority="1" '
+                   'operator="greaterThan"><formula>1</formula></cfRule></conditionalFormatting>'), 1, "opens")
+    PROBES["unk_pivot_large_whole.xlsx"] = (
+        book(pivots={"Code": f'<sharedItems {NUMBERS} minValue="1E+20" maxValue="1E+20" count="1"><n v="1E+20"/></sharedItems>'},
+             codes=['<x v="0"/>'] * 3), 6, "fails")
+    mark = "\u0921\u0947A1"  # a letter, its vowel sign and what looks like an address
+    PROBES["unk_name_mark.xlsx"] = (book(names=[("Value", mark), (mark, "Data!$B$2")]), 13, "opens")
+    trash = book()
+    trash["[trash]/0000.dat"] = trash.pop("xl/theme/theme1.xml")
+    trash["[Content_Types].xml"] = re.sub(
+        r'<Override PartName="/xl/theme/theme1.xml"[^>]*/>', "", trash["[Content_Types].xml"])
+    links = "xl/_rels/workbook.xml.rels"
+    trash[links] = trash[links].replace("theme/theme1.xml", "../[trash]/0000.dat")
+    PROBES["unk_trash_theme.xlsx"] = (trash, 31, "fails")
+
+
 def expectations():
     existing = {name: {"excel": "unchecked", "entries": entries} for name, entries in EXISTING.items()}
     return {**EXP, **existing}
+
+
+def encoded(data):
+    return data if isinstance(data, bytes) else data.encode()
 
 
 def write(path, parts):
@@ -637,7 +702,9 @@ def write(path, parts):
             info = zipfile.ZipInfo(name, DATE)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.create_system = 0
-            z.writestr(info, data.encode())
+            if isinstance(data, bytes):  # a trash item: programs store it
+                info.compress_type = zipfile.ZIP_STORED
+            z.writestr(info, encoded(data))
 
 
 def generate(folder):
@@ -674,7 +741,7 @@ def check(folder):
         except (OSError, zipfile.BadZipFile):
             continue  # reported above
         if name in FIX:
-            if texts != {n: x.encode() for n, x in FIX[name].items()}:
+            if texts != {n: encoded(x) for n, x in FIX[name].items()}:
                 errors.append("parts differ from the generator")
             for part, data in texts.items():
                 if part.endswith((".xml", ".rels")):
@@ -708,11 +775,15 @@ def excel(folder):
     rows = []
     for name, parts in sorted(FIX.items()):
         write(os.path.join(folder, name), parts)
-        rows.append((name, "opens" if EXP[name]["excel"] == "opens" else "fails",
+        rows.append((name, EXP[name]["excel"],
                      " ".join(str(x["number"]) for x in EXP[name]["entries"])))
     for name, parts in sorted(VARIANTS.items()):
         write(os.path.join(folder, name), parts)
         rows.append((name, "fails", "one place of " + name.split("__")[0]))
+    probes()
+    for name, (parts, rule, answer) in sorted(PROBES.items()):
+        write(os.path.join(folder, name), parts)
+        rows.append((name, answer, str(rule)))
     for name, entries in sorted(EXISTING.items()):
         flat = "old__" + name[3:].replace("/", "__")
         shutil.copyfile(os.path.join(HERE, "..", "..", "Tests", "Fixtures", name[3:]), os.path.join(folder, flat))

@@ -161,7 +161,7 @@ private struct OpeningRun {
 
     private mutating func parts() async throws {
         let entries = context.sheets.entriesByPart
-        let users = pivotUsers()
+        let users = try pivotUsers()
         for found in try await PlaceScanner.load(from: package, context: context) {
             if found.facts == nil { report.isPartial = true }
             var owner = users[found.part]
@@ -179,10 +179,13 @@ private struct OpeningRun {
     }
 
     /// The first sheet that shows the data of a pivot cache: the cache itself belongs to the workbook.
-    private func pivotUsers() -> [PartName: PartName] {
+    private func pivotUsers() throws -> [PartName: PartName] {
         var users: [PartName: PartName] = [:]
-        for sheet in context.sheets.entries.compactMap(\.part) {
-            for table in context.graph.parts(of: sheet, "pivotTable") {
+        // a pivot table that many sheets lead to is looked at once: the first sheet has its caches already
+        var seen: Set<PartName> = []
+        for sheet in context.sheets.entries.compactMap(\.part) where seen.insert(sheet).inserted {
+            try Task.checkCancellation()
+            for table in context.graph.parts(of: sheet, "pivotTable") where seen.insert(table).inserted {
                 for cache in context.graph.parts(of: table, "pivotCacheDefinition") where users[cache] == nil {
                     users[cache] = sheet
                 }
@@ -214,7 +217,9 @@ private struct OpeningRun {
         var arguments = [title(sheet, part), .integer(Int64(hits.count))]
         if !hits.first.isEmpty { arguments.append(.literal(hits.first.joined(separator: ", "))) }
         let hasNone = Self.withPlaces.contains(rule) && hits.first.isEmpty
-        add(rule, part, hits, form: hasNone ? "NoPlace" : "", arguments: arguments, subject: sheet.part)
+        // the texts of `sharedStrings.xml` have no address
+        let form = rule == .longText ? "OnSheet" : hasNone ? "NoPlace" : ""
+        add(rule, part, hits, form: form, arguments: arguments, subject: sheet.part)
     }
 
     /// Something of the whole workbook that has names: how many, and the first of them.

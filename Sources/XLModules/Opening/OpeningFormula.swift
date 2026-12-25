@@ -105,6 +105,8 @@ struct OpeningFormula: Equatable {
         var runStart: Int?
         /// What stands in front: `Sheet!`, `A1:`, a bracket.
         var isAfterPrefix = false
+        /// It has a character nobody knows the meaning of in a formula: nothing is said of such a word.
+        var isUnknown = false
 
         var isEmpty: Bool { shape == .start }
         var isReference: Bool { shape == .letters || shape == .digits }
@@ -181,7 +183,7 @@ struct OpeningFormula: Equatable {
                 word.runStart = -1  // no name of a function
                 index = end
             case UInt8(ascii: "["):
-                if word.runHasLetter { hasTableReference = true }
+                if word.runHasLetter, !word.isUnknown { hasTableReference = true }
                 guard let end = endOfBrackets(from: index, bytes) else {
                     // what follows is not read, as in a reference that is not closed
                     finish(word, before: byte)
@@ -192,14 +194,16 @@ struct OpeningFormula: Equatable {
                 word.runStart = -1
             case 0x80...:
                 let (scalar, length) = Self.scalar(at: index, bytes)
-                if Self.isWord(scalar) {
-                    word.addOther(isLetter: true)
-                    index += length - 1
-                } else {
+                switch Self.role(of: scalar) {
+                case .letter: word.addOther(isLetter: true)
+                case .space:
                     finish(word, before: byte)
                     word = Word()
-                    index += length - 1
+                case .unknown:
+                    word.addOther(endsRun: true)
+                    word.isUnknown = true
                 }
+                index += length - 1
             default:
                 finish(word, before: byte)
                 switch byte {
@@ -207,7 +211,7 @@ struct OpeningFormula: Equatable {
                     guard let end = Self.end(ofQuote: byte, from: index, bytes) else { return }
                     index = end
                 case UInt8(ascii: "("):
-                    let name = word.runStart.flatMap { $0 >= 0 ? bytes[$0..<index] : nil }
+                    let name = word.isUnknown ? nil : word.runStart.flatMap { $0 >= 0 ? bytes[$0..<index] : nil }
                     calls.append(Call(isRounding: name.map(Self.isRounding) ?? false))
                 case UInt8(ascii: ")"):
                     if let call = calls.popLast(), call.isRounding, call.arguments != 2 { hasWrongArguments = true }
@@ -228,7 +232,7 @@ struct OpeningFormula: Equatable {
     }
 
     private mutating func finish(_ word: Word, before next: UInt8) {
-        guard !word.isEmpty else { return }
+        guard !word.isEmpty, !word.isUnknown else { return }
         if word.hasDollar, !word.isReference { hasBadAddress = true }
         if word.isCell, !word.isAfterPrefix, next != UInt8(ascii: "("), next != UInt8(ascii: "!") { hasBareCell = true }
     }
@@ -287,12 +291,16 @@ struct OpeningFormula: Equatable {
         return (scalar, UTF8.width(scalar))
     }
 
-    private static func isWord(_ scalar: Unicode.Scalar) -> Bool {
+    private enum Role { case letter, space, unknown }
+
+    /// Of a character outside ASCII. A mark belongs to the letter before it.
+    private static func role(of scalar: Unicode.Scalar) -> Role {
         switch scalar.properties.generalCategory {
         case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .decimalNumber,
-            .letterNumber, .otherNumber:
-            true
-        default: false
+            .letterNumber, .otherNumber, .nonspacingMark, .spacingMark, .enclosingMark:
+            .letter
+        case .spaceSeparator, .lineSeparator, .paragraphSeparator, .control: .space
+        default: .unknown
         }
     }
 }

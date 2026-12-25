@@ -210,7 +210,8 @@ final class L1Run {
         }
 
         try checkCRC(resultReader, index: index)
-        checkOPC(resultPreflight, sourceGraph: context.graph)
+        checkOPC(
+            resultPreflight, sourceGraph: context.graph, result: resultReader, source: sourceReader, limits: limits)
         checkLostDeclarations(
             source: context.graph, sourceIndex: sourcePackage.index, result: resultPreflight.context?.graph,
             index: index)
@@ -881,12 +882,67 @@ final class L1Run {
             && file[0].unicodeScalars.allSatisfy { "0123456789abcdefABCDEF".unicodeScalars.contains($0) }
     }
 
-    private func checkOPC(_ preflight: PreflightResult, sourceGraph: PackageGraph) {
+    /// The bytes of such an item: four times FF, then zeros or nothing.
+    private static func isCleaned(_ part: PartName, in package: ZipPackage, limits: ReadLimits) -> Bool {
+        guard let bytes = try? package.stream(part).readAll(maxBytes: limits.maxMetadataPartBytes), bytes.count >= 4
+        else { return false }
+        return bytes.indices.allSatisfy { bytes[$0] == ($0 < 4 ? 0xFF : 0) }
+    }
+
+    /// The file names that the relationships of a package lead to, folded; nil: some of them cannot be read. The whole
+    /// path is not resolved: a name that something else has too only makes the check stricter. Read here, and not taken
+    /// from the graph, for the same reason as `isLeftover`.
+    private static func linkedFiles(_ package: ZipPackage, limits: ReadLimits) -> Set<String>? {
+        var found: Set<String> = []
+        for part in package.index.entries.compactMap(\.part) where part.asciiLowercased.hasSuffix(".rels") {
+            guard case .success(let model) = XMLModel.read(part, from: package, limits: limits) else { return nil }
+            for relationship in model.relationships {
+                guard let target = relationship[2] else { continue }
+                let path = unescaped(target).prefix { $0 != UInt8(ascii: "#") && $0 != UInt8(ascii: "?") }
+                let file = path.split(omittingEmptySubsequences: true) {
+                    $0 == UInt8(ascii: "/") || $0 == UInt8(ascii: "\\")
+                }.last
+                if let file { found.insert(String(decoding: file, as: UTF8.self).lowercased()) }
+            }
+        }
+        return found
+    }
+
+    /// `%5B` is `[`.
+    private static func unescaped(_ text: [UInt8]) -> [UInt8] {
+        var result: [UInt8] = []
+        var index = 0
+        while index < text.count {
+            if text[index] == UInt8(ascii: "%"), index + 2 < text.count,
+                let byte = UInt8(String(decoding: text[(index + 1)...(index + 2)], as: UTF8.self), radix: 16)
+            {
+                result.append(byte)
+                index += 3
+            } else {
+                result.append(text[index])
+                index += 1
+            }
+        }
+        return result
+    }
+
+    private func checkOPC(
+        _ preflight: PreflightResult, sourceGraph: PackageGraph, result: ZipPackage, source: ZipPackage,
+        limits: ReadLimits
+    ) {
         guard let graph = preflight.context?.graph else {
             fail(.opcIntegrity, .graphUnavailable)
             return
         }
-        let untyped = graph.partsWithoutContentType.filter { !Self.isLeftover($0) }
+        var untyped = graph.partsWithoutContentType
+        if untyped.contains(where: Self.isLeftover) {
+            let linked = [result, source].map { Self.linkedFiles($0, limits: limits) }
+            untyped.removeAll { part in
+                let file = part.rawValue.split(separator: "/").last?.lowercased() ?? ""
+                return Self.isLeftover(part) && Self.isCleaned(part, in: result, limits: limits)
+                    && linked.allSatisfy { $0.map { !$0.contains(file) } ?? false }
+            }
+        }
         if !untyped.isEmpty { fail(.opcIntegrity, .partWithoutContentType, untyped.map { .part($0) }) }
         let broken = graph.brokenRelationships.compactMap { relationship -> ObjectRef? in
             if case .missingPart(let target) = relationship.target { .part(target) } else { nil }

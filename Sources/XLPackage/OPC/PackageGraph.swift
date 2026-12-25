@@ -12,6 +12,10 @@ public struct PackageGraph: Sendable {
     public let duplicateRelationshipIds: [Relationship]  // second and later occurrences
     public let orphans: [PartName]  // sorted
     public let partsWithoutContentType: [PartName]  // sorted
+    /// What is left of old items of the package, "/[trash]/HHHH.dat": no part, so it has no content type by design.
+    /// Excel opens a workbook with such items only when they are cleaned: four bytes FF, then zeros or nothing. An item
+    /// that a relationship leads to is a part.
+    public let trashItems: Set<PartName>
 
     private let bySource: [PartName?: [Relationship]]
     private let byTarget: [PartName: [Relationship]]
@@ -21,7 +25,7 @@ public struct PackageGraph: Sendable {
 
     init(
         contentTypes: ContentTypes, inFileOrder: [Relationship], unreadable: [UnreadablePart],
-        reachable: Set<String>, parts: [PartName]
+        reachable: Set<String>, parts: [PartName], cleaned: Set<PartName>
     ) {
         self.contentTypes = contentTypes
         self.reachable = reachable
@@ -72,6 +76,7 @@ public struct PackageGraph: Sendable {
             PackageIndex.key($0.rawValue) != PackageIndex.key(PartName.contentTypes.rawValue)
                 && contentTypes.contentType(of: $0) == nil
         }
+        trashItems = Set(partsWithoutContentType.filter { cleaned.contains($0) && byTarget[$0] == nil })
     }
 
     public func relationships(from source: PartName?) -> [Relationship] {

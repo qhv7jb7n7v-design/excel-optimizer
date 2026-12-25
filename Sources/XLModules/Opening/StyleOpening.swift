@@ -155,6 +155,7 @@ final class StyleOpeningCheck {
     }
 
     private func check(fontSize: String?) {
+        // Excel opens no font without a size, or with one that is no number, either
         let size = OpeningText.number(fontSize)
         if let size, 1...409.55 ~= size { return }
         hasWrongSize = true
@@ -178,6 +179,7 @@ final class StyleOpeningCheck {
     static func hasOpenQuote(_ code: String) -> Bool {
         let bytes = Array(code.utf8)
         var isQuoted = false
+        var hasNoEnd = false
         var index = 0
         while index < bytes.count {
             let byte = bytes[index]
@@ -187,8 +189,13 @@ final class StyleOpeningCheck {
                 isQuoted = true
             } else if "\\_*".utf8.contains(byte) {
                 index += 1
-            } else if byte == UInt8(ascii: "["), let close = bytes[index...].firstIndex(of: UInt8(ascii: "]")) {
-                index = close
+            } else if byte == UInt8(ascii: "["), !hasNoEnd {
+                // with no "]" after this bracket there is none after the next ones either
+                if let close = bytes[index...].firstIndex(of: UInt8(ascii: "]")) {
+                    index = close
+                } else {
+                    hasNoEnd = true
+                }
             }
             index += 1
         }

@@ -123,7 +123,8 @@ public struct WeightMapAnalyzer: Analyzer {
             factory.finding(name, severity, arguments: [.part(part)], subjects: [.part(part)])
         }
         var findings = parts.filter(\.isOrphan).map { about($0.name, "orphanPart", .info) }
-        findings += context.graph.partsWithoutContentType.filter { !$0.isTrashItem }
+        let trash = context.graph.trashItems
+        findings += context.graph.partsWithoutContentType.filter { !trash.contains($0) }
             .map { about($0, "noContentType", .warning) }
         findings += context.graph.brokenRelationships.map { relationship in
             // the root relationships have no source part; "/" stands for the package, as in the reference.

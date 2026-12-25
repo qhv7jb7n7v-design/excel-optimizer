@@ -33,10 +33,10 @@ private func sheet(_ rows: String, before: String = "", after: String = "", spac
     "<worksheet xmlns=\"\(space)\">\(before)<sheetData>\(rows)</sheetData>\(after)</worksheet>"
 }
 
-/// The small workbook with shared strings.
-private func book(sheet: String, strings: String) -> [PackagePart] {
+/// The small workbook with shared strings, or another part of the workbook instead of them.
+private func book(sheet: String, strings: String, kind: String = "sharedStrings") -> [PackagePart] {
     let types = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    let relationships = [("r1", "worksheet", "worksheets/sheet1.xml"), ("r2", "sharedStrings", "sharedStrings.xml")]
+    let relationships = [("r1", "worksheet", "worksheets/sheet1.xml"), ("r2", kind, "sharedStrings.xml")]
         .map { "<Relationship Id=\"\($0.0)\" Type=\"\(types)/\($0.1)\" Target=\"\($0.2)\"/>" }.joined()
     let part = "xl/_rels/workbook.xml.rels"
     return smallWorkbook(sheet: sheet).filter { $0.name != part } + [
@@ -65,7 +65,7 @@ private struct Entry: Hashable {
     @Test func everyBookOfTheCard() async throws {
         let data = try Data(contentsOf: Fixtures.url("A-09/expected.json"))
         let cases = try #require(JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
-        #expect(cases.count == 60)
+        #expect(cases.count == 65)
         var rules: Set<String> = []
         for (file, want) in cases {
             let url = Fixtures.url("A-09/\(file)").standardizedFileURL
@@ -100,7 +100,39 @@ private struct Entry: Hashable {
             let wanted = expected.filter { !$0.code.hasPrefix("A-09.") }
             #expect(older == Dictionary(uniqueKeysWithValues: wanted.map { ($0.code, $0.count) }), "\(file)")
         }
-        #expect(rules.count == 31)
+        #expect(rules.count == 32)
+    }
+
+    /// A relationship makes a part of a trash item, and Excel does not open such a workbook.
+    @Test func aPartInTheTrashIsNoTrash() async throws {
+        let plain = Fixtures.url("A-09/neg_trash_items.xlsx")
+        func untyped(_ url: URL) async throws -> [String] {
+            try await analyze(url, WeightMapAnalyzer()).findings.map(\.code.rawValue).filter {
+                $0 == "A-01.noContentType"
+            }
+        }
+        #expect(try await untyped(plain).isEmpty)
+        // nor do other bytes than those of a cleaned item
+        #expect(try await untyped(Fixtures.url("A-09/pos_trash_text.xlsx")) == ["A-01.noContentType"])
+        for bytes: [UInt8] in [[], [0xFF, 0xFF, 0xFF], [0xFF, 0xFF, 0xFF, 0xFF, 0, 1], [0, 0, 0, 0, 0]] {
+            let other = try await rebuilt(plain, part: "[trash]/0000.dat") { _ in bytes }
+            try await withFile(other, extension: "xlsx") { url in
+                let found = try await untyped(url)
+                #expect(found.count == 1, "\(bytes)")
+            }
+        }
+        let link =
+            "<Relationship Id=\"rId99\" Type=\"http://example.com/any\" Target=\"../[trash]/0000.dat\"/></Relationships>"
+        let linked = try await rebuilt(plain, part: "xl/_rels/workbook.xml.rels") { bytes in
+            Array(String(decoding: bytes, as: UTF8.self).replacing("</Relationships>", with: link).utf8)
+        }
+        try await withFile(linked, extension: "xlsx") { url in
+            let found = try await untyped(url)
+            #expect(found == ["A-01.noContentType"])
+            let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
+            #expect(gate.policy.writeBlockers.contains(.partWithoutContentType))
+            #expect(gate.context?.graph.trashItems.isEmpty == true)
+        }
     }
 
     /// That Excel refuses a workbook without its properties or thumbnail was not shown (card A-09, 2.2).
@@ -212,5 +244,109 @@ private struct Entry: Hashable {
     @Test func aBinaryWorkbookIsNotChecked() async throws {
         let output = try await analyze(Fixtures.url("A-02/pos_xlsb_structure.xlsb"), OpeningAnalyzer())
         #expect(output.report.entries.isEmpty && output.findings.isEmpty && output.report.isPartial)
+    }
+
+    /// A text in the cell itself has the same limit; the result of a formula has none.
+    @Test func aTextInACell() async throws {
+        func cells(_ item: String, _ element: String = "is", _ type: String = "inlineStr") async throws -> [String] {
+            let cell = "<c r=\"B2\" t=\"\(type)\"><\(element)>\(item)</\(element)></c>"
+            return lines(try await opening(smallWorkbook(sheet: sheet("<row r=\"2\">\(cell)</row>"))))
+        }
+        func text(_ count: Int) -> String { String(repeating: "x", count: count) }
+        #expect(try await cells("<t>\(text(32_768))</t>").isEmpty)
+        #expect(try await cells("<t>\(text(32_767))_x000D_</t>").isEmpty)
+        #expect(try await cells("<t>\(text(32_769))</t>") == ["longText 1 B2"])
+        #expect(try await cells("<t>\(text(32_768))_x000D_</t>") == ["longText 1 B2"])
+        let half = "<r><rPr><b/></rPr><t>\(text(20_000))</t></r>"
+        #expect(try await cells(half).isEmpty)
+        #expect(try await cells(half + half) == ["longText 1 B2"])
+        #expect(try await cells(half + "<rPh sb=\"0\" eb=\"1\"><t>\(text(20_000))</t></rPh>").isEmpty)
+        #expect(try await cells(text(40_000), "v", "str").isEmpty)
+    }
+
+    /// Excel opens none of these.
+    @Test func aRunWithoutTextAndAFontWithoutASize() async throws {
+        #expect(try await strings("<si><r><rPr/></r><r><t>a</t></r></si>") == ["emptyRun 1 "])
+        for size in ["<sz/>", "<sz val=\"x\"/>", "<sz val=\"NaN\"/>"] {
+            let styles = "<styleSheet xmlns=\"\(main)\"><fonts><font>\(size)</font><font/></fonts></styleSheet>"
+            let output = try await opening(book(sheet: sheet(""), strings: styles, kind: "styles"))
+            #expect(output.findings.map(\.message.key) == ["finding.A-09.fontSizeNoPlace"], "\(size)")
+        }
+    }
+
+    /// Excel opens these, so nothing is said.
+    @Test func whatIsNotKnownIsNotSaid() async throws {
+        func rule(_ attributes: String) -> String {
+            "<conditionalFormatting sqref=\"A1\"><cfRule priority=\"1\" \(attributes)/></conditionalFormatting>"
+        }
+        func rules(_ attributes: String) async throws -> [String] {
+            let styles =
+                "<styleSheet xmlns=\"\(main)\"><fonts><font/></fonts>"
+                + "<dxfs count=\"0\"/></styleSheet>"
+            let parts = book(sheet: sheet("", after: rule(attributes)), strings: styles, kind: "styles")
+            return lines(try await opening(parts))
+        }
+        #expect(try await rules("type=\"cellIs\" dxfId=\"0\"") == ["missingRuleFormat 1 A1"])
+        for quiet in ["colorScale", "dataBar", "iconSet"] {
+            #expect(try await rules("type=\"\(quiet)\" dxfId=\"0\"").isEmpty, "\(quiet)")
+        }
+        #expect(try await rules("type=\"cellIs\" dxfId=\"x\"").isEmpty)
+        #expect(try await rules("type=\"cellIs\" dxfId=\"\"").isEmpty)
+    }
+
+    /// Numbers of rows past the last one of a sheet, and rows that count on from them.
+    @Test func rowsPastTheEndOfTheSheet() async throws {
+        for number in ["9223372036854775807", "9223372036854775806", "1048576", "4294967296"] {
+            for next in ["<row/><row/>", "<row r=\"x\"/>", "<row r=\"\"/><row r=\"1048577\"/>"] {
+                let output = try await opening(smallWorkbook(sheet: sheet("<row r=\"\(number)\"/>\(next)")))
+                #expect(output.findings.isEmpty, "\(number) \(next)")
+            }
+            let back = try await opening(smallWorkbook(sheet: sheet("<row r=\"\(number)\"/><row r=\"3\"/>")))
+            #expect(lines(back) == ["cellOrder 1 A3"], "\(number)")
+        }
+    }
+
+    /// The first sheet has the fault of the pivot table they share; each has the one of the table they share.
+    @Test func partsThatManySheetsLeadTo() async throws {
+        let count = 60
+        let base = "http://schemas.openxmlformats.org/"
+        let types = base + "officeDocument/2006/relationships"
+        func relationships(_ list: [(String, String)]) -> String {
+            let items = list.enumerated().map { number, item in
+                "<Relationship Id=\"r\(number + 1)\" Type=\"\(types)/\(item.0)\" Target=\"\(item.1)\"/>"
+            }
+            return "<Relationships xmlns=\"\(base)package/2006/relationships\">\(items.joined())</Relationships>"
+        }
+        let numbers = 1...count
+        let sheets = numbers.map { "<sheet name=\"S\($0)\" sheetId=\"\($0)\" r:id=\"r\($0)\"/>" }.joined()
+        let list = "xl/_rels/workbook.xml.rels"
+        let workbook = "<workbook xmlns=\"\(main)\" xmlns:r=\"\(types)\"><sheets>\(sheets)</sheets></workbook>"
+        var parts = smallWorkbook(workbook: workbook).filter { $0.name != list && !$0.name.contains("sheet1") }
+        parts.append(PackagePart(list, relationships(numbers.map { ("worksheet", "worksheets/s\($0).xml") })))
+        let own = relationships([("pivotTable", "/xl/p.xml"), ("table", "/xl/t.xml")])
+        let body = sheet("<row r=\"2\"><c r=\"A2\"><f>1</f></c></row>")
+        for number in numbers {
+            parts.append(PackagePart("xl/worksheets/s\(number).xml", body))
+            parts.append(PackagePart("xl/worksheets/_rels/s\(number).xml.rels", own))
+        }
+        parts.append(PackagePart("xl/p.xml", "<pivotTableDefinition xmlns=\"\(main)\"/>"))
+        parts.append(
+            PackagePart(
+                "xl/_rels/p.xml.rels",
+                relationships(Array(repeating: ("pivotCacheDefinition", "/xl/c.xml"), count: 2_000))))
+        parts.append(
+            PackagePart(
+                "xl/c.xml",
+                "<pivotCacheDefinition xmlns=\"\(main)\"><cacheFields><cacheField name=\"a\"><sharedItems><e v=\"x\"/>"
+                    + "</sharedItems></cacheField></cacheFields></pivotCacheDefinition>"))
+        parts.append(
+            PackagePart(
+                "xl/t.xml",
+                "<table xmlns=\"\(main)\" ref=\"A1:A2\" totalsRowCount=\"1\"><tableColumns><tableColumn id=\"1\"/>"
+                    + "</tableColumns></table>"))
+        let output = try await opening(parts)
+        #expect(output.report.entries.count { $0.rule == .totalsRow } == count)
+        let pivots = output.findings.filter { $0.message.key == "finding.A-09.pivotError" }
+        #expect(pivots.map(\.subjects) == [[.sheet(.part(PartName(rawValue: "/xl/worksheets/s1.xml")))]])
     }
 }

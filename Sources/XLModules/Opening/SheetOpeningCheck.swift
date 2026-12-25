@@ -9,7 +9,7 @@ struct SheetOpeningSetup: Sendable {
     /// `dxf` in the styles; nil: not known, then no number is out of the list.
     var formatCount: Int?
     /// The cells of totals rows whose column says nothing of a total, by row.
-    var totals: [Int: Set<Int>] = [:]
+    var totals: [Int: ColumnSet] = [:]
 }
 
 final class SheetOpeningCheck {
@@ -148,10 +148,15 @@ final class SheetOpeningCheck {
         }
     }
 
+    /// These draw without a `dxf`: Excel does not mind a number out of the list there.
+    private static let withoutFormat: Set<String> = ["colorScale", "dataBar", "iconSet"]
+
     private func check(rule: borrowing XMLStartElement) {
         hasRules = true
-        guard let count = setup.formatCount, let text = rule.text(ids.formatNumber) else { return }
-        if OpeningText.number(text) ?? 0 >= Double(count) { facts.add(.missingRuleFormat, place) }
+        guard let count = setup.formatCount, let number = OpeningText.number(rule.text(ids.formatNumber)),
+            number >= Double(count), !Self.withoutFormat.contains(rule.text(ids.ruleType) ?? "")
+        else { return }
+        facts.add(.missingRuleFormat, place)
     }
 
     /// A frozen heading cannot be a part of what is scrolled under it.
@@ -166,8 +171,8 @@ final class SheetOpeningCheck {
 
     // MARK: result
 
-    func finish(merges: [CellArea]) -> OpeningFacts {
-        for area in MergeOverlap.ranges(merges) { facts.add(.mergeOverlap, area.reference) }
+    func finish(merges: [CellArea]) throws(CancellationError) -> OpeningFacts {
+        for area in try MergeOverlap.ranges(merges) { facts.add(.mergeOverlap, area.reference) }
         return facts
     }
 }
@@ -179,12 +184,12 @@ enum OpeningSheetNames {
             "sheetPr", "tabColor", "outlinePr", "pageSetUpPr", "sheetViews", "pane", "headerFooter", "controls",
             "autoFilter", "filters", "filter", "dateGroupItem", "dataValidations",
         ].map { XMLName(.spreadsheetML, $0) } + [XMLName(.spreadsheetML2009, "sparklineGroups")]
-        + ["xSplit", "ySplit", "topLeftCell", "state"].map { XMLName(nil, $0) }
+        + ["xSplit", "ySplit", "topLeftCell", "state", "type"].map { XMLName(nil, $0) }
 
     struct IDs {
         let sheetProperties, views, pane, headers, controls, sparklines, autoFilter, filters, filter: XMLNameID?
         let dateGroup, validations, validation, formula1, formula2, formatting, rule: XMLNameID?
-        let xSplit, ySplit, topLeft, state, sqref, value, formatNumber: XMLNameID?
+        let xSplit, ySplit, topLeft, state, sqref, value, formatNumber, ruleType: XMLNameID?
         /// The children of `sheetPr` in their order.
         let properties: [XMLNameID?]
 
@@ -215,6 +220,7 @@ enum OpeningSheetNames {
             sqref = plain("sqref")
             value = plain("val")
             formatNumber = plain("dxfId")
+            ruleType = plain("type")
         }
     }
 }

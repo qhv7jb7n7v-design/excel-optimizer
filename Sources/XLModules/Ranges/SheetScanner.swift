@@ -66,7 +66,6 @@ enum SheetScanner {
         do throws(SpliceError) {
             _ = try XMLTagWalk.run(
                 pass, over: first, vocabulary: SheetNames.vocabulary, tracked: SheetNames.tracked, limits: limits)
-            return finished(pass.finish(refusal: nil))
         } catch {
             switch error {
             case .read(let error): throw error
@@ -83,6 +82,7 @@ enum SheetScanner {
                         open: source))
             }
         }
+        return finished(try pass.finish(refusal: nil))
     }
 
     private static func scanWithoutOffsets(
@@ -91,7 +91,7 @@ enum SheetScanner {
     ) throws -> SheetScan {
         let pass = SheetPass(limit: limit, knowsBytes: false, search: search, judge: judge, opening: opening)
         _ = try readXML(try open(), vocabulary: SheetNames.vocabulary, limits: limits, handler: pass)
-        return pass.finish(refusal: refusal)
+        return try pass.finish(refusal: refusal)
     }
 }
 
@@ -173,6 +173,8 @@ private enum SheetNames {
     static let row = main("row")
     static let formula = main("f")
     static let inlineString = main("is")
+    static let text = main("t")
+    static let run = main("r")
     static let sheetData = main("sheetData")
     static let formatDefaults = main("sheetFormatPr")
     static let columns = main("cols")
@@ -218,7 +220,8 @@ private enum SheetNames {
     /// SAX2 names are looked up in this order: what a sheet has millions of comes first.
     static let vocabulary: XMLVocabulary = {
         let elements = [
-            cell, value, formula, row, inlineString, main("t"), worksheet, sheetData, formatDefaults, columns, column,
+            cell, value, formula, row, inlineString, text, run, worksheet, sheetData, formatDefaults,
+            columns, column,
             dimension, mergeCell, hyperlink, validation, validationFormula1, validationFormula2, formatting, rule,
             ruleFormula, colorScale, dataBar, iconSet, threshold, color, extensions, extendedFormatting, extendedRule,
             extendedValidation, extendedID, colorFilter, sortCondition, sparkline, sparklineGroup,
@@ -255,6 +258,8 @@ private struct SheetIDs {
     let row = Self.id(SheetNames.row)
     let formula = Self.id(SheetNames.formula)
     let inlineString = Self.id(SheetNames.inlineString)
+    let text = Self.id(SheetNames.text)
+    let run = Self.id(SheetNames.run)
     let sheetData = Self.id(SheetNames.sheetData)
     let formatDefaults = Self.id(SheetNames.formatDefaults)
     let columns = Self.id(SheetNames.columns)
@@ -462,6 +467,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         var isNumber = false
         var isReadingNumber = false
         var number = NumberCheck()
+        var isInText = false  // of a cell that holds its own string
         /// The last row in the order of the file, wherever the rows after it stand.
         var topRow = 0
     }
@@ -487,6 +493,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     private let judge: FormulaJudge?
     /// nil: what keeps Excel from opening the workbook is not looked for.
     private let opening: SheetOpeningCheck?
+    private var inline = InlineTextCheck()
     private var facts = SheetFormulaFacts()
     /// Of the open cell, when it has a formula.
     private var verdict = FormulaVerdict()
@@ -614,6 +621,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
     func textPiece(_ bytes: UnsafeBufferPointer<UInt8>) {
         if hot.pointee.isReadingNumber {
             hot.pointee.number.read(bytes)
+        } else if hot.pointee.isInText {
+            inline.read(bytes)
         } else if !hot.pointee.inSheetData, let opening, opening.isCounting {
             opening.count(bytes)
         }
@@ -673,7 +682,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         return .collectText
     }
 
-    func finish(refusal: SheetScan.Refusal?) -> SheetScan {
+    func finish(refusal: SheetScan.Refusal?) throws(CancellationError) -> SheetScan {
         if scan.refusal == nil { scan.refusal = refusal }
         guard !scan.isOverLimit else {
             var empty = SheetScan()
@@ -703,7 +712,7 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
                 sharedVerdicts.finish(in: &facts)
                 scan.formulas = facts
             }
-            scan.opening = opening?.finish(
+            scan.opening = try opening?.finish(
                 merges: scan.protected.lazy.filter { $0.reason == .merge }.map(\.area))
         }
         scan.cost = used
@@ -766,9 +775,16 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
                     // with bytes the end of the element tells an empty one, without collecting every value
                     if !knowsBytes, hot.pointee.hasFormula, !hot.pointee.isText { return collect(.cellValue) }
                 }
+                if name == ids.inlineString, depth == 4, opening != nil {
+                    inline = InlineTextCheck()
+                    hot.pointee.isInText = true
+                }
                 if name == ids.formula {
                     return startFormula(element, at: XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column))
                 }
+            }
+            if hot.pointee.isInText {
+                inline.start(depth: depth, isText: name == ids.text, isRun: name == ids.run)
             }
             if depth == 4, name != ids.value, name != ids.inlineString { hot.pointee.oddDepth = depth }
             hot.pointee.cellIsPlain = false
@@ -837,7 +853,8 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         let top = hot.pointee.topRow
         let number = row.number(ids.r).value ?? top + 1
         if number <= top { opening.add(.cellOrder, "A\(number)") }
-        hot.pointee.topRow = max(top, number)
+        // no farther than the last row: the next one may count on from here
+        hot.pointee.topRow = min(max(top, number), XMLCellAddress.maxRow)
     }
 
     /// As `L2Tag.integer` reads it: at most ten digits, spaces around them.
@@ -912,7 +929,17 @@ private final class SheetPass: XMLTagHandler, XMLEventHandler {
         case 1: hot.pointee.inSheetData = false
         default:
             hot.pointee.isReadingNumber = false
+            if hot.pointee.isInText { endInline(depth: depth) }
             if depth == hot.pointee.oddDepth { hot.pointee.oddDepth = nil }
+        }
+    }
+
+    private func endInline(depth: Int) {
+        inline.end(depth: depth)
+        guard depth == 4 else { return }
+        hot.pointee.isInText = false
+        if inline.isTooLong {
+            opening?.add(.longText, XMLCellAddress(row: hot.pointee.row, column: hot.pointee.column).text)
         }
     }
 

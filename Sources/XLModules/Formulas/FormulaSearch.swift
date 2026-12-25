@@ -436,7 +436,7 @@ final class FormulaJudge {
     }
 
     /// A test before the lexer: `_xludf.`, `#REF!`, `[` with a digit after it, or `.xl` between `[` and `]`.
-    private static func mayTell(_ formula: String) -> Bool {
+    static func mayTell(_ formula: String) -> Bool {
         var formula = formula
         return formula.withUTF8 { bytes in
             var hasBracket = false
@@ -458,7 +458,7 @@ final class FormulaJudge {
 
     /// Where the first `#`, `[` or `_` may stand, or the end: most formulas have none, and a book has millions of them.
     /// The least byte of a vector is compared, not a mask of it: that is ten times faster here.
-    private static func firstSign(in bytes: UnsafeBufferPointer<UInt8>) -> Int {
+    static func firstSign(in bytes: UnsafeBufferPointer<UInt8>) -> Int {
         typealias Part = SIMD16<UInt8>
         let raw = UnsafeRawBufferPointer(bytes)
         let width = Part.scalarCount

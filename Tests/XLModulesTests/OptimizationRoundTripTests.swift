@@ -196,7 +196,8 @@ struct OptimizationRoundTripTests {
         #expect(trash(before).count == 1 && trash(before) == trash(after))
         // not only because this one cannot get smaller
         let context = try #require(await preflight(source, limits: ReadLimits(), log: QuietRoundTripLog()).context)
-        let offered = RecompressionCandidates(index: context.index, limits: ReadLimits())
+        let offered = RecompressionCandidates(
+            index: context.index, trash: context.graph.trashItems, limits: ReadLimits())
         #expect(!offered.candidates.isEmpty && !offered.candidates.contains { $0.rawValue.hasPrefix("/[trash]") })
     }
 

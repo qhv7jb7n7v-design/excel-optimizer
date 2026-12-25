@@ -17,6 +17,7 @@ import posixpath
 import re
 import sys
 import time
+import unicodedata
 import warnings
 import xml.etree.ElementTree as ET
 import zipfile
@@ -102,6 +103,8 @@ CELL = re.compile(r"\$?([A-Z]{1,3})\$?(\d{1,7})")
 BARE_CELL = re.compile(r"(?<![!:\w$.\]?])\$?([A-Z]{1,3})\$?(\d{1,7})(?![\w(!.\[])")
 DOLLAR_WORD = re.compile(r"[\w.$\\?]*\$[\w.$\\?]*")
 DOLLAR_REF = re.compile(r"(?i)\$?[A-Z]{1,3}\$?\d{1,7}|\$?[A-Z]{1,3}|\$?\d{1,7}")
+ODD = "\ue000"
+ODD_WORD = re.compile(rf"[\w.$\\?{ODD}]*{ODD}[\w.$\\?{ODD}]*")
 CALL = re.compile(r"(?i)(?<![\w.])(?:FLOOR|CEILING)\(")
 TABLE_REF = re.compile(r"[^\W\d][\w.]*\[")
 ESCAPE = re.compile(r"_x[0-9A-Fa-f]{4}_")
@@ -179,7 +182,16 @@ def number_of(text, default=0.0):
 
 def bare(formula):
     """The formula without its string constants, and with quoted sheet names as one letter."""
-    return re.sub(r"'(?:[^']|'')*'", "Q", re.sub(r'"(?:[^"]|"")*"', '""', formula))
+    formula = re.sub(r"'(?:[^']|'')*'", "Q", re.sub(r'"(?:[^"]|"")*"', '""', formula))
+    # a mark belongs to its letter; a word with a sign nobody knows in a formula is not judged
+    return formula if formula.isascii() else ODD_WORD.sub("1", "".join(map(role, formula)))
+
+
+def role(character):
+    kind = unicodedata.category(character)
+    if character.isascii() or kind[0] in "LN" or kind == "Cc" or kind[0] == "Z":
+        return character
+    return "\u00e9" if kind[0] == "M" else ODD
 
 
 def without_brackets(formula):
@@ -336,9 +348,9 @@ class Book:
         return False
 
     def is_cleaned(self, key):
-        """What programs leave in a [trash] item: FF FF FF FF, then zeros. Excel did not open a book with other bytes."""
+        """What programs leave in a [trash] item: FF FF FF FF, then zeros or nothing. Excel did not open a book with other bytes."""
         info = self.zip.getinfo(self.byKey[key])
-        if not 4 < info.file_size <= MAX_TREE:
+        if not 4 <= info.file_size <= MAX_TREE:
             return False
         try:
             data = self.zip.read(info)
@@ -591,7 +603,8 @@ class Book:
             for rule in rules:
                 if rule.get("dxfId") is not None and self.dxfs is not None:
                     self.has.add("1")
-                    self.hits["1"] += number_of(rule.get("dxfId")) >= self.dxfs
+                    self.hits["1"] += (rule.get("type") not in ("colorScale", "dataBar", "iconSet")
+                                       and number_of(rule.get("dxfId"), -1) >= self.dxfs)
                 for formula in children(rule, "formula"):
                     self.scan_formula(formula.text or "")
         elif name == "dataValidations":

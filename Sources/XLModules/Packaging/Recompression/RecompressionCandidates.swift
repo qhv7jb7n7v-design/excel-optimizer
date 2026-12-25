@@ -34,14 +34,14 @@ public struct RecompressionCandidates: Sendable, Equatable {
     /// Sum of the compressed sizes of the candidates.
     public let candidateCompressedBytes: Int64
 
-    /// Pure function of the index and the limits.
-    public init(index: PackageIndex, limits: ReadLimits) {
+    /// Pure function of the index and the limits. `trash` (`PackageGraph.trashItems`) is no part of the workbook and is
+    /// copied as it is.
+    public init(index: PackageIndex, trash: Set<PartName>, limits: ReadLimits) {
         var candidates: [PartName] = []
         var skipped: [SkippedPart] = []
         var bytes: Int64 = 0
         for entry in index.entries {
-            // a directory entry, or a trash item: no part of the workbook, copied as it is
-            guard let part = entry.part, !part.isTrashItem else { continue }
+            guard let part = entry.part, !trash.contains(part) else { continue }  // or a directory entry
             if let reason = Self.skipReason(
                 method: entry.method, compressed: entry.compressedSize, uncompressed: entry.uncompressedSize,
                 limits: limits)

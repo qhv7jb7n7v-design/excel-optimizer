@@ -12,7 +12,7 @@ struct OPCViolations: Sendable, Equatable {
         hasSpaceInSheetPartName = sheets.entries.contains {
             $0.kind == .worksheet && $0.part?.rawValue.contains(" ") == true
         }
-        hasPartsWithoutContentType = graph.partsWithoutContentType.contains { !$0.isTrashItem }
+        hasPartsWithoutContentType = graph.partsWithoutContentType.count > graph.trashItems.count
         hasBrokenRelationships = !graph.brokenRelationships.isEmpty
         hasUnreadableRelationships = !graph.unreadableRelationshipParts.isEmpty
     }

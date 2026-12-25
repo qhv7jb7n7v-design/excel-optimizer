@@ -798,8 +798,10 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
 
     /// What programs leave under "[trash]" needs no type; anything else there does, in the source and in the result.
     @Test func onlyATrashItemMayHaveNoContentType() async throws {
-        func report(_ name: String, isTrash: Bool) async throws -> L1Report {
-            let entry = Entry.stored(name, [1, 2, 3])
+        func report(
+            _ name: String, isTrash: Bool, bytes: [UInt8] = [0xFF, 0xFF, 0xFF, 0xFF, 0, 0]
+        ) async throws -> L1Report {
+            let entry = Entry.stored(name, bytes)
             let folder = archive(sourceEntries() + [entry])
             let url = try temporaryFile(folder, extension: "xlsx")
             defer { try? FileManager.default.removeItem(at: url) }
@@ -823,6 +825,22 @@ private func failure(_ report: L1Report, _ check: L1Check, _ reason: L1Reason) -
             let subjects = failure(found, .opcIntegrity, .partWithoutContentType)?.subjects
             #expect(subjects == [subject("/" + name)], "\(name)")
         }
+        for bytes: [UInt8] in [[1, 2, 3], [0xFF, 0xFF, 0xFF], [0xFF, 0xFF, 0xFF, 0xFF, 0, 1], [0, 0, 0, 0, 0]] {
+            let found = try await report("[trash]/0000.dat", isTrash: false, bytes: bytes)
+            #expect(failure(found, .opcIntegrity, .partWithoutContentType) != nil, "\(bytes)")
+        }
+    }
+
+    /// The name alone does not make trash of an item: here a relationship of the result leads to it.
+    @Test(arguments: ["../[trash]/0000.dat", "/%5Btrash%5D/0000.DAT", "/[trash]/0000%2edat#x"])
+    func aLinkedItemInTheTrashNeedsAContentType(target: String) async throws {
+        let link = "<Relationship Id=\"rId98\" Type=\"http://example.com/any\" Target=\"\(target)\"/>"
+        var result = sourceEntries() + [Entry.stored("[trash]/0000.dat", [0xFF, 0xFF, 0xFF, 0xFF, 0, 0])]
+        let list = String(decoding: result[Name.workbookRels].content, as: UTF8.self)
+        result[Name.workbookRels].edit(list.replacing("</Relationships>", with: link + "</Relationships>"))
+        let report = try await validate(result: archive(result))
+        #expect(
+            failure(report, .opcIntegrity, .partWithoutContentType)?.subjects == [subject("/[trash]/0000.dat")])
     }
 
     @Test func aNewOrphanIsCaught() async throws {

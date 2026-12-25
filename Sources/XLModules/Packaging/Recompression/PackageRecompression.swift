@@ -21,7 +21,8 @@ public struct PackageRecompression: Optimizer {
         guard context.policy.writeScope != .none, context.policy.writeBlockers.isEmpty else {
             return OptimizerOutput()
         }
-        let split = RecompressionCandidates(index: context.index, limits: context.limits)
+        let split = RecompressionCandidates(
+            index: context.index, trash: context.graph.trashItems, limits: context.limits)
         var findings = split.skipped.map { skipped in
             factory.finding(
                 "partSkipped", .info, arguments: [.part(skipped.part), .literal(skipped.reason.rawValue)],

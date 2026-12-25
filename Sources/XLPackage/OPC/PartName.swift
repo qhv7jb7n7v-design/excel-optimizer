@@ -25,7 +25,7 @@ extension PartName {
     }
 
     /// "/[trash]/0000.dat": what a program leaves of an old item when it updates a package in place (ECMA-376,
-    /// part 2). It is no part and has no content type by design; Excel opens workbooks with them (card A-09, 6).
+    /// part 2). Only the name is looked at here, `PackageGraph.trashItems` asks for more.
     public var isTrashItem: Bool {
         let name = asciiLowercased
         guard name.utf8.count == 17, name.hasPrefix("/[trash]/"), name.hasSuffix(".dat") else { return false }
