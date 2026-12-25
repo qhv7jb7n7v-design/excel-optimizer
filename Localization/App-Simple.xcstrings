@@ -198,13 +198,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The check found a difference after the action “%1$@”."
+            "value": "After “%1$@” the copy would differ from the original workbook, so we did not save it."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверка нашла отличие после действия «%1$@»."
+            "value": "После действия «%1$@» копия отличалась бы от исходной книги, поэтому мы её не сохранили."
           }
         }
       }
@@ -214,13 +214,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The check found a difference between the copy and the original workbook."
+            "value": "The copy would differ from the original workbook, so we did not save it."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Проверка нашла отличие копии от исходной книги."
+            "value": "Копия отличалась бы от исходной книги, поэтому мы её не сохранили."
           }
         }
       }
@@ -237,6 +237,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Выбрать другое место…"
+          }
+        }
+      }
+    },
+    "ui.simple.copy.failed.packOnlyNote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file will only be compressed, without the rest of the cleaning."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл будет только сжат, без остальной чистки."
           }
         }
       }
@@ -262,7 +278,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save without it…"
+            "value": "Save Without It…"
           }
         },
         "ru": {
@@ -278,13 +294,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save with Packing Only…"
+            "value": "Save Without Cleaning…"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сохранить только со сжатием…"
+            "value": "Сохранить без чистки…"
           }
         }
       }
@@ -566,13 +582,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "service data"
+            "value": "data that Excel will create again by itself"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "служебные данные"
+            "value": "данные, которые Excel создаст сам"
           }
         }
       }
@@ -726,7 +742,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reset the format of empty rows and columns beyond the data"
+            "value": "Reset the format of empty rows and columns past the data"
           }
         },
         "ru": {
@@ -742,13 +758,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "We will remove empty cells beyond the data and unused styles. Leave this off if you cannot check the macros on the copy: a macro that looks for the last row, or for a style by name, may work differently."
+            "value": "We will remove unneeded empty cells or styles that the workbook does not use. Leave this off if you cannot check the macros on the copy: a macro that looks for the last row, or for a style by name, may work differently."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Уберём пустые ячейки за данными и лишние стили. Не отмечайте, если не сможете проверить макросы на копии: макрос, который ищет последнюю строку или стиль по имени, может сработать иначе."
+            "value": "Уберём лишние пустые ячейки или стили, которыми книга не пользуется. Не отмечайте, если не сможете проверить макросы на копии: макрос, который ищет последнюю строку или стиль по имени, может сработать иначе."
           }
         }
       }
@@ -870,7 +886,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cells will look the same. Leave this off if you plan to change colours in separate areas: they will share one rule."
+            "value": "Cells will look the same. Leave this off if you plan to change colors in separate areas: they will share one rule."
           }
         },
         "ru": {
@@ -950,13 +966,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file is written with faults, and saving a copy of it is not safe. Open it in Excel and save it again."
+            "value": "The file is written with errors, and changing it could lose data. Open it in Excel and save it again."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Файл записан с нарушениями, и копию по нему сохранять небезопасно. Откройте его в Excel и сохраните заново."
+            "value": "Файл записан с ошибками, и при изменении можно потерять данные. Откройте его в Excel и сохраните заново."
           }
         }
       }

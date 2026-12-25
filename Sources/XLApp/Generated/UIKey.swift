@@ -437,6 +437,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case simpleCopyFailedAfter = "ui.simple.copy.failed.after"
     case simpleCopyFailedDifference = "ui.simple.copy.failed.difference"
     case simpleCopyFailedElsewhere = "ui.simple.copy.failed.elsewhere"
+    case simpleCopyFailedPackOnlyNote = "ui.simple.copy.failed.packOnlyNote"
     case simpleCopyFailedRest = "ui.simple.copy.failed.rest"
     case simpleCopyFailedRetry = "ui.simple.copy.failed.retry"
     case simpleCopyFailedRetryPackOnly = "ui.simple.copy.failed.retryPackOnly"
