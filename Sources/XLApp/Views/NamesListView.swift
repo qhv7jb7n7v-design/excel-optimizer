@@ -11,7 +11,8 @@ struct NamesListView: View {
     let text: ReportText
     /// The opened file by name, a link or a hard link: never written over (НФТ-1).
     var isSource: (URL) -> Bool = { _ in false }
-    var panel: any SavePanel = AppSavePanel()
+    /// Nil: the save panel, on this sheet.
+    var panel: (any SavePanel)?
     /// Gets the window of the sheet, for the one that presents it.
     var mark = NamesSheetWindow()
     let close: () -> Void
@@ -140,6 +141,7 @@ struct NamesListView: View {
         let request = SavePanelRequest(
             name: text(.optimizeListFileName) + ".txt", directory: folder ?? URL(filePath: "/"),
             fileExtension: "txt", prompt: text(.optimizePanelPrompt), message: text(.optimizeListPanelMessage))
+        let panel = panel ?? AppSavePanel(book: BookWindow(mark.window))
         guard let url = await panel.choose(request) else { return }
         do {
             let data = try await model.file(language: localizer.language)

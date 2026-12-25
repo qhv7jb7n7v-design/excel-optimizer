@@ -9,6 +9,8 @@ struct IntakeScreen: View {
     /// Above the switch of the views: the steps, the signature and the refusals outlive it.
     @State private var desk: SimpleDesk
     @State private var taker: OpenWorkbookTaker
+    /// Where the panels and the refusals of this screen go.
+    @State private var book: BookWindow
     @AppStorage private var mode: ViewMode
     @State private var isChoosing = false
     @State private var isTargeted = false
@@ -19,7 +21,9 @@ struct IntakeScreen: View {
     ) {
         _session = State(initialValue: session ?? AnalysisSession(language: Localizer.app.language))
         _desk = State(initialValue: desk ?? SimpleDesk())
-        _taker = State(initialValue: taker ?? .system)
+        let book = BookWindow()
+        _book = State(initialValue: book)
+        _taker = State(initialValue: taker ?? .system(in: book))
         _mode = AppStorage(wrappedValue: ViewMode.initial, ViewMode.key, store: defaults)
     }
 
@@ -38,8 +42,11 @@ struct IntakeScreen: View {
         guard taker.isAvailable, !isWaiting, !isChoosing, model?.isWriting != true, model?.isChoosing != true
         else { return nil }
         // the screen is not captured: a closed window must be freed and stop the waiting
-        return OpenWorkbookAction { [taker, session, text = OpenWorkbookText(localizer: localizer)] in
-            taker.take(message: text.message) { [weak session] in session?.open([$0]) }
+        return OpenWorkbookAction { [taker, session, book, text = OpenWorkbookText(localizer: localizer)] in
+            taker.take(
+                message: text.message,
+                refuse: { await OpenWorkbookTaker.refuse($0, text: text, in: book) },
+                open: { [weak session] in session?.open([$0]) })
         }
     }
 
@@ -78,7 +85,7 @@ struct IntakeScreen: View {
             }
             .modifier(SimpleDeskRefresh(desk: desk, session: session, mode: mode))
             // ⇧⌘E, the toolbar button and the save panel of the report
-            .exportingReport(of: session)
+            .exportingReport(of: session, in: book)
             // a disk that is slow to answer about a file that was dropped: the wait is seen and can be cancelled
             .overlay {
                 if let name = session.opening {
@@ -92,15 +99,16 @@ struct IntakeScreen: View {
                         cancel: { session.optimization?.backToPlan() })
                 }
             }
-            // the workbook that is open in Excel: the command of the menu, the wait, the refusals
+            // the workbook that is open in Excel: the command of the menu, the wait
             .modifier(OpenWorkbookTaking(taker: taker, localizer: localizer, action: takeAction))
             // the sheet of confirmations, the save panel of the copy, ⌘S
-            .optimizeFlow(of: session)
+            .optimizeFlow(of: session, in: book)
             // ⌘S of the simple view: outside, to win over the one of `optimizeFlow`
             .modifier(SimpleSaveCommand(desk: desk, session: session, mode: mode))
             // the commands of the menu do not know that the screen is off; the outer value wins, but only if not nil
             .focusedSceneValue(\.optimizeSave, isWaiting ? OptimizeSaveAction {} : nil)
             .focusedSceneValue(\.simpleQuestions, isWaiting ? SimpleQuestionsAction(items: []) { _, _ in } : nil)
+            .background { AppKitBacked { BookWindowMark(book: book).accessibilityHidden(true) } }
             // the end of an analysis is spoken: the screen changes with no action of the user
             .onChange(of: announcement) { _, words in
                 if let words { Announcement.post(words) }

@@ -32,14 +32,14 @@ private final class FakeExcel: Sendable {
 
     @Test func thePathAndTheUnsavedChanges() async {
         #expect(
-            await FakeExcel().locator().find() == .success(OpenWorkbook(file: book, hasUnsavedChanges: false)))
+            await FakeExcel().locator().find() == .success(OpenWorkbook(file: book, changes: .none)))
         #expect(
             await FakeExcel().locator(saved: .flag(false)).find()
-                == .success(OpenWorkbook(file: book, hasUnsavedChanges: true)))
-        // the warning is not worth a refusal
+                == .success(OpenWorkbook(file: book, changes: .unsaved)))
+        // not worth a refusal, but it is said
         #expect(
             await FakeExcel().locator(saved: .error(-1712)).find()
-                == .success(OpenWorkbook(file: book, hasUnsavedChanges: false)))
+                == .success(OpenWorkbook(file: book, changes: .unknown)))
     }
 
     @Test func nothingIsAskedWithoutExcelOrPermission() async {
@@ -74,7 +74,7 @@ private final class FakeExcel: Sendable {
         for saved in [true, false] {
             #expect(
                 await FakeExcel().locator(saved: .flag(saved)).find()
-                    == .success(OpenWorkbook(file: book, hasUnsavedChanges: !saved)))
+                    == .success(OpenWorkbook(file: book, changes: saved ? .none : .unsaved)))
         }
     }
 
@@ -142,9 +142,10 @@ private final class FakeExcel: Sendable {
     private let chosen = URL(filePath: "/Users/a/Другая.xlsx")
 
     private func take(
-        _ taker: OpenWorkbookTaker, opened: @escaping @MainActor (URL) -> Void = { _ in Issue.record("opened") }
+        _ taker: OpenWorkbookTaker, refused: @escaping @MainActor (Locator.Failure) -> Void = { Issue.record("\($0)") },
+        opened: @escaping @MainActor (URL) -> Void = { _ in Issue.record("opened") }
     ) {
-        taker.take(message: { $0.file.lastPathComponent }, open: opened)
+        taker.take(message: { $0.file.lastPathComponent }, refuse: { refused($0) }, open: opened)
     }
 
     @Test func whatTheUserChoseIsOpened() async {
@@ -154,26 +155,27 @@ private final class FakeExcel: Sendable {
             asked.append($0)
             return chosen
         }
-        take(taker) { opened.append($0) }
+        take(taker, opened: { opened.append($0) })
         #expect(taker.isBusy)
         await taker.task?.value
         #expect(asked == [OpenWorkbookRequest(file: URL(filePath: "/Users/a/Книга.xlsx"), message: "Книга.xlsx")])
-        #expect(opened == [chosen] && !taker.isBusy && taker.failure == nil)
+        #expect(opened == [chosen] && !taker.isBusy)
     }
 
     @Test func aClosedPanelOrAFailureOpensNothing() async {
         let closed = OpenWorkbookTaker(locator: FakeExcel().locator()) { _ in nil }
         take(closed)
         await closed.task?.value
-        #expect(!closed.isBusy && closed.failure == nil)
+        #expect(!closed.isBusy)
 
         let failing = OpenWorkbookTaker(locator: FakeExcel().locator(running: false)) { _ in
             Issue.record("a panel")
             return nil
         }
-        take(failing)
+        var said: [Locator.Failure] = []
+        take(failing, refused: { said.append($0) })
         await failing.task?.value
-        #expect(!failing.isBusy && failing.failure == .notRunning)
+        #expect(!failing.isBusy && said == [.notRunning])
     }
 
     /// Excel, or the user at the question of macOS, is slow: the window lives, says so and can be left.
@@ -195,7 +197,7 @@ private final class FakeExcel: Sendable {
         #expect(!taker.isBusy && !taker.isSeenAsking)
         gate.signal()
         await task?.value
-        #expect(!taker.isBusy && !taker.isSeenAsking && taker.failure == nil)
+        #expect(!taker.isBusy && !taker.isSeenAsking)
     }
 
     @Test func withoutExcelThereIsNoCommand() {
@@ -220,11 +222,14 @@ private final class FakeExcel: Sendable {
     @Test func thePanelNamesTheFileAndWarnsFirst() {
         let text = OpenWorkbookText(localizer: Localizer(language: .ru))
         let file = URL(filePath: "/a/Отчёт.xlsx")
-        let calm = text.message(OpenWorkbook(file: file, hasUnsavedChanges: false))
+        let calm = text.message(OpenWorkbook(file: file, changes: .none))
         #expect(calm.contains("«Отчёт.xlsx»") && !calm.contains("несохранённые"))
         #expect(
-            text.message(OpenWorkbook(file: file, hasUnsavedChanges: true))
+            text.message(OpenWorkbook(file: file, changes: .unsaved))
                 .hasPrefix("В Excel есть несохранённые изменения."))
+        #expect(
+            text.message(OpenWorkbook(file: file, changes: .unknown))
+                .hasPrefix("Не удалось узнать, сохранены ли изменения."))
     }
 
     /// The smallest window holds the second button with every notice.

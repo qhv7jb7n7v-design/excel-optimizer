@@ -2,9 +2,16 @@ import Foundation
 
 /// The workbook in front in Excel, as Excel names it.
 struct OpenWorkbook: Sendable, Equatable {
+    /// Changes in Excel that are not on the disk, where the app reads the file.
+    enum Changes: Sendable {
+        case none
+        case unsaved
+        /// Excel named the workbook but did not say.
+        case unknown
+    }
+
     let file: URL
-    /// Excel has changes that are not on the disk, where the app reads the file. False also when Excel did not say.
-    let hasUnsavedChanges: Bool
+    let changes: Changes
 }
 
 /// "Use the workbook open in Excel": asks a running Excel for two properties of its active workbook, the full name
@@ -85,7 +92,13 @@ struct OpenWorkbookLocator: Sendable {
 
         // only a warning hangs on it: without an answer the file is opened all the same
         guard let saved = await OffMain.run({ ask(excel, .saved) }) else { return nil }
-        return .success(OpenWorkbook(file: file, hasUnsavedChanges: saved == .flag(false)))
+        let changes: OpenWorkbook.Changes =
+            switch saved {
+            case .flag(true): .none
+            case .flag(false): .unsaved
+            default: .unknown
+            }
+        return .success(OpenWorkbook(file: file, changes: changes))
     }
 
     @MainActor private func failure(_ code: Int) -> Failure {

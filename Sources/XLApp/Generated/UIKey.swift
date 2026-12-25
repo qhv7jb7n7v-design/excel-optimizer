@@ -565,6 +565,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case takeOnlineTitle = "ui.take.online.title"
     case takePanel = "ui.take.panel"
     case takeSettings = "ui.take.settings"
+    case takeUnknown = "ui.take.unknown"
     case takeUnsaved = "ui.take.unsaved"
     case verdictAnalysisOnly = "ui.verdict.analysisOnly"
     case verdictCorrupted = "ui.verdict.corrupted"

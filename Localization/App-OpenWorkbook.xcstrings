@@ -305,6 +305,22 @@
         }
       }
     },
+    "ui.take.unknown": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not find out whether the changes are saved. The app reads the file from the disk: if Excel has unsaved changes, the app will not see them."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось узнать, сохранены ли изменения. Программа читает файл с диска: если в Excel есть несохранённые, их она не увидит."
+          }
+        }
+      }
+    },
     "ui.take.unsaved": {
       "localizations": {
         "en": {

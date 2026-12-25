@@ -89,12 +89,17 @@ struct OptimizeSaveFlow {
 /// `NSSavePanel` as a sheet of the window of the workbook (or a window of its own when there is none).
 @MainActor
 final class AppSavePanel: SavePanel {
-    private var panel: NSSavePanel?
+    private let book: BookWindow
+    private var isOpen = false
+
+    init(book: BookWindow = BookWindow()) {
+        self.book = book
+    }
 
     func choose(_ request: SavePanelRequest) async -> URL? {
-        guard !Task.isCancelled, panel == nil else { return nil }
-        let clear = await Self.sheetGone()
-        guard !Task.isCancelled, panel == nil else { return nil }
+        guard !Task.isCancelled, !isOpen else { return nil }
+        isOpen = true
+        defer { isOpen = false }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = request.name
         panel.directoryURL = request.directory
@@ -105,22 +110,7 @@ final class AppSavePanel: SavePanel {
         panel.canCreateDirectories = true
         panel.prompt = request.prompt
         panel.message = request.message
-        self.panel = panel
-        defer { self.panel = nil }
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                let done: (NSApplication.ModalResponse) -> Void = { response in
-                    continuation.resume(returning: response == .OK ? panel.url : nil)
-                }
-                if clear, let window = AppSavePanel.parentWindow() {
-                    panel.beginSheetModal(for: window, completionHandler: done)
-                } else {
-                    panel.begin(completionHandler: done)
-                }
-            }
-        } onCancel: {
-            Task { @MainActor in self.panel?.cancel(nil) }
-        }
+        return await book.present(HostedPanel(panel)) == .OK ? panel.url : nil
     }
 
     /// The window a sheet belongs to. Right after "Continue" the key window is the confirmation sheet that is
@@ -132,13 +122,16 @@ final class AppSavePanel: SavePanel {
     ///
     /// While the app is not active it has neither a main nor a key window, and a panel of its own would leave the
     /// workbook under it to be worked with: then it is the window of the workbook that is in front.
+    ///
+    /// With an `owner`, the window that asked, all this is settled: it is the owner, whichever window is in front.
     static func parentWindow(
-        main: NSWindow? = NSApp.mainWindow, key: NSWindow? = NSApp.keyWindow,
+        owner: NSWindow? = nil, main: NSWindow? = NSApp.mainWindow, key: NSWindow? = NSApp.keyWindow,
         // the ordered ones may leave out a window on another space
         windows: @autoclosure () -> [NSWindow] = NSApp.orderedWindows + NSApp.windows
     ) -> NSWindow? {
-        if key?.identifier == namesListWindow { return key }
-        let window = main ?? key?.sheetParent ?? (key is NSPanel ? nil : key) ?? windows().first(where: isBook)
+        if owner?.identifier == namesListWindow { return owner }
+        if owner == nil, key?.identifier == namesListWindow { return key }
+        let window = owner ?? main ?? key?.sheetParent ?? (key is NSPanel ? nil : key) ?? windows().first(where: isBook)
         if let sheet = window?.attachedSheet, sheet.identifier == namesListWindow { return sheet }
         return window
     }
@@ -175,11 +168,7 @@ final class AppSavePanel: SavePanel {
         alert.alertStyle = .warning
         alert.messageText = title
         alert.informativeText = message
-        if await Self.sheetGone(), let window = Self.parentWindow() {
-            await alert.beginSheetModal(for: window)
-        } else {
-            alert.runModal()
-        }
+        _ = await book.present(HostedPanel(alert))
     }
 }
 
@@ -281,7 +270,7 @@ struct OptimizeFlow: ViewModifier {
 
 extension View {
     /// Confirmations, save panel and the notice about a file during a write, for the window of `session`.
-    func optimizeFlow(of session: AnalysisSession) -> some View {
-        modifier(OptimizeFlow(session: session))
+    func optimizeFlow(of session: AnalysisSession, in book: BookWindow) -> some View {
+        modifier(OptimizeFlow(session: session, panel: AppSavePanel(book: book)))
     }
 }

@@ -10,7 +10,11 @@ struct OpenWorkbookText {
     func message(_ workbook: OpenWorkbook) -> String {
         let name = TextArgument.literal(TextSafety.line(workbook.file.lastPathComponent))
         let choose = localizer.t(.takePanel, [name])
-        return workbook.hasUnsavedChanges ? localizer.t(.takeUnsaved) + "\n" + choose : choose
+        switch workbook.changes {
+        case .none: return choose
+        case .unsaved: return localizer.t(.takeUnsaved) + "\n" + choose
+        case .unknown: return localizer.t(.takeUnknown) + "\n" + choose
+        }
     }
 
     func title(_ failure: OpenWorkbookLocator.Failure) -> String {
@@ -39,12 +43,13 @@ struct OpenWorkbookText {
 }
 
 extension OpenWorkbookTaker {
-    static var system: OpenWorkbookTaker {
-        OpenWorkbookTaker(locator: .system, choose: choose)
+    /// The command of the window `book`: its panel comes there.
+    static func system(in book: BookWindow) -> OpenWorkbookTaker {
+        OpenWorkbookTaker(locator: .system) { await choose($0, in: book) }
     }
 
     /// The open panel in the folder of the workbook. It gives the sandbox the right to read the file.
-    private static func choose(_ request: OpenWorkbookRequest) async -> URL? {
+    private static func choose(_ request: OpenWorkbookRequest, in book: BookWindow) async -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
@@ -54,27 +59,31 @@ extension OpenWorkbookTaker {
         // the address of a file, not of its folder: the panel then opens the folder with the file selected
         panel.directoryURL = request.file
         panel.message = request.message
-        // a sheet may still be closing: a panel begun on it, or under it, is never shown
-        let clear = await AppSavePanel.sheetGone(patience: .seconds(1))
-        guard !Task.isCancelled else { return nil }
-        let response: NSApplication.ModalResponse
-        if clear, let window = AppSavePanel.parentWindow() {
-            response = await panel.beginSheetModal(for: window)
-        } else {
-            response = await panel.begin()
-        }
-        return response == .OK ? panel.url : nil
+        return await book.present(HostedPanel(panel), patience: .seconds(1)) == .OK ? panel.url : nil
+    }
+
+    /// The refusal on the same window; also over the list of names, where an alert of SwiftUI would wait unseen.
+    static func refuse(_ failure: OpenWorkbookLocator.Failure, text: OpenWorkbookText, in book: BookWindow) async {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = text.title(failure)
+        alert.informativeText = text.advice(failure)
+        if failure == .denied { alert.addButton(withTitle: text.localizer.t(.takeSettings)) }
+        let close = alert.addButton(withTitle: text.localizer.t(.takeClose))
+        if failure == .denied { close.keyEquivalent = "\u{1b}" }
+        let response = await book.present(HostedPanel(alert), patience: .seconds(1))
+        if failure == .denied, response == .alertFirstButtonReturn { openPrivacySettings() }
     }
 
     /// The list where the user lets the app ask Excel.
-    fileprivate static func openPrivacySettings() {
+    private static func openPrivacySettings() {
         let address = "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
         guard let url = URL(string: address) else { return }
         NSWorkspace.shared.open(url)
     }
 }
 
-/// The command of the menu, the wait and the refusals over the window.
+/// The command of the menu and the wait over the window.
 struct OpenWorkbookTaking: ViewModifier {
     let taker: OpenWorkbookTaker
     let localizer: Localizer
@@ -82,7 +91,6 @@ struct OpenWorkbookTaking: ViewModifier {
     let action: OpenWorkbookAction?
 
     func body(content: Content) -> some View {
-        let text = OpenWorkbookText(localizer: localizer)
         content
             .overlay {
                 if taker.isSeenAsking {
@@ -91,21 +99,6 @@ struct OpenWorkbookTaking: ViewModifier {
                 }
             }
             .focusedSceneValue(\.takeOpenWorkbook, action)
-            .alert(
-                taker.failure.map(text.title) ?? "",
-                isPresented: Binding(get: { taker.failure != nil }, set: { if !$0 { taker.failure = nil } }),
-                presenting: taker.failure
-            ) { failure in
-                if failure == .denied {
-                    Button(localizer.t(.takeSettings)) { OpenWorkbookTaker.openPrivacySettings() }
-                    Button(localizer.t(.takeClose), role: .cancel) {}
-                } else {
-                    Button(localizer.t(.takeClose)) {}
-                        .keyboardShortcut(.defaultAction)
-                }
-            } message: { failure in
-                Text(text.advice(failure))
-            }
     }
 }
 

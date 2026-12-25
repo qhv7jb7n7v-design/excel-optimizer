@@ -12,11 +12,10 @@ struct OpenWorkbookRequest: Equatable {
 @MainActor @Observable final class OpenWorkbookTaker {
     typealias Choose = @MainActor (OpenWorkbookRequest) async -> URL?
 
-    /// From the command until the file is handed over: the screen under it takes no other command.
+    /// From the command until the file is handed over or the refusal is read: the screen under it takes no other command.
     private(set) var isBusy = false
     /// Excel, or the user at the question of macOS, has not answered for a while: the window says so.
     private(set) var isSeenAsking = false
-    var failure: OpenWorkbookLocator.Failure?
 
     /// Without Excel on the Mac the command is not offered.
     let isAvailable: Bool
@@ -37,11 +36,15 @@ struct OpenWorkbookRequest: Equatable {
         task?.cancel()
     }
 
-    /// `message` words the request; `open` gets the file the user chose, whichever it is.
-    func take(message: @escaping (OpenWorkbook) -> String, open: @escaping @MainActor (URL) -> Void) {
+    /// `message` words the request; `refuse` says why there is nothing to take and returns when it is read; `open` gets
+    /// the file the user chose, whichever it is.
+    func take(
+        message: @escaping (OpenWorkbook) -> String,
+        refuse: @escaping @MainActor (OpenWorkbookLocator.Failure) async -> Void,
+        open: @escaping @MainActor (URL) -> Void
+    ) {
         guard isAvailable, !isBusy else { return }
         isBusy = true
-        failure = nil
         let locator = locator
         let choose = choose
         let patience = patience
@@ -62,8 +65,9 @@ struct OpenWorkbookRequest: Equatable {
                 isBusy = false
                 if let file { open(file) }
             case .failure(let reason):
+                await refuse(reason)
+                guard !Task.isCancelled else { return }
                 self?.isBusy = false
-                self?.failure = reason
             case nil:
                 self?.isBusy = false
             }

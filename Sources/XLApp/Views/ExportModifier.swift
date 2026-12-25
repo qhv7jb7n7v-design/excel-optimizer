@@ -5,8 +5,9 @@ import XLReport
 /// The toolbar button, the focused action of the menu and the save panel of one window.
 struct ReportExporting: ViewModifier {
     let session: AnalysisSession
-    /// The open save panel.
-    @State private var panel: NSSavePanel?
+    let book: BookWindow
+    /// The open save panel, until it is closed.
+    @State private var saving: Task<Void, Never>?
     @State private var failure: String?
 
     private var localizer: Localizer { Localizer(language: session.language) }
@@ -43,14 +44,14 @@ struct ReportExporting: ViewModifier {
                 }
             }
             // another file is on the way: the panel of the old report goes
-            .onChange(of: hasReport) { panel?.cancel(nil) }
+            .onChange(of: hasReport) { saving?.cancel() }
             .alert(
                 failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })
             ) {}
     }
 
     private func start(_ kind: ExportKind, optimization: Bool = false) {
-        guard panel == nil else { return }
+        guard saving == nil else { return }
         do {
             save(try optimization ? session.exportOptimization(kind) : session.export(kind))
         } catch {
@@ -65,9 +66,9 @@ struct ReportExporting: ViewModifier {
         // the menu leads here from any section, past the warning of the result screen
         if let warning = report.warning { panel.message = localizer.t(warning) }
         panel.allowedContentTypes = [report.kind.contentType]
-        self.panel = panel
-        let done: (NSApplication.ModalResponse) -> Void = { response in
-            self.panel = nil
+        saving = Task {
+            let response = await book.present(HostedPanel(panel), patience: .seconds(1))
+            saving = nil
             guard response == .OK, let target = panel.url else { return }
             _ = QuitGuard.shared.guarded {
                 do {
@@ -79,14 +80,6 @@ struct ReportExporting: ViewModifier {
                 }
             }
         }
-        // a sheet may still be closing: a panel begun on it, or under it, is never shown
-        Task { @MainActor in
-            if await AppSavePanel.sheetGone(patience: .seconds(1)), let window = AppSavePanel.parentWindow() {
-                panel.beginSheetModal(for: window, completionHandler: done)
-            } else {
-                panel.begin(completionHandler: done)
-            }
-        }
     }
 
     private func fail(_ error: any Error) {
@@ -96,7 +89,7 @@ struct ReportExporting: ViewModifier {
 
 extension View {
     /// Export of the report of this window (U-03).
-    func exportingReport(of session: AnalysisSession) -> some View {
-        modifier(ReportExporting(session: session))
+    func exportingReport(of session: AnalysisSession, in book: BookWindow) -> some View {
+        modifier(ReportExporting(session: session, book: book))
     }
 }
