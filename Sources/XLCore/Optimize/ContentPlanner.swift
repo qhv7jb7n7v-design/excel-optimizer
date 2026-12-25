@@ -99,7 +99,7 @@ public struct ContentPlanner: Sendable {
         let asks = proposal.fixes.contains(where: \.recalculates)
         var own: [ContentEdit] = []
         if asks, let request = try recalculationRequest() { own.append(request) }
-        let chain = try chainToRemove(byPart)
+        let chain = try chainToRemove(try losesFormula(byPart))
         for part in chain.parts {
             if let fix = byPart[part]?.first?.fix { throw .invalidFix(fix, .unfitOperation) }
         }
@@ -277,7 +277,7 @@ public struct ContentPlanner: Sendable {
     /// Empty when no cell loses a formula or the workbook has no trace of a chain. Every part, relationship and
     /// declaration that speaks of a chain goes, also a relationship that leads nowhere.
     private func chainToRemove(
-        _ byPart: [PartName: [PlannedContentEdit]]
+        _ losesFormula: Bool
     ) throws(ContentError) -> (parts: [PartName], edits: [ContentEdit]) {
         let relationships = context.graph.relationships.filter { $0.kind == Self.chainKind }
         var parts: Set<PartName> = []
@@ -296,7 +296,7 @@ public struct ContentPlanner: Sendable {
             $0.element.name == Self.override && $0.element.values[Self.contentType]?.lowercased() == Self.chainType
         }.map(\.offset)
         guard !parts.isEmpty || !relationships.isEmpty || !declarations.isEmpty else { return ([], []) }
-        guard try losesFormula(byPart) else { return ([], []) }
+        guard losesFormula else { return ([], []) }
 
         if !parts.isEmpty {
             // the same closed list that L1 asks: what it does not let go must not be planned
@@ -323,16 +323,20 @@ public struct ContentPlanner: Sendable {
         return (parts.sorted(), edits)
     }
 
-    /// `remove` of a formula says it itself; for a whole cell or a node the sheet is read.
+    /// Reads every sheet whose formulas are touched, and refuses a list that tears a group of them apart.
     private func losesFormula(_ byPart: [PartName: [PlannedContentEdit]]) throws(ContentError) -> Bool {
-        if byPart.values.contains(where: { $0.contains { $0.isRemoval(of: .formula) } }) { return true }
+        var isLost = false
         for (part, edits) in byPart.sorted(by: { $0.key < $1.key }) {
-            let search = FormulaSearch(edits)
-            guard !search.isEmpty else { continue }
-            try read(part, vocabulary: FormulaSearch.vocabulary, handler: search)
-            if search.isFound { return true }
+            let touch = FormulaTouch(edits)
+            guard !touch.isEmpty else { continue }
+            try read(part, vocabulary: FormulaTouch.vocabulary, handler: touch)
+            touch.finish()
+            if let problem = touch.problem {
+                throw problem.fix.map { .invalidFix($0, .unfitOperation) } ?? .proposalFailed(part)
+            }
+            if touch.losesFormula { isLost = true }
         }
-        return false
+        return isLost
     }
 
     // MARK: - Relationships
@@ -502,78 +506,5 @@ private final class RootChildren: XMLEventHandler {
         }
         children.append(child)
         return .skipChildren
-    }
-}
-
-/// Whether a cell that is emptied, or something that a removed node holds, has a formula.
-private final class FormulaSearch: XMLEventHandler {
-    private static let row = XMLName(.spreadsheetML, "row")
-    private static let cell = XMLName(.spreadsheetML, "c")
-    private static let formula = XMLName(.spreadsheetML, "f")
-    private static let reference = XMLName(nil, "r")
-    static let vocabulary = XMLVocabulary([row, cell, formula, reference])
-
-    private let rowID = vocabulary.id(of: row)
-    private let cellID = vocabulary.id(of: cell)
-    private let formulaID = vocabulary.id(of: formula)
-    private let referenceID = vocabulary.id(of: reference)
-
-    private var cells: Set<CellAddress> = []
-    private var nodes: Set<[Int]> = []
-    private(set) var isFound = false
-
-    /// The number of each open element among the children of its parent; the root has none.
-    private var path: [Int] = []
-    /// How many children each open element has had, the root first.
-    private var counts: [Int] = []
-    private var rowNumber = 0
-    private var columnNumber = 0
-    private var cellDepth: Int?
-
-    init(_ edits: [PlannedContentEdit]) {
-        for edit in edits {
-            switch (edit.site, edit.operation) {
-            case (.cell(let address, .content), _): cells.insert(address)
-            // a new text takes the place of all children; the cells are nowhere but in `sheetData`
-            case (.node(let path), .remove), (.node(let path), .setText):
-                if path.isEmpty || path.first?.name == "sheetData" { nodes.insert(path.map(\.index)) }
-            default: continue
-            }
-        }
-    }
-
-    var isEmpty: Bool { cells.isEmpty && nodes.isEmpty }
-
-    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
-        let depth = element.depth
-        path.removeSubrange(max(depth - 1, 0)...)
-        counts.removeSubrange(depth...)
-        if depth > 0 {
-            path.append(counts[depth - 1])
-            counts[depth - 1] += 1
-        }
-        counts.append(0)
-        if let open = cellDepth, depth <= open { cellDepth = nil }
-        guard let name = element.name else { return .proceed }
-        if name == rowID {
-            // a row or a cell without an address follows the one before it
-            rowNumber = referenceID.flatMap { element.integer($0).value } ?? rowNumber + 1
-            columnNumber = 0
-        } else if name == cellID {
-            let address = referenceID.flatMap { element.cellAddress($0).value }
-            columnNumber = address?.column ?? columnNumber + 1
-            rowNumber = address?.row ?? rowNumber
-            cellDepth = depth
-        } else if name == formulaID, let open = cellDepth, depth == open + 1, isLost() {
-            isFound = true
-            return .stop
-        }
-        return .proceed
-    }
-
-    /// Of the formula at `path`.
-    private func isLost() -> Bool {
-        if let address = CellAddress(row: rowNumber, column: columnNumber), cells.contains(address) { return true }
-        return !nodes.isEmpty && path.indices.contains { nodes.contains(Array(path[...$0])) }
     }
 }

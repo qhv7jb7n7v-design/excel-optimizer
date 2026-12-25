@@ -400,6 +400,7 @@ private final class ContentLocator: XMLTagHandler {
             }
             if let fieldEdit { try apply(fieldEdit, isField: true) }
             for edit in plan?.edits ?? [] { try apply(edit, isField: false) }
+            keepOuterSpace()
         } catch {
             if failure == nil { failure = error }
             return .stop
@@ -456,10 +457,7 @@ private final class ContentLocator: XMLTagHandler {
         _ text: String, prefix: ArraySlice<UInt8>, fix: FixID?
     ) throws(ContentCutError) -> [UInt8] {
         guard let escaped = XMLEscape.text(text) else { throw .fix(fix, .unfitOperation) }
-        let isSpaced = [text.unicodeScalars.first, text.unicodeScalars.last].contains { scalar in
-            scalar.map { [0x20, 0x09, 0x0A, 0x0D].contains($0.value) } ?? false
-        }
-        let space = isSpaced ? " xml:space=\"preserve\"" : ""
+        let space = Self.hasOuterSpace(escaped) ? Self.preserve : ""
         let name = { (local: String) in Self.qualified(prefix, local) }
         return Array("<".utf8) + name("is") + Array("><".utf8) + name("t") + Array("\(space)>".utf8) + escaped
             + Array("</".utf8) + name("t") + Array("></".utf8) + name("is") + Array(">".utf8)
@@ -525,6 +523,38 @@ private final class ContentLocator: XMLTagHandler {
             guard let value else { throw .fix(fix, .sourceDiffers) }
             edit.added += try written(name, value, fix: fix)
         }
+        rewriteTag(edit)
+    }
+
+    /// Excel drops the white space at the ends of a `t` that does not say `xml:space="preserve"`; here the core says it,
+    /// so that no module has to. An attribute that is there stays as it is.
+    private func keepOuterSpace() {
+        let top = frames.count - 1
+        let tag = frames[top].tag
+        guard case .text(let text) = frames[top].work.content, tag.local.elementsEqual("t".utf8),
+            namespace(tag.prefix) == .spreadsheetML, Self.hasOuterSpace(text)
+        else { return }
+        let name = Array("space".utf8)
+        let isSaid = tag.attributes.contains {
+            $0.prefix.elementsEqual("xml".utf8) && $0.local.elementsEqual(name)
+        }
+        guard !isSaid else { return }
+        var edit = frames[top].tagEdit
+        edit.added += Array(Self.preserve.utf8)
+        rewriteTag(edit)
+    }
+
+    private static let preserve = " xml:space=\"preserve\""
+
+    /// Of an escaped text; CR is written as `&#13;`.
+    private static func hasOuterSpace(_ text: [UInt8]) -> Bool {
+        let blanks: [[UInt8]] = [[0x20], [0x09], [0x0A], Array("&#13;".utf8)]
+        return blanks.contains { text.starts(with: $0) || text.suffix($0.count).elementsEqual($0) }
+    }
+
+    private func rewriteTag(_ edit: TagEdit) {
+        let top = frames.count - 1
+        let tag = frames[top].tag
         frames[top].tagEdit = edit
         var head = Array(tag.bytes[..<(tag.attributes.first?.all.lowerBound ?? tag.headEnd)])
         for (index, attribute) in tag.attributes.enumerated() {

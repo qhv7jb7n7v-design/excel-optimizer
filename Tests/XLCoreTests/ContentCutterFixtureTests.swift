@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 import Testing
 
@@ -15,7 +16,34 @@ private struct SilentLog: CoreLog {
 private struct Expected: Decodable {
     struct Splice: Decodable {
         let offset, length: Int
-        let new: String
+        let new: New
+    }
+    /// A long text is told by its length and digest.
+    enum New: Decodable {
+        private struct Long: Decodable { let units: Int, sha256: String }
+        case text(String)
+        case long(units: Int, sha256: String)
+
+        init(from decoder: any Decoder) throws {
+            if let text = try? decoder.singleValueContainer().decode(String.self) {
+                self = .text(text)
+            } else {
+                let long = try Long(from: decoder)
+                self = .long(units: long.units, sha256: long.sha256)
+            }
+        }
+
+        /// The long ones are the beginning of the old text, cut at a space.
+        func bytes(insteadOf old: some Collection<UInt8>) throws -> [UInt8] {
+            switch self {
+            case .text(let text): return Array(text.utf8)
+            case .long(let units, let sha256):
+                let space = Array(" xml:space=\"preserve\"".utf8)
+                let new = space + old.prefix(units - space.count)
+                #expect(SHA256.hash(data: Data(new)).map { String(format: "%02x", $0) }.joined() == sha256)
+                return new
+            }
+        }
     }
     struct Part: Decodable {
         let compare: String
@@ -146,7 +174,8 @@ private struct Comparison {
             return add(site, .setNamespace(try #require(declared[new.prefix])))
         }
         for key in Set(old.attributes.keys).union(new.attributes.keys).sorted()
-        where old.attributes[key] != new.attributes[key] {
+        // no module asks for `xml:space`: the core adds it itself
+        where old.attributes[key] != new.attributes[key] && key != "xml:space" {
             add(site, .setAttribute(try name(key, isAttribute: true), new.attributes[key]))
         }
         if old.children.isEmpty, new.children.isEmpty {
@@ -274,7 +303,7 @@ private struct Comparison {
 struct ContentCutterFixtureTests {
     @Test func theCutterMakesTheBytesOfTheReference() async throws {
         let books = try Expected.all().filter { !$0.value.changed.isEmpty }
-        #expect(books.count == 73)
+        #expect(books.count == 79)
         var parts = 0
         for (name, expected) in books.sorted(by: { $0.key < $1.key }) {
             do {
@@ -283,7 +312,7 @@ struct ContentCutterFixtureTests {
                 Issue.record("\(name): \(error)")
             }
         }
-        #expect(parts == 96)
+        #expect(parts == 105)
     }
 
     /// How many parts were compared.
@@ -300,7 +329,9 @@ struct ContentCutterFixtureTests {
             let bytes = try package.stream(part).readAll(maxBytes: 1 << 24)
             var new = bytes
             for splice in change.splices.sorted(by: { $0.offset > $1.offset }) {
-                new.replaceSubrange(splice.offset..<(splice.offset + splice.length), with: Array(splice.new.utf8))
+                new.replaceSubrange(
+                    splice.offset..<(splice.offset + splice.length),
+                    with: try splice.new.bytes(insteadOf: bytes[splice.offset..<(splice.offset + splice.length)]))
             }
             #expect(new.count == change.size, comment)
             wanted[part] = new

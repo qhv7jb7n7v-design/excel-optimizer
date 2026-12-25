@@ -194,6 +194,29 @@ struct ContentCutterTests {
         }
     }
 
+    @Test func outerSpaceOfATextIsKept() throws {
+        let start = "<x:sst xmlns:x=\"\(main)\" xmlns:a=\"urn:a\"><x:si>"
+        let end = "</x:si></x:sst>"
+        let said = " xml:space=\"preserve\""
+        let site = node(("si", 0), ("t", 0))
+        let cases = [
+            ("<x:t>old</x:t>", "a ", "<x:t\(said)>a </x:t>"), ("<x:t/>", "\na", "<x:t\(said)>\na</x:t>"),
+            ("<x:t>old</x:t>", "a\r", "<x:t\(said)>a&#13;</x:t>"), ("<x:t >old</x:t>", "a b", "<x:t >a b</x:t>"),
+            ("<x:t\(said)>old</x:t>", "a ", "<x:t\(said)>a </x:t>"),
+            ("<x:t xml:space='default'>old</x:t>", " a", "<x:t xml:space='default'> a</x:t>"),
+            ("<a:t>old</a:t>", "a ", "<a:t>a </a:t>"), ("<x:t>old</x:t>", "", "<x:t></x:t>"),
+        ]
+        for (old, text, new) in cases {
+            #expect(try cut(start + old + end, [(site, .setText(text))]) == start + new + end, "\(old)")
+        }
+        // with another attribute
+        #expect(
+            try cut(
+                "\(start)<x:t k=\"1\">old</x:t>\(end)",
+                [(site, .setAttribute(XMLName(nil, "k"), "2")), (site, .setText(" "))])
+                == "\(start)<x:t k=\"2\"\(said)> </x:t>\(end)")
+    }
+
     @Test func newElementsTakeThePrefixesInForce() throws {
         let element = try #require(
             SmallElement(
