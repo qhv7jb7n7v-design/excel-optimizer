@@ -338,6 +338,67 @@ private struct BrokenAnalyzer: Analyzer {
         #expect(session.result != nil)
     }
 
+    @Test func closeGoesBackToTheEmptyWindow() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let recorder = Recorder()
+        let session = AnalysisSession(service: RunnerService(), language: .en, access: recorder.access)
+        session.close()
+        #expect(session.isEmpty)
+
+        session.open([try folder.copy("META-001/pos_printer_settings.xlsx")])
+        await session.task?.value
+        let model = try #require(session.optimization)
+        await model.settle()
+        model.requestSave()
+        #expect(model.isChoosing)
+        session.close()  // at the panel nothing is closed
+        #expect(session.optimization === model && session.result != nil)
+        #expect(recorder.all.count == 1)
+
+        model.backToPlan()
+        session.close()
+        #expect(session.isEmpty && session.optimization == nil)
+        #expect(session.source == nil && session.sourceURL == nil && session.copyTarget == nil)
+        #expect(!model.canSave, "whoever still holds the model cannot save with it")
+        #expect(recorder.all == ["start pos_printer_settings.xlsx", "stop pos_printer_settings.xlsx"])
+    }
+
+    @Test func closeWaitsForAWrite() async throws {
+        let folder = try Workfolder()
+        defer { folder.remove() }
+        let session = AnalysisSession(language: .en)
+        session.open([try folder.copy("META-001/pos_printer_settings.xlsx")])
+        await session.task?.value
+        let model = try #require(session.optimization)
+        await model.settle()
+        model.requestSave()
+        model.save(to: folder.url.appending(path: "copy.xlsx"))
+        try #require(model.isWriting)
+        session.close()
+        #expect(session.optimization === model && model.isWriting)
+        await model.writeTask?.value
+        #expect(FileManager.default.fileExists(atPath: folder.url.appending(path: "copy.xlsx").path))
+        session.close()
+        #expect(session.isEmpty)
+    }
+
+    /// A report on the screen and the next file still being looked at: neither stays.
+    @Test func closeForgetsAFileOnItsWay() async throws {
+        let recorder = Recorder()
+        let service = StubService { file, _ in stubResult(file.lastPathComponent) }
+        let session = AnalysisSession(service: service, language: .en, access: recorder.access)
+        session.open([first])
+        await session.task?.value
+        session.open([second])
+        let task = session.task
+        session.close()
+        await task?.value
+        #expect(session.isEmpty && session.opening == nil)
+        #expect(
+            recorder.all.sorted() == ["start first.xlsx", "start second.xlsx", "stop first.xlsx", "stop second.xlsx"])
+    }
+
     @Test func aSessionThatIsGoneCancelsItsRun() async throws {
         let latch = Latch()
         let recorder = Recorder()

@@ -206,6 +206,19 @@ public final class AnalysisSession {
         }
     }
 
+    /// Back to the empty window: the report, its optimization and a file on its way are gone. Not during a write and not
+    /// at a sheet or a panel of the copy: the user ends those first.
+    public func close() {
+        guard optimization?.isWriting != true, optimization?.isChoosing != true else { return }
+        probeTicket += 1  // a look at a file that is on its way is dropped
+        probeTask?.cancel()
+        openingTimer?.cancel()
+        opening = nil
+        supersede()
+        source = nil
+        state = .empty
+    }
+
     /// A missed drop does not take the report or the analysis away.
     private func refuse(_ notice: IntakeNotice) {
         switch state {
