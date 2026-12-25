@@ -385,7 +385,7 @@ class Book:
                 self.hits["2"] += 1
                 continue
             plain = bare(text)
-            places = [(column(m[1]), int(m[2])) for m in BARE_CELL.finditer(plain)]
+            places = [(column(m[1]), int(m[2])) for m in BARE_CELL.finditer(without_brackets(plain))]
             self.hits["13"] += any(c <= 16384 and 0 < r <= 1048576 for c, r in places)
             self.hits["28"] += "$#REF!." in text
             self.hits["30"] += ";" in without_brackets(re.sub(r"\{[^}]*\}", "", plain))

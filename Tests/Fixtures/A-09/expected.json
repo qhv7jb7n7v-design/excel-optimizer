@@ -1,0 +1,539 @@
+{
+ "../A-01/pos_broken_relationship.xlsx": {
+  "entries": [
+   {
+    "code": "A-01.brokenRelationship",
+    "count": 1,
+    "first": [],
+    "number": 32,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "unchecked"
+ },
+ "../A-01/pos_no_content_type.xlsx": {
+  "entries": [
+   {
+    "code": "A-01.noContentType",
+    "count": 1,
+    "first": [],
+    "number": 31,
+    "part": "xl/extra.dat"
+   }
+  ],
+  "excel": "unchecked"
+ },
+ "../A-02/neg_duplicate_sheet_names.xlsx": {
+  "entries": [
+   {
+    "code": "A-02.duplicateSheetName",
+    "count": 1,
+    "first": [],
+    "number": 34,
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "excel": "unchecked"
+ },
+ "../A-02/neg_sheet_rid_broken.xlsx": {
+  "entries": [
+   {
+    "code": "A-02.sheetPartMissing",
+    "count": 1,
+    "first": [],
+    "number": 33,
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "excel": "unchecked"
+ },
+ "../A-04/neg_dxf_out_of_range.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.missingRuleFormat",
+    "count": 1,
+    "first": [
+     "A1"
+    ],
+    "number": 1,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "unchecked"
+ },
+ "../RANGE-003-unreadable/cells_out_of_order.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.cellOrder",
+    "count": 1,
+    "first": [
+     "A1"
+    ],
+    "number": 35,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "unchecked"
+ },
+ "../RANGE-003-unreadable/columns_overlap.xlsx": {
+  "entries": [],
+  "excel": "unchecked"
+ },
+ "neg_anchor_alternate.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_cell_address.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "as bad-13 of sheetparity, which Excel opens"
+ },
+ "neg_clean.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "one right place for the rules"
+ },
+ "neg_dollar_words.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_empty_table_parts.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_filter_both.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_floor_math.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_font_limits.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_formats.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_frame.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "the frame every other book of this folder is built on"
+ },
+ "neg_header_255.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_merge_touching.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_names.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_numbers.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_pane.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_pivot_dates.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "mixed types of numbers and dates",
+  "wider": {
+   "6w": 1
+  }
+ },
+ "neg_sheet_empty_rid.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "wider": {
+   "33w": 1
+  }
+ },
+ "neg_sheet_name_31.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "31 UTF-16 units, one of them a surrogate pair"
+ },
+ "neg_sheet_name_escape.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "above 31 only before _x000a_ is unescaped"
+ },
+ "neg_totals_custom.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_totals_text.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "text without totalsRowLabel",
+  "wider": {
+   "20w": 1
+  }
+ },
+ "neg_trash_items.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "a trash item has no content type by design"
+ },
+ "neg_validation_indirect.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_wrong_prefix.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "neg_clean under other prefixes"
+ },
+ "pos_anchor_empty.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.emptyAnchor",
+    "count": 1,
+    "first": [],
+    "number": 5,
+    "part": "xl/drawings/drawing1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_dxf_order.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.elementOrder",
+    "count": 1,
+    "first": [],
+    "number": 25,
+    "part": "xl/styles.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_empty_lists.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.emptyList",
+    "count": 2,
+    "first": [],
+    "number": 7,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_filter_empty.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.emptyFilterValue",
+    "count": 1,
+    "first": [],
+    "number": 18,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_filter_order.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.filterOrder",
+    "count": 1,
+    "first": [],
+    "number": 19,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_font_name_32.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.longFontName",
+    "count": 1,
+    "first": [],
+    "number": 9,
+    "part": "xl/styles.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_font_size.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.fontSize",
+    "count": 2,
+    "first": [],
+    "number": 10,
+    "part": "xl/styles.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_format_quote.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.numberFormat",
+    "count": 1,
+    "first": [],
+    "number": 3,
+    "part": "xl/styles.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_formula_address.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.badAddress",
+    "count": 1,
+    "first": [
+     "F1"
+    ],
+    "number": 15,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_formula_arguments.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.argumentCount",
+    "count": 1,
+    "first": [
+     "F1"
+    ],
+    "number": 14,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_header_256.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.longHeader",
+    "count": 1,
+    "first": [],
+    "number": 11,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_merge.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.mergeOverlap",
+    "count": 2,
+    "first": [
+     "A6:B6",
+     "E7:F8"
+    ],
+    "number": 22,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_name_empty.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.emptyName",
+    "count": 1,
+    "first": [],
+    "number": 2,
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_name_lo_address.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.badAddress",
+    "count": 1,
+    "first": [],
+    "number": 15,
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_name_no_sheet.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.nameWithoutSheet",
+    "count": 1,
+    "first": [],
+    "number": 13,
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_name_semicolon.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.nameSeparator",
+    "count": 1,
+    "first": [],
+    "number": 30,
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_not_number.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.notNumber",
+    "count": 3,
+    "first": [
+     "F1",
+     "F2",
+     "F3"
+    ],
+    "number": 4,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_pane.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.frozenPane",
+    "count": 1,
+    "first": [],
+    "number": 16,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_pivot_error.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.pivotError",
+    "count": 1,
+    "first": [],
+    "number": 21,
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_pivot_types.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.pivotTypes",
+    "count": 3,
+    "first": [],
+    "number": 6,
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_rules_empty.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.emptyRules",
+    "count": 1,
+    "first": [
+     "B2:B4"
+    ],
+    "number": 26,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_shape_group.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.shapeGroup",
+    "count": 1,
+    "first": [],
+    "number": 27,
+    "part": "xl/drawings/drawing1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_sheet_name_32.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.longSheetName",
+    "count": 1,
+    "first": [],
+    "number": 8,
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_sheetpr_order.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.elementOrder",
+    "count": 1,
+    "first": [],
+    "number": 23,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_totals_formula.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.totalsRow",
+    "count": 1,
+    "first": [
+     "B5"
+    ],
+    "number": 20,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_validation_lost_sheet.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.validationLostSheet",
+    "count": 1,
+    "first": [
+     "F2"
+    ],
+    "number": 29,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_validation_table.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.validationTable",
+    "count": 1,
+    "first": [
+     "F2"
+    ],
+    "number": 17,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ }
+}
