@@ -40,7 +40,8 @@ public struct HeuristicEstimate: Sendable, Hashable {
     public let confidence: Fixed1
 }
 
-/// Whose saving alone, and what it was measured with: the links with names, the merge of styles with the unused ones.
+/// Whose saving alone, and what it was measured with: PKG-001, the links with names, the merge of styles with the
+/// unused ones.
 private struct SeparateKey: Hashable {
     let id: OpportunityID
     let with: Set<OpportunityID>
@@ -56,13 +57,19 @@ public actor DryRun {
     private let package: ZipPackage
     private let reader: ZipPackage
     private let writer: ZipWriter
+    nonisolated let sourceSize: Int64
     private let xmlLimits: ReadLimits
     private let planner: Planner
     private let bufferLimit: Int64
     private var figures: [FigureKey: PartFigure] = [:]
-    /// What each operation saves alone, once measured. It does not depend on the selection, but for the links: they
-    /// are held by names, so their figure is what they add to the groups of names selected with them.
+    /// What each operation saves alone, once measured. With PKG-001 selected it is what the operation adds to that:
+    /// a part it edits or deletes would have been smaller anyway. The links are held by names, so their figure is
+    /// what they add to the groups of names selected with them too.
     private var separate: [SeparateKey: MeasuredSaving] = [:]
+    /// The selections estimated so far: `saved`, and the savings without the "service" line.
+    private var known: [Set<OpportunityID>: (saved: Int64, savings: Int64)] = [:]
+    /// PKG-001: the operation that only asks to compress parts again.
+    private let recompression: OpportunityID?
     /// The operation that removes links, the groups of names, and the one basis of them.
     private let links: OpportunityID?
     private let names: Set<OpportunityID>
@@ -85,8 +92,10 @@ public actor DryRun {
             throw .sourceNotWritable
         }
         self.package = package
+        sourceSize = package.file.size
         self.planner = planner
         links = planner.opportunities.first(where: \.removesLinks)?.id
+        recompression = planner.opportunities.first(where: \.onlyRecompresses)?.id
         names = Set(planner.opportunities.filter { $0.changeSet.book != nil && !$0.removesLinks }.map(\.id))
         unusedStyles = planner.opportunities.first { $0.changeSet.styles?.part == .unusedNames }?.id
         equalStyles = planner.opportunities.first { $0.changeSet.styles?.part == .equalNames }?.id
@@ -103,13 +112,22 @@ public actor DryRun {
             budget: DecompressionBudget(limit: SourceIntegrity.budgetBytes))
     }
 
-    /// Before the dry run: the optimizers' own rough figures, no I/O.
+    /// Before the dry run of the selection, no I/O: what is known of the largest part of it that was estimated, and
+    /// for the rest the savings alone, or the optimizers' own rough figures.
     public func heuristic(selection: Set<OpportunityID>) -> HeuristicEstimate {
         var perOpportunity: [OpportunityID: SizeEstimate] = [:]
         for opportunity in planner.opportunities where selection.contains(opportunity.id) {
             if let estimate = opportunity.heuristic(with: selection) { perOpportunity[opportunity.id] = estimate }
         }
-        let sum = perOpportunity.values.reduce(Int64(0)) { $0 + max(0, $1.bytes) }
+        let base = known.filter { $0.key.isSubset(of: selection) }
+            .max { ($0.key.count, $0.value.saved) < ($1.key.count, $1.value.saved) }
+        let scales = guessScales(in: selection)
+        var sum = base?.value.saved ?? 0
+        for opportunity in planner.opportunities where selection.contains(opportunity.id) {
+            if let base, base.key.contains(opportunity.id) { continue }
+            let guess = opportunity.guess(with: selection, scale: scales[opportunity.id])
+            sum += separate[separateKey(opportunity.id, selection)]?.bytes ?? guess
+        }
         return HeuristicEstimate(
             perOpportunity: perOpportunity, bytes: min(sum, package.file.size),
             confidence: perOpportunity.values.map(\.confidence).min() ?? Fixed1(rounding: 1))
@@ -177,6 +195,9 @@ public actor DryRun {
         let attributed = Attribution.summarize(
             plan: plan, outcomes: parts, originals: originalSizes, sheets: sheets, formulas: formulas,
             styles: styles, sourceSize: package.file.size, resultSize: written.size)
+        known[Set(plan.selected)] = (
+            package.file.size - written.size, attributed.savings.reduce(0) { $0 + $1.bytes }
+        )
         return SavingsEstimate(
             selected: plan.selected, sourceSize: package.file.size, resultSize: written.size,
             savings: attributed.savings, overhead: attributed.overhead, parts: parts,
@@ -198,15 +219,17 @@ public actor DryRun {
     /// The saving of one operation with nothing else selected (design 3.2, section 6), never below zero. Without the
     /// "service" line: every write drops those bytes, and a sum over the operations would count them many times.
     ///
-    /// The links are measured with the groups of names in `selection` (design 4.2, section 6), and what the names save
-    /// without them is taken off, so that no byte is in both figures.
+    /// With PKG-001 in `selection` it is what the operation adds to it, and the links are measured with the groups of
+    /// names in `selection` (design 4.2, section 6): what the others save without it is taken off, so that no byte is
+    /// in both figures. Nothing is compressed for that but the edited parts, once.
     func measureSeparately(_ id: OpportunityID, in selection: Set<OpportunityID> = []) async throws(ExecutionError) {
         let key = separateKey(id, selection)
         guard separate[key] == nil else { return }
         let whole = try await estimate(selection: key.with.union([id]))
         var bytes = whole.savings.reduce(0) { $0 + $1.bytes }
         if !key.with.isEmpty {
-            bytes -= try await estimate(selection: key.with).savings.reduce(0) { $0 + $1.bytes }
+            if known[key.with] == nil { _ = try await estimate(selection: key.with) }
+            bytes -= known[key.with]?.savings ?? 0
         }
         separate[key] = MeasuredSaving(bytes: max(0, bytes), waiting: id == links ? whole.waiting : nil)
     }
@@ -222,10 +245,32 @@ public actor DryRun {
         return known
     }
 
+    /// What is left of the parts of each operation once PKG-001, selected too, has compressed them again: a module
+    /// knows them only as they are in the source. No scale: not known yet, or nothing to change.
+    func guessScales(in selection: Set<OpportunityID>) -> [OpportunityID: Double] {
+        guard let recompression, selection.contains(recompression) else { return [:] }
+        var scales: [OpportunityID: Double] = [:]
+        for opportunity in planner.opportunities where opportunity.id != recompression {
+            var before: Int64 = 0
+            var after: Int64 = 0
+            for part in opportunity.touchedParts {
+                guard let figure = figure(part, .recompressIfSmaller), let entry = writer.entry(of: part) else {
+                    continue
+                }
+                let compressed = package.index.entries[entry].compressedSize
+                before += compressed
+                after += min(compressed, figure.compressed)
+            }
+            if after < before { scales[opportunity.id] = Double(after) / Double(before) }
+        }
+        return scales
+    }
+
     private func separateKey(_ id: OpportunityID, _ selection: Set<OpportunityID>) -> SeparateKey {
         var with: Set<OpportunityID> = []
         if id == links { with = names.intersection(selection) }
         if id == equalStyles, let unusedStyles, selection.contains(unusedStyles) { with = [unusedStyles] }
+        if let recompression, id != recompression, selection.contains(recompression) { with.insert(recompression) }
         return SeparateKey(id: id, with: with)
     }
 

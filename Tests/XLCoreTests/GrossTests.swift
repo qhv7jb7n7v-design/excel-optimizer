@@ -83,15 +83,29 @@ private func newSession(
         let planner = try Planner(policy: result.policy, opportunities: offered)
         let session = newSession(result, book.url, offered)
 
-        // alone, by a write of each operation
-        var alone: [OpportunityID: Int64] = [:]
-        for operation in offered {
-            let report = try await book.write([operation.id], planner, result, requireSaving: false)
-            let own = max(0, try #require(report.savings.first).bytes)
-            alone[operation.id] = operation.benefit == .tidy ? 40 : own
+        func saved(_ selection: Set<OpportunityID>) async throws -> Int64 {
+            try await book.write(selection, planner, result, requireSaving: false).savings.reduce(0) { $0 + $1.bytes }
         }
+        // alone, by a write of each operation; with PKG-001 selected what each adds to it, by two
+        let packed = try await book.write([pkg001], planner, result, requireSaving: false)
+        let sheet = try #require(packed.parts.first { $0.part == SheetBook.part })
+        #expect(sheet.compressedAfter < sheet.compressedBefore)
+        let packedGuess = Int64(40 * Double(sheet.compressedAfter) / Double(sheet.compressedBefore))
+        var figures: [Bool: [OpportunityID: Int64]] = [:]
+        for isPacked in [false, true] {
+            for operation in offered {
+                let (id, base): (OpportunityID, Set<OpportunityID>) = (operation.id, isPacked ? [pkg001] : [])
+                let own =
+                    base.isEmpty || id == pkg001
+                    ? try await saved([id]) : try await saved(base.union([id])) - saved(base)
+                let guess = isPacked ? packedGuess : 40
+                figures[isPacked, default: [:]][id] = operation.benefit == .tidy ? guess : max(0, own)
+            }
+        }
+        #expect(figures[true]?[range1] != figures[false]?[range1])
 
         for selection in subsets(offered.map(\.id)) {
+            let alone = try #require(figures[selection.contains(pkg001)])
             let states = await all(await session.figures(for: selection))
             let last = try #require(states.last)
             #expect(last.isComplete && last.failure == nil && last.selection == selection)
@@ -150,6 +164,54 @@ private func newSession(
         // as it is, and without the cells; with printer settings on the sheet once more, for Gross
         #expect(await compressions(try operations().filter { $0.id != meta }) == [2, 2, 2])
         #expect(await compressions(try operations()) == [3, 3, 3])
+    }
+
+    /// The operations of a question, over what is taken without asking: no compression and no figure of a module, and
+    /// what a new compression of the sheet gives is counted once.
+    @Test func theRoughFigureStartsFromWhatIsKnown() async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        let session = newSession(result, book.url, try operations())
+        let last = try #require(await all(await session.figures(for: [pkg001])).last)
+        let base = try #require(last.estimate).saved
+        let added = try #require(last.separate[meta])
+        #expect(added.basis == .measured && added.bytes > 0)
+        let log = await session.compressionLog.count
+        let rough = await session.heuristic(selection: [pkg001, meta]).bytes
+        #expect(rough == base + added.bytes)
+        #expect(await session.compressionLog.count == log)
+        // no more than a few bytes of the end of the file apart
+        let exact = try await session.estimate([pkg001, meta]).saved
+        #expect(abs(exact - rough) <= 64, "\(rough) \(exact)")
+        #expect(await session.heuristic(selection: [pkg001, meta]).bytes == exact)
+        // the figure of a module, at the size its sheet has now
+        let guess = try #require(last.separate[range2])
+        #expect(guess.guessScale < 1 && guess.bytes == Int64(40 * guess.guessScale))
+        #expect(await session.heuristic(selection: [pkg001, meta, range2]).bytes == exact + guess.bytes)
+    }
+
+    /// A tidy operation is measured when its figure is large, last, and the figure is still not "nothing to do".
+    @Test func aLargeFigureOfATidyOperationIsMeasured() async throws {
+        let book = try SheetBook()
+        let result = try await book.open()
+        for (bytes, isMeasured) in [(Int64(9_999), false), (200_000, true)] {
+            let offered = try operations().map { operation in
+                guard operation.id == range2 else { return operation }
+                return OptimizationOpportunity(
+                    id: operation.id, risk: operation.risk,
+                    heuristic: SizeEstimate(bytes: bytes, confidence: Fixed1(rounding: 0.5)),
+                    changeSet: operation.changeSet, benefit: operation.benefit)
+            }
+            let session = newSession(result, book.url, offered)
+            let states = await all(await session.figures(for: []))
+            let own = try await session.estimate([range2]).savings.reduce(0) { $0 + $1.bytes }
+            let basis: SeparateSaving.Basis = isMeasured ? .pending : .heuristic
+            #expect(states.first?.separate[range2] == SeparateSaving(bytes: bytes, basis: basis))
+            let expected = SeparateSaving(bytes: isMeasured ? max(0, own) : bytes, basis: .heuristic)
+            #expect(states.last?.separate[range2] == expected && states.last?.isComplete == true)
+        }
+        #expect(DryRun.tidyWorthMeasuring(sourceSize: 2_000_000) == 20_000)
+        #expect(DryRun.tidyWorthMeasuring(sourceSize: 100_000_000) == 100_000)
     }
 
     // MARK: Interruptions
@@ -288,21 +350,37 @@ private func newSession(
             selection.isEmpty
                 ? 0 : try await book.write(selection, planner, result).savings.reduce(0) { $0 + $1.bytes }
         }
-        var alone: [OpportunityID: Int64] = [:]
-        for operation in offered where operation.id != LinkBook.links {
-            let isGuess = operation.benefit == .tidy
-            alone[operation.id] = isGuess ? 40 : max(0, try await saved([operation.id]))
+        // with PKG-001 selected: what each adds to it
+        var figures: [Bool: [OpportunityID: Int64]] = [:]
+        for isPacked in [false, true] {
+            let base: Set<OpportunityID> = isPacked ? [LinkBook.recompress] : []
+            for operation in offered where operation.id != LinkBook.links {
+                let own =
+                    operation.id == LinkBook.recompress
+                    ? try await saved([operation.id]) : try await saved(base.union([operation.id])) - saved(base)
+                figures[isPacked, default: [:]][operation.id] = max(0, own)
+            }
         }
         for selection in subsets(offered.map(\.id)) {
+            let packed = selection.intersection([LinkBook.recompress])
+            let alone = try #require(figures[!packed.isEmpty])
             let last = try #require(await all(await session.figures(for: selection)).last)
             #expect(last.isComplete && last.failure == nil)
             let names = selection.intersection(groups)
             // by two writes: with the names and without the links
-            let expected = max(0, try await saved(names.union([LinkBook.links])) - saved(names))
+            let base = names.union(packed)
+            let expected = max(0, try await saved(base.union([LinkBook.links])) - saved(base))
             let links = try #require(last.separate[LinkBook.links])
             #expect(links.bytes == expected && links.basis == .measured, "\(selection.sorted())")
             var separate = alone
             separate[LinkBook.links] = expected
+            if benefit == .tidy {
+                for id in groups {
+                    let scale = try #require(last.separate[id]).guessScale
+                    #expect(packed.isEmpty ? scale == 1 : scale <= 1)
+                    separate[id] = Int64(40 * scale)
+                }
+            }
             #expect(last.separate.mapValues(\.bytes) == separate)
             #expect(last.gross.bytes == separate.values.reduce(0, +))
             #expect(last.selected.bytes == selection.reduce(0) { $0 + (separate[$1] ?? 0) })
@@ -318,8 +396,8 @@ private func newSession(
         #expect(Set(log).count == log.count, "a part was compressed twice with one action")
     }
 
-    /// A tick that is no name leaves the figure of the links; one of a name makes it a guess again.
-    @Test func onlyNamesMakeTheFigureOfTheLinksNew() async throws {
+    /// A tick of the links leaves their figure; one of a name or of PKG-001 makes it a guess again.
+    @Test func namesAndPackingMakeTheFigureOfTheLinksNew() async throws {
         let book = try LinkBook()
         let result = try await book.open()
         let session = newSession(result, book.url, try book.operations(result))
@@ -328,7 +406,8 @@ private func newSession(
         func first(_ selection: Set<OpportunityID>) async throws -> SeparateSaving.Basis? {
             try #require(await all(await session.figures(for: selection)).first).separate[LinkBook.links]?.basis
         }
-        #expect(try await first([external, LinkBook.links, LinkBook.recompress]) == .measured)
+        #expect(try await first([external, LinkBook.links]) == .measured)
+        #expect(try await first([external, LinkBook.links, LinkBook.recompress]) == .pending)
         #expect(try await first([]) == .pending)
         #expect(try await first([external]) == .measured)
     }

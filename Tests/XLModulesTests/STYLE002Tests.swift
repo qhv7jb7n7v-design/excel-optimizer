@@ -240,14 +240,15 @@ private enum MergeReference {
             let measured = try await fact([operation, unused])
             #expect(isClose(both.values.reduce(0, +), measured.values.reduce(0, +)), "\(both) \(measured)")
             #expect(try #require(both[operation]) * 50 < alone, "\(both)")
-            let total = await dryRun.heuristic(selection: [operation, unused]).bytes
+            let fresh = try DryRun(source: source.gate, planner: planner)
+            let total = await fresh.heuristic(selection: [operation, unused]).bytes
             #expect(total == both.values.reduce(0, +))
 
-            // the plan screen: the card, the sum of the ticks, and the sum of all that is offered
+            // the plan screen before any dry run: the card, the sum of the ticks, and the sum of all that is offered
             for selection: Set<OpportunityID> in [[], [operation], [unused], [operation, unused]] {
                 let figures = SavingsFigures(
                     selection: selection, opportunities: planner.opportunities, measured: [:], estimate: nil,
-                    heuristic: await dryRun.heuristic(selection: selection), failure: nil)
+                    heuristic: await fresh.heuristic(selection: selection), failure: nil)
                 #expect(
                     figures.separate[operation]?.bytes == (selection.contains(unused) ? both[operation] : alone),
                     "\(selection)")

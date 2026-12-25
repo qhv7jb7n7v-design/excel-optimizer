@@ -499,6 +499,14 @@ private func checked(
         #expect(before.questions.map(\.savedBytes) == [200_000])
     }
 
+    /// The figure of a module knows the parts as they are in the source; packed again they are smaller.
+    @Test func theFigureOfTheLinksIsWhatTheyAddToThePacking() {
+        let offered = proposal([pack] + names([name(0, .external, links: [1])], links: 1))
+        let half = PlanSeparate(bytes: 7, isMeasured: true, isApproximate: false, guessScale: 0.5)
+        let plan = checked(offered, separate: [opportunityID("LINK-001"): half])
+        #expect(plan.questions.map(\.savedBytes) == [125_000])
+    }
+
     // MARK: From the advanced view
 
     @Test func whatWasTickedInTheAdvancedView() {

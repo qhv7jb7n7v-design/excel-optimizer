@@ -251,7 +251,9 @@ public actor OptimizationSession {
                     background?.estimate = estimate
                     await show(id, run, loaded)
                 }
-                for operation in DryRun.toMeasure(loaded.proposal.opportunities, selection: selection) {
+                for operation in DryRun.toMeasure(
+                    loaded.proposal.opportunities, selection: selection, sourceSize: dryRun.sourceSize)
+                {
                     if await dryRun.isMeasured(operation, in: selection) { continue }
                     await beforeEstimate()
                     guard current(id, run) != nil else { return }
@@ -276,9 +278,11 @@ public actor OptimizationSession {
         guard let selection = current(id, run)?.selection else { return }
         let measured = await loaded.dryRun?.measured(in: selection) ?? [:]
         let heuristic = await loaded.dryRun?.heuristic(selection: selection) ?? Self.noHeuristic
+        let scales = await loaded.dryRun?.guessScales(in: selection) ?? [:]
         guard let now = current(id, run) else { return }
         let figures = SavingsFigures(
-            selection: selection, opportunities: loaded.proposal.opportunities, measured: measured,
+            selection: selection, opportunities: loaded.proposal.opportunities,
+            sourceSize: loaded.dryRun?.sourceSize ?? .max, measured: measured, scales: scales,
             estimate: now.estimate, heuristic: heuristic, failure: failure)
         guard figures != now.shown else { return }
         background?.shown = figures

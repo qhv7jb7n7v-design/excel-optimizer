@@ -281,6 +281,7 @@ public enum SimpleQuestions {
     ) -> Int64 {
         let own = opportunity.heuristic(with: offered)?.bytes ?? 0
         let followsTicks = opportunity.changeSet.book?.part == .links || opportunity.heuristicAfter != nil
-        return max(0, followsTicks ? own : separate?.bytes ?? own)
+        guard let separate else { return max(0, own) }
+        return max(0, followsTicks ? Int64(Double(own) * separate.guessScale) : separate.bytes)
     }
 }
