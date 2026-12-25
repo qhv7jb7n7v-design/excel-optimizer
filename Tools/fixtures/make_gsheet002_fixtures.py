@@ -192,7 +192,7 @@ def build():
         left('TEXT(A1,"ГГГГ")', t="str", v="2026"),
         f('MINIFS(A1:A3,B1:B3,1)&TEXT(A1,"mmm")', X + 'MINIFS(A1:A3,B1:B3,1)&TEXT(A1,"mmm")', "none", "prefix",
           notices=["textFormat"], t="str", v="1Jan"),
-        left('IMAGE("https://example.com/a.png")', "googleFunction", v=None), left("ISEMAIL(A1)", "googleFunction", t="b", v="0"),
+        left('IMAGE("https://example.com/a.png")', "image", v=None), left("ISEMAIL(A1)", "googleFunction", t="b", v="0"),
         left('REGEXEXTRACT(A1,"a(b)")', "unknownFunction", t="str", v="b"),
     ], "what has no safe replacement is only shown; the rest of the same formula is still adapted")
     fx("neg_braces", [

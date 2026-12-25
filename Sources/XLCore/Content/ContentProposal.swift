@@ -20,14 +20,52 @@ public struct ContentLeftover: Sendable, Hashable {
     }
 }
 
+/// What stays as it is and is worth a look: Excel opens the workbook with it, but may show something else there. Unlike
+/// a leftover it stands in the way of nothing.
+public struct ContentNote: Sendable, Hashable {
+    public enum Kind: String, Codable, Sendable, CaseIterable {
+        case textFormat  // TEXT with a format code
+        case image  // IMAGE
+        case googleFunction  // a function Excel may not have
+        case frozenFormula  // the stand-in of Google for a formula, with its result
+        case formula  // any other
+    }
+
+    public enum Reason: String, Codable, Sendable, CaseIterable {
+        case dependsOnLanguage  // right in one language of Excel, wrong in another
+        case noEquivalent  // Excel has nothing that does the same
+        case notChecked  // how Excel reads it is not known to us
+        case unusualForm  // not written the way we know
+        case inUse  // a macro, a name or another formula may look at the formula itself
+        case outsideCells  // in a rule, a data validation or a name; we correct formulas of cells only
+        case unreadable  // the formula cannot be read to the end
+    }
+
+    public let kind: Kind
+    public let reason: Reason
+    public let place: ContentPlace
+    /// nil: many cells in one note, or the place says enough.
+    public let formula: SensitiveText?
+
+    public init(kind: Kind, reason: Reason, place: ContentPlace, formula: SensitiveText? = nil) {
+        self.kind = kind
+        self.reason = reason
+        self.place = place
+        self.formula = formula
+    }
+}
+
 public struct ContentProposal: Sendable {
     /// In the order of the list: by sheet, then by place.
     public let fixes: [ContentFix]
     public let leftovers: [ContentLeftover]
+    /// Shown, never asked about: neither `canStart` nor a checkbox depends on them.
+    public let notes: [ContentNote]
 
-    public init(fixes: [ContentFix], leftovers: [ContentLeftover] = []) {
+    public init(fixes: [ContentFix], leftovers: [ContentLeftover] = [], notes: [ContentNote] = []) {
         self.fixes = fixes
         self.leftovers = leftovers
+        self.notes = notes
     }
 
     public var editCount: Int { fixes.reduce(0) { $0 + $1.edits.count } }

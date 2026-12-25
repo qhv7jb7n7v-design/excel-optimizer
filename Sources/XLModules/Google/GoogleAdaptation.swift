@@ -1,6 +1,8 @@
 // What the adaptation of a workbook from Google Sheets says about one formula (card GSHEET-002). Nothing here reads or
 // writes a workbook: a formula and its saved value come in, an answer goes out.
 
+import XLCore
+
 /// The three questions the owner may still answer otherwise (card GSHEET-002, «Вопросы владельцу»).
 struct GooglePolicy: Equatable, Sendable {
     enum Frozen: Sendable { case value, keep }
@@ -64,14 +66,30 @@ enum GoogleNotice: String, CaseIterable, Sendable {
     case unknownFrozen
     /// A parameter that reads as a cell (`x1`) or a function kept in a name: how Excel reads it is not checked.
     case parameters
-    /// A function only Google has, or IMAGE.
+    /// A function only Google has.
     case googleFunction
+    /// Excel has one too, with its arguments in another order.
+    case image
     /// A function of Excel the table does not know as one of Google.
     case unknownFunction
     /// The brackets do not match or stand too deep.
     case unreadable
     /// II5.
     case textFormat
+
+    /// The same for the list on the screen.
+    var note: (kind: ContentNote.Kind, reason: ContentNote.Reason) {
+        switch self {
+        case .frozenKept: (.frozenFormula, .inUse)
+        case .unknownFrozen: (.frozenFormula, .unusualForm)
+        case .parameters: (.formula, .notChecked)
+        case .googleFunction: (.googleFunction, .noEquivalent)
+        case .image: (.image, .noEquivalent)
+        case .unknownFunction: (.googleFunction, .notChecked)
+        case .unreadable: (.formula, .unreadable)
+        case .textFormat: (.textFormat, .dependsOnLanguage)
+        }
+    }
 }
 
 enum GoogleAnswer: Equatable, Sendable {

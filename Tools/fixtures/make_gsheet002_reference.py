@@ -208,7 +208,7 @@ class Conversion:
         if name == "FILTER" or name == "INDEX" and len(args) == 1:
             self.stuck = True
         if name in GOOGLE:
-            self.notices.add("googleFunction")
+            self.notices.add("image" if name == "IMAGE" else "googleFunction")
         if name == "__XLUDF.DUMMYFUNCTION":
             self.notices.add("unknownFrozen")
         if name in UNKNOWN:

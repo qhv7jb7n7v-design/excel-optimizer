@@ -103,6 +103,15 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
                 #expect(fix.kind == Self.kind(reasons), note)
                 #expect("\(fix.loss)" == cell["loss"] as? String, note)
             }
+            var noted: Set<String> = []
+            for cell in try #require(book["cells"] as? [[String: Any]]) where cell["result"] as? String != "value" {
+                for notice in cell["notices"] as? [String] ?? [] {
+                    let remark = try #require(GoogleNotice(rawValue: notice)).note
+                    noted.insert("\(cell["cell"] ?? "") \(remark.kind) \(remark.reason)")
+                }
+            }
+            let asked = proposal.notes.filter { $0.reason != .inUse }
+            if book["cells"] != nil { #expect(Self.lines(asked) == noted, "\(file)") }
             let left = proposal.leftovers.map(\.reason)
             #expect(left == (closed > 0 ? [.noSavedValue] : []), "\(file)")
             if case .cells(_, _, _, let count) = proposal.leftovers.first?.place { #expect(count == closed) }
@@ -124,6 +133,62 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
                 #expect(second.fixes.isEmpty && second.leftovers.isEmpty, "\(after)")
             }
         }
+    }
+
+    /// "A1 textFormat dependsOnLanguage"
+    private static func lines(_ notes: [ContentNote]) -> Set<String> {
+        Set(
+            notes.map { note in
+                let place =
+                    switch note.place {
+                    case .cells(_, _, let area, _):
+                        CellAddress(row: area.firstRow, column: area.firstColumn).map(\.description) ?? "?"
+                    case .sheet: "sheet"
+                    case .name(let name): name.value
+                    default: "?"
+                    }
+                return "\(place) \(note.kind) \(note.reason)"
+            })
+    }
+
+    @Test func whatStaysIsShown() async throws {
+        let rule =
+            "<conditionalFormatting sqref=\"A1:A2\"><cfRule type=\"expression\" priority=\"1\">"
+            + "<formula>MINIFS(A1,B1,1)&gt;1</formula></cfRule></conditionalFormatting>"
+        let cells =
+            row(1, cell("A1", Self.frozen("FLATTEN(D1:E2)", "2"), "2"), cell("B1", "ISEMAIL(C1)", "0", type: "b"))
+            + row(
+                2, cell("A2", Self.rest, "2"), cell("B2", "ROUND(C1)&amp;TEXT(C1,&quot;yyyy&quot;)", "1", type: "str"))
+            + row(3, cell("A3", Self.rest, "2")) + row(4, cell("A4", Self.rest, "3"))
+        let asking = row(9, cell("C9", "ISFORMULA(A1:A3)", "1", type: "b"))
+        let name = "<definedName name=\"best\">IMAGE(One!$A$1)</definedName>"
+        let found = try await answer(export(cells + asking, behind: rule, names: name)).proposal
+        #expect(
+            Self.lines(found.notes) == [
+                "A1 frozenFormula inUse", "A2 frozenFormula inUse", "A4 frozenFormula unusualForm",
+                "B1 googleFunction noEquivalent", "B2 textFormat dependsOnLanguage", "sheet formula outsideCells",
+                "best image noEquivalent",
+            ])
+        #expect(found.notes.first { $0.reason == .inUse }?.formula?.value == "FLATTEN(D1:E2)")
+        // shown, and in the way of nothing
+        #expect(found.canStart && found.fixes.map(\.kind) == [.missingArgument, .functionPrefix])
+        #expect(try found.consents().map(\.kind) == [.record])
+        // a workbook Excel has saved: only the stand-ins
+        let trace = try await answer(export(cells + asking, isGoogle: false)).proposal
+        #expect(Set(trace.notes.map(\.kind)) == [.frozenFormula])
+    }
+
+    /// The same remark in every row: the first ones one by one, the others together.
+    @Test func manyNotesOfOneKind() async throws {
+        let rows = (1...1_200).map { row($0, cell("A\($0)", "TEXT(B1,&quot;yyyy&quot;)", "2026", type: "str")) }
+        let notes = try await answer(export(rows.joined())).proposal.notes
+        #expect(notes.count == 1_001 && notes.dropLast().allSatisfy { $0.formula != nil })
+        guard case .cells(_, _, let area, let count) = notes.last?.place else {
+            Issue.record("no cells")
+            return
+        }
+        #expect(area == CellArea(firstRow: 1_001, firstColumn: 1, lastRow: 1_200, lastColumn: 1) && count == 200)
+        #expect(notes.last?.formula == nil)
     }
 
     private func answer(_ book: [UInt8], policy: GooglePolicy = GooglePolicy()) async throws -> Answer {
@@ -251,6 +316,7 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
         // a sheet that ends too early
         let broken = try await answer(export(cells + "<row>")).proposal
         #expect(broken.leftovers.map(\.reason) == [.unreadable])
+        #expect(broken.leftovers.first?.cause.rawValue == "GSHEET-002.unreadableSheet")
         let nowhere = try await answer(export("<row><c><f>ROUND(B1)</f><v>1</v></c></row>")).proposal
         #expect(nowhere.leftovers.map(\.reason) == [.unreadable])
     }
@@ -284,7 +350,9 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
             var kinds: [String: Int] = [:]
             for fix in found.proposal.fixes { kinds[fix.kind.rawValue, default: 0] += 1 }
             let left = found.proposal.leftovers.map { "\($0.reason)" }
-            print("\(number + 1): edits \(found.proposal.editCount), \(kinds.sorted { $0.key < $1.key }), left \(left)")
+            print(
+                "\(number + 1): edits \(found.proposal.editCount), \(kinds.sorted { $0.key < $1.key }), left \(left), notes \(found.proposal.notes.count)"
+            )
             _ = try found.proposal.consents()
             guard found.proposal.canStart else { continue }
             do {

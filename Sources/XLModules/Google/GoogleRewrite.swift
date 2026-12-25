@@ -104,7 +104,7 @@ struct GoogleRewrite {
             case "FILTER": isStuck = true
             case "INDEX": if call.arguments.count == 1 { isStuck = true }
             case "__XLUDF.DUMMYFUNCTION": notices.insert(.unknownFrozen)
-            case "IMAGE": notices.insert(.googleFunction)
+            case "IMAGE": notices.insert(.image)
             case let name where GoogleForms.googleOnly.contains(name): notices.insert(.googleFunction)
             case let name where GoogleForms.future.contains(name): notices.insert(.unknownFunction)
             default: break

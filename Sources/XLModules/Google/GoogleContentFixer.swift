@@ -53,15 +53,17 @@ public struct GoogleContentFixer: ContentFixer {
         for (entry, sheet) in zip(entries, sheets) { list.add(sheet, of: entry) }
         guard isExport else {
             // the mark of Google is the formulas themselves
-            return ContentProposal(fixes: list.fixes, leftovers: list.fixes.isEmpty ? [] : list.leftovers)
+            return ContentProposal(
+                fixes: list.fixes, leftovers: list.fixes.isEmpty ? [] : list.leftovers, notes: list.notes)
         }
+        list.notes += places.notes
         list.leftovers += places.closed.map { list.leftover(.notSupported, .name($0)) }
         for other in try await PlaceScanner.load(from: package, context: context) {
             guard let facts = other.facts, facts.google.contains(where: { $0 != .chart && $1[.xlwsNoPrefix] != nil })
             else { continue }
             list.leftovers.append(list.leftover(.notSupported, .part(other.part)))
         }
-        return ContentProposal(fixes: list.fixes, leftovers: list.leftovers)
+        return ContentProposal(fixes: list.fixes, leftovers: list.leftovers, notes: list.notes)
     }
 }
 
@@ -155,25 +157,57 @@ struct GooglePlaces {
     private(set) var asked = GoogleAsked()
     /// Names with a formula Excel does not accept.
     private(set) var closed: [SensitiveText] = []
+    private(set) var notes: [ContentNote] = []
     private(set) var namesStandIn = false
 
     mutating func add(_ name: NameTable.Definition, isExport: Bool) {
         if name.name.lowercased().hasSuffix("dummyfunction") { namesStandIn = true }
         // whose cell a reference of a name means depends on the cell that uses the name
         asked.add(name.body, isFixed: false)
-        if isExport, Self.keepsClosed(name.body) {
-            closed.append(SensitiveText(value: name.name, sensitivity: .userName))
+        guard isExport else { return }
+        let place = SensitiveText(value: name.name, sensitivity: .userName)
+        switch Self.verdict(on: name.body) {
+        case .closes: closed.append(place)
+        case .opens(let found):
+            notes += found.sorted().map {
+                ContentNote(
+                    kind: $0.kind, reason: $0.reason, place: .name(place),
+                    formula: SensitiveText(value: name.body, sensitivity: .content))
+            }
         }
+    }
+
+    /// A kind of note without its place.
+    struct Remark: Hashable, Comparable {
+        let kind: ContentNote.Kind
+        let reason: ContentNote.Reason
+
+        init(_ kind: ContentNote.Kind, _ reason: ContentNote.Reason) { (self.kind, self.reason) = (kind, reason) }
+
+        init(_ notice: GoogleNotice) { (kind, reason) = notice.note }
+
+        static func < (lhs: Self, rhs: Self) -> Bool {
+            (lhs.kind.rawValue, lhs.reason.rawValue) < (rhs.kind.rawValue, rhs.reason.rawValue)
+        }
+    }
+
+    enum Verdict {
+        case closes
+        case opens(Set<Remark>)
     }
 
     /// Whether Excel would refuse the formula in a cell. `SORT` in a rule was seen to do the same (GSHEET-001); the
     /// other forms and places follow it.
-    static func keepsClosed(_ formula: String) -> Bool {
+    static func verdict(on formula: String) -> Verdict {
         switch GoogleFormulaAdapter.answer(to: formula, saved: nil) {
-        case .impossible: true
+        case .impossible: return .closes
         case .change(let change):
-            !change.reasons.isDisjoint(with: [.sort, .sortOrder, .braces, .defaultArgument, .emptyText])
-        case .unchanged: false
+            guard change.reasons.isDisjoint(with: [.sort, .sortOrder, .braces, .defaultArgument, .emptyText]) else {
+                return .closes
+            }
+            // `MINIFS` in a rule: the workbook opens, the rule does not work
+            return .opens(Set(change.notices.map(Remark.init)).union([Remark(.formula, .outsideCells)]))
+        case .unchanged(let notices): return .opens(Set(notices.map(Remark.init)))
         }
     }
 }
@@ -191,8 +225,30 @@ struct GoogleSheet: Sendable {
         var change: GoogleAnswer.Change
     }
 
+    /// The formulas one remark is about. A book may have it in every row, so not all are kept one by one.
+    struct Noted: Sendable {
+        static let limit = 1_000
+        fileprivate(set) var listed: [(area: CellArea, count: Int, formula: String)] = []
+        /// The others: around them, and how many.
+        fileprivate(set) var more: (area: CellArea, count: Int)?
+
+        fileprivate mutating func add(_ cells: [CellAddress], area: CellArea?, formula: String?) {
+            guard let around = area ?? CellArea(around: cells) else { return }
+            let count = area.map(\.cellCount) ?? cells.count
+            if let formula, listed.count < Self.limit {
+                listed.append((around, count, formula))
+                return
+            }
+            let known = more ?? (around, 0)
+            more = (known.area.union(around), known.count + count)
+        }
+    }
+
     /// In the order of the sheet.
     fileprivate(set) var found: [Found] = []
+    fileprivate(set) var noted: [GooglePlaces.Remark: Noted] = [:]
+    /// Of the rules and data validations, and of cells without an address.
+    fileprivate(set) var elsewhere: Set<GooglePlaces.Remark> = []
     /// The other cells of frozen results, each with its saved value; no reason to list them one by one.
     fileprivate(set) var rest: [CellAddress] = []
     fileprivate(set) var impossible: [CellAddress] = []
@@ -208,12 +264,15 @@ private struct GoogleFixList {
     let asked: GoogleAsked
     private(set) var fixes: [ContentFix] = []
     var leftovers: [ContentLeftover] = []
+    var notes: [ContentNote] = []
     private var ordinals: [FixKind: Int] = [:]
 
     init(asked: GoogleAsked) { self.asked = asked }
 
     func leftover(_ reason: ContentLeftover.Reason, _ place: ContentPlace) -> ContentLeftover {
-        ContentLeftover(cause: FindingCode(rawValue: "GSHEET-001.mayNotOpen"), reason: reason, place: place)
+        // Excel may well open a sheet that we fail to read
+        let cause = reason == .unreadable ? "GSHEET-002.unreadableSheet" : "GSHEET-001.mayNotOpen"
+        return ContentLeftover(cause: FindingCode(rawValue: cause), reason: reason, place: place)
     }
 
     mutating func add(_ sheet: GoogleSheet?, of entry: SheetEntry) {
@@ -230,14 +289,20 @@ private struct GoogleFixList {
             return
         }
         if sheet.hasClosedPlace { leftovers.append(leftover(.notSupported, .sheet(key, name: name))) }
-        if let area = Self.area(around: sheet.impossible) {
+        if let area = CellArea(around: sheet.impossible) {
             leftovers.append(
                 leftover(.noSavedValue, .cells(sheet: key, name: name, range: area, count: sheet.impossible.count)))
         }
 
         var rows: [(first: CellAddress, fix: ContentFix)] = []
+        var noted = sheet.noted
+        let kept = GooglePlaces.Remark(.frozenKept)
         let rest = sheet.rest.filter { !asked.contains($0, on: entry) }
-        if let first = rest.min(), let area = Self.area(around: rest) {
+        if rest.count < sheet.rest.count {
+            noted[kept, default: .init()]
+                .add(sheet.rest.filter { asked.contains($0, on: entry) }, area: nil, formula: nil)
+        }
+        if let first = rest.min(), let area = CellArea(around: rest) {
             rows.append(
                 (
                     first,
@@ -248,11 +313,12 @@ private struct GoogleFixList {
         }
         for found in sheet.found {
             let isFrozen = !found.change.reasons.isDisjoint(with: [.frozen, .frozenRest])
-            if isFrozen, asked.contains(found.cell, on: entry) { continue }
-            guard let area = found.area ?? Self.area(around: found.cells) else { continue }
-            let count =
-                found.area.map { ($0.lastRow - $0.firstRow + 1) * ($0.lastColumn - $0.firstColumn + 1) }
-                ?? found.cells.count
+            if isFrozen, asked.contains(found.cell, on: entry) {
+                noted[kept, default: .init()].add(found.cells, area: found.area, formula: found.before)
+                continue
+            }
+            guard let area = found.area ?? CellArea(around: found.cells) else { continue }
+            let count = found.area.map(\.cellCount) ?? found.cells.count
             rows.append(
                 (
                     found.cell,
@@ -266,6 +332,20 @@ private struct GoogleFixList {
         }
         // the only row out of order is that of the rest
         fixes += rows.sorted { $0.first < $1.first }.map(\.fix)
+
+        for (remark, noted) in noted.sorted(by: { $0.key < $1.key }) {
+            func note(_ area: CellArea, _ count: Int, _ formula: String?) -> ContentNote {
+                ContentNote(
+                    kind: remark.kind, reason: remark.reason,
+                    place: .cells(sheet: key, name: name, range: area, count: count),
+                    formula: formula.map { SensitiveText(value: $0, sensitivity: .content) })
+            }
+            notes += noted.listed.map { note($0.area, $0.count, $0.formula) }
+            if let more = noted.more { notes.append(note(more.area, more.count, nil)) }
+        }
+        notes += sheet.elsewhere.sorted().map {
+            ContentNote(kind: $0.kind, reason: $0.reason, place: .sheet(key, name: name))
+        }
     }
 
     private mutating func next(_ kind: FixKind) -> FixID {
@@ -294,16 +374,25 @@ private struct GoogleFixList {
         case .data: .data
         }
     }
+}
 
-    private static func area(around cells: [CellAddress]) -> CellArea? {
+extension CellArea {
+    fileprivate init?(around cells: [CellAddress]) {
         guard let first = cells.first else { return nil }
-        var (top, left, bottom, right) = (first.row, first.column, first.row, first.column)
-        for cell in cells {
-            (top, bottom) = (min(top, cell.row), max(bottom, cell.row))
-            (left, right) = (min(left, cell.column), max(right, cell.column))
+        self.init(firstRow: first.row, firstColumn: first.column, lastRow: first.row, lastColumn: first.column)
+        for cell in cells.dropFirst() {
+            self = union(
+                CellArea(firstRow: cell.row, firstColumn: cell.column, lastRow: cell.row, lastColumn: cell.column))
         }
-        return CellArea(firstRow: top, firstColumn: left, lastRow: bottom, lastColumn: right)
     }
+
+    fileprivate func union(_ other: CellArea) -> CellArea {
+        CellArea(
+            firstRow: min(firstRow, other.firstRow), firstColumn: min(firstColumn, other.firstColumn),
+            lastRow: max(lastRow, other.lastRow), lastColumn: max(lastColumn, other.lastColumn))
+    }
+
+    fileprivate var cellCount: Int { (lastRow - firstRow + 1) * (lastColumn - firstColumn + 1) }
 }
 
 extension GoogleSheet.Found {
@@ -432,7 +521,11 @@ private final class GoogleSheetPass: XMLEventHandler {
         case Self.valueID: saved = value
         default:
             sheet.asked.add(value, isFixed: false)
-            if isExport, !sheet.hasClosedPlace { sheet.hasClosedPlace = GooglePlaces.keepsClosed(value) }
+            guard isExport, !sheet.hasClosedPlace else { break }
+            switch GooglePlaces.verdict(on: value) {
+            case .closes: sheet.hasClosedPlace = true
+            case .opens(let remarks): sheet.elsewhere.formUnion(remarks)
+            }
         }
         return .proceed
     }
@@ -477,9 +570,18 @@ private final class GoogleSheetPass: XMLEventHandler {
         cells: [CellAddress]? = nil, isSaved: Bool = true
     ) {
         guard isExport || formula.contains("DUMMYFUNCTION"), edits <= ContentEdit.maximumCount else { return }
-        if !isExport, GoogleFrozenFormula(formula) == nil { return }
+        if !isExport, GoogleFrozenFormula(formula) == nil {
+            // the mark of Google in a form we do not know
+            if formula.contains("__xludf.DUMMYFUNCTION") {
+                note([.unknownFrozen], formula, cells ?? [address].compactMap(\.self), area)
+            }
+            return
+        }
         var answer = GoogleFormulaAdapter.answer(to: formula, saved: value, isGroup: isGroup, policy: policy)
-        guard answer.changesSomething else { return }
+        if case .unchanged(let notices) = answer {
+            note(notices, formula, cells ?? [address].compactMap(\.self), area)
+            return
+        }
         guard let address else {
             sheet.isUnclear = true
             return
@@ -494,7 +596,7 @@ private final class GoogleSheetPass: XMLEventHandler {
             }
         }
         switch answer {
-        case .unchanged: break
+        case .unchanged(let notices): note(notices, formula, cells ?? [address], area)
         case .impossible: sheet.impossible.append(address)
         case .change(let change):
             if change.reasons == [.frozenRest] {
@@ -505,7 +607,23 @@ private final class GoogleSheetPass: XMLEventHandler {
             let found = GoogleSheet.Found(
                 cell: address, cells: cells ?? [address], area: area, formula: formula, saved: value, change: change)
             sheet.found.append(found)
+            // of a value nothing of the formula stays
+            if case .formula = change.result { note(change.notices, formula, found.cells, area) }
             edits += change.result == .savedValue ? found.cells.count : 2
+        }
+    }
+
+    private func note(_ notices: Set<GoogleNotice>, _ formula: String, _ cells: [CellAddress], _ area: CellArea?) {
+        for notice in notices {
+            let remark = GooglePlaces.Remark(notice)
+            if cells.isEmpty, area == nil {
+                sheet.elsewhere.insert(remark)
+                continue
+            }
+            let frozen = remark.kind == .frozenFormula ? GoogleFrozenFormula(formula) : nil
+            // the other cells of a frozen result: one row for all of them, as in the list of changes
+            let text = frozen?.isRest == true ? nil : frozen?.source ?? formula
+            sheet.noted[remark, default: .init()].add(cells, area: area, formula: text)
         }
     }
 
@@ -528,11 +646,5 @@ private final class GoogleSheetPass: XMLEventHandler {
         }
         sheet.found.sort { $0.cell < $1.cell }
         return sheet
-    }
-}
-
-extension GoogleAnswer {
-    fileprivate var changesSomething: Bool {
-        if case .unchanged = self { false } else { true }
     }
 }

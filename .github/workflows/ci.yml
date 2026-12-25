@@ -223,6 +223,8 @@ jobs:
         run: python3 -I -B Tools/fixtures/make_a09_fixtures.py check Tests/Fixtures/A-09
       - name: REPAIR-001
         run: python3 -I -B Tools/fixtures/make_repair001_fixtures.py check Tests/Fixtures/REPAIR-001
+      - name: GSHEET-002
+        run: python3 -I -B Tools/fixtures/make_gsheet002_fixtures.py check Tests/Fixtures/GSHEET-002
 
   ooxml-schema:
     # ADR-0005: the copies have no schema error their sources do not have. CI only, nothing of it is shipped.
