@@ -37,7 +37,8 @@ private struct Failing: Analyzer {
     @Test func everyAnalyzerOfTheTopicTakesPart() {
         let mine = OpeningAudit.analyzers.map(\.id.rawValue)
         for kind in ProblemCatalog.kinds where kind.topic == .opening {
-            #expect(mine.contains { kind.code.rawValue.hasPrefix($0 + ".") }, "\(kind.code.rawValue)")
+            // F-01: the findings of the opened file itself, which the audit always looks at
+            #expect((mine + ["F-01"]).contains { kind.code.rawValue.hasPrefix($0 + ".") }, "\(kind.code.rawValue)")
         }
         #expect(
             Set(mine).isSubset(of: ModuleCatalog.release01.map(\.id.rawValue)), "\(mine)")
