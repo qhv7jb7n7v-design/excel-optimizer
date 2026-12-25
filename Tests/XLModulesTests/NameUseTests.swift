@@ -116,7 +116,7 @@ private func numbers(_ action: PartAction) -> LinkNumbers? {
                 }
             }
         }
-        #expect(compared == 85)
+        #expect(compared == 87)
     }
 
     @Test func namesLeftForOthers() async throws {

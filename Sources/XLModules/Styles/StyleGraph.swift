@@ -30,6 +30,8 @@ struct StyleGraph: Sendable {
     var dxfWords: [PartName: Int] = [:]
     /// A formula of Excel 4 asks for the name of a style: no name may change.
     var readsStyleNames = false
+    /// The same of a part that cannot be read: L2 would not take a copy with other names.
+    var isAskingPartUnreadable = false
 
     /// What a plan is made of (design 5.2, 3): numbers only. nil when the styles cannot be changed.
     var basis: StyleBasis? {
@@ -118,9 +120,10 @@ struct StyleGraph: Sendable {
             }
             graph.twins = try await twins(scan, holds: holds, package, context)
             if graph.twins.contains(where: { $0 != nil }) {
-                graph.readsStyleNames =
-                    try StyleCallReader.reads(
-                        package, parts: mentions.askingParts, mayRunTexts: mentions.hasMacros, limits: context.limits)
+                let answer = try StyleCallReader.read(
+                    package, parts: mentions.askingParts, mayRunTexts: mentions.hasMacros, limits: context.limits)
+                graph.readsStyleNames = answer != .no
+                graph.isAskingPartUnreadable = answer == .unreadable
             }
             // nobody says which style is Normal: it might be one of those that would go, and the heights of the rows
             // and the widths of the columns with it
@@ -266,10 +269,17 @@ extension StyleGraph {
 /// Reads the parts whose bytes may hold a `StyleNameCall`, to tell a formula from a text: references to characters are
 /// replaced there, and what a comment or a CDATA section cuts is whole.
 enum StyleCallReader {
+    enum Answer {
+        case no, asks
+        /// What cannot be read may ask.
+        case unreadable
+    }
+
     /// `mayRunTexts`: the book has macros, and a macro may work out what stands in a cell.
-    static func reads(
+    static func read(
         _ package: any ReadOnlyPackage, parts: [PartName], mayRunTexts: Bool, limits: ReadLimits
-    ) throws -> Bool {
+    ) throws -> Answer {
+        var answer = Answer.no
         for part in parts {
             let finder = StyleCallFinder(looksInTexts: mayRunTexts)
             do {
@@ -277,11 +287,11 @@ enum StyleCallReader {
                     package.stream(part), vocabulary: StyleCallFinder.texts, limits: limits, handler: finder)
             } catch let error as PartReadError {
                 if case .io = error { throw error }
-                return true  // what cannot be read may ask
+                answer = .unreadable
             }
-            if finder.found { return true }
+            if finder.found { return .asks }
         }
-        return false
+        return answer
     }
 }
 

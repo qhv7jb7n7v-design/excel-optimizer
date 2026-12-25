@@ -274,6 +274,18 @@
   },
   "warnings": []
  },
+ "pos_link_with_part.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "link 2 alone leads to a picture and stays with it; that of link 3 is also on the sheet; link 1 has one too, but a formula uses it",
+  "removedLinks": [
+   3,
+   4
+  ],
+  "removedNames": [],
+  "renumber": {},
+  "warnings": []
+ },
  "pos_ole_link.xlsx": {
   "blockers": [],
   "contains": {

@@ -546,6 +546,21 @@ private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long 
         }
     }
 
+    /// A zero that is no half of a sign in UTF-16 is damage, and L2 sees it.
+    @Test(arguments: [1, 2, 7, 1_000])
+    func aZeroOutOfPlace(step: Int) throws {
+        let whole = "<?xml version=\"1.0\"?><a/>"
+        for bytes in [Array(whole.utf8), utf16(whole)] {
+            #expect(!Self.hits(bytes, step: step).mayAskStyleName)
+            let unit = bytes.count / whole.utf8.count
+            var damaged = bytes
+            damaged.insert(0, at: 3 * unit)
+            var search = L2StyleSearch(ids: [])
+            try search.read(MemoryByteSource(damaged))
+            #expect(search.mayAskStyleName && Self.hits(damaged, step: step).mayAskStyleName, "\(unit)")
+        }
+    }
+
     /// However many blanks stand before the bracket, and in a time that does not depend on their number but in proportion.
     @Test(arguments: [1, 7, 35, 36, 64, 1_000, 1 << 20])
     func anyNumberOfBlanks(step: Int) {
@@ -730,6 +745,31 @@ private let longHead = "<?xml version=\"1.0\"?><!-- " + String(repeating: "long 
             #expect(scanner.hits.mayNameStyle == search.mayNameStyle, "\(text)")
             #expect(search.mayNameStyle || scanner.declaresNamespace == search.declaresNamespace, "\(text)")
             hits += search.mayNameStyle ? 1 : 0
+        }
+        #expect(hits > 500 && hits < 18_000, "\(hits)")
+    }
+
+    /// Whether a part may ask for the name of a style: what L2 doubts the module has to doubt too, also in a part
+    /// with damaged bytes, or L2 refuses the whole copy for a merge the module has offered.
+    @Test func l2DoubtsNoPartTheModuleTrusts() throws {
+        var random = SystemRandomNumberGenerator()
+        let pieces = [
+            "<", "!", "?", "&", "#", "65;", "x41;", "0", "(", "GET.CELL", "evaluate", " ", "xml ", "\0", "a", "\u{1}",
+            "б", "]]>",
+        ].map { Array($0.utf8) }
+        var hits = 0
+        for _ in 0..<20_000 {
+            let bytes =
+                Array("<a>".utf8)
+                + (0..<Int.random(in: 1...8, using: &random))
+                .flatMap { _ in pieces.randomElement(using: &random) ?? [] } + Array(" </a>".utf8)
+            var scanner = StyleMentionScanner(StyleSearch(guids: []))
+            let cut = Int.random(in: 0...bytes.count, using: &random)
+            for piece in [bytes[..<cut], bytes[cut...]] { Array(piece).withUnsafeBytes { scanner.feed($0) } }
+            var search = L2StyleSearch(ids: [])
+            try search.read(MemoryByteSource(bytes))
+            #expect(!search.mayAskStyleName || scanner.hits.mayAskStyleName, "\(bytes)")
+            hits += search.mayAskStyleName ? 1 : 0
         }
         #expect(hits > 500 && hits < 18_000, "\(hits)")
     }

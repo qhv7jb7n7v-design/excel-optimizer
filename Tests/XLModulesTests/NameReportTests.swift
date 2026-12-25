@@ -117,7 +117,7 @@ private struct ReportedBook {
                 }
             }
         }
-        #expect(compared == 85)
+        #expect(compared == 87)
         #expect(withAddresses > 10)
     }
 
@@ -184,7 +184,7 @@ private struct ReportedBook {
         findings += [
             ("finding.NAME-001.indirect", []), ("finding.NAME-001.powerQuery", []),
             ("finding.LINK-001.linkNumberInUnknownPlace", [number]), ("finding.LINK-001.notExternalLink", [part]),
-            ("finding.LINK-001.relationshipUsed", [part]),
+            ("finding.LINK-001.relationshipUsed", [part]), ("finding.LINK-001.linkHasParts", [part, number]),
         ]
         for language in [ReportLanguage.en, .ru] {
             let localizer = Localizer(language: language)

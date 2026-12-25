@@ -74,6 +74,26 @@ struct ForgedDeletion: Sendable, CustomTestStringConvertible {
         }
     }
 
+    /// Two letters make no picture: the module does not offer such a part, and L1 does not let it go.
+    @Test func aThumbnailOfTwoLetters() async throws {
+        let deletion = ForgedDeletion(
+            fixture: "META-001/pos_thumbnail.xlsx", part: "/docProps/thumbnail.jpeg", rels: "/_rels/.rels", id: "rId4",
+            hasOverride: false)
+        let header: [UInt8] = [54, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0]
+        for (rest, isPicture) in [(header, true), (Array("W is what FzName says".utf8), false)] {
+            let book = try await rebuilt(Fixtures.url(deletion.fixture), part: "docProps/thumbnail.jpeg") { _ in
+                Array("BM".utf8) + rest + [UInt8](repeating: 0, count: 60)
+            }
+            try await withFile(book, extension: "xlsx") { url in
+                #expect(try await isRefused(deletion, in: url) == !isPicture)
+                let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
+                let context = try #require(gate.context)
+                let output = try await MetadataOptimizer().propose(try #require(gate.package), context: context)
+                #expect(output.opportunities.contains { $0.id.rawValue == "META-001.thumbnail" } == isPicture)
+            }
+        }
+    }
+
     /// Whether L1 calls the part one that may not go.
     private func isRefused(_ deletion: ForgedDeletion, in source: URL) async throws -> Bool {
         let before = try Data(contentsOf: source)

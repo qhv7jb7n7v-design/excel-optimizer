@@ -31,12 +31,21 @@ public struct LinkOptimizer: Optimizer {
         guard let basis = use.basis else { return OptimizerOutput(findings: use.obstacleFindings(factory)) }
 
         let count = TextArgument.integer(Int64(use.linkCount))
+        let kept = use.linksWithParts.first.map { first in
+            [
+                factory.finding(
+                    "linkHasParts", .warning, arguments: [.part(first), .integer(Int64(use.linksWithParts.count))],
+                    subjects: use.linksWithParts.prefix(BookUse.subjectLimit).map { .part($0) })
+            ]
+        }
         let plan: ExecutionPlan
         switch try Self.firstRemoval(basis, context.policy) {
         case .plan(let found): plan = found
         case .refused(let refusal):
-            return OptimizerOutput(findings: [factory.finding(refusal.rawValue, .warning, arguments: [count])])
-        case .nothing: return OptimizerOutput(findings: [factory.finding("nothingUnused", .info, arguments: [count])])
+            return OptimizerOutput(
+                findings: [factory.finding(refusal.rawValue, .warning, arguments: [count])] + (kept ?? []))
+        case .nothing:
+            return OptimizerOutput(findings: kept ?? [factory.finding("nothingUnused", .info, arguments: [count])])
         }
         if let problem = try problem(basis, plan, package, context) { return OptimizerOutput(findings: [problem]) }
 
@@ -50,7 +59,7 @@ public struct LinkOptimizer: Optimizer {
             changeSet: ChangeSet([], book: BookChange(basis: basis, part: .links)))
         return OptimizerOutput(
             opportunities: [opportunity],
-            findings: use.warningFindings(factory, [.vba, .vbaUnreadable, .activeXBinary]))
+            findings: (kept ?? []) + use.warningFindings(factory, [.vba, .vbaUnreadable, .activeXBinary]))
     }
 
     private enum Removal {

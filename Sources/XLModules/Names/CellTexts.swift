@@ -8,13 +8,16 @@ import XLPackage
 /// Which names the text of a cell may lead a `HYPERLINK` to. `"#"&A1` has its `#` in the formula and the name in the
 /// cell, so a cell counts when a name is all of its text, and every word after a `#` counts too.
 enum CellTexts {
-    /// Shared and inline strings and texts that formulas gave. `unreadable`: parts that could not be read to the end.
+    /// Shared and inline strings and texts that formulas gave, of the sheets of the workbook, the shared strings and
+    /// `others`. `unreadable`: parts that could not be read to the end.
     static func read(
-        _ names: NameTable, from package: any ReadOnlyPackage, context: AnalysisContext
+        _ names: NameTable, in others: [PartName], from package: any ReadOnlyPackage, context: AnalysisContext
     ) async throws -> (texts: BookMentions.Texts, unreadable: [PartName]) {
         var parts = UseScanner.worksheets(context)
-        for relationship in context.graph.relationships where relationship.kind.rawValue == "sharedStrings" {
-            if case .part(let part) = relationship.target, !parts.contains(part) { parts.append(part) }
+        var seen = Set(parts)
+        let strings = context.graph.relationships.filter { $0.kind.rawValue == "sharedStrings" }
+        for part in strings.compactMap(\.target.partName) + others where seen.insert(part).inserted {
+            parts.append(part)
         }
         let limits = context.limits
         let found = try await forEachPart(parts, width: limits.maxConcurrentPartReads) { part in

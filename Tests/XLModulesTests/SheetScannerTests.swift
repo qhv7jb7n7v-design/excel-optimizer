@@ -701,6 +701,7 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
             "LINK-001/pos_chart_shift.xlsx": [Mentioned(held: [2, 3], counts: [2: 1, 3: 1])],
             "LINK-001/pos_column_heading.xlsx": [Mentioned(held: [5], counts: [5: 1])],
             "LINK-001/pos_groups_link_held.xlsx": [Mentioned(["text"], held: [3], counts: [3: 1])],
+            "LINK-001/pos_link_with_part.xlsx": [Mentioned(held: [1], counts: [1: 1])],
             "LINK-001/pos_ole_link.xlsx": [Mentioned(held: [1], fixed: [1])],
             "LINK-001/pos_printer_plist.xlsx": [Mentioned(held: [2], counts: [2: 1])],
             "LINK-001/pos_renumber_forms.xlsx": [Mentioned(held: [2, 3], counts: [2: 3, 3: 3])],
@@ -711,6 +712,8 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
             "NAME-001/neg_column_quotes.xlsx": [Mentioned(["rate", "target"])],
             "NAME-001/neg_evaluate.xlsm": [Mentioned(["calc"])],
             "NAME-001/neg_every_place.xlsx": everyPlace,
+            // no relationship of a sheet leads to its sheet
+            "NAME-001/neg_hyperlink_address_lying.xlsx": [],
             "NAME-001/neg_indirect.xlsx": [Mentioned(["bytext"], indirect: "computed")],
             "NAME-001/neg_indirect_constant.xlsx": [Mentioned(["rate", "total"], indirect: "constant")],
             "NAME-001/neg_indirect_in_name.xlsx": [Mentioned(["calc"])],
@@ -743,7 +746,7 @@ private func cell(_ formula: String) -> String { "<row><c><f>\(formula)</f><v>1<
                 compared += 1
             }
         }
-        #expect(compared == 85)
+        #expect(compared == 87)
     }
 
     @Test func aBookWithoutNamesAndLinksIsNotSearched() async throws {

@@ -81,6 +81,7 @@ enum StyleNameCall {
     static func mayHide(in bytes: UnsafeBufferPointer<UInt8>, carried: Int) -> Bool {
         if isIn(bytes, from: carried) { return true }
         let first = max(carried - reference, 0)
+        if isTorn(bytes, from: first) { return true }
         return holds(bytes, "!", from: first) { $0 > 0 && bytes[$0 - 1] == UInt8(ascii: "<") }
             || holds(bytes, "?", from: first) { place in
                 guard place > 0, bytes[place - 1] == UInt8(ascii: "<") else { return false }
@@ -99,16 +100,32 @@ enum StyleNameCall {
             }
     }
 
-    /// `digits` begins behind `&#`.
+    /// The same signs with a byte between them. L2 takes that for UTF-16 without asking what the byte is, so in a
+    /// damaged part it has a doubt where there is no UTF-16. No XML that can be read has them, but for CDATA.
+    private static func isTorn(_ bytes: UnsafeBufferPointer<UInt8>, from first: Int) -> Bool {
+        func isOpen(_ place: Int) -> Bool { place > 1 && bytes[place - 2] == UInt8(ascii: "<") }
+        return holds(bytes, "!", from: first, where: isOpen) || holds(bytes, "?", from: first, where: isOpen)
+            || holds(bytes, "&", from: first) { $0 + 2 < bytes.count && bytes[$0 + 2] == UInt8(ascii: "#") }
+    }
+
+    /// `digits` begins behind `&#`, `reference` bytes at most. What is no reference is damage, and the part cannot be
+    /// read.
     private static func mayBeSign(_ digits: Slice<UnsafeBufferPointer<UInt8>>) -> Bool {
         let isHexadecimal = digits.first == UInt8(ascii: "x")
         let digits = isHexadecimal ? digits.dropFirst() : digits
         // any number of zeros may follow
         if digits.first == UInt8(ascii: "0") { return true }
-        guard let end = digits.firstIndex(of: UInt8(ascii: ";")),
-            let value = UInt8(String(decoding: digits[..<end], as: UTF8.self), radix: isHexadecimal ? 16 : 10)
-        else { return false }
-        return signs.contains(value)
+        if digits.first == UInt8(ascii: ";") { return true }
+        var value = 0
+        for byte in digits {
+            if byte == UInt8(ascii: ";") { return signs.contains(UInt8(clamping: value)) }
+            guard let digit = Character(Unicode.Scalar(byte)).hexDigitValue, digit < (isHexadecimal ? 16 : 10) else {
+                return true
+            }
+            value = value * (isHexadecimal ? 16 : 10) + digit
+        }
+        // the end of the bytes cuts it, or it is too long for any sign
+        return digits.count >= reference - 3
     }
 
     private static func holds(
@@ -211,6 +228,10 @@ struct StyleMentionScanner {
     /// Any namespace at all; markup without one is not of Office. `mayNameStyle` may end the search before that.
     private(set) var declaresNamespace = false
     private var seen = StyleMentionHits()
+    /// Bytes of the part so far, and what its first two say of zeros.
+    private var taken = 0
+    private var first: UInt8 = 0
+    private var zeroPlace: Int?
 
     /// What the bytes so far say; a word they end in counts.
     var hits: StyleMentionHits {
@@ -249,18 +270,40 @@ struct StyleMentionScanner {
 
     private mutating func append(_ bytes: UnsafeRawBufferPointer) {
         guard var start = bytes.baseAddress else { return }
+        for (offset, byte) in bytes.prefix(max(2 - taken, 0)).enumerated() {
+            if taken + offset == 0 { first = byte } else { zeroPlace = Self.zeroPlace(first, byte) }
+        }
         var left = bytes.count
         while left > 0 {
             guard let zero = memchr(start, 0, left) else {
                 window.append(contentsOf: UnsafeRawBufferPointer(start: start, count: left))
+                taken += left
                 return
             }
             let count = start.distance(to: UnsafeRawPointer(zero))
             window.append(contentsOf: UnsafeRawBufferPointer(start: start, count: count))
+            taken += count
             // what stands around a word cannot be told once the bytes of UTF-16 are dropped: such a part is read
             seen.mayNameStyle = true
+            if !isHighByte(at: taken) { seen.mayAskStyleName = true }
+            taken += 1
             start += count + 1
             left -= count + 1
+        }
+    }
+
+    /// Whether a zero there is half of a sign in UTF-16. Any other zero is damage: L2 sees what stands around it in
+    /// another way, and the part cannot be read.
+    private func isHighByte(at place: Int) -> Bool {
+        place < 2 || zeroPlace == place % 2
+    }
+
+    /// Which byte of two is the high one, by the first two of the part; nil: it is not UTF-16.
+    private static func zeroPlace(_ first: UInt8, _ second: UInt8) -> Int? {
+        switch (first, second) {
+        case (0xFF, 0xFE), (1..., 0): 1
+        case (0xFE, 0xFF), (0, _): 0
+        default: nil
         }
     }
 

@@ -367,11 +367,14 @@ def is_calc_chain(pkg, part):
 
 PICTURES = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"GIF8", b"BM", b"II*\0", b"MM\0*", b"\xd7\xcd\xc6\x9a", b"\1\0\x09\0",
             b"\2\0\x09\0")
+BMP_HEADERS = {n.to_bytes(4, "little") for n in (12, 40, 52, 56, 64, 108, 124)}
 
 
 def is_picture(pkg, part):
-    """The content type and the signature."""
+    """The content type and the signature; the two letters of a BMP need its header behind them."""
     data = pkg.read(part)
+    if data.startswith(b"BM") and not (data[6:10] == bytes(4) and data[14:18] in BMP_HEADERS):
+        return False
     return (pkg.content_type(part) or "").lower().startswith("image/") and (
         data.startswith(PICTURES) or data[:4] == b"\1\0\0\0" and data[40:44] == b" EMF")
 

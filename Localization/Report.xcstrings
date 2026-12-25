@@ -1717,6 +1717,22 @@
         }
       }
     },
+    "finding.LINK-001.linkHasParts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not removed: the external link %1$@ has a part of its own that nothing else uses (such links: %2$lld)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удаляется внешняя связь %1$@: у неё есть своя вложенная часть, которой больше ничто не пользуется (таких связей: %2$lld)."
+          }
+        }
+      }
+    },
     "finding.LINK-001.notExternalLink": {
       "localizations": {
         "en": {

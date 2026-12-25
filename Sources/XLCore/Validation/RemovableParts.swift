@@ -29,7 +29,7 @@ enum RemovablePart {
         }
         // the thumbnail of the package, not of a part
         if type.hasPrefix("image/"), all("pkg:metadata/thumbnail"), incoming.allSatisfy({ $0.source == nil }) {
-            return startsAsPicture(part, package) ? .thumbnail : nil
+            return startsAsPicture(part, package) && !isFalseBitmap(part, package) ? .thumbnail : nil
         }
         return nil
     }
@@ -81,6 +81,13 @@ enum RemovablePart {
         case (0x01, 0x00, 0x00, 0x00): return head.count >= 44 && Array(head[40..<44]) == Array(" EMF".utf8)
         default: return false
         }
+    }
+
+    /// `BM` without the header of a BMP behind it: no picture, and names are looked for in it. What may be a picture is
+    /// still no printer settings, so `startsAsPicture` keeps its two letters.
+    private static func isFalseBitmap(_ part: PartName, _ package: ZipPackage) -> Bool {
+        guard let head = head(part, package) else { return true }
+        return head.starts(with: [0x42, 0x4D]) && L2KnownBytes(head).kind != .picture
     }
 
     /// An embedded object or package, or a picture `startsAsPicture` leaves out because it is no thumbnail.

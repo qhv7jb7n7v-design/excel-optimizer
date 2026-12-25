@@ -206,6 +206,31 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_hyperlink_address_lying.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "By_space",
+   "InPath",
+   "Local",
+   "Marked",
+   "Result",
+   "Rich",
+   "Whole"
+  ],
+  "mustCatch": [
+   "Whole",
+   "Marked",
+   "Rich"
+  ],
+  "note": "the same, but the relationships call the sheet and the strings something else: the root of a part decides",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain",
+   "Sentence"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "neg_indirect.xlsx": {
   "blockers": [],
   "keptNames": [

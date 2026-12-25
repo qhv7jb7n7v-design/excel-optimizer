@@ -8,7 +8,7 @@ import Testing
     @Test(.enabled(if: NamesReference.isAvailable, "python3 is not available"))
     func everyFixtureIsWrittenAsTheReferenceDoes() async throws {
         let copies = try await writeEverySelection(of: "LINK-001")
-        #expect(copies == 34, "\(copies)")
+        #expect(copies == 35, "\(copies)")
         print("T12: \(copies) copies")
     }
 
@@ -60,6 +60,17 @@ import Testing
     @Test func aLinkOfAnotherType() async throws {
         let source = try await NamesBook(links: 2, formula: "[1]D!A1", linkType: "application/x+xml").open()
         #expect(source.offered.isEmpty && source.codes == ["LINK-001.notExternalLink"])
+    }
+
+    /// The link would leave an orphan behind, and L1 would refuse the whole copy: the link stays, and we say why.
+    @Test func aLinkWithAPartOfItsOwn() async throws {
+        let source = try await NamesSource(Fixtures.url("LINK-001/pos_link_with_part.xlsx"))
+        #expect(source.offered == [NamesSource.links] && source.codes == ["LINK-001.linkHasParts"])
+        #expect(try source.planner().plan(selection: source.offered).book?.removedLinks == [3, 4])
+        #expect(
+            source.links.findings.first?.message.arguments == [
+                .part(PartName(rawValue: "/xl/externalLinks/externalLink2.xml")), .integer(1),
+            ])
     }
 
     @Test func aRelationshipUsedOutsideTheList() async throws {

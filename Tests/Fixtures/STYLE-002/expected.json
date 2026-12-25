@@ -154,6 +154,19 @@
   "note": "a macro may run the text of a cell",
   "offered": false
  },
+ "neg_merge_torn_properties.xlsx": {
+  "blockers": [
+   "unreadableTable"
+  ],
+  "flags": {
+   "macrosMayUseStyleNames": false,
+   "usedRangeChange": false
+  },
+  "into": {},
+  "mergesIntoNormal": false,
+  "note": "a byte of the properties is wrong: nobody can tell whether such a part asks for a style, and L2 will not",
+  "offered": false
+ },
  "neg_merge_two_table_names.xlsx": {
   "blockers": [],
   "flags": {

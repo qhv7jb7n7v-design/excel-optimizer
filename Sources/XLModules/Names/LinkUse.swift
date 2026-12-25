@@ -42,6 +42,8 @@ struct BookUse: Sendable {
     let unreadable: [PartName]
     /// `externalReference` elements.
     let linkCount: Int
+    /// Links that stay because other parts of the package hang on them alone, in the order of the workbook.
+    var linksWithParts: [PartName] = []
     /// What the changes of the operations carry; nil: nothing may be offered.
     let basis: BookBasis?
 
@@ -117,10 +119,12 @@ struct BookUse: Sendable {
 
         var names: NameUse?
         var basis: BookBasis?
+        var linksWithParts: [PartName] = []
         if obstacles.isEmpty, let main {
             var use = NameUse.decide(table, main.bodies, mentions)
             if use.readsAddresses {
-                let cells = try await CellTexts.read(table, from: package, context: context)
+                let cells = try await CellTexts.read(
+                    table, in: mentions.cellParts, from: package, context: context)
                 mentions.cells = cells.texts
                 unreadable += cells.unreadable
                 use = NameUse.decide(table, main.bodies, mentions)
@@ -130,9 +134,11 @@ struct BookUse: Sendable {
             }
             names = use
             if let candidates = candidates(table, use, main.bodies) {
+                var links = held(bookLinks, by: use, main.bodies)
+                linksWithParts = hold(&links, thatLeadToParts: mentions.linkParts, context.graph)
                 basis = BookBasis(
                     workbook: workbook, names: table.count, candidates: candidates,
-                    links: held(bookLinks, by: use, main.bodies),
+                    links: links,
                     places: places(mentions.places, workbook, use, main.bodies))
             } else {
                 obstacles.insert(.tooManyMentions)
@@ -146,7 +152,7 @@ struct BookUse: Sendable {
         return BookUse(
             workbook: workbook, table: table, names: names, obstacles: Obstacle.allCases.filter(obstacles.contains),
             warnings: warnings.filter(\.1).map(\.0), unreadable: Set(unreadable).sorted(), linkCount: linkCount,
-            basis: basis)
+            linksWithParts: linksWithParts, basis: basis)
     }
 
     // MARK: links
@@ -169,6 +175,35 @@ struct BookUse: Sendable {
             part: part, relationship: id,
             hasRelationships: context.index.entry(for: part.relationshipsPart)?.part != nil,
             isHeld: isShared || mentions.held.contains(number), isMovable: !mentions.fixed.contains(number))
+    }
+
+    /// Holds the free links that lead to a part nothing else leads to, and returns them. The link gone, L1 would find
+    /// that part an orphan and refuse the copy, and nobody has said that the part may go too.
+    private static func hold(
+        _ links: inout [BookLink], thatLeadToParts linkParts: Set<PartName>, _ graph: PackageGraph
+    ) -> [PartName] {
+        let keys = Set(linkParts.map(\.asciiLowercased))
+        func targets(of part: PartName?) -> [PartName] {
+            graph.relationships(from: part).compactMap(\.target.partName)
+        }
+        let leading = links.indices.filter { !links[$0].isHeld && !targets(of: links[$0].part).isEmpty }
+        guard !leading.isEmpty else { return [] }
+        // what the package leads to without its links
+        var rest = keys
+        var waiting = targets(of: nil)
+        while let part = waiting.popLast() {
+            if rest.insert(part.asciiLowercased).inserted { waiting += targets(of: part) }
+        }
+        var kept: [PartName] = []
+        for index in leading {
+            let link = links[index]
+            guard targets(of: link.part).contains(where: { !rest.contains($0.asciiLowercased) }) else { continue }
+            links[index] = BookLink(
+                part: link.part, relationship: link.relationship, hasRelationships: link.hasRelationships,
+                isHeld: true, isMovable: link.isMovable)
+            kept.append(link.part)
+        }
+        return kept
     }
 
     /// With the numbers in bodies of names in use, which stay whatever is selected.

@@ -425,6 +425,12 @@ def build_style002():
        note="signs of the call are written by their numbers")
     s2("neg_merge_call_in_pieces.xlsx", in_cell("><f>GET.<!-- a -->CELL<![CDATA[(40,A1)]]></f>"),
        blockers=["macroFunction"], note="a comment and a CDATA section cut the call")
+    torn = book(styles(twins, cellxfs=USED), TWO, extra={"docProps/app.xml": (
+        "application/vnd.openxmlformats-officedocument.extended-properties+xml",
+        F.XML + '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
+        "<T?talTime>1</TotalTime></Properties>")})
+    s2("neg_merge_torn_properties.xlsx", torn, blockers=["unreadableTable"],
+       note="a byte of the properties is wrong: nobody can tell whether such a part asks for a style, and L2 will not")
 
 
 # ------------------------------------------------------------------ O-06

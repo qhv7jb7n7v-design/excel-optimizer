@@ -21,7 +21,8 @@ enum DeletedPartCheck {
         else {
             return false
         }
-        return isPicture(start)
+        // two letters are too little to throw a part away: the header of a BMP has to follow
+        return isPicture(start) && (!start.starts(with: "BM".utf8) || KnownBytes.isPicture(start))
     }
 
     private static func isPicture(_ start: [UInt8]) -> Bool {

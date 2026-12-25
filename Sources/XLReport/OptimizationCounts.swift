@@ -120,6 +120,7 @@ public enum OptimizationCounts {
         "LINK-001.sharedWorkbookHistory", "LINK-001.linkListBroken", "LINK-001.unreadablePart",
         "LINK-001.tooManyNames", "LINK-001.tooManyLinks", "LINK-001.tooManyMentions", "LINK-001.partUnreadable",
         "LINK-001.linkNumberInUnknownPlace", "LINK-001.notExternalLink", "LINK-001.relationshipUsed",
+        "LINK-001.linkHasParts",
         "STYLE-003.binaryWorkbook", "STYLE-003.noStyleSheet", "STYLE-003.unexpectedMarkup",
         "STYLE-003.invalidReference", "STYLE-003.limitExceeded", "STYLE-003.unsupportedEncoding",
         "STYLE-003.unreadableTable", "STYLE-002.binaryWorkbook", "STYLE-002.noStyleSheet",

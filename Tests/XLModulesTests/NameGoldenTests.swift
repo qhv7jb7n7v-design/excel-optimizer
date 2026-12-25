@@ -193,7 +193,7 @@ func differingParts(_ left: [String: String], _ right: [String: String]) -> [Str
                     try await optimizeAgain(last, selection, label, in: folder)
                 }
             }
-            #expect(fixtures == 85, "\(fixtures)")
+            #expect(fixtures == 87, "\(fixtures)")
 
             let reference = try #require(try await BookReference.parts(jobs, selections), "a reference script failed")
             for (number, item) in written.enumerated() {

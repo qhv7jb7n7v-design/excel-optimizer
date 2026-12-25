@@ -35,7 +35,8 @@ public struct NamedStyleMergeOptimizer: Optimizer {
         }
         let subjects: [ObjectRef] = [.part(basis.part)]
         if graph.readsStyleNames {
-            return OptimizerOutput(findings: [finding("macroFunction", subjects)])
+            let reason = graph.isAskingPartUnreadable ? StyleRefusal.unreadableTable.rawValue : "macroFunction"
+            return OptimizerOutput(findings: [finding(reason, subjects)])
         }
 
         let holdsMacros = MacroPresence.isLikely(in: context)

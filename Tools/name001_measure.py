@@ -697,6 +697,13 @@ def mashup(pkg):
 
 # ---------------------------------------------------------------- decision
 
+def holds_cells(pkg, part):
+    """By its root: whatever the relationship to a sheet or to the shared strings says."""
+    text = head_text(pkg, part)
+    m = text and FIRST_TAG.search(re.sub(r"<!--.*?-->|<\?.*?\?>", " ", text, flags=re.S))
+    return bool(m) and m[2] in ("worksheet", "sst")
+
+
 class Book:
     def __init__(self, pkg):
         self.pkg = pkg
@@ -713,7 +720,7 @@ class Book:
         self.macro_titles = {t for t, i in zip(self.titles, ids) if kinds.get(i) in RT_MACROSHEET}
         strings = {(r[4] or "").lower() for r in pkg.rels if r[3] in RT_STRINGS}
         self.with_texts = {p.lower() for p in pkg.parts if p.lower() in strings or p.lower() in self.sheet_of
-                           and not p.lower().startswith("xl/macrosheets/")}
+                           and not p.lower().startswith("xl/macrosheets/") or holds_cells(pkg, p)}
         self.addresses = None                                      # address_words, read only when needed
         for part in sorted(pkg.parts):
             low = part.lower()
@@ -964,13 +971,26 @@ class Book:
 
     def shared_links(self):
         """Links whose part has another owner: a second externalReference or any other relationship (п. 2.1); and those
-        whose .rels has an Override of its own: the plan does not cut it (design 4.2, T8)."""
+        whose .rels has an Override of its own: the plan does not cut it (design 4.2, T8); and those that alone lead to
+        another part: it would be an orphan."""
+        def reached(start, seen):
+            seen, todo = set(seen), [start]
+            while todo:
+                for r in self.pkg.rels:
+                    if (r[1] or "").lower() == todo[0] and not r[5] and r[4] and r[4].lower() not in seen:
+                        seen.add(r[4].lower())
+                        todo.append(r[4].lower())
+                todo.pop(0)
+            return seen
+        own = {x.lower() for x in self.links if x}
+        rest = reached("", own)
+        leading = {x for x in own if reached(x, own) - rest}
         count = {}
         for r in self.pkg.rels:
             if not r[5] and r[4]:
                 count[r[4].lower()] = count.get(r[4].lower(), 0) + 1
         ids = [x.lower() if x else None for x in self.links]
-        return {i for i, x in enumerate(ids, 1) if x and (ids.count(x) > 1 or count.get(x, 0) > 1
+        return {i for i, x in enumerate(ids, 1) if x and (x in leading or ids.count(x) > 1 or count.get(x, 0) > 1
                                                           or P.rels_name(x).lower() in self.pkg.overrides)}
 
     def free_links(self, dropped=()):

@@ -128,7 +128,7 @@ extension AnalysisContext {
 
 extension BookUse {
     /// Longer lists of parts are cut; the count is exact.
-    private static let subjectLimit = 100
+    static let subjectLimit = 100
 
     /// Why nothing is offered. Arguments: the limit, or the first part that cannot be read and how many there are.
     func obstacleFindings(_ factory: FindingFactory) -> [Finding] {

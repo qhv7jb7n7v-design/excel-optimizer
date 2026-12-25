@@ -49,6 +49,9 @@ struct BookMentions: Sendable {
     var unreadable: [PartName] = []
     /// The parts that are what an external link leads to, by their own root.
     var linkParts: Set<PartName> = []
+    /// Parts besides the sheets of the workbook that hold texts of cells, by their own root: the relationship to them
+    /// may be wrong.
+    var cellParts: [PartName] = []
 
     init(texts: Int) {
         parts = Texts(count: texts)
@@ -129,6 +132,7 @@ enum UseScanner {
                 continue
             }
             if read.isLinkPart { mentions.linkParts.insert(part) }
+            if read.holdsCells { mentions.cellParts.append(part) }
             for use in read.words { mentions.add(use) }
             for text in read.queryTables { mentions.queryTables.insert(text) }
             let counts = read.words.flatMap(\.links.counts)
@@ -422,6 +426,7 @@ private struct PartUse: Sendable {
     /// The texts Excel names the ranges of queries by.
     var queryTables: Set<Int> = []
     var isLinkPart = false
+    var holdsCells = false
 }
 
 /// Reads one XML or VML part to its end: formulas where `FormulaPlaces` has them, every other attribute and text as
@@ -438,6 +443,8 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     private static let customView = main("customWorkbookView")
     private static let queryTable = main("queryTable")
     private static let externalLink = main("externalLink")
+    private static let sharedStrings = main("sst")
+    private static let worksheet = main("worksheet")
     /// Their `name` is the heading of a column and only looks like the name of a range (NAME-001, 2.2).
     private static let columns = ["tableColumn", "queryTableField", "cacheField"].map(main)
     /// Of these only `property/@linkTarget` counts: a property may show a named range (ECMA-376 Part 1, §22.3.2.2).
@@ -449,7 +456,7 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
         let silent = UseScanner.silentRoots
         let own = [
             name, guid, relationshipID, vml, definedName, externalReference, sheet, customView, queryTable,
-            customProperties, linkTarget,
+            customProperties, linkTarget, worksheet,
         ]
         return XMLVocabulary((FormulaPlaces.names + own + columns + silent).filter { seen.insert($0).inserted })
     }()
@@ -458,6 +465,7 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     private static func id(_ name: XMLName) -> XMLNameID? { vocabulary.id(of: name) }
     private static let columnIDs = Set(columns.compactMap(id))
     private static let silentIDs = Set(UseScanner.silentRoots.compactMap(id))
+    private static let cellRootIDs = Set([sharedStrings, worksheet].compactMap(id))
     private static let propertyIDs = Set(UseScanner.propertyRoots.compactMap(id))
     private static let ids = (
         name: id(name), guid: id(guid), relationship: id(relationshipID), vml: id(vml), definedName: id(definedName),
@@ -581,6 +589,7 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
             isVML = name == Self.ids.vml
             isCustomProperties = name == Self.ids.customProperties
             isSilent = Self.propertyIDs.contains(name)
+            use.holdsCells = Self.cellRootIDs.contains(name)
             if !isSilent, Self.silentIDs.contains(name) {
                 use.isLinkPart = name == Self.ids.externalLink
                 return .stop

@@ -401,8 +401,9 @@ TEXTS = {u + " " + n for us, ns in ((SML, "tv"), (DML, "t"), (CHART, "v")) for u
 
 def asks_style_names(parts):
     """GET.CELL( or EVALUATE( where a formula may stand: it may tell the name of a cell's style. The texts and values of
-    cells, drawings and charts are no formulas, but a macro may run them. Expat joins what a comment or CDATA cuts."""
-    formula = text = macros = False
+    cells, drawings and charts are no formulas, but a macro may run them. Expat joins what a comment or CDATA cuts.
+    None: a part that cannot be read may ask."""
+    formula = text = macros = broken = False
     for d in parts.values():
         macros |= d.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")
         if not is_markup(d):
@@ -433,7 +434,7 @@ def asks_style_names(parts):
         try:
             p.Parse(d, True)
         except xml.parsers.expat.ExpatError:
-            formula = True
+            broken = True
         macros |= bool(seen) and seen[0].split(" ")[-1] == "macrosheet"
     return formula or text and macros
 
@@ -480,8 +481,9 @@ def plan_merge(parts, macros=False):
                 continue
             into[s.get("name")] = best.get("name")
             move[x] = int(best.get("xfId", "0"))
-    if into and asks_style_names(parts):
-        return {**none, "blockers": ["macroFunction"]}
+    asks = asks_style_names(parts) if into else False
+    if asks or asks is None:
+        return {**none, "blockers": ["macroFunction" if asks else "unreadableTable"]}
     if into and not any(s.get("builtinId") == "0" for s in L["cellStyles"]):
         return {**none, "blockers": ["unexpectedMarkup"]}
     # Excel drops empty cells whose format is that of a cell without one: the used range may get smaller

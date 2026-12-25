@@ -354,6 +354,14 @@ def build_names():
     fx(c, "neg_hyperlink_address.xlsx", shown, ["Plain", "Sentence"],
        ["By_space", "InPath", "Local", "Marked", "Result", "Rich", "Whole"], must_catch=["Whole", "Marked", "Rich"],
        note="the address of HYPERLINK is computed: a name that is the text of a cell, or stands after # in one, stays")
+    lying = dict(shown)
+    for to, kind in (("worksheets/sheet1.xml", "image"), ("sharedStrings.xml", "customProperty")):
+        old = lying["xl/_rels/workbook.xml.rels"]
+        lying["xl/_rels/workbook.xml.rels"] = re.sub(rf'Type="[^"]*"(?= Target="{to}")', f'Type="{RT}{kind}"', old)
+        assert lying["xl/_rels/workbook.xml.rels"] != old
+    fx(c, "neg_hyperlink_address_lying.xlsx", lying, ["Plain", "Sentence"],
+       ["By_space", "InPath", "Local", "Marked", "Result", "Rich", "Whole"], must_catch=["Whole", "Marked", "Rich"],
+       note="the same, but the relationships call the sheet and the strings something else: the root of a part decides")
     fx(c, "pos_hyperlink_constant.xlsx",
        book([sheet('HYPERLINK("#Named","go")', texts=["Whole"])], dn("Named", a1) + dn("Whole", a1)
             + dn("DeadLink", "HYPERLINK(Sheet1!$A$1)")),
@@ -553,6 +561,16 @@ def build_names():
 
 def build_links():
     c, s1 = "LINK-001", "xl/worksheets/sheet1.xml"
+    nested = book([sheet("[1]Data!$A$1")], links=4, extra_parts={
+        "xl/media/image1.png": ("image/png", b"\x89PNG\r\n\x1a\n"), "xl/media/image2.png": ("image/png", b"\x89PNG\r\n\x1a\n2"),
+        "xl/media/image3.png": ("image/png", b"\x89PNG\r\n\x1a\n3")},
+        sheet_rels={0: [("rId7", RT + "image", "../media/image2.png")]})
+    for i in (1, 2, 3):
+        at = f"xl/externalLinks/_rels/externalLink{i}.xml.rels"
+        nested[at] = nested[at].replace("</Relationships>", f'<Relationship Id="rId9" Type="{RT}image" '
+                                        f'Target="../media/image{(3, 1, 2)[i - 1]}.png"/></Relationships>')
+    fx(c, "pos_link_with_part.xlsx", nested, links=[3, 4], note="link 2 alone leads to a picture and stays with it; that of "
+       "link 3 is also on the sheet; link 1 has one too, but a formula uses it")
     fx(c, "pos_unused_last.xlsx", book([sheet("[1]Data!A1")], links=2), links=[2], note="the last link goes, no renumbering",
        contains={s1: ["<f>[1]Data!A1</f>"]})
     fx(c, "pos_all.xlsx", book([sheet("1")], links=3), links=[1, 2, 3], note="externalReferences itself goes")
