@@ -1,0 +1,306 @@
+import Foundation
+import Testing
+import XLCore
+
+@testable import XLApp
+@testable import XLReport
+
+@Suite struct ContentPresenterTests {
+    private func words(_ key: UIKey, _ language: ReportLanguage, _ arguments: TextArgument...) -> String {
+        Localizer(language: language).string(key.rawValue, arguments)
+    }
+
+    private func choice(_ input: RepairInput, _ language: ReportLanguage = .ru) throws -> RepairChoiceScreen {
+        guard case .choice(let screen)? = ContentPresenter(language: language).screen(input) else {
+            throw Missing.screen
+        }
+        return screen
+    }
+    private func cannot(_ input: RepairInput, _ language: ReportLanguage = .ru) throws -> RepairCannotScreen {
+        guard case .cannot(let screen)? = ContentPresenter(language: language).screen(input) else {
+            throw Missing.screen
+        }
+        return screen
+    }
+    private func stopped(_ error: ContentError, _ language: ReportLanguage = .ru) throws -> SimpleStopped {
+        let input = try RepairSamples.input(.failed(RepairSamples.many, error))
+        guard case .stopped(let screen)? = ContentPresenter(language: language).screen(input) else {
+            throw Missing.screen
+        }
+        return screen
+    }
+    private enum Missing: Error { case screen }
+
+    // MARK: Checkboxes
+
+    @Test func theFirstThreeCausesAndTheRestAsANumber() throws {
+        let many = try choice(RepairSamples.input(.choosing(RepairSamples.many), accepted: []))
+        #expect(many.title == "Excel может не открыть эту книгу" && many.lead.contains("7"))
+        #expect(many.causes.count == 3 && many.moreCauses?.contains("4") == true)
+        #expect(many.causes.allSatisfy { $0.text == nil })
+        let one = try choice(RepairSamples.input(.choosing(RepairSamples.one), causes: 1))
+        #expect(one.lead == words(.repairLeadOne, .ru) && one.moreCauses == nil && one.rows.count == 1)
+    }
+
+    /// Every kind of fix comes out in words, in both languages: no key and no number of an argument is left.
+    @Test(arguments: ReportLanguage.allCases)
+    func everyKindHasItsWords(language: ReportLanguage) throws {
+        let list = ContentProposal(
+            fixes: FixKind.allCases.filter { $0.mode == .repair }.map {
+                RepairSamples.fix(
+                    $0, recalculates: true,
+                    mentions: ContentMention.Kind.allCases.map {
+                        ContentMention(kind: $0, part: PartName(rawValue: "a"), count: 1)
+                    })
+            })
+        let screen = try choice(RepairSamples.input(.choosing(list)), language)
+        for row in screen.rows {
+            for text in [row.title, row.text, row.spoken, row.list.title] + row.list.rows.map(\.spoken) {
+                #expect(!text.isEmpty && !text.contains("ui.") && !text.contains("%"), "\(row.id): \(text)")
+            }
+        }
+    }
+
+    @Test func aRowSaysTheConsequenceAndWhatElseIsTrue() throws {
+        let rows = try choice(RepairSamples.input(.choosing(RepairSamples.many), accepted: [.record])).rows
+        let record = try #require(rows.first { $0.id == .record })
+        #expect(record.isOn && record.title.hasSuffix(": 3") && !rows[1].isOn)
+        #expect(record.spoken.hasPrefix("Исправить ошибки в записи файла. ") && record.spoken.hasSuffix(": 3."))
+        #expect(record.list.rows.count == 3 && !record.list.isInSight && record.list.save == nil)
+        let rounding = try #require(rows.first { $0.id == .rounding })
+        #expect(rounding.text.contains(words(.repairQAlsoRecalculates, .ru)))
+        #expect(rounding.text.contains(words(.repairQAlsoFormulaMacros, .ru)))
+        #expect(rounding.list.isInSight && rounding.list.rows[0].before == "=FLOOR(B2)")
+        let sheet = try #require(rows.first { $0.id == .sheetName })
+        #expect(sheet.text.contains("«\(RepairSamples.longName)»"))
+        #expect(sheet.names.map(\.text) == [RepairSamples.shortName] && sheet.names[0].error == nil)
+        let address = try #require(rows.first { $0.id == .address })
+        #expect(address.list.rows[0].place == "Лист «Prices», E4:E9")
+    }
+
+    @Test func aLongTextHasItsLengthAndAllOfIt() throws {
+        let rows = try choice(RepairSamples.input(.choosing(RepairSamples.many)), .en).rows
+        let list = try #require(rows.first { $0.id == .longText }).list
+        #expect(list.save != nil && list.rows[0].whole?.text == RepairSamples.longText)
+        #expect(!list.rows[0].before.contains("terms") && list.rows[0].after.contains("…"))
+        #expect(list.rows[0].spoken.count < 300)
+    }
+
+    @Test func aLongListIsCutAndCanBeSaved() throws {
+        let input = try RepairSamples.input(.choosing(RepairSamples.numerous))
+        let list = try choice(input).rows[0].list
+        #expect(list.rows.count == 50 && list.more?.contains("70") == true && list.save != nil)
+        let file = ContentPresenter(language: .ru).listFile(input)
+        #expect(file.records.count == 120 && file.records.allSatisfy { $0.count == file.header.count })
+        #expect(file.name == "Prices – список изменений")
+    }
+
+    @Test func theFileHasTheTextsWhole() throws {
+        let file = ContentPresenter(language: .en).listFile(
+            try RepairSamples.input(.repaired(RepairSamples.many, RepairSamples.report(RepairSamples.many))))
+        let long = try #require(file.records.first { $0[1] == RepairSamples.longText })
+        #expect(long[2].count == 32_767 && long[3] == words(.repairLossData, .en))
+    }
+
+    @Test func theSignatureComesFirst() throws {
+        var input = try RepairSamples.input(.choosing(RepairSamples.one), isSigned: true)
+        #expect(try choice(input).signature?.isOn == false)
+        #expect(ContentPresenter(language: .ru).chrome(input)?.notice == words(.repairLeft, .ru, .integer(1)))
+        input = try RepairSamples.input(.choosing(RepairSamples.one))
+        #expect(try choice(input).signature == nil)
+    }
+
+    // MARK: The frame
+
+    @Test func theButtonIsOffWithAReason() throws {
+        let presenter = ContentPresenter(language: .ru)
+        func chrome(_ accepted: Set<ConsentKind>?, name: String? = nil, cancelled: Bool = false) throws
+            -> SimpleChromeModel
+        {
+            let input = try RepairSamples.input(
+                .choosing(RepairSamples.many), accepted: accepted, sheetName: name, wasCancelled: cancelled)
+            return try #require(presenter.chrome(input))
+        }
+        let none = try chrome([])
+        #expect(none.primary?.title == "Починить книгу" && none.primary?.isEnabled == false)
+        #expect(none.notice == words(.repairLeft, .ru, .integer(7)) && none.back?.action == .anotherBook)
+        #expect(none.steps == SimpleStep.repairCases && none.spokenStep == "Шаг 2 из 4: Починка")
+        // the name comes before the ticks
+        let named = try chrome([], name: "Prices")
+        #expect(named.notice == words(.repairNameTaken, .ru) && named.primary?.isEnabled == false)
+        let ready = try chrome(nil)
+        #expect(ready.notice == nil && ready.primary == SimpleButton(title: "Починить книгу", action: .next))
+        #expect(try chrome(nil, cancelled: true).notice == words(.repairCancelled, .ru))
+    }
+
+    @Test func theFrameOfEveryState() throws {
+        let presenter = ContentPresenter(language: .en)
+        func chrome(_ state: RepairState) throws -> SimpleChromeModel? {
+            presenter.chrome(try RepairSamples.input(state))
+        }
+        let working = RepairState.working(RepairSamples.many, RepairProgress(phase: .checking, fraction: 0.5))
+        for state in [.listing, working] {
+            let frame = try chrome(state)
+            #expect(frame?.primary == nil && frame?.back?.action == .cancelWrite)
+        }
+        let blocked = try chrome(.blocked(RepairSamples.blocked))
+        #expect(blocked?.primary?.action == .anotherBook && blocked?.back == nil)
+        let failed = try chrome(.failed(RepairSamples.many, .proposalFailed(nil)))
+        #expect(failed?.primary?.action == .back && failed?.back?.action == .anotherBook)
+        #expect(try chrome(.failed(nil, .proposalFailed(nil)))?.primary?.action == .anotherBook)
+        let changed = try chrome(.failed(RepairSamples.many, .execution(.sourceChanged)))
+        #expect(changed?.primary?.action == .reopen && changed?.safeLine == words(.simpleCopyReadOnly, .en))
+        let repaired = RepairState.repaired(RepairSamples.many, RepairSamples.report(RepairSamples.many))
+        #expect(try chrome(repaired) == nil && presenter.screen(try RepairSamples.input(repaired)) == nil)
+    }
+
+    @Test func theWorkIsShown() throws {
+        let state = RepairState.working(RepairSamples.many, RepairProgress(phase: .checking, fraction: 0.5))
+        let screen = ContentPresenter(language: .ru).screen(try RepairSamples.input(state))
+        #expect(
+            screen
+                == .working(
+                    RepairWorking(
+                        title: "Исправляем и проверяем…", note: words(.repairWorkingNote, .ru), fraction: 0.5)))
+    }
+
+    // MARK: No repair
+
+    @Test func whatStandsInTheWay() throws {
+        let screen = try cannot(RepairSamples.input(.blocked(RepairSamples.blocked)))
+        #expect(screen.obstacles.count == 2 && screen.ours?.items.count == 1)
+        #expect(screen.obstacles[0].title == "Имя таблицы похоже на адрес ячейки: Таблица «T1»")
+        #expect(screen.obstacles[1].title.hasSuffix("Лист «Prices», D2:D40; Лист «Prices», E2"))
+        #expect(screen.next == words(.repairCantNextOurs, .ru))
+    }
+
+    @Test func manyPlacesOfOneCause() throws {
+        let list = ContentProposal(
+            fixes: [],
+            leftovers: (1...8).map { RepairSamples.leftover("A-09.tableName", at: RepairSamples.cell($0, 1)) })
+        let screen = try cannot(RepairSamples.input(.blocked(list)), .en)
+        #expect(screen.obstacles.count == 1 && screen.obstacles[0].title.hasSuffix(". More places: 3"))
+        #expect(screen.ours == nil && screen.next == words(.repairCantNext, .en))
+    }
+
+    /// A cause the screens have no words for: those of "Problems", with our reason before its advice.
+    @Test func aCauseWithoutWordsOfItsOwn() throws {
+        func screen(_ code: String) throws -> SimpleItem {
+            let list = ContentProposal(fixes: [], leftovers: [RepairSamples.leftover(code, .ambiguous)])
+            return try cannot(RepairSamples.input(.blocked(list)), .en).obstacles[0]
+        }
+        let known = try screen("A-09.cause2")
+        #expect(known.title == "Cause number 3 on the sheet “Prices”.")
+        #expect(
+            known.text == words(.repairCantAmbiguousAdvice, .en) + " Correct it in the program that made the workbook.")
+        #expect(try screen("A-09.unheard").title == words(.repairTitle, .en))
+    }
+
+    @Test func tooManyPlaces() throws {
+        let screen = try cannot(RepairSamples.input(.failed(RepairSamples.many, .tooManyEdits(600_000))))
+        #expect(screen.obstacles.map(\.title) == [words(.repairCantTooMany, .ru)] && screen.ours == nil)
+    }
+
+    // MARK: Errors
+
+    @Test func theCulpritIsNamedWithoutItsNumber() throws {
+        func report(_ culprit: FixID?) -> ContentError {
+            .contentCheckFailed(
+                ContentL2Report(
+                    checkedParts: 1, differences: 1,
+                    failures: [ContentL2Failure(reason: .undeclared), .init(reason: .otherText, culprit: culprit)]))
+        }
+        #expect(
+            try stopped(report(FixID(.fontSize, 0))).reason
+                == words(.repairFailedAfter, .ru, .literal("Заменить неверный размер шрифта")))
+        #expect(try stopped(report(nil)).reason == words(.repairFailedUnknown, .ru))
+        #expect(try stopped(report(FixID(.cellFont, 9))).reason == words(.repairFailedUnknown, .ru))
+    }
+
+    @Test(arguments: ReportLanguage.allCases)
+    func theOtherErrors(language: ReportLanguage) throws {
+        let code = FindingCode(rawValue: "A-09.emptyName")
+        let expected: [(ContentError, UIKey)] = [
+            (.auditFailed([.unreadable(nil), .causeRemains(code, count: 1)]), .repairFailedRemains),
+            (.auditFailed([.unreadable(nil)]), .repairFailedUnchecked),
+            (.proposalFailed(nil), .repairFailedList), (.consentMissing([.record]), .repairFailedList),
+            (.nothingToFix, .repairFailedList), (.execution(.sourceChanged), .optimizeFailureSourceChanged),
+        ]
+        for (error, key) in expected {
+            let screen = try stopped(error, language)
+            #expect(screen.reason == words(key, language) && screen.title == words(.simpleCopyFailedTitle, language))
+        }
+        #expect(try stopped(.proposalFailed(nil), language).assurance == words(.simpleCopyFailedSafe, language))
+    }
+
+    // MARK: After the repair
+
+    private func frame(_ notice: String? = nil) -> SimpleChromeModel {
+        SimpleChromeModel(
+            steps: SimpleStep.allCases, current: .permissions, isDone: false, spokenStep: "", safeLine: "safe",
+            notice: notice, primary: SimpleButton(title: "Save", action: .save), back: nil)
+    }
+
+    @Test func theLaterStepsBelongToTheRepair() {
+        let presenter = ContentPresenter(language: .ru)
+        let asked = presenter.chrome(repaired: frame(), step: .permissions, asks: true)
+        #expect(asked.steps == SimpleStep.repairCases && asked.spokenStep == "Шаг 3 из 4: Разрешения")
+        #expect(asked.notice == words(.repairNotSaved, .ru) && asked.primary?.action == .save)
+        #expect(presenter.chrome(repaired: frame("why"), step: .permissions, asks: true).notice == "why")
+        let written = presenter.chrome(repaired: frame(), step: .copy, asks: false)
+        #expect(written.steps == [.book, .repair, .copy] && written.notice == nil)
+    }
+
+    @Test func nothingToAsk() {
+        let presenter = ContentPresenter(language: .ru)
+        let sizes = SimpleSizes(sizes: "8 → 5", less: nil, spoken: "")
+        #expect(
+            presenter.ready(sizes: sizes).lines.map(\.text) == [
+                words(.repairNotSaved, .ru), words(.repairReadyNothingMore, .ru),
+            ])
+        let waiting = presenter.readyChrome(fileName: "Prices.xlsx", isChecking: true)
+        #expect(waiting.primary?.isEnabled == false && waiting.notice == words(.optimizeHintChecking, .ru))
+        let ready = presenter.readyChrome(fileName: "Prices.xlsx", isChecking: false)
+        #expect(ready.primary?.isEnabled == true && ready.spokenStep == "Шаг 3 из 3: Копия")
+    }
+
+    @Test func theResultSaysWhatWasRepaired() throws {
+        let presenter = ContentPresenter(language: .ru)
+        func saved(_ lines: [SimpleLine], _ list: ContentProposal) throws -> SimpleSaved {
+            presenter.saved(
+                SimpleSaved(
+                    title: "", fileName: "Prices (fixed).xlsx",
+                    sizes: SimpleSizes(sizes: "", less: nil, spoken: ""), lines: lines,
+                    details: SimpleDisclosure(title: "", items: [])),
+                input: try RepairSamples.input(.repaired(list, RepairSamples.report(list))))
+        }
+        let values = SimpleLine(kind: .passed, text: words(.simpleCopyDoneValues, .ru))
+        let source = SimpleLine(kind: .passed, text: words(.simpleCopyDoneSource, .ru))
+        let excel = SimpleLine(text: words(.optimizeResultNotExcel, .ru))
+        let macros = SimpleLine(text: words(.simpleCopyDoneMacros, .ru))
+
+        let whole = try saved([values, source, excel, macros], RepairSamples.many)
+        #expect(
+            whole.lines.map(\.text) == [
+                words(.repairDoneFixed, .ru, .integer(7)), words(.repairDoneSame, .ru),
+                words(.repairDoneLongText, .ru), source.text, words(.repairDoneTry, .ru), macros.text,
+            ])
+        #expect(whole.repair?.list.rows.count == 9 && whole.repair?.list.save != nil)
+        let warned = try saved([SimpleLine(kind: .warning, text: "differs"), source], RepairSamples.one)
+        #expect(!warned.lines.contains { $0.text == words(.repairDoneSame, .ru) })
+        #expect(warned.lines.contains { $0.kind == .warning })
+    }
+
+    /// Before the panel nothing says that there is a copy.
+    @Test(arguments: ReportLanguage.allCases)
+    func noCopyIsPromisedBeforeItIsSaved(language: ReportLanguage) throws {
+        let presenter = ContentPresenter(language: language)
+        let done = [words(.repairDoneTitle, language), words(.simpleCopyDoneSource, language)]
+        let sizes = SimpleSizes(sizes: "", less: nil, spoken: "")
+        let texts =
+            presenter.ready(sizes: sizes).lines.map(\.text) + [presenter.ready(sizes: sizes).title]
+            + [presenter.chrome(repaired: frame(), step: .permissions, asks: true).notice ?? ""]
+            + (try choice(RepairSamples.input(.choosing(RepairSamples.many)), language).rows.map(\.text))
+        for text in texts { #expect(!done.contains { text.contains($0) }, "\(text)") }
+    }
+}
