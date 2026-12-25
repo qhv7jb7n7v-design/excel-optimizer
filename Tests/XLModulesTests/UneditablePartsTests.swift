@@ -20,13 +20,15 @@ private struct Written {
 }
 
 /// Everything the modules offer, selected, confirmed and written.
-private func writeAll(_ source: URL) async throws -> Written {
+private func writeAll(
+    _ source: URL, with optimizers: [any Optimizer] = ModuleCatalog.optimizers03
+) async throws -> Written {
     let gate = await preflight(source, limits: ReadLimits(), log: SilentLog())
     let context = try #require(gate.context)
     let package = try #require(gate.package)
     var opportunities: [OptimizationOpportunity] = []
     var reasons: [String] = []
-    for optimizer in ModuleCatalog.optimizers03 {
+    for optimizer in optimizers {
         let output = try await optimizer.propose(package, context: context)
         opportunities += output.opportunities
         for finding in output.findings where !finding.code.rawValue.hasPrefix("PKG-001") {
@@ -70,12 +72,13 @@ private func parts(of fixture: String) async throws -> [String: [UInt8]] {
 }
 
 private func writeAll(
-    _ fixture: String, _ change: (inout [String: [UInt8]]) throws -> Void
+    _ fixture: String, with optimizers: [any Optimizer] = ModuleCatalog.optimizers03,
+    _ change: (inout [String: [UInt8]]) throws -> Void
 ) async throws -> Written {
     var parts = try await parts(of: fixture)
     try change(&parts)
     let entries = parts.sorted { $0.key < $1.key }.map { PackagePart($0.key, bytes: $0.value) }
-    return try await withFile(zip(entries), extension: "xlsx") { try await writeAll($0) }
+    return try await withFile(zip(entries), extension: "xlsx") { try await writeAll($0, with: optimizers) }
 }
 
 private let types = "[Content_Types].xml"
@@ -132,6 +135,35 @@ extension [String: [UInt8]] {
         #expect(names.opportunities.isEmpty)
         let finding = try #require(names.findings.first { $0.code.rawValue == "NAME-001.partUnreadable" })
         #expect(finding.message.arguments.last == .literal("unexpectedMarkup"))
+    }
+
+    /// The check of the copy reads the properties of the document to their end, and so does the module: the damage
+    /// may stand past the root. The names used to be offered and the whole copy refused.
+    @Test(arguments: ["docProps/app.xml", "docProps/core.xml"], [true, false])
+    func namesWithUnreadableProperties(_ part: String, inTheRoot: Bool) async throws {
+        let isApp = part.hasSuffix("app.xml")
+        let main = "http://schemas.openxmlformats.org/"
+        let root = isApp ? "Properties" : "cp:coreProperties"
+        let namespace =
+            isApp
+            ? "xmlns=\"\(main)officeDocument/2006/extended-properties\""
+            : "xmlns:cp=\"\(main)package/2006/metadata/core-properties\""
+        let child = isApp ? "TitlesOfParts" : "cp:keywords"
+        func book(_ attributes: String) async throws -> Written {
+            try await writeAll("NAME-001/pos_groups_all.xlsx", with: ModuleCatalog.optimizers05) {
+                let (first, second) = inTheRoot ? (attributes, "") : ("", attributes)
+                $0[part] = Array("<\(root) \(namespace)\(first)><\(child)\(second)/></\(root)>".utf8)
+                try $0.replace(
+                    "</Types>",
+                    with: "<Override PartName=\"/\(part)\" ContentType=\"application/"
+                        + "vnd.openxmlformats-\(isApp ? "officedocument.extended" : "package.core")-properties+xml\"/>"
+                        + "</Types>", in: types)
+            }
+        }
+        #expect(try await book("").offered.contains { $0.hasPrefix("NAME-001") })
+        let bad = try await book((0...1_000).map { " a\($0)=\"\"" }.joined())
+        #expect(!bad.offered.contains { $0.hasPrefix("NAME-001") || $0.hasPrefix("LINK-001") })
+        #expect(bad.reasons.contains { $0.hasPrefix("NAME-001.unreadablePart") }, "\(bad.reasons)")
     }
 
     @Test(arguments: [types, "xl/_rels/workbook.xml.rels"])

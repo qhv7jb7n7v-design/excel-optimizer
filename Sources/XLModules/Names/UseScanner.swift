@@ -87,9 +87,13 @@ enum UseScanner {
             XMLName(.spreadsheetML, $0)
         } + [
             XMLName(.drawingML, "theme"), XMLName(.threadedComments, "ThreadedComments"),
-            XMLName(.threadedComments, "personList"), XMLName(.coreProperties, "coreProperties"),
-            XMLName(.extendedProperties, "Properties"),
-        ]
+            XMLName(.threadedComments, "personList"),
+        ] + propertyRoots
+
+    /// Of those the check of a copy reads these to their end, so an operation that could not is not offered.
+    static let propertyRoots = [
+        XMLName(.coreProperties, "coreProperties"), XMLName(.extendedProperties, "Properties"),
+    ]
 
     static func scan(
         _ search: WordSearch, workbook: PartName, from package: any ReadOnlyPackage, context: AnalysisContext
@@ -416,6 +420,7 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     private static func id(_ name: XMLName) -> XMLNameID? { vocabulary.id(of: name) }
     private static let columnIDs = Set(columns.compactMap(id))
     private static let silentIDs = Set(UseScanner.silentRoots.compactMap(id))
+    private static let propertyIDs = Set(UseScanner.propertyRoots.compactMap(id))
     private static let ids = (
         name: id(name), guid: id(guid), relationship: id(relationshipID), vml: id(vml), definedName: id(definedName),
         externalReference: id(externalReference), sheet: id(sheet), customView: id(customView),
@@ -441,6 +446,8 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
     /// no number in it is edited, for a number among the data would not be seen.
     private var isForeign = false
     private var isCustomProperties = false
+    /// Properties of the document mention nothing and are only read to their end.
+    private var isSilent = false
     private var formulaDepth: Int?
     private var nameDepth: Int?
     private var body: String?
@@ -503,7 +510,9 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
 
     // MARK: events
 
-    var wantsTextRuns: Bool { nameDepth == nil && !isCustomProperties && (!isForeign || formulaDepth != nil) }
+    var wantsTextRuns: Bool {
+        nameDepth == nil && !isCustomProperties && !isSilent && (!isForeign || formulaDepth != nil)
+    }
 
     func start(_ element: borrowing XMLStartElement, _ tag: XMLTagSpan, _ window: XMLTagWindow) -> XMLDirective {
         let wasOpen = formulaDepth != nil || nameDepth != nil
@@ -533,11 +542,13 @@ private final class PartPass: XMLTagHandler, XMLEventHandler {
         if depth == 0, let name {
             isVML = name == Self.ids.vml
             isCustomProperties = name == Self.ids.customProperties
-            if Self.silentIDs.contains(name) {
+            isSilent = Self.propertyIDs.contains(name)
+            if !isSilent, Self.silentIDs.contains(name) {
                 use.isLinkPart = name == Self.ids.externalLink
                 return .stop
             }
         }
+        if isSilent { return .proceed }
         if isCustomProperties {
             if let target = Self.ids.linkTarget.flatMap({ element.attribute($0) }) { words.other(target) }
             return .proceed

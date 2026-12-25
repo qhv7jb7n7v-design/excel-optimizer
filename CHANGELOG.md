@@ -15,6 +15,10 @@ All notable changes by version. Full release notes (RU/EN) are in [docs/release-
   переносит и отметку macOS «файл из интернета». / A copy of a workbook gets the permissions of the original file, never
   wider ones; while it is being written, only its owner can open it. `xlopt` also carries over the macOS mark of a file from
   the Internet.
+- Если свойства документа (`docProps/app.xml`, `docProps/core.xml`) повреждены, удаление имён и связей не предлагается, а
+  отчёт называет причину. Раньше из-за этого не сохранялась вся копия. / If the properties of the document
+  (`docProps/app.xml`, `docProps/core.xml`) are damaged, the removal of names and links is not offered, and the report says
+  why. Before, the whole copy was refused.
 - Ctrl+C после записи копии больше не говорит «файл не записан»: копия остаётся, отчёт и список удалённого дописываются. Если
   отчёт записать нельзя, `xlopt` скажет, где лежит копия, и вернёт новый код 74, а не 73; папку отчёта он проверяет до
   начала работы. / Ctrl+C after the copy is written no longer says that nothing was
