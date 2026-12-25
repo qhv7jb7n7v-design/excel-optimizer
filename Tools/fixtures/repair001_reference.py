@@ -834,10 +834,11 @@ class Repair:
         root = self.tree(self.book)
         nodes = [n for n in root.all("sheet") if n.parent.local == "sheets"]
         taken = {n.casefold() for n, _ in self.sheets}
-        if len(taken) != len(self.sheets):
+        # : [ ] have a meaning of their own in a formula, so the old name cannot be found there for certain
+        if len(taken) != len(self.sheets) or any(units(n) > 31 and re.search(r"[:\[\]]", n) for n, _ in self.sheets):
             for name, _ in self.sheets:
                 if units(name) > 31:
-                    self.leave(8, self.book, name, "sameName")
+                    self.leave(8, self.book, name, "sameName" if len(taken) != len(self.sheets) else "unclearInFormula")
             return
         new = {}
         for name, _ in self.sheets:
@@ -1057,13 +1058,16 @@ class Repair:
                 long[i] = whole
                 pieces += [p for p in shortened(item, 32767)]
         if long:
-            users = collections.defaultdict(list)
+            users = collections.defaultdict(lambda: collections.defaultdict(list))     # string: sheet: cells
             for sheet, page in self.places:
                 for cell in self.tree(page).all("c") if page and self.tree(page) else ():
                     if cell.get("t") == "s" and cell.kid("v") and number(cell.kid("v").text, -1) in long:
-                        users[int(cell.kid("v").text)].append(f"{sheet}!{cell.get('r')}")
+                        users[int(cell.kid("v").text)][sheet].append(f"{sheet}!{cell.get('r')}")
             for i, whole in long.items():
-                self.edit(12, "data", part, ", ".join(users[i]) or f"string {i}", whole, cut(whole, 32767))
+                at = [", ".join(cells) for cells in users[i].values()] or [f"string {i}"]
+                self.edit(12, "data", part, at[0], whole, cut(whole, 32767))
+                if at[1:]:
+                    self.edits[-1]["alsoAt"] = at[1:]
         self.splice(part, pieces)
 
     # tables
@@ -1620,8 +1624,17 @@ def is_area(text):
     return len(corners) <= 2 and (whole or all(map(address, corners)))
 
 
+def allowed_name(name):
+    """The name without what Excel takes in no name of a sheet."""
+    name = "".join("_" if c in ":\\/?*[]" else " " if ord(c) < 32 or 127 <= ord(c) <= 159 or ord(c) & 0xFFFE == 0xFFFE else c for c in name)
+    # after the characters: a new "_" may complete such a record
+    return re.sub(r"_[xX][0-9A-Fa-f]{4}_", " ", name)
+
+
 def short_name(name, taken):
-    base, number_ = cut(name, 31).rstrip(" ").strip("'").rstrip(" "), 2
+    base, number_ = cut(allowed_name(name), 31).rstrip(" '").lstrip("'"), 2
+    if not base.strip():
+        base = "Sheet"
     short = base
     while short.casefold() in taken:
         tail = f" ({number_})"
