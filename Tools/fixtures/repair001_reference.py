@@ -1684,19 +1684,29 @@ def shortened(item, limit):
 
 def flags(items):
     """6: None when the flags agree with the list, "mixed" when the card does not recompute them, else the new ones."""
-    if not items.kids:
-        return None
 
     def on(name, default="0"):
         return items.get(name, default) in ("1", "true")
+    kinds = {k.local for k in items.kids}
+    if on("containsDate") and on("containsNumber") and (items.get("minValue") or items.get("maxValue")):
+        # Excel writes only the dates of such a field (107-a against 95-a); a list without dates is counted anew below
+        if not kinds or "d" in kinds:
+            if len(kinds - {"m"}) > 1 and not on("containsMixedTypes"):
+                return "mixed"
+            return [(n, items.get(n)) for n in items.attributes if re.fullmatch(r"contains\w+|min\w+|max\w+", n)
+                    and n not in ("containsNumber", "containsInteger", "minValue", "maxValue")]
+        wrong = True
+    elif not kinds:
+        return None
+    else:
+        wrong = False
     strings = on("containsString", "1")
-    wrong = not on("containsSemiMixedTypes", "1") and (strings or on("containsBlank"))
+    wrong |= not on("containsSemiMixedTypes", "1") and (strings or on("containsBlank"))
     wrong |= on("containsMixedTypes") and not strings and not on("containsDate")
     values = [n.get("v") or "" for n in items.named("n")]
     wrong |= on("containsNumber") and not on("containsInteger") and bool(values) and all(number(v, 0.5).is_integer() for v in values)
     if not wrong:
         return None
-    kinds = {k.local for k in items.kids}
     if not kinds <= {"s", "n", "m"}:
         return "mixed"
     out = []
