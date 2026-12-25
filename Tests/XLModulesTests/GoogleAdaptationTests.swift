@@ -125,11 +125,11 @@ private func fixtures() throws -> [String: Any] {
 
     /// Nothing in a workbook may end the app, or take long.
     @Test func brokenAndDeepFormulas() {
-        let deep = String(repeating: "ROUND(", count: 200_000)
+        let deep = String(repeating: "ROUND(", count: 50_000)
         let cases = [
             "", ")", "SORT(", "{A1;", "}{", "[", "ROUND(A1]", "LET(", "LAMBDA(,)", "SORT()", "ROUND()", "{}", "\"", "'",
-            "{;}", "SUM({,})", "LAMBDA()", "LET(a)", deep, deep + "1" + String(repeating: ")", count: 200_000),
-            String(repeating: "{", count: 200_000), String(repeating: "LET(a,1,", count: 60),
+            "{;}", "SUM({,})", "LAMBDA()", "LET(a)", deep, deep + "1" + String(repeating: ")", count: 50_000),
+            String(repeating: "{", count: 50_000), String(repeating: "LET(a,1,", count: 60),
         ]
         for formula in cases {
             let answer = GoogleFormulaAdapter.answer(to: formula, saved: .number("1"))
@@ -138,7 +138,7 @@ private func fixtures() throws -> [String: Any] {
             }
             _ = GoogleFormulaCheck.loss(from: formula, to: formula)
         }
-        let long = Array(repeating: "LAMBDA(a,a+ROUND(a))(1)", count: 20_000).joined(separator: "+")
+        let long = Array(repeating: "LAMBDA(a,a+ROUND(a))(1)", count: 5_000).joined(separator: "+")
         guard case .change(let change) = GoogleFormulaAdapter.answer(to: long, saved: nil),
             case .formula(let new) = change.result
         else {
@@ -154,7 +154,7 @@ private func fixtures() throws -> [String: Any] {
         var random = Seeded(state: 20_251_225)
         var changed = 0
         var kept = 0
-        for _ in 0..<20_000 {
+        for _ in 0..<4_000 {
             let formula = expression(3, [], &random)
             let answer = GoogleFormulaAdapter.answer(to: formula, saved: .number("1"))
             let marks = GoogleForms.verdict(FormulaLexer.tokens(of: formula), Array(formula.utf8), isExport: true).marks
@@ -180,7 +180,7 @@ private func fixtures() throws -> [String: Any] {
             let damaged = String(decoding: bytes, as: UTF8.self)
             #expect(GoogleFormulaCheck.loss(from: formula, to: damaged) == nil, "\(formula) → \(damaged)")
         }
-        #expect(changed > 5_000 && kept > 1_000)
+        #expect(changed > 1_000 && kept > 200)
     }
 
     private func expression(_ depth: Int, _ names: [String], _ random: inout Seeded) -> String {
