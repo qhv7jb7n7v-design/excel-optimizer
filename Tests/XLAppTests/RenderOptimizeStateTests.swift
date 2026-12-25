@@ -277,8 +277,10 @@ private let failures: [OptimizeFailure] = [
                 // all of it is in the scroll, no wider than the window; bars that are always shown (a Mac with
                 // a mouse, the runner) take some of the width
                 let visible = scroll.contentSize.width
-                let whole = try #require(rendered(page.frame(width: visible))).height
-                #expect(document.frame.height == Double(whole) && document.frame.width == visible, "\(document.frame)")
+                // measured by the same AppKit hosting: a picture of the page is a point or two off on macOS 26
+                let whole = NSHostingView(rootView: page.frame(width: visible)).fittingSize.height
+                let size = document.frame.size
+                #expect(size.width == visible && abs(size.height - whole) <= 2, "\(size), the page is \(whole) high")
                 #expect(document.frame.height > WindowMetrics.minimumHeight)
                 document.scroll(NSPoint(x: 0, y: document.frame.height))
                 scroll.reflectScrolledClipView(scroll.contentView)
