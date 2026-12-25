@@ -231,13 +231,18 @@ private let sample = "pos_two_causes.xlsx"
         #expect(desk.names.isEmpty)
     }
 
-    @Test func withoutL2NothingIsWritten() async throws {
-        let desk = try Desk(sample)
-        guard case .contentCheckFailed = try await desk.write({ $0.check = nil }).error else {
-            Issue.record("written without L2")
-            return
+    /// The writer everybody uses: L2 of content with the list of the module, on every book it corrects.
+    @Test func theRealL2AgreesWithEveryCorrectedBook() async throws {
+        var written = 0
+        for (name, _) in try corrected() {
+            let desk = try Desk(name)
+            guard try await desk.proposal(await desk.open()).canStart else { continue }
+            let (made, error) = try await desk.write { $0.check = nil }
+            #expect(error == nil && made?.l2.passed == true, "\(name)")
+            #expect((made?.l2.checkedParts ?? 0) > 0 && (made?.l2.differences ?? 0) > 0, "\(name)")
+            written += 1
         }
-        #expect(desk.names.isEmpty)
+        #expect(written > 30)
     }
 
     @Test func aCauseThatRemainsMeansNoFile() async throws {

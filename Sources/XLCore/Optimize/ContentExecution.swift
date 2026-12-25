@@ -14,19 +14,26 @@ protocol ContentChecking: Sendable {
     ) async throws(L2Error) -> ContentL2Report
 }
 
-/// Until there is one: nothing is proven, so nothing is written.
-private struct NoContentCheck: ContentChecking {
+/// The real one: `ContentL2`.
+struct ContentComparison: ContentChecking {
     func check(
         result: ReadOnlyFile, source: PreflightResult, mode: ContentMode, fixes: [ContentFix]
     ) async throws(L2Error) -> ContentL2Report {
-        ContentL2Report(checkedParts: 0, differences: 0, failures: [ContentL2Failure(reason: .unreadable)])
+        guard let package = source.package as? ZipPackage, let context = source.context else {
+            return ContentL2Report(checkedParts: 0, differences: 0, failures: [ContentL2Failure(reason: .unreadable)])
+        }
+        do throws(CancellationError) {
+            return try await ContentL2.check(fixes, source: package, copy: result, limits: context.limits)
+        } catch {
+            throw .cancelled
+        }
     }
 }
 
 package struct ContentExecution: ContentWriting {
     private let check: any ContentChecking
 
-    package init() { self.init(check: NoContentCheck()) }
+    package init() { self.init(check: ContentComparison()) }
 
     init(check: any ContentChecking) {
         self.check = check
