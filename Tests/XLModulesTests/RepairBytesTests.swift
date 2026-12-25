@@ -23,7 +23,8 @@ private func canonical(_ bytes: [UInt8]) throws -> String {
     for (name, row) in try expectations("REPAIR-001").sorted(by: { $0.key < $1.key }) where !name.hasPrefix("_") {
         guard let changed = row["changed"]?.object, !changed.isEmpty else { continue }
         let comment = Comment(rawValue: name)
-        let gate = await preflight(Fixtures.url("REPAIR-001/\(name)").standardizedFileURL, limits: ReadLimits(), log: SilentLog())
+        let gate = await preflight(
+            Fixtures.url("REPAIR-001/\(name)").standardizedFileURL, limits: ReadLimits(), log: SilentLog())
         let package = try #require(gate.package as? ZipPackage, comment)
         let context = try #require(gate.context)
         let proposal = try await RepairFixer().propose(package, context: context, answers: ContentAnswers())
@@ -41,10 +42,13 @@ private func canonical(_ bytes: [UInt8]) throws -> String {
             let part = PartName(rawValue: "/" + path)
             let old = try package.stream(part).readAll(maxBytes: 1 << 24)
             var wanted = old
-            for splice in (change["splices"]?.array ?? []).sorted(by: { ($0["offset"]?.int ?? 0) > ($1["offset"]?.int ?? 0) }) {
+            for splice in (change["splices"]?.array ?? []).sorted(by: {
+                ($0["offset"]?.int ?? 0) > ($1["offset"]?.int ?? 0)
+            }) {
                 let offset = try #require(splice["offset"]?.int)
                 wanted.replaceSubrange(
-                    offset..<(offset + (try #require(splice["length"]?.int))), with: Array((splice["new"]?.string ?? "").utf8))
+                    offset..<(offset + (try #require(splice["length"]?.int))),
+                    with: Array((splice["new"]?.string ?? "").utf8))
             }
             guard let patches = cuts.parts[part] else { continue }
             let stream = PatchedSource(MemoryByteSource(old), patches: patches)
@@ -56,7 +60,10 @@ private func canonical(_ bytes: [UInt8]) throws -> String {
                 made += buffer[..<count]
             }
             parts += 1
-            if made == wanted { exact += 1; continue }
+            if made == wanted {
+                exact += 1
+                continue
+            }
             #expect(change["compare"]?.string != "bytes", "\(name) \(path)")
             #expect(try canonical(made) == canonical(wanted), "\(name) \(path)")
         }
