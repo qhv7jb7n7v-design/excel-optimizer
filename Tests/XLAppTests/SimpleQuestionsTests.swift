@@ -115,11 +115,13 @@ private func ids(_ raw: String...) -> Set<OpportunityID> { Set(raw.map(opportuni
 /// The plan, checked for what holds whatever the workbook is.
 private func checked(
     _ proposal: PlanProposal, selection: Set<OpportunityID>? = nil, separate: [OpportunityID: PlanSeparate] = [:],
-    size: Int64? = 50_000_000, opening: [Finding] = [], sourceLocation: SourceLocation = #_sourceLocation
+    size: Int64? = 50_000_000, opening: [Finding] = [], threshold: SimpleQuestions.Threshold = .standard,
+    sourceLocation: SourceLocation = #_sourceLocation
 ) -> SimplePlan {
     let selection = selection ?? proposal.defaultSelection
     let plan = SimpleQuestions.plan(
-        proposal: proposal, selection: selection, separate: separate, sourceSize: size, opening: opening)
+        proposal: proposal, selection: selection, separate: separate, sourceSize: size, opening: opening,
+        threshold: threshold)
     func confirm(_ holds: Bool, _ what: Comment) { #expect(holds, what, sourceLocation: sourceLocation) }
 
     let offered = Dictionary(uniqueKeysWithValues: proposal.opportunities.map { ($0.id, $0) })
@@ -291,13 +293,21 @@ private func checked(
 
     @Test(
         arguments: [
-            (99_999, 9_999_900, true), (99_999, 9_999_901, false), (100_000, 5_000_000_000, true), (1, 100, true),
-            (1, 101, false), (0, 0, false), (99_999, nil, false), (100_000, nil, true),
+            (99_999, 9_999_900, true), (99_999, 9_999_901, false), (100_000, 5_000_000_000, true),
+            // a percent of the file, but not of any file
+            (10_000, 1_000_000, true), (10_000, 1_000_001, false), (9_999, 20_000, false), (10_000, 20_000, true),
+            (267, 2_500, false), (0, 0, false), (99_999, nil, false), (100_000, nil, true),
         ] as [(Int64, Int64?, Bool)])
     func whatIsWorthAQuestion(bytes: Int64, size: Int64?, asked: Bool) {
         let plan = checked(proposal([pack, printer(bytes: bytes)]), size: size)
         #expect(plan.questions.map(\.id) == (asked ? ["printer"] : []))
         #expect(plan.advancedOnlyBytes == (asked ? 0 : bytes))
+    }
+
+    /// So many styles make Excel slower: a copy without them is worth it, however little it saves.
+    @Test(arguments: [(999, false), (1_000, true)])
+    func aGreatManyStylesWithoutAQuestion(count: Int, isFaster: Bool) {
+        #expect(checked(proposal([pack, styles(count, macros: false)])).savesFaster == isFaster)
     }
 
     @Test(arguments: [(999, false), (1_000, true)])
@@ -486,8 +496,8 @@ private struct RealBook {
 }
 
 @Suite struct SimpleQuestionsRealBookTests {
-    /// Every fixture of the optimizers: the rules of `checked`, with the size as it is, with everything worth a
-    /// question (a file of one byte) and with everything ticked in the advanced view.
+    /// Every fixture of the optimizers: the rules of `checked`, as they are, with everything worth a question
+    /// (no threshold) and with everything ticked in the advanced view.
     @Test(arguments: [
         "META-001", "PKG-001", "PKG-003", "NAME-001", "LINK-001", "RANGE-001", "RANGE-002", "RANGE-003", "STYLE-002",
         "STYLE-003",
@@ -502,7 +512,7 @@ private struct RealBook {
             guard let book = try await RealBook(file), book.proposal.canWrite else { continue }
             let all = Set(book.proposal.opportunities.filter { $0.risk != .high }.map(\.id))
             let ordinary = checked(book.proposal, size: book.size, opening: book.opening)
-            let eager = checked(book.proposal, size: 1, opening: book.opening)
+            let eager = checked(book.proposal, size: book.size, opening: book.opening, threshold: .zero)
             let ticked = checked(book.proposal, selection: all, size: book.size, opening: book.opening)
             #expect(ticked.advancedOnly.isEmpty, "\(file.lastPathComponent)")
             #expect(ordinary.automatic == book.proposal.defaultSelection, "\(file.lastPathComponent)")
@@ -520,7 +530,7 @@ private struct RealBook {
     @Test(arguments: [
         ("LINK-001/pos_after_names.xlsx", ["names"]), ("RANGE-002/pos_macro_book.xlsm", ["futureFormat"]),
         ("META-001/pos_printer_settings_signed.xlsx", ["signature", "printer"]),
-        ("RANGE-003/pos_exact_copy.xlsx", ["adv.RANGE-003"]), ("STYLE-003/pos_macro_book.xlsm", ["macros"]),
+        ("RANGE-003/pos_exact_copy.xlsx", ["rules"]), ("STYLE-003/pos_macro_book.xlsm", ["macros"]),
         ("RANGE-001/pos_macro_book.xlsm", ["macros"]), ("PKG-003/neg_iterate.xlsx", ["adv.PKG-003"]),
         ("RANGE-001/pos_form_macros.xlsm", ["adv.RANGE-001.noData"]),
         ("NAME-001/pos_groups_left_holds.xlsx", ["names", "adv.NAME-001.hidden", "adv.NAME-001.ordinary"]),
@@ -530,7 +540,7 @@ private struct RealBook {
         defer { folder.remove() }
         let book = try #require(try await RealBook(try folder.copy(path)))
         let all = Set(book.proposal.opportunities.map(\.id))
-        let plan = checked(book.proposal, selection: all, size: 1)
+        let plan = checked(book.proposal, selection: all, threshold: .zero)
         #expect(Set(plan.questions.map(\.id)).isSuperset(of: expected), "\(plan.questions.map(\.id))")
 
         let format = plan.questions.filter { $0.kind == .signature }.flatMap(\.grants)
@@ -560,7 +570,7 @@ private struct RealBook {
         #expect(checked(book.proposal, opening: book.opening).questions.first?.fixesOpening == true)
         for path in ["A-08/pos_lost_column.xlsx", "GSHEET-001/pos_wont_open.xlsx"] {
             let book = try #require(try await RealBook(AnalysisFixtures.url(path)))
-            let plan = checked(book.proposal, size: 1, opening: book.opening)
+            let plan = checked(book.proposal, opening: book.opening, threshold: .zero)
             #expect(plan.questions.allSatisfy { !$0.fixesOpening }, "\(path)")
         }
     }

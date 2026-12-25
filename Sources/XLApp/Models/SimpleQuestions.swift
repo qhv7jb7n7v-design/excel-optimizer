@@ -5,14 +5,30 @@ import XLReport
 /// What the simple view takes by itself, what it asks about and what it leaves to the advanced view (design 6.1,
 /// section 4). A pure function of the proposal: no words, no model, no reading of the file.
 public enum SimpleQuestions {
-    /// When an operation is worth a question. Bytes alone would leave out what is done for the speed of Excel.
-    enum Threshold {
-        static let percentOfFile: Int64 = 1
-        static let bytes: Int64 = 100_000
-        static let styles = Int64(NamedStyleOptimizer.manyStyles)
+    /// When an operation is worth a question, and a copy without questions worth making. Bytes alone would leave out
+    /// what is done for the speed of Excel.
+    public struct Threshold: Sendable, Equatable {
+        /// That much is worth a question in a file of any size.
+        var bytes: Int64 = 100_000
+        var percentOfFile: Int64 = 1
+        /// The least for `percentOfFile`: a percent of a small file is nothing.
+        var leastBytes: Int64 = 10_000
+        var styles = Int64(NamedStyleOptimizer.manyStyles)
         /// Of conditional formatting, how many go. The only measure of that operation: it is for the order and the
         /// speed, not for the size.
-        static let rules: Int64 = 100
+        var rules: Int64 = 100
+        /// With nothing to ask, a gain below both of these is no reason for a copy: the workbook is already compact.
+        var copyBytes: Int64 = 10_000
+        var copyPercentOfFile: Int64 = 1
+
+        public static let standard = Threshold()
+        /// Everything is worth a question and a copy: for the tests, whose workbooks are of a few kilobytes.
+        static let zero = Threshold(
+            bytes: 0, percentOfFile: 0, leastBytes: 0, styles: 0, rules: 0, copyBytes: 0, copyPercentOfFile: 0)
+
+        func isWorthCopying(saved: Int64, sourceSize: Int64) -> Bool {
+            saved >= copyBytes || saved * 100 >= sourceSize * copyPercentOfFile
+        }
     }
 
     /// The questions about what the program offers do not depend on `selection`, so a tick moves nothing on the
@@ -27,9 +43,10 @@ public enum SimpleQuestions {
     ///   - separate: `OptimizationModel.separate`; empty until the figures come, those of the modules serve then.
     ///   - sourceSize: nil when it is not known; then only the threshold in bytes counts.
     ///   - opening: the findings that say the workbook may not open in Excel; others among them do no harm.
+    ///   - threshold: what is worth a question; it never decides what needs consent.
     public static func plan(
         proposal: PlanProposal, selection: Set<OpportunityID>, separate: [OpportunityID: PlanSeparate],
-        sourceSize: Int64?, opening: [Finding]
+        sourceSize: Int64?, opening: [Finding], threshold: Threshold = .standard
     ) -> SimplePlan {
         guard proposal.canWrite else {
             return SimplePlan(automatic: [], questions: [], advancedOnly: [], advancedOnlyBytes: 0)
@@ -46,7 +63,7 @@ public enum SimpleQuestions {
         let consented = offered.filter { $0.risk != .low || !$0.confirmations.isEmpty }
         let candidates = candidates(among: consented, opening: opening)
             .map { (candidate: $0, bytes: bytes($0.opportunities)) }
-            .filter { isWorthAsking($0.candidate, bytes: $0.bytes, sourceSize: sourceSize) }
+            .filter { isWorthAsking($0.candidate, bytes: $0.bytes, sourceSize: sourceSize, threshold) }
             // stable: equal ones stay in the order of `candidates`
             .sorted {
                 let (left, right) = ($0.candidate.fixesOpening, $1.candidate.fixesOpening)
@@ -70,7 +87,7 @@ public enum SimpleQuestions {
         }
         return SimplePlan(
             automatic: Set(automatic.map(\.id)), questions: questions, advancedOnly: Set(left.map(\.id)),
-            advancedOnlyBytes: bytes(left))
+            advancedOnlyBytes: bytes(left), savesFaster: going(.styles, in: automatic) >= threshold.styles)
     }
 
     private static let signature = SimpleQuestion(
@@ -181,15 +198,23 @@ public enum SimpleQuestions {
 
     // MARK: Worth
 
-    private static func isWorthAsking(_ candidate: Candidate, bytes: Int64, sourceSize: Int64?) -> Bool {
-        func going(_ what: OptimizationCount.What) -> Int64 {
-            candidate.opportunities.flatMap { OptimizationCounts.removed(by: $0) }
-                .reduce(0) { $1.what == what ? $0 + $1.number : $0 }
+    private static func isWorthAsking(
+        _ candidate: Candidate, bytes: Int64, sourceSize: Int64?, _ threshold: Threshold
+    ) -> Bool {
+        if candidate.kind == .rules { return going(.rules, in: candidate.opportunities) >= threshold.rules }
+        if candidate.fixesOpening || bytes >= threshold.bytes { return true }
+        if let sourceSize, bytes >= threshold.leastBytes, bytes * 100 >= sourceSize * threshold.percentOfFile {
+            return true
         }
-        if candidate.kind == .rules { return going(.rules) >= Threshold.rules }
-        if candidate.fixesOpening || bytes >= Threshold.bytes { return true }
-        if let sourceSize, bytes > 0, bytes * 100 >= sourceSize * Threshold.percentOfFile { return true }
-        return candidate.kind == .macros && going(.styles) >= Threshold.styles
+        return candidate.kind == .macros && going(.styles, in: candidate.opportunities) >= threshold.styles
+    }
+
+    /// How many of `what` the operations take away.
+    private static func going(
+        _ what: OptimizationCount.What, in opportunities: [OptimizationOpportunity]
+    ) -> Int64 {
+        opportunities.flatMap { OptimizationCounts.removed(by: $0) }
+            .reduce(0) { $1.what == what ? $0 + $1.number : $0 }
     }
 
     /// What the operation saves, whatever is ticked now. Of the links that is the figure of their module, made with the

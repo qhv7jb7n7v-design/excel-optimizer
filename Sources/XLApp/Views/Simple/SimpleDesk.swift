@@ -22,6 +22,8 @@ final class SimpleDesk {
     }
 
     let flow = SimpleFlow()
+    /// What is worth a question and a copy.
+    let threshold: SimpleQuestions.Threshold
     private var made: SimplePlan?
     @ObservationIgnored private weak var madeFor: OptimizationModel?
     @ObservationIgnored private var lastMode: ViewMode?
@@ -31,10 +33,11 @@ final class SimpleDesk {
     @ObservationIgnored private let reveal: @MainActor (URL) -> Void
 
     init(
-        excel: ExcelOpener = .system,
+        excel: ExcelOpener = .system, threshold: SimpleQuestions.Threshold = .standard,
         reveal: @escaping @MainActor (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }
     ) {
         self.excel = excel
+        self.threshold = threshold
         self.reveal = reveal
     }
 
@@ -80,7 +83,7 @@ final class SimpleDesk {
         if mode == .simple, madeFor !== model || made == nil || isEntering || mayFollow(model) {
             let plan = SimpleQuestions.plan(
                 proposal: proposal, selection: model.selection, separate: model.separate, sourceSize: sourceSize,
-                opening: model.opening)
+                opening: model.opening, threshold: threshold)
             madeFor = model
             if plan != made { made = plan }
         }

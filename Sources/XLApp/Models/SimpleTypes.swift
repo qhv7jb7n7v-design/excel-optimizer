@@ -51,6 +51,8 @@ public struct SimplePlan: Sendable, Equatable {
     /// What the simple view does not ask about and nobody has selected.
     public let advancedOnly: Set<OpportunityID>
     public let advancedOnlyBytes: Int64
+    /// The automatic ones take away so many styles that Excel saves the copy faster: a reason for it of its own.
+    public var savesFaster = false
 
     /// The signature and the choices of the advanced view do not count.
     public static let ownQuestionLimit = 4

@@ -278,13 +278,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The file will only be compressed, without the rest of the cleaning."
+            "value": "You can save a copy without cleaning: the file will only be compressed."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Файл будет только сжат, без остальной чистки."
+            "value": "Можно сохранить копию без чистки: файл будет только сжат."
           }
         }
       }

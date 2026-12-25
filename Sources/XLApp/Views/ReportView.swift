@@ -17,6 +17,18 @@ public struct ReportView: View {
     public var body: some View {
         content
             .navigationTitle(screen.file.name)
+            // not in `init`: there the report would follow every step of the write
+            .onAppear {
+                if let model = optimize?.model, Self.isAboutCopy(model.phase.stage) { selection = .optimize }
+            }
+    }
+
+    /// The report that opens on a copy, being written or done, opens at it: the switch from the simple view.
+    static func isAboutCopy(_ stage: OptimizeStage) -> Bool {
+        switch stage {
+        case .writing, .result, .nothingToOptimize, .failed: true
+        case .loading, .unavailable, .plan, .confirming, .choosingTarget: false
+        }
     }
 
     private var sections: [ReportScreen.Section] {

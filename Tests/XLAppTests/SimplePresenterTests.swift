@@ -99,6 +99,42 @@ private func jargon(in value: Any) throws -> [String] {
         #expect(finding(policy(.spreadsheet, [.unaccountedBytes])) == .refused(.analysisOnly))
     }
 
+    /// 8.4 MB in the plan: a percent is 84 KB, so there the ten kilobytes decide.
+    @Test func aCopyForAlmostNothingIsNotOffered() throws {
+        let presenter = SimplePresenter(language: .ru)
+        let packed = card(pack, bytes: 10, .ru)
+        func finding(
+            _ screen: PlanScreen, _ plan: SimplePlan? = nil, _ threshold: SimpleQuestions.Threshold = .standard
+        )
+            -> SimpleFinding
+        {
+            presenter.finding(
+                policy: policy(), unavailable: nil, screen: screen, plan: plan ?? simplePlan(), threshold: threshold)
+        }
+        let little = planScreen([packed], result: 8_400_000 - 9_999)
+        #expect(finding(little) == .compact)
+        #expect(finding(little, simplePlan([pack], [signature])) == .compact)
+        #expect(finding(planScreen([packed], result: 8_400_000 - 10_000)) == .optimizable)
+        #expect(finding(little, nil, .zero) == .optimizable)
+        // the figure may still change, or it is not that of everything taken without asking
+        #expect(finding(planScreen([packed], result: 8_399_998, status: .refining)) == .optimizable)
+        #expect(finding(planScreen([packed], result: 8_399_998, status: .rough)) == .optimizable)
+        #expect(finding(planScreen([packed], result: 8_399_998, isLocked: true)) == .optimizable)
+        let off = card(cells, bytes: 900_000, isSelected: false, .ru)
+        #expect(finding(planScreen([packed, off], result: 8_399_998), simplePlan([pack, cells])) == .optimizable)
+        // something else than bytes
+        #expect(finding(little, simplePlan([pack], [question(.names, fixes: true)])) == .optimizable)
+        var faster = simplePlan()
+        faster.savesFaster = true
+        #expect(finding(little, faster) == .optimizable)
+        let failed = PlanBanner(kind: .warning, text: "no figure", details: [])
+        #expect(finding(planScreen([packed], result: 8_399_998, banners: [failed])) == .optimizable)
+
+        let standard = SimpleQuestions.Threshold.standard
+        #expect(standard.isWorthCopying(saved: 25, sourceSize: 2_500))
+        #expect(!standard.isWorthCopying(saved: 2, sourceSize: 2_500))
+    }
+
     @Test func compactIsOnlyWhatHasNothingToTakeAndNothingToAsk() throws {
         let presenter = SimplePresenter(language: .ru)
         func finding(

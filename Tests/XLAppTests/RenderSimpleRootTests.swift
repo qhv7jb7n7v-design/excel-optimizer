@@ -34,20 +34,25 @@ private struct FailingWrite: OptimizationService {
     let desk: SimpleDesk
     var model: OptimizationModel? { session.optimization }
 
-    init(_ fixture: String, excel: URL? = nil, excelSays: String? = nil, wrap: @escaping ServiceWrap = { $0 })
-        async throws
-    {
+    /// The books here are of a few kilobytes: by the thresholds of the app all of them are compact.
+    init(
+        _ fixture: String, excel: URL? = nil, excelSays: String? = nil,
+        threshold: SimpleQuestions.Threshold = .zero, wrap: @escaping ServiceWrap = { $0 }
+    ) async throws {
         let folder = try Workfolder()
-        try await self.init(folder, try folder.copy(fixture), excel: excel, excelSays: excelSays, wrap: wrap)
+        try await self.init(
+            folder, try folder.copy(fixture), excel: excel, excelSays: excelSays, threshold: threshold, wrap: wrap)
     }
 
     init(
         _ folder: Workfolder, _ file: URL, excel: URL? = nil, excelSays: String? = nil,
-        wrap: @escaping ServiceWrap = { $0 }
+        threshold: SimpleQuestions.Threshold = .zero, wrap: @escaping ServiceWrap = { $0 }
     ) async throws {
         self.folder = folder
         session = await openedSession(file, wrap: wrap).session
-        desk = SimpleDesk(excel: ExcelOpener(application: { excel }, launch: { _, _ in excelSays }), reveal: { _ in })
+        desk = SimpleDesk(
+            excel: ExcelOpener(application: { excel }, launch: { _, _ in excelSays }), threshold: threshold,
+            reveal: { _ in })
         await model?.settle()
         refresh()
     }
@@ -117,6 +122,26 @@ private let printer = OpportunityID(rawValue: "META-001.printerSettings")
             let chrome = try stand.root(.en).shown.chrome
             #expect(chrome.primary?.action == .anotherBook && chrome.primary?.isEnabled == true)
         }
+    }
+
+    /// A gain of a few bytes and small questions: no "2.5 KB → 2.5 KB" and nothing to tick.
+    @Test(arguments: [
+        ("compactAlmost", signedBook, false), ("compactMayNotOpen", "GSHEET-001/pos_wont_open.xlsx", true),
+    ])
+    func almostNothingToTake(name: String, fixture: String, mayNotOpen: Bool) async throws {
+        let stand = try await Stand(fixture, threshold: .standard)
+        defer { stand.folder.remove() }
+        try stand.draw("found-\(name)", step: .found)
+        let shown = try stand.root(.en).shown
+        #expect(shown.chrome.primary?.action == .anotherBook)
+        #expect(!shown.chrome.steps.contains(.permissions), "a signature with no copy to consent to")
+        guard case .found(let screen) = shown.screen else { return }
+        let l = Localizer(language: .en)
+        #expect(screen.title == l.t(.simpleCompactTitle) && screen.sizes == nil)
+        #expect(screen.lines.first?.text == l.t(.simpleCompactAlmost))
+        #expect((screen.lines.last?.kind == .warning) == mayNotOpen)
+        // the advanced view still saves it
+        #expect(stand.model?.canSave == true)
     }
 
     /// The copy itself is a book with nothing left to take.

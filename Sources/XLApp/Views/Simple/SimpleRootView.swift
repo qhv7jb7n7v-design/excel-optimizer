@@ -67,7 +67,8 @@ struct SimpleRootView: View {
         let screen = model?.planScreen(source: source, language: language)
         let hasMacros = SimplePresenter.hasMacros(report)
         let step = desk.step(of: model)
-        let finding = presenter.finding(policy: policy, unavailable: unavailable, screen: screen, plan: plan)
+        let finding = presenter.finding(
+            policy: policy, unavailable: unavailable, screen: screen, plan: plan, threshold: desk.threshold)
         var input = SimpleChromeInput(
             step: step, finding: finding, plan: plan, screen: screen, fileName: source.name,
             notice: model?.notice, excelFailure: desk.excelFailure)

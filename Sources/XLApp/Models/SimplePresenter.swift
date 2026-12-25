@@ -49,7 +49,8 @@ struct SimplePresenter: Sendable {
 
     /// `unavailable` is that of the phase `.unavailable`; `screen` and `plan` are nil while the plan is being made.
     func finding(
-        policy: FormatPolicy, unavailable: OptimizeUnavailable?, screen: PlanScreen?, plan: SimplePlan?
+        policy: FormatPolicy, unavailable: OptimizeUnavailable?, screen: PlanScreen?, plan: SimplePlan?,
+        threshold: SimpleQuestions.Threshold = .standard
     ) -> SimpleFinding {
         if let refusal = Self.refusal(policy) { return .refused(refusal) }
         switch unavailable {
@@ -65,10 +66,24 @@ struct SimplePresenter: Sendable {
         guard let screen, let plan else { return .loading }
         // the only error over a plan is a damaged original
         if screen.banners.contains(where: { $0.kind == .error }) { return .refused(.corrupted) }
-        guard hasNothingToTake(screen, plan) else { return .optimizable }
-        // a module that failed might have found something: not "already compact"
-        if let banner = screen.banners.first(where: { $0.kind == .warning }) { return .noPlan(banner.text) }
-        return .compact
+        let failed = screen.banners.first { $0.kind == .warning }
+        if hasNothingToTake(screen, plan) {
+            // a module that failed might have found something: not "already compact"
+            return failed.map { .noPlan($0.text) } ?? .compact
+        }
+        return failed == nil && hasAlmostNothingToTake(screen, plan, threshold) ? .compact : .optimizable
+    }
+
+    /// All that is taken without asking is still selected, and the exact figure is too small to make a copy for. While
+    /// the figure is rough the screen stays as it is, so that it does not change there and back.
+    private func hasAlmostNothingToTake(
+        _ screen: PlanScreen, _ plan: SimplePlan, _ threshold: SimpleQuestions.Threshold
+    ) -> Bool {
+        guard plan.questions.allSatisfy({ $0.kind == .signature }), !plan.savesFaster, !screen.isLocked,
+            let total = screen.total, total.status == .exact,
+            screen.cards.allSatisfy({ $0.isSelected || !plan.automatic.contains($0.id) })
+        else { return false }
+        return !threshold.isWorthCopying(saved: total.savedBytes, sourceSize: total.sourceSize)
     }
 
     /// Nothing is offered to the simple view, or the exact figure says that a copy gains nothing. The signature is
@@ -121,11 +136,14 @@ struct SimplePresenter: Sendable {
             return SimpleFoundScreen(
                 title: string(.simpleNoPlanTitle), lines: [SimpleLine(text: words)], details: problems)
         case .compact:
-            // "nothing was found" is not true when the advanced view has something to offer
-            let isLeft = plan.map { !$0.advancedOnly.isEmpty || $0.advancedOnlyBytes > 0 } == true
+            // "nothing was found" is not true when a copy would gain a little or the advanced view has something
+            let isLeft =
+                screen?.canSave == true
+                || plan.map { !$0.advancedOnly.isEmpty || $0.advancedOnlyBytes > 0 } == true
             return SimpleFoundScreen(
                 title: string(.simpleCompactTitle),
-                lines: [SimpleLine(text: string(isLeft ? .simpleCompactAlmost : .simpleCompactText))],
+                lines: [SimpleLine(text: string(isLeft ? .simpleCompactAlmost : .simpleCompactText))]
+                    + (report.mayNotOpen ? [SimpleLine(kind: .warning, text: string(.simpleFoundMayNotOpenAsIs))] : []),
                 details: problems + [plan.flatMap(rest)].compactMap(\.self))
         case .optimizable:
             break
@@ -468,7 +486,9 @@ struct SimplePresenter: Sendable {
     // MARK: Frame
 
     func chrome(_ input: SimpleChromeInput) -> SimpleChromeModel {
-        let asks = input.plan?.needsPermissions == true || input.step == .permissions
+        // a compact workbook with a signature: there is nothing to consent to
+        let asks =
+            input.step == .permissions || input.finding != .compact && input.plan?.needsPermissions == true
         let steps = SimpleStep.allCases.filter { $0 != .permissions || asks }
         let row = buttons(input)
         let position = (steps.firstIndex(of: input.step) ?? 0) + 1

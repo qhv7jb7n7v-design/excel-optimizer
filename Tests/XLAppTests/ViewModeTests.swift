@@ -31,18 +31,25 @@ private struct MenuReader: View {
     let folder: Workfolder
     let session: AnalysisSession
     let model: OptimizationModel
-    let desk = SimpleDesk()
+    /// The books of the tests are of a few kilobytes: nothing in them is worth a question.
+    let desk = SimpleDesk(threshold: .zero)
     let ear = MenuEar()
     let defaults: UserDefaults
     private let suite = "xlopt-tests-" + UUID().uuidString
     private let window: NSWindow
 
-    init(_ fixture: String, mode: ViewMode? = nil) async throws {
+    /// `saved`: a copy is made before there is a window, so no panel comes.
+    init(_ fixture: String, mode: ViewMode? = nil, saved: Bool = false) async throws {
         folder = try Workfolder()
         let (session, found) = await openedSession(try folder.copy(fixture))
         self.session = session
         model = try #require(found)
         await model.settle()
+        if saved {
+            model.requestSave()
+            model.save(to: folder.url.appending(path: "copy.xlsx"))
+            await model.writeTask?.value
+        }
         defaults = try #require(UserDefaults(suiteName: suite))
         if let mode { defaults.set(mode.rawValue, forKey: ViewMode.key) }
         window = NSWindow(
@@ -78,6 +85,16 @@ private struct MenuReader: View {
         return window.contentView.map(split) == true
     }
 
+    /// The row of the sidebar of the advanced view.
+    var section: ReportScreen.Section? {
+        func table(_ view: NSView) -> NSTableView? {
+            view as? NSTableView ?? view.subviews.lazy.compactMap(table).first
+        }
+        guard let row = window.contentView.flatMap(table)?.selectedRow, let result = session.result else { return nil }
+        let sections = ReportPresenter(language: .en).screen(result).sections(withOptimization: true)
+        return sections.indices.contains(row) ? sections[row] : nil
+    }
+
     var step: SimpleStep { desk.step(of: model) }
     var question: SimpleQuestion? { desk.plan(for: model)?.questions.first { $0.id == "printer" } }
 
@@ -106,6 +123,24 @@ private let signedBook = "META-001/pos_printer_settings_signed.xlsx"
         await next.settle()
         #expect(!next.hasSidebar, "an unknown value is as none")
         next.close()
+    }
+
+    @Test func theAdvancedViewOpensAtTheCopy() async throws {
+        let plan = try await TestWindow(printerBook)
+        await plan.show(.advanced)
+        #expect(plan.section == .overview)
+        plan.close()
+        let saved = try await TestWindow(printerBook, saved: true)
+        defer { saved.close() }
+        #expect(saved.step == .copy && saved.model.phase.stage == .result)
+        await saved.show(.advanced)
+        #expect(saved.section == .optimize)
+    }
+
+    @Test(arguments: [OptimizeStage.writing, .result, .nothingToOptimize, .failed])
+    func theseStagesAreAboutTheCopy(stage: OptimizeStage) {
+        #expect(ReportView.isAboutCopy(stage))
+        #expect(!ReportView.isAboutCopy(.plan) && !ReportView.isAboutCopy(.unavailable))
     }
 
     @Test func theSwitchKeepsTheChoiceTheStepAndTheSignature() async throws {
