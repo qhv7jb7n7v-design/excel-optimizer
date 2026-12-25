@@ -912,7 +912,7 @@ struct L2StyleSearch {
             let filled = kept + count
             let limit = XMLEncodingSniffer.headBytes
             if head.count < limit { head.append(contentsOf: buffer[kept..<filled].prefix(limit - head.count)) }
-            if unlessPicture, !beginsAsMarkup { return false }
+            if unlessPicture, !beginsAsMarkup, L2KnownBytes(head).kind == .picture { return false }
             buffer.withUnsafeBufferPointer { look(UnsafeBufferPointer(rebasing: $0[..<filled]), seen: kept) }
             kept = buffer.withUnsafeMutableBytes { Self.keepEnd(of: $0, filled: filled) }
         }

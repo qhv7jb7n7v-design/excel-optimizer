@@ -144,6 +144,29 @@ def head_text(pkg, part):
     return None
 
 
+def for_printer(data):
+    """A DEVMODE (version 4.x, a size that can be), or the property list of a Mac."""
+    return (len(data) >= 72 and data[65] == 4 and 72 <= struct.unpack_from("<H", data, 68)[0] <= 1024
+            or b"<plist" in data[:HEAD].replace(b"\0", b""))
+
+
+# pictures, packages, the store of the data model: by the bytes, whatever the part is called
+KNOWN = re.compile(rb"\x89PNG\r\n\x1a\n|\xff\xd8\xff|GIF8|II\*\0|MM\0\*|II\xbc\x01|\xd7\xcd\xc6\x9a|[\x01\x02]\0\x09\0\0|\x1f\x8b\x08|%PDF-|glTF"
+                   rb"|\x01\0\0\0.{36} EMF|RIFF.{4}WEBP|BM.{4}\0{4}.{4}[\x0c\x28\x34\x38\x40\x6c\x7c]\0{3}|PK(?:\x03\x04|\x05\x06)|\xff\xfe"
+                   + re.escape("STREAM_STORAGE_SIGNATURE_)".encode("utf-16-le")), re.S)
+
+
+def is_unknown_binary(pkg, part):
+    low, kind = part.lower(), (pkg.content_type(part) or "").lower()
+    to = {r[3] for r in pkg.rels if not r[5] and (r[4] or "").lower() == low}
+    if (low == "[content_types].xml" or low.endswith((".rels", ".xml", ".vml", "/vbaproject.bin")) or to & set(R.RT_VBA)
+            or kind.endswith("xml") and not kind.startswith("image/") or "vmldrawing" in kind
+            or kind == "application/vnd.ms-office.vbaproject" or head_text(pkg, part) is not None):
+        return False
+    data = pkg.read(part, MAX_PART)
+    return bool(data) and not KNOWN.match(data) and not (to and to <= P.RT_PRINTER and kind == CT_PRINTER and for_printer(data))
+
+
 def how_to_read(pkg, part):
     """None: no name and no link can stand there; "office": every word counts; "data": data of the user, only what is
     spelled as Office spells it; "properties": only linkTarget; "vml"."""
@@ -152,7 +175,7 @@ def how_to_read(pkg, part):
         return None                                              # a word of a MIME type is no mention
     kind = (pkg.content_type(part) or "").lower()
     to = {r[3] for r in pkg.rels if not r[5] and (r[4] or "").lower() == low}
-    if to and to <= P.RT_PRINTER and kind == CT_PRINTER:
+    if to and to <= P.RT_PRINTER and kind == CT_PRINTER and for_printer(pkg.read(part, MAX_PART)):
         return None                                              # for the driver of a printer, not for Excel
     called = low.endswith((".xml", ".vml")) or kind.endswith("xml") and not kind.startswith("image/") or "vmldrawing" in kind
     loaded = any(not r[5] and (r[4] or "").lower() == low and r[3] not in RT_DATA for r in pkg.rels)
@@ -559,7 +582,8 @@ def controls(pkg):
     def add(s):
         s = s.casefold()                                          # also as it is: an accent that is noise must not join a name
         out.extend((s, fold(s)))
-    for part in control_parts(pkg):
+    known = control_parts(pkg)
+    for part in known + [p for p in sorted(pkg.parts) if p not in known and is_unknown_binary(pkg, p)]:
         s = pkg.read(part, MAX_PART)
         for text in (s.decode("latin-1"), *(s[k:].decode("utf-16-le", "replace") for k in (0, 1))):
             add(text)

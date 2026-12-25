@@ -450,8 +450,11 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
         #expect(found.kept == [.builtin, .hasExtension])
     }
 
-    @Test func uidInAnImageIsNotLookedFor() async throws {
-        let part = PackagePart("xl/media/image1.png", bare)
+    /// If it is one by its bytes: the type alone says nothing.
+    @Test(arguments: [true, false])
+    func uidInAnImageIsNotLookedFor(isPicture: Bool) async throws {
+        let head: [UInt8] = isPicture ? [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] : [1]
+        let part = PackagePart("xl/media/image1.png", bytes: head + Array(bare.utf8))
         let types = smallWorkbook()[0]
         let typed = String(decoding: types.data, as: UTF8.self)
             .replacingOccurrences(
@@ -469,7 +472,7 @@ private func expected(_ card: String) throws -> [String: [String: Any]] {
         parts.append(PackagePart("xl/styles.xml", Self.uid("xr:uid=\"\(guid)\"")))
         parts.append(part)
         let found = try await withFile(zip(parts), extension: "xlsx") { try await graph(at: $0) }
-        #expect(removed(found) == ["Foo"])
+        #expect(removed(found) == (isPicture ? ["Foo"] : []))
     }
 
     @Test func uidTwice() async throws {

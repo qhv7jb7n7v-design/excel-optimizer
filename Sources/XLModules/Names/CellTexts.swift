@@ -107,13 +107,16 @@ private final class CellTextPass: XMLEventHandler {
 /// as single bytes and as UTF-16 from both offsets, like the designer of a form (`VBAProject.mentionedInForms`).
 struct ControlSearch {
     /// A control holds its settings and maybe a picture.
-    private static let maxBytes = 32 << 20
+    static let maxBytes = 32 << 20
+    private static let piece = 1 << 20
     /// Bytes of keys compared and a fixed sum per key, seconds at most: only a part made for it needs more.
     private static let maxWork = 1 << 30
 
     private let names: NameTable
     /// By the first two bytes of a key, or its only one: the lengths of the keys that begin so.
     private var lengths = [[UInt16]](repeating: [], count: 1 << 16)
+    /// What two pieces share, so that no name is cut: the longest key in UTF-16. Even, so UTF-16 stays in step.
+    private var overlap = 16
     private var work = 0
     private(set) var found: Set<Int> = []
 
@@ -122,6 +125,7 @@ struct ControlSearch {
         for text in 0..<names.textCount {
             let key = names.key(ofText: text)
             guard let first = key.first, let length = UInt16(exactly: key.count) else { continue }
+            overlap = max(overlap, 2 * key.count + 16)
             if key.count == 1 {
                 for second in 0..<256 { add(length, at: Int(first) << 8 | second) }
             } else {
@@ -138,13 +142,22 @@ struct ControlSearch {
     mutating func look(in source: some ByteSource) throws -> Bool {
         var bytes: [UInt8] = []
         var buffer = [UInt8](repeating: 0, count: 64 << 10)
+        var total = 0
         while true {
             let count = try buffer.withUnsafeMutableBytes { try source.read(into: $0) }
             if count == 0 { break }
+            total += count
+            if total > Self.maxBytes { return false }
             bytes += buffer[..<count]
-            if bytes.count > Self.maxBytes { return false }
             try Task.checkCancellation()
+            guard bytes.count >= Self.piece else { continue }
+            guard try look(inPiece: bytes) else { return false }
+            bytes.removeFirst(max(0, bytes.count - overlap) & ~1)
         }
+        return try look(inPiece: bytes)
+    }
+
+    private mutating func look(inPiece bytes: [UInt8]) throws -> Bool {
         var readings = [String(String.UnicodeScalarView(bytes.map { Unicode.Scalar($0) }))]
         for start in 0...1 {
             let units = stride(from: start, to: bytes.count - 1, by: 2).map {

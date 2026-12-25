@@ -58,6 +58,28 @@
   "renumber": {},
   "warnings": []
  },
+ "neg_binary_called_picture.xlsx": {
+  "blockers": [],
+  "keptNames": [
+   "InControl",
+   "InFont",
+   "InOle",
+   "InProperty"
+  ],
+  "mustCatch": [
+   "InControl",
+   "InFont",
+   "InOle",
+   "InProperty"
+  ],
+  "note": "a part is no picture because the package says so: its bytes decide",
+  "removedLinks": [],
+  "removedNames": [
+   "Plain"
+  ],
+  "renumber": {},
+  "warnings": []
+ },
  "neg_builtin_names.xlsx": {
   "blockers": [],
   "keptNames": [
@@ -830,6 +852,19 @@
    "vba",
    "vbaUnreadable"
   ]
+ },
+ "pos_binary_known.xlsx": {
+  "blockers": [],
+  "keptNames": [],
+  "note": "what the bytes call a picture, a package or a DEVMODE is not searched",
+  "removedLinks": [],
+  "removedNames": [
+   "InDevmode",
+   "InPng",
+   "InZip"
+  ],
+  "renumber": {},
+  "warnings": []
  },
  "pos_chain.xlsx": {
   "blockers": [],

@@ -508,7 +508,7 @@ private struct Incoming: Sendable {
         }
     }
 
-    /// What Excel hands to the driver of a printer, whatever is written there: the type has to say so as well.
+    /// What Excel hands to the driver of a printer: every relationship and the type say so. The bytes have to as well.
     func isForPrinter(_ name: String, _ type: String) -> Bool {
         type.hasSuffix("officedocument.spreadsheetml.printersettings") && kinds[name] == ["printerSettings"]
     }
@@ -584,6 +584,15 @@ private struct PartStart {
         return isOpen || (index > first && bytes.count == length)
     }
 
+    var known: L2KnownBytes { L2KnownBytes(bytes ?? []) }
+
+    /// A `DEVMODE`, or the property list of a Mac, whose DTD no reader here takes. Nothing at all is no loss.
+    var isForPrinter: Bool {
+        guard let bytes else { return false }
+        return bytes.isEmpty || known.isDevmode
+            || isMarkup && String(decoding: bytes.filter { $0 != 0 }, as: UTF8.self).contains("<plist")
+    }
+
     /// Other programs begin a drawing in SVG with a DTD; Excel loads no part with one.
     var isDrawingWithDTD: Bool {
         let words = String(decoding: (bytes ?? []).filter { $0 != 0 }, as: UTF8.self).split(
@@ -598,7 +607,11 @@ private struct PartStart {
 /// What the copy says about removed names, part by part: formulas, macros, queries and hyperlinks. For the check of a
 /// write and for `xlopt validate`.
 struct CopyMentions: Sendable {
-    enum Content { case formulas, macros, queries, controls, relationships, other }
+    enum Content {
+        case formulas, macros, queries, relationships, other
+        /// The state of a control, and whatever nobody can tell from its first bytes.
+        case controls
+    }
 
     enum Reading {
         case read(RemovedNames.Found, leadsElsewhere: Bool)
@@ -642,17 +655,32 @@ struct CopyMentions: Sendable {
             return .macros
         }
         let isControl = isControl(name, type)
-        if links.isForPrinter(name, type) { return isControl ? .controls : .other }
+        if links.isForPrinter(name, type), PartStart(part, in: copy).isForPrinter {
+            return isControl ? .controls : .other
+        }
         if isMarkup(name, type) {
             // an empty item of data has nothing to say; an empty part of the workbook is damage
             return isUserData(part) && PartStart(part, in: copy).isEmpty ? .other : .formulas
         }
         let start = PartStart(part, in: copy)
-        guard start.isMarkup, !(start.isDrawingWithDTD && !links.loaded.contains(name)) else {
+        guard start.isMarkup else {
+            if isControl { return .controls }
+            if links.customXML.contains(name) { return .queries }
+            return start.isEmpty || !Self.isSearched(start) ? .other : .controls
+        }
+        if start.isDrawingWithDTD, !links.loaded.contains(name) {
             return isControl ? .controls : links.customXML.contains(name) ? .queries : .other
         }
         // also if it is called a control: the name of a part is no reason to miss the formulas of a chart
         return .formulas
+    }
+
+    /// Of a part that is no text.
+    private static func isSearched(_ start: PartStart) -> Bool {
+        switch start.known.kind {
+        case .picture, .packed: false
+        case .compound, .unknown: true
+        }
     }
 
     /// The saved state of a control, by any sign; `activeX1.bin` is enough.
@@ -707,8 +735,23 @@ struct CopyMentions: Sendable {
             try reader.read(open(part, in: copy), limits: limits)
             return .read(reader.found, leadsElsewhere: false)
         case .macros: return try macros(part, names, positions, limit)
-        case .queries: return try queries(part, names, RemovedNames.Found(limit: limit))
-        case .controls: return .read(try controls(part, names, RemovedNames.Found(limit: limit)), leadsElsewhere: false)
+        case .queries:
+            var known = RemovedNames.Found(limit: limit)
+            let start = PartStart(part, in: copy)
+            if !start.isMarkup, Self.isSearched(start) { known = try controls(part, names, known) }
+            let inQueries = try queries(part, names, known)
+            if case .unreadable = inQueries, !known.isEmpty { return .read(known, leadsElsewhere: false) }
+            return inQueries
+        case .controls:
+            let isCompound = PartStart(part, in: copy).known.kind == .compound
+            let isControl = isControl(part.asciiLowercased, contentTypes.contentType(of: part)?.lowercased() ?? "")
+            // macros under the name of something else
+            if isCompound, !isControl, case .project = VBAReader.read(part, in: copy, limits: limits) {
+                return try macros(part, names, positions, limit)
+            }
+            let known = RemovedNames.Found(limit: limit)
+            return .read(
+                try controls(part, names, known, mayBeDocument: isCompound && !isControl), leadsElsewhere: false)
         case .other: return .read(RemovedNames.Found(), leadsElsewhere: false)
         }
     }
@@ -723,17 +766,41 @@ struct CopyMentions: Sendable {
     }
 
     /// A control holds its settings and maybe a picture; a larger one is not read.
-    private static let maxControlBytes: Int64 = 32 << 20
+    private static let maxControlBytes = 32 << 20
+    private static let binaryPiece = 1 << 20
+    /// The end of a piece is read again with the next one: longer than any name in UTF-16.
+    private static let binaryOverlap = 4 << 10
 
+    /// - Parameter mayBeDocument: a compound file past the limit is a document of another program, not a control.
     private func controls(
-        _ part: PartName, _ names: RemovedNames, _ known: RemovedNames.Found
+        _ part: PartName, _ names: RemovedNames, _ known: RemovedNames.Found, mayBeDocument: Bool = false
     ) throws(SheetFormError) -> RemovedNames.Found {
         var found = known
-        do throws(PartReadError) {
-            names.find(inBinary: try copy.stream(part).readAll(maxBytes: Self.maxControlBytes), &found)
-        } catch {
+        let source = try open(part, in: copy)
+        var buffer = [UInt8](repeating: 0, count: Self.binaryPiece)
+        var (filled, total) = (0, 0)
+        while !found.isFull {
             if Task.isCancelled { throw .cancelled }
-            throw .unreadable(row: nil)
+            var outcome: Result<Int, PartReadError> = .success(0)
+            buffer.withUnsafeMutableBytes { all in
+                do throws(PartReadError) {
+                    outcome = .success(try source.read(into: UnsafeMutableRawBufferPointer(rebasing: all[filled...])))
+                } catch {
+                    outcome = .failure(error)
+                }
+            }
+            guard case .success(let count) = outcome else { throw .unreadable(row: nil) }
+            filled += count
+            total += count
+            if total > Self.maxControlBytes {
+                if mayBeDocument { break }
+                throw .unreadable(row: nil)
+            }
+            guard count == 0 || filled == buffer.count else { continue }
+            names.find(inBinary: Array(buffer[..<filled]), &found)
+            if count == 0 { break }
+            buffer.replaceSubrange(0..<Self.binaryOverlap, with: Array(buffer[(filled - Self.binaryOverlap)...]))
+            filled = Self.binaryOverlap
         }
         return found
     }

@@ -1,5 +1,6 @@
 // Which parts besides the sheets are read for names and links (NAME-001, 2.2; LINK-001, 2.2). The name and the content
-// type of a part may only add it: what they do not call XML is judged by its first bytes.
+// type of a part may only add it: what they do not call XML is judged by its first bytes, and what those do not tell is
+// searched as binary.
 
 import XLCore
 import XLPackage
@@ -10,6 +11,8 @@ struct MentionParts {
         case document
         /// Data of the user: with a root of its own, only formulas and what stands on elements of Office count.
         case data
+        /// Not text, and its bytes do not say what: any name in them counts.
+        case binary
     }
 
     /// What such a relationship leads to is no part of the workbook for Excel: data, properties of data, pictures.
@@ -23,8 +26,7 @@ struct MentionParts {
     private let package: any ReadOnlyPackage
     /// Parts with a relationship of any other kind.
     private let ofWorkbook: Set<PartName>
-    /// Settings of a printer by every relationship and by the type: nobody looks for names there, and a Mac may write
-    /// them as a property list, whose DTD no reader here takes.
+    /// Settings of a printer by every relationship and by the type. If the bytes agree, nobody looks for names there.
     private let printerSettings: Set<PartName>
 
     init(_ package: any ReadOnlyPackage, _ context: AnalysisContext) {
@@ -52,17 +54,20 @@ struct MentionParts {
         guard part.relationshipsSource == nil, part.asciiLowercased != PartName.contentTypes.asciiLowercased else {
             return nil
         }
-        if printerSettings.contains(part) { return nil }
         let isCalledXML = isCalledXML(part)
         let reading: Reading =
             isCalledXML && !Self.isCustomXML(part) || ofWorkbook.contains(part) ? .document : .data
-        if isCalledXML, reading == .document { return reading }
+        let isCalledPrinter = printerSettings.contains(part)
+        if isCalledXML, reading == .document, !isCalledPrinter { return reading }
         // what cannot be read has to be found unreadable by whoever reads all of it
         guard let head = try head(of: part) else { return reading }
         // an item of data without a byte mentions nothing; one with broken markup may
         if head.isEmpty { return nil }
+        if isCalledPrinter, Self.isForPrinter(head) { return nil }
         if isCalledXML { return reading }
-        guard Self.mayBeXML(head) else { return nil }
+        guard Self.mayBeXML(head) else {
+            return KnownBytes.isPicture(head) || KnownBytes.isPacked(head) ? nil : .binary
+        }
         // drawings of other programs come with a DTD, which no part of a workbook may have
         return reading == .data && Self.isPictureWithDTD(head) ? nil : reading
     }
@@ -76,7 +81,7 @@ struct MentionParts {
     }
 
     /// nil: it cannot be read.
-    private func head(of part: PartName) throws -> [UInt8]? {
+    func head(of part: PartName) throws -> [UInt8]? {
         var head = [UInt8](repeating: 0, count: Self.headBytes)
         var count = 0
         do {
@@ -120,6 +125,12 @@ struct MentionParts {
         return stride(from: bytes.startIndex, through: bytes.endIndex - width, by: width).map { start in
             (0..<width).allSatisfy { $0 == low || bytes[start + $0] == 0 } ? bytes[start + low] : nil
         }
+    }
+
+    /// A Mac may write a property list, whose DTD no reader here takes.
+    private static func isForPrinter(_ head: [UInt8]) -> Bool {
+        KnownBytes.isDevmode(head)
+            || mayBeXML(head) && String(decoding: head.filter { $0 != 0 }, as: UTF8.self).contains("<plist")
     }
 
     private static func isPictureWithDTD(_ head: [UInt8]) -> Bool {

@@ -105,9 +105,14 @@ enum UseScanner {
         let kinds = MentionParts(package, context)
         var others: [PartName] = []
         var data: Set<PartName> = []
+        var binary: [PartName] = []
         for part in context.index.parts where part != workbook && !sheets.contains(part) {
             try Task.checkCancellation()
             guard let reading = try kinds.reading(of: part) else { continue }
+            guard reading != .binary else {
+                binary.append(part)
+                continue
+            }
             others.append(part)
             if reading == .data { data.insert(part) }
         }
@@ -151,7 +156,12 @@ enum UseScanner {
             try addQueries(to: &mentions, names, package, context, others.filter(MentionParts.isCustomXML))
             try addMacros(to: &mentions, names, package, context)
         }
-        try addControls(to: &mentions, search.names, package, context)
+        let controls = controls(context)
+        mentions.hasBinaryControls = !controls.isEmpty
+        if let names = search.names {
+            let rest = Set(binary).subtracting(controls).subtracting(projects(context)).sorted()
+            try addBinary(to: &mentions, names, controls: controls, others: rest, kinds, package, context)
+        }
         mentions.unreadable.sort()
         mentions.places.sort { $0.part < $1.part }
         return (mentions, main)
@@ -305,55 +315,59 @@ enum UseScanner {
         mentions.queries.formUnion(collector.finish().texts)
     }
 
-    private static func addMacros(
-        to mentions: inout BookMentions, _ names: NameTable, _ package: any ReadOnlyPackage,
-        _ context: AnalysisContext
-    ) throws {
-        var projects = Set(
+    /// The macros of the workbook by the name, the type or the relationship.
+    private static func projects(_ context: AnalysisContext) -> Set<PartName> {
+        let projects = Set(
             context.index.parts.filter {
                 $0.asciiLowercased.hasSuffix("/vbaproject.bin")
                     || context.graph.contentTypes.contentType(of: $0)?.lowercased()
                         == "application/vnd.ms-office.vbaproject"
             })
+        return projects.union(
+            context.graph.relationships.compactMap {
+                $0.kind.rawValue == "ms:vbaProject" ? $0.target.partName : nil
+            })
+    }
+
+    private static func addMacros(
+        to mentions: inout BookMentions, _ names: NameTable, _ package: any ReadOnlyPackage,
+        _ context: AnalysisContext
+    ) throws {
+        let projects = projects(context)
         for relationship in context.graph.relationships where relationship.kind.rawValue == "ms:vbaProject" {
             mentions.hasMacros = true
-            if case .part(let part) = relationship.target {
-                projects.insert(part)
-            } else {
-                mentions.macrosAreUnreadable = true
-            }
+            if relationship.target.partName == nil { mentions.macrosAreUnreadable = true }
         }
         guard !projects.isEmpty else { return }
         mentions.hasMacros = true
-        let collector = WordCollector(WordSearch(names: names, hasLinks: false))
         for part in projects.sorted() {
             switch VBAReader.read(part, in: package, limits: context.limits) {
-            case .project(let project):
-                for module in project.modules { collector.other(module) }
-                guard project.hasForms else { continue }
-                let keys = (0..<names.textCount).map { String(decoding: names.key(ofText: $0), as: UTF8.self) }
-                let fold = { (text: String) in String(decoding: NameKey.ofBinary(text), as: UTF8.self) }
-                guard let found = project.mentionedInForms(keys, fold: fold) else { throw CancellationError() }
-                for (text, isFound) in found.enumerated() where isFound { mentions.macros.insert(text) }
+            case .project(let project): try add(project, to: &mentions, names)
             case .unreadable(let defect):
                 if defect == .cancelled { throw CancellationError() }
                 mentions.macrosAreUnreadable = true
             }
         }
-        mentions.macros.formUnion(collector.finish().texts)
     }
 
-    /// The saved state of a control, by the name `activeXN.bin`, the content type or the relationship: searched as the
-    /// designer of a form.
-    private static func addControls(
-        to mentions: inout BookMentions, _ names: NameTable?, _ package: any ReadOnlyPackage,
-        _ context: AnalysisContext
-    ) throws {
+    private static func add(_ project: VBAProject, to mentions: inout BookMentions, _ names: NameTable) throws {
+        let collector = WordCollector(WordSearch(names: names, hasLinks: false))
+        for module in project.modules { collector.other(module) }
+        mentions.macros.formUnion(collector.finish().texts)
+        guard project.hasForms else { return }
+        let keys = (0..<names.textCount).map { String(decoding: names.key(ofText: $0), as: UTF8.self) }
+        let fold = { (text: String) in String(decoding: NameKey.ofBinary(text), as: UTF8.self) }
+        guard let found = project.mentionedInForms(keys, fold: fold) else { throw CancellationError() }
+        for (text, isFound) in found.enumerated() where isFound { mentions.macros.insert(text) }
+    }
+
+    /// The saved state of a control, by the name `activeXN.bin`, the content type or the relationship.
+    private static func controls(_ context: AnalysisContext) -> [PartName] {
         let linked = Set(
             context.graph.relationships.compactMap { relationship in
                 relationship.kind.rawValue == "ms:activeXControlBinary" ? relationship.target.partName : nil
             })
-        let controls = context.index.parts.filter { part in
+        return context.index.parts.filter { part in
             if linked.contains(part)
                 || context.graph.contentTypes.contentType(of: part)?.lowercased() == "application/vnd.ms-office.activex"
             {
@@ -365,10 +379,34 @@ enum UseScanner {
             }
             return name[start.upperBound...].dropLast(4).allSatisfy { $0.isASCII && $0.isNumber }
         }
-        mentions.hasBinaryControls = !controls.isEmpty
-        guard let names, !controls.isEmpty else { return }
+    }
+
+    /// Controls and parts nothing is known of: searched as the designer of a form.
+    private static func addBinary(
+        to mentions: inout BookMentions, _ names: NameTable, controls: [PartName], others: [PartName],
+        _ kinds: MentionParts, _ package: any ReadOnlyPackage, _ context: AnalysisContext
+    ) throws {
+        guard !controls.isEmpty || !others.isEmpty else { return }
         var search = ControlSearch(names)
         for part in controls {
+            let isRead = try read(part, package) { try search.look(in: package.stream(part)) }
+            if isRead != true { mentions.unreadable.append(part) }
+        }
+        for part in others {
+            if let head = try kinds.head(of: part), KnownBytes.isCompoundFile(head) {
+                switch VBAReader.read(part, in: package, limits: context.limits) {
+                case .project(let project):
+                    mentions.hasMacros = true
+                    try add(project, to: &mentions, names)
+                    continue
+                case .unreadable(let defect):
+                    if defect == .cancelled { throw CancellationError() }
+                }
+                // so large it is a document of another program, and those are common
+                if let size = context.index.entry(for: part)?.uncompressedSize, size > ControlSearch.maxBytes {
+                    continue
+                }
+            }
             let isRead = try read(part, package) { try search.look(in: package.stream(part)) }
             if isRead != true { mentions.unreadable.append(part) }
         }
