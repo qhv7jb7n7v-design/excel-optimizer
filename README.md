@@ -7,7 +7,10 @@
 До версии 0.5 программа называлась Excel Optimizer. Excel – товарный знак Microsoft; SheetSlim не связан с Microsoft и
 не одобрен ею.
 
-## Что умеет версия 1.0 «Стабильная»
+## Что умеет версия 1.1 «Простой вид»
+
+Приложение ведёт по шагам: книга, что нашли, разрешения, копия. Все операции и отчёты по отдельности — в расширенном
+виде. Книги, которые Excel не открывает, программа не чинит, но называет причину, если знает её.
 
 Создаёт уменьшенную копию книги:
 
@@ -22,7 +25,8 @@
 - **неиспользуемые стили ячеек** удаляет; в книгах с макросами — только с подтверждением;
 - **одинаковые стили ячеек** объединяет — только с подтверждением.
 
-Экономия видна до записи: «Обзор» говорит, на сколько примерно можно уменьшить файл, а план показывает итог выбора.
+Экономия видна до записи: в простом виде — на шаге «Что нашли», в расширенном «Обзор» говорит, на сколько примерно можно
+уменьшить файл, а план показывает итог выбора.
 Суммы экономии по отдельности, для выбранных и для всех предложенных операций, – под «Как посчитано». Копия проверяется
 перед сохранением. Если операция меняла ячейки, строки, столбцы или правила, листы копии сравниваются с исходным файлом:
 значения, формулы, видимое оформление. Удалённые имена и связи ещё раз ищутся во всей копии. При отличиях копия не
@@ -41,12 +45,12 @@
 - **картинки:** формат, размер, разрешение, точные дубликаты и внешние картинки;
 - **стили:** сколько в книге стилей и форматов и сколько места занимает их таблица;
 - **проблемы** — по темам, с объяснением «чем грозит» и «что делать»: потерянные ссылки в формулах, следы выгрузки из
-  Google Sheets, причины, из-за которых Excel может не открыть книгу. Формулы программа не исправляет.
+  Google Sheets, 35 причин, из-за которых Excel может не открыть книгу. Исправлять их программа не умеет.
 
 Отчёт анализа и отчёт об оптимизации можно сохранить в Markdown (на языке интерфейса) или JSON. То же самое делает
 командная строка `xlopt`; ещё она сравнивает две книги (`xlopt validate`).
 
-| Формат | Что доступно в 1.0 |
+| Формат | Что доступно в 1.1 |
 | --- | --- |
 | .xlsx, .xlsm, .xltx, .xltm | полный анализ, в том числе Strict Open XML; оптимизация |
 | .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки. Диапазоны, правила, имена, связи, стили и формулы не проверяются и не меняются, `xlopt validate` такие книги не сравнивает |
@@ -159,10 +163,13 @@ shasum -a 256 -c SHA256SUMS --ignore-missing
 Подробная справка: что делает каждая операция, чем рискуете и что значат отказы — [docs/help/ru.md](docs/help/ru.md).
 
 **Приложение.** Перетащите файл Excel в окно или нажмите «Выбрать файл…» (⌘O). Можно также открыть книгу в Finder через
-«Открыть в программе → SheetSlim». Анализ можно отменить клавишей Esc. Каждое окно показывает свой файл, новое
-окно — ⌘N. К операциям ведёт кнопка «Оптимизировать книгу…» на «Обзоре» (⇧⌘O), копию сохраняет ⌘S. Сохранить отчёт
-анализа: «Файл → Экспорт отчёта → Markdown…» (⇧⌘E) или «JSON…». Отчёт об оптимизации — там же, в подменю «Отчёт
-оптимизации», или с экрана результата.
+«Открыть в программе → SheetSlim» или нажать «Взять книгу, открытую в Excel…» (macOS попросит разрешить управление Excel,
+это необязательно). Дальше нажимайте «Далее» и в конце «Сохранить копию…». Анализ можно отменить клавишей Esc. Каждое окно
+показывает свой файл, новое окно — ⌘N.
+
+Расширенный вид — ⌘2, обратно в простой — ⌘1. В расширенном к операциям ведёт кнопка «Оптимизировать книгу…» на «Обзоре»
+(⇧⌘O), копию сохраняет ⌘S. Сохранить отчёт анализа: «Файл → Экспорт отчёта → Markdown…» (⇧⌘E) или «JSON…». Отчёт об
+оптимизации — там же, в подменю «Отчёт оптимизации», или с экрана результата.
 
 **Командная строка.**
 
@@ -305,6 +312,8 @@ Excel перенумеровывает стили и общие строки. К
 
 - Файлы не покидают Mac: у приложения нет доступа к сети, телеметрии и журналов нет.
 - Исходный файл открывается только для чтения. Приложение не может сохранить отчёт поверх анализируемой книги.
+- Команда «Взять книгу, открытую в Excel…» требует разрешения macOS управлять Excel. Оно шире, чем нужно: программа только
+  узнаёт, где лежит книга и сохранены ли изменения. Без разрешения работает всё, кроме этой команды.
 - **Сохранённый отчёт (Markdown или JSON) содержит имя файла, имена листов, таблиц и сводных таблиц, кодовые имена VBA,
   до 200 неиспользуемых имён, до пяти имён стилей, адреса ячеек с проблемами и SHA-256 книги.** Путь к файлу и значения
   ячеек в отчёт не попадают. Адреса внешних связей и внешних картинок заменены хешами, ключ для них новый при каждом
@@ -499,7 +508,10 @@ A macOS app that analyzes Excel files and safely makes them smaller without chan
 Up to version 0.5 the app was called Excel Optimizer. Excel is a trademark of Microsoft; SheetSlim is not affiliated with
 or endorsed by Microsoft.
 
-### What version 1.0 "Stable" does
+### What version 1.1 "Simple View" does
+
+The app leads you through steps: workbook, findings, permissions, copy. All the operations and reports one by one are in the
+advanced view. The app does not repair workbooks that Excel does not open, but it names the reason if it knows it.
 
 It makes a smaller copy of a workbook:
 
@@ -515,12 +527,12 @@ It makes a smaller copy of a workbook:
 - **unused cell styles** are removed; in workbooks with macros, only with confirmation;
 - **identical cell styles** are merged, only with confirmation.
 
-The saving is shown before writing: the “Overview” says roughly how much smaller the file can be, and the plan gives the
-total of the selection. Two sums of the savings of each operation alone, for the selected operations and for all the
-offered ones, are under “How it is counted”. The copy is checked before it is saved. If an operation changed cells,
-rows, columns or rules, the sheets of the copy are compared with the original file: values, formulas, visible
-formatting. Removed names and links are searched for once more in the whole copy. If anything differs, the copy is not
-saved.
+The saving is shown before writing: in the simple view on the “Findings” step; in the advanced view the “Overview” says
+roughly how much smaller the file can be, and the plan gives the total of the selection. Two sums of the savings of each
+operation alone, for the selected operations and for all the offered ones, are under “How it is counted”. The copy is
+checked before it is saved. If an operation changed cells, rows, columns or rules, the sheets of the copy are compared
+with the original file: values, formulas, visible formatting. Removed names and links are searched for once more in the
+whole copy. If anything differs, the copy is not saved.
 
 Sheets without data are not changed by default. Cleaning them is a separate operation with a confirmation: if a sheet is
 a blank form or a template, its formats set in advance are lost. In workbooks with macros, removing cells and formats
@@ -535,12 +547,12 @@ Before anything is written, the app shows:
 - **images:** format, size, resolution, exact duplicates and external images;
 - **styles:** how many styles and formats the workbook has and how much space their table takes;
 - **problems** — by topic, with what each can lead to and what to do: lost references in formulas, traces of an export
-  from Google Sheets, reasons why Excel may not open the workbook. The app does not repair formulas.
+  from Google Sheets, 35 reasons why Excel may not open the workbook. The app cannot fix them.
 
 The analysis report and the optimization report can be saved as Markdown (in the interface language) or JSON. The `xlopt`
 command line does the same; it also compares two workbooks (`xlopt validate`).
 
-| Format | In 1.0 |
+| Format | In 1.1 |
 | --- | --- |
 | .xlsx, .xlsm, .xltx, .xltm | full analysis, Strict Open XML included; optimization |
 | .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization. Ranges, rules, names, links, styles and formulas are neither checked nor changed, and `xlopt validate` does not compare such workbooks |
@@ -649,11 +661,14 @@ example with `curl -LO <file address from the Releases page>`.
 
 Full help — what each operation does, what you risk and what a refusal means: [docs/help/en.md](docs/help/en.md).
 
-**The app.** Drag an Excel file into the window or click “Choose File…” (⌘O). You can also use Open With → Excel
-Optimizer in Finder. Esc cancels the analysis. Each window shows its own file; ⌘N opens a new one. “Optimize the
-Workbook…” on the “Overview” (⇧⌘O) leads to the operations, and ⌘S saves the copy. To save the analysis report: File →
-Export Report → Markdown… (⇧⌘E) or JSON…. The optimization report is there too, in the Optimization Report submenu, and
-on the result screen.
+**The app.** Drag an Excel file into the window or click “Choose File…” (⌘O). You can also use Open With → SheetSlim in
+Finder, or click “Use the Workbook Open in Excel…” (macOS asks for permission to control Excel; you may refuse). Then click
+“Next” and, at the end, “Save the Copy…”. Esc cancels the analysis. Each window shows its own file; ⌘N opens a new one.
+
+⌘2 opens the advanced view, ⌘1 returns to the simple one. In the advanced view, “Optimize the Workbook…” on the
+“Overview” (⇧⌘O) leads to the operations, and ⌘S saves the copy. To save the analysis report: File → Export Report →
+Markdown… (⇧⌘E) or JSON…. The optimization report is there too, in the Optimization Report submenu, and on the result
+screen.
 
 **The command line.**
 
@@ -798,6 +813,8 @@ sheets that differ.
 
 - Files never leave your Mac: the app has no network access, no telemetry and no logs.
 - The source file is opened read-only. The app cannot save a report over the workbook it analyzes.
+- The command “Use the Workbook Open in Excel…” needs the macOS permission to control Excel. It is wider than needed: the app
+  only learns where the workbook is and whether its changes are saved. Without it everything but this command works.
 - **A saved report (Markdown or JSON) contains the file name, the names of sheets, tables and PivotTables, VBA code
   names, up to 200 unused defined names, up to five style names, the addresses of cells with problems and the SHA-256 of
   the workbook.** The file path and cell values are not included. Addresses of external links and external images are

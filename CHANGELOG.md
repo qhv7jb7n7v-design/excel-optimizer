@@ -5,6 +5,61 @@
 
 All notable changes by version. Full release notes (RU/EN) are in [docs/release-notes/](docs/release-notes/).
 
+## [1.1.0]
+
+«Простой вид»: программа ведёт по шагам и называет причину, по которой Excel может не открыть книгу. Новых операций нет,
+чинить книги она пока не умеет. / “Simple View”: the app leads you through steps and names the reason why Excel may not
+open a workbook. There are no new operations, and it cannot repair workbooks yet.
+
+### Приложение / The app
+
+- Простой вид: «Книга → Что нашли → Разрешения → Копия». Он открывается первым у всех. Прежний вид называется
+  расширенным: переключатель вверху окна, ⌘1 и ⌘2 в меню «Вид». / The simple view: “Workbook → Findings → Permissions →
+  Copy”. It opens first for everyone. The former view is called advanced: a switch at the top of the window, ⌘1 and ⌘2
+  in the “View” menu.
+- В простом виде программа задаёт не больше четырёх вопросов (и ещё один о подписи, если книга подписана). Последствие
+  написано в той же строке, отметка и есть согласие. Если выигрыш – несколько килобайт, программа не спрашивает и
+  говорит, что книга уже компактная. / In the simple view the app asks four questions at most (and one more about the
+  signature if the workbook is signed). The consequence is in the same line, and a tick is the consent. For a gain of a
+  few kilobytes the app does not ask and says that the workbook is already compact.
+- «Взять книгу, открытую в Excel…» – на первом экране и в меню «Файл». Программа узнаёт у Excel, где лежит книга и
+  сохранены ли изменения, и открывает окно выбора на этом файле. macOS попросит разрешить управление Excel; без
+  разрешения всё остальное работает. / “Use the Workbook Open in Excel…” on the first screen and in the “File” menu. The
+  app learns from Excel where the workbook is and whether its changes are saved, and opens the file window on that file.
+  macOS asks for permission to control Excel; everything else works without it.
+- В окне подтверждений расширенного вида от отдельного действия можно отказаться: «Не делать это». / In the
+  confirmation window of the advanced view a single action can be refused: “Do not do this”.
+- Окна сохранения, отказа и отчёта открываются на той книге, к которой относятся, в том числе когда программа не
+  впереди. / The windows for saving, for refusals and for reports open on the workbook they belong to, also when the app
+  is not in front.
+- Если проверка не пропустила копию, экран, когда может, называет вероятную причину и предлагает сохранить без этого
+  действия. / If the check refuses the copy, the screen names the likely cause when it can and offers to save without
+  that action.
+
+### Анализ, оптимизация и проверка / Analysis, optimization and checks
+
+- 35 причин, по которым Excel может не открыть книгу: место, адреса и что делать. Они стоят первыми в простом виде, в
+  «Проблемах» и в отчёте. Книги `.xlsb` проверяются лишь отчасти. / 35 reasons why Excel may not open a workbook: the
+  place, the addresses and what to do. They come first in the simple view, in “Problems” and in the report. `.xlsb`
+  workbooks are checked only in part.
+- Число у операции – то, что она добавляет к обычному сжатию. Раньше у некоторых операций в него попадал и выигрыш от
+  сжатия листа. / The figure of an operation is what it adds to ordinary compression. Before, for some operations it
+  included the gain from compressing the sheet too.
+- Книги с безвредными остатками старых записей (`[trash]`) теперь копируются, остатки остаются как есть. / Workbooks with
+  harmless left-overs of old records (`[trash]`) are now copied, and the left-overs stay as they are.
+- Книгу с пробелом в имени файла листа (внутри книги, не в названии листа) можно только анализировать: Excel её не
+  открывает. 1.0 писала её копию. / A workbook with a space in the name of a sheet file (inside the workbook, not in the
+  name of the sheet) is open for analysis only: Excel does not open it. 1.0 wrote a copy of it.
+- В необычных книгах связь, имена, стили или миниатюра, которые нельзя безопасно удалить, реже мешают сохранить всю
+  копию: они остаются как есть. / In unusual workbooks a link, names, styles or a thumbnail that cannot be removed safely
+  keep the whole copy from being saved less often: they stay as they are.
+
+### xlopt
+
+- `optimize` с кодом 6 называет операции, из-за которых копия могла не пройти проверку, и подсказывает, как повторить без
+  них или только со сжатием. / `optimize` with code 6 names the operations the refusal may come from and suggests how to
+  run again without them or with compression only.
+
 ## [1.0.0]
 
 «Стабильная»: новых операций нет. Экраны понятнее, книги со множеством стилей анализируются быстрее, необычные файлы

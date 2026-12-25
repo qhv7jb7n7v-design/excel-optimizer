@@ -2,7 +2,7 @@
 
 [RU](ru.md) · **EN**
 
-This help describes version 1.0. What has changed is in the [release notes of 1.0.0](../release-notes/1.0.0.md#english).
+This help describes version 1.1. What has changed is in the [release notes of 1.1.0](../release-notes/1.1.0.md#english).
 
 - [What the app does](#what-the-app-does)
 - [Installation and first launch](#installation-and-first-launch)
@@ -37,7 +37,7 @@ What it cannot do:
 
 - remove sheets, images, table and slicer styles or the formats of rules. The analysis shows them, but they stay in the copy.
   Of the styles, only cell styles are removed, see [Styles](#styles);
-- repair formulas. The app shows the problems with them but does not fix them;
+- repair workbooks that Excel does not open, or correct formulas. The app shows what is wrong but does not fix it;
 - remove names and external links that the workbook uses;
 - reduce the resolution or quality of images;
 - promise that the workbook will open or calculate faster: we have not measured this. The one thing measured: the more
@@ -107,11 +107,14 @@ that the original file is not changed.
 
 Click “Use the Workbook Open in Excel…” on the first screen or in the “File” menu (in both views). The app asks Excel where
 the workbook in front is and opens the file window in its folder: click “Open” there. You can also choose another file. The
-first time, macOS asks whether SheetSlim may control Excel. In fact the app only learns the path of the workbook and whether
-its changes are saved: it does not start Excel and changes nothing in it. After you install a new version macOS may ask
-again. If you said no, turn the permission on in “System Settings → Privacy & Security → Automation”, or simply choose the
-file yourself. The file on the disk is read, so save the workbook in Excel first. A workbook that Excel opened directly from
-OneDrive or SharePoint cannot be taken this way: choose it in the OneDrive folder in Finder, or save a copy to your Mac.
+file on the disk is read, so save the workbook in Excel first. A workbook that Excel opened directly from OneDrive or
+SharePoint cannot be taken this way: choose it in the OneDrive folder in Finder, or save a copy to your Mac.
+
+The first time, macOS asks whether SheetSlim may control Excel. This permission is wider than needed: it allows full control
+of Excel, and macOS has no narrower one for Excel. The app only learns the path of the workbook and whether its changes are
+saved: it does not start Excel and changes nothing in it. You need not allow it: you can always choose the file yourself. To
+give the permission later or to take it back, go to “System Settings → Privacy & Security → Automation”. After you install a
+new version macOS may ask again.
 
 ### What the app does by itself
 
@@ -213,20 +216,23 @@ weight; **note** — good to know. Everything else the analysis noticed is folde
 
 ### “The workbook may not open in Excel”
 
-It means that the workbook has something with which Excel did not open a workbook in our tests: a reference to an
-external link that is not in the file, a reference to a deleted table column, or a Google Sheets formula written in a
-way Excel does not accept. This is a warning, not a verdict: first try to open the original workbook.
+It means that the workbook has something because of which Excel usually does not open a file or offers to repair it. The
+app knows 35 such reasons. For example: a sheet name or a text in a cell is too long, two merged areas overlap, a filter
+or a frozen area is written wrongly, a sheet is missing from the file. Besides these there are references to links and
+table columns that the workbook does not have, and Google Sheets formulas that Excel does not accept. This is a warning,
+not a verdict: first try to open the original workbook.
 
 - **It opens** — nothing needs to be done.
-- **It does not open** — do what is written under “What to do”: take the workbook from a backup, create it again in the
-  program it came from, or correct the formulas in Google Sheets and download it again.
+- **It does not open** — do what is written under “What to do”: for example, correct the named place in the program that
+  made the workbook, take a backup copy, or correct the formulas in Google Sheets and download the workbook again.
+  SheetSlim itself does not repair the workbook.
 
 Before a copy is saved the app repeats the warning, and `xlopt optimize` prints it before it writes. The cause is in the
-original workbook: the app does not change formulas, so the copy behaves the same. Names are the exception: if the cause
-is in a name that nothing uses, the [removal of unused names](#removal-of-unused-defined-names) may clear it. Check such
-a copy in Excel.
+original workbook, and the copy behaves the same. Names are the exception: if the cause is in a name that nothing uses,
+the [removal of unused names](#removal-of-unused-defined-names) may clear it. Check such a copy in Excel.
 
-The app does not know every cause: no warning does not mean that the workbook is sure to open.
+The app does not know every cause: no warning does not mean that the workbook is sure to open. `.xlsb` workbooks are
+checked only in part.
 
 ### Errors in formulas
 
@@ -524,12 +530,13 @@ workbook comes below. What this means is described in
 
 ### When the workbook cannot be optimized
 
-Instead of the sizes, the “Findings” step shows “This workbook cannot be optimized”, the reason, what to do and the button
-“Another workbook”. This happens with the old .xls format, a workbook with a password, a damaged file, a file written
-with errors, a file whose extension does not match the content, an add-in, a file that is not an Excel workbook, or a
-file that this version cannot read. In most cases it helps to open the file in Excel, save it
-again and open the new file here. For a workbook with a password, remove the password first. An add-in can only be
-inspected in the advanced view.
+Instead of the sizes, the “Findings” step shows “This workbook cannot be optimized”, the reason, what to do and the
+button “Another workbook”. This happens with the old .xls format, a workbook with a password, a damaged file, a file
+written with errors, a file whose extension does not match the content, an add-in, a file that is not an Excel workbook,
+or a file that this version cannot read. The same goes for a workbook in which the name of a sheet file inside it has a
+space: Excel does not open it (this is not about the name of the sheet). In most cases it helps to open the file in
+Excel, save it again and open the new file here. For a workbook with a password, remove the password first. An add-in
+can only be inspected in the advanced view.
 
 ### When the workbook is already compact
 
@@ -566,11 +573,13 @@ The copy is first written to a temporary file and appears in the chosen folder o
   refers to what is gone and that the cells look the same.
 
 The check does not replace opening the copy in Excel: the app does not see how Excel itself will show the workbook. That
-is why before a release we open copies of test and public workbooks in Excel. The copies made by version 0.5 were
-checked in the Russian Excel for Mac and, on one computer, in the Russian Excel for Windows (16.0.14334). No copy was
-damaged. One difference was found on Windows: in a test workbook whose sheet has a row height of its own, 17 rows
-without data became 1.1 points taller. Version 1.0 fixes this, but it has not been checked in Excel for Windows yet. Not
-checked: the English Excel, printing and macros on Windows, and the app with VoiceOver.
+is why before a release we open copies of test and public workbooks in Excel. The copies made by version 1.0 were
+checked in the Russian Excel for Mac, and none was damaged; version 1.1 wrote exactly the same copies of all the check
+workbooks that 1.0 copied too. In the Russian Excel for Windows (16.0.14334, one computer) the copies of version 0.5
+were checked: none was damaged either, but one difference was found: in a test workbook whose sheet has a row height of
+its own, 17 rows without data became 1.1 points taller. Version 1.0 fixes this, but versions 1.0 and 1.1 have not been
+checked in Excel for Windows yet. Not checked: the English Excel, printing and macros on Windows, and the app with
+VoiceOver.
 
 ### When the check refuses the copy in the simple view
 
