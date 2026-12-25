@@ -19,16 +19,23 @@ public struct ExecutionRequest: Sendable {
     /// something to change, ADR-0012 §4), the result is not committed and the run ends with
     /// `ExecutionError.nothingToGain` (the temporary file is removed, the target is never created).
     public let requireSaving: Bool
+    /// The second write of a repair: `source` is the corrected temporary file, this is the workbook the person
+    /// opened. The target is compared with it too, and it must not have changed until the commit.
+    public let origin: SourceOrigin?
+    /// Asked about the finished file after L1 and L2; what it finds ends the run with `auditFailed`.
+    public let audit: (any ResultAudit)?
 
     public init(
         plan: ExecutionPlan, granted: Set<WriteConfirmation>, destination: OutputDestination, source: URL,
-        requireSaving: Bool = false
+        requireSaving: Bool = false, origin: SourceOrigin? = nil, audit: (any ResultAudit)? = nil
     ) {
         self.plan = plan
         self.granted = granted
         self.destination = destination
         self.source = source
         self.requireSaving = requireSaving
+        self.origin = origin
+        self.audit = audit
     }
 }
 
@@ -100,7 +107,8 @@ public enum ExecutionError: Error, Sendable, Equatable {
     /// The rewriter wrote more or fewer bytes than the part has; found before L1.
     case rewriteLengthChanged(PartName)
     case rewriteFailed(PartName, RewriteError)
-    /// The rewriter's checks of the result found something (residue): nothing is committed.
+    /// The rewriter's checks of the result found something (residue), or `ExecutionRequest.audit` did (then
+    /// `resultAudit` of each gives its words back): nothing is committed.
     case auditFailed([RewriteAuditFailure])
 }
 
@@ -154,7 +162,8 @@ public enum Executor {
         // 2, 3. Target ≠ source, space on the target's volume
         let pipeline = try WritePipeline(
             source: source, package: package, limits: context.limits, sourceURL: request.source,
-            destination: request.destination, needed: package.file.size + spareBytes, hooks: hooks)
+            destination: request.destination, needed: package.file.size + spareBytes, origin: request.origin,
+            hooks: hooks)
         try pipeline.checkSpace()
         try checkCancellation()
 
@@ -237,6 +246,10 @@ public enum Executor {
         }
         l2 = hooks.l2(l2)
         if let l2, !l2.passed { throw .semanticsChanged(l2) }
+        if let audit = request.audit {
+            try checkCancellation()
+            try await pipeline.prove(by: audit, result: result, log: context.log)
+        }
         let validated = clock.now
         try checkCancellation()
 
@@ -273,8 +286,13 @@ public enum Executor {
             throw .nothingToGain(makeReport(committedAt: accounted))
         }
 
+        // 7d. The workbook the person opened is still the one that was corrected
+        let originFile = try pipeline.verifyOrigin()
+        try checkCancellation()
+
         // 8. Last checks and the commit; from here on cancellation is ignored: one rename, all or nothing
-        let protectionLosses = try pipeline.commit(copy, result: result, progress: progress)
+        let protectionLosses = try pipeline.commit(
+            copy, result: result, protection: originFile, progress: progress)
         let done = clock.now
 
         // 9. The report
