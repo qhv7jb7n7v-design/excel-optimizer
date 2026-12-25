@@ -677,8 +677,17 @@ private final class BookComparisonRun {
             guard isReadable else { continue }
             let before = relationships(of: source, in: old).filter { !isExpected($0) }
             let after = relationships(of: source, in: new)
-            if before.map(Self.key) != after.map(Self.key) { differs(rels, .relationships) }
+            if before.map(Self.key) != after.map(Self.key) || !hasSameIncomplete(rels) { differs(rels, .relationships) }
         }
+    }
+
+    /// A relationship without `Id` or `Target` is in no graph: the lists that hold one are compared by their bytes.
+    private func hasSameIncomplete(_ rels: PartName) -> Bool {
+        let (before, after) = (
+            IncompleteRelationships.read(rels, in: old.package, limits: old.limits),
+            IncompleteRelationships.read(rels, in: new.package, limits: old.limits)
+        )
+        return before == after
     }
 
     /// Part names compare without case, as OPC does: the two archives may spell one name in two ways.

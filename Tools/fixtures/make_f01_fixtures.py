@@ -281,12 +281,36 @@ def build_libreoffice():
         srv.kill()
 
 
-if __name__ == "__main__" and "--public-cases" in sys.argv:
+def build_google_pivot():
+    """The cache of a pivot table as Google Sheets writes it: its only relationship has neither Id nor Target."""
+    rt = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/"
+    ct = "application/vnd.openxmlformats-officedocument.spreadsheetml."
+    cache = XML_DECL + (f'<pivotCacheDefinition xmlns="{NS_MAIN_T}" xmlns:r="{NS_R_T}" invalid="1" refreshOnLoad="1">'
+                        '<cacheSource type="worksheet"><worksheetSource ref="A1:A2" sheet="Sheet1"/></cacheSource>'
+                        '<cacheFields><cacheField name="1" numFmtId="0"><sharedItems/></cacheField></cacheFields>'
+                        '</pivotCacheDefinition>')
+    hollow = XML_DECL + ('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                         f'<Relationship Type="{rt}externalLinkPath" TargetMode="External"/></Relationships>')
+    e = ooxml(CT_XLSX, extra_ct={"/xl/pivotCache/pivotCacheDefinition1.xml": ct + "pivotCacheDefinition+xml"},
+              extra_wb_rels=[(rt + "pivotCacheDefinition", "pivotCache/pivotCacheDefinition1.xml")],
+              extra_entries=[("xl/pivotCache/pivotCacheDefinition1.xml", cache),
+                             ("xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels", hollow)])
+    path = os.path.join(OUT, "pos_xlsx_google_pivot.xlsx")
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in e:
+            z.writestr(zipfile.ZipInfo(name, (2026, 12, 25, 0, 0, 0)), data, zipfile.ZIP_DEFLATED)
+
+
+if __name__ == "__main__" and "--google-pivot" in sys.argv:
+    OUT = [a for a in sys.argv[1:] if not a.startswith("--")][0]
+    build_google_pivot()
+elif __name__ == "__main__" and "--public-cases" in sys.argv:
     OUT = [a for a in sys.argv[1:] if not a.startswith("--")][0]  # keep the other fixtures as they are
     build_public_cases()
 elif __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     build_handmade()
+    build_google_pivot()
     build_public_cases()
     try:
         build_libreoffice()

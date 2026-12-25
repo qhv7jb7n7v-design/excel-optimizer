@@ -105,7 +105,7 @@ private struct ReferenceRow: Decodable {
 
 @Suite struct FormatGoldenTests {
     @Test func everyF01FixtureHasARow() throws {
-        #expect(rows.count == 39)
+        #expect(rows.count == 40)
         #expect(try Fixtures.files("F-01").map(\.lastPathComponent) == rows.keys.sorted())
     }
 
