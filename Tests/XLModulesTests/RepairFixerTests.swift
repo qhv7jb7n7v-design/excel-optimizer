@@ -163,7 +163,7 @@ func repairMatchesReference(_ book: String) async throws {
     for edit in try #require(row["edits"]?.array) {
         let cause = try #require(edit["cause"]?.string)
         let (part, at) = (try #require(edit["part"]?.string), try #require(edit["at"]?.string))
-        let (before, after) = (edit["before"]?.string, (edit["after"]?.string).map(withoutBreak))
+        let (before, after) = (edit["before"]?.string, edit["after"]?.string)
         guard isFound(cause) else { continue }
         guard let kinds = kinds(cause, part: part, hasAfter: after?.isEmpty == false) else {
             left.insert(try #require(codes[cause]))
@@ -173,7 +173,11 @@ func repairMatchesReference(_ book: String) async throws {
             renamed.append(try #require(after))
             guard part == "xl/workbook.xml", at == before else { continue }
         }
-        let place = words(at: at, part: part, cause: cause)
+        // a line for each sheet that shows a long text, and all its cells there
+        let place = ([at] + (edit["alsoAt"]?.array ?? []).compactMap(\.string)).map { at in
+            let count = cause == "12" ? " \(at.components(separatedBy: ", ").count)" : ""
+            return words(at: at, part: part, cause: cause) + count
+        }.joined(separator: " + ")
         let kind: FixKind =
             switch cause {
             case "K2": before?.isEmpty == false ? FixKind.otherHeading : .emptyHeading
@@ -193,8 +197,17 @@ func repairMatchesReference(_ book: String) async throws {
         if let before { texts["\(kind.rawValue) before", default: []].insert(before) }
         if let after { texts["\(kind.rawValue) after", default: []].insert(after) }
     }
-    #expect(
-        proposal.fixes.map { "\($0.kind.rawValue) \(words($0.place)) \($0.loss)" }.sorted() == wanted.sorted())
+    let shown = proposal.fixes.map { fix in
+        let place = ([fix.place] + fix.alsoAt).map { place in
+            if fix.kind == .longText, case .cells(_, _, _, let count) = place {
+                "\(words(place)) \(count)"
+            } else {
+                words(place)
+            }
+        }.joined(separator: " + ")
+        return "\(fix.kind.rawValue) \(place) \(fix.loss)"
+    }
+    #expect(shown.sorted() == wanted.sorted())
     for fix in proposal.fixes where fix.kind != .totalsRow {
         // a name for each sheet has a line for each
         let lines = fix.kind == .nameWithoutSheet ? fix.after?.value.components(separatedBy: "\n") : nil
@@ -221,9 +234,6 @@ func repairMatchesReference(_ book: String) async throws {
         _ = try ContentPlanner(gate).plan(proposal, mode: .repair)
     }
 }
-
-/// The reference still suggests a name of a sheet with `_x000a_` in it; a suggestion must be one that Excel takes.
-func withoutBreak(_ text: String) -> String { text.replacing("break, x_x000a_ab", with: "break, x ab") }
 
 private func sha256(_ text: String) -> String {
     SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
