@@ -3,7 +3,8 @@ import Foundation
 // Execution (F-09; design 2.2, section 4; ADR-0010): the only code that writes a workbook (rule 4 of CLAUDE.md).
 // Gates → target ≠ source → free space → SourceIntegrity → temporary file → writer → fsync → L1 → L2 of the
 // sheets changed by rule → source and target checked again → atomic commit. The source is only read (НФТ-1); the result exists whole or not at all
-// (НФТ-2): the temporary file is removed on every way out but the commit.
+// (НФТ-2): the temporary file is removed on every way out but the commit. The steps that do not depend on what is
+// written are in `WritePipeline`; here is what optimization adds: the plan, L2, the saving.
 
 public struct ExecutionRequest: Sendable {
     /// From `Planner.plan`; the gates are checked again here.
@@ -141,7 +142,6 @@ public enum Executor {
         _ request: ExecutionRequest, source: PreflightResult, integrity known: SourceIntegrityReport?,
         originals knownOriginals: [String: PartFigure] = [:], progress: some ExecutionProgress, hooks: Hooks
     ) async throws(ExecutionError) -> ExecutionReport {
-        let clock = ContinuousClock()
         guard let package = source.package as? ZipPackage, let context = source.context else {
             throw .sourceNotWritable
         }
@@ -151,111 +151,31 @@ public enum Executor {
         try gate(plan, policy: source.policy, granted: request.granted)
         if let known, !known.writeBlockers.isEmpty { throw .blocked(known.writeBlockers) }
 
-        // 2. Target ≠ source
-        guard let sourceAtOpen = FileIdentity(package.file),
-            FileIdentity(url: request.source) == sourceAtOpen
-        else { throw .sourceChanged }
-        let target = request.destination.target
-        let overwrite =
-            switch request.destination {
-            case .sibling(_, let overwrite): overwrite
-            case .replacementDirectory: true
-            }
-        try checkTarget(target, source: request.source, sourceAtOpen: sourceAtOpen, overwrite: overwrite)
-
-        // 3. Space on the target's volume
-        let folder = target.deletingLastPathComponent()
-        let needed = package.file.size + spareBytes
-        let available: Int64
-        do throws(OutputFileError) {
-            available = try hooks.availableSpace(folder)
-        } catch {
-            throw map(error, needed: needed, folder: folder, hooks: hooks)
-        }
-        guard available >= needed else { throw .diskFull(needed: needed, available: available) }
+        // 2, 3. Target ≠ source, space on the target's volume
+        let pipeline = try WritePipeline(
+            source: source, package: package, limits: context.limits, sourceURL: request.source,
+            destination: request.destination, needed: package.file.size + spareBytes, hooks: hooks)
+        try pipeline.checkSpace()
         try checkCancellation()
 
         // SourceIntegrity: CRC of every part and SHA-256, unless it ran after analysis
+        let clock = ContinuousClock()
         let verifying = clock.now
-        let size = package.file.size
-        // after `OptimizationSession.verifySource` the phase is not repeated
-        if known == nil { progress.report(.verifyingSource, done: 0, total: size) }
-        let integrity: SourceIntegrityReport
-        if let known {
-            integrity = known
-        } else {
-            do throws(SourceIntegrityError) {
-                integrity = try SourceIntegrity.verify(source)
-            } catch {
-                switch error {
-                case .notAnArchive: throw .sourceNotWritable
-                case .io(let code): throw .io(errno: code)
-                case .cancelled: throw .cancelled
-                }
-            }
-        }
-        if !integrity.writeBlockers.isEmpty { throw .blocked(integrity.writeBlockers) }
-        if known == nil { progress.report(.verifyingSource, done: size, total: size) }
+        let integrity = try pipeline.verifySource(known: known, progress: progress)
         let verified = clock.now
         try checkCancellation()
 
         // 4. The temporary file
-        let temporary = try TemporaryFile.make(for: request.destination)
-        progress.temporaryFile(temporary.url)
-        var committed = false
-        defer {
-            if !committed { temporary.remove() } else { temporary.removeFolder() }
-            progress.temporaryFile(nil)
-        }
-        let file: OutputFile
-        do throws(OutputFileError) {
-            file = try OutputFile(creating: temporary.url)
-        } catch {
-            throw map(error, needed: needed, folder: folder, hooks: hooks)
-        }
+        let copy = try PendingCopy(for: request.destination, progress: progress)
+        defer { copy.close() }
+        let file = try pipeline.createFile(copy)
 
-        // 5. The writer, with the compression window ahead of it
-        let writer = ZipWriter(source: package.file, index: package.index, limits: context.limits)
-        // reads again what SourceIntegrity verified, so without the limit of compression ratio (Р-4)
-        var unbounded = context.limits
-        unbounded.maxCompressionRatio = .max
-        unbounded.ratioCheckAfterBytes = .max
-        let reader = ZipPackage(
-            file: package.file, index: package.index, limits: unbounded,
-            budget: DecompressionBudget(limit: SourceIntegrity.budgetBytes))
+        // 5, 6. The writer, with the compression window ahead of it; then on stable storage
+        let tools = pipeline.makeTools()
         let transformer = try PartTransformer(
-            plan: plan, package: reader, xmlLimits: context.limits, writer: writer, bufferLimit: hooks.bufferLimit)
-        let total = package.index.raw.entries.enumerated()
-            .filter { transformer.actions[$0.offset] != .delete }
-            .reduce(Int64(0)) { $0 + Int64($1.element.endOffset - $1.element.localOffset) }
-        var throttle = Throttle(clock: clock)
-        progress.report(.writing, done: 0, total: total)
-        let written: ZipWriteResult
-        do {
-            written = try await writer.write(
-                to: hooks.sink(file), actions: transformer.actions,
-                replacement: { entry in
-                    if let part = package.index.entries[entry].part { hooks.compressed(part) }
-                    return try await transformer.replacement(entry)
-                },
-                progress: { done in
-                    if throttle.due() { progress.report(.writing, done: done, total: total) }
-                })
-        } catch {
-            transformer.cancelAll()
-            throw map(error, needed: needed, folder: folder, hooks: hooks)
-        }
-        progress.report(.writing, done: total, total: total)
-        try checkCancellation()
-
-        // 6. On stable storage before anyone reads it back
-        do throws(OutputFileError) {
-            try file.synchronize()
-            try file.close()
-        } catch {
-            throw map(error, needed: needed, folder: folder, hooks: hooks)
-        }
-        hooks.written(temporary.url)
+            plan: plan, package: tools.reader, xmlLimits: context.limits, writer: tools.writer,
+            bufferLimit: hooks.bufferLimit)
+        let written = try await pipeline.write(transformer, with: tools.writer, to: file, copy, progress: progress)
         let wrote = clock.now
         try checkCancellation()
 
@@ -263,8 +183,8 @@ public enum Executor {
         // keeps several large parts in memory already, and one more adds up to 190 MB to the peak.
         hooks.measuring()
         let originals = OriginalSizes(
-            plan: plan, known: knownOriginals, package: package, readLimits: unbounded, xmlLimits: context.limits,
-            writer: writer, bufferLimit: hooks.bufferLimit)
+            plan: plan, known: knownOriginals, package: package, readLimits: tools.unbounded,
+            xmlLimits: context.limits, writer: tools.writer, bufferLimit: hooks.bufferLimit)
         defer { originals.cancel() }
 
         // 6b. What happened to every planned part
@@ -273,7 +193,7 @@ public enum Executor {
         for entry in written.entries { sourceWritten[entry.sourceIndex] = entry }
         var parts: [PartOutcome] = []
         for change in plan.changes {
-            guard let position = writer.entry(of: change.part) else { continue }
+            guard let position = tools.writer.entry(of: change.part) else { continue }
             let info = sourceEntries[position]
             let after = sourceWritten[position]
             let kind: PartOutcome.Kind =
@@ -295,7 +215,7 @@ public enum Executor {
         var formulas: [String: FormulaPartTally] = [:]
         var styles: [String: StyleSheetTally] = [:]
         for change in plan.changes {
-            guard let entry = writer.entry(of: change.part) else { continue }
+            guard let entry = tools.writer.entry(of: change.part) else { continue }
             sheets[change.part.asciiLowercased] = transformer.sheetCounts[entry]
             formulas[change.part.asciiLowercased] = transformer.formulaTallies[entry]
             styles[change.part.asciiLowercased] = transformer.styleTallies[entry]
@@ -303,21 +223,10 @@ public enum Executor {
 
         // 7. L1 on the temporary file; L1-8 hashes the source again
         progress.report(.validating, done: 0, total: 1)
-        let result: ReadOnlyFile
-        do throws(FileOpenError) {
-            result = try ReadOnlyFile(url: temporary.url)
-        } catch {
-            if case .io(let code) = error { throw .io(errno: code) }
-            throw .io(errno: POSIXErrorCode.EIO.rawValue)
+        let result = try pipeline.openResult(copy)
+        let l1 = try pipeline.proveL1 { () throws(L1ValidationError) in
+            try L1Validator.validate(result: result, source: source, sourceSHA256: integrity.sha256, plan: plan)
         }
-        var l1: L1Report
-        do throws(L1ValidationError) {
-            l1 = try L1Validator.validate(result: result, source: source, sourceSHA256: integrity.sha256, plan: plan)
-        } catch {
-            throw .cancelled
-        }
-        l1 = hooks.l1(l1)
-        guard l1.passed else { throw .validationFailed(l1) }
 
         // 7a. L2 on the same open file: what the sheets changed by rule show and compute
         var l2: L2Report?
@@ -342,21 +251,20 @@ public enum Executor {
         let accounted = clock.now
         try checkCancellation()
 
-        func seconds(_ from: ContinuousClock.Instant, _ to: ContinuousClock.Instant) -> Fixed1 {
-            let parts = (to - from).components
-            return Fixed1(rounding: Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
-        }
         func makeReport(
             committedAt end: ContinuousClock.Instant, protectionLosses: [ProtectionLoss] = []
         ) -> ExecutionReport {
             ExecutionReport(
-                target: target, selected: plan.selected, sourceSize: package.file.size, resultSize: written.size,
+                target: pipeline.target, selected: plan.selected, sourceSize: package.file.size,
+                resultSize: written.size,
                 sourceSHA256: integrity.sha256, parts: parts, becameZip64: written.becameZip64, l1: l1, l2: l2,
                 savings: attributed.savings, overhead: attributed.overhead, codecs: Deflater.versions,
                 durations: PhaseDurations(
-                    verifyingSource: seconds(verifying, verified), writing: seconds(verified, wrote),
-                    validating: seconds(wrote, validated), accounting: seconds(validated, accounted),
-                    committing: seconds(accounted, end)),
+                    verifyingSource: WritePipeline.seconds(verifying, verified),
+                    writing: WritePipeline.seconds(verified, wrote),
+                    validating: WritePipeline.seconds(wrote, validated),
+                    accounting: WritePipeline.seconds(validated, accounted),
+                    committing: WritePipeline.seconds(accounted, end)),
                 protectionLosses: protectionLosses)
         }
 
@@ -366,15 +274,7 @@ public enum Executor {
         }
 
         // 8. Last checks and the commit; from here on cancellation is ignored: one rename, all or nothing
-        progress.report(.committing, done: 0, total: 1)
-        hooks.beforeCommit()
-        guard FileIdentity(url: request.source) == sourceAtOpen else { throw .sourceChanged }
-        try checkTarget(target, source: request.source, sourceAtOpen: sourceAtOpen, overwrite: overwrite)
-        let protectionLosses = FileProtection.carry(from: package.file, to: result)
-        try temporary.commit(to: target, overwrite: overwrite)
-        committed = true
-        FileCommit.synchronizeFolder(folder)
-        progress.report(.committing, done: 1, total: 1)
+        let protectionLosses = try pipeline.commit(copy, result: result, progress: progress)
         let done = clock.now
 
         // 9. The report
@@ -409,191 +309,5 @@ public enum Executor {
         }
         let missing = Set(plan.requiredConfirmations).union(policy.writeConfirmations).subtracting(granted)
         if !missing.isEmpty { throw .confirmationMissing(missing.sorted()) }
-    }
-
-    /// Step 2: never the source, by spelling or by file (hard and symbolic links), and only a regular file
-    /// may be replaced.
-    static func checkTarget(_ target: URL, source: URL, sourceAtOpen: FileIdentity, overwrite: Bool)
-        throws(ExecutionError)
-    {
-        if target.standardizedFileURL.path == source.standardizedFileURL.path { throw .targetIsSource }
-        if let identity = FileIdentity(url: target),
-            identity == sourceAtOpen || identity == FileIdentity(url: source)
-        {
-            throw .targetIsSource
-        }
-        // the name itself, links not followed: a dangling link is a name too
-        guard (try? FileManager.default.attributesOfItem(atPath: target.path)) != nil else { return }
-        guard overwrite else { throw .targetExists }
-        let resolved = target.resolvingSymlinksInPath()
-        let type = (try? FileManager.default.attributesOfItem(atPath: resolved.path))?[.type] as? FileAttributeType
-        guard type == .typeRegular else { throw .targetNotRegularFile }
-    }
-
-    private static func checkCancellation() throws(ExecutionError) {
-        if Task.isCancelled { throw .cancelled }
-    }
-
-    // MARK: Errors
-
-    static func map(_ error: any Error, needed: Int64, folder: URL, hooks: Hooks) -> ExecutionError {
-        switch error {
-        case let error as ExecutionError: return error
-        case let error as OutputFileError:
-            switch error {
-            case .exists: return .io(errno: POSIXErrorCode.EEXIST.rawValue)
-            case .io(let code) where code == POSIXErrorCode.ENOSPC.rawValue || code == POSIXErrorCode.EDQUOT.rawValue:
-                let available = (try? hooks.availableSpace(folder)) ?? 0
-                return .diskFull(needed: needed, available: available)
-            case .io(let code): return .io(errno: code)
-            }
-        case let error as ZipWriterError:
-            switch error {
-            case .cancelled: return .cancelled
-            case .sourceRead(.io(let code)): return .io(errno: code)
-            case .sourceRead: return .sourceChanged
-            case .invalidAction: return .unwritable(reason: "invalidAction")
-            case .partTooLargeToReplace: return .unwritable(reason: "partTooLargeToReplace")
-            case .localZip64FieldTruncated: return .unwritable(reason: "localZip64FieldTruncated")
-            case .extraFieldTooLong: return .unwritable(reason: "extraFieldTooLong")
-            case .streamNotRepeatable: return .unwritable(reason: "streamNotRepeatable")
-            }
-        case let error as PartReadError: return PartTransformer.map(error, part: PartName(rawValue: ""))
-        case is CancellationError: return .cancelled
-        default: return .io(errno: posixCode(error))
-        }
-    }
-
-    static func posixCode(_ error: any Error) -> Int32 {
-        let error = error as NSError
-        if error.domain == NSPOSIXErrorDomain { return Int32(truncatingIfNeeded: error.code) }
-        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError, underlying.domain == NSPOSIXErrorDomain {
-            return Int32(truncatingIfNeeded: underlying.code)
-        }
-        if error.domain == NSCocoaErrorDomain {
-            switch error.code {
-            case NSFileWriteFileExistsError: return POSIXErrorCode.EEXIST.rawValue
-            case NSFileNoSuchFileError, NSFileReadNoSuchFileError: return POSIXErrorCode.ENOENT.rawValue
-            case NSFileWriteOutOfSpaceError: return POSIXErrorCode.ENOSPC.rawValue
-            case NSFileWriteNoPermissionError, NSFileReadNoPermissionError: return POSIXErrorCode.EACCES.rawValue
-            default: break
-            }
-        }
-        return POSIXErrorCode.EIO.rawValue
-    }
-}
-
-/// At most ten reports a second.
-struct Throttle {
-    let clock: ContinuousClock
-    private var last: ContinuousClock.Instant?
-
-    init(clock: ContinuousClock) {
-        self.clock = clock
-    }
-
-    mutating func due() -> Bool {
-        let now = clock.now
-        if let last, now - last < .milliseconds(100) { return false }
-        last = now
-        return true
-    }
-}
-
-/// Where the result is written before the commit, and how it gets to the target.
-struct TemporaryFile {
-    let url: URL
-    /// The App's item replacement folder, removed after the commit.
-    let folder: URL?
-
-    static func make(for destination: OutputDestination) throws(ExecutionError) -> TemporaryFile {
-        let target = destination.target
-        let unique = "xlopt-\(UUID().uuidString).tmp"
-        let base = shortened(target.lastPathComponent)
-        switch destination {
-        case .sibling:
-            // a recognizable name: a crash leaves it, the CLI removes it on a second SIGINT
-            let name = ".\(base).\(unique)"
-            return TemporaryFile(url: target.deletingLastPathComponent().appending(path: name), folder: nil)
-        case .replacementDirectory:
-            #if !canImport(Darwin)
-                // the App is macOS only; elsewhere the folder of the target is on its volume for certain
-                let name = ".\(base).\(unique)"
-                return TemporaryFile(url: target.deletingLastPathComponent().appending(path: name), folder: nil)
-            #endif
-            let folder: URL
-            do {
-                folder = try FileManager.default.url(
-                    for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true)
-            } catch {
-                throw .replacementDirectoryUnavailable
-            }
-            return TemporaryFile(url: folder.appending(path: "\(base).\(unique)"), folder: folder)
-        }
-    }
-
-    /// The name of the target as the base of the temporary name: at most 100 bytes of UTF-8, cut between
-    /// characters. A file name may be up to 255 characters (macOS counts characters, not bytes); the 48 characters of the
-    /// suffix would not fit (`ENAMETOOLONG`).
-    static func shortened(_ name: String) -> String {
-        guard name.utf8.count > 100 else { return name }
-        var result = ""
-        var size = 0
-        for character in name {
-            size += String(character).utf8.count
-            if size > 100 { break }
-            result.append(character)
-        }
-        return result
-    }
-
-    func remove() {
-        try? FileManager.default.removeItem(at: url)
-        removeFolder()
-    }
-
-    func removeFolder() {
-        if let folder { try? FileManager.default.removeItem(at: folder) }
-    }
-
-    /// Atomic (`FileCommit`, POSIX): the target is the old file or the whole result, never a part of it.
-    /// An existing target is replaced by `rename(2)` (only with `overwrite`); a new name is taken exclusively,
-    /// so a file that appeared after the check is never replaced without `overwrite`.
-    func commit(to target: URL, overwrite: Bool) throws(ExecutionError) {
-        let exists = (try? FileManager.default.attributesOfItem(atPath: target.path)) != nil
-        if exists, !overwrite { throw .targetExists }
-        var outcome: OutputFileError?
-        if !exists {
-            do throws(OutputFileError) {
-                try FileCommit.moveExclusive(url, to: target)
-                return
-            } catch {
-                outcome = error
-            }
-            // the name appeared after the check: replaced only with `overwrite`
-            guard outcome == .exists, overwrite else { throw map(outcome) }
-        }
-        do throws(OutputFileError) {
-            try FileCommit.replace(target, with: url)
-        } catch {
-            throw map(error)
-        }
-    }
-
-    private func map(_ error: OutputFileError?) -> ExecutionError {
-        Self.map(error, replacementDirectory: folder != nil)
-    }
-
-    /// `EXDEV` from the App's temporary folder: it is on another volume than the target, so the user is asked to
-    /// choose a folder on this Mac (design 2.7, C-3). Not `ENOTSUP`: exFAT is handled by `FileCommit`. The CLI
-    /// (`.sibling`) keeps the plain errno.
-    static func map(_ error: OutputFileError?, replacementDirectory: Bool) -> ExecutionError {
-        switch error {
-        case .exists?: .targetExists
-        case .io(let code)? where replacementDirectory && code == POSIXErrorCode.EXDEV.rawValue:
-            .replacementDirectoryUnavailable
-        case .io(let code)?: .io(errno: code)
-        case nil: .io(errno: POSIXErrorCode.EIO.rawValue)
-        }
     }
 }
