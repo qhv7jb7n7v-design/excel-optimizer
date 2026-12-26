@@ -281,6 +281,20 @@ import XLCore
         #expect(try stopped(report(FixID(.cellFont, 9))).reason == words(.repairFailedUnknown, .ru))
     }
 
+    /// Only a part that cannot be read: the file is damaged. With anything else beside it, it is a bug of ours.
+    @Test(arguments: ReportLanguage.allCases)
+    func anUnreadableFileIsNotABugOfOurs(language: ReportLanguage) throws {
+        let unreadable = ContentL2Failure(reason: .unreadable, culprit: FixID(.fontSize, 0))
+        for (failures, key) in [
+            ([unreadable, .init(reason: .unreadable)], UIKey.repairFailedUnchecked),
+            ([.init(reason: .unreadable), .init(reason: .undeclared)], .repairFailedUnknown),
+            ([], .repairFailedUnknown),
+        ] {
+            let report = ContentL2Report(checkedParts: 1, differences: 0, failures: failures)
+            #expect(try stopped(.contentCheckFailed(report), language).reason == words(key, language))
+        }
+    }
+
     @Test(arguments: ReportLanguage.allCases)
     func theOtherErrors(language: ReportLanguage) throws {
         let code = FindingCode(rawValue: "A-09.emptyName")

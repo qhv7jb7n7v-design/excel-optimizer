@@ -220,6 +220,10 @@ enum RepairSamples {
             leftover("A-09.sharedFormula", at: cell(2, 4, to: 40)), leftover("A-09.sharedFormula", at: cell(2, 5)),
         ])
 
+    /// What is missing is in the file, but the workbook does not refer to it.
+    static let notLinked = ContentProposal(
+        fixes: [], leftovers: [leftover("A-09.lostString", .notLinked), leftover("A-02.sheetPartMissing", .notLinked)])
+
     static func causes(_ count: Int, _ language: ReportLanguage = .en) -> [RepairCause] {
         (0..<count).map {
             RepairCause(

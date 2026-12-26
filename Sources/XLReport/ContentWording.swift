@@ -8,6 +8,13 @@ extension ContentFix {
     }
 }
 
+extension ContentL2Report {
+    /// The check could not read the file and found nothing else: the damage is in the workbook, not a bug of ours.
+    public var isOnlyUnreadable: Bool {
+        !failures.isEmpty && failures.allSatisfy { $0.reason == .unreadable }
+    }
+}
+
 /// The words of a corrected workbook that the screens, the list of changes and the report share. The texts of the
 /// fixes are those of the catalog of the screens (design 7.2).
 public struct ContentWording: Sendable {

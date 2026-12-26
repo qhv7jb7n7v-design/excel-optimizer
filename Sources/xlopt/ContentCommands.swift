@@ -510,7 +510,7 @@ struct RepairCommand {
             return Outcome(
                 exitCode: ExitCode.validationFailed,
                 errors: [
-                    messages.error("ui.repair.failed.unknown"),
+                    messages.error("ui.repair.failed.\(report.isOnlyUnreadable ? "unchecked" : "unknown")"),
                     messages.error("cli.repair.error.details", [reasons.joined(separator: ", ")]),
                 ])
         // the list was looked through before the repair, so the rest is a bug

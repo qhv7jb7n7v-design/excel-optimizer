@@ -327,6 +327,26 @@ private func codes(_ url: URL) async -> [AuditFailure] {
         }
     }
 
+    @Test(
+        arguments: [
+            ([.unreadable, .unreadable], "unchecked", "unreadable, unreadable"),
+            ([.unreadable, .undeclared], "unknown", "unreadable, undeclared"),
+        ] as [([ContentL2Failure.Reason], String, String)])
+    func anUnreadableFileIsNotABugOfOurs(_ reasons: [ContentL2Failure.Reason], key: String, details: String) async {
+        for language in ReportLanguage.allCases {
+            let messages = Messages(language)
+            var command = RepairCommand(
+                options: RepairOptions(file: twoCauses), messages: messages, diagnostics: { _ in })
+            command.makeSession = { _, _, _ in FailedCheck(reasons: reasons) }
+            let outcome = await command.run()
+            #expect(outcome.exitCode == ExitCode.validationFailed)
+            #expect(
+                outcome.errors == [
+                    messages.error("ui.repair.failed.\(key)"), messages.error("cli.repair.error.details", [details]),
+                ])
+        }
+    }
+
     @Test func aRefusalOfTheDiagnosisIsSaidInWords() {
         let failure = AuditFailure.causeRemains(FindingCode(rawValue: "A-09.longText"), count: 2)
         let command = OptimizeCommand(
@@ -338,6 +358,25 @@ private func codes(_ url: URL) async -> [AuditFailure] {
             #expect(command.messages.refused(by: failures).first?.contains(words) == true)
         }
     }
+}
+
+/// Finds what it is told to.
+private struct FailedCheck: ContentRepairing {
+    let reasons: [ContentL2Failure.Reason]
+
+    func proposal(_ answers: ContentAnswers) async throws(ContentError) -> ContentProposal {
+        let failures = reasons.map { ContentL2Failure(reason: $0) }
+        throw .contentCheckFailed(ContentL2Report(checkedParts: 1, differences: 0, failures: failures))
+    }
+
+    func repair(
+        _ answers: ContentAnswers, accepted: Set<ConsentKind>, granted: Set<WriteConfirmation>,
+        progress: any RepairProgressReceiver
+    ) async throws(ContentError) -> RepairedBook {
+        throw .cancelled
+    }
+
+    func discard() async {}
 }
 
 // MARK: - Signals, each in a process of its own (see `InterruptTests`)
