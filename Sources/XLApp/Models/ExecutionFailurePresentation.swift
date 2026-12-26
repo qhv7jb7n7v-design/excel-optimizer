@@ -16,6 +16,8 @@ public struct ExecutionFailurePresentation: Sendable, Equatable {
         case reopenSource
         /// The sheet of confirmations again (a program error).
         case confirmAgain
+        /// To the checkboxes of the repair.
+        case repairAgain
     }
 
     public let title: String
@@ -49,6 +51,8 @@ public struct ExecutionFailurePresenter: Sendable {
             make("title.target", "targetExtension", action: .chooseTargetAgain)
         case .targetIsSource:
             make("title.target", "targetIsSource", action: .chooseTargetAgain)
+        case .repairedFileGone:
+            make("title.repairedGone", "repairedGone", action: .repairAgain)
         }
     }
 
@@ -110,8 +114,12 @@ public struct ExecutionFailurePresenter: Sendable {
         case .rewriteFailed(let part, let problem):
             make("title.internal", "rewrite", action: .backToPlan, details: [partLine(part), technical(problem)])
         case .auditFailed(let failures):
+            // the diagnosis of the copy of a corrected workbook: nothing else in the app has an audit
             make(
-                "title.internal", "rewrite", action: .backToPlan,
+                "title.validation",
+                failures.allSatisfy { if case .unreadable = $0.resultAudit { true } else { false } }
+                    ? "auditUnchecked" : "auditRemains",
+                action: .backToPlan,
                 details: failures.map { failure in
                     localizer.string(
                         UIKey.optimizeFailureDetailAudit.rawValue,
@@ -156,6 +164,7 @@ public struct ExecutionFailurePresenter: Sendable {
             case .chooseTargetAgain: .optimizeFailureActionChooseTarget
             case .reopenSource: .optimizeFailureActionReopen
             case .confirmAgain: .optimizeFailureActionConfirm
+            case .repairAgain: .repairStart
             }
         return ExecutionFailurePresentation(
             title: titleText, body: bodyText, assurance: assurance, details: details,

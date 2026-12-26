@@ -1,7 +1,8 @@
 import Foundation
 
 // The plan as writer actions and new entry data (design 2.2, 3.1–3.3): delete, recompress, splice + deflate;
-// and, for a rewrite (ADR-0011), the content a `PartRewriter` streams anew at the same length.
+// and, for a rewrite (ADR-0011), the content a `PartRewriter` streams anew at the same length. The patches of content
+// fixes (ADR-0015) come ready: `ContentCutter` finds them before the write, so that a refusal names the fix.
 //
 // Codec (ADR-0002): libdeflate-9 for new content up to `Deflater.bufferLimit`, streamed zlib-6 above. For an
 // edited part the size after the cuts decides; the cuts are located first. New content that would come out above the
@@ -23,6 +24,8 @@ struct PartJob: Sendable {
     var formulas: FormulaPartEdit? = nil
     /// An edit of the styles (ADR-0014): `edits` is nil, `StyleSheetCutter` finds the patches.
     var styles: StyleSheetEdit? = nil
+    /// Content fixes (ADR-0015): `edits` is nil, `ContentCutter` found the patches before the write.
+    var content: SplicePatchList? = nil
     /// Of the source part: the upper bound of the new content.
     let sourceSize: Int64
     let sourceCRC: UInt32
@@ -59,12 +62,14 @@ enum LocatedChanges: Sendable {
     case patches(SplicePatchList, SheetCounts)
     case formulas(SplicePatchList, FormulaPartTally)
     case styles(SplicePatchList, StyleSheetTally)
+    case content(SplicePatchList)
 
     /// How many bytes longer the new content is than the source; negative: shorter.
     var sizeChange: Int64 {
         switch self {
         case .cuts(let ranges): -ranges.reduce(0) { $0 + $1.length }
-        case .patches(let patches, _), .formulas(let patches, _), .styles(let patches, _): patches.sizeChange
+        case .patches(let patches, _), .formulas(let patches, _), .styles(let patches, _), .content(let patches):
+            patches.sizeChange
         }
     }
 
@@ -86,7 +91,8 @@ enum LocatedChanges: Sendable {
         case .cuts(let ranges):
             let source = SplicedSource(stream, ranges: ranges)
             return (source, { source.spliceFailure })
-        case .patches(let patches, _), .formulas(let patches, _), .styles(let patches, _):
+        case .patches(let patches, _), .formulas(let patches, _), .styles(let patches, _),
+            .content(let patches):
             let source = PatchedSource(stream, patches: patches)
             return (source, { source.spliceFailure })
         }
@@ -142,19 +148,22 @@ final class PartTransformer {
     ///   - package: the source, opened for these reads without the limit of compression ratio (Р-4: what
     ///     `SourceIntegrity` verified is read again).
     ///   - xmlLimits: limits of the XML parser that locates the cuts (analysis limits).
+    ///   - known: what our codec makes of the unchanged parts, as far as that is known, by `asciiLowercased` part name.
+    ///     A part that would be kept as it is after all is not compressed to find that out.
     ///   - window: how many parts are compressed at once at most.
     ///   - bufferLimit: parts above it are streamed.
     convenience init(
-        plan: ExecutionPlan, package: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter, window: Int = 4,
-        bufferLimit: Int64 = Deflater.bufferLimit
+        plan: ExecutionPlan, package: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter,
+        known: [String: PartFigure] = [:], window: Int = 4, bufferLimit: Int64 = Deflater.bufferLimit
     ) throws(ExecutionError) {
         var actions: [Int: ZipEntryAction] = [:]
         var jobs: [Int: PartJob] = [:]
+        var kept: Set<Int> = []
         for change in plan.changes {
             guard let entry = writer.entry(of: change.part), let part = package.index.entries[entry].part else {
                 throw .partNotInSource(change.part)
             }
-            guard actions[entry] == nil else {
+            guard actions[entry] == nil, !kept.contains(entry) else {
                 throw .plan(
                     .invalidOpportunity(
                         change.contributions.first?.opportunity ?? OpportunityID(rawValue: ""), .duplicatePart))
@@ -169,6 +178,13 @@ final class PartTransformer {
                 actions[entry] = .delete
                 continue
             case .recompressIfSmaller:
+                if let figure = known[part.asciiLowercased],
+                    writer.keepsSource(
+                        entry, compressed: UInt64(clamping: figure.compressed), uncompressed: figure.uncompressed)
+                {
+                    kept.insert(entry)
+                    continue
+                }
                 actions[entry] = .replace(onlyIfSmaller: true)
             case .edit(let list):
                 actions[entry] = .replace(onlyIfSmaller: false)
@@ -218,6 +234,35 @@ final class PartTransformer {
             jobs[entry] = job
         }
         self.init(actions: actions, jobs: jobs, package: package, xmlLimits: xmlLimits, bufferLimit: bufferLimit)
+    }
+
+    /// Content fixes (ADR-0015): the parts with patches are replaced, the others go.
+    convenience init(
+        content cuts: ContentCuts, package: ZipPackage, xmlLimits: ReadLimits, writer: ZipWriter, window: Int = 4,
+        bufferLimit: Int64 = Deflater.bufferLimit
+    ) throws(ExecutionError) {
+        var actions: [Int: ZipEntryAction] = [:]
+        var jobs: [Int: PartJob] = [:]
+        for name in cuts.removed + cuts.parts.keys.sorted() {
+            guard let entry = writer.entry(of: name), let part = package.index.entries[entry].part else {
+                throw .partNotInSource(name)
+            }
+            guard actions[entry] == nil else { throw .unwritable(reason: "duplicatePart") }
+            guard let patches = cuts.parts[name] else {
+                actions[entry] = .delete
+                continue
+            }
+            let info = package.index.entries[entry]
+            actions[entry] = .replace(onlyIfSmaller: false)
+            var job = PartJob(
+                entry: entry, part: part, edits: nil, sourceSize: info.uncompressedSize, sourceCRC: info.crc32)
+            job.content = patches
+            job.staysReadable = writer.isReadable(entry)
+            jobs[entry] = job
+        }
+        self.init(
+            actions: actions, jobs: jobs, package: package, xmlLimits: xmlLimits, window: window,
+            bufferLimit: bufferLimit)
     }
 
     private init(
@@ -490,6 +535,7 @@ final class PartTransformer {
     private static func locate(
         _ job: PartJob, package: ZipPackage, limits: ReadLimits
     ) throws(ExecutionError) -> LocatedChanges? {
+        if let patches = job.content { return .content(patches) }
         if let sheet = job.sheet {
             let stream = try open(job, package)
             do throws(SheetCutError) {

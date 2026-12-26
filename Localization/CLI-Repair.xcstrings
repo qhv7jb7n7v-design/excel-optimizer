@@ -1,0 +1,470 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "cli.repair.change": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@. Before: %2$@. After: %3$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@. Было: %2$@. Станет: %3$@"
+          }
+        }
+      }
+    },
+    "cli.repair.error.accept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "not accepted, add --accept %1$@: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "нужно согласие, добавьте --accept %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "cli.repair.error.all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“all” does not accept the loss of formulas or data, name each of these kinds"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«all» не даёт согласия на потерю формул и данных, такие виды назовите сами"
+          }
+        }
+      }
+    },
+    "cli.repair.error.binary": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xlopt does not repair binary workbooks (.xlsb). Save the workbook as .xlsx in a program that opens it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "двоичные книги (.xlsb) xlopt не чинит. Сохраните книгу как .xlsx в программе, где она открывается"
+          }
+        }
+      }
+    },
+    "cli.repair.error.blocked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "a repaired copy cannot be saved: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "починенную копию сохранить нельзя: %1$@"
+          }
+        }
+      }
+    },
+    "cli.repair.error.command": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "if you agree, run: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "если согласны, выполните: %1$@"
+          }
+        }
+      }
+    },
+    "cli.repair.error.details": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "details: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "подробности: %1$@"
+          }
+        }
+      }
+    },
+    "cli.repair.error.isInput": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ points to the original file, which is never changed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ указывает на исходный файл, он не изменяется"
+          }
+        }
+      }
+    },
+    "cli.repair.error.listFailed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the list of changes was not written: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "список изменений не записан: %1$@"
+          }
+        }
+      }
+    },
+    "cli.repair.error.listIsOut": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--list points to the workbook that the command writes"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--list указывает на книгу, которую пишет команда"
+          }
+        }
+      }
+    },
+    "cli.repair.error.noSuchSheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "no sheet that has to be renamed has this name: --sheet-name %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в книге нет листа, который надо переименовать, с таким именем: --sheet-name %1$@"
+          }
+        }
+      }
+    },
+    "cli.repair.error.notFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ does not point to a file: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ указывает не на файл: %2$@"
+          }
+        }
+      }
+    },
+    "cli.repair.error.notRepairable": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the workbook cannot be repaired, nothing was written"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "починить книгу не можем, файл не записан"
+          }
+        }
+      }
+    },
+    "cli.repair.error.part": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the workbook cannot be repaired, nothing was written: a part of it is damaged (%1$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "починить книгу не можем, файл не записан: одна из её частей повреждена (%1$@)"
+          }
+        }
+      }
+    },
+    "cli.repair.error.rejected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the file is not a workbook that this version can repair: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "файл не является книгой, которую эта версия может починить: %1$@"
+          }
+        }
+      }
+    },
+    "cli.repair.error.remains": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the finished copy has a cause that may keep Excel from opening it, so nothing was written (%1$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "в готовой копии нашлась причина, из-за которой Excel может её не открыть, поэтому файл не записан (%1$@)"
+          }
+        }
+      }
+    },
+    "cli.repair.error.sheetName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the new name of the sheet “%1$@” cannot be used. %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "новое имя листа «%1$@» не подходит. %2$@"
+          }
+        }
+      }
+    },
+    "cli.repair.error.sheetNameForm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--sheet-name takes “old name=new name”, not %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--sheet-name принимает «старое имя=новое имя», а не %1$@"
+          }
+        }
+      }
+    },
+    "cli.repair.error.sheetTwice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--sheet-name is given twice for the sheet “%1$@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "--sheet-name указано дважды для листа «%1$@»"
+          }
+        }
+      }
+    },
+    "cli.repair.error.strict": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xlopt does not repair workbooks in the Strict Open XML format. Save the workbook as an ordinary .xlsx in a program that opens it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "книги в строгом формате Open XML (Strict) xlopt не чинит. Сохраните книгу как обычную .xlsx в программе, где она открывается"
+          }
+        }
+      }
+    },
+    "cli.repair.error.unknownAccept": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "unknown kind for --accept: %1$@ (%2$@)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "неизвестный вид для --accept: %1$@ (%2$@)"
+          }
+        }
+      }
+    },
+    "cli.repair.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More changes: %1$@. All of them are in the file that --list writes."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "И ещё изменений: %1$@. Все они – в списке, который пишет --list."
+          }
+        }
+      }
+    },
+    "cli.repair.next": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To write the repaired copy, accept the whole list: --accept %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы записать починенную копию, согласитесь со всем списком: --accept %1$@"
+          }
+        }
+      }
+    },
+    "cli.repair.nextConfirm": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It also needs --confirm %1$@: %2$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Также нужно подтверждение --confirm %1$@: %2$@"
+          }
+        }
+      }
+    },
+    "cli.repair.nothing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We found no reason why Excel would not open this workbook. There is nothing to repair, and nothing was written."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Причин, по которым Excel мог бы не открыть эту книгу, мы не нашли. Чинить нечего, файл не записан."
+          }
+        }
+      }
+    },
+    "cli.repair.q.header.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel does not allow longer ones. The end of the text will not be printed; to save the full text, add --list. Leave this off if you need it: first shorten the header or footer in the program that made the workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Длиннее Excel не допускает. Конец текста не будет печататься; чтобы сохранить полный текст, добавьте --list. Не отмечайте, если он нужен: сначала сократите колонтитул в программе, где создана книга."
+          }
+        }
+      }
+    },
+    "cli.repair.q.longText.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cell keeps the start, 32,767 characters. The full text stays in the original workbook; to save it separately, add --list. Leave this off if the workbook itself needs all of it: first split it into several cells in the program that made it."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В ячейке останется начало, 32 767 знаков. Полный текст останется в исходной книге; чтобы сохранить его отдельно, добавьте --list. Не отмечайте, если весь текст нужен в самой книге: сначала разделите его на несколько ячеек в программе, где она создана."
+          }
+        }
+      }
+    },
+    "cli.repair.unchecked": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook could not be checked to the end: it may have a cause that we do not see."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Проверить книгу до конца не удалось: в ней может быть причина, которой мы не видим."
+          }
+        }
+      }
+    },
+    "cli.usage.repair": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usage: xlopt repair <file> [options]\n\nRepairs a workbook that Excel may not open. Without --accept and --out it only\nshows what is wrong, what would change and what is lost. With them it writes a\nrepaired, smaller copy. The original file is never changed.\n\nA copy is written only if everything that needs a fix is accepted: one cause\nleft may keep Excel from opening it.\n\n  --accept <kinds>    accept these consequences, comma-separated; may be\n                      given more than once; all: every kind on the list\n                      except those that take formulas or data\n  --sheet-name <old=new>\n                      your own name instead of the suggested one, for a sheet\n                      whose name is longer than 31 characters; may be given\n                      more than once\n  --out <path>        where to write the copy (default: next to the original\n                      file, with \"(fixed)\" after its name);\n                      with the extension of the original file\n  --no-optimize       only repair, do not make smaller\n  --confirm <names>   confirmations, as for xlopt optimize; a signed workbook\n                      needs signedPackage\n  --list <path>       the list of changes as CSV: place, before, after, what\n                      is lost; it holds sheet names, formulas and texts of\n                      the workbook: check before sending\n  --overwrite         replace the copy and the list if they exist\n                      (otherwise code 73 before the work begins)\n  --json              the list of fixes or the report as JSON, no cell texts\n  --lang ru|en        language of report and messages (default: from locale)\n  --verbose           stages on standard error\n  -h, --help          this help\n\nKinds for --accept:\n  record       errors in the file record: data, formulas and look stay\n  lost         places where pictures, colors or sheets are already gone\n  format       an extra quote in a number format\n  sheet        put a lost sheet back in place\n  list         drop-down lists\n  font-name    a wrong font name\n  recalculate  calculate again the cells that hold something not a number\n  font-size    a wrong font size\n  theme        standard colors and fonts in place of missing ones\n  sheet-name   shorten sheet names to 31 characters\n  local-name   give the names to each sheet separately\n  heading      fill in empty table headings\n  heading-text replace the text in table headings\n  font         the ordinary font where none is described\n\nKinds that take formulas or data; all does not include them:\n  header       cut headers and footers to 255 characters\n  not-number   the error #NUM! in place of values that are not numbers\n  long-text    shorten cell texts to 32,767 characters\n  rounding     replace a rounding function\n  address      numbers in place of formulas with a wrong address\n\nExit codes: 0 done, the list is shown, or nothing to repair;\n2 the file is rejected; 4 the workbook cannot be repaired: there is a cause\nwe do not fix; 5 something is not accepted or confirmed; 6 the result check\nfailed, nothing written; 64 wrong arguments; 70 internal error;\n73 the target is refused or not written; 74 the copy is written, but not its\nreport or list; 130 interrupted (143 and 129: by SIGTERM and SIGHUP)."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использование: xlopt repair <файл> [опции]\n\nЧинит книгу, которую Excel может не открыть. Без --accept и --out только\nпоказывает: что не так, что изменится и что теряется. С ними записывает\nпочиненную и уменьшенную копию. Исходный файл не изменяется.\n\nКопия записывается, только если согласие дано на всё, что нужно исправить:\nиз-за одной оставшейся причины Excel может её не открыть.\n\n  --accept <виды>     согласие на последствия, через запятую; опцию можно\n                      повторять; all – на все, что есть в списке, кроме\n                      тех, где теряются формулы или данные\n  --sheet-name <старое=новое>\n                      своё имя вместо предложенного для листа, чьё имя\n                      длиннее 31 знака; опцию можно повторять\n  --out <путь>        куда записать копию (по умолчанию рядом с исходным\n                      файлом, с припиской «(fixed)»);\n                      расширение – как у исходного файла\n  --no-optimize       только починить, не уменьшать\n  --confirm <имена>   подтверждения, как у xlopt optimize; для подписанной\n                      книги нужно signedPackage\n  --list <путь>       список изменений в CSV: место, было, станет, что\n                      теряется; в нём имена листов, формулы и тексты\n                      из книги: просмотрите перед отправкой другим\n  --overwrite         заменить копию и список, если они есть\n                      (иначе код 73 до начала работы)\n  --json              список правок или отчёт в JSON, без текстов ячеек\n  --lang ru|en        язык отчёта и сообщений (по умолчанию из локали)\n  --verbose           этапы в поток ошибок\n  -h, --help          эта справка\n\nВиды для --accept:\n  record       ошибки в записи файла: данные, формулы и вид прежние\n  lost         места, где рисунки, цвета или листы уже пропали\n  format       лишняя кавычка в формате чисел\n  sheet        вернуть на место потерянный лист\n  list         списки для выбора\n  font-name    неверное название шрифта\n  recalculate  посчитать заново ячейки, где записано не число\n  font-size    неверный размер шрифта\n  theme        стандартные цвета и шрифты вместо пропавших\n  sheet-name   сократить имена листов до 31 знака\n  local-name   дать имена каждому листу отдельно\n  heading      вписать пустые заголовки таблиц\n  heading-text заменить текст в заголовках таблиц\n  font         обычный шрифт там, где он не описан\n\nВиды, где теряются формулы или данные; all их не включает:\n  header       обрезать колонтитулы до 255 знаков\n  not-number   ошибка #ЧИСЛО! вместо значений, которые не являются числами\n  long-text    сократить тексты ячеек до 32 767 знаков\n  rounding     заменить функцию округления\n  address      числа вместо формул с неверным адресом\n\nКоды возврата: 0 готово, список показан или чинить нечего;\n2 файл отклонён; 4 починить книгу нельзя: есть причина, которую мы\nне исправляем; 5 нужно согласие или подтверждение; 6 проверка результата\nне пройдена, файл не записан; 64 неверные аргументы; 70 внутренняя ошибка;\n73 цель отклонена или не записана; 74 копия записана, а отчёт или список –\nнет; 130 прервано (143 и 129 — сигналом SIGTERM и SIGHUP)."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -27,6 +27,7 @@
   - **What to do**
     - If nothing uses these names, try the removal of unused names (it needs your confirmation) and check the copy in Excel. Otherwise delete them in the program that made the workbook.
   - Objects: /xl/workbook.xml
+  - Can be repaired: SheetSlim, “Repair the Workbook”
 
 ### Formulas
 

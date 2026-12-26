@@ -26,6 +26,14 @@ public enum TextSafety {
         return String(result)
     }
 
+    /// The first lines of a value that has one for every sheet, and how many there are in all. The whole of it is in the
+    /// list that is saved.
+    public static func firstLines(_ text: String, limit: Int = 10) -> [String] {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let shown = lines.prefix(limit).map { sanitized(String($0)) }
+        return lines.count > limit ? shown + ["\u{2026} (\(lines.count))"] : shown
+    }
+
     /// One line in which nothing is read as Markdown or HTML, and no web address becomes a link by itself (GitHub makes
     /// one of `www.` and of a scheme with `://`).
     public static func markdown(_ text: String) -> String {

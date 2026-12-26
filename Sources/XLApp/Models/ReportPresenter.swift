@@ -80,7 +80,12 @@ public struct ReportPresenter: Sendable {
             errorCount: errors, warningCount: warnings, noteCount: notes,
             findingsSummary: localizer.string(
                 "md.summary.findings", [.integer(Int64(errors)), .integer(Int64(warnings)), .integer(Int64(notes))]),
-            findingGroups: groups(all), problems: problems(shownFindings, modules: modules),
+            findingGroups: groups(all),
+            problems: problems(
+                shownFindings,
+                isRepairable: ProblemCatalog.isRepairable(
+                    shownFindings, policy: result.snapshot.policy, format: result.snapshot.format),
+                modules: modules),
             noteGroups: groups(all.filter { $0.severity == .info && noted.contains($0.code) }),
             heaviest: heaviest, weightMap: weight, structure: structure, images: images,
             styles: styles)

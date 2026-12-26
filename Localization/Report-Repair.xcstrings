@@ -1,0 +1,694 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "md.repair.byHand": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To correct by hand:"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправить вручную:"
+          }
+        }
+      }
+    },
+    "md.repair.calcChain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The order of calculation was removed from the file: Excel will make it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порядок вычислений удалён из файла: Excel составит его заново."
+          }
+        }
+      }
+    },
+    "md.repair.check.failed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The comparison with the original workbook did not pass."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сравнение с исходной книгой не пройдено."
+          }
+        }
+      }
+    },
+    "md.repair.check.passed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apart from the places listed (%1$lld), the values, the formulas and the look of the sheets are as in the original workbook."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кроме перечисленных мест (%1$lld), значения, формулы и вид листов – как в исходной книге."
+          }
+        }
+      }
+    },
+    "md.repair.group.address": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Numbers left in place of formulas with a wrong address: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Числа вместо формул с неверным адресом: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.errorValue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Errors left in place of formulas: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибки, оставленные вместо формул: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.font": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fonts that were not described: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Шрифты, которых не было в описании: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.fontName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrong font names: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неверные названия шрифтов: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.fontSize": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrong font sizes: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неверные размеры шрифтов: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.format": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extra quotation mark in number formats: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лишняя кавычка в формате чисел: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.formulaRewritten": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas rewritten for Excel: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы, переписанные для Excel: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.formulaToValue": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formulas replaced with their values: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы, заменённые значениями: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.googleDifference": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Functions that may give another result in Excel: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Функции, результат которых в Excel может отличаться: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.header": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Headers and footers cut to 255 characters: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Колонтитулы, обрезанные до 255 знаков: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.heading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty table headings filled in: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заполненные пустые заголовки таблиц: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.headingText": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Texts replaced in table headings: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменённые тексты в заголовках таблиц: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.list": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drop-down lists: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Списки для выбора: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.localName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names given to each sheet separately: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена, данные каждому листу отдельно: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.longText": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cell texts cut to 32,767 characters: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тексты ячеек, сокращённые до 32 767 знаков: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.lost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Places where something was already gone: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Места, где что-то уже пропало: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.notNumber": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Values that are not numbers, replaced with an error: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Значения, которые не являются числами, заменены ошибкой: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.recalculate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cells to calculate again: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ячейки, которые Excel посчитает заново: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.record": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Errors in the file record: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибки в записи файла: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.rounding": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rounding functions replaced: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Заменённые функции округления: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.sheet": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lost sheet put back: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возвращён потерянный лист: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.sheetName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet names shortened to 31 characters: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имена листов, сокращённые до 31 знака: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.group.theme": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard colors and fonts put in: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поставлены стандартные цвета и шрифты: %1$lld"
+          }
+        }
+      }
+    },
+    "md.repair.loss": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "what is lost: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "что теряется: %1$@"
+          }
+        }
+      }
+    },
+    "md.repair.more": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More places: %1$lld. All of them are in the list of changes and in the JSON report."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "И ещё мест: %1$lld. Все они – в списке изменений и в отчёте JSON."
+          }
+        }
+      }
+    },
+    "md.repair.names.removed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some of the fixed names may have been removed afterwards as unused."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть исправленных имён могла быть затем удалена как неиспользуемые."
+          }
+        }
+      }
+    },
+    "md.repair.newName": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "new name “%1$@”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "новое имя «%1$@»"
+          }
+        }
+      }
+    },
+    "md.repair.noTexts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cell texts and formulas are not in this report. They are in the separate list of changes."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Текстов ячеек и формул в отчёте нет. Они – в отдельном списке изменений."
+          }
+        }
+      }
+    },
+    "md.repair.outcome": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The repaired copy is written. Places changed: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исправленная копия сохранена. Изменено мест: %1$lld."
+          }
+        }
+      }
+    },
+    "md.repair.recalculate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel will calculate the whole workbook when it opens it: today’s date and random numbers will be updated."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При открытии Excel посчитает всю книгу: сегодняшняя дата и случайные числа обновятся."
+          }
+        }
+      }
+    },
+    "md.repair.section.fixes": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was fixed"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что исправлено"
+          }
+        }
+      }
+    },
+    "md.repair.size.operations": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Operations: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Операции: %1$@"
+          }
+        }
+      }
+    },
+    "md.repair.size.repair": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repair: %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Починка: %1$@"
+          }
+        }
+      }
+    },
+    "md.repair.size.service": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Service data (headers, descriptors): %1$@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Служебное (заголовки, дескрипторы): %1$@"
+          }
+        }
+      }
+    },
+    "md.repair.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SheetSlim repair report"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отчёт о починке SheetSlim"
+          }
+        }
+      }
+    },
+    "md.repair.tryIt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No reason known to us is left why Excel would not open the copy. We have not opened it in Excel: open it and look at the places below."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Известных нам причин, по которым Excel не открыл бы копию, не осталось. В Excel мы её не открывали: откройте её и посмотрите на места ниже."
+          }
+        }
+      }
+    },
+    "ui.optimize.export.repairSuffix": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "repair report"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "отчёт о починке"
+          }
+        }
+      }
+    },
+    "ui.optimize.export.repairWarning": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The report contains the names of sheets, tables and defined names and the SHA-256 of the workbook, but no cell texts or formulas. Look it over before you pass it on."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В отчёте есть имена листов, таблиц и диапазонов и SHA-256 книги, но нет текстов ячеек и формул. Просмотрите его, прежде чем передавать другим."
+          }
+        }
+      }
+    },
+    "ui.optimize.result.repair": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repair"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Починка"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

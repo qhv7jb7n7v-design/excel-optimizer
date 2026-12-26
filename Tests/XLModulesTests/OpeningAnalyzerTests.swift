@@ -65,7 +65,7 @@ private struct Entry: Hashable {
     @Test func everyBookOfTheCard() async throws {
         let data = try Data(contentsOf: Fixtures.url("A-09/expected.json"))
         let cases = try #require(JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
-        #expect(cases.count == 66)
+        #expect(cases.count == 87)
         var rules: Set<String> = []
         for (file, want) in cases {
             let url = Fixtures.url("A-09/\(file)").standardizedFileURL
@@ -87,20 +87,21 @@ private struct Entry: Hashable {
             #expect(Set(found) == Set(expected.filter { $0.code.hasPrefix("A-09.") }), "\(file)")
             #expect(found.count == Set(found).count, "\(file)")
 
-            // causes 31–34 are findings of A-01 and A-02
+            // causes 31–34 are findings of A-01 and A-02, and the name of a sheet part is one of the look at the format
             var older: [String: Int] = [:]
             for finding in try await analyze(url, WeightMapAnalyzer()).findings
                 + analyze(url, StructureAnalyzer()).findings
+                + preflight(url, limits: ReadLimits(), log: SilentLog()).findings
             where [
                 "finding.A-01.noContentType", "finding.A-01.brokenRelationship", "finding.A-02.sheetPartMissing",
-                "finding.A-02.duplicateSheetName",
+                "finding.A-02.duplicateSheetName", "finding.F-01.spaceInSheetPartName",
             ].contains(finding.message.key) {
                 older[finding.code.rawValue, default: 0] += 1
             }
             let wanted = expected.filter { !$0.code.hasPrefix("A-09.") }
             #expect(older == Dictionary(uniqueKeysWithValues: wanted.map { ($0.code, $0.count) }), "\(file)")
         }
-        #expect(rules.count == 32)
+        #expect(rules.count == 43)
     }
 
     /// A relationship makes a part of a trash item, and Excel does not open such a workbook.

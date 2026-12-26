@@ -7,11 +7,13 @@ import XLReport
 
 public struct ContentPresenter: Sendable {
     private let localizer: Localizer
+    private let content: ContentWording
     private let simple: SimplePresenter
     private let failures: ExecutionFailurePresenter
 
     public init(language: ReportLanguage) {
         localizer = Localizer(language: language)
+        content = ContentWording(language: language)
         simple = SimplePresenter(language: language)
         failures = ExecutionFailurePresenter(language: language)
     }
@@ -150,8 +152,23 @@ public struct ContentPresenter: Sendable {
             causes: input.causes.prefix(limit).enumerated().map { SimpleItem(id: $0.offset, title: $0.element.text) },
             moreCauses: count > limit ? string(.repairMore, number(count - limit)) : nil,
             section: string(.repairSection), hint: string(.repairHint), signature: signature(input),
-            rows: input.questions.map { row($0, isOn: input.answers.accepted.contains($0.kind)) },
-            footer: string(.repairKeep))
+            rows: input.questions.map {
+                row(
+                    $0, isOn: input.answers.accepted.contains($0.kind), isRevised: input.revised.contains($0.kind))
+            },
+            footer: string(.repairKeep), attention: input.attention)
+    }
+
+    /// Said when the screen comes back by itself; nil: there is nothing to look at.
+    func attentionWords(_ input: RepairInput) -> String? {
+        switch input.attention {
+        case .question(let kind): name(kind) + ". " + string(.repairRevised)
+        case .name(let sheet):
+            input.questions.lazy.flatMap(\.names).first { $0.sheet == sheet }.flatMap { name in
+                name.problem.map { field(name).spoken + ". " + words($0) }
+            }
+        case nil: nil
+        }
     }
 
     private func signature(_ input: RepairInput) -> SimpleQuestionRow? {
@@ -162,17 +179,20 @@ public struct ContentPresenter: Sendable {
             spoken: title + ". " + text)
     }
 
-    private func row(_ question: RepairQuestion, isOn: Bool) -> RepairRow {
+    private func row(_ question: RepairQuestion, isOn: Bool, isRevised: Bool) -> RepairRow {
         let count = question.changes.count
         let text = ([question.kind.words.map { string($0.text) }] + question.additions.map(words))
             .compactMap(\.self).joined(separator: " ")
         return RepairRow(
             id: question.kind, title: title(question.kind, count: count), text: text, isOn: isOn,
             spoken: string(.repairSpoken, .literal(name(question.kind)), .literal(text), number(count)),
-            names: question.names.map(field),
+            notice: isRevised ? string(.repairRevised) : nil, names: question.names.map(field),
             list: list(
-                shownChanges(question), title: string(.repairListShow, number(count)),
-                canSave: question.kind == .longText || count > RepairList.rowLimit))
+                shownChanges(question, limit: RepairList.rowLimit), count: count,
+                title: string(.repairListShow, number(count)),
+                canSave: question.kind == .longText || count > RepairList.rowLimit,
+                // of a single change, the checkbox over it has said that
+                notes: count > 1))
     }
 
     private func title(_ kind: ConsentKind, count: Int) -> String {
@@ -188,6 +208,7 @@ public struct ContentPresenter: Sendable {
     private func words(_ addition: RepairAddition) -> String? {
         switch addition {
         case .recalculates: string(.repairQAlsoRecalculates)
+        case .references(let count): string(.repairQAlsoReferences, number(count))
         case .formulaMacros: string(.repairQAlsoFormulaMacros)
         case .mention(let kind, let oldName):
             kind.words.map { string($0, .literal(TextSafety.line(oldName))) }
@@ -207,23 +228,42 @@ public struct ContentPresenter: Sendable {
 
     // MARK: The list of changes
 
-    private func list(_ changes: [RepairChange], title: String, canSave: Bool) -> RepairList {
-        let hidden = changes.count - RepairList.rowLimit
+    /// `changes`: at least the first `rowLimit` of `count`; the rest is not looked at for a screen.
+    private func list(_ changes: [RepairChange], count: Int, title: String, canSave: Bool, notes: Bool = true)
+        -> RepairList
+    {
+        let hidden = count - RepairList.rowLimit
         return RepairList(
-            title: title, rows: changes.prefix(RepairList.rowLimit).map(row),
+            title: title,
+            hint: localizer.language == .ru && changes.prefix(RepairList.rowLimit).contains(where: Self.showsFormula)
+                ? string(.repairListAsInFile) : nil,
+            rows: changes.prefix(RepairList.rowLimit).map { row($0, notes: notes) },
             more: hidden > 0 ? string(.repairListMore, number(hidden)) : nil,
             save: canSave
                 ? RepairSaveButton(title: string(.repairListSave), warning: string(.repairListWarning)) : nil)
     }
 
+    /// Of a function, or of several arguments: an address looks the same in every language.
+    private static func showsFormula(_ change: RepairChange) -> Bool {
+        guard change.id.kind == .argumentCount || change.id.kind == .nameWithoutSheet else {
+            // a text of a cell may begin with the sign too, but it has a kind of its own
+            return change.id.kind != .longText
+                && [change.before, change.after].contains { text in
+                    if case .content(let text) = text { text.hasPrefix("=") && text.contains("(") } else { false }
+                }
+        }
+        if case .content(let text) = change.before { return text.contains("(") || text.contains(",") }
+        return false
+    }
+
     /// A name that may not be used is not what the sheet will be called.
-    private func shownChanges(_ question: RepairQuestion) -> [RepairChange] {
+    private func shownChanges(_ question: RepairQuestion, limit: Int = .max) -> [RepairChange] {
         let wrong = Set(question.names.filter { $0.problem != nil }.map(\.sheet))
-        return question.changes.map { change in
+        return question.changes.prefix(limit).map { change in
             guard case .sheet(let sheet, _) = change.place, wrong.contains(sheet) else { return change }
             return RepairChange(
-                id: change.id, place: change.place, before: change.before, after: .content("\u{2014}"),
-                loss: change.loss)
+                id: change.id, place: change.place, alsoAt: change.alsoAt, before: change.before,
+                after: .content("\u{2014}"), loss: change.loss, references: change.references)
         }
     }
 
@@ -242,21 +282,29 @@ public struct ContentPresenter: Sendable {
         return shown(change.after)
     }
 
-    private func row(_ change: RepairChange) -> RepairListRow {
-        let (place, before, after) = (words(change.place), shown(change.before), shownAfter(change))
-        var whole: RepairWholeText?
-        if case .long(let text) = change.before {
-            whole = RepairWholeText(title: string(.repairListWholeText), text: TextSafety.sanitized(text))
-        }
+    private func row(_ change: RepairChange, notes: Bool) -> RepairListRow {
+        let (place, before, after) = (content.place(change.place), shown(change.before), shownAfter(change))
+        let note =
+            notes && change.references > 0 ? string(.repairQAlsoReferences, number(change.references)) : nil
+        let others: RepairOtherPlaces? =
+            change.alsoAt.isEmpty
+            ? nil
+            : RepairOtherPlaces(
+                title: string(.repairListOtherSheets, number(change.alsoAt.count)),
+                places: change.alsoAt.map(content.place))
         return RepairListRow(
-            id: change.id, place: place, beforeTitle: string(.repairListWas), before: before,
-            afterTitle: string(.repairListWill), after: after, whole: whole,
-            spoken: string(.repairListSpoken, .literal(place), .literal(before), .literal(after)))
+            id: change.id, place: place, others: others, beforeTitle: string(.repairListWas), before: before,
+            afterTitle: string(.repairListWill), after: after, note: note,
+            wholes: [
+                whole(change.before, .repairListWholeBefore), whole(change.after, .repairListWholeAfter),
+            ].compactMap(\.self),
+            spoken: [string(.repairListSpoken, .literal(place), .literal(before), .literal(after)), note]
+                .compactMap(\.self).joined(separator: " "))
     }
 
     private func shown(_ text: RepairText) -> String {
         switch text {
-        case .content(let text): text.isEmpty ? string(.repairWasEmptyHeading) : TextSafety.sanitized(text)
+        case .content(let text): text.isEmpty ? string(.repairWasEmptyHeading) : Self.short(text) ?? sanitized(text)
         case .described(let key): string(key)
         case .long(let text): string(.repairListCharacters, number(text.utf16.count))
         case .cut(let text):
@@ -264,48 +312,59 @@ public struct ContentPresenter: Sendable {
         }
     }
 
+    private func sanitized(_ text: String) -> String { TextSafety.sanitized(text) }
+
+    /// All of what is not all in the row: it can be read before the tick.
+    private func whole(_ text: RepairText, _ title: UIKey) -> RepairWholeText? {
+        switch text {
+        case .described: nil
+        case .content(let text): Self.short(text) == nil ? nil : RepairWholeText(title: string(title), content: text)
+        case .long(let text), .cut(let text): RepairWholeText(title: string(title), content: text)
+        }
+    }
+
+    private static let lineLimit = 10
+    /// A `Text` of more takes a page, and one of a million characters stops the window.
+    private static let characterLimit = 1_000
+
+    /// The beginning of a text with too many lines or characters for a row; nil: it is shown as it is.
+    static func short(_ text: String) -> String? {
+        let head = text.prefix(characterLimit)
+        // of the whole text, without a copy of it
+        let lines = text.utf8.reduce(1) { $1 == UInt8(ascii: "\n") ? $0 + 1 : $0 }
+        guard head.endIndex < text.endIndex || lines > lineLimit else { return nil }
+        let shown = head.split(separator: "\n", maxSplits: lineLimit, omittingEmptySubsequences: false)
+            .prefix(lineLimit).joined(separator: "\n")
+        guard lines > lineLimit else { return TextSafety.sanitized(shown) + "\u{2026}" }
+        return TextSafety.sanitized(shown) + "\n\u{2026} (\(lines))"
+    }
+
     /// The last whole words of a text that was cut.
     private func tail(_ text: String) -> String {
-        let end = TextSafety.line(String(text.suffix(40))).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard text.count > 40, let space = end.firstIndex(of: " "), end.index(after: space) < end.endIndex else {
+        let last = text.suffix(40)
+        let end = TextSafety.line(String(last)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard last.startIndex > text.startIndex, let space = end.firstIndex(of: " "),
+            end.index(after: space) < end.endIndex
+        else {
             return end
         }
         return String(end[end.index(after: space)...])
     }
 
-    private func words(_ place: ContentPlace) -> String {
-        func line(_ text: SensitiveText) -> TextArgument { .literal(TextSafety.line(text.value)) }
-        switch place {
-        case .cells(_, let name, let range, _): return string(.repairPlaceCells, line(name), .literal(address(range)))
-        case .sheet(_, let name): return string(.repairPlaceSheet, line(name))
-        case .name(let name): return string(.repairPlaceName, line(name))
-        case .table(let name): return string(.repairPlaceTable, line(name))
-        case .pivotTable(let name): return string(.repairPlacePivot, line(name))
-        case .part, .workbook: return string(.repairPlaceWorkbook)
-        }
-    }
-
-    private func address(_ range: CellArea) -> String {
-        let first = CellAddress(row: range.firstRow, column: range.firstColumn)?.description ?? ""
-        let last = CellAddress(row: range.lastRow, column: range.lastColumn)?.description ?? ""
-        return first == last ? first : first + ":" + last
-    }
-
     /// What "Save the List…" writes: all the changes of all the checkboxes, the texts as they are in the workbook.
-    public func listFile(_ input: RepairInput) -> RepairListFile {
-        func whole(_ text: RepairText) -> String {
+    public func listFile(_ input: RepairInput) -> ContentListFile {
+        func whole(_ text: RepairText) -> String? {
             switch text {
             case .content(let text), .long(let text), .cut(let text): text
-            case .described(let key): string(key)
+            case .described: nil
             }
         }
-        let name = (TextSafety.line(input.fileName) as NSString).deletingPathExtension
-        return RepairListFile(
-            name: string(.repairListFileName, .literal(name)),
-            header: [.repairListColumnPlace, .repairListWas, .repairListWill, .repairListColumnLoss].map { string($0) },
-            records: input.questions.flatMap(shownChanges).map { change in
-                [words(change.place), whole(change.before), whole(change.after), string(change.loss.words)]
-            })
+        let rows = input.questions.flatMap { shownChanges($0) }.map { change in
+            ContentListRow(
+                kind: change.id.kind, place: change.place, alsoAt: change.alsoAt, before: whole(change.before),
+                after: whole(change.after), loss: change.loss)
+        }
+        return ContentListFile(rows, of: input.fileName, language: localizer.language)
     }
 
     // MARK: No repair
@@ -314,15 +373,17 @@ public struct ContentPresenter: Sendable {
 
     private func cannot(_ input: RepairInput, leftovers: [ContentLeftover], isTooMany: Bool) -> RepairCannotScreen {
         var obstacles: [(title: String, text: String)] = []
-        var groups: [(first: ContentLeftover, places: [ContentPlace])] = []
+        var groups: [(first: ContentLeftover, places: [ContentPlace], known: Set<ContentPlace>)] = []
         for leftover in leftovers {
             // a cause may stay for two reasons, and those have different words
             if let index = groups.firstIndex(where: {
                 $0.first.cause == leftover.cause && $0.first.words.advice == leftover.words.advice
             }) {
-                if !groups[index].places.contains(leftover.place) { groups[index].places.append(leftover.place) }
+                if groups[index].known.insert(leftover.place).inserted {
+                    groups[index].places.append(leftover.place)
+                }
             } else {
-                groups.append((leftover, [leftover.place]))
+                groups.append((leftover, [leftover.place], [leftover.place]))
             }
         }
         for group in groups { obstacles.append(obstacle(group.first, group.places, input.causes)) }
@@ -365,7 +426,7 @@ public struct ContentPresenter: Sendable {
             }
         }
         guard !named.isEmpty else { return (title, string(own.advice)) }
-        var list = named.prefix(Self.placeLimit).map(words).joined(separator: "; ")
+        var list = named.prefix(Self.placeLimit).map(content.place).joined(separator: "; ")
         if named.count > Self.placeLimit {
             list += ". " + string(.repairCantMore, number(named.count - Self.placeLimit))
         }
@@ -441,7 +502,6 @@ public struct ContentPresenter: Sendable {
     /// The result of 1.1 with what the repair has changed. Its check compared the copy with the corrected workbook, so
     /// what it says about the values gives way to our words; its warnings stay.
     func saved(_ saved: SimpleSaved, input: RepairInput) -> SimpleSaved {
-        let changes = input.questions.flatMap(\.changes)
         // also "the cells were not changed", which is true of the corrected workbook only
         let intact = string(.simpleCopyDoneSource)
         let rest = saved.lines.filter {
@@ -461,12 +521,19 @@ public struct ContentPresenter: Sendable {
         lines += rest.filter { $0.kind == .plain }
         return SimpleSaved(
             title: string(.repairDoneTitle), fileName: saved.fileName, sizes: saved.sizes, lines: lines,
-            details: saved.details,
-            repair: RepairSavedPart(
-                list: list(changes, title: string(.repairDoneChanges, number(changes.count)), canSave: true),
-                advice: SimpleDisclosure(
-                    title: string(.repairDoneStillClosed),
-                    items: [SimpleItem(id: 0, title: "", text: string(.repairDoneStillClosedText))])))
+            details: saved.details, repair: savedPart(input))
+    }
+
+    /// The same on the result of both views.
+    func savedPart(_ input: RepairInput) -> RepairSavedPart {
+        let count = input.questions.reduce(0) { $0 + $1.changes.count }
+        let changes = Array(input.questions.lazy.flatMap(\.changes).prefix(RepairList.rowLimit))
+        return RepairSavedPart(
+            list: list(
+                changes, count: count, title: string(.repairDoneChanges, number(count)), canSave: true),
+            advice: SimpleDisclosure(
+                title: string(.repairDoneStillClosed),
+                items: [SimpleItem(id: 0, title: "", text: string(.repairDoneStillClosedText))]))
     }
 
     // MARK: Pieces

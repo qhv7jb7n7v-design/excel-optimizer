@@ -86,8 +86,14 @@ public actor DryRun {
         try self.init(source: source, planner: planner, bufferLimit: Deflater.bufferLimit)
     }
 
-    /// - Parameter bufferLimit: parts above it are streamed; tests lower it to stream small ones.
-    init(source: PreflightResult, planner: Planner, bufferLimit: Int64) throws(ExecutionError) {
+    /// - Parameters:
+    ///   - settled: parts that our codec has written, by `asciiLowercased` part name: they are not compressed once more
+    ///     to learn that they do not get smaller.
+    ///   - bufferLimit: parts above it are streamed; tests lower it to stream small ones.
+    init(
+        source: PreflightResult, planner: Planner, settled: [String: PartFigure] = [:],
+        bufferLimit: Int64 = Deflater.bufferLimit
+    ) throws(ExecutionError) {
         guard let package = source.package as? ZipPackage, let context = source.context else {
             throw .sourceNotWritable
         }
@@ -101,6 +107,7 @@ public actor DryRun {
         equalStyles = planner.opportunities.first { $0.changeSet.styles?.part == .equalNames }?.id
         basis = planner.opportunities.lazy.compactMap(\.changeSet.book).first?.basis
         self.bufferLimit = bufferLimit
+        for (part, figure) in settled { figures[FigureKey(part: part, action: .recompressIfSmaller)] = figure }
         xmlLimits = context.limits
         writer = ZipWriter(source: package.file, index: package.index, limits: context.limits)
         // reads what SourceIntegrity verified, without the limit of compression ratio (as Execution does, Р-4)
@@ -274,11 +281,11 @@ public actor DryRun {
         return SeparateKey(id: id, with: with)
     }
 
-    /// What the cache knows of `r(orig)` for this plan, by `asciiLowercased` part name: the write does not measure it
-    /// again.
+    /// What the cache knows of the unchanged parts of this plan compressed by our codec, `r(orig)` too, by
+    /// `asciiLowercased` part name: the write does not measure it again.
     func originals(of plan: ExecutionPlan) -> [String: PartFigure] {
         var known: [String: PartFigure] = [:]
-        for change in plan.changes where change.isMeasuredTwice {
+        for change in plan.changes where change.isMeasuredTwice || change.action == .recompressIfSmaller {
             known[change.part.asciiLowercased] = figure(change.part, .recompressIfSmaller)
         }
         return known

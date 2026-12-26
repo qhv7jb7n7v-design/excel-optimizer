@@ -241,7 +241,7 @@ private struct Written {
     let losses: [ProtectionLoss]
 }
 
-private struct SilentOrVerbose: CoreLog {
+struct SilentOrVerbose: CoreLog {
     let verbose: Bool
     let write: @Sendable (String) -> Void
 
@@ -696,7 +696,11 @@ extension OptimizeCommand {
         case .replacementDirectoryUnavailable: return internalMapping("replacementDirectoryUnavailable")
         case .unwritable: return internalMapping("unwritable")
         case .nothingToGain: return internalMapping("nothingToGain")
-        case .rewriteLengthChanged, .rewriteFailed, .auditFailed: return internalMapping(caseName(of: error))
+        case .auditFailed(let failures):
+            return Mapped(
+                code: ExitCode.validationFailed, errors: messages.refused(by: failures.map(\.resultAudit)),
+                outcome: .validationFailed)
+        case .rewriteLengthChanged, .rewriteFailed: return internalMapping(caseName(of: error))
         }
     }
 

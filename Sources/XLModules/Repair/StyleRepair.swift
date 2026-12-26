@@ -12,21 +12,56 @@ extension RepairRun {
         guard let part = try await StyleOpening.load(from: package, context: context).part else { return }
         let taken = take(Self.rulesOfStyles, of: part)
         guard !taken.isEmpty else { return }
+        // what is not in the lists may be in others
+        let reason = try taken["lostFormatPart"].flatMap { _ in try search.look(for: .styles, besides: [part]).reason }
         let pass = StylePass(part: part)
         guard try read(part, pass) else {
             for cause in taken.values { leaveAll(cause, .unreadable) }
             return
         }
-        pass.finish(repairsLists: taken["lostFormatPart"] != nil)
+        if let reason, let cause = taken["lostFormatPart"] { leaveAll(cause, reason) }
+        pass.finish(repairsLists: taken["lostFormatPart"] != nil && reason == nil)
         found.add(pass.drafts)
         for (rule, reason) in pass.leftovers { found.leave(.opening(rule), reason, [.part(part)]) }
-        settle(taken, seen: pass.seen)
+        settle(taken.filter { reason == nil || $0.key != "lostFormatPart" }, seen: pass.seen)
+    }
+
+    /// How many formats of rules there are, or why nobody can tell.
+    func formatCount() async throws -> (count: Int?, reason: ContentLeftover.Reason) {
+        let part = try await StyleOpening.load(from: package, context: context).part
+        guard let part else { return (nil, .ambiguous) }
+        if let reason = try search.look(for: .styles, besides: [part]).reason { return (nil, reason) }
+        let pass = RuleFormatPass()
+        guard try read(part, pass) else { return (nil, .unreadable) }
+        return (pass.isClear ? pass.count : nil, .ambiguous)
+    }
+}
+
+/// The formats of rules, and whether something in the styles is of a name we do not know: it may be one.
+private final class RuleFormatPass: RepairPass {
+    private static let shared = RepairNames(["styleSheet", "dxf"] + StylePass.sections)
+    private(set) var count = 0
+    private(set) var isClear = true
+
+    init() { super.init(Self.shared) }
+
+    override func opened(_ element: borrowing XMLStartElement, _ key: String) -> XMLDirective {
+        switch element.depth {
+        case 0: if key != "styleSheet" { isClear = false }
+        case 1:
+            if !StylePass.sections.contains(key) { isClear = false }
+            return key == "dxfs" ? .proceed : .skipChildren
+        default:
+            if key == "dxf" { count += 1 } else { isClear = false }
+            return .skipChildren
+        }
+        return .proceed
     }
 }
 
 private final class StylePass: RepairPass {
     /// The children of `styleSheet` in their order (ECMA-376 Part 1, 18.8.39).
-    private static let sections = [
+    fileprivate static let sections = [
         "numFmts", "fonts", "fills", "borders", "cellStyleXfs", "cellXfs", "cellStyles", "dxfs", "tableStyles",
         "colors",
         "extLst",
@@ -37,7 +72,7 @@ private final class StylePass: RepairPass {
         ["styleSheet"] + sections + formatParts.dropLast()
             + [
                 "xf", "cellStyle", "dxf", "name", "sz", "@val", "@formatCode", "@fontId", "@fillId", "@borderId",
-                "@xfId", "@builtinId",
+                "@xfId", "@builtinId", "@count",
             ])
     private static let lists = [("fonts", "@fontId"), ("fills", "@fillId"), ("borders", "@borderId")]
 
@@ -60,13 +95,16 @@ private final class StylePass: RepairPass {
     // for rule 10
     private var sizes: [Int: String] = [:]
     private var wrongSizes: [Size] = []
-    private var styleFonts: [Int: Int] = [:]
+    /// -1 here and in `normalStyle`: something else than a number, so nobody knows the font.
+    private var styleFonts: [Int: Int] = [-1: -1]
     private var normalStyle: Int?
 
     // for K4
     /// The children of the three lists; nil: the list is not there.
     private var counts: [Int?] = [nil, nil, nil]
     private var listSites: [[NodeStep]?] = [nil, nil, nil]
+    /// `count` as it is written.
+    private var listCounts: [String?] = [nil, nil, nil]
     private var numbers: [Number] = []
     private var sectionNames: [String] = []
     private var hasFormats = false
@@ -88,6 +126,7 @@ private final class StylePass: RepairPass {
             if let list = Self.lists.firstIndex(where: { $0.0 == key }) {
                 counts[list] = 0
                 listSites[list] = site()
+                listCounts[list] = element.text(names.id("@count"))
             }
             if key == "cellStyleXfs" { hasFormats = true }
         case 2:
@@ -107,12 +146,12 @@ private final class StylePass: RepairPass {
         case "dxfs": order = RepairOrder(Self.formatParts)
         case "cellStyles":
             guard normalStyle == nil, key == "cellStyle", element.text(names.id("@builtinId")) == "0" else { return }
-            normalStyle = element.text(names.id("@xfId")).flatMap { Int($0) }
+            normalStyle = element.text(names.id("@xfId")).map { RepairTexts.index($0) ?? -1 }
         case "cellStyleXfs", "cellXfs":
             guard key == "xf" else { return }
             hasFormats = true
             if section == "cellStyleXfs" {
-                styleFonts[index] = element.text(names.id("@fontId")).flatMap { Int($0) } ?? 0
+                styleFonts[index] = element.text(names.id("@fontId")).map { RepairTexts.index($0) ?? -1 } ?? 0
             }
             for (list, attribute) in Self.lists.map(\.1).enumerated() {
                 guard let value = element.text(names.id(attribute)), let number = OpeningText.number(value),
@@ -187,6 +226,8 @@ private final class StylePass: RepairPass {
     }
 
     private func repairLists() {
+        // a list of a name we do not know may be the one that is not there
+        guard !sectionNames.contains("") else { return leftovers.append(("lostFormatPart", .ambiguous)) }
         for number in numbers {
             guard let value = OpeningText.number(number.value), value >= Double(max(1, counts[number.list] ?? 0)) else {
                 continue
@@ -219,7 +260,7 @@ private final class StylePass: RepairPass {
 
     /// The list is not empty any more: its count goes with the last fix.
     private func setCount(of list: Int) {
-        guard let site = listSites[list], !drafts.isEmpty else { return }
+        guard listCounts[list] != "1", let site = listSites[list], !drafts.isEmpty else { return }
         drafts[drafts.count - 1].edits
             .append(ContentEdit(part: part, site: .node(site), operation: .setAttribute(XMLName(nil, "count"), "1")))
     }

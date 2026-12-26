@@ -30,6 +30,8 @@ private struct Book {
     var chainDeclared = true
     var chainRelated = true
     var relationships = ""
+    /// Of the root of the list of the workbook.
+    var relationshipsNamespace = "\(main)package/2006/relationships"
     var strict = false
     var fileExtension = "xlsx"
 
@@ -61,7 +63,9 @@ private struct Book {
                 document(
                     "Relationships", "relationships",
                     relation("r1", "worksheet", "worksheets/sheet1.xml") + relationships
-                        + (chainRelated ? relation("r9", "calcChain", "calcChain.xml") : ""))),
+                        + (chainRelated ? relation("r9", "calcChain", "calcChain.xml") : "")
+                )
+                .replacing("\(main)package/2006/relationships", with: relationshipsNamespace)),
             PackagePart("xl/worksheets/sheet1.xml", sheetText),
         ]
         if let chainText { parts.append(PackagePart("xl/calcChain.xml", chainText)) }
@@ -149,7 +153,6 @@ struct ContentPlannerTests {
             (edit(row, .setNamespace("urn:a")), edit(row, .setAttribute(height, "1"))),
             // below an element that goes
             (edit(row, .remove), edit(node(("sheetData", 0), ("row", 0), ("c", 1)), .setText("a"))),
-            (edit(row, .setNamespace("urn:a")), edit(node(("sheetData", 0), ("row", 0), ("c", 1)), .remove)),
             // one element under two names
             (edit(row, .setAttribute(height, "1")), edit(node(("sheetData", 0), ("c", 0)), .reorder([0]))),
         ]
@@ -178,6 +181,12 @@ struct ContentPlannerTests {
         ]
         let plan = try await Book().plan([fix(1, edits)])
         #expect(plan.parts.first?.edits.map(\.operation) == edits.map(\.operation))
+        // only the element itself changes its namespace
+        let nested = [
+            edit(row, .setNamespace("urn:a")),
+            edit(node(("sheetData", 0), ("row", 0), ("c", 0)), .setNamespace("urn:a")),
+        ]
+        #expect(try await Book().plan([fix(1, nested)]).parts.first?.edits.count == 2)
     }
 
     @Test func anOperationHasToGoWithItsSite() async throws {
@@ -292,7 +301,7 @@ struct ContentPlannerTests {
         }
         let asked = try await Book(tail: "<calcPr fullCalcOnLoad=\"1\"/>").plan([Self.recalculated])
         #expect(asked.asksToRecalculate && asked.parts.map(\.part) == [sheet])
-        await #expect(throws: ContentError.proposalFailed(workbook)) {
+        await #expect(throws: ContentError.execution(.sourcePartUnreadable(workbook))) {
             try await Book(tail: "<calcPr/><calcPr/>").plan([Self.recalculated])
         }
     }
@@ -303,6 +312,18 @@ struct ContentPlannerTests {
         // no formula is left to calculate
         let plan = try await Book().plan([fix(1, [value, edit(.cell(Self.b1, .formula), .remove)])])
         #expect(!plan.asksToRecalculate)
+    }
+
+    @Test func aRelationshipIsNotPutWhereNobodyReadsIt() async throws {
+        let link = try #require(
+            SmallElement(XMLName(.packageRelationships, "Relationship"), [.init(XMLName(nil, "Id"), "r5")]))
+        let fixes = [fix(1, [edit(node(), .insert(link, before: 0), in: workbookRels)])]
+        #expect(try await Book().plan(fixes).parts.map(\.part) == [workbookRels])
+        for namespace in ["-1", "", "\(main)package/2006/Relationships"] {
+            await #expect(throws: ContentError.execution(.blocked([.unreadableRelationships])), "\(namespace)") {
+                try await Book(relationshipsNamespace: namespace).plan(fixes)
+            }
+        }
     }
 
     // MARK: the chain of calculation
@@ -351,7 +372,9 @@ struct ContentPlannerTests {
             Book(chainText: "<calcChain xmlns=\"\(main)spreadsheetml/2006/main\""),
         ]
         for (index, book) in books.enumerated() {
-            await #expect(throws: ContentError.proposalFailed(chain), "\(index)") { try await book.plan(losing) }
+            await #expect(throws: ContentError.execution(.sourcePartUnreadable(chain)), "\(index)") {
+                try await book.plan(losing)
+            }
             // it is no hindrance to a list that keeps the formulas
             await #expect(throws: Never.self, "\(index)") {
                 try await book.plan([fix(1, [edit(.cell(Self.b1, .value), .setText("1"))])])

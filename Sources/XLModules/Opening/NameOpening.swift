@@ -19,7 +19,9 @@ struct NameOpening: Sendable, Equatable {
         if formula.hasSemicolon { add(.nameSeparator, name) }
         if formula.hasBadAddress { add(.badAddress, name) }
         if formula.hasWrongArguments { add(.argumentCount, name) }
+        if formula.lacksArgument { add(.missingArgument, name) }
         return formula.hasBareCell || formula.hasSemicolon || formula.hasBadAddress || formula.hasWrongArguments
+            || formula.lacksArgument
     }
 
     private mutating func add(_ rule: OpeningRule, _ name: String) {

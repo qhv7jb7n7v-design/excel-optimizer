@@ -6,6 +6,7 @@ public struct ContentLeftover: Sendable, Hashable {
         case noSavedValue  // the formula cannot stay, and there is no number to put in its place
         case unknownMention  // the old name stands where we do not correct it
         case unreadable  // the part cannot be read to the end
+        case notLinked  // what is said to be gone, or may be it, is in the file, but nothing leads there
     }
 
     /// As the diagnosis names it: "A-09.badAddress". Not a closed list, unlike the kinds of fixes.

@@ -38,7 +38,9 @@ struct IntakeReport: View, Equatable {
         } else {
             ReportView(
                 screen: screen, language: language,
-                optimize: optimization.map { OptimizeContext(model: $0, source: source, reopen: reopen) },
+                optimize: optimization.map {
+                    OptimizeContext(model: $0, source: source, repair: repair, reopen: reopen)
+                },
                 repair: repair.map {
                     RepairContext(
                         model: $0, open: openRepair,

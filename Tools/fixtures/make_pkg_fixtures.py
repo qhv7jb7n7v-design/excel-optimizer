@@ -51,9 +51,12 @@ def rels(items):
     return s + "</Relationships>"
 
 
-def sheet_xml(rows=1, strict=False, tail=""):
+def sheet_xml(rows=1, strict=False, tail="", calc=False):
+    """Numbers and logical values: a text would need sharedStrings.xml, and Excel does not open a book whose cells point
+    to a text that is not there (card A-09, K1). `calc`: A1 is the formula calcChain.xml leads to (K8)."""
+    formula = {1: "<f>1</f>"} if calc else {}
     ns, nsr = (NS_S, NSR_S) if strict else (NS_T, NSR_T)
-    body = "".join(f'<row r="{r}"><c r="A{r}"><v>{r}</v></c><c r="B{r}" t="s"><v>0</v></c></row>'
+    body = "".join(f'<row r="{r}"><c r="A{r}">{formula.get(r, "")}<v>{r}</v></c><c r="B{r}" t="b"><v>0</v></c></row>'
                    for r in range(1, rows + 1))
     return XML + f'<worksheet xmlns="{ns}" xmlns:r="{nsr}"><sheetData>{body}</sheetData>{tail}</worksheet>'
 
@@ -122,7 +125,7 @@ def book(kind="xlsx", strict=False, rows=1, calc=False, calc_pr="", iterate=Fals
     wbrels += extra_wb or []
     ov.update(extra_ct or {})
     sheet = (biff12([(129, b""), (145, b""), (146, b""), (130, b"")]) * max(1, rows // 10) if xlsb
-             else sheet_xml(rows, strict, sheet_tail))
+             else sheet_xml(rows, strict, sheet_tail, calc))
     entries = [("[Content_Types].xml", content_types(ov, d)), ("_rels/.rels", rels(root)),
                (wb, workbook_bin(iterate) if xlsb else workbook_xml(strict, calc_pr)),
                (f"xl/_rels/{os.path.basename(wb)}.rels", rels(wbrels)), (sh, sheet)] + entries
@@ -487,9 +490,9 @@ def meta001():
     sheet = (XML.replace("\n", "\r\n") + f'<worksheet xmlns="{NS_T}" xmlns:rel="{NSR_T}" '
              'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x14ac="urn:example:x14ac" '
              'mc:Ignorable="x14ac">\r\n  <sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>\r\n'
-             '  <hyperlinks><hyperlink ref="A1" rel:id="rId2"/></hyperlinks>\r\n'
              "  <customSheetViews><customSheetView guid='{00000000-0000-0000-0000-000000000001}'>"
              "<pageSetup orientation='landscape' rel:id='rId3'/></customSheetView></customSheetViews>\r\n"
+             '  <hyperlinks><hyperlink ref="A1" rel:id="rId2"/></hyperlinks>\r\n'
              '  <pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>\r\n'
              "  <pageSetup paperSize='9'\r\n    rel:id = 'rId1' scale='85' x14ac:hint=\"keep\" orientation='portrait'/>"
              '\r\n</worksheet>\r\n')

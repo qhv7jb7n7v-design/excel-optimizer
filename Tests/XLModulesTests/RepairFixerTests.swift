@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 import Synchronization
 import Testing
@@ -73,11 +74,17 @@ private func words(at: String, part: String, cause: String) -> String {
     case "3", "9", "10", "24", "25", "32", "K4": return "/" + part
     default: break
     }
+    // one row of the list for all cells of one text
+    if cause == "12", let first = at.components(separatedBy: ", ").first, at.contains(", "),
+        let last = at.components(separatedBy: "!").last
+    {
+        return "\(first):\(last)"
+    }
     if at.hasPrefix("name ") { return at.components(separatedBy: " on ")[0] }
     return at.contains("!") ? at : at.components(separatedBy: ": ")[0]
 }
 
-/// The kinds of a cause of the simple part; nil: a cause of the second part.
+/// nil: a cause that is never corrected.
 private func kinds(_ cause: String, part: String, hasAfter: Bool) -> [FixKind]? {
     switch cause {
     case "1": [.missingRuleFormat]
@@ -87,10 +94,14 @@ private func kinds(_ cause: String, part: String, hasAfter: Bool) -> [FixKind]? 
     case "5": [.emptyAnchor]
     case "6": [.pivotTypes]
     case "7": [.emptyList]
+    case "8": [.longSheetName]
+    case "12": [.longText]
+    case "13": [.nameWithoutSheet]
+    case "14": [.argumentCount]
     case "9": [.longFontName]
     case "10": [.fontSize]
     case "11": [.longHeader]
-    case "15": part == "xl/workbook.xml" ? [.nameLostSheet] : nil
+    case "15": part == "xl/workbook.xml" ? [.nameLostSheet] : [.badAddress]
     case "16": [.frozenPane]
     case "17": [.validationTable]
     case "18": [.emptyFilterValue]
@@ -104,11 +115,11 @@ private func kinds(_ cause: String, part: String, hasAfter: Bool) -> [FixKind]? 
     case "27": [.shapeGroup]
     case "29": [.validationLostSheet]
     case "30": [.nameSeparator]
-    case "32": [.customPartLost, .themeLost]
+    case "32": [.customPartLost, .propertiesLost, .themeLost]
     case "33": [.lostSheetLink]
     case "35": [.cellOrder]
     case "37": [.nameLostLink]
-    case "K1": [.missingString]
+    case "K1": [.missingString, .missingStringFormula]
     case "K2": [.emptyHeading, .otherHeading]
     case "K4": [.cellFont]
     default: nil
@@ -116,11 +127,16 @@ private func kinds(_ cause: String, part: String, hasAfter: Bool) -> [FixKind]? 
 }
 
 private let codes: [String: String] = [
-    "3": "A-09.numberFormat", "4": "A-09.notNumber", "6": "A-09.pivotTypes", "8": "A-09.longSheetName",
+    "1": "A-09.missingRuleFormat", "3": "A-09.numberFormat", "4": "A-09.notNumber", "6": "A-09.pivotTypes",
+    "8": "A-09.longSheetName",
     "12": "A-09.longText", "13": "A-09.nameWithoutSheet", "14": "A-09.argumentCount", "15": "A-09.badAddress",
-    "17": "A-09.validationTable", "21": "A-09.pivotError", "22": "A-09.mergeOverlap", "31": "A-01.noContentType",
+    "17": "A-09.validationTable", "20": "A-09.totalsRow", "21": "A-09.pivotError", "22": "A-09.mergeOverlap",
+    "29": "A-09.validationLostSheet", "31": "A-01.noContentType",
     "32": "A-01.brokenRelationship", "33": "A-02.sheetPartMissing", "34": "A-02.duplicateSheetName",
-    "35": "A-09.cellOrder", "K5": "A-09.lostCellFormat", "K8": "A-09.calcChain", "K9": "A-09.tableName",
+    "35": "A-09.cellOrder", "37": "A-08.lostLinks",
+    "K1": "A-09.lostString", "K2": "A-09.emptyHeading", "K4": "A-09.lostFormatPart", "K5": "A-09.lostCellFormat",
+    "K8": "A-09.calcChain",
+    "K9": "A-09.tableName",
     "K10": "A-09.sharedFormula", "args": "A-09.missingArgument",
 ]
 
@@ -145,6 +161,8 @@ func repairMatchesReference(_ book: String) async throws {
     var wanted: [String] = []
     var texts: [String: Set<String>] = [:]
     var left: Set<String> = []
+    // every place with the name of a sheet has a line there, and an edit of the one fix here
+    var renamed: [String] = []
     for edit in try #require(row["edits"]?.array) {
         let cause = try #require(edit["cause"]?.string)
         let (part, at) = (try #require(edit["part"]?.string), try #require(edit["at"]?.string))
@@ -154,36 +172,85 @@ func repairMatchesReference(_ book: String) async throws {
             left.insert(try #require(codes[cause]))
             continue
         }
-        let place = words(at: at, part: part, cause: cause)
+        if cause == "8" {
+            renamed.append(try #require(after))
+            guard part == "xl/workbook.xml", at == before else { continue }
+        }
+        // a line for each sheet that shows a long text, and all its cells there
+        let place = ([at] + (edit["alsoAt"]?.array ?? []).compactMap(\.string)).map { at in
+            let count = cause == "12" ? " \(at.components(separatedBy: ", ").count)" : ""
+            return words(at: at, part: part, cause: cause) + count
+        }.joined(separator: " + ")
         let kind: FixKind =
             switch cause {
             case "K2": before?.isEmpty == false ? FixKind.otherHeading : .emptyHeading
-            case "32": before?.contains("theme") == true ? .themeLost : .customPartLost
+            // the formula stays, so nothing is lost
+            case "K1": edit["loss"]?.string == "none" ? .missingStringFormula : .missingString
+            case "32":
+                before?.contains("docProps") == true
+                    ? .propertiesLost : before?.contains("theme") == true ? .themeLost : .customPartLost
             default: kinds[0]
             }
         let loss = try #require(edit["loss"]?.string)
         let line = "\(kind.rawValue) \(place) \(loss)"
         // the reference has a line for every element of a group; a person has one place
-        if kind != .shapeGroup || !wanted.contains(line) { wanted.append(line) }
+        if ![.shapeGroup, .nameWithoutSheet].contains(kind) || !wanted.contains(line) { wanted.append(line) }
+        // a long text is there as its hash
+        for (side, value) in [("before", edit["before"]), ("after", edit["after"])] {
+            if let hash = value?["sha256"]?.string { texts["\(kind.rawValue) \(side)", default: []].insert(hash) }
+        }
         if let before { texts["\(kind.rawValue) before", default: []].insert(before) }
         if let after { texts["\(kind.rawValue) after", default: []].insert(after) }
     }
-    #expect(
-        proposal.fixes.map { "\($0.kind.rawValue) \(words($0.place)) \($0.loss)" }.sorted() == wanted.sorted())
-    for fix in proposal.fixes where fix.kind != .totalsRow {
-        if let text = fix.before?.value { #expect(texts["\(fix.kind.rawValue) before"]?.contains(text) == true) }
-        if let text = fix.after?.value { #expect(texts["\(fix.kind.rawValue) after"]?.contains(text) == true) }
+    let shown = proposal.fixes.map { fix in
+        let place = ([fix.place] + fix.alsoAt).map { place in
+            if fix.kind == .longText, case .cells(_, _, _, let count) = place {
+                "\(words(place)) \(count)"
+            } else {
+                words(place)
+            }
+        }.joined(separator: " + ")
+        return "\(fix.kind.rawValue) \(place) \(fix.loss)"
     }
-    // A-09 says nothing of a heading with a formula: what Excel shows there is not known
-    for item in try #require(row["left"]?.array) where item["cause"]?.string != "K2" {
+    #expect(shown.sorted() == wanted.sorted())
+    for fix in proposal.fixes where fix.kind != .totalsRow {
+        // a name for each sheet has a line for each
+        let lines = fix.kind == .nameWithoutSheet ? fix.after?.value.components(separatedBy: "\n") : nil
+        let after = lines ?? [fix.after?.value].compactMap { $0 }
+        for (side, text) in [("before", fix.before?.value)] + after.map({ ("after", $0) }) {
+            guard let text else { continue }
+            let shown = fix.kind == .longText ? sha256(text) : text
+            #expect(texts["\(fix.kind.rawValue) \(side)"]?.contains(shown) == true)
+        }
+    }
+    let renames = proposal.fixes.filter { $0.kind == .longSheetName }
+    #expect(renames.flatMap(\.edits).compactMap(newText).sorted() == renamed.sorted())
+    let mentioned = Set(renames.flatMap(\.mentions).map(\.kind)).subtracting([.documentProperties])
+    let warnings: [String: ContentMention.Kind] = ["textInFormula": .formulaText, "macro": .macro, "query": .query]
+    #expect(mentioned == Set(try #require(row["warnings"]?.array).compactMap { $0.string.flatMap { warnings[$0] } }))
+    for item in try #require(row["left"]?.array) {
         let cause = try #require(item["cause"]?.string)
         if isFound(cause) { try left.insert(#require(codes[cause])) }
     }
     #expect(Set(proposal.leftovers.map(\.cause.rawValue)) == left)
+    let isElsewhere = try #require(row["left"]?.array).contains { $0["why"]?.string == "elsewhere" }
+    #expect(proposal.leftovers.contains { $0.reason == .notLinked } == isElsewhere)
     if left.isEmpty, row["recalculate"]?.bool == false { #expect(proposal.fixes.filter(\.recalculates).isEmpty) }
     checkTexts(proposal)
     if left.isEmpty, !proposal.fixes.isEmpty {
         _ = try ContentPlanner(gate).plan(proposal, mode: .repair)
+    }
+}
+
+private func sha256(_ text: String) -> String {
+    SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+}
+
+private func newText(_ edit: ContentEdit) -> String? {
+    switch edit.operation {
+    case .setText(let text): text
+    case .setAttribute(_, let value): value
+    default: nil
     }
 }
 
@@ -208,9 +275,7 @@ private func checkTexts(_ proposal: ContentProposal) {
         checkTexts(proposal)
         seen.formUnion(proposal.fixes.map(\.kind))
     }
-    // the kinds of the second part have no corrections yet
-    let later: Set<FixKind> = [.longSheetName, .nameWithoutSheet, .longText, .argumentCount, .badAddress]
-    var mustHave = kindsWithTexts.subtracting(later)
+    var mustHave = kindsWithTexts
     if !isFound("K2") { mustHave.remove(.otherHeading) }
     #expect(mustHave.isSubset(of: seen))
 }
@@ -239,10 +304,10 @@ func openWorkbookGetsNoProposal(_ url: URL) async throws {
     let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())
     guard let context = gate.context, let package = gate.package else { return }
     let proposal = try await RepairFixer().propose(package, context: context, answers: ContentAnswers())
-    #expect(proposal.fixes.isEmpty)
-    // a file made to break readers: Excel does not open it
+    // a file made to break readers: a text of more than a million characters and a row 0
     let isBroken = url.lastPathComponent == "poc-shared-strings.xlsx"
-    #expect(proposal.leftovers.isEmpty == !isBroken)
+    #expect(proposal.leftovers.map(\.cause.rawValue) == (isBroken ? ["A-09.cellOrder"] : []))
+    #expect(proposal.fixes.map(\.kind) == (isBroken ? [.longText] : []))
 }
 
 @Test func healthyWorkbookIsNotReadAgain() async throws {

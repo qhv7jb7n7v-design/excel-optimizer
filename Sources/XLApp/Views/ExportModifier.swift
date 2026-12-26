@@ -28,7 +28,11 @@ struct ReportExporting: ViewModifier {
     func body(content: Content) -> some View {
         content
             // the result screen has its own button (design 3.2, section 7)
-            .environment(\.optimizationExport, OptimizationExport(localizer: localizer, action: optimizationAction))
+            .environment(
+                \.optimizationExport,
+                OptimizationExport(
+                    localizer: localizer, action: optimizationAction, warning: session.optimizationReportWarning)
+            )
             .focusedSceneValue(\.reportExport, action)
             .focusedSceneValue(\.optimizationReportExport, optimizationAction)
             .toolbar {
@@ -53,31 +57,41 @@ struct ReportExporting: ViewModifier {
     private func start(_ kind: ExportKind, optimization: Bool = false) {
         guard saving == nil else { return }
         do {
-            save(try optimization ? session.exportOptimization(kind) : session.export(kind))
+            save(try optimization ? session.exportingOptimization(kind) : session.exporting(kind))
         } catch {
             fail(error)
         }
     }
 
     /// The panel only names the target; `ReportWriter` checks it and writes.
-    private func save(_ report: ReportFile) {
+    private func save(_ make: @escaping @Sendable () throws -> ReportFile) {
+        saving = Task {
+            defer { saving = nil }
+            // nil: another file has come in the meantime
+            guard let made = await OffMain.run({ Result { try make() } }) else { return }
+            switch made {
+            case .success(let report): await ask(report)
+            case .failure(let error): fail(error)
+            }
+        }
+    }
+
+    private func ask(_ report: ReportFile) async {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = report.defaultName
         // the menu leads here from any section, past the warning of the result screen
         if let warning = report.warning { panel.message = localizer.t(warning) }
         panel.allowedContentTypes = [report.kind.contentType]
-        saving = Task {
-            let response = await book.present(HostedPanel(panel), patience: .seconds(1))
-            saving = nil
-            guard response == .OK, let target = panel.url else { return }
-            _ = QuitGuard.shared.guarded {
-                do {
-                    try await ReportWriter.writeOffMain(report, to: target)
-                } catch is CancellationError {
-                    return
-                } catch {
-                    fail(error)
-                }
+        let response = await book.present(HostedPanel(panel), patience: .seconds(1))
+        guard response == .OK, let target = panel.url else { return }
+        // the program may be told to quit right after the panel
+        _ = QuitGuard.shared.guarded(cleans: true) {
+            do {
+                try await ReportWriter.writeOffMain(report, to: target)
+            } catch is CancellationError {
+                return
+            } catch {
+                fail(error)
             }
         }
     }

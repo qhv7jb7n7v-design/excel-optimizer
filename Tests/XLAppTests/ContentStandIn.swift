@@ -97,7 +97,14 @@ final class StubRepair: ContentRepairing {
                 throw .execution(.io(errno: EIO))
             }
         }
-        let made = try await RepairSamples.optimization(temporary ?? file)
+        let made: (optimization: OptimizationSession, preflight: PreflightResult)
+        do throws(ContentError) {
+            made = try await RepairSamples.optimization(temporary ?? file)
+        } catch {
+            // as the protocol says: what has failed or was cancelled leaves no file
+            if let temporary { try? FileManager.default.removeItem(at: temporary) }
+            throw Task.isCancelled ? .cancelled : error
+        }
         return RepairedBook(
             report: RepairSamples.report(proposal, sizes: sizes), optimization: made.optimization,
             preflight: made.preflight)
@@ -139,12 +146,12 @@ enum RepairSamples {
 
     /// A fix as a module gives it: with a text wherever the kind has no words, and a loss its checkbox owns up to.
     static func fix(
-        _ kind: FixKind, _ ordinal: Int = 0, at place: ContentPlace? = nil, before: String? = nil,
-        after: String? = nil, recalculates: Bool = false, mentions: [ContentMention] = []
+        _ kind: FixKind, _ ordinal: Int = 0, at place: ContentPlace? = nil, alsoAt: [ContentPlace] = [],
+        before: String? = nil, after: String? = nil, recalculates: Bool = false, mentions: [ContentMention] = []
     ) -> ContentFix {
         let loss = loss(of: kind)
         return ContentFix(
-            id: FixID(kind, ordinal), place: place ?? cell(ordinal + 2, 3),
+            id: FixID(kind, ordinal), place: place ?? cell(ordinal + 2, 3), alsoAt: alsoAt,
             before: before.map(content) ?? (kind.beforeWords == nil ? content("=OLD(\(ordinal))") : nil),
             after: after.map(content) ?? (kind.afterWords == nil ? content("=NEW(\(ordinal))") : nil), loss: loss,
             recalculates: recalculates, mentions: mentions, edits: [])
@@ -182,6 +189,20 @@ enum RepairSamples {
         ])
     }
 
+    /// One text on three sheets, and a name that becomes one on every sheet.
+    static let spread = ContentProposal(fixes: [
+        fix(
+            .longText, at: cell(1, 1, to: 3),
+            alsoAt: ["Archive", "Notes"].map {
+                .cells(
+                    sheet: otherSheet, name: name($0),
+                    range: CellArea(firstRow: 7, firstColumn: 2, lastRow: 7, lastColumn: 2), count: 1)
+            }, before: longText, after: String(longText.prefix(32_767))),
+        fix(
+            .nameWithoutSheet, at: .name(name("Rate")), before: "$B$2",
+            after: (1...14).map { "Sheet\($0)!$B$2" }.joined(separator: "\n")),
+    ])
+
     /// More changes than are shown in place.
     static let numerous = ContentProposal(
         fixes: (0..<120).map { fix(.notNumber, $0, before: "NaN", after: "#NUM!") })
@@ -215,7 +236,7 @@ enum RepairSamples {
     static func input(
         _ state: RepairState, accepted: Set<ConsentKind>? = nil, sheetName: String? = nil, causes: Int = 7,
         isSigned: Bool = false, wasCancelled: Bool = false, hasMacros: Bool = true,
-        language: ReportLanguage = .en
+        revised: Set<ConsentKind> = [], language: ReportLanguage = .en
     ) throws -> RepairInput {
         let proposal: ContentProposal? =
             switch state {
@@ -231,7 +252,8 @@ enum RepairSamples {
         return RepairInput(
             fileName: "Prices.xlsx", state: state, answers: answers, causes: Self.causes(causes, language),
             questions: questions,
-            isSigned: isSigned, wasCancelled: wasCancelled)
+            isSigned: isSigned, wasCancelled: wasCancelled, revised: revised,
+            attention: questions.first { revised.contains($0.kind) }.map { .question($0.kind) })
     }
 
     static func report(

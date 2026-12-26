@@ -6,7 +6,7 @@ import XLCore
 import XLPackage
 
 extension RepairRun {
-    private static let worksheetType =
+    static let worksheetType =
         "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
     /// Whether Excel refuses a workbook without these parts was not checked (card A-09, 2.2): they are no cause. The
     /// same list as in `WeightMapAnalyzer`.
@@ -46,6 +46,13 @@ extension RepairRun {
         else { return [] }
         let graph = context.graph
         let code = FindingCode(rawValue: "A-02.sheetPartMissing")
+        // which of several relationships with one `Id` is meant is not guessed
+        for entry in context.sheets.entries where entry.part == nil {
+            guard let id = entry.relationshipId, graph.relationship(from: main, id: id) == nil,
+                graph.hasRelationship(from: main, id: id)
+            else { continue }
+            found.leave(code, .ambiguous, [place(of: entry)])
+        }
         // an empty link is no reason for Excel (card A-09, 2.2), and a link to a part of another kind is not lost
         let lost = context.sheets.entries.indices.filter { index in
             let entry = context.sheets.entries[index]
@@ -64,11 +71,14 @@ extension RepairRun {
         }
         let entry = context.sheets.entries[position]
         let rels = context.index.entry(for: main.relationshipsPart)?.part
-        guard lost.count == 1, orphans.count == 1, let part = orphans.first, let rels,
+        // a sheet under another type may be the one as well
+        let isOnly = try search.parts(like: .worksheet, besides: owned).parts == orphans
+        guard isOnly, lost.count == 1, orphans.count == 1, let part = orphans.first, let rels,
             !part.rawValue.contains(" "), let id = entry.relationshipId,
             let link = try sheetLink(to: part, from: entry, id: id, main: main, rels: rels)
         else {
-            let reason: ContentLeftover.Reason = orphans.isEmpty || rels == nil ? .notSupported : .ambiguous
+            let isNone = isOnly && orphans.isEmpty
+            let reason: ContentLeftover.Reason = isNone || rels == nil ? .notSupported : .ambiguous
             found.leave(code, reason, lost.map { place(of: context.sheets.entries[$0]) })
             return answered
         }
@@ -103,7 +113,8 @@ extension RepairRun {
         }
         let elements = RelationshipPass()
         let worksheet = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
-        guard try read(rels, elements),
+        // under a root of another namespace it would be no relationship
+        guard try read(rels, elements), elements.isList,
             let element = SmallElement(
                 XMLName(.packageRelationships, "Relationship"),
                 [
@@ -145,52 +156,67 @@ extension RepairRun {
 
     // MARK: 32
 
+    /// 32: a link that leads nowhere goes away, with the declaration of its target: to a theme, to custom XML, to the
+    /// properties of the document. Any other one is a leftover.
     private mutating func repairLostTargets(except answered: Set<String>) throws {
         let main = context.format.mainPart
-        let code = FindingCode(rawValue: "A-01.brokenRelationship")
-        let broken = context.graph.brokenRelationships.filter {
-            !($0.source == main && answered.contains($0.id)) && !Self.kindsAboutFile.contains($0.kind.rawValue)
-        }
+        let broken = context.graph.brokenRelationships.filter { !($0.source == main && answered.contains($0.id)) }
         guard !broken.isEmpty else { return }
-        var elements: [PartName: [RelationshipPass.Element]] = [:]
-        var overrides: [(name: String, site: [NodeStep])]?
+        var removals: ArraySlice<[ContentEdit]?> = []
+        do {
+            removals = try ContentPackageEdits(package, context: context)
+                .removal(of: broken.filter { Self.lostKind(of: $0) != nil })[...]
+        } catch {
+            // what cannot be read cannot be corrected: a leftover for each
+            if case .io = error { throw error }
+        }
         for relationship in broken {
-            let rels = (relationship.source?.relationshipsPart ?? .rootRelationships)
-            let kind: FixKind? =
-                switch relationship.kind.rawValue {
-                case "theme": .themeLost
-                case "customXml": .customPartLost
-                default: nil
+            let rels = relationship.source?.relationshipsPart ?? .rootRelationships
+            let place = ContentPlace.part(context.index.entry(for: rels)?.part ?? rels)
+            guard let kind = Self.lostKind(of: relationship) else {
+                found.leave(Self.brokenLink, .notSupported, [place])
+                continue
+            }
+            let edits = removals.popFirst() ?? nil
+            if let reason = try search.reason(for: relationship) {
+                // properties alone are no cause, but they are data like any other
+                if kind == .propertiesLost {
+                    lostProperties.append((place, nil, reason))
+                } else {
+                    found.leave(Self.brokenLink, reason, [place])
                 }
-            guard let kind, let part = context.index.entry(for: rels)?.part,
-                case .missingPart(let target) = relationship.target
-            else {
-                found.leave(code, .notSupported, [.part(rels)])
                 continue
             }
-            if elements[part] == nil { elements[part] = try relationships(in: part) }
-            let own = (elements[part] ?? []).filter { $0.id == relationship.id }
-            guard own.count == 1, let element = own.first else {
-                found.leave(code, .ambiguous, [.part(part)])
-                continue
+            if kind == .propertiesLost {
+                lostProperties.append((place, edits, .ambiguous))
+            } else if let edits {
+                found.add(RepairDraft(kind: kind, place: place, loss: .alreadyLost, edits: edits))
+            } else {
+                found.leave(Self.brokenLink, .ambiguous, [place])
             }
-            var edits = [ContentEdit(part: part, site: .node(element.site), operation: .remove)]
-            let types = context.index.entry(for: .contentTypes)?.part ?? .contentTypes
-            if overrides == nil {
-                let pass = OverridePass()
-                overrides = try read(types, pass) ? pass.overrides : []
+        }
+    }
+
+    private static let brokenLink = FindingCode(rawValue: "A-01.brokenRelationship")
+
+    private static func lostKind(of relationship: Relationship) -> FixKind? {
+        switch relationship.kind.rawValue {
+        case "theme": .themeLost
+        case "customXml": .customPartLost
+        case let kind: kindsAboutFile.contains(kind) ? .propertiesLost : nil
+        }
+    }
+
+    /// No rule calls lost properties a cause, so alone they are no reason to repair. But no copy is written with a lost
+    /// link in it: they go away with the first other repair, and nothing is lost by it.
+    mutating func repairLostProperties() {
+        guard !found.drafts.isEmpty else { return }
+        for (place, edits, reason) in lostProperties {
+            if let edits {
+                found.add(RepairDraft(kind: .propertiesLost, place: place, loss: .none, edits: edits))
+            } else {
+                found.leave(Self.brokenLink, reason, [place])
             }
-            // two relationships may lead to one lost part: its declaration goes once
-            func isOfTarget(_ name: String) -> Bool {
-                PartName(rawValue: name).asciiLowercased == target.asciiLowercased
-            }
-            for override in overrides ?? [] where isOfTarget(override.name) {
-                edits.append(ContentEdit(part: types, site: .node(override.site), operation: .remove))
-            }
-            overrides?.removeAll { isOfTarget($0.name) }
-            found.add(
-                RepairDraft(
-                    kind: kind, place: .part(part), loss: .alreadyLost, edits: edits))
         }
     }
 
@@ -209,6 +235,8 @@ private final class RelationshipPass: RepairPass {
     private static let shared = RepairNames(["rel:Relationships", "rel:Relationship", "@Id"])
     private(set) var elements: [Element] = []
     private(set) var childrenOfRoot = 0
+    /// The root is what it has to be.
+    private(set) var isList = false
 
     init() { super.init(Self.shared) }
 
@@ -222,21 +250,9 @@ private final class RelationshipPass: RepairPass {
     }
 
     override func closed(_ key: String, depth: Int) {
-        if depth == 0 { childrenOfRoot = childCount }
-    }
-}
-
-private final class OverridePass: RepairPass {
-    private static let shared = RepairNames(["ct:Types", "ct:Override", "@PartName"])
-    private(set) var overrides: [(name: String, site: [NodeStep])] = []
-
-    init() { super.init(Self.shared) }
-
-    override func opened(_ element: borrowing XMLStartElement, _ key: String) -> XMLDirective {
-        if element.depth == 1, key == "ct:Override", let site = site() {
-            overrides.append((element.text(names.id("@PartName")) ?? "", site))
-        }
-        return .proceed
+        guard depth == 0 else { return }
+        childrenOfRoot = childCount
+        isList = key == "rel:Relationships"
     }
 }
 

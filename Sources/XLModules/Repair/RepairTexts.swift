@@ -26,6 +26,16 @@ enum RepairTexts {
         return (scalars.index(after: start), scalars[start].value > 0xFFFF ? 2 : 1)
     }
 
+    /// A number that points into a list, spaces around allowed as in `OpeningText.number`; nil: something else, which is
+    /// never to be taken for "no number".
+    static func index(_ text: String) -> Int? {
+        let spaces: Set<Character> = [" ", "\t", "\n", "\r", "\r\n"]
+        guard let first = text.firstIndex(where: { !spaces.contains($0) }),
+            let last = text.lastIndex(where: { !spaces.contains($0) })
+        else { return nil }
+        return Int(text[first...last])
+    }
+
     /// The longest start of the text of at most `limit` UTF-16 units that splits no character.
     static func cut(_ text: String, to limit: Int) -> String {
         var end = text.startIndex
@@ -221,8 +231,8 @@ enum RepairTexts {
         return column.isEmpty ? nil : (String(table), column)
     }
 
-    /// What two names of columns are compared by: no case, no escapes, any run of spaces and breaks as one space.
-    static func columnKey(_ name: String) -> [UInt8] {
+    /// `_x000a_` as the character it stands for.
+    static func decoded(_ name: String) -> String {
         var plain = String.UnicodeScalarView()
         var at = name.startIndex
         while at < name.endIndex {
@@ -236,7 +246,25 @@ enum RepairTexts {
             }
             at = next.end
         }
-        return NameKey.of(String(plain).split { $0.isWhitespace }.joined(separator: " "))
+        return String(plain)
+    }
+
+    /// What two names of columns are compared by: no case, no escapes, any run of spaces and breaks as one space.
+    static func columnKey(_ name: String) -> [UInt8] {
+        NameKey.of(decoded(name).split { $0.isWhitespace }.joined(separator: " "))
+    }
+
+    /// Whether the name stands in the text as a word of its own. `key`: of `SheetRenames.fold`.
+    static func hasWord(_ text: String, _ key: [UInt8]) -> Bool {
+        guard !key.isEmpty, text.utf8.count >= key.count else { return false }
+        let bytes = SheetRenames.fold(text)
+        guard bytes.count >= key.count else { return false }
+        return (0...bytes.count - key.count).contains { start in
+            guard bytes[start] == key[0], bytes[start..<start + key.count].elementsEqual(key) else { return false }
+            let end = start + key.count
+            return (start == 0 || !FormulaLexer.isNameByte(bytes[start - 1]))
+                && (end == bytes.count || !FormulaLexer.isNameByte(bytes[end]))
+        }
     }
 
     // MARK: totals

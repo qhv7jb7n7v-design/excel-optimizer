@@ -57,6 +57,10 @@ import XLCore
         #expect(leftover("A-09.badAddress", .noSavedValue).words.title == .repairCantAddressTitle)
         #expect(leftover("A-09.badAddress", .ambiguous).words.title == nil)
         #expect(leftover("A-09.anything", .unreadable).words.title == .repairCantDamagedTitle)
+        #expect(leftover("A-09.lostString", .notLinked).words.title == .repairCantNotLinkedTexts)
+        // not that nobody knows what it was
+        #expect(leftover("A-09.lostCellFormat", .notLinked).words.title == .repairCantNotLinkedTitle)
+        #expect(leftover("A-09.calcChain", .ambiguous).words.title == .repairCantChainUnknownTitle)
     }
 
     @Test func theRepairIsTheSecondStep() {

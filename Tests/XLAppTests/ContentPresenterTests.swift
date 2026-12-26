@@ -75,15 +75,68 @@ import XLCore
         #expect(sheet.text.contains("«\(RepairSamples.longName)»"))
         #expect(sheet.names.map(\.text) == [RepairSamples.shortName] && sheet.names[0].error == nil)
         let address = try #require(rows.first { $0.id == .address })
-        #expect(address.list.rows[0].place == "Лист «Prices», E4:E9")
+        #expect(address.list.rows[0].place == "Лист «Prices», E4:E9, ячеек: 6")
     }
 
     @Test func aLongTextHasItsLengthAndAllOfIt() throws {
         let rows = try choice(RepairSamples.input(.choosing(RepairSamples.many)), .en).rows
         let list = try #require(rows.first { $0.id == .longText }).list
-        #expect(list.save != nil && list.rows[0].whole?.text == RepairSamples.longText)
+        #expect(list.save != nil && list.rows[0].wholes.first?.text == RepairSamples.longText)
+        #expect(list.rows[0].wholes.last?.text == String(RepairSamples.longText.prefix(32_767)))
         #expect(!list.rows[0].before.contains("terms") && list.rows[0].after.contains("…"))
         #expect(list.rows[0].spoken.count < 300)
+    }
+
+    /// What the row leaves out can be read before the tick, whatever kind of fix it is.
+    @Test func nothingIsCutWithoutAWayToAllOfIt() throws {
+        let formula = "=LET(\n" + (1...14).map { "a\($0),\($0)," }.joined(separator: "\n") + "\nFLOOR(a14))"
+        let line = String(repeating: "x", count: 1_500)
+        func row(_ kind: FixKind, _ before: String, _ after: String) throws -> RepairListRow {
+            let list = ContentProposal(fixes: [RepairSamples.fix(kind, before: before, after: after)])
+            let rows = try choice(RepairSamples.input(.choosing(list), accepted: []), .en).rows
+            return try #require(rows.first?.list.rows.first)
+        }
+        let long = try row(.argumentCount, formula, formula + "+0")
+        #expect(long.after.hasSuffix("\na9,9,\n\u{2026} (16)") && long.wholes.map(\.text) == [formula, formula + "+0"])
+        let header = try row(.longHeader, line, "short")
+        #expect(header.before.count == 1_001 && header.wholes.map(\.text) == [line] && header.after == "short")
+        let small = try row(.argumentCount, "=FLOOR(A1)", "=FLOOR(A1,1)")
+        #expect(small.wholes.isEmpty && small.after == "=FLOOR(A1,1)")
+        // signs that drive a terminal or turn the text are taken out of the box too
+        #expect(try row(.longHeader, line + "\u{202E}", "x").wholes[0].text == line + "\u{FFFD}")
+    }
+
+    /// Excel in Russian shows other words than the file has.
+    @Test func formulasOfTheFileAreExplainedInRussian() throws {
+        func hint(_ kind: FixKind, _ before: String, _ language: ReportLanguage) throws -> String? {
+            let list = ContentProposal(fixes: [RepairSamples.fix(kind, before: before, after: "x")])
+            return try choice(RepairSamples.input(.choosing(list), accepted: []), language).rows.first?.list.hint
+        }
+        #expect(try hint(.argumentCount, "FLOOR(A1)", .ru) == words(.repairListAsInFile, .ru))
+        #expect(try hint(.nameWithoutSheet, "SUM($A$1,$C$1)", .ru) != nil)
+        #expect(try hint(.nameWithoutSheet, "$B$2", .ru) == nil && hint(.longText, "=SUM(1)", .ru) == nil)
+        #expect(try hint(.argumentCount, "FLOOR(A1)", .en) == nil)
+    }
+
+    @Test func aTextOnSeveralSheetsNamesThemAll() throws {
+        let input = try RepairSamples.input(.choosing(RepairSamples.spread))
+        let rows = try choice(input).rows
+        let text = try #require(rows.first { $0.id == .longText }?.list.rows.first)
+        #expect(text.place == "Лист «Prices», A1:A3, ячеек: 3")
+        #expect(text.others?.title == "Ещё листов: 2")
+        #expect(text.others?.places == ["Лист «Archive», B7", "Лист «Notes», B7"])
+        let name = try #require(rows.first { $0.id == .localName }?.list.rows.first)
+        #expect(name.others == nil && name.after.hasSuffix("\nSheet10!$B$2\n\u{2026} (14)"))
+        #expect(name.after.split(separator: "\n").count == 11 && name.spoken.contains(name.after))
+        let file = ContentPresenter(language: .ru).listFile(input)
+        #expect(file.records.count == 2)
+        #expect(name.wholes.map { $0.text.split(separator: "\n").count } == [14])
+        // the saved list has every sheet
+        #expect(file.records.contains { $0.contains { $0.hasSuffix("\nSheet13!$B$2\nSheet14!$B$2") } })
+        #expect(
+            file.records.contains {
+                $0[0] == "Лист «Prices», A1:A3, ячеек: 3\nЛист «Archive», B7\nЛист «Notes», B7"
+            })
     }
 
     @Test func aLongListIsCutAndCanBeSaved() throws {
@@ -100,6 +153,17 @@ import XLCore
             try RepairSamples.input(.repaired(RepairSamples.many, RepairSamples.report(RepairSamples.many))))
         let long = try #require(file.records.first { $0[1] == RepairSamples.longText })
         #expect(long[2].count == 32_767 && long[3] == words(.repairLossData, .en))
+    }
+
+    /// The list of the command line has the words of the screens.
+    @Test(arguments: ReportLanguage.allCases)
+    func theWordsOfTheKindsAreShared(language: ReportLanguage) {
+        let content = ContentWording(language: language)
+        for kind in FixKind.allCases {
+            #expect(content.before(kind) == kind.beforeWords.map { words($0, language) }, "\(kind)")
+            #expect(content.after(kind) == kind.afterWords.map { words($0, language) }, "\(kind)")
+        }
+        for loss in ContentLoss.allCases { #expect(content.loss(loss) == words(loss.words, language)) }
     }
 
     @Test func theSignatureComesFirst() throws {
@@ -170,7 +234,7 @@ import XLCore
         let screen = try cannot(RepairSamples.input(.blocked(RepairSamples.blocked)))
         #expect(screen.obstacles.count == 2 && screen.ours?.items.count == 1)
         #expect(screen.obstacles[0].title == "Имя таблицы похоже на адрес ячейки: Таблица «T1»")
-        #expect(screen.obstacles[1].title.hasSuffix("Лист «Prices», D2:D40; Лист «Prices», E2"))
+        #expect(screen.obstacles[1].title.hasSuffix("Лист «Prices», D2:D40, ячеек: 39; Лист «Prices», E2"))
         #expect(screen.next == words(.repairCantNextOurs, .ru))
     }
 

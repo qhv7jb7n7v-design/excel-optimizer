@@ -1,4 +1,5 @@
 import XLCore
+import XLReport
 
 // The contract of the repair screens (design 7.2): types only. `ContentModel` keeps a `RepairState` and the ticks,
 // `ContentQuestions` makes `RepairQuestion`s of them, `ContentPresenter` turns those into screens of ready words, the
@@ -44,6 +45,14 @@ public struct RepairCause: Sendable, Equatable {
     }
 }
 
+/// Where the person has to look after "Repair the Workbook" led back to the checkboxes.
+public enum RepairAttention: Sendable, Hashable {
+    /// The tick was taken off: the checkbox says something else now.
+    case question(ConsentKind)
+    /// The core did not take the name in this field.
+    case name(SheetKey)
+}
+
 /// Everything the presenter needs about one moment.
 public struct RepairInput: Sendable {
     public let fileName: String
@@ -56,10 +65,14 @@ public struct RepairInput: Sendable {
     public let isSigned: Bool
     /// "The repair was stopped. Your ticks are still here."
     public let wasCancelled: Bool
+    /// The checkboxes that lost their tick because a new name changed what they say.
+    public let revised: Set<ConsentKind>
+    public let attention: RepairAttention?
 
     public init(
         fileName: String, state: RepairState, answers: RepairAnswers, causes: [RepairCause],
-        questions: [RepairQuestion], isSigned: Bool, wasCancelled: Bool
+        questions: [RepairQuestion], isSigned: Bool, wasCancelled: Bool, revised: Set<ConsentKind> = [],
+        attention: RepairAttention? = nil
     ) {
         self.fileName = fileName
         self.state = state
@@ -68,6 +81,8 @@ public struct RepairInput: Sendable {
         self.questions = questions
         self.isSigned = isSigned
         self.wasCancelled = wasCancelled
+        self.revised = revised
+        self.attention = attention
     }
 }
 
@@ -107,6 +122,8 @@ public struct RepairQuestion: Sendable, Equatable, Identifiable {
 public enum RepairAddition: Sendable, Equatable {
     /// Excel will calculate the workbook; not for `.recalculate`, whose own text says so.
     case recalculates
+    /// So many places get the new name of a sheet with it: one change of the list may be ten thousand formulas.
+    case references(Int)
     /// The texts of formulas change and the workbook has macros.
     case formulaMacros
     /// The old name stays where only its author can correct it. Not for `.documentProperties`: Excel writes them
@@ -117,15 +134,24 @@ public enum RepairAddition: Sendable, Equatable {
 public struct RepairChange: Sendable, Equatable, Identifiable {
     public let id: FixID
     public let place: ContentPlace
+    /// The other sheets with the same text.
+    public let alsoAt: [ContentPlace]
     public let before, after: RepairText
     public let loss: ContentLoss
+    /// Of a new sheet name: the other places that get it.
+    public let references: Int
 
-    public init(id: FixID, place: ContentPlace, before: RepairText, after: RepairText, loss: ContentLoss) {
+    public init(
+        id: FixID, place: ContentPlace, alsoAt: [ContentPlace] = [], before: RepairText, after: RepairText,
+        loss: ContentLoss, references: Int = 0
+    ) {
         self.id = id
         self.place = place
+        self.alsoAt = alsoAt
         self.before = before
         self.after = after
         self.loss = loss
+        self.references = references
     }
 }
 
@@ -134,7 +160,7 @@ public enum RepairText: Sendable, Equatable {
     case content(String)
     /// `FixKind.beforeWords` and `afterWords`: there is no text to show.
     case described(UIKey)
-    /// A text over the limit of a cell: its length, and all of it behind "The whole text".
+    /// A text over the limit of a cell: its length, and all of it behind "Show all of “Before”".
     case long(String)
     /// What stays of it.
     case cut(String)
@@ -195,6 +221,8 @@ public struct RepairChoiceScreen: Sendable, Equatable {
     public let rows: [RepairRow]
     /// "Only what you ticked will change…"
     public let footer: String
+    /// Takes the focus when the screen comes back.
+    public let attention: RepairAttention?
 
     public static let causeLimit = 3
 }
@@ -206,6 +234,8 @@ public struct RepairRow: Sendable, Equatable, Identifiable {
     public let text: String
     public let isOn: Bool
     public let spoken: String
+    /// Why the tick is gone.
+    public let notice: String?
     public let names: [RepairNameField]
     public let list: RepairList
 }
@@ -225,6 +255,8 @@ public struct RepairNameField: Sendable, Equatable, Identifiable {
 public struct RepairList: Sendable, Equatable {
     /// "Show the changes: 7", or "What was changed: 7" on the result.
     public let title: String
+    /// Formulas do not look here as they do in Excel.
+    public let hint: String?
     /// At most `rowLimit`.
     public let rows: [RepairListRow]
     /// "More changes: N…"
@@ -240,31 +272,36 @@ public struct RepairListRow: Sendable, Equatable, Identifiable {
     public let id: FixID
     /// "Sheet “Prices”, B14"
     public let place: String
+    /// "More sheets: 2", and those behind it.
+    public let others: RepairOtherPlaces?
+    /// May have several lines: one for each sheet.
     public let beforeTitle, before, afterTitle, after: String
-    public let whole: RepairWholeText?
-    /// One stop of VoiceOver; without the whole text.
+    /// How many other places change with it.
+    public let note: String?
+    /// Of "before" and of "after", when the row has only a part of them.
+    public let wholes: [RepairWholeText]
+    /// One stop of VoiceOver; without the whole texts.
     public let spoken: String
 }
 
-/// "The whole text", behind a disclosure of its own.
+public struct RepairOtherPlaces: Sendable, Equatable {
+    public let title: String
+    public let places: [String]
+}
+
+/// A whole text, behind a disclosure of its own.
 public struct RepairWholeText: Sendable, Equatable {
     public let title: String
-    public let text: String
+    /// As it is in the workbook: the screen is made anew with every letter typed, so only what is opened is cleaned.
+    let content: String
+
+    public var text: String { TextSafety.sanitized(content) }
 }
 
 public struct RepairSaveButton: Sendable, Equatable {
     public let title: String
     /// The file will hold sheet names, formulas and texts: next to the button.
     public let warning: String
-}
-
-/// What "Save the List…" writes: all the changes, whole. The writer escapes the cells, also those that a spreadsheet
-/// would take for a formula. Made when it is asked for.
-public struct RepairListFile: Sendable, Equatable {
-    /// Without the extension.
-    public let name: String
-    public let header: [String]
-    public let records: [[String]]
 }
 
 /// "We cannot repair this workbook". No main button but "Another Workbook".
@@ -353,12 +390,14 @@ extension FixKind {
         case .validationLostSheet: (.repairWasValidationLostSheet, .repairWillValidationLostSheet)
         case .nameSeparator: (.repairWasNameSeparator, .repairWillNameSeparator)
         case .customPartLost: (.repairWasCustomPartLost, .repairWillCustomPartLost)
+        case .propertiesLost: (.repairWasPropertiesLost, .repairWillPropertiesLost)
         case .cellOrder: (.repairWasCellOrder, .repairWillCellOrder)
         case .nameLostLink: (.repairWasNameLostLink, .repairWillNameLostLink)
         case .missingString: (.repairWasMissingString, .repairWillMissingString)
         case .lostSheetLink: (.repairWasLostSheetLink, .repairWillLostSheetLink)
         case .themeLost: (.repairWasThemeLost, .repairWillThemeLost)
         case .notNumberFormula: (.repairWasNotNumberFormula, .repairWillNotNumberFormula)
+        case .missingStringFormula: (.repairWasMissingStringFormula, .repairWillMissingStringFormula)
         case .emptyHeading: (.repairWasEmptyHeading, nil)
         case .cellFont: (.repairWasCellFont, .repairWillCellFont)
         case .numberFormat, .validationTable, .longHeader, .longFontName, .fontSize, .notNumber, .longSheetName,
@@ -414,6 +453,9 @@ extension ContentLeftover {
     /// `cause`, and after `advice` those of `problem.<cause>.advice`.
     public var words: (title: UIKey?, advice: UIKey) {
         switch (cause.rawValue, reason) {
+        case ("A-09.lostString", .notLinked): (.repairCantNotLinkedTexts, .repairCantNotLinkedAdvice)
+        case (_, .notLinked): (.repairCantNotLinkedTitle, .repairCantNotLinkedAdvice)
+        case ("A-09.calcChain", .ambiguous): (.repairCantChainUnknownTitle, .repairCantChainUnknownAdvice)
         case ("A-09.lostCellFormat", _): (.repairCantCellFormatTitle, .repairCantCellFormatAdvice)
         case ("A-09.calcChain", _): (.repairCantCalcChainTitle, .repairCantCalcChainAdvice)
         case ("A-09.tableName", _): (.repairCantTableNameTitle, .repairCantTableNameAdvice)

@@ -844,6 +844,88 @@ struct CopyMentions: Sendable {
         return .read(found, leadsElsewhere: false)
     }
 
+    // MARK: a new name of a sheet
+
+    /// How the old name of a sheet is looked for in a part.
+    enum SheetSearch {
+        /// By its elements: a formula, an attribute and a word of the user say different things there.
+        case markup
+        case relationships
+        /// Was it said? A macro, a query, or `nil` for the bytes of a control and of whatever nobody can tell.
+        case searched(Bool, ContentMention.Kind?)
+        case nothing
+    }
+
+    /// `names`: as `L2Fold` has them, with a doubled apostrophe too. They have blanks and commas, so unlike the name of
+    /// a range they are no words, and are looked for as pieces of text.
+    func search(_ part: PartName, for names: [String]) throws(SheetFormError) -> SheetSearch {
+        func isIn(_ texts: [String]) throws(SheetFormError) -> Bool {
+            var search = SubstringSearch(names)
+            for text in texts where !search.look(in: Array(L2Fold.of(text).utf8)) { throw .cancelled }
+            return search.found.contains(true)
+        }
+        func isInBytes() throws(SheetFormError) -> Bool { try find(names, inBytesOf: part) }
+        switch content(of: part) {
+        case .other: return .nothing
+        case .relationships: return .relationships
+        case .formulas where !mayHoldQueries(part): return .markup
+        case .formulas, .queries:
+            switch MashupReader.read(part, in: copy, limits: limits, budget: queryBudget) {
+            case .absent: return PartStart(part, in: copy).isMarkup ? .markup : .searched(try isInBytes(), nil)
+            case .queries(let queries): return .searched(try isIn([queries.text]), .query)
+            case .unreadable: return .searched(try isInBytes(), .query)
+            }
+        case .macros, .controls:
+            guard case .project(let project) = VBAReader.read(part, in: copy, limits: limits) else {
+                let isMacros = if case .macros = content(of: part) { true } else { false }
+                return .searched(try isInBytes(), isMacros ? .macro : nil)
+            }
+            if try isIn(project.modules) { return .searched(true, .macro) }
+            guard let inForms = project.mentionedInForms(names, fold: L2Fold.ofBinary) else { throw .cancelled }
+            return .searched(inForms.contains(true), .macro)
+        }
+    }
+
+    /// In single bytes, in UTF-8 or in UTF-16 from either offset.
+    private func find(_ names: [String], inBytesOf part: PartName) throws(SheetFormError) -> Bool {
+        let source = try open(part, in: copy)
+        var search = SubstringSearch(names)
+        var buffer = [UInt8](repeating: 0, count: Self.binaryPiece)
+        var (filled, total) = (0, 0)
+        while true {
+            if Task.isCancelled { throw .cancelled }
+            var outcome: Result<Int, PartReadError> = .success(0)
+            buffer.withUnsafeMutableBytes { all in
+                do throws(PartReadError) {
+                    outcome = .success(try source.read(into: UnsafeMutableRawBufferPointer(rebasing: all[filled...])))
+                } catch {
+                    outcome = .failure(error)
+                }
+            }
+            guard case .success(let count) = outcome else { throw .unreadable(row: nil) }
+            filled += count
+            total += count
+            if total > Self.maxControlBytes { throw .unreadable(row: nil) }
+            guard count == 0 || filled == buffer.count else { continue }
+            let bytes = buffer[..<filled]
+            var readings = [
+                String(String.UnicodeScalarView(bytes.map { Unicode.Scalar($0) })),
+                String(decoding: bytes, as: UTF8.self),
+            ]
+            for start in 0...1 {
+                let units = stride(from: start, to: bytes.count - 1, by: 2).map {
+                    UInt16(bytes[$0]) | UInt16(bytes[$0 + 1]) << 8
+                }
+                readings.append(String(decoding: units, as: UTF16.self))
+            }
+            for reading in readings where !search.look(in: Array(L2Fold.ofBinary(reading).utf8)) { throw .cancelled }
+            if search.found.contains(true) { return true }
+            if count == 0 { return false }
+            buffer.replaceSubrange(0..<Self.binaryOverlap, with: Array(buffer[(filled - Self.binaryOverlap)...]))
+            filled = Self.binaryOverlap
+        }
+    }
+
     func open(_ part: PartName, in package: any ReadOnlyPackage) throws(SheetFormError) -> any ByteSource {
         do throws(PartReadError) {
             return try package.stream(part)

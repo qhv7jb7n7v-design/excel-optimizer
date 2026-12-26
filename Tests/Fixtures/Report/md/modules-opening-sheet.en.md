@@ -27,6 +27,7 @@
   - **What to do**
     - Correct the formulas in the program that made the workbook: these functions need two arguments, the number and the significance.
   - Objects: /xl/worksheets/sheet1.xml
+  - Can be repaired: SheetSlim, “Repair the Workbook”
 
 ### Formulas
 

@@ -72,6 +72,8 @@ class RepairPass: XMLEventHandler {
     /// The element open at this depth, or the innermost one. nil: an element on the way has a name the pass does not
     /// know, and an edit has to name it.
     func site(at depth: Int? = nil) -> [NodeStep]? {
+        // a root of another namespace is another document, whatever stands in it
+        if let root = open.first, root.name == nil { return nil }
         var steps: [NodeStep] = []
         for element in open.prefix((depth ?? open.count - 1) + 1).dropFirst() {
             guard let name = element.name else { return nil }

@@ -8,7 +8,8 @@ same out of the book alone, and `check` compares the two.
 
 expected.json, for every book:
   copy         a repaired copy may be saved: something is repaired and nothing is left (card, 7.1)
-  edits        cause, loss, part, at (a sheet by its name in the source), before, after; a long text is a digest: {"units", "sha256"}
+  edits        cause, loss, part, at (a sheet by its name in the source), before, after; a long text is a digest: {"units", "sha256"};
+               a text of the list that stands on several sheets: `at` has the cells of the first, alsoAt an item for each other
   left         causes that stay: cause, part, at, why
   changed      part: {"compare", "sha256", "size", "splices": [{"offset", "length", "old", "new"}]}; offsets are bytes of
                the source part. "bytes": the copy has exactly these bytes. "xml": the order of attributes and the way an
@@ -47,8 +48,8 @@ A09 = os.path.join(HERE, "..", "..", "Tests", "Fixtures", "A-09")
 
 # ------------------------------------------------------------------ writing expectations
 
-def E(cause, loss, part, at, before, after):
-    return dict(cause=str(cause), loss=loss, part=part, at=at, before=before, after=after)
+def E(cause, loss, part, at, before, after, also=()):
+    return dict(cause=str(cause), loss=loss, part=part, at=at, before=before, after=after, **({"alsoAt": list(also)} if also else {}))
 
 
 def L(cause, part, at, why):
@@ -232,8 +233,8 @@ def of_a09():
          change={WORKBOOK: [('<definedName name="Value"/>', '<definedName name="Value">#REF!</definedName>')]})
     book(p + "pos_name_lo_address.xlsx", None, E(15, "alreadyLost", WORKBOOK, "name Value", "$#REF!.$A$1", "#REF!"),
          change={WORKBOOK: [("$#REF!.$A$1", "#REF!")]})
-    book(p + "pos_name_no_sheet.xlsx", None, E(13, "noticeable", WORKBOOK, "name Value on Data", "$A$1", "Data!$A$1"),
-         change={WORKBOOK: [('name="Value">$A$1<', 'name="Value" localSheetId="0">Data!$A$1<')]}, loose=[WORKBOOK])
+    book(p + "pos_name_no_sheet.xlsx", None, E(13, "noticeable", WORKBOOK, "name Value on Data", "$A$1", "'Data'!$A$1"),
+         change={WORKBOOK: [('name="Value">$A$1<', 'name="Value" localSheetId="0">\'Data\'!$A$1<')]}, loose=[WORKBOOK])
     book(p + "pos_name_semicolon.xlsx", None, E(30, "none", WORKBOOK, "name Value", "Data!$A$1:$A$4;Data!$C$1:$C$4", "Data!$A$1:$A$4,Data!$C$1:$C$4"),
          change={WORKBOOK: [("$A$4;Data", "$A$4,Data")]})
     book(p + "pos_pane.xlsx", None, E(16, "none", S1, "Data", "A1", "F11"),
@@ -248,6 +249,11 @@ def of_a09():
          change={CACHE: [(f'<sharedItems {semi} count="3"><s', '<sharedItems count="3"><s'),
                          (f"<sharedItems {F.NUMBERS}{whole}", f'<sharedItems {F.NUMBERS} containsInteger="1"{whole}'),
                          (' containsMixedTypes="1"', "")]}, loose=[CACHE])
+    bounds, days = ' minValue="5" maxValue="5"', ' minDate="2026-01-02T00:00:00" maxDate="2026-01-03T00:00:00"'
+    mixed = 'containsDate="1" containsMixedTypes="1"'
+    book(p + "pos_pivot_dates_number.xlsx", None,
+         E(6, "none", CACHE, "field Code", mixed + ' containsNumber="1"' + bounds + days, mixed + days),
+         change={CACHE: [(' containsNumber="1"' + bounds, "")]}, loose=[CACHE])
     book(p + "pos_rule_format.xlsx", None, E(1, "alreadyLost", S1, "Data!B2:B4", 'dxfId="1"', ""), change={S1: [(' dxfId="1"', "")]})
     empty = '<conditionalFormatting sqref="B2:B4"/>'
     book(p + "pos_rules_empty.xlsx", None, E(26, "none", S1, "Data!B2:B4", empty, ""), change={S1: [(empty, "")]})
@@ -303,6 +309,7 @@ def simple():
     book("neg_one_cause_left.xlsx", F.merges("D6:E7", "E7:F8", names=[("Value", None)]),
          E(2, "alreadyLost", WORKBOOK, "name Value", "", "#REF!"), left=[L(22, S1, "Data!E7:F8", "partialOverlap")])
     book("neg_merge_partial.xlsx", merges("D6:E7", "E7:F8"), left=[L(22, S1, "Data!E7:F8", "partialOverlap")])
+    book("neg_merge_inside.xlsx", merges("A6:C7", "B6:B7"), left=[L(22, S1, "Data!B6:B7", "partialOverlap")], note="one range inside another")
 
     # 33
     two = F.book(more=[("Second", {"A1": 1, "B1": 2}, {})])
@@ -339,7 +346,64 @@ def simple():
     custom = f'<Relationship Id="rId35" Type="{R}/customXml" Target="../customXml/item1.xml"/>'
     book("pos_custom_xml_missing.xlsx", sub(F.book(), LINKS, "</Relationships>", custom + "</Relationships>"),
          E(32, "alreadyLost", LINKS, "rId35", "../customXml/item1.xml", ""), change={LINKS: [(custom, "")]})
+    # the properties of the document: no cause of their own, but no copy is made with a link that leads nowhere
+    app = "docProps/app.xml"
+    app_link = f'<Relationship Id="rId3" Type="{R}/extended-properties" Target="{app}"/>'
+    book("pos_properties_missing.xlsx", {k: v for k, v in F.merges("A6:B6", "A6:B6").items() if k != app},
+         repeat, E(32, "none", "_rels/.rels", "rId3", app, ""), count=True,
+         change={S1: [repeated], "_rels/.rels": [(app_link, "")],
+                 TYPES: [(f'<Override PartName="/{app}" ContentType="{CT}extended-properties+xml"/>', "")]})
+    book("neg_properties_missing.xlsx", {k: v for k, v in F.book().items() if k != app}, note="Excel was not asked: no rule calls it a cause")
     book("neg_styles_missing.xlsx", {k: v for k, v in F.book().items() if k != STYLES}, left=[L(32, LINKS, "rId31", "noTarget")])
+
+    # what only its link has lost: the part is in the file, so nothing of it may be thrown away
+    strings_link = f'<Relationship Id="rId32" Type="{R}/sharedStrings" Target="sharedStrings.xml"/>'
+    unlinked = sub(F.book(), LINKS, strings_link, "")
+    for name, parts, why in (
+            ("no_link", unlinked, "elsewhere"),
+            ("other_link", sub(F.book(), LINKS, "/sharedStrings\"", "/strings\""), "elsewhere"),
+            ("other_name", {k.replace("sharedStrings", "texts"): v.replace("/xl/sharedStrings.xml", "/xl/texts.xml") if k == TYPES else v
+                            for k, v in unlinked.items()}, "elsewhere"),
+            ("other_root", sub(F.book(), STRINGS, f'"{F.MAIN}"', '"urn:other"'), "otherNames"),
+            ("one_unknown", sub(F.book(data={"F1": '<c r="F1" t="s"><v>99</v></c>'}), STRINGS, "</sst>", '<x:si xmlns:x="urn:other"/></sst>'), "otherNames"),
+            ("two_lists", add_part(F.book(data={"F1": '<c r="F1" t="s"><v>99</v></c>'}), "xl/more.xml", CT + "custom+xml",
+                                   F.XML + f'<!-- a list --><x:sst xmlns:x="{F.MAIN}"/>'), "elsewhere")):
+        book(f"neg_strings_{name}.xlsx", parts, left=[L("K1", S1, "Data", why)], note="the list of strings is in the file")
+    plain = {k: v for k, v in unlinked.items() if k != STRINGS}
+    plain = sub(plain, TYPES, f'<Override PartName="/{STRINGS}" ContentType="{SML}sharedStrings+xml"/>', "")
+    book("neg_strings_by_root.xlsx", {**plain, "xl/data1.xml": unlinked[STRINGS]}, left=[L("K1", S1, "Data", "elsewhere")],
+         note="nothing leads to the part, its type is that of any XML and its name says nothing")
+    book("neg_strings_unreadable.xlsx", {**plain, "xl/data1.xml": F.XML + "<!--" + " " * 70000 + "--><data/>"}, left=[L("K1", S1, "Data", "unreadable")],
+         note="the first tag is past the 64 KB that are looked into")
+    book("neg_theme_elsewhere.xlsx", sub(F.book(), LINKS, "theme/theme1.xml", "theme/theme9.xml"), left=[L(32, LINKS, "rId30", "elsewhere")])
+    item = F.XML + '<data xmlns="urn:data"/>'
+    linked = add_part(F.book(), "customXml/item1.xml", "application/xml", item, WORKBOOK, "customXml", "rId34")
+    book("neg_custom_xml_elsewhere.xlsx", sub({**F.book(), "customXml/item2.xml": item}, LINKS, "</Relationships>", custom + "</Relationships>"),
+         left=[L(32, LINKS, "rId35", "elsewhere")])
+    second = custom.replace("item1", "item2")
+    book("pos_custom_xml_second.xlsx", sub(linked, LINKS, "</Relationships>", second + "</Relationships>"),
+         E(32, "alreadyLost", LINKS, "rId35", "../customXml/item2.xml", ""), change={LINKS: [(second, "")]}, note="the first one has its own link")
+    moved = F.merges("A6:B6", "A6:B6")
+    book("neg_properties_elsewhere.xlsx", {k.replace("app.xml", "more.xml"): v for k, v in moved.items()}, repeat,
+         left=[L(32, "_rels/.rels", "rId3", "elsewhere")], note="under another name")
+    of_link = F.XML + f'<externalLink xmlns="{F.MAIN}"><externalBook><sheetNames><sheetName val="Data"/></sheetNames></externalBook></externalLink>'
+    link_type = SML + "externalLink+xml"
+    book("neg_link_not_listed.xlsx", add_part(F.book(names=[("Value", "[1]Data!$A$1")]), "xl/externalLinks/externalLink1.xml", link_type, of_link),
+         left=[L(37, WORKBOOK, "name Value", "elsewhere")])
+    listed = add_part(F.book(names=[("Value", "[2]Data!$A$1")]), "xl/externalLinks/externalLink1.xml", link_type, of_link, WORKBOOK, "externalLink", "rId34")
+    listed = sub(listed, WORKBOOK, "<definedNames>", '<externalReferences><externalReference r:id="rId34"/></externalReferences><definedNames>')
+    book("pos_name_lost_second_link.xlsx", listed, E(37, "alreadyLost", WORKBOOK, "name Value", "[2]Data!$A$1", "#REF!"),
+         change={WORKBOOK: [("[2]Data!$A$1", "#REF!")]}, note="the first link has its part and its number")
+    styles = F.book()[STYLES]
+    rule = F.book(after='<conditionalFormatting sqref="A1:A3"><cfRule type="expression" dxfId="99" priority="1"><formula>A1=1</formula></cfRule></conditionalFormatting>')
+    book("neg_rule_format_elsewhere.xlsx", {**rule, "xl/more.xml": styles}, left=[L(1, S1, "Data", "elsewhere")], note="other styles nothing leads to")
+    font = sub(F.book(), STYLES, 'fontId="1"', 'fontId="9"')
+    book("neg_font_elsewhere.xlsx", {**font, "xl/more.xml": styles}, left=[L("K4", STYLES, "", "elsewhere")])
+    book("neg_sheet_link_other_type.xlsx", {**lost, "xl/worksheets/more.xml": two[S2]}, left=[L(33, WORKBOOK, "Second", "ambiguous")],
+         note="another sheet under the type of any XML")
+    book("neg_sheet_link_twice.xlsx", sub(two, LINKS, link, link + link), left=[L(33, WORKBOOK, "Second", "twoLinks")])
+    book("neg_links_other_namespace.xlsx", sub(F.book(), LINKS, F.rels([]).split('xmlns="')[1].split('"')[0], "urn:other"),
+         left=[L(33, WORKBOOK, "Data", "otherNames")], note="a relationship written there would be none")
 
     # names
     used = {"F1": F.formula("F1", "Value+1", 2)}
@@ -357,6 +421,9 @@ def simple():
     book("pos_format_pair.xlsx", F.book(data={"F1": '<c r="F1" s="4"><v>1.5</v></c>'}, style=F.styles(formats=[bad]).replace(
         f"'{bad}'", '"0.0&quot;&quot; kNm&quot;"')),
          E(3, "noticeable", STYLES, "numFmt 165", bad, good), change={STYLES: [("0.0&quot;&quot; kNm&quot;", "0.0&quot; kNm&quot;")]}, loose=[STYLES])
+    bad = '0.0"" d"" kNm"'
+    book("neg_format_two_ways.xlsx", F.book(data={"F1": '<c r="F1" s="4"><v>1.5</v></c>'}, style=F.styles(formats=[bad])),
+         left=[L(3, STYLES, "numFmt 165", "twoWays")], note="d is a text or the day of a date")
     fonts = "Liberation Sans;Arial;Helvetica;sans-serif"
     book("pos_font_list.xlsx", F.book(data={"F1": '<c r="F1" s="4"><v>1</v></c>'}, style=F.styles(fonts=[(11, fonts)])),
          E(9, "noticeable", STYLES, "font 2", fonts, "Liberation Sans"), change={STYLES: [(fonts, "Liberation Sans")]})
@@ -395,7 +462,22 @@ def simple():
         for q, t in (("F2", "Table9[Name]"), ("F3", "Table1[Lost]"))) + "</dataValidations>"),
         left=[L(17, S1, "Data!F2", "noSuchTable"), L(17, S1, "Data!F3", "noSuchTable")])
 
+    def checks(*formulas):
+        return f'<dataValidations count="{len(formulas)}">' + "".join(
+            f'<dataValidation type="{t}" allowBlank="1" sqref="F{i}"><formula1>{F.escape(x)}</formula1></dataValidation>'
+            for i, (t, x) in enumerate(formulas, 2)) + "</dataValidations>"
+    book("neg_validation_lost_inside.xlsx", F.book(after=checks(
+        ("custom", "SUM(#REF!!$A$1:$A$2)>1"), ("list", "OFFSET(#REF!!$A$1,0,0,3)"), ("custom", "#REF!!$A$1>1"))),
+        left=[L(29, S1, f"Data!F{i}", "insideFormula") for i in (2, 3, 4)])
+    book("neg_validation_lost_text.xlsx", F.book(after=checks(("list", '"#REF!!,b"'))), note="the mark in a text of the list: nothing to repair")
+
     # totals and pivots
+    shared = {"C5": '<c r="C5"><f t="shared" si="0"/><v>0</v></c>', "D5": '<c r="D5"><f t="array" ref="D5">SUM(B2:B4*2)</f><v>12</v></c>'}
+    book("neg_totals_shared.xlsx", F.totals("Qty", '<c r="B5"><f t="shared" ref="B5:C5" si="0">SUM(B2:B4)</f><v>6</v></c>', shared),
+         left=[L(20, TABLE, f"Data!{c}5", "groupFormula") for c in "BCD"])
+    book("neg_totals_empty.xlsx", F.totals("Qty", '<c r="B5"><f></f><v>6</v></c>'), left=[L(20, TABLE, "Data!B5", "noText")])
+    book("neg_totals_other_formula.xlsx", F.totals(("Qty", "", "<totalsRowFormula>MAX(Table1[Qty])</totalsRowFormula>"), F.formula("B5", "SUM(Table1[Qty])*2", 12)),
+         left=[L(20, TABLE, "Data!B5", "otherFormula")], note="the table says one formula, the cell another")
     text = "SUM(Table1[Qty])*2"
     book("pos_totals_custom.xlsx", F.totals("Qty", F.formula("B5", text, 12)), E(20, "none", TABLE, "Data!B5", "", "custom: " + text),
          change={TABLE: [('name="Qty"/>', f'name="Qty" totalsRowFunction="custom"><totalsRowFormula>{text}</totalsRowFormula></tableColumn>')]},
@@ -418,6 +500,16 @@ def simple():
                        'maxDate="2026-01-03T00:00:00" count="3"><n v="5"/><d v="2026-01-02T00:00:00"/><d v="2026-01-03T00:00:00"/></sharedItems>'}
     dates["codes"] = F.LISTED_CODES
     book("neg_pivot_dates_mixed.xlsx", F.book(**dates), left=[L(6, CACHE, "field Code", "otherTypes")])
+    numbers = ' containsNumber="1" containsInteger="1" minValue="5" maxValue="5"'
+    signs = 'containsDate="1" containsMixedTypes="1"'
+    days = ' minDate="2026-01-02T00:00:00" maxDate="2026-01-03T00:00:00"'
+    values = ' count="3"><n v="5"/><d v="2026-01-02T00:00:00"/><d v="2026-01-03T00:00:00"/></sharedItems>'
+    dates["pivots"] = {"Code": f"<sharedItems {signs}{numbers}{days}{values}"}
+    book("pos_pivot_dates_number_list.xlsx", F.book(**dates),
+         E(6, "none", CACHE, "field Code", signs + numbers + days, signs + days), change={CACHE: [(numbers, "")]}, loose=[CACHE])
+    dates["pivots"] = {"Code": f'<sharedItems containsDate="1"{numbers}{days}{values}'}
+    book("neg_pivot_dates_number_unmixed.xlsx", F.book(**dates), left=[L(6, CACHE, "field Code", "otherTypes")],
+         note="a list of numbers and dates, and nothing says that it is mixed")
 
 
 # ------------------------------------------------------------------ hard edits: 8, 12, 13, 14, 15
@@ -562,20 +654,33 @@ def hard():
          note="another sheet has the 31 characters already, in capitals")
     names = {"Bob's plan for the next year, abc 'x' tail": "Bob's plan for the next year, a",
              "Thirty characters and a space, tail": "Thirty characters and a space,",
-             "Twenty nine and one break, x_x000a_abcdef": "Twenty nine and one break, x_x000a_ab",
+             "Twenty nine and one break, x_x000a_abcdef": "Twenty nine and one break, x ab",
              "Thirty units then an emoji, ab\U0001F600cd": "Thirty units then an emoji, ab",
              "NameOfOneWordWithoutAnySpacesInIt": "NameOfOneWordWithoutAnySpacesIn"}
     names["An apostrophe is the last one h'ere"] = "An apostrophe is the last one h"
     olds, formulas = list(names), []
     edges = F.book(name=olds[0], more=[(n, {"A1": 1}, {}) for n in olds[1:]])
     for i, (old, new) in enumerate(names.items()):
-        quote = (lambda n: n + "!") if "Word" in old else (lambda n: "'" + n.replace("'", "''") + "'!")
-        formulas.append((f"F{i + 1}", quote(old) + "A1", quote(new) + "A1"))
+        quote = lambda n: "'" + n.replace("'", "''") + "'!"
+        formulas.append((f"F{i + 1}", (old + "!" if "Word" in old else quote(old)) + "A1", quote(new) + "A1"))
     edges[S1] = F.book(name=olds[0], data={c: F.formula(c, o, 1) for c, o, _ in formulas})[S1]
     book("pos_sheet_name_edges.xlsx", edges, *(E(8, "noticeable", WORKBOOK, o, o, n) for o, n in names.items()),
          *(E(8, "noticeable", S1, f"{olds[0]}!{c}", o, n) for c, o, n in formulas),
          change={WORKBOOK: [(f'name="{o}"', f'name="{n}"') for o, n in names.items()], S1: [(f"<f>{o}<", f"<f>{n}<") for _, o, n in formulas]},
-         note="an apostrophe inside, a space and an apostrophe at the cut, _x000a_ and an emoji at the cut, a name without quotes")
+         note="an apostrophe inside, a space and an apostrophe at the cut, _x000a_ turns into a space, an emoji at the cut, a name without quotes gets them")
+    names = {"Plan/fact? *2026* for all the \\ regions": "Plan_fact_ _2026_ for all the _",
+             "Hidden\u0085character and more words after": "Hidden character and more words",
+             "Mark ?x0041_ is a record after the change": "Mark   is a record after the ch",
+             "'" + "\u0085" * 31 + "'": "Sheet"}
+    olds = list(names)
+    book("pos_sheet_name_characters.xlsx", F.book(name=olds[0], more=[(n, {"A1": 1}, {}) for n in olds[1:]]),
+         *(E(8, "noticeable", WORKBOOK, o, o, n) for o, n in names.items()),
+         change={WORKBOOK: [(f'name="{o}"', f'name="{n}"') for o, n in names.items()]}, note="the suggestion is a name that Excel takes")
+    book("neg_sheet_name_brackets.xlsx", F.book(name="Plan [draft] for the whole next year"),
+         left=[L(8, WORKBOOK, "Plan [draft] for the whole next year", "unclearInFormula")])
+    picked = {"F1": F.formula("F1", "INDIRECT(A1)", 1), "F2": F.formula("F2", 'INDIRECT("B2")', 1)}
+    book("pos_sheet_name_computed.xlsx", F.book(name=LONG, data=picked), rename, change={WORKBOOK: swap(title)}, warnings=["textInFormula"],
+         note="the name of the sheet may stand in A1: the person is told")
     module = f'Attribute VB_Name = "Module1"\r\nSub Run()\r\n  Worksheets("{LONG}").Activate\r\nEnd Sub\r\n'
     book("pos_sheet_name_macro.xlsm", macros(F.book(name=LONG), Module1=module), rename, change={WORKBOOK: swap(title)}, warnings=["macro"],
          note="vbaProject.bin holds the sources only: for a reader of texts, not for Excel")
@@ -599,6 +704,9 @@ def hard():
     book("pos_long_text_two_cells.xlsx", F.book(data=cells, more=[("Second", {"A1": 1}, {})]),
          E(12, "data", STRINGS, "Data!F2, Data!F3", long, long[:32767]), change={STRINGS: [(f"<t>{long}</t>", f"<t>{long[:32767]}</t>")]},
          note="one string of the list, two cells")
+    book("pos_long_text_two_sheets.xlsx", F.book(data=cells, more=[("Second", {"A1": 1, "B2": long}, {}), ("Third", {"A1": long, "C4": long}, {})]),
+         E(12, "data", STRINGS, "Data!F2, Data!F3", long, long[:32767], also=["Second!B2", "Third!A1, Third!C4"]),
+         change={STRINGS: [(f"<t>{long}</t>", f"<t>{long[:32767]}</t>")]}, note="one string of the list, three sheets: one edit, every place is named")
     a, b, c = "a" * 32760, "b" * 100, "c" * 5
     book("pos_long_text_runs.xlsx", F.book(data={"F2": RUN % a + f"<r><t>{b}</t></r>" + RUN % c}),
          E(12, "data", STRINGS, "Data!F2", a + b + c, a + "b" * 7), change={STRINGS: [(f"<t>{b}</t></r>{RUN % c}", "<t>bbbbbbb</t></r>")]},
@@ -616,18 +724,28 @@ def hard():
          E(12, "data", S1, "Data!F2", listed, listed[:32767]), change={S1: [(f"<t>{raw}</t>", f"<t>{kept}</t>")]},
          note="quotes, a separator and line breaks: the saved list keeps the full text")
 
+    spaced = "x" * 32766 + " tail"
+    kept, keep = spaced[:32767], '<t xml:space="preserve">'
+    book("pos_long_text_space.xlsx", F.book(data={"F2": spaced, "F3": RUN % "y" + f"<r><t>{spaced[1:]}</t></r>",
+                                                  "F4": F.inline("F4", f"<t>{spaced}</t>"), "F5": F.inline("F5", f"{keep}{spaced}</t>")}),
+         E(12, "data", STRINGS, "Data!F2", spaced, kept), E(12, "data", STRINGS, "Data!F3", "y" + spaced[1:], "y" + kept[1:]),
+         *(E(12, "data", S1, f"Data!F{i}", spaced, kept) for i in (4, 5)),
+         change={STRINGS: [(f"<si><t>{spaced}</t>", f"<si>{keep}{kept}</t>"), (f"<r><t>{spaced[1:]}</t>", f"<r>{keep}{kept[1:]}</t>")],
+                 S1: [(f"<is><t>{spaced}</t>", f"<is>{keep}{kept}</t>"), (f"<is>{keep}{spaced}</t>", f"<is>{keep}{kept}</t>")]},
+         note="the 32,767th character is a space: t gets xml:space, once")
+
     # 13
     numbers = {"A1": 1, "A2": 2, "A3": 3, "A5": F.formula("A5", "SUM(test_range)", 6)}
     more = [("Sheet2", {"A1": 4, "A2": 5, "A3": 6, "A5": F.formula("A5", "SUM(test_range)", 15)}, {}), ("My data", {"A1": 7}, {})]
     local = F.book(more=[("Sheet1", numbers, {}), *more], names=[("Other", "Data!$A$1"), ("test_range", "$A$1:$A$3")])
-    sheets = ["Data", "Sheet1", "Sheet2", "'My data'"]
+    sheets = ["'Data'", "'Sheet1'", "'Sheet2'", "'My data'"]
     book("pos_name_local.xlsx", local,
          *(E(13, "noticeable", WORKBOOK, f"name test_range on {s.strip(chr(39))}", "$A$1:$A$3", s + "!$A$1:$A$3") for s in sheets),
          change={WORKBOOK: [('<definedName name="test_range">$A$1:$A$3</definedName>', "".join(
              f'<definedName name="test_range" localSheetId="{i}">{s}!$A$1:$A$3</definedName>' for i, s in enumerate(sheets)))]},
          loose=[WORKBOOK], note="6 on Sheet1 and 15 on Sheet2 stay")
     book("pos_name_local_own.xlsx", F.book(more=[("Second", {"A1": F.formula("A1", "Value", 0)}, {})], names=[("Value", "$B$2", ' localSheetId="1"')]),
-         E(13, "noticeable", WORKBOOK, "name Value", "$B$2", "Second!$B$2"), change={WORKBOOK: [(">$B$2<", ">Second!$B$2<")]})
+         E(13, "noticeable", WORKBOOK, "name Value", "$B$2", "'Second'!$B$2"), change={WORKBOOK: [(">$B$2<", ">'Second'!$B$2<")]})
     book("neg_name_in_name.xlsx", F.book(names=[("Double", "Value*2"), ("Value", "$A$1")]), left=[L(13, WORKBOOK, "name Value", "usedInName")])
     book("neg_name_relative.xlsx", F.book(names=[("Value", "$A1")]), left=[L(13, WORKBOOK, "name Value", "relative")])
     module = 'Attribute VB_Name = "Module1"\r\nSub Run()\r\n  Range("Value").Select\r\nEnd Sub\r\n'
@@ -645,6 +763,15 @@ def hard():
          change={S1: [("<f>CEILING(C3)</f><v>3</v>", "<f>_xlfn.CEILING.MATH(C3)</f>")], WORKBOOK: [("</sheets>", '</sheets><calcPr fullCalcOnLoad="1"/>')]},
          loose=[WORKBOOK], recalculate=True, note="the book has no calcPr")
     book("neg_floor_four.xlsx", F.book(data={"F1": F.formula("F1", "FLOOR(B2,1,2,3)", 1)}), left=[L(14, S1, "Data!F1", "argumentCount")])
+    call = "FLOOR(B2,1,2)"
+    book("neg_floor_shared.xlsx", F.book(data={
+        "F1": f'<c r="F1"><f t="shared" ref="F1:F2" si="0">{call}</f><v>1</v></c>', "F2": '<c r="F2"><f t="shared" si="0"/><v>2</v></c>',
+        "F3": f'<c r="F3"><f t="array" ref="F3">{call}</f><v>1</v></c>'}),
+        left=[L(14, S1, "Data!F1", "sharedFormula"), L(14, S1, "Data!F3", "arrayFormula")])
+    check = ('<dataValidations count="1"><dataValidation type="custom" allowBlank="1" sqref="F2"><formula1>CEILING(B2)&gt;1</formula1>'
+             "</dataValidation></dataValidations>")
+    book("neg_floor_rule.xlsx", F.book(after=RULE % (call + "&gt;1") + check), left=[L(14, S1, "Data!B2:B4", "inRule"), L(14, S1, "Data!F2", "inRule")])
+    book("neg_floor_name.xlsx", F.book(names=[("Value", "FLOOR(Data!$B$2,1,2)")]), left=[L(14, WORKBOOK, "name Value", "inName")])
     book("neg_round_one_argument.xlsx", F.book(data={f"F{i}": F.formula(f"F{i}", f"{n}(C2)", 2) for i, n in ((1, "ROUND"), (2, "ROUNDUP"), (3, "ROUNDDOWN"))}),
          left=[L("args", S1, f"Data!F{i}", "noArgument") for i in (1, 2, 3)], note="cause 5 of the first stage of GSHEET-002; only ROUND was opened in Excel")
 
@@ -667,9 +794,29 @@ def hard():
 def candidates():
     book("pos_string_index.xlsx", F.book(data={"F1": '<c r="F1" s="3" t="s"><v>99</v></c>'}), E("K1", "alreadyLost", S1, "Data!F1", "99", ""),
          change={S1: [('<c r="F1" s="3" t="s"><v>99</v></c>', '<c r="F1" s="3"></c>')]}, loose=[S1])
-    book("pos_string_index_formula.xlsx", chain(F.book(data={"F1": '<c r="F1" t="s"><f>D2</f><v>99</v></c>'}), "F1"),
-         E("K1", "alreadyLost", S1, "Data!F1", "99", ""), change={S1: [('<c r="F1" t="s"><f>D2</f><v>99</v></c>', '<c r="F1"></c>')], **NO_CHAIN},
-         removed=[CHAIN], loose=[S1])
+    def lost(ref, formula):
+        return f'<c r="{ref}" t="s">{formula}<v>99</v></c>', f'<c r="{ref}">{formula}</c>'
+    formula_stays = "the formula and calcChain stay, Excel works the value out"
+    plain = lost("F1", "<f>D2</f>")
+    book("pos_string_index_formula.xlsx", chain(F.book(data={"F1": plain[0]}), "F1"), E("K1", "none", S1, "Data!F1", "99", ""),
+         change={S1: [plain], WORKBOOK: [RECALC]}, loose=[WORKBOOK], recalculate=True, note=formula_stays)
+    master, second = '<f t="shared" ref="F1:F3" si="0">A2&amp;"!"</f>', '<f t="shared" si="0"/>'
+    group = {"F1": f'<c r="F1" t="str">{master}<v>alpha!</v></c>', "F2": f'<c r="F2" t="str">{second}<v>beta!</v></c>', "F3": f'<c r="F3" t="str">{second}<v>gamma!</v></c>'}
+    for name, ref, formula in (("master", "F1", master), ("cell", "F2", second)):
+        old, new = lost(ref, formula)
+        book(f"pos_string_index_shared_{name}.xlsx", chain(F.book(data={**group, ref: old}), "F1", "F2", "F3"),
+             E("K1", "none", S1, f"Data!{ref}", "99", ""), change={S1: [(old, new)], WORKBOOK: [RECALC]}, loose=[WORKBOOK],
+             recalculate=True, note=formula_stays + "; the rest of the group keeps its values")
+    old = lost("F1", "<f>FLOOR(B2,1,2)</f>")[0]
+    book("pos_string_index_rounding.xlsx", F.book(data={"F1": old}), E("K1", "none", S1, "Data!F1", "99", ""),
+         E(14, "formula", S1, "Data!F1", "FLOOR(B2,1,2)", "_xlfn.FLOOR.MATH(B2,1,2)"),
+         change={S1: [(old, '<c r="F1"><f>_xlfn.FLOOR.MATH(B2,1,2)</f></c>')], WORKBOOK: [RECALC]}, loose=[WORKBOOK], recalculate=True,
+         note="two causes in one cell: the value goes away once")
+    book("neg_string_index_address.xlsx", F.book(data={"F1": lost("F1", "<f>$f5a$5</f>")[0]}), E("K1", "none", S1, "Data!F1", "99", ""),
+         left=[L(15, S1, "Data!F1", "noValue")], note="the formula cannot stay, and there is no value to put in its place")
+    book("neg_string_index_array.xlsx", F.book(data={
+        "F2": '<c r="F2" t="s"><f t="array" ref="F2:F4">D2:D4</f><v>99</v></c>', "F3": '<c r="F3" t="s"><v>99</v></c>', "F4": '<c r="F4"><v>6</v></c>'}),
+        left=[L("K1", S1, f"Data!F{i}", "arrayFormula") for i in (2, 3)], note="F3 has no formula of its own, its value is of the array")
 
     def inline(ref, text, style=""):
         return f'<c r="{ref}"{style} t="inlineStr"><is><t>{text}</t></is></c>'
@@ -684,7 +831,17 @@ def candidates():
          change={S1: [('<c r="B1" s="3"><v>1</v></c><c r="C1" t="s"><v>1</v></c>', inline("B1", "Qty", ' s="3"') + inline("C1", "Code"))]}, loose=[S1],
          note="NAME above the column Name is no cause: only the case differs")
     book("neg_heading_formula.xlsx", F.book(data={"B1": '<c r="B1" t="str"><f>"Other"</f><v>Other</v></c>'}, tables=table),
-         left=[L("K2", S1, "Data!B1", "formula")])
+         note="no cause until an experiment in Excel says otherwise (waits for 116-a)")
+    book("pos_heading_next_to_formula.xlsx", F.book(data={"B1": '<c r="B1" t="str"><f>"Other"</f><v>Other</v></c>', "D1": '<c r="D1"><v>7</v></c>'}, tables=table),
+         E("K2", "noticeable", S1, "Data!D1", "7", "State"), change={S1: [('<c r="D1"><v>7</v></c>', inline("D1", "State"))]},
+         loose=[S1], note="the heading with a formula stays as it is and does not stop the repair (waits for 116-a)")
+    book("pos_heading_lost_string.xlsx", F.book(data={"B1": '<c r="B1" t="s"><v>99</v></c>'}, tables=table), E("K2", "noticeable", S1, "Data!B1", "", "Qty"),
+         change={S1: [('<c r="B1" t="s"><v>99</v></c>', inline("B1", "Qty"))]}, loose=[S1], note="K1 and K2 in one cell are one edit")
+    whole = F.book(tables=table)
+    book("neg_heading_no_cells.xlsx", {**whole, S1: re.sub(r"<sheetData>.*</sheetData>", "", whole[S1], flags=re.S)},
+         left=[L("K2", S1, "Data", "noCells")], note="there is no list of rows to write a heading into")
+    book("neg_heading_same_number.xlsx", F.book(data={"B1": '<c r="B1"><v>2026</v></c>'}, tables=F.table(["Name", "2026", "Code", "State"])),
+         note="no cause until an experiment in Excel says otherwise (waits for 116-d)")
     cols, defaults = '<cols><col min="1" max="1" width="20" customWidth="1"/></cols>', '<sheetFormatPr defaultRowHeight="15"/>'
     margins = '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
     merged = '<mergeCells count="1"><mergeCell ref="A6:B6"/></mergeCells>'
@@ -740,7 +897,8 @@ def extra_changes():
     X(10, p + "pos_font_size.xlsx", STYLES, '<font><b/><sz val="11"/>', '<font><sz val="11"/>', "another font loses bold")
     X(11, "pos_header_code_at_255.xlsx", S1, "&amp;C", "&amp;L", "the start of the header")
     X(12, "pos_long_text_two_cells.xlsx", STRINGS, "<t>short</t>", "<t>shorter</t>", "another text")
-    X(13, "pos_name_local.xlsx", WORKBOOK, "Sheet2!$A$1:$A$3", "Sheet2!$A$1:$A$4", "the address of one of the new names")
+    X("12 space", "pos_long_text_space.xlsx", S1, f'<c r="F4" t="inlineStr"><is><t xml:space="preserve">', '<c r="F4" t="inlineStr"><is><t>', "the space at the end is not kept")
+    X(13, "pos_name_local.xlsx", WORKBOOK, "'Sheet2'!$A$1:$A$3", "'Sheet2'!$A$1:$A$4", "the address of one of the new names")
     X(14, "pos_floor_three.xlsx", S1, "FLOOR(B3,2)", "FLOOR(B3,3)", "the other call in the same formula")
     X(15, "pos_bad_address_value.xlsx", S1, "<v>10</v>", "<v>11</v>", "the number that had to stay")
     X("15 chain", "pos_bad_address_value.xlsx", S1, "<f>B2+1</f>", "", "one more formula is gone")
@@ -759,11 +917,17 @@ def extra_changes():
     X(29, p + "pos_validation_lost_sheet.xlsx", S1, 'allowBlank="1"', 'allowBlank="0"', "another property of the check")
     X(30, "pos_name_semicolon_quoted.xlsx", WORKBOOK, "{1;2}", "{1,2}", "an array is another thing: ; divides its rows")
     X(32, "pos_theme_missing.xlsx", LINKS, f'<Relationship Id="rId31" Type="{R}/styles" Target="styles.xml"/>', "", "a link that is alive")
+    X("32 properties", "pos_properties_missing.xlsx", "_rels/.rels",
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>',
+      "", "the link to the other properties is alive")
     X(33, "pos_sheet_link_one.xlsx", WORKBOOK, 'sheetId="2"', 'sheetId="3"', "the number of the sheet")
     X(35, p + "pos_cell_order.xlsx", S1, '<c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c>', '<c r="C1" t="s"><v>3</v></c><c r="D1" t="s"><v>2</v></c>',
       "the values change places with the cells")
     X(37, "pos_name_lost_link_used.xlsx", S1, "<f>Value+1</f><v>2</v>", "<f>Value+1</f>", "a value nobody asked to remove")
     X("K1", "pos_string_index.xlsx", S1, '<c r="F1" s="3">', '<c r="F1">', "the style of the emptied cell")
+    X("K1 formula", "pos_string_index_formula.xlsx", S1, "<f>D2</f>", "", "the formula that had to stay")
+    X("K1 group", "pos_string_index_shared_cell.xlsx", S1, '<c r="F3" t="str"><f t="shared" si="0"/><v>gamma!</v>', '<c r="F3" t="str"><f t="shared" si="0"/>',
+      "the value of another cell of the group")
     X("K2", "pos_heading_number.xlsx", S1, "<t>Qty</t>", "<t>Quantity</t>", "not the name of the column")
     X("K3", "pos_sections_order.xlsx", S1, 'width="20"', 'width="21"', "the width of the moved column")
     X("K4", "pos_font_index.xlsx", STYLES, '<xf numFmtId="14"', '<xf numFmtId="15"', "the format of dates")

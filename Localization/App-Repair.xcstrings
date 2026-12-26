@@ -177,6 +177,38 @@
         }
       }
     },
+    "ui.repair.cant.chainUnknown.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The repair has to remove this list, but we are not sure that it is the list. Open the workbook in the program that made it and save it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "При починке этот список надо убрать, а мы не уверены, что это он. Откройте книгу в программе, где она создана, и сохраните заново."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.chainUnknown.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The list of formulas in the file is recorded wrongly"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Список формул записан в файле с ошибкой"
+          }
+        }
+      }
+    },
     "ui.repair.cant.damaged.advice": {
       "localizations": {
         "en": {
@@ -301,6 +333,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Когда исправите это, откройте книгу здесь снова: остальное починим мы."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.notLinked.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We do not remove it, and we do not save a copy, so that nothing is lost. Open the workbook in the program that made it and save it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мы её не удаляем и копию не сохраняем, чтобы ничего не потерять. Откройте книгу в программе, где она создана, и сохраните заново."
+          }
+        }
+      }
+    },
+    "ui.repair.cant.notLinked.texts": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part with the texts of the cells seems to be in the file, but the workbook does not refer to it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Похоже, часть с текстами ячеек в файле есть, но книга на неё не ссылается"
+          }
+        }
+      }
+    },
+    "ui.repair.cant.notLinked.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What the workbook lacks seems to be in the file, but the workbook does not refer to it"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Похоже, недостающая часть в файле есть, но книга на неё не ссылается"
           }
         }
       }
@@ -833,6 +913,38 @@
         }
       }
     },
+    "ui.repair.leave.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you ticked and typed for this workbook will be lost. The original file is not changed."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметки и новые имена листов для этой книги пропадут. Исходный файл не изменяется."
+          }
+        }
+      }
+    },
+    "ui.repair.leave.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Go to another workbook?"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перейти к другой книге?"
+          }
+        }
+      }
+    },
     "ui.repair.left": {
       "localizations": {
         "en": {
@@ -845,6 +957,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Осталось отметить исправлений: %1$lld. Без них Excel может не открыть копию."
+          }
+        }
+      }
+    },
+    "ui.repair.list.asInFile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The formulas are shown as they are in the file: function names are in English, and the arguments are separated by commas."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формулы показаны так, как записаны в файле: функции названы по-английски, аргументы разделены запятыми. В русском Excel они выглядят иначе."
           }
         }
       }
@@ -961,18 +1089,34 @@
         }
       }
     },
-    "ui.repair.list.save": {
+    "ui.repair.list.otherSheets": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save the List…"
+            "value": "More sheets: %1$lld"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Сохранить список…"
+            "value": "Ещё листов: %1$lld"
+          }
+        }
+      }
+    },
+    "ui.repair.list.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the Whole List…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить весь список…"
           }
         }
       }
@@ -1041,18 +1185,34 @@
         }
       }
     },
-    "ui.repair.list.wholeText": {
+    "ui.repair.list.wholeAfter": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The whole text"
+            "value": "Show all of “After”"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Весь текст"
+            "value": "Показать всё, что станет"
+          }
+        }
+      }
+    },
+    "ui.repair.list.wholeBefore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all of “Before”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показать всё, что было"
           }
         }
       }
@@ -1110,13 +1270,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Some of the data"
+            "value": "Some of the data or text"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Часть данных"
+            "value": "Часть данных или текста"
           }
         }
       }
@@ -1126,13 +1286,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The formula: its last value stays"
+            "value": "The original formula"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Формула: останется её последнее значение"
+            "value": "Прежняя формула"
           }
         }
       }
@@ -1158,13 +1318,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No data, but the look or the result may change"
+            "value": "No data, but the look, the names or the results may change"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Данные целы, но вид или результат может измениться"
+            "value": "Данные целы, но вид, названия или результаты могут измениться"
           }
         }
       }
@@ -1345,6 +1505,22 @@
         }
       }
     },
+    "ui.repair.place.manyCells": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sheet “%1$@”, %2$@, cells: %3$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Лист «%1$@», %2$@, ячеек: %3$lld"
+          }
+        }
+      }
+    },
     "ui.repair.place.name": {
       "localizations": {
         "en": {
@@ -1485,6 +1661,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "При открытии Excel посчитает всю книгу: сегодняшняя дата и случайные числа обновятся."
+          }
+        }
+      }
+    },
+    "ui.repair.q.also.references": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name will change in formulas and in other places that refer to the sheet: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя изменится в формулах и других местах, где на лист ссылаются: %1$lld."
           }
         }
       }
@@ -2225,6 +2417,22 @@
         }
       }
     },
+    "ui.repair.revised": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new sheet name changed what this line says. Read it and tick it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из-за нового имени листа здесь изменились последствия. Прочитайте и отметьте снова."
+          }
+        }
+      }
+    },
     "ui.repair.section": {
       "localizations": {
         "en": {
@@ -2577,6 +2785,22 @@
         }
       }
     },
+    "ui.repair.was.missingStringFormula": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the cell has a formula, but its result points to a text that is not in the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "формула в ячейке есть, а её результат ведёт на текст, которого в файле нет"
+          }
+        }
+      }
+    },
     "ui.repair.was.nameLostLink": {
       "localizations": {
         "en": {
@@ -2669,6 +2893,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "данные сводной таблицы описаны неверно"
+          }
+        }
+      }
+    },
+    "ui.repair.was.propertiesLost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the workbook points to details about itself (author, dates, preview picture) that are not in the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "книга ведёт на сведения о себе (автор, даты, миниатюра), которых в файле нет"
           }
         }
       }
@@ -2993,6 +3233,22 @@
         }
       }
     },
+    "ui.repair.will.missingStringFormula": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the formula stays, and Excel will calculate the result when it opens the copy"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "формула останется, результат посчитает Excel при открытии"
+          }
+        }
+      }
+    },
     "ui.repair.will.nameLostLink": {
       "localizations": {
         "en": {
@@ -3085,6 +3341,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "описаны верно, сами данные те же"
+          }
+        }
+      }
+    },
+    "ui.repair.will.propertiesLost": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the needless link is gone"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "лишней ссылки нет"
           }
         }
       }

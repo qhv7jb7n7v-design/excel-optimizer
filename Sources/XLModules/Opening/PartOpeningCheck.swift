@@ -30,11 +30,13 @@ final class PartOpeningCheck {
         "containsSemiMixedTypes", "containsString", "containsBlank", "containsMixedTypes", "containsDate",
         "containsNumber", "containsInteger",
     ]
+    private static let bounds = ["minValue", "maxValue"]
     private static let values = ["s", "n", "m", "d", "b", "e"]
     static let names: [XMLName] =
         (anchors + fillers + ["grpSp", "nvGrpSpPr"]).map { XMLName(.spreadsheetDrawing, $0) }
         + groupParts.map { XMLName(.drawingML, $0) }
-        + (["sharedItems"] + values).map { XMLName(.spreadsheetML, $0) } + (flags + ["v"]).map { XMLName(nil, $0) }
+        + (["sharedItems"] + values).map { XMLName(.spreadsheetML, $0) }
+        + (flags + bounds + ["v"]).map { XMLName(nil, $0) }
 
     /// Looked up once for all parts.
     struct IDs: Sendable {
@@ -58,7 +60,9 @@ final class PartOpeningCheck {
             error = vocabulary.id(of: XMLName(.spreadsheetML, "e"))
             value = vocabulary.id(of: XMLName(nil, "v"))
             var flags: [String: XMLNameID] = [:]
-            for name in PartOpeningCheck.flags { flags[name] = vocabulary.id(of: XMLName(nil, name)) }
+            for name in PartOpeningCheck.flags + PartOpeningCheck.bounds {
+                flags[name] = vocabulary.id(of: XMLName(nil, name))
+            }
             self.flags = flags
         }
     }
@@ -73,6 +77,8 @@ final class PartOpeningCheck {
         let depth: Int
         /// What is said of the types contradicts itself.
         let isWrong: Bool
+        /// Numbers with bounds next to dates: Excel writes only the dates, and refuses this without a list, too.
+        let mixesDates: Bool
         /// There are numbers, and it is not said that all of them are whole.
         let deniesWhole: Bool
         /// Excel opens a field that lists no values, whatever is said of its types.
@@ -114,7 +120,8 @@ final class PartOpeningCheck {
             }
         }
         if let found = items, found.depth == depth {
-            if found.hasValues, found.isWrong || found.deniesWhole && found.hasNumbers && found.allWhole {
+            let isRefused = found.isWrong || found.deniesWhole && found.hasNumbers && found.allWhole
+            if found.mixesDates || found.hasValues && isRefused {
                 facts.add(.pivotTypes)
             }
             items = nil
@@ -148,7 +155,9 @@ final class PartOpeningCheck {
     private func startCache(_ element: borrowing XMLStartElement) {
         guard let name = element.name else { return }
         if name == ids.items {
-            items = Items(depth: element.depth, isWrong: isContradictory(element), deniesWhole: deniesWhole(element))
+            items = Items(
+                depth: element.depth, isWrong: isContradictory(element), mixesDates: mixesDates(element),
+                deniesWhole: deniesWhole(element))
         } else if let found = items, element.depth == found.depth + 1 {
             if ids.values.contains(name) { items?.hasValues = true }
             if name == ids.number, found.deniesWhole, found.allWhole {
@@ -171,6 +180,11 @@ final class PartOpeningCheck {
         let hasBlank = flag("containsBlank", items)
         if !flag("containsSemiMixedTypes", items, default: true), hasText || hasBlank { return true }
         return flag("containsMixedTypes", items) && !hasText && !flag("containsDate", items)
+    }
+
+    private func mixesDates(_ items: borrowing XMLStartElement) -> Bool {
+        flag("containsDate", items) && flag("containsNumber", items)
+            && Self.bounds.contains { !(items.text(ids.flags[$0]) ?? "").isEmpty }
     }
 
     private func deniesWhole(_ items: borrowing XMLStartElement) -> Bool {

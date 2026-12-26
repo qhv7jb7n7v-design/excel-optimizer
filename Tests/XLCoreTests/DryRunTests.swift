@@ -401,7 +401,9 @@ private func write(
         let estimate = try await dryRun.estimateAll()
         let known = await dryRun.originals(of: plan)
         #expect(!known.isEmpty)
-        #expect(Set(known.keys) == Set(plan.changes.filter(\.isMeasuredTwice).map(\.part.asciiLowercased)))
+        let again = Set(plan.changes.filter(\.isMeasuredTwice).map(\.part.asciiLowercased))
+        let recompressed = plan.changes.filter { $0.action == .recompressIfSmaller }.map(\.part.asciiLowercased)
+        #expect(!again.isEmpty && Set(known.keys) == again.union(recompressed))
 
         let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-known-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -419,10 +421,47 @@ private func write(
                 source: source, integrity: nil, originals: originals, progress: NoExecutionProgress(), hooks: hooks)
             #expect(report.savings == estimate.savings && report.overhead == estimate.overhead)
             let twice = Dictionary(grouping: seen.withLock { $0 }, by: \.asciiLowercased).filter { $1.count > 1 }
-            #expect(Set(twice.keys) == (originals.isEmpty ? Set(known.keys) : []))
+            #expect(Set(twice.keys) == (originals.isEmpty ? again : []))
             copies.append(try Data(contentsOf: target))
         }
         #expect(copies[0] == copies[1])
+    }
+
+    /// A part the dry run found no smaller is copied without compressing it to find that out again.
+    @Test func aWriteDoesNotCompressWhatWouldBeKept() async throws {
+        let fixture = "PKG-001/pos_weak_deflate.xlsx"
+        let first = await open(fixture)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "xlopt-kept-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        func write(
+            _ source: PreflightResult, _ url: URL, _ name: String, known: Bool
+        ) async throws -> (copy: URL, compressed: Int, report: ExecutionReport) {
+            let planner = try Planner(policy: source.policy, opportunities: [try recompression(source)])
+            let plan = try planner.plan(selection: [pkg001])
+            let dryRun = try DryRun(source: source, planner: planner)
+            if known { _ = try await dryRun.estimateAll() }
+            let target = folder.appending(path: name)
+            let seen = Mutex<Int>(0)
+            var hooks = Executor.Hooks()
+            hooks.compressed = { _ in seen.withLock { $0 += 1 } }
+            let report = try await Executor.execute(
+                ExecutionRequest(
+                    plan: plan, granted: Set(WriteConfirmation.allCases),
+                    destination: .sibling(target, overwrite: false), source: url),
+                source: source, integrity: nil, originals: await dryRun.originals(of: plan),
+                progress: NoExecutionProgress(), hooks: hooks)
+            return (target, seen.withLock { $0 }, report)
+        }
+        // our codec has written every part of this one
+        let ours = try await write(first, Fixtures.url(fixture), "ours.xlsx", known: false).copy
+        let source = await preflight(ours, limits: ReadLimits(), log: SilentLog())
+        let plain = try await write(source, ours, "plain.xlsx", known: false)
+        let quick = try await write(source, ours, "quick.xlsx", known: true)
+        #expect(plain.compressed > 0 && quick.compressed == 0)
+        #expect(quick.report.parts == plain.report.parts && quick.report.savings == plain.report.savings)
+        #expect(try Data(contentsOf: quick.copy) == Data(contentsOf: plain.copy))
     }
 
     /// The write keeps several large parts in memory; one more beside it raised the peak by up to 190 MB.

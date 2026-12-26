@@ -4,12 +4,21 @@ import SwiftUI
 /// sheet name and the changes. The tick is one stop of VoiceOver; the fields and the changes are stops of their own.
 struct RepairRowView: View {
     let row: RepairRow
+    let keyboard: FocusState<RepairAttention?>.Binding
+    let voiceOver: AccessibilityFocusState<RepairAttention?>.Binding
     let perform: (RepairAction) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let notice = row.notice {
+                Label(notice, systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding([.top, .horizontal], 12)
+            }
             RepairCheckbox(
-                title: row.title, text: row.text, spoken: row.spoken, isOn: row.isOn,
+                title: row.title, text: row.text, spoken: row.spoken, isOn: row.isOn, hint: row.notice ?? "",
+                focus: RepairFocus(place: .question(row.id), keyboard: keyboard, voiceOver: voiceOver),
                 toggle: { perform(.accept(row.id, $0)) })
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(row.names) { field($0) }
@@ -20,6 +29,7 @@ struct RepairRowView: View {
             .padding([.trailing, .bottom], 12)
         }
         .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
+        .id(RepairAttention.question(row.id))
     }
 
     private func field(_ field: RepairNameField) -> some View {
@@ -34,6 +44,7 @@ struct RepairRowView: View {
             .labelsHidden()
             .textFieldStyle(.roundedBorder)
             .frame(maxWidth: 320)
+            .modifier(RepairFocus(place: .name(field.id), keyboard: keyboard, voiceOver: voiceOver))
             .accessibilityLabel(field.spoken)
             .accessibilityHint(field.error ?? "")
             if let error = field.error {
@@ -42,6 +53,18 @@ struct RepairRowView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .id(RepairAttention.name(field.id))
+    }
+}
+
+/// Lets the screen lead the keyboard and VoiceOver to this place.
+struct RepairFocus: ViewModifier {
+    let place: RepairAttention
+    let keyboard: FocusState<RepairAttention?>.Binding
+    let voiceOver: AccessibilityFocusState<RepairAttention?>.Binding
+
+    func body(content: Content) -> some View {
+        content.focused(keyboard, equals: place).accessibilityFocused(voiceOver, equals: place)
     }
 }
 
@@ -51,9 +74,21 @@ struct RepairCheckbox: View {
     let text: String
     let spoken: String
     let isOn: Bool
+    var hint = ""
+    var focus: RepairFocus?
     let toggle: (Bool) -> Void
 
     var body: some View {
+        if let focus {
+            checkbox.modifier(focus).modifier(margins)
+        } else {
+            checkbox.modifier(margins)
+        }
+    }
+
+    private var margins: RepairCheckboxMargins { RepairCheckboxMargins { toggle(!isOn) } }
+
+    private var checkbox: some View {
         Toggle(isOn: Binding(get: { isOn }, set: toggle)) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).fontWeight(.semibold)
@@ -65,8 +100,14 @@ struct RepairCheckbox: View {
         }
         .toggleStyle(.checkbox)
         .accessibilityLabel(spoken)
-        .padding(12)
-        .contentShape(Rectangle())
-        .onTapGesture { toggle(!isOn) }
+        .accessibilityHint(hint)
+    }
+}
+
+private struct RepairCheckboxMargins: ViewModifier {
+    let toggle: () -> Void
+
+    func body(content: Content) -> some View {
+        content.padding(12).contentShape(Rectangle()).onTapGesture(perform: toggle)
     }
 }

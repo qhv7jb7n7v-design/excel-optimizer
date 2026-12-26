@@ -268,7 +268,7 @@ The table lists the names of the checkboxes. On the screen you see only those th
 | “Fix places where something is already gone” | Places that point to drawings, colors, texts or sheets that are not in the file. The app cannot bring back what is gone | You have an earlier copy with everything in place |
 | “Fix an extra quote in a number format” | Only the format is corrected, the numbers stay the same | You cannot check on the copy how these numbers look |
 | “Put a lost sheet back in place” | A sheet that is in the file, but that the workbook does not refer to, appears again | The sheet was deleted on purpose |
-| “Fix drop-down lists” | The lists hold the same values | You plan to rename the table |
+| “Fix drop-down lists” | The lists hold the same values. The function `INDIRECT` takes the place of a direct reference to a table: Excel does not follow the name inside it | You plan to rename the table: the list would stop working |
 | “Cut headers and footers to 255 characters” | The end of the text will not be printed | You need the whole header or footer |
 | “Replace a wrong font name” | The text may become a little wider or narrower | The print layout matters |
 | “Calculate again the cells that hold something other than a number” | Excel calculates the whole workbook when it opens: today’s date and random numbers will be updated | You need the numbers calculated earlier |
@@ -323,7 +323,7 @@ result with the original workbook.
 
 ### The list of changes
 
-After saving, “What was changed” lists every fix: the place, before, after, what is lost. The button “Save the List…”
+After saving, “What was changed” lists every fix: the place, before, after, what is lost. The button “Save the Whole List…”
 writes it to a CSV file. If the list is long or holds the shortened text of a cell, you can save it before the repair too.
 You do not have to: the copy does not depend on the list.
 
@@ -625,8 +625,8 @@ repaired first and can be made smaller then: both go into one copy. How this wor
 [Repairing a workbook](#repairing-a-workbook), and what the warning itself means in
 [“The workbook may not open in Excel”](#the-workbook-may-not-open-in-excel).
 
-If the “Findings” step says “The cause is in the original; the copy will behave the same” instead, no repair is offered for
-this workbook.
+If the “Findings” step says “The cause is in the original workbook, and the copy will behave the same” instead, no
+repair is offered for this workbook.
 
 ### When the workbook cannot be optimized
 
@@ -723,7 +723,7 @@ Look a report through before you send it: the names of files and sheets may them
 | Analysis report | the file name and the SHA-256; the names of sheets, tables and PivotTables, VBA code names; up to 200 unused names; up to five style names; the addresses of cells with problems (up to five in a line), the names of errors and functions | the path of the file; cell values; the text of formulas; the addresses of external links and images, which are replaced by hashes |
 | Optimization report | the SHA-256; the sizes; what was done and what was not; the names of sheets | the file name and path; cell values; the removed names themselves, only their number |
 | List of names and links (“Save the list…”, `--removed-list`) | the names, their sheets and what they contain; link addresses and URLs are replaced by hashes | cell values. But what a name contains stays readable: it may be a number, a text, a server name or an e-mail address |
-| List of changes after a [repair](#repairing-a-workbook) (“Save the List…”) | the names of sheets and tables, addresses, formulas and texts before and after the fix, the full text of shortened cells | what was not changed |
+| List of changes after a [repair](#repairing-a-workbook) (“Save the Whole List…”) | the names of sheets and tables, addresses, formulas and texts before and after the fix, the full text of shortened cells | what was not changed |
 | `xlopt validate` report | the names of both files, the names of the sheets that differ, the removed names | cell values |
 
 The SHA-256 is a fingerprint of the file. The workbook cannot be restored from it, but it can show that two people have
@@ -784,6 +784,28 @@ xlopt optimize Book.xlsx --out Book.small.xlsx --confirm blankSheetFormats
 
 `--skip RANGE-001` leaves out the cleaning of sheets without data too. `--out` must have the extension of the original file.
 
+To repair a workbook that Excel may not open, first look at what would change:
+
+```bash
+xlopt repair Book.xlsx --lang en
+```
+
+Then accept the list and write the copy:
+
+```bash
+xlopt repair Book.xlsx --accept all --out "Book (fixed).xlsx" --list changes.csv
+```
+
+`all` leaves out the five kinds with which a part of the data or a formula is lost: `header`, `not-number`, `long-text`,
+`rounding`, `address`. You have to name them yourself, for example `--accept all,long-text`; otherwise there is no copy (code
+5), and the command says what is missing. Accept them only if the loss suits you: the earlier texts and formulas are written
+in full by `--list`, while the screen shows only the length of a long text.
+
+There is a copy only if everything is accepted; the first command names the kinds you need. The copy is made smaller at
+once; with `--no-optimize` it is only repaired. `--sheet-name "old=new"` sets your own name for a sheet. The `--list`
+file holds sheet names, formulas and texts of the workbook: look it through before you send it. More about the repair is
+in [Repairing a workbook](#repairing-a-workbook).
+
 Compare the original file and the copy:
 
 ```bash
@@ -794,6 +816,9 @@ xlopt validate Book.xlsx Book.small.xlsx --lang en
 many differences: Excel renumbers styles and shared strings. It does not compare `.xlsb` workbooks. Nor
 does it compare formats that show nothing now, such as a number format of an empty cell: data entered there later may look
 different.
+
+A repaired copy differs from the original workbook on purpose, and the code is 6. The report of `xlopt repair` says what was
+changed.
 
 With `--removed-list <file>` the command also writes the list of removed names and links; an existing file is replaced
 only with `--overwrite`.
@@ -825,13 +850,13 @@ Exit codes:
 | 0 | done; for `optimize`, also a dry run or “nothing to optimize” (there is no copy then); for `validate`, no differences |
 | 2 | the file was rejected or could not be read; for `validate`, it cannot be compared or the comparison is incomplete |
 | 3 | `analyze`: one of the analysis modules ended with an error |
-| 4 | `optimize`: a copy of this workbook cannot be written. `anonymize`: the copy cannot be made |
-| 5 | a confirmation is needed, no copy was written |
-| 6 | `optimize`: the check failed, no copy was written; `validate`: the workbooks differ |
+| 4 | `optimize`: a copy of this workbook cannot be written. `repair`: there is a cause that the app does not fix. `anonymize`: the copy cannot be made |
+| 5 | a confirmation is needed, or `--accept` for `repair`; no copy was written |
+| 6 | `optimize`, `repair`: the check failed, no copy was written; `validate`: the workbooks differ |
 | 64 | wrong arguments |
 | 70 | internal error |
 | 73 | the copy, the list or the report was not written: a file with this name already exists and `--overwrite` was not given; the original file was named, `--out` has a different extension from the original, or there was a disk error |
-| 74 | `optimize`, `anonymize`: the copy is written, but the report or the list of what was removed is not; `xlopt` says where the copy is |
+| 74 | `optimize`, `repair`, `anonymize`: the copy is written, but the report or the list is not; `xlopt` says where the copy is |
 | 130 | interrupted from the keyboard (Ctrl+C); 143 by SIGTERM, 129 by closing the terminal (SIGHUP) |
 
 In scripts, check not only for code 0 but also that the copy exists: if there is nothing to reduce, no file is created.

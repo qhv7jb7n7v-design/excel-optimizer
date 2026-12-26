@@ -375,7 +375,7 @@ def build():
             row(5, [cell("A5", v=5), cell("E5", s=1), cell("G5", s=1)])]
     comments = (XML + f'<comments xmlns="{NS_T}"><authors><author>a</author></authors><commentList>'
                 '<comment ref="E4" authorId="0"><text><t>n</t></text></comment></commentList></comments>')
-    table = (XML + f'<table xmlns="{NS_T}" id="1" name="T1" displayName="T1" ref="G4:G5" headerRowCount="1">'
+    table = (XML + f'<table xmlns="{NS_T}" id="1" name="Table1" displayName="Table1" ref="G4:G5" headerRowCount="0">'
              '<tableColumns count="1"><tableColumn id="1" name="H"/></tableColumns></table>')
     rt = NSR_T + "/"
     fx("pos_protected_regions.xlsx",

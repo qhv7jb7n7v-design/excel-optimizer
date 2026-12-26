@@ -2,12 +2,15 @@
 
 **RU** · [EN](#english)
 
-Приложение для macOS, которое анализирует файлы Excel и безопасно их уменьшает, не меняя того, что они делают. Исходный файл только читается и никогда не изменяется, данные не покидают Mac.
+Приложение для macOS, которое анализирует файлы Excel, безопасно их уменьшает и чинит книги, которые Excel может не открыть. Исходный файл только читается и никогда не изменяется, данные не покидают Mac.
+
+- **Уменьшение** не меняет значения, формулы и вид листов.
+- **Починка** меняет в копии только то, что вы увидели в списке и отметили.
 
 До версии 0.5 программа называлась Excel Optimizer. Excel – товарный знак Microsoft; SheetSlim не связан с Microsoft и
 не одобрен ею.
 
-## Что умеет версия 1.1 «Простой вид»
+## Что умеет версия 1.2 «Починка»
 
 Приложение ведёт по шагам: книга, что нашли, разрешения, копия. Все операции и отчёты по отдельности — в расширенном
 виде.
@@ -56,12 +59,12 @@
   версии 1.2 исправляет в копии, остальное из этого списка только показывает.
 
 Отчёт анализа и отчёт об оптимизации можно сохранить в Markdown (на языке интерфейса) или JSON. То же самое делает
-командная строка `xlopt`; ещё она сравнивает две книги (`xlopt validate`).
+командная строка `xlopt`; ещё она чинит книги (`xlopt repair`) и сравнивает две книги (`xlopt validate`).
 
-| Формат | Что доступно в 1.1 |
+| Формат | Что доступно в 1.2 |
 | --- | --- |
-| .xlsx, .xlsm, .xltx, .xltm | полный анализ, в том числе Strict Open XML; оптимизация |
-| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки. Диапазоны, правила, имена, связи, стили и формулы не проверяются и не меняются, `xlopt validate` такие книги не сравнивает |
+| .xlsx, .xlsm, .xltx, .xltm | полный анализ, в том числе Strict Open XML; оптимизация; починка |
+| .xlsb | анализ на уровне пакета: части, вес, листы, картинки; содержимое листов глубже структуры не разбирается; оптимизация упаковки. Диапазоны, правила, имена, связи, стили и формулы не проверяются и не меняются, `xlopt validate` такие книги не сравнивает. Починки нет |
 | .xlam | только анализ |
 | .xls (Excel 97–2003) | отказ с советом сохранить как .xlsx |
 | зашифрованные и защищённые паролем | отказ с советом снять пароль в Excel |
@@ -190,7 +193,7 @@ xlopt analyze Книга.xlsx --format json --out Книга.report.json
 
 Все опции и коды возврата — `xlopt analyze --help`. Код 0 — отчёт готов, 2 — файл отклонён (отчёт всё равно выводится),
 3 — один из модулей анализа завершился с ошибкой, 64 — неверные аргументы, 73 — отчёт не записан. `anonymize` описана выше,
-`optimize` и `validate` — ниже.
+`optimize`, `repair` и `validate` — ниже.
 
 Общее для всех команд:
 
@@ -298,6 +301,34 @@ xlopt optimize Книга.xlsx --out Книга.small.xlsx --confirm blankSheetF
 сохраняется и без экономии; план и отчёт скажут, на сколько она больше. `--dry-run` считает размер копии точно, а
 экономию операций по отдельности — иногда примерно.
 
+#### `xlopt repair`
+
+Чинит книгу, которую Excel может не открыть, в копии. Без `--accept` и `--out` только показывает, что не так, что изменится
+и что теряется, и подсказывает нужные `--accept`:
+
+```bash
+xlopt repair Книга.xlsx --lang ru
+```
+
+Согласиться со списком, записать копию и полный список изменений:
+
+```bash
+xlopt repair Книга.xlsx --accept all --out "Книга (fixed).xlsx" --list изменения.csv
+```
+
+`all` не включает пять видов, при которых теряется часть данных или формула: `header`, `not-number`, `long-text`,
+`rounding`, `address`. Их нужно назвать самому, например `--accept all,long-text`, иначе копии не будет (код 5), а команда
+подскажет, чего не хватает. Соглашайтесь, только если потеря вам подходит: прежние тексты и формулы целиком записывает
+`--list`, на экране длинный текст заменён его длиной.
+
+- Копия записывается, только если согласие дано на всё. Осталась хоть одна известная причина — копии нет.
+- Копия сразу и уменьшается: выполняются операции низкого риска, остальные — с `--confirm`, как у `optimize`. Только
+  починить — `--no-optimize`.
+- Своё имя для листа с длинным именем: `--sheet-name "старое=новое"`.
+- В отчёте нет текстов ячеек и формул. В списке `--list` они есть: просмотрите его, прежде чем отправлять.
+- Коды: 0 — готово, список показан или чинить нечего; 4 — есть причина, которую программа не исправляет; 5 — нужно
+  согласие или подтверждение; 6 — проверка не пройдена, копии нет. Все коды — `xlopt repair --help`.
+
 #### `xlopt validate`
 
 Сравнивает исходный файл и копию: значения, формулы, видимое оформление, ширину столбцов, высоту строк, условное
@@ -315,6 +346,9 @@ Excel перенумеровывает стили и общие строки. К
 пустые ячейки, формат пустых строк и столбцов, повторы одинаковых правил. Сравнение не заменяет открытие копии в Excel.
 Отчёт содержит имена обоих файлов и имена листов с отличиями.
 
+Починенная копия отличается от исходной книги намеренно, поэтому код будет 6. Что изменено, сказано в отчёте
+`xlopt repair`, полный список — в файле `--list`.
+
 ## Приватность
 
 - Файлы не покидают Mac: у приложения нет доступа к сети, телеметрии и журналов нет.
@@ -326,6 +360,7 @@ Excel перенумеровывает стили и общие строки. К
 - **Отчёт об оптимизации содержит SHA-256 книги и имена листов.** Имени файла, пути и значений ячеек в нём нет.
 - **Список удалённых имён и связей содержит сами имена и их содержимое,** удалённые имена называет и отчёт
   `xlopt validate`. Адреса связей и URL в списке заменены хешами, остальной текст виден.
+- **Список изменений после починки содержит имена листов, формулы и тексты ячеек** до и после исправления.
 - Прежде чем отправлять любой отчёт другим, просмотрите его: имена файлов и листов сами могут раскрыть лишнее.
 
 ## Сообщить о проблеме
@@ -508,12 +543,15 @@ XLOPT_BENCH_FILE=<книга.xlsx> XLOPT_BENCH_PART=/xl/worksheets/sheet1.xml To
 
 ## English
 
-A macOS app that analyzes Excel files and safely makes them smaller without changing what they do. The source file is only read and never modified, and no data leaves your Mac.
+A macOS app that analyzes Excel files, safely makes them smaller and repairs workbooks that Excel may not open. The source file is only read and never modified, and no data leaves your Mac.
+
+- **Making a file smaller** does not change the values, the formulas or the look of the sheets.
+- **A repair** changes in the copy only what you saw in the list and ticked.
 
 Up to version 0.5 the app was called Excel Optimizer. Excel is a trademark of Microsoft; SheetSlim is not affiliated with
 or endorsed by Microsoft.
 
-### What version 1.1 "Simple View" does
+### What version 1.2 "Repair" does
 
 The app leads you through steps: workbook, findings, permissions, copy. All the operations and reports one by one are in the
 advanced view.
@@ -563,12 +601,12 @@ Before anything is written, the app shows:
   these reasons in a copy; everything else on this list it only shows.
 
 The analysis report and the optimization report can be saved as Markdown (in the interface language) or JSON. The `xlopt`
-command line does the same; it also compares two workbooks (`xlopt validate`).
+command line does the same; it also repairs workbooks (`xlopt repair`) and compares two workbooks (`xlopt validate`).
 
-| Format | In 1.1 |
+| Format | In 1.2 |
 | --- | --- |
-| .xlsx, .xlsm, .xltx, .xltm | full analysis, Strict Open XML included; optimization |
-| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization. Ranges, rules, names, links, styles and formulas are neither checked nor changed, and `xlopt validate` does not compare such workbooks |
+| .xlsx, .xlsm, .xltx, .xltm | full analysis, Strict Open XML included; optimization; repair |
+| .xlsb | package-level analysis: parts, weight, sheets, images; sheet content is not read beyond its structure; packaging optimization. Ranges, rules, names, links, styles and formulas are neither checked nor changed, and `xlopt validate` does not compare such workbooks. No repair |
 | .xlam | analysis only |
 | .xls (Excel 97–2003) | rejected, with advice to save as .xlsx |
 | encrypted and password-protected | rejected, with advice to remove the password in Excel |
@@ -695,7 +733,7 @@ xlopt analyze Book.xlsx --format json --out Book.report.json
 
 All options and exit codes: `xlopt analyze --help`. Exit code 0 — the report is made, 2 — the file is rejected (the
 report is still printed), 3 — one of the analysis modules ended with an error, 64 — wrong arguments, 73 — the report was
-not written. `anonymize` is described above, `optimize` and `validate` below.
+not written. `anonymize` is described above, `optimize`, `repair` and `validate` below.
 
 The same for all commands:
 
@@ -804,6 +842,34 @@ copies on the same range are removed. Check macros that refer to rules by number
 the copy is saved even without a saving; the plan and the report say by how much it is larger. `--dry-run` gives the
 exact size of the copy, but the savings of operations taken alone may be approximate.
 
+##### `xlopt repair`
+
+Repairs, in a copy, a workbook that Excel may not open. Without `--accept` and `--out` it only shows what is wrong, what
+would change and what is lost, and names the `--accept` kinds you need:
+
+```bash
+xlopt repair Book.xlsx --lang en
+```
+
+To accept the list and write the copy and the full list of changes:
+
+```bash
+xlopt repair Book.xlsx --accept all --out "Book (fixed).xlsx" --list changes.csv
+```
+
+`all` leaves out the five kinds with which a part of the data or a formula is lost: `header`, `not-number`, `long-text`,
+`rounding`, `address`. You have to name them yourself, for example `--accept all,long-text`; otherwise there is no copy (code
+5), and the command says what is missing. Accept them only if the loss suits you: the earlier texts and formulas are written
+in full by `--list`, while the screen shows only the length of a long text.
+
+- The copy is written only if everything is accepted. If even one known cause is left, there is no copy.
+- The copy is made smaller at once: low-risk operations are carried out, the others need `--confirm`, as in `optimize`. To
+  repair only, add `--no-optimize`.
+- Your own name for a sheet whose name is too long: `--sheet-name "old=new"`.
+- The report holds no texts of cells or formulas. The list written by `--list` does: look it through before you send it.
+- Codes: 0 — done, the list is shown, or nothing to repair; 4 — there is a cause the app does not fix; 5 — something is not
+  accepted or confirmed; 6 — the check failed, no copy. All codes: `xlopt repair --help`.
+
 ##### `xlopt validate`
 
 Compares the original file with a copy: values, formulas, visible formatting, column widths, row heights, conditional
@@ -822,6 +888,9 @@ report does not show what was removed on purpose: empty cells, formats of empty 
 rules. The comparison does not replace opening the copy in Excel. The report contains the names of both files and of the
 sheets that differ.
 
+A repaired copy differs from the original workbook on purpose, so the code is 6. The report of `xlopt repair` says what was
+changed, and the full list is in the `--list` file.
+
 ### Privacy
 
 - Files never leave your Mac: the app has no network access, no telemetry and no logs.
@@ -834,6 +903,7 @@ sheets that differ.
   and no cell values.
 - **The list of removed names and links contains the names and what they refer to,** and an `xlopt validate` report names
   them too. Link addresses and URLs in the list are replaced with hashes; other text stays readable.
+- **The list of changes after a repair contains sheet names, formulas and cell texts** before and after the fix.
 - Look any report over before you share it: the names of files and sheets may themselves reveal too much.
 
 ### Reporting a problem

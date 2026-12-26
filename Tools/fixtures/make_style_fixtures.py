@@ -98,8 +98,10 @@ def cf(*rules):
 
 
 def table(attrs="", cols=(("A", ""), ("B", ""))):
+    """Without a heading row, or its cells would have to hold the names of the columns; and Excel reads "T1" as a cell
+    (card A-09, K2 and K9)."""
     c = "".join(f'<tableColumn id="{i + 1}" name="{n}"{a}/>' for i, (n, a) in enumerate(cols))
-    return (F.XML + f'<table xmlns="{NS}" id="1" name="T1" displayName="T1" ref="A1:B3"{attrs}><autoFilter ref="A1:B3"/>'
+    return (F.XML + f'<table xmlns="{NS}" id="1" name="Table1" displayName="Table1" ref="A1:B3" headerRowCount="0"{attrs}>'
             f'<tableColumns count="{len(cols)}">{c}</tableColumns></table>')
 
 
@@ -517,8 +519,8 @@ def build_a04():
                                         table_styles='<tableStyles count="1" defaultTableStyle="X" defaultPivotStyle="Y">'
                                                      '<tableStyle name="My" pivot="0" count="1"><tableStyleElement type="wholeTable" '
                                                      'dxfId="3"/></tableStyle></tableStyles>'),
-                                  sheet((0, ), cf(0) + '<autoFilter ref="A1:A3"><filterColumn colId="0"><colorFilter dxfId="1"/>'
-                                                       "</filterColumn></autoFilter>"),
+                                  sheet((0, ), '<autoFilter ref="A1:A3"><filterColumn colId="0"><colorFilter dxfId="1"/>'
+                                               "</filterColumn></autoFilter>" + cf(0)),
                                   table_xml=table(' headerRowDxfId="2"'), pivot_xml=pivot([4])),
        {"dxfs": {"total": 5, "unused": 0, "references": {"cfRule": 1, "filter": 1, "table": 1, "pivotFormat": 1, "tableStyle": 1}}},
        "one reference of each kind")

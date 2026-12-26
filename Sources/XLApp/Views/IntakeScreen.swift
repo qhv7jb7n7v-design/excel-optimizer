@@ -66,6 +66,7 @@ struct IntakeScreen: View {
                 }
             }
             .modifier(SimpleDeskRefresh(desk: desk, session: session, mode: mode))
+            .modifier(RepairSpeech(session: session, desk: desk, mode: mode))
             // ⇧⌘E, the toolbar button and the save panel of the report
             .exportingReport(of: session, in: book)
             .modifier(RepairListSaving(session: session, book: book))

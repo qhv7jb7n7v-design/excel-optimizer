@@ -48,6 +48,8 @@ public enum OptimizeFailure: Sendable, Equatable {
     case targetExtension
     /// The target leads to the source: by name, a link or a hard link (НФТ-1).
     case targetIsSource
+    /// The corrected workbook went from the temporary folder before the copy was saved.
+    case repairedFileGone
 }
 
 public enum OptimizeNotice: Sendable, Equatable {
@@ -116,7 +118,7 @@ public final class OptimizationModel {
     @ObservationIgnored private let renamed: [PartName: String]
     /// The copy is written.
     @ObservationIgnored var onSaved: (@MainActor () -> Void)?
-    /// "Back to the plan" from the copy of a corrected workbook, whose temporary file is gone by then.
+    /// "Back to the plan" when the temporary file of a corrected workbook is gone: saved, or lost.
     @ObservationIgnored var onRepairAgain: (@MainActor () -> Void)?
 
     @ObservationIgnored private let service: any OptimizationService
@@ -448,9 +450,11 @@ public final class OptimizationModel {
 
     /// Back from the sheet, the panel, a result or an error. The selection stays.
     public func backToPlan() {
-        if case .result = phase, repaired != nil, let onRepairAgain {
-            onRepairAgain()
-            return
+        if repaired != nil, let onRepairAgain {
+            switch phase {
+            case .result, .failed(.repairedFileGone): return onRepairAgain()
+            default: break
+            }
         }
         switch phase {
         case .confirming, .choosingTarget, .result, .nothingToOptimize, .failed:
@@ -632,6 +636,7 @@ public final class OptimizationModel {
         }
         writeTask = QuitGuard.shared.guarded(owner: self) { [weak self, service] in
             let outcome: Result<ExecutionReport, ExecutionError>
+            var isGone = false
             do throws(ExecutionError) {
                 outcome = .success(
                     try await service.execute(chosen, granted: confirmed, to: target) { phase, done, total in
@@ -639,10 +644,11 @@ public final class OptimizationModel {
                     })
             } catch {
                 outcome = .failure(error)
+                isGone = await service.isRepairedFileGone()
             }
             continuation.finish()
             await reader.value
-            self?.finishWrite(outcome, of: run)
+            self?.finishWrite(outcome, isGone: isGone, of: run)
         }
     }
 
@@ -656,7 +662,9 @@ public final class OptimizationModel {
         phase = .writing(event)
     }
 
-    private func finishWrite(_ outcome: Result<ExecutionReport, ExecutionError>, of run: Int) {
+    private func finishWrite(
+        _ outcome: Result<ExecutionReport, ExecutionError>, isGone: Bool, of run: Int
+    ) {
         guard run == writeRun, !isShutDown else { return }
         switch outcome {
         case .success(let report):
@@ -678,7 +686,10 @@ public final class OptimizationModel {
             if blockers.contains(.crcMismatchInSource) { markDamagedByExecution() }
             phase = .failed(.execution(.blocked(blockers)))
         case .failure(let error):
-            phase = .failed(.execution(error))
+            // "the original file changed" would be about the workbook of the person
+            let isAboutSource =
+                ExecutionFailurePresenter(language: .en).presentation(error: error).action == .reopenSource
+            phase = .failed(isGone && isAboutSource ? .repairedFileGone : .execution(error))
         }
     }
 }

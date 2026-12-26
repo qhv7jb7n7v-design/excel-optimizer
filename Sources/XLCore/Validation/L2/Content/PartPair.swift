@@ -7,20 +7,26 @@ struct PartPair: Sendable {
     let copy: PartStretches
     /// In the order of both versions. Every stretch without an equal is in exactly one of them.
     let changes: [StretchChange]
-    private let limits: PairWalk.Limits
+    let limits: PairWalk.Limits
 
     init(
-        part: PartName, source: PartStretches, copy: PartStretches, limits: PairWalk.Limits
+        part: PartName, source: PartStretches, copy: PartStretches, limits: PairWalk.Limits, hint: MatchHint? = nil
     ) throws(PairWalkError) {
         self.part = part
         self.source = source
         self.copy = copy
         self.limits = limits
         do throws(PairWalkError.Reason) {
-            changes = try StretchMatch.changes(source, copy, limit: limits.changes)
+            changes = try StretchMatch.changes(source, copy, limit: limits.changes, hint: hint)
         } catch {
             throw PairWalkError(reason: error, side: nil)
         }
+    }
+
+    /// The same two versions with a longer account of the difference: `changes` cover those of `other`.
+    init(_ other: PartPair, changes: [StretchChange]) {
+        (part, source, copy, limits) = (other.part, other.source, other.copy, other.limits)
+        self.changes = changes
     }
 
     /// The characters are written in another way: then every byte may differ, and the stretches still be equal.
@@ -88,7 +94,7 @@ extension PartPair {
 }
 
 /// The text of one version, stretch by stretch.
-private final class StretchReader {
+final class StretchReader {
     /// Numbers the children of one element.
     private struct Counter {
         private var all = 0
@@ -117,14 +123,20 @@ private final class StretchReader {
     private var rootTag: [UInt8] = []
     private var sectionTag: [UInt8] = []
 
-    init(_ name: PartName, _ side: PairSide, _ part: PartStretches, _ books: PairedBooks) throws(PairWalkError) {
-        self.side = side
-        self.part = part
+    convenience init(
+        _ name: PartName, _ side: PairSide, _ part: PartStretches, _ books: PairedBooks
+    ) throws(PairWalkError) {
         do throws(PartReadError) {
-            source = XMLUTF8View(try books.package(side).stream(name))
+            self.init(try books.package(side).stream(name), side, part)
         } catch {
             throw PairWalkError(reason: .unreadable(error), side: side)
         }
+    }
+
+    init(_ source: any ByteSource, _ side: PairSide, _ part: PartStretches) {
+        self.source = XMLUTF8View(source)
+        self.side = side
+        self.part = part
     }
 
     func take(_ range: Range<Int>) throws(PairWalkError) -> [StretchContent] {

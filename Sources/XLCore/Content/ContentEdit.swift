@@ -81,7 +81,8 @@ public enum ContentOperation: Sendable, Hashable {
     case reorder([Int])
     /// A new child element before the one of this index; the number of the children puts it last.
     indirect case insert(SmallElement, before: Int)
-    /// The element and its descendants of the same namespace go to this one, by its URI.
+    /// The element alone goes to this namespace, by its URI; what is inside it stays in its own. A prefix for it must
+    /// be in force there.
     case setNamespace(String)
 }
 

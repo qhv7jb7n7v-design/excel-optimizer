@@ -7,6 +7,15 @@
   "entries": [],
   "excel": "opens"
  },
+ "neg_arguments.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
+ "neg_calc_chain.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "the cells of an array formula stand in the chain without a formula of their own"
+ },
  "neg_cell_address.xlsx": {
   "entries": [],
   "excel": "opens",
@@ -50,6 +59,16 @@
   "entries": [],
   "excel": "opens"
  },
+ "neg_heading_off.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "a table without a heading row"
+ },
+ "neg_headings.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "case, a line break and a text in the cell itself"
+ },
  "neg_merge_touching.xlsx": {
   "entries": [],
   "excel": "opens"
@@ -81,6 +100,15 @@
   "excel": "opens",
   "note": "mixed types of numbers alone, but no list of values: Excel opens it"
  },
+ "neg_row_format.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "a row may have a format that is not there"
+ },
+ "neg_shared.xlsx": {
+  "entries": [],
+  "excel": "opens"
+ },
  "neg_sheet_empty_rid.xlsx": {
   "entries": [],
   "excel": "opens",
@@ -97,6 +125,16 @@
   "entries": [],
   "excel": "opens",
   "note": "above 31 only before _x000a_ is unescaped"
+ },
+ "neg_table_name.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "one column past the last one of a sheet"
+ },
+ "neg_table_unnamed.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "the sheet does not name the table, and Excel does not look at it"
  },
  "neg_text_in_cell.xlsx": {
   "entries": [],
@@ -148,6 +186,34 @@
     "count": 1,
     "first": [],
     "number": 32,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_calc_chain.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.calcChain",
+    "count": 1,
+    "first": [
+     "B2"
+    ],
+    "number": "K8",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_cell_format.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.lostCellFormat",
+    "count": 1,
+    "first": [
+     "F1"
+    ],
+    "number": "K5",
     "part": "xl/worksheets/sheet1.xml"
    }
   ],
@@ -239,6 +305,18 @@
   ],
   "excel": "fails"
  },
+ "pos_format_font.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.lostFormatPart",
+    "count": 1,
+    "first": [],
+    "number": "K4",
+    "part": "xl/styles.xml"
+   }
+  ],
+  "excel": "fails"
+ },
  "pos_format_quote.xlsx": {
   "entries": [
    {
@@ -246,6 +324,18 @@
     "count": 1,
     "first": [],
     "number": 3,
+    "part": "xl/styles.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_format_sample.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.lostFormatPart",
+    "count": 1,
+    "first": [],
+    "number": "K4",
     "part": "xl/styles.xml"
    }
   ],
@@ -291,6 +381,49 @@
   ],
   "excel": "fails"
  },
+ "pos_heading_empty.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.emptyHeading",
+    "count": 1,
+    "first": [
+     "B1"
+    ],
+    "number": "K2",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_heading_other.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.otherHeading",
+    "count": 2,
+    "first": [
+     "B1",
+     "C1"
+    ],
+    "number": "K2t",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_lost_string.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.lostString",
+    "count": 1,
+    "first": [
+     "F1"
+    ],
+    "number": "K1",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
  "pos_merge.xlsx": {
   "entries": [
    {
@@ -301,6 +434,22 @@
      "E7:F8"
     ],
     "number": 22,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_missing_argument.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.missingArgument",
+    "count": 3,
+    "first": [
+     "F1",
+     "F2",
+     "F3"
+    ],
+    "number": "A",
     "part": "xl/worksheets/sheet1.xml"
    }
   ],
@@ -394,6 +543,30 @@
   ],
   "excel": "fails"
  },
+ "pos_part_name_space.xlsx": {
+  "entries": [
+   {
+    "code": "F-01.spaceInSheetPartName",
+    "count": 1,
+    "first": [],
+    "number": "T2",
+    "part": "xl/worksheets/sheet 1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_pivot_dates_number.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.pivotTypes",
+    "count": 1,
+    "first": [],
+    "number": 6,
+    "part": "xl/pivotCache/pivotCacheDefinition1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
  "pos_pivot_error.xlsx": {
   "entries": [
    {
@@ -460,6 +633,18 @@
   ],
   "excel": "fails"
  },
+ "pos_section_order.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.sectionOrder",
+    "count": 1,
+    "first": [],
+    "number": "K3",
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
  "pos_shape_group.xlsx": {
   "entries": [
    {
@@ -468,6 +653,20 @@
     "first": [],
     "number": 27,
     "part": "xl/drawings/drawing1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_shared_sheet.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.sharedFormula",
+    "count": 1,
+    "first": [
+     "F1"
+    ],
+    "number": "K10",
+    "part": "xl/worksheets/sheet1.xml"
    }
   ],
   "excel": "fails"
@@ -515,6 +714,20 @@
     "count": 1,
     "first": [],
     "number": 23,
+    "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_table_name.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.tableName",
+    "count": 1,
+    "first": [
+     "A1:D4"
+    ],
+    "number": "K9",
     "part": "xl/worksheets/sheet1.xml"
    }
   ],

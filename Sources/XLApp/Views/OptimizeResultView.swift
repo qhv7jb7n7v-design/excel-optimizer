@@ -26,6 +26,9 @@ struct OptimizeResultView: View {
     let finderLabel: String
     /// "passed" / "failed" for the check list: a tick and a cross are not read.
     var checkWords: (passed: String, failed: String) = ("", "")
+    /// "What was changed" of a repaired workbook.
+    var repair: RepairSavedPart?
+    var saveList: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -33,6 +36,10 @@ struct OptimizeResultView: View {
             if screen.outcome == .saved {
                 bars
                 verification
+                if let repair {
+                    RepairListView(list: repair.list, titlesSingle: true, save: saveList)
+                    SimpleDisclosureView(disclosure: repair.advice)
+                }
                 rows
             }
             notDone
@@ -184,7 +191,7 @@ struct OptimizeResultView: View {
 
     /// The file holds names of the workbook: said before it is saved, not after.
     private func exportWarning(_ export: OptimizationExport) -> some View {
-        Text(export.localizer.t(.optimizeExportWarning))
+        Text(export.localizer.t(export.warning))
             .font(.caption).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
     }
