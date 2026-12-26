@@ -111,6 +111,8 @@ public protocol OptimizationService: Sendable {
         _ selection: Set<OpportunityID>, granted: Set<WriteConfirmation>, to target: URL,
         progress: @escaping @Sendable (ExecutionPhase, Int64, Int64) -> Void
     ) async throws(ExecutionError) -> ExecutionReport
+    /// The corrected workbook is not on the disk any more: the system empties its temporary folder.
+    func isRepairedFileGone() async -> Bool
     /// Cancels a running estimate; the service stays usable.
     func cancel() async
     /// What the list of the names and links that would go is read from; nil in a stub.
@@ -148,6 +150,7 @@ public struct NamesListSource: Sendable {
 
 extension OptimizationService {
     public func listSource() async -> NamesListSource? { nil }
+    public func isRepairedFileGone() async -> Bool { false }
 }
 
 /// `OptimizationSession` with the optimizers of the release: the only way the App writes a workbook.
@@ -177,6 +180,10 @@ public struct SessionService: OptimizationService {
     }
 
     public func listSource() async -> NamesListSource? { NamesListSource(preflight) }
+
+    public func isRepairedFileGone() async -> Bool {
+        repair != nil && (preflight.package as? ZipPackage)?.file.isRemoved == true
+    }
 
     public func proposals() async -> PlanProposal {
         let offered = await session.proposals()

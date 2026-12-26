@@ -338,6 +338,46 @@ private func correctedFiles() -> [URL] {
         await walk.finish()
     }
 
+    /// The system emptied its temporary folder: not a word about the original, and the same answers repair again.
+    @Test(arguments: [ViewMode.simple, .advanced]) func aCorrectedFileThatIsGoneIsMadeAgain(mode: ViewMode) async throws
+    {
+        let walk = try await Walk("REPAIR-001/pos_two_causes.xlsx", mode: mode)
+        try await walk.makeCorrected()
+        try FileManager.default.removeItem(at: try #require(correctedFiles().first))
+        let copy = try await walk.save()
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+        guard case .failed(.repairedFileGone)? = walk.model?.phase else {
+            Issue.record("\(String(describing: walk.model?.phase))")
+            return
+        }
+        if mode == .simple {
+            #expect(try stopped(walk).reason == Localizer(language: .en).t(.optimizeFailureRepairedGone))
+            let button = try #require(try walk.root().shown.chrome.primary)
+            #expect(button.title == Localizer(language: .en).t(.repairStart))
+            try walk.press(button.action)
+        } else {
+            walk.model?.backToPlan()
+        }
+        #expect(walk.repair?.canRepair == true && walk.repair?.book == nil && walk.model == nil)
+        try await walk.makeCorrected()
+        #expect(FileManager.default.fileExists(atPath: try await walk.save().path))
+        await walk.finish()
+    }
+
+    /// From a finding of the report to the step of the repair, unless a cause stays.
+    @Test func aFindingLeadsToTheRepair() async throws {
+        for (book, isOffered) in [("pos_two_causes", true), ("neg_one_cause_left", true), ("neg_floor_name", false)] {
+            let walk = try await Walk("REPAIR-001/\(book).xlsx", mode: .advanced)
+            let result = try #require(walk.session?.result)
+            let rows = ReportPresenter(language: .en).screen(result).problems.filter { $0.topic == .opening }
+                .flatMap(\.rows)
+            #expect(!rows.isEmpty && rows.allSatisfy { $0.isRepairable == isOffered }, "\(book)")
+            // the list of fixes knows what the report cannot
+            #expect(RepairOffer.isClosed(try #require(walk.repair).state) == book.hasPrefix("neg"), "\(book)")
+            await walk.finish()
+        }
+    }
+
     private func stopped(_ walk: Walk) throws -> SimpleStopped {
         guard case .copy(.stopped(let stopped)) = try walk.root().shown.screen else {
             Issue.record("\(try walk.root().shown.screen)")

@@ -243,6 +243,9 @@ public struct ContentPresenter: Sendable {
         {
             return error
         }
+        if case .content(let text) = change.after, !text.isEmpty {
+            return TextSafety.firstLines(text).joined(separator: "\n")
+        }
         return shown(change.after)
     }
 

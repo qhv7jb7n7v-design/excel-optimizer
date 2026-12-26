@@ -16,6 +16,8 @@ public struct ExecutionFailurePresentation: Sendable, Equatable {
         case reopenSource
         /// The sheet of confirmations again (a program error).
         case confirmAgain
+        /// To the checkboxes of the repair.
+        case repairAgain
     }
 
     public let title: String
@@ -49,6 +51,8 @@ public struct ExecutionFailurePresenter: Sendable {
             make("title.target", "targetExtension", action: .chooseTargetAgain)
         case .targetIsSource:
             make("title.target", "targetIsSource", action: .chooseTargetAgain)
+        case .repairedFileGone:
+            make("title.repairedGone", "repairedGone", action: .repairAgain)
         }
     }
 
@@ -160,6 +164,7 @@ public struct ExecutionFailurePresenter: Sendable {
             case .chooseTargetAgain: .optimizeFailureActionChooseTarget
             case .reopenSource: .optimizeFailureActionReopen
             case .confirmAgain: .optimizeFailureActionConfirm
+            case .repairAgain: .repairStart
             }
         return ExecutionFailurePresentation(
             title: titleText, body: bodyText, assurance: assurance, details: details,

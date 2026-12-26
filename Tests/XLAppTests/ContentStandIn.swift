@@ -193,7 +193,7 @@ enum RepairSamples {
             }, before: longText, after: String(longText.prefix(32_767))),
         fix(
             .nameWithoutSheet, at: .name(name("Rate")), before: "$B$2",
-            after: (1...10).map { "Sheet\($0)!$B$2" }.joined(separator: "\n") + "\n… (4)"),
+            after: (1...14).map { "Sheet\($0)!$B$2" }.joined(separator: "\n")),
     ])
 
     /// More changes than are shown in place.

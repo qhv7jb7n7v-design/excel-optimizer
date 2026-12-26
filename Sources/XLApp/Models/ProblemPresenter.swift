@@ -5,9 +5,12 @@ import XLReport
 /// the grouping are those of the Markdown report (`ProblemDigest`).
 extension ReportPresenter {
     /// `modules`: the title of the module that reported a code, for the details.
-    func problems(_ findings: [Finding], modules: [FindingCode: String]) -> [ReportProblemTopic] {
+    func problems(
+        _ findings: [Finding], isRepairable: Bool = false, modules: [FindingCode: String]
+    ) -> [ReportProblemTopic] {
         let digest = ProblemDigest(
-            findings, localizer: localizer, redaction: redaction, describe: { describe($0) })
+            findings, isRepairable: isRepairable, localizer: localizer, redaction: redaction,
+            describe: { describe($0) })
         var nextID = 0
         return digest.topics.map { topic in
             ReportProblemTopic(
@@ -24,7 +27,8 @@ extension ReportPresenter {
                         advice: problem.advice.map {
                             ReportFact(id: "advice", label: problem.adviceLabel, value: safe($0))
                         },
-                        fix: problem.fix.map { line("md.problems.fix", $0) }, unlisted: problem.unlisted)
+                        fix: problem.fix.map { line("md.problems.fix", $0) }, unlisted: problem.unlisted,
+                        isRepairable: problem.isRepairable)
                 })
         }
     }

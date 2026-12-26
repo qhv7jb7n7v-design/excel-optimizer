@@ -660,6 +660,8 @@ struct SimplePresenter: Sendable {
             case .chooseTargetAgain:
                 return Buttons(primary: button(.simpleCopyFailedElsewhere, .chooseTargetAgain), back: back)
             case .reopenSource: return Buttons(primary: button(.optimizeFailureActionReopen, .reopen))
+            // "Back" leads to the checkboxes: there is no plan any more
+            case .repairAgain: return Buttons(primary: button(.repairStart, .back))
             case .backToPlan, .confirmAgain: return Buttons(back: back)
             }
         }

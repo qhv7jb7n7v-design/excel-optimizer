@@ -2,6 +2,7 @@ import Darwin
 import Foundation
 import Synchronization
 import Testing
+import XLCore
 import XLModules
 import XLPackage
 import XLReport
@@ -71,6 +72,30 @@ private func codes(_ url: URL) async -> [AuditFailure] {
             let russian = text(await run([source.path], locale: "ru_RU.UTF-8"))
             #expect(russian.contains("[lost] Исправить места, где что-то уже пропало: 1"))
         }
+    }
+
+    /// A name gets a line for every sheet: the terminal shows ten of them and their number, `--list` has them all.
+    @Test func aLineForEverySheetIsCutOnlyOnTheScreen() async throws {
+        let gate = await preflight(
+            URL(filePath: twoCauses), limits: ReadLimits(), log: SilentOrVerbose(verbose: false, write: { _ in }))
+        func shown(_ count: Int, _ kind: FixKind = .nameWithoutSheet) throws -> (fix: ContentFix, lines: [String]) {
+            let after = (1...count).map { "Sheet\($0)!$B$2" }.joined(separator: "\n")
+            let fix = ContentFix(
+                id: FixID(kind, 0), place: .workbook, before: SensitiveText(value: "$B$2", sensitivity: .content),
+                after: SensitiveText(value: after, sensitivity: .content),
+                loss: kind == .longText ? .noticeable : .none, edits: [])
+            let lines = RepairWords(messages: Messages(.en)).list(
+                ContentProposal(fixes: [fix]), try ContentConsent.group([fix]), of: gate)
+            return (fix, lines.joined(separator: "\n").components(separatedBy: "\n"))
+        }
+        let many = try shown(12)
+        #expect(many.lines.suffix(3) == ["      Sheet9!$B$2", "      Sheet10!$B$2", "      \u{2026} (12)"])
+        #expect(!many.lines.contains { $0.contains("Sheet11") })
+        #expect(try shown(10).lines.last == "      Sheet10!$B$2")
+        #expect(try shown(1).lines.last?.hasSuffix("After: Sheet1!$B$2") == true)
+        // the text of a cell has lines of its own: only its length is told
+        #expect(try shown(12, .longText).lines.last?.contains("The first characters: ") == true)
+        #expect(ContentListRow(many.fix).after?.hasSuffix("\nSheet11!$B$2\nSheet12!$B$2") == true)
     }
 
     @Test func theListAsJSONHasNoTextsOfTheWorkbook() async throws {
