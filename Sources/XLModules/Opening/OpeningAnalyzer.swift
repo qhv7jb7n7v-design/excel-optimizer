@@ -84,6 +84,9 @@ private struct OpeningRun {
                 let isShared = [.badAddress, .argumentCount, .missingArgument].contains(rule)
                 add(rule, main, count: hits.count, listed: found.names[rule] ?? [], form: isShared ? "InNames" : "")
             }
+            if try SheetListOpening.isEmpty(in: package, main: main, context: context) {
+                add(.noSheets, main, OpeningHits(count: 1), arguments: [])
+            }
         } catch let error as PartReadError {
             try failed(PartFailure(part: main, error: error), .workbook)
         } catch is AnalysisMemoError {

@@ -65,7 +65,7 @@ private struct Entry: Hashable {
     @Test func everyBookOfTheCard() async throws {
         let data = try Data(contentsOf: Fixtures.url("A-09/expected.json"))
         let cases = try #require(JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
-        #expect(cases.count == 87)
+        #expect(cases.count == 92)
         var rules: Set<String> = []
         for (file, want) in cases {
             let url = Fixtures.url("A-09/\(file)").standardizedFileURL
@@ -94,14 +94,14 @@ private struct Entry: Hashable {
                 + preflight(url, limits: ReadLimits(), log: SilentLog()).findings
             where [
                 "finding.A-01.noContentType", "finding.A-01.brokenRelationship", "finding.A-02.sheetPartMissing",
-                "finding.A-02.duplicateSheetName", "finding.F-01.spaceInSheetPartName",
+                "finding.A-02.duplicateSheetName", "finding.A-02.noVisibleSheet", "finding.F-01.spaceInSheetPartName",
             ].contains(finding.message.key) {
                 older[finding.code.rawValue, default: 0] += 1
             }
             let wanted = expected.filter { !$0.code.hasPrefix("A-09.") }
             #expect(older == Dictionary(uniqueKeysWithValues: wanted.map { ($0.code, $0.count) }), "\(file)")
         }
-        #expect(rules.count == 43)
+        #expect(rules.count == 45)
     }
 
     /// A relationship makes a part of a trash item, and Excel does not open such a workbook.

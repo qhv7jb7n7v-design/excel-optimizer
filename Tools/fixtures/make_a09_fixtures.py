@@ -402,7 +402,8 @@ CODES = {1: "missingRuleFormat", 2: "emptyName", 3: "numberFormat", 4: "notNumbe
          19: "filterOrder", 20: "totalsRow", 21: "pivotError", 22: "mergeOverlap", 23: "elementOrder",
          25: "elementOrder", 26: "emptyRules", 27: "shapeGroup", 29: "validationLostSheet", 30: "nameSeparator",
          "K1": "lostString", "K2": "emptyHeading", "K2t": "otherHeading", "K3": "sectionOrder", "K4": "lostFormatPart",
-         "K5": "lostCellFormat", "K8": "calcChain", "K9": "tableName", "K10": "sharedFormula", "A": "missingArgument"}
+         "K5": "lostCellFormat", "K8": "calcChain", "K9": "tableName", "K10": "sharedFormula", "A": "missingArgument",
+         "S1": "noSheets"}
 FIX, EXP, VARIANTS = {}, {}, {}
 PROBES = {}  # name: (parts, rule, what Excel answered on 25.12.2026); for the mode "excel" only
 CLEANED = b"\xff" * 4 + bytes(211)  # a trash item Excel does not mind
@@ -522,6 +523,13 @@ def swapped(parts, pattern):
     return {**parts, S1: xml}
 
 
+def rewritten(parts, pattern, text):
+    """The workbook part with `pattern` replaced."""
+    xml, count = re.subn(pattern, lambda _: text, parts[WORKBOOK])
+    assert count == 1
+    return {**parts, WORKBOOK: xml}
+
+
 def build():
     # causes other analyzers already report (31-34), a format a rule lacks (1) and the order of a sheet (35)
     pos("pos_rule_format.xlsx",
@@ -630,6 +638,15 @@ def build():
     pos("pos_format_sample.xlsx", looks("fontId", cells=False), entry("K4", STYLES))
     pos("pos_cell_format.xlsx", book(data={"F1": '<c r="F1" s="4"><v>1</v></c>'}), entry("K5", S1, ["F1"]))
     total = {"F1": formula("F1", "SUM(B2:B4)", 6)}
+    # the list of sheets: empty, not there, and in a workbook of a language nobody knows
+    for name, pattern, text in [("", r"<sheet [^>]*>", ""), ("_list", r"<sheets>.*</sheets>", ""),
+                                ("_namespace", re.escape(f'<workbook xmlns="{MAIN}"'), '<workbook xmlns="urn:other"')]:
+        pos(f"pos_no_sheets{name}.xlsx", rewritten(book(), pattern, text), entry("S1", WORKBOOK))
+    three = book(more=[("Second", {"A1": 1}, {}), ("Third", {"A1": 1}, {})])
+    hidden = rewritten(rewritten(three, 'name="Data"', 'name="Data" state="hidden"'),
+                       'name="Second"', 'name="Second" state="veryHidden"')
+    pos("pos_sheets_hidden.xlsx", rewritten(hidden, 'name="Third"', 'name="Third" state="hidden"'), entry("S2", WORKBOOK, code="A-02.noVisibleSheet"))
+    neg("neg_sheet_visible.xlsx", hidden, note="one sheet is visible, and not the first")
     pos("pos_calc_chain.xlsx", chained(book(data=total), "F1", "B2"), entry("K8", S1, ["B2"]))
     pos("pos_table_name.xlsx", book(tables=table(COLUMNS, shown="T1")), entry("K9", S1, ["A1:D4"]),
         variants={n.lower(): book(tables=table(COLUMNS, shown=n)) for n in ("C", "R", "C1", "RC1", "R1C")})
