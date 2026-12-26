@@ -128,11 +128,16 @@ extension L1Run {
     ) {
         var left: [Edge: Int] = [:]
         for relationship in after { left[Edge(relationship), default: 0] += 1 }
+        let renamed = Self.renamed(before, after)
         var isLost = false
         for relationship in before {
             let edge = Edge(relationship)
             if let count = left[edge], count > 0 {
                 left[edge] = count - 1
+                continue
+            }
+            if let better = renamed[edge]?.first(where: { left[$0, default: 0] > 0 }) {
+                left[better] = 0
                 continue
             }
             let mayGo =
@@ -159,6 +164,21 @@ extension L1Run {
         if isForged { fail(.editedParts, .modelDiffers, [subject]) }
     }
 
+    /// For a relationship whose `Id` was empty or stood twice, those that may be it under an `Id` of its own: it leads
+    /// to the same place, and nobody had this `Id`. Whether the owner names one of the two is not seen here.
+    private static func renamed(_ before: [Relationship], _ after: [Relationship]) -> [Edge: [Edge]] {
+        let old = Dictionary(before.map { (Edge($0).id, 1) }, uniquingKeysWith: +)
+        let new = Dictionary(after.map { (Edge($0).id, 1) }, uniquingKeysWith: +)
+        let own = after.map(Edge.init).filter { !$0.id.isEmpty && new[$0.id] == 1 && old[$0.id] == nil }
+        guard !own.isEmpty else { return [:] }
+        let places = Dictionary(grouping: own, by: \.place)
+        var found: [Edge: [Edge]] = [:]
+        for edge in before.map(Edge.init) where edge.id.isEmpty || old[edge.id, default: 0] > 1 {
+            found[edge] = places[edge.place]
+        }
+        return found
+    }
+
     private func isChain(_ part: PartName, _ plan: ContentL1Plan) -> Bool {
         part.asciiLowercased == plan.calculationChain?.asciiLowercased
     }
@@ -167,8 +187,15 @@ extension L1Run {
 /// A relationship by its bytes: `String` equality would accept canonically equivalent spellings. An internal target is
 /// the part it means, however it is written.
 private struct Edge: Hashable {
+    struct Place: Hashable {
+        let type, target: [UInt8]
+        let kind: Int
+    }
+
     let id, type, target: [UInt8]
     let kind: Int
+    /// All but the `Id`.
+    var place: Place { Place(type: type, target: target, kind: kind) }
 
     init(_ relationship: Relationship) {
         id = Array(relationship.id.utf8)

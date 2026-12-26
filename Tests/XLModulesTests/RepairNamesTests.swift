@@ -703,3 +703,136 @@ func uncertainChainIsLeft(_ root: String, _ declared: String, _ count: Int) asyn
     // no formula goes, so nobody asks what the part is
     #expect(try await repair(workbook("A5")).proposal.leftovers.isEmpty)
 }
+
+// MARK: 33, and links without an `Id` of their own
+
+private let bookLinks = "xl/_rels/workbook.xml.rels"
+
+/// The workbook of `book`, changed by texts of its parts.
+private func changed(_ parts: [PackagePart], _ changes: [(part: String, old: String, new: String)]) -> [PackagePart] {
+    changes.reduce(into: parts) { parts, change in
+        for index in parts.indices where parts[index].name == change.part {
+            let text = String(decoding: parts[index].data, as: UTF8.self)
+            #expect(text.contains(change.old), "\(change.old)")
+            parts[index] = PackagePart(change.part, text.replacing(change.old, with: change.new))
+        }
+    }
+}
+
+private let styleLink = "<Relationship Id=\"\" Type=\"\(office)/styles\" Target=\"styles.xml\"/>"
+private let stylePart = PackagePart("xl/styles.xml", "<styleSheet xmlns=\"\(main)\"/>")
+
+/// Its second sheet is one by its type too, so it can be found again.
+private func linkedBook(_ name: String = "One", more: [PackagePart] = [], links: String = "") -> [PackagePart] {
+    let type = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
+    return changed(
+        book(name, more: more, links: links),
+        [
+            (
+                "[Content_Types].xml", "</Types>",
+                "<Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"\(type)\"/></Types>"
+            )
+        ])
+}
+
+/// Of the workbook: `Id` and target, in the order of the file.
+private func links(_ repaired: Repaired) throws -> [String] {
+    let text = try #require(repaired.parts["/" + bookLinks])
+    return text.matches(of: #/<Relationship Id="([^"]*)"[^>]*Target="([^"]*)"/#).map { "\($0.output.1) \($0.output.2)" }
+}
+
+@Test("A sheet never gets an empty or a repeated id", arguments: ["", "s1"])
+func sheetGetsItsLinkBack(_ id: String) async throws {
+    let other = styleLink.replacing("Id=\"\"", with: "Id=\"\(id)\"")
+    let repaired = try await repair(
+        changed(linkedBook("One", more: [stylePart], links: other), [(bookLinks, "Id=\"r2\"", "Id=\"\(id)\"")]))
+    #expect(left(repaired).isEmpty)
+    // of two equal ids the second is alone when the sheet has its own
+    #expect(repaired.proposal.fixes.map(\.kind) == (id.isEmpty ? [.lostSheetLink, .emptyLinkID] : [.lostSheetLink]))
+    #expect(Set(repaired.parts.keys) == ["/" + bookLinks])
+    let style = id.isEmpty ? "rId1" : "s1"
+    #expect(try links(repaired) == ["r1 worksheets/sheet1.xml", "r2 worksheets/sheet2.xml", "\(style) styles.xml"])
+}
+
+@Test("Who is meant by an id is not guessed")
+func unclearIDIsLeft() async throws {
+    let source = linkedBook("One", more: [stylePart], links: styleLink)
+    // something else names the id of the sheet, or the empty one
+    for (old, new) in [
+        ("</workbook>", "<externalReferences><externalReference r:id=\"r2\"/></externalReferences></workbook>"),
+        ("</workbook>", "<externalReferences><externalReference r:id=\"\"/></externalReferences></workbook>"),
+    ] {
+        let unclear = try await repair(
+            changed(source, [(bookLinks, "Id=\"r2\"", "Id=\"\""), ("xl/workbook.xml", old, new)]))
+        #expect(left(unclear).contains("A-02.sheetPartMissing ambiguous"))
+    }
+}
+
+@Test func otherLinksGetAnIDOnlyWithAnotherRepair() async throws {
+    let healthy = try await repair(linkedBook("One", more: [stylePart], links: styleLink))
+    #expect(healthy.proposal.fixes.isEmpty && left(healthy).isEmpty)
+
+    let repaired = try await repair(book(more: [stylePart], links: styleLink))
+    #expect(left(repaired).isEmpty && repaired.proposal.fixes.map(\.kind) == [.longSheetName, .emptyLinkID])
+    #expect(try links(repaired).last == "rId1 styles.xml")
+
+    // the workbook names the lost `rId1`: it would mean the styles from now on
+    let taken = try await repair(
+        changed(
+            book(more: [stylePart], links: styleLink),
+            [("xl/workbook.xml", "</workbook>", "<x r:id=\"rId1\"/></workbook>")]
+        ))
+    #expect(try links(taken).last == "rId2 styles.xml")
+
+    let copies = (0..<2).map { _ in styleLink.replacing("Id=\"\"", with: "Id=\"s\"") }.joined()
+    #expect(
+        try links(try await repair(book(more: [stylePart], links: copies))).suffix(2) == [
+            "s styles.xml", "rId1 styles.xml",
+        ])
+    // the sheet of `r1` would be another one if the second relationship is meant
+    let twice = try await repair(book(more: [stylePart], links: styleLink.replacing("Id=\"\"", with: "Id=\"r1\"")))
+    #expect(left(twice).contains("A-01.brokenRelationship ambiguous"))
+}
+
+@Test func restoredSheetBringsItsOwnCauses() async throws {
+    let table =
+        "<table xmlns=\"\(main)\" id=\"1\" name=\"T1\" displayName=\"T1\" ref=\"A1:A2\"><tableColumns count=\"1\">"
+        + "<tableColumn id=\"1\" name=\"a\"/></tableColumns></table>"
+    let list =
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+        + "<Relationship Id=\"t\" Type=\"\(office)/table\" Target=\"../tables/table1.xml\"/></Relationships>"
+    let more = [
+        PackagePart("xl/tables/table1.xml", table), PackagePart("xl/worksheets/_rels/sheet2.xml.rels", list),
+    ]
+    let sheet = "xl/worksheets/sheet2.xml"
+    let lost = (bookLinks, "worksheets/sheet2.xml", "INF")
+    let named = try await repair(
+        changed(
+            linkedBook("One", more: more),
+            [
+                lost, (sheet, "<sheetData/>", "<sheetData/><tableParts><tablePart r:id=\"t\"/></tableParts>"),
+                (sheet, "<worksheet ", "<worksheet xmlns:r=\"\(office)\" "),
+            ]))
+    #expect(left(named) == ["A-09.tableName notSupported"])
+    #expect(named.proposal.fixes.first?.kind == .lostSheetLink)
+
+    let cells = (sheet, "<sheetData/>", "<sheetData><row r=\"3\"><c r=\"[9]!Name\"/></row></sheetData>")
+    #expect(left(try await repair(changed(linkedBook("One"), [lost, cells]))) == ["A-09.cellAddress ambiguous"])
+    // the same in a sheet that was never lost
+    #expect(left(try await repair(changed(book(), [cells]))) == ["A-09.cellAddress ambiguous"])
+}
+
+@Test func strangeLinksAreToldBeforeTheList() async throws {
+    let type = "\(office)/worksheet\" Target=\"worksheets/sheet2.xml"
+    let unknown = try await repair(changed(book(), [(bookLinks, type, "Table1[Col]\" Target=\"worksheets/sheet2.xml")]))
+    #expect(left(unknown) == ["A-01.brokenRelationship ambiguous"])
+    let error = try await repair(changed(book(), [(bookLinks, "worksheets/sheet2.xml", "#N/A")]))
+    #expect(left(error) == ["A-02.sheetPartMissing ambiguous"])
+    let list = PackagePart("xl/worksheets/_rels/sheet1.xml.rels", "<Relationships xmlns=\"rId99\"/>")
+    #expect(left(try await repair(book(more: [list]))) == ["A-01.brokenRelationship ambiguous"])
+}
+
+@Test func mergesInTwoListsAreLeft() async throws {
+    let merges = "<mergeCells count=\"1\"><mergeCell ref=\"A1:B1\"/></mergeCells>"
+    #expect(left(try await repair(book("One", after: merges + merges))) == ["A-09.mergeOverlap ambiguous"])
+}

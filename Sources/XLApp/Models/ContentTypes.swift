@@ -465,6 +465,8 @@ extension ContentLeftover {
         case ("A-09.badAddress", .noSavedValue): (.repairCantAddressTitle, .repairCantAddressAdvice)
         case ("A-09.longSheetName", .unknownMention): (.repairCantSheetNameTitle, .repairCantSheetNameAdvice)
         case ("A-02.duplicateSheetName", _): (.repairCantSameSheetsTitle, .repairCantSameSheetsAdvice)
+        case ("A-01.brokenRelationship", .ambiguous): (.repairCantLinksTitle, .repairCantLinksAdvice)
+        case ("A-09.cellAddress", _): (.repairCantCellAddressTitle, .repairCantCellAddressAdvice)
         case ("A-09.damagedPart", _), (_, .unreadable): (.repairCantDamagedTitle, .repairCantDamagedAdvice)
         case (_, .ambiguous), (_, .unknownMention): (nil, .repairCantAmbiguousAdvice)
         case (_, .notSupported), (_, .noSavedValue): (nil, .repairCantNotSupportedAdvice)
