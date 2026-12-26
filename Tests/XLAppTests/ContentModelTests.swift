@@ -7,6 +7,8 @@ import XLCore
 /// Does not look at a cancel once the corrected file is made.
 private struct LateRepair: ContentRepairing {
     let stub: StubRepair
+    /// Opened when the file is made; the answer then waits for `gate`.
+    let isMade: Latch
     let gate: Latch
 
     func proposal(_ answers: ContentAnswers) async throws(ContentError) -> ContentProposal {
@@ -18,6 +20,7 @@ private struct LateRepair: ContentRepairing {
         progress: any RepairProgressReceiver
     ) async throws(ContentError) -> RepairedBook {
         let made = try await stub.repair(answers, accepted: accepted, granted: granted, progress: progress)
+        await isMade.open()
         await gate.wait()
         return made
     }
@@ -111,12 +114,14 @@ private struct LateRepair: ContentRepairing {
     /// program waits for that. The next repair makes its own.
     @Test func aFileThatComesAfterTheCancelIsRemoved() async throws {
         let temporary = FileManager.default.temporaryDirectory.appending(path: "late-\(UUID().uuidString).xlsx")
-        let (stub, gate) = (StubRepair(temporary: temporary), Latch())
-        let model = ContentModel(repairing: LateRepair(stub: stub, gate: gate), hasMacros: false, isSigned: false)
+        let (stub, isMade, gate) = (StubRepair(temporary: temporary), Latch(), Latch())
+        let model = ContentModel(
+            repairing: LateRepair(stub: stub, isMade: isMade, gate: gate), hasMacros: false, isSigned: false)
         await model.task?.value
         tickAll(model)
         model.repair()
-        #expect(try await until { FileManager.default.fileExists(atPath: temporary.path) })
+        // a file on the disk is not enough: a repair cancelled before its end removes it itself
+        await isMade.wait()
         model.cancel()
         #expect(QuitGuard.shared.mustWait)
         await gate.open()

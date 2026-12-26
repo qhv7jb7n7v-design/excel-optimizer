@@ -97,7 +97,14 @@ final class StubRepair: ContentRepairing {
                 throw .execution(.io(errno: EIO))
             }
         }
-        let made = try await RepairSamples.optimization(temporary ?? file)
+        let made: (optimization: OptimizationSession, preflight: PreflightResult)
+        do throws(ContentError) {
+            made = try await RepairSamples.optimization(temporary ?? file)
+        } catch {
+            // as the protocol says: what has failed or was cancelled leaves no file
+            if let temporary { try? FileManager.default.removeItem(at: temporary) }
+            throw Task.isCancelled ? .cancelled : error
+        }
         return RepairedBook(
             report: RepairSamples.report(proposal, sizes: sizes), optimization: made.optimization,
             preflight: made.preflight)

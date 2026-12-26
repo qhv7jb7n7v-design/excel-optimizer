@@ -452,6 +452,24 @@ private func correctedFiles() -> [URL] {
         await walk.finish()
     }
 
+    /// At once after the cancel, wherever the first repair has come to: the second waits for its end and has its own file.
+    @Test(arguments: [0, 5, 20, 60]) func aCancelledRepairIsRepeatedAtOnce(milliseconds: Int) async throws {
+        let walk = try await Walk("REPAIR-001/pos_two_causes.xlsx")
+        try walk.start()
+        try await Task.sleep(for: .milliseconds(milliseconds))
+        walk.repair?.cancel()
+        // when the first one was quicker, this is only its answer again
+        walk.repair?.repair()
+        await walk.repair?.task?.value
+        guard case .repaired? = walk.repair?.state else {
+            Issue.record("\(String(describing: walk.repair?.state))")
+            return
+        }
+        #expect(correctedFiles().count == 1 && walk.repair?.book != nil)
+        await walk.finish()
+        #expect(correctedFiles().isEmpty)
+    }
+
     // MARK: The window lives
 
     /// Making the questions of a long list takes seconds in a debug build: the main actor must not wait for it.
