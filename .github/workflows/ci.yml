@@ -18,7 +18,7 @@ jobs:
   macos:
     name: macOS arm64 — build, test, lint
     runs-on: macos-26
-    timeout-minutes: 60  # with the release build of xlopt and the release files
+    timeout-minutes: 90  # the tests alone took 55 min on a slow runner (26.12.2026); the app and release builds follow
     env:
       HEAVY_TESTS: "HeavyNamesTests|CombinationTests"
       CLOCK_TESTS: "AnalyzerLoadTests|LinearTime|RepairClockTests"
