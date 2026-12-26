@@ -193,7 +193,7 @@ private func problems(_ findings: [Finding], _ language: ReportLanguage) async t
     @Test func theWarningBeforeSaving() throws {
         let localizer = Localizer(language: .ru)
         let redaction = testRedaction(.userJSON)
-        let other = finding("A-02.noVisibleSheet", .warning)
+        let other = finding("A-02.sheetRelationshipUnexpected", .warning)
         #expect(OpeningWarning([other], localizer: localizer, redaction: redaction) == nil)
         let lost = Finding(
             code: FindingCode(rawValue: "A-08.lostLinks"), severity: .warning,

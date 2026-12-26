@@ -126,6 +126,11 @@
   "excel": "opens",
   "note": "above 31 only before _x000a_ is unescaped"
  },
+ "neg_sheet_visible.xlsx": {
+  "entries": [],
+  "excel": "opens",
+  "note": "one sheet is visible, and not the first"
+ },
  "neg_table_name.xlsx": {
   "entries": [],
   "excel": "opens",
@@ -515,6 +520,42 @@
   ],
   "excel": "fails"
  },
+ "pos_no_sheets.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.noSheets",
+    "count": 1,
+    "first": [],
+    "number": "S1",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_no_sheets_list.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.noSheets",
+    "count": 1,
+    "first": [],
+    "number": "S1",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_no_sheets_namespace.xlsx": {
+  "entries": [
+   {
+    "code": "A-09.noSheets",
+    "count": 1,
+    "first": [],
+    "number": "S1",
+    "part": "xl/workbook.xml"
+   }
+  ],
+  "excel": "fails"
+ },
  "pos_not_number.xlsx": {
   "entries": [
    {
@@ -715,6 +756,18 @@
     "first": [],
     "number": 23,
     "part": "xl/worksheets/sheet1.xml"
+   }
+  ],
+  "excel": "fails"
+ },
+ "pos_sheets_hidden.xlsx": {
+  "entries": [
+   {
+    "code": "A-02.noVisibleSheet",
+    "count": 1,
+    "first": [],
+    "number": "S2",
+    "part": "xl/workbook.xml"
    }
   ],
   "excel": "fails"

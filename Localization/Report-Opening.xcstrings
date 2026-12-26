@@ -705,6 +705,22 @@
         }
       }
     },
+    "finding.A-09.noSheets": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook names no sheets: the list of sheets is empty or missing."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "В книге не записано ни одного листа: список листов пуст или его нет."
+          }
+        }
+      }
+    },
     "finding.A-09.notNumber": {
       "localizations": {
         "en": {
@@ -2045,6 +2061,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Excel может сообщить, что книга повреждена, и предложить её восстановить. При восстановлении часть содержимого может пропасть."
+          }
+        }
+      }
+    },
+    "problem.A-09.noSheets.advice": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take the workbook from a backup, or create it again in the program it came from."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возьмите книгу из резервной копии или создайте её заново в программе, из которой она получена."
+          }
+        }
+      }
+    },
+    "problem.A-09.noSheets.why": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel does not open a workbook without a single sheet."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel не открывает книгу, в которой нет ни одного листа."
           }
         }
       }

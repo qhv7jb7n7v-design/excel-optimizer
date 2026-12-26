@@ -299,6 +299,16 @@ private func publicBooks() -> [URL] {
         .sorted { $0.path < $1.path }
 }
 
+@Test(arguments: [
+    ("pos_no_sheets", "A-09.noSheets"), ("pos_no_sheets_list", "A-09.noSheets"),
+    ("pos_no_sheets_namespace", "A-09.noSheets"), ("pos_sheets_hidden", "A-02.noVisibleSheet"),
+])
+func workbookWithoutASheetToShowIsLeft(book: String, cause: String) async throws {
+    let proposal = try await proposal(Fixtures.url("A-09/\(book).xlsx")).proposal
+    #expect(proposal.fixes.isEmpty)
+    #expect(proposal.leftovers.map { "\($0.cause.rawValue) \($0.reason.rawValue)" } == [cause + " notSupported"])
+}
+
 @Test("Open workbooks without a cause get no proposal", arguments: publicBooks())
 func openWorkbookGetsNoProposal(_ url: URL) async throws {
     let gate = await preflight(url, limits: ReadLimits(), log: SilentLog())

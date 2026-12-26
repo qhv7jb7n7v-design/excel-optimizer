@@ -11,6 +11,7 @@ public enum OpeningRule: String, Codable, Sendable, CaseIterable {
     // since 1.2: K1–K5, K8–K10 of the card, and functions without an argument they need
     case lostString, emptyHeading, otherHeading, sectionOrder, lostFormatPart, lostCellFormat, calcChain, tableName
     case sharedFormula, missingArgument
+    case noSheets
 }
 
 /// Report of A-09. The other causes are findings of A-01, A-02, A-08 and GSHEET-001: see the topic `opening` of
