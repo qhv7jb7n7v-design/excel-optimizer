@@ -36,6 +36,12 @@ struct RepairListView: View {
 
     private var changes: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let hint = list.hint {
+                Text(hint)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(list.rows) { RepairChangeView(row: $0) }
             if let more = list.more {
                 Text(more)

@@ -4,6 +4,27 @@ import XLCore
 
 @testable import XLApp
 
+/// Does not look at a cancel once the corrected file is made.
+private struct LateRepair: ContentRepairing {
+    let stub: StubRepair
+    let gate: Latch
+
+    func proposal(_ answers: ContentAnswers) async throws(ContentError) -> ContentProposal {
+        try await stub.proposal(answers)
+    }
+
+    func repair(
+        _ answers: ContentAnswers, accepted: Set<ConsentKind>, granted: Set<WriteConfirmation>,
+        progress: any RepairProgressReceiver
+    ) async throws(ContentError) -> RepairedBook {
+        let made = try await stub.repair(answers, accepted: accepted, granted: granted, progress: progress)
+        await gate.wait()
+        return made
+    }
+
+    func discard() async { await stub.discard() }
+}
+
 @MainActor @Suite struct ContentModelTests {
     private let everything: Set<ConsentKind> = [
         .record, .lost, .fontSize, .sheetName, .longText, .rounding, .address,
@@ -84,6 +105,27 @@ import XLCore
         await gate.open()
         await model.task?.value
         #expect(isRepaired(model) && stub.repairs.count == 2 && !stub.overlapped)
+    }
+
+    /// Cancelled when the corrected file lay ready: the answer is dropped, so the file goes at once, and the end of the
+    /// program waits for that. The next repair makes its own.
+    @Test func aFileThatComesAfterTheCancelIsRemoved() async throws {
+        let temporary = FileManager.default.temporaryDirectory.appending(path: "late-\(UUID().uuidString).xlsx")
+        let (stub, gate) = (StubRepair(temporary: temporary), Latch())
+        let model = ContentModel(repairing: LateRepair(stub: stub, gate: gate), hasMacros: false, isSigned: false)
+        await model.task?.value
+        tickAll(model)
+        model.repair()
+        #expect(try await until { FileManager.default.fileExists(atPath: temporary.path) })
+        model.cancel()
+        #expect(QuitGuard.shared.mustWait)
+        await gate.open()
+        model.repair()
+        await model.task?.value
+        #expect(stub.discards == 1 && !stub.overlapped)
+        #expect(isRepaired(model) && FileManager.default.fileExists(atPath: temporary.path))
+        await model.shutDownAndWait()
+        #expect(!FileManager.default.fileExists(atPath: temporary.path))
     }
 
     @Test func anErrorKeepsTheTicks() async throws {

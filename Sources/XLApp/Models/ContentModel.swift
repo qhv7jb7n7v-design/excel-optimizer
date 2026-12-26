@@ -303,6 +303,11 @@ public final class ContentModel {
         }
         continuation.finish()
         await reader.value
+        if self.run != run, !isShutDown, case .success = outcome {
+            // cancelled when the file was ready: nobody will ask for it. The next work waits for this task.
+            await repairing.discard()
+            return
+        }
         finish(outcome, proposal, wanted, run: run)
     }
 

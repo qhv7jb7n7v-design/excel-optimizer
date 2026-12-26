@@ -255,6 +255,8 @@ public struct RepairNameField: Sendable, Equatable, Identifiable {
 public struct RepairList: Sendable, Equatable {
     /// "Show the changes: 7", or "What was changed: 7" on the result.
     public let title: String
+    /// Formulas do not look here as they do in Excel.
+    public let hint: String?
     /// At most `rowLimit`.
     public let rows: [RepairListRow]
     /// "More changes: N…"

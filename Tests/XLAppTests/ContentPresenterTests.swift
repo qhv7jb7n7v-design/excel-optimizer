@@ -106,6 +106,18 @@ import XLCore
         #expect(try row(.longHeader, line + "\u{202E}", "x").wholes[0].text == line + "\u{FFFD}")
     }
 
+    /// Excel in Russian shows other words than the file has.
+    @Test func formulasOfTheFileAreExplainedInRussian() throws {
+        func hint(_ kind: FixKind, _ before: String, _ language: ReportLanguage) throws -> String? {
+            let list = ContentProposal(fixes: [RepairSamples.fix(kind, before: before, after: "x")])
+            return try choice(RepairSamples.input(.choosing(list), accepted: []), language).rows.first?.list.hint
+        }
+        #expect(try hint(.argumentCount, "FLOOR(A1)", .ru) == words(.repairListAsInFile, .ru))
+        #expect(try hint(.nameWithoutSheet, "SUM($A$1,$C$1)", .ru) != nil)
+        #expect(try hint(.nameWithoutSheet, "$B$2", .ru) == nil && hint(.longText, "=SUM(1)", .ru) == nil)
+        #expect(try hint(.argumentCount, "FLOOR(A1)", .en) == nil)
+    }
+
     @Test func aTextOnSeveralSheetsNamesThemAll() throws {
         let input = try RepairSamples.input(.choosing(RepairSamples.spread))
         let rows = try choice(input).rows

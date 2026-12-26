@@ -59,13 +59,6 @@ struct SimpleRootView: View {
         }
         .preference(key: SimpleSaveOffered.self, value: offersSave(shown.chrome))
         .focusedSceneValue(\.simpleQuestions, questionsAction(shown.screen))
-        .onChange(of: repairMoment) { before, now in
-            if now == .attention, let input = repairInput {
-                if let said = ContentPresenter(language: language).attentionWords(input) { Announcement.post(said) }
-            } else if let said = Self.words(from: before, to: now) {
-                Announcement.post(words.t(said))
-            }
-        }
         // the figure turns exact after a tick or at the start: said, but not more often than every 2 s
         .onChange(of: model?.estimateStatus) { _, status in
             guard status == .exact, let model, case .plan = model.phase,
@@ -87,33 +80,6 @@ struct SimpleRootView: View {
             saveList(input)
         } else {
             context.session.repair?.perform(action)
-        }
-    }
-
-    // MARK: What the repair says by itself
-
-    /// The start of a repair and its error are said by the screen, the rest here.
-    enum RepairMoment { case none, listing, choice, attention, cancelled, working, blocked, ready }
-
-    var repairMoment: RepairMoment {
-        guard let repair = context.session.repair else { return .none }
-        switch repair.state {
-        case .listing: return .listing
-        case .choosing: return repair.wasCancelled ? .cancelled : repair.attention == nil ? .choice : .attention
-        case .blocked: return .blocked
-        case .working: return .working
-        case .repaired: return desk.step(of: model) == .repair ? .working : model?.isPlanActive == true ? .ready : .none
-        case .failed: return .none
-        }
-    }
-
-    static func words(from before: RepairMoment, to now: RepairMoment) -> UIKey? {
-        switch now {
-        case .cancelled: .repairCancelled
-        case .choice where before == .listing: .repairTitle
-        case .blocked: .repairCantTitle
-        case .ready where before == .working: .repairNotSaved
-        case .none, .listing, .choice, .attention, .working, .ready: nil
         }
     }
 

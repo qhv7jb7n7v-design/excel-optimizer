@@ -234,10 +234,26 @@ public struct ContentPresenter: Sendable {
     {
         let hidden = count - RepairList.rowLimit
         return RepairList(
-            title: title, rows: changes.prefix(RepairList.rowLimit).map { row($0, notes: notes) },
+            title: title,
+            hint: localizer.language == .ru && changes.prefix(RepairList.rowLimit).contains(where: Self.showsFormula)
+                ? string(.repairListAsInFile) : nil,
+            rows: changes.prefix(RepairList.rowLimit).map { row($0, notes: notes) },
             more: hidden > 0 ? string(.repairListMore, number(hidden)) : nil,
             save: canSave
                 ? RepairSaveButton(title: string(.repairListSave), warning: string(.repairListWarning)) : nil)
+    }
+
+    /// Of a function, or of several arguments: an address looks the same in every language.
+    private static func showsFormula(_ change: RepairChange) -> Bool {
+        guard change.id.kind == .argumentCount || change.id.kind == .nameWithoutSheet else {
+            // a text of a cell may begin with the sign too, but it has a kind of its own
+            return change.id.kind != .longText
+                && [change.before, change.after].contains { text in
+                    if case .content(let text) = text { text.hasPrefix("=") && text.contains("(") } else { false }
+                }
+        }
+        if case .content(let text) = change.before { return text.contains("(") || text.contains(",") }
+        return false
     }
 
     /// A name that may not be used is not what the sheet will be called.

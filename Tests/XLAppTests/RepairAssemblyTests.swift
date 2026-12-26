@@ -61,6 +61,7 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
 
     var model: OptimizationModel? { session.optimization }
     var step: SimpleStep { root.shown.chrome.current }
+    var moment: RepairSpeech.Moment { RepairSpeech.moment(session, desk, mode) }
     var hasTemporary: Bool { FileManager.default.fileExists(atPath: temporary.path) }
 
     /// As the window: again until nothing changes.
@@ -289,11 +290,11 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
         bench.tickAll()
         bench.press(.next)
         #expect(bench.session.repair?.isWorking == true)
-        #expect(bench.root.repairMoment == .working)
+        #expect(bench.moment == .working)
         bench.press(.cancelWrite)
         await gate.open()
         await bench.session.repair?.task?.value
-        #expect(bench.root.repairMoment == .cancelled)
+        #expect(bench.moment == .cancelled)
         #expect(bench.session.repair?.canRepair == true && bench.model == nil && !bench.hasTemporary)
         await bench.finish()
     }
@@ -343,7 +344,7 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
     @Test func cancellingTheListLeavesTheWorkbook() async throws {
         let gate = Latch()
         let bench = try await Bench(listGate: gate)
-        #expect(bench.root.repairMoment == .listing)
+        #expect(bench.moment == .listing)
         bench.press(.cancelWrite)
         #expect(bench.session.isEmpty && bench.session.repair == nil)
         await gate.open()
@@ -578,6 +579,29 @@ private func compactBook(in folder: Workfolder) async throws -> URL {
         model.backToPlan()
         #expect(bench.model == nil && desk.isRepairOpen(in: session))
         #expect(session.repair?.canRepair == true)
+        await bench.finish()
+    }
+
+    /// The view is switched while the repair runs: its progress stays in sight, and its end is said.
+    @Test func aRepairThatRunsIsShownInTheOtherView() async throws {
+        let gate = Latch()
+        let bench = try await Bench(gate: gate)
+        bench.tickAll()
+        bench.press(.next)
+        bench.mode = .advanced
+        bench.desk.follow(bench.session, mode: .advanced)
+        #expect(bench.desk.isRepairOpen(in: bench.session) && bench.moment == .working)
+        guard case .repair(.working) = bench.root.shown.screen else {
+            Issue.record("\(bench.root.shown.screen)")
+            return
+        }
+        await gate.open()
+        await bench.session.repair?.task?.value
+        await bench.model?.settle()
+        #expect(!bench.desk.isRepairOpen(in: bench.session) && bench.moment == .ready)
+        #expect(
+            RepairSpeech.words(from: .working, to: .ready, bench.session)
+                == "The fixes are ready, but the copy is not saved yet.")
         await bench.finish()
     }
 
