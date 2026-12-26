@@ -17,7 +17,7 @@ enum GoogleFormulaAdapter {
         }
         var rewrite = GoogleRewrite(formula)
         rewrite.run()
-        if !isGroup || isShared { rewrite.lookForArrays(canBeArray: !isShared) }
+        rewrite.lookForArrays(canBeArray: !isGroup, isGroup: isGroup && !isShared)
         return rewrite.answer(saved: saved, policy: policy)
     }
 }

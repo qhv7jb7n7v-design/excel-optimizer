@@ -219,8 +219,18 @@ def build():
         f("UNIQUE(ABS(UNIQUE(Data!B1:B6)))", f"{X}UNIQUE(ABS({X}UNIQUE(Data!B1:B6)))", "noticeable", "unique", v="1", array=True, wide=True),
         f("TRANSPOSE(UNIQUE(Data!B1:B6))", f"TRANSPOSE({X}UNIQUE(Data!B1:B6))", "noticeable", "unique", v="1", array=True, wide=True),
         f("SUM(IFNA(UNIQUE(Data!B1:B6),0))", f"SUM({X}IFNA({X}UNIQUE(Data!B1:B6),0))", "noticeable", "prefix", "unique", v="3", array=True),
-        f("SUM(XLOOKUP(UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6))",
-          f"SUM({X}XLOOKUP({X}UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6))", "noticeable", "prefix", "unique", v="6", array=True),
+        f("SUM(LOOKUP(UNIQUE(Data!A1:A6),Data!A1:A6,Data!C1:C6))", f"SUM(LOOKUP({X}UNIQUE(Data!A1:A6),Data!A1:A6,Data!C1:C6))",
+          "noticeable", "unique", v="39", array=True),
+        f("SUM(SUMIF(Data!B1:B6,UNIQUE(Data!B1:B6),Data!A1:A6))", f"SUM(SUMIF(Data!B1:B6,{X}UNIQUE(Data!B1:B6),Data!A1:A6))",
+          "noticeable", "unique", v="21", array=True),
+        f("SUM(INDEX(Data!A1:A6,N(IF(1,MATCH(UNIQUE(Data!B1:B6),Data!B1:B6,0)))))",
+          f"SUM(INDEX(Data!A1:A6,N(IF(1,MATCH({X}UNIQUE(Data!B1:B6),Data!B1:B6,0)))))", "noticeable", "unique", v="6", array=True),
+        f("SUM(MAP(UNIQUE(Data!B1:B6),LAMBDA(v,XLOOKUP(v,Data!B1:B6,Data!A1:A6))))",
+          f"SUM({X}MAP({X}UNIQUE(Data!B1:B6),{L}({P}v,{X}XLOOKUP({P}v,Data!B1:B6,Data!A1:A6))))", "noticeable", "prefix", "unique", v="6"),
+        f("SUM(HLOOKUP(1,Data!A1:C6,SEQUENCE(2),FALSE))", f"SUM(HLOOKUP(1,Data!A1:C6,{X}SEQUENCE(2),FALSE))", "none", "prefix",
+          v="3", array=True),
+        f("XLOOKUP(UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6)", f"{X}XLOOKUP({X}UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6)",
+          "noticeable", "prefix", "unique", v="1"),
     ], "an ordinary formula would take the first item where one value is wanted; A7 to A9 lose nothing by it")
     fx("neg_array_unclear", [
         left("SUM(UNIQUE(Data!B1:B6)*Data!A1:A6)", "unreadable", v="21"),
@@ -233,6 +243,21 @@ def build():
         left("INDEX(Data!A1:A6,MATCH(1,(Data!B1:B6=2)*(Data!C1:C6=5),0))", "unreadable", v="5"),
         left("SUM(ABS(UNIQUE(A1:A4)))", "unreadable", v="30", kind="shared", ref="A11"),
     ], "a range beside the array, a formula that needs no change, and a shared one, which cannot be an array formula")
+    look = "Data!B1:B6,Data!A1:A6"
+    many = f(f"IFNA(XLOOKUP(Data!B1:B2,{look}),0)", f"{X}IFNA({X}XLOOKUP(Data!B1:B2,{look}),0)", "none", "prefix", kind="array",
+             ref="A9:B9", v="1")
+    many["more"] = [B.cell("B9", v=2)]
+    fx("neg_array_lookup", [
+        left(f"SUM(XLOOKUP(UNIQUE(Data!B1:B6),{look}))", "unreadable", v="6"),
+        left(f"SUM({X}XLOOKUP({{1;2;0}},{look})+0)", "unreadable", v="6"),
+        left(f"SUM(XLOOKUP(Data!B1:B3,{look}))", "unreadable", v="6"),
+        left("SUM(VLOOKUP(UNIQUE(Data!A1:A6),Data!A1:C6,3,FALSE))", "unreadable", v="39"),
+        left("SUM(INDEX(Data!A1:A6,XMATCH(UNIQUE(Data!B1:B6),Data!B1:B6)))", "unreadable", v="6"),
+        left(f"LET(x,XLOOKUP(UNIQUE(Data!B1:B6),{look}),SUM(x))", "unreadable", v="6"),
+        f("SUM(VLOOKUP(SORT(Data!A1:A6,1,TRUE),Data!A1:C6,3,FALSE))", "value", "formula", "noEquivalent", v="39"),
+        left(f"COUNTA(IFERROR(XLOOKUP(UNIQUE(Data!B1:B6),{look}),0))", "unreadable", v="3", kind="array", ref="A8"),
+        many,
+    ], "Excel looks for the first value only, in an array formula too; an array as the answer of the cells stays as Google wrote it")
     whole = f("FILTER(Data!A1:A6,Data!B1:B6)", "value", "formula", "noEquivalent", kind="array", ref="A1:C1", v="1")
     whole["more"] = [B.cell("B1", v="2"), B.cell("C1", t="str", v="x")]
     fx("pos_whole_array", [whole], "every cell of the array has its value, so the formula may go")

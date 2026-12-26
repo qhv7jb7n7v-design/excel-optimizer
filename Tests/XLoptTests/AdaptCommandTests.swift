@@ -57,7 +57,7 @@ private func names(in folder: URL) -> [String] {
     @Test func everyBookOfTheFixtures() async throws {
         let books = try FileManager.default.contentsOfDirectory(atPath: fixture("GSHEET-002"))
             .filter { $0.hasSuffix(".xlsx") && !$0.hasSuffix(".after.xlsx") }.sorted()
-        #expect(books.count == 27)
+        #expect(books.count == 28)
         let kinds = "record,google-difference,formula-rewritten,formula-to-value,error-value"
         var written = 0
         for name in books {

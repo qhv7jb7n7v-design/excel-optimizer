@@ -157,6 +157,8 @@ final class ContentRules {
             // Google lets the result grow, an array formula of Excel keeps its cells
             var isFixed = before.attributes["t"] == "array"
             if isFixed {
+                // the other cells of the array would not tell: they have no formula of their own
+                guard !GoogleArrayCheck.arrayLoses(after.text) else { return .wrong }
                 guard before.attributes == after.attributes else { return .wrong }
             } else {
                 // an ordinary formula would answer with the first item where Google took them all

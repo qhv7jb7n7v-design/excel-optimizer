@@ -315,7 +315,8 @@ PARTLY = {name: rule for names, rule in {
 DYNAMIC = set("""SORT SORTBY UNIQUE FILTER SEQUENCE RANDARRAY VSTACK HSTACK TAKE DROP CHOOSECOLS CHOOSEROWS TOCOL TOROW WRAPROWS
 WRAPCOLS EXPAND TEXTSPLIT MAP BYROW BYCOL SCAN MAKEARRAY""".split())
 ARRAYS = DYNAMIC | set("TRANSPOSE MMULT MINVERSE MUNIT FREQUENCY LINEST LOGEST TREND GROWTH MODE.MULT".split())
-ONE, OPEN, RANGE, ARRAY, NAMED, KEPT, CUT = range(7)
+ONE, LIST, OPEN, RANGE, ARRAY, NAMED, KEPT, CUT, MISSED = range(9)
+LOOKUPS = {"XLOOKUP": (0,), "XMATCH": (0,), "VLOOKUP": (0,), "HLOOKUP": (0,), "INDEX": (1, 2)}
 KEEPING = set("""ABS ROUND ROUNDUP ROUNDDOWN INT TRUNC MOD SIGN SQRT POWER EXP LN LOG LOG10 CEILING FLOOR LEN LEFT RIGHT MID UPPER LOWER
 TRIM SUBSTITUTE FIND SEARCH VALUE EXACT TEXT YEAR MONTH DAY WEEKDAY HOUR MINUTE DATE ISNUMBER ISTEXT ISBLANK ISERROR ISNA N COUNTIF
 COUNTIFS SUMIF SUMIFS""".split())
@@ -324,7 +325,7 @@ COUNTIFS SUMIF SUMIFS""".split())
 class Arrays:
     """What a formula hands on, and whether Excel drops all but the first item where all are asked for."""
     def __init__(self):
-        self.lost = self.sure = self.doubt = False
+        self.lost = self.sure = self.doubt = self.missed = False
 
     def nodes(self, nodes, names=None, typed=False, spill=False, whole=False, product=False):
         names, parts, signs, before = names or {}, [ONE], 0, None
@@ -352,6 +353,8 @@ class Arrays:
             elif n.kind == "brace":
                 if live(n):
                     got = RANGE if len(n.items) == len(n.items[0]) == 1 else ARRAY
+                elif len(n.items) > 1 or len(n.items[0]) > 1:
+                    got = LIST
             elif t == ":" or t == ",":
                 got = RANGE
             elif t.startswith("["):
@@ -368,6 +371,8 @@ class Arrays:
         return max(ARRAY if typed and OPEN <= x <= ARRAY else self.one(x, spill, whole, product) for x in parts)
 
     def one(self, x, spill, whole, keeps):
+        if x in (ONE, LIST, MISSED):
+            return x
         if x >= ARRAY:
             return KEPT if keeps and x in (ARRAY, KEPT) else CUT
         if x == RANGE and whole:
@@ -380,7 +385,7 @@ class Arrays:
         return ONE
 
     def call(self, n, name, names, spill, whole, product):
-        args, got, rest, on = n.items, [], ONE, ONE
+        args, got, rest, on, missed = n.items, [], ONE, ONE, False
         if name == "LET":
             own = dict(names)
             for i in range(0, len(args) - 1, 2):
@@ -396,35 +401,49 @@ class Arrays:
                 got.append(self.each(inner[0], name, got, names, spill, whole, product))
                 continue
             array = name in WHOLE or name in PARTLY and PARTLY[name](i)
+            if i in LOOKUPS.get(name, ()):
+                x = self.nodes(a, names, False, spill, whole, product)
+                got.append(x)
+                if x in (LIST, ARRAY, NAMED, KEPT, CUT, MISSED) and not (name == "INDEX" and re.match(r"N\(\s*IF\(\s*1\s*,", printed(inner), re.I)
+                                                                         and len(inner) == 1 and len(inner[0].items) == 1
+                                                                         and len([y for y in inner[0].items[0] if y.text.strip()]) == 1) \
+                        or x == RANGE and (whole or name[0] == "X"):
+                    missed = True
+                else:
+                    rest = max(rest, self.one(x, spill, whole, False))
+                continue
             x = self.nodes(a, names, typed and array, spill, whole, product and (not array or name == "SUMPRODUCT"))
             got.append(x)
             if array:
-                bad = x == CUT or name == "TRANSPOSE" and x != ONE
+                bad = x == CUT or name == "TRANSPOSE" and x > LIST
+                self.missed |= x == MISSED
                 self.lost |= bad or x == KEPT
                 self.sure |= bad
             elif i >= first and x in (OPEN, RANGE):
                 on = max(on, x)
             else:
                 rest = max(rest, self.one(x, spill, whole, product and name in KEEPING))
-        if rest in (KEPT, CUT):
+        if missed:
+            return MISSED
+        if rest in (KEPT, CUT, MISSED):
             return rest
         if name in ARRAYS:
             return ARRAY
         if name == "INDEX":
             numbers = [0 if blank(a) else int(plain(a)) if re.fullmatch("[0-9]+", plain(a) or "") else None for a in args[1:]]
-            if not got or got[0] == ONE or 0 in numbers:
-                return got[0] if got else ONE
+            if not got or got[0] <= LIST or 0 in numbers:
+                return got[0] if got and got[0] > LIST else ONE
             return ONE if got[0] < ARRAY or len(numbers) > 1 and None not in numbers else got[0]
         if name == "REDUCE":
             x = max(got[:1] + got[-1:] + [ONE])
             return {NAMED: ARRAY, KEPT: CUT}.get(x, x)
-        return OPEN if name in ("OFFSET", "INDIRECT") else on
+        return OPEN if name in ("OFFSET", "INDIRECT") else max(on, rest)
 
     def each(self, n, name, got, names, spill, whole, product):
         own = dict(names)
         inside = makes(n)
         for i, p in enumerate(n.items[:-1]):
-            sums = name in ("REDUCE", "SCAN") and i == 0 and (not got or got[0] != ONE or inside)
+            sums = name in ("REDUCE", "SCAN") and i == 0 and (not got or got[0] > LIST or inside)
             own[key(p)] = NAMED if name in ("BYROW", "BYCOL") or sums else ONE
         return self.nodes(n.items[-1], own, False, spill, whole, product) if n.items else ONE
 
@@ -455,9 +474,13 @@ def key(nodes):
     return (plain(nodes) or "").lower().removeprefix("_xlpm.")
 
 
-def arrays(nodes):
+def arrays(nodes, group=False):
     a = Arrays()
-    wide = a.nodes(nodes) >= ARRAY
+    wide = a.nodes(nodes, whole=group) >= ARRAY
+    if a.missed:
+        return "missed", False
+    if group:
+        return None, False
     return ("unclear" if a.doubt else "array" if a.sure else "precaution") if a.lost else None, wide
 
 
@@ -492,7 +515,7 @@ def answer(formula, kind, value, group=False, shared=False):
     c = Conversion()
     try:
         after = c.nodes(parse(formula), frozenset())
-        use, wide = arrays(parse(formula)) if not group or shared else (None, False)
+        use, wide = arrays(parse(formula), group and not shared)
     except Broken:
         return out("unchanged", notices=["unreadable"])
     if use == "precaution" and not c.reasons:

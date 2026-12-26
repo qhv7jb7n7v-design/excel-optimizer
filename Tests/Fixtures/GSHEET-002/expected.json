@@ -193,6 +193,179 @@
    "note": "an array with an error, and one with a cell that is not there: no value to keep",
    "workbook": "the other cells"
   },
+  "neg_array_lookup.xlsx": {
+   "after": "neg_array_lookup.after.xlsx",
+   "cells": [
+    {
+     "after": null,
+     "array": false,
+     "cell": "A1",
+     "closes": false,
+     "consequences": [],
+     "f": "SUM(XLOOKUP(UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "6",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A2",
+     "closes": false,
+     "consequences": [],
+     "f": "SUM(_xlfn.XLOOKUP({1;2;0},Data!B1:B6,Data!A1:A6)+0)",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "6",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A3",
+     "closes": false,
+     "consequences": [],
+     "f": "SUM(XLOOKUP(Data!B1:B3,Data!B1:B6,Data!A1:A6))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "6",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A4",
+     "closes": false,
+     "consequences": [],
+     "f": "SUM(VLOOKUP(UNIQUE(Data!A1:A6),Data!A1:C6,3,FALSE))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "39",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A5",
+     "closes": false,
+     "consequences": [],
+     "f": "SUM(INDEX(Data!A1:A6,XMATCH(UNIQUE(Data!B1:B6),Data!B1:B6)))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "6",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A6",
+     "closes": false,
+     "consequences": [],
+     "f": "LET(x,XLOOKUP(UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6),SUM(x))",
+     "kind": "normal",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "result": "unchanged",
+     "t": "n",
+     "v": "6",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A7",
+     "closes": true,
+     "consequences": [],
+     "f": "SUM(VLOOKUP(SORT(Data!A1:A6,1,TRUE),Data!A1:C6,3,FALSE))",
+     "kind": "normal",
+     "loss": "formula",
+     "notices": [],
+     "reasons": [
+      "noEquivalent"
+     ],
+     "result": "value",
+     "t": "n",
+     "v": "39",
+     "wide": false
+    },
+    {
+     "after": null,
+     "array": false,
+     "cell": "A8",
+     "closes": false,
+     "consequences": [],
+     "f": "COUNTA(IFERROR(XLOOKUP(UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6),0))",
+     "kind": "array",
+     "loss": null,
+     "notices": [
+      "unreadable"
+     ],
+     "reasons": [],
+     "ref": "A8",
+     "result": "unchanged",
+     "t": "n",
+     "v": "3",
+     "wide": false
+    },
+    {
+     "after": "_xlfn.IFNA(_xlfn.XLOOKUP(Data!B1:B2,Data!B1:B6,Data!A1:A6),0)",
+     "array": false,
+     "cell": "A9",
+     "closes": false,
+     "consequences": [],
+     "f": "IFNA(XLOOKUP(Data!B1:B2,Data!B1:B6,Data!A1:A6),0)",
+     "kind": "array",
+     "loss": "none",
+     "more": [
+      "<c r=\"B9\"><v>2</v></c>"
+     ],
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "ref": "A9:B9",
+     "result": "formula",
+     "t": "n",
+     "v": "1",
+     "wide": false
+    }
+   ],
+   "note": "Excel looks for the first value only, in an array formula too; an array as the answer of the cells stays as Google wrote it"
+  },
   "neg_array_unclear.xlsx": {
    "after": "neg_array_unclear.after.xlsx",
    "cells": [
@@ -1519,7 +1692,7 @@
      "wide": false
     },
     {
-     "after": "SUM(_xlfn.XLOOKUP(_xlfn.UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6))",
+     "after": "SUM(LOOKUP(_xlfn.UNIQUE(Data!A1:A6),Data!A1:A6,Data!C1:C6))",
      "array": true,
      "cell": "A15",
      "closes": false,
@@ -1527,7 +1700,70 @@
       "blankIsZero",
       "letterCase"
      ],
-     "f": "SUM(XLOOKUP(UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6))",
+     "f": "SUM(LOOKUP(UNIQUE(Data!A1:A6),Data!A1:A6,Data!C1:C6))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "39",
+     "wide": false
+    },
+    {
+     "after": "SUM(SUMIF(Data!B1:B6,_xlfn.UNIQUE(Data!B1:B6),Data!A1:A6))",
+     "array": true,
+     "cell": "A16",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "SUM(SUMIF(Data!B1:B6,UNIQUE(Data!B1:B6),Data!A1:A6))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "21",
+     "wide": false
+    },
+    {
+     "after": "SUM(INDEX(Data!A1:A6,N(IF(1,MATCH(_xlfn.UNIQUE(Data!B1:B6),Data!B1:B6,0)))))",
+     "array": true,
+     "cell": "A17",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "SUM(INDEX(Data!A1:A6,N(IF(1,MATCH(UNIQUE(Data!B1:B6),Data!B1:B6,0)))))",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "6",
+     "wide": false
+    },
+    {
+     "after": "SUM(_xlfn.MAP(_xlfn.UNIQUE(Data!B1:B6),_xlfn.LAMBDA(_xlpm.v,_xlfn.XLOOKUP(_xlpm.v,Data!B1:B6,Data!A1:A6))))",
+     "array": false,
+     "cell": "A18",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "SUM(MAP(UNIQUE(Data!B1:B6),LAMBDA(v,XLOOKUP(v,Data!B1:B6,Data!A1:A6))))",
      "kind": "normal",
      "loss": "noticeable",
      "notices": [],
@@ -1538,6 +1774,46 @@
      "result": "formula",
      "t": "n",
      "v": "6",
+     "wide": false
+    },
+    {
+     "after": "SUM(HLOOKUP(1,Data!A1:C6,_xlfn.SEQUENCE(2),FALSE))",
+     "array": true,
+     "cell": "A19",
+     "closes": false,
+     "consequences": [],
+     "f": "SUM(HLOOKUP(1,Data!A1:C6,SEQUENCE(2),FALSE))",
+     "kind": "normal",
+     "loss": "none",
+     "notices": [],
+     "reasons": [
+      "prefix"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "3",
+     "wide": false
+    },
+    {
+     "after": "_xlfn.XLOOKUP(_xlfn.UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6)",
+     "array": false,
+     "cell": "A20",
+     "closes": false,
+     "consequences": [
+      "blankIsZero",
+      "letterCase"
+     ],
+     "f": "XLOOKUP(UNIQUE(Data!B1:B6),Data!B1:B6,Data!A1:A6)",
+     "kind": "normal",
+     "loss": "noticeable",
+     "notices": [],
+     "reasons": [
+      "prefix",
+      "unique"
+     ],
+     "result": "formula",
+     "t": "n",
+     "v": "1",
      "wide": false
     }
    ],

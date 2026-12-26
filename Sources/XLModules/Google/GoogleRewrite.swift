@@ -42,17 +42,19 @@ struct GoogleRewrite {
         addParameters(outline)
     }
 
-    /// - Parameter canBeArray: the formula stands in one cell and may get other attributes.
-    mutating func lookForArrays(canBeArray: Bool) {
+    /// - Parameters:
+    ///   - canBeArray: the formula stands in one cell and may get other attributes.
+    ///   - isGroup: it is an array formula already.
+    mutating func lookForArrays(canBeArray: Bool, isGroup: Bool) {
         guard let outline else { return }
-        let use = GoogleArrayUse.answer(outline)
+        let use = GoogleArrayUse.answer(outline, isGroup: isGroup)
         switch use {
         case .ordinary: break
         case .precaution where edits.isEmpty: break
         case .array(let isWide) where canBeArray && !edits.isEmpty,
             .precaution(let isWide) where canBeArray:
             (isArray, self.isWide) = (true, isWide)
-        case .array, .precaution, .unclear:
+        case .array, .precaution, .unclear, .lost:
             // of a formula that needs no change this is all there is to say
             notices.insert(.unreadable)
             isUnsure = true

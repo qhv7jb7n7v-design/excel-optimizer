@@ -98,7 +98,7 @@ private func fixtures() throws -> [String: Any] {
 @Suite struct GoogleAdaptationTests {
     @Test func everyFormulaOfTheFixtures() throws {
         let books = try #require(try fixtures()["books"] as? [String: [String: Any]])
-        #expect(books.count == 27)
+        #expect(books.count == 28)
         var count = 0
         for (name, book) in books where book["workbook"] == nil {
             for json in try #require(book["cells"] as? [[String: Any]]) {

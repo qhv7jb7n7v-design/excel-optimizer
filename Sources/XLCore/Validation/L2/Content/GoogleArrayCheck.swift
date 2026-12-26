@@ -10,7 +10,8 @@ struct GoogleArrayCheck {
         case none
         /// `isWide`: the answer of the formula is a list itself, and the cell shows the first item.
         case array(isWide: Bool)
-        /// A range where one value is wanted: which cell of it Google took is not known.
+        /// A range where one value is wanted: which cell of it Google took is not known. Or a list that a function looks
+        /// up item by item in Google, and by its first item in every formula we can write.
         case unknown
     }
 
@@ -23,6 +24,12 @@ struct GoogleArrayCheck {
         var isNamed = false
         /// Only the first item of a list is left.
         var isCut = false
+        /// `{1;2}`.
+        var isSet = false
+        /// Cut by a function that looks up: an array formula does not bring the other items back.
+        var isMissed = false
+
+        var isSeveral: Bool { isList || isCut || isSet || isMissed }
 
         static let one = Value()
         static let range = Value(isRange: true)
@@ -32,7 +39,8 @@ struct GoogleArrayCheck {
         func and(_ other: Value) -> Value {
             Value(
                 isRange: isRange || other.isRange, isOpen: isOpen || other.isOpen, isList: isList || other.isList,
-                isNamed: isNamed || other.isNamed, isCut: isCut || other.isCut)
+                isNamed: isNamed || other.isNamed, isCut: isCut || other.isCut,
+                isSet: isSet || other.isSet, isMissed: isMissed || other.isMissed)
         }
     }
 
@@ -46,16 +54,26 @@ struct GoogleArrayCheck {
 
     private typealias Node = GoogleFormulaNode
 
+    /// Whether an array formula answers with less than Google did.
+    static func arrayLoses(_ formula: String) -> Bool {
+        guard let nodes = GoogleFormulaReader.read(formula) else { return true }
+        var check = GoogleArrayCheck()
+        _ = check.value(nodes, Context(isWhole: true))
+        return check.missesItems
+    }
+
     static func need(of formula: String) -> Need {
         // brackets that do not match: `rewrite` has refused them
         guard let nodes = GoogleFormulaReader.read(formula) else { return .unknown }
         var check = GoogleArrayCheck()
         let whole = check.value(nodes, Context())
+        if check.missesItems { return .unknown }
         guard check.losesItems else { return .none }
         return check.meetsRange ? .unknown : .array(isWide: whole.isList || whole.isCut)
     }
 
     private var losesItems = false
+    private var missesItems = false
     private var meetsRange = false
 
     // MARK: functions
@@ -138,14 +156,15 @@ struct GoogleArrayCheck {
         guard parts.count > 1 else { return operand(nodes, context) }
         return parts.reduce(.one) { sum, part in
             let value = operand(part, context)
-            if context.keepsLists, !value.isCut, !value.isNamed {
-                return sum.and(value.isRange || value.isOpen || value.isList ? .list : .one)
+            if context.keepsLists, !value.isCut, !value.isNamed, !value.isMissed {
+                return sum.and(value.isRange || value.isOpen || value.isList ? .list : value)
             }
             return sum.and(single(value, context))
         }
     }
 
     private mutating func single(_ value: Value, _ context: Context) -> Value {
+        if value.isMissed { return Value(isMissed: true) }
         if value.isList || value.isCut { return Value(isCut: true) }
         if value.isRange, context.isWhole {
             losesItems = true
@@ -155,7 +174,7 @@ struct GoogleArrayCheck {
             meetsRange = true
             if value.isRange, context.isInsideList { losesItems = true }
         }
-        return .one
+        return Value(isSet: value.isSet)
     }
 
     /// Without operators.
@@ -183,13 +202,15 @@ struct GoogleArrayCheck {
                 for item in items { found = found.and(value(item, context)) }
                 if items.count > 1 { found = found.and(.range) }
             // the copy has none with ranges
-            case .braces: break
+            case .braces(let rows):
+                if rows.count > 1 || rows.first.map({ $0.count > 1 }) == true { found.isSet = true }
             }
         }
         // `A1:INDEX(…)`
+        if found.isMissed { return Value(isMissed: true) }
         if found.isCut { return Value(isCut: true) }
         if found.isList { return Value(isList: true, isNamed: found.isNamed) }
-        return found.isRange ? .range : found.isOpen ? .open : .one
+        return found.isRange ? .range : found.isOpen ? .open : Value(isSet: found.isSet)
     }
 
     /// `[1]Sheet!A1`.
@@ -222,6 +243,7 @@ struct GoogleArrayCheck {
         var values: [Value] = []
         var isCut = false
         var passed = Value.one
+        var isMissed = false
         for (index, argument) in arguments.enumerated() {
             if index == arguments.count - 1, let lambda = Self.lambda(argument) {
                 values.append(perItem(lambda, of: name, values, context))
@@ -231,25 +253,59 @@ struct GoogleArrayCheck {
             context.keepsLists = keeps && mode == "a"
             let value = value(argument, context)
             values.append(value)
+            if Self.looksUp(name, index), misses(value, argument, name, context) {
+                isMissed = true
+                continue
+            }
             switch mode {
             case "a":
+                if value.isMissed { missesItems = true }
                 if value.isCut { losesItems = true }
                 // the one that takes no range in an ordinary formula
                 if name == "TRANSPOSE", value.isRange || value.isOpen || value.isList { losesItems = true }
-            case "r" where (value.isRange || value.isOpen) && !value.isList && !value.isCut: passed = passed.and(value)
-            default: if single(value, context).isCut { isCut = true }
+            case "r" where (value.isRange || value.isOpen) && !value.isList && !value.isCut && !value.isMissed:
+                passed = passed.and(value)
+            default:
+                let value = single(value, context)
+                if value.isCut { isCut = true }
+                if value.isMissed { isMissed = true }
+                if value.isSet { passed.isSet = true }
             }
         }
+        if isMissed { return Value(isMissed: true) }
         if isCut { return Value(isCut: true) }
         if Self.dynamic.contains(name) || Self.older.contains(name) { return .list }
         switch name {
         case "INDEX": return item(arguments, values)
         case "REDUCE":
             let sum = (values.first ?? .one).and(values.last ?? .one)
-            return sum.isCut ? Value(isCut: true) : sum.isList ? .list : sum
+            return sum.isMissed ? Value(isMissed: true) : sum.isCut ? Value(isCut: true) : sum.isList ? .list : sum
         case "OFFSET", "INDIRECT": return .open
         default: return passed.isRange ? .range : passed
         }
+    }
+
+    /// Where a function takes the first of several values whatever the formula is (Excel, 26.12.2026).
+    private static func looksUp(_ name: String, _ index: Int) -> Bool {
+        switch name {
+        case "HLOOKUP", "VLOOKUP", "XLOOKUP", "XMATCH": index == 0
+        case "INDEX": index == 1 || index == 2
+        default: false
+        }
+    }
+
+    private func misses(
+        _ value: Value, _ argument: [GoogleFormulaNode], _ name: String, _ context: Context
+    ) -> Bool {
+        if value.isSeveral {
+            // `N(IF(1,…))` hands `INDEX` one number after the other
+            guard name == "INDEX", case .call(let outer, let inner) = Self.only(argument), Self.bare(outer) == "N",
+                inner.count == 1, case .call(let test, let parts) = Self.only(inner[0]), Self.bare(test) == "IF",
+                let first = parts.first, Self.only(first) == .word("1")
+            else { return true }
+            return false
+        }
+        return value.isRange && (context.isWhole || name == "XLOOKUP" || name == "XMATCH")
     }
 
     private func item(_ arguments: [[GoogleFormulaNode]], _ values: [Value]) -> Value {
@@ -264,7 +320,7 @@ struct GoogleArrayCheck {
             return Int(text)
         }
         if numbers.contains(0) { return source }
-        if !source.isList && !source.isCut { return .one }
+        if !source.isList && !source.isCut && !source.isMissed { return .one }
         return numbers.count > 1 && numbers.allSatisfy { $0 != nil } ? .one : source
     }
 
@@ -319,7 +375,8 @@ struct GoogleArrayCheck {
                 case "BYROW", "BYCOL": true
                 case "REDUCE", "SCAN":
                     index == 0
-                        && (values.first.map { $0.isList || $0.isCut || $0.isRange } ?? true || Self.makesLists(lambda))
+                        && (values.first.map { $0.isList || $0.isCut || $0.isRange || $0.isMissed } ?? true
+                            || Self.makesLists(lambda))
                 default: false
                 }
             set(parameter, isWhole ? .list : .one, in: &context)

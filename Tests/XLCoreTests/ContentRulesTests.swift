@@ -622,6 +622,32 @@ private struct Case {
         let (range, both) = ("SUM(UNIQUE(B1:B3)*C1:C3)", "SUM(_xlfn.UNIQUE(B1:B3)*C1:C3)")
         #expect(try await !reasons(range, both, own, ContentOperation.setArrayFormula).isEmpty)
         #expect(try await !reasons(range, both, "", ContentOperation.setText).isEmpty)
+        // a function that looks up takes the first item of the list in an array formula too
+        for (old, new) in [
+            ("SUM(XLOOKUP(UNIQUE(B1:B3),B1:B3,C1:C3))", "SUM(_xlfn.XLOOKUP(_xlfn.UNIQUE(B1:B3),B1:B3,C1:C3))"),
+            ("SUM(XLOOKUP({1;2},B1:B3,C1:C3)+0)", "SUM(_xlfn.XLOOKUP({1;2},B1:B3,C1:C3)+0)"),
+            ("SUM(VLOOKUP(UNIQUE(B1:B3),B1:C3,2,FALSE))", "SUM(VLOOKUP(_xlfn.UNIQUE(B1:B3),B1:C3,2,FALSE))"),
+            (
+                "SUM(INDEX(C1:C3,XMATCH(UNIQUE(B1:B3),B1:B3)))",
+                "SUM(INDEX(C1:C3,_xlfn.XMATCH(_xlfn.UNIQUE(B1:B3),B1:B3)))"
+            ),
+            (
+                "LET(x,XLOOKUP(UNIQUE(B1:B3),B1:B3,C1:C3),SUM(x))",
+                "_xlfn.LET(_xlpm.x,_xlfn.XLOOKUP(_xlfn.UNIQUE(B1:B3),B1:B3,C1:C3),SUM(_xlpm.x))"
+            ),
+        ] {
+            #expect(GoogleArrayCheck.arrayLoses(new))
+            #expect(try await !reasons(old, new, own, ContentOperation.setArrayFormula).isEmpty, "\(new)")
+            #expect(try await !reasons(old, new, "", ContentOperation.setText).isEmpty, "\(new)")
+        }
+        let (each, one) = (
+            "SUM(INDEX(C1:C3,N(IF(1,MATCH(UNIQUE(B1:B3),B1:B3,0)))))",
+            "SUM(INDEX(C1:C3,N(IF(1,MATCH(_xlfn.UNIQUE(B1:B3),B1:B3,0)))))"
+        )
+        #expect(try await reasons(each, one, own, ContentOperation.setArrayFormula).isEmpty)
+        // the answer of the cells themselves is not summed up
+        #expect(!GoogleArrayCheck.arrayLoses("IFERROR(VLOOKUP(A2:A9,B1:C9,2,FALSE),0)"))
+        #expect(!GoogleArrayCheck.arrayLoses("INDEX(C1:C3,MATCH(1,(A1:A3=1)*(B1:B3=2),0))"))
     }
 
     /// The address stands twice, or in a row of another number: nobody can say which cell the list means.

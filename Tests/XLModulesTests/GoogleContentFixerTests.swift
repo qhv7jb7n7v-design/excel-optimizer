@@ -73,7 +73,7 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
         let data = try Data(contentsOf: Fixtures.url("GSHEET-002/expected.json"))
         let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let books = try #require(json["books"] as? [String: [String: Any]])
-        #expect(books.count == 27)
+        #expect(books.count == 28)
         for (file, book) in books {
             let answer = try await Answer(Fixtures.url("GSHEET-002/\(file)"))
             let proposal = answer.proposal
