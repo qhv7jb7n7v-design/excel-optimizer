@@ -152,8 +152,23 @@ public struct ContentPresenter: Sendable {
             causes: input.causes.prefix(limit).enumerated().map { SimpleItem(id: $0.offset, title: $0.element.text) },
             moreCauses: count > limit ? string(.repairMore, number(count - limit)) : nil,
             section: string(.repairSection), hint: string(.repairHint), signature: signature(input),
-            rows: input.questions.map { row($0, isOn: input.answers.accepted.contains($0.kind)) },
-            footer: string(.repairKeep))
+            rows: input.questions.map {
+                row(
+                    $0, isOn: input.answers.accepted.contains($0.kind), isRevised: input.revised.contains($0.kind))
+            },
+            footer: string(.repairKeep), attention: input.attention)
+    }
+
+    /// Said when the screen comes back by itself; nil: there is nothing to look at.
+    func attentionWords(_ input: RepairInput) -> String? {
+        switch input.attention {
+        case .question(let kind): name(kind) + ". " + string(.repairRevised)
+        case .name(let sheet):
+            input.questions.lazy.flatMap(\.names).first { $0.sheet == sheet }.flatMap { name in
+                name.problem.map { field(name).spoken + ". " + words($0) }
+            }
+        case nil: nil
+        }
     }
 
     private func signature(_ input: RepairInput) -> SimpleQuestionRow? {
@@ -164,14 +179,14 @@ public struct ContentPresenter: Sendable {
             spoken: title + ". " + text)
     }
 
-    private func row(_ question: RepairQuestion, isOn: Bool) -> RepairRow {
+    private func row(_ question: RepairQuestion, isOn: Bool, isRevised: Bool) -> RepairRow {
         let count = question.changes.count
         let text = ([question.kind.words.map { string($0.text) }] + question.additions.map(words))
             .compactMap(\.self).joined(separator: " ")
         return RepairRow(
             id: question.kind, title: title(question.kind, count: count), text: text, isOn: isOn,
             spoken: string(.repairSpoken, .literal(name(question.kind)), .literal(text), number(count)),
-            names: question.names.map(field),
+            notice: isRevised ? string(.repairRevised) : nil, names: question.names.map(field),
             list: list(
                 shownChanges(question, limit: RepairList.rowLimit), count: count,
                 title: string(.repairListShow, number(count)),

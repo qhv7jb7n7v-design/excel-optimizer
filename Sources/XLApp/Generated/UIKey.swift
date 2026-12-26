@@ -571,6 +571,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case repairQuitTitle = "ui.repair.quit.title"
     case repairReadyNothingMore = "ui.repair.ready.nothingMore"
     case repairReadyTitle = "ui.repair.ready.title"
+    case repairRevised = "ui.repair.revised"
     case repairSection = "ui.repair.section"
     case repairSpoken = "ui.repair.spoken"
     case repairStart = "ui.repair.start"

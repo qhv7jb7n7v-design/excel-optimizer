@@ -2321,6 +2321,22 @@
         }
       }
     },
+    "ui.repair.revised": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The new sheet name changed what this line says. Read it and tick it again."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из-за нового имени листа здесь изменились последствия. Прочитайте и отметьте снова."
+          }
+        }
+      }
+    },
     "ui.repair.section": {
       "localizations": {
         "en": {

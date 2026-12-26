@@ -168,10 +168,22 @@ import XLCore
         await model.task?.value
         #expect(isChoosing(model) && stub.repairs.isEmpty)
         #expect(model.answers.accepted == everything.subtracting([.sheetName]))
+        // and the screen says which one and why
+        #expect(model.revised == [.sheetName] && model.attention == .question(.sheetName))
+        let presenter = ContentPresenter(language: .en)
+        let input = model.input(fileName: "Prices.xlsx", causes: [])
+        guard case .choice(let choice)? = presenter.screen(input) else {
+            Issue.record("no choice")
+            return
+        }
+        #expect(choice.rows.filter { $0.notice != nil }.map(\.id) == [.sheetName])
+        #expect(choice.attention == .question(.sheetName))
+        #expect(presenter.attentionWords(input)?.hasPrefix("Shorten sheet names to 31 characters. The new") == true)
         model.perform(.accept(.sheetName, true))
         model.repair()
         await model.task?.value
         #expect(isRepaired(model) && stub.repairs.count == 1)
+        #expect(model.revised.isEmpty && model.attention == nil)
     }
 
     /// A name the core does not take leads back to its field, and another one goes through.
@@ -182,6 +194,9 @@ import XLCore
         await model.task?.value
         #expect(isChoosing(model) && !model.canRepair)
         #expect(model.questions.flatMap(\.names).map(\.problem) == [.taken])
+        #expect(model.attention == .name(RepairSamples.sheet))
+        let said = ContentPresenter(language: .en).attentionWords(model.input(fileName: "x.xlsx", causes: []))
+        #expect(said?.hasSuffix("The workbook already has a sheet with this name.") == true)
         model.perform(.rename(RepairSamples.sheet, "Sales"))
         #expect(model.canRepair)
     }

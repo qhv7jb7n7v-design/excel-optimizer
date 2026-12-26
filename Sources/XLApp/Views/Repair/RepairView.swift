@@ -6,7 +6,32 @@ struct RepairView: View {
     let screen: RepairScreen
     let perform: (RepairAction) -> Void
 
+    @FocusState private var keyboardFocus: RepairAttention?
+    @AccessibilityFocusState private var voiceOverFocus: RepairAttention?
+
+    private var attention: RepairAttention? {
+        if case .choice(let choice) = screen { choice.attention } else { nil }
+    }
+
     var body: some View {
+        ScrollViewReader { proxy in
+            page
+                .onAppear { lead(proxy) }
+                .onChange(of: attention) { lead(proxy) }
+        }
+    }
+
+    /// The screen came back by itself: what has changed is in sight and has the focus.
+    private func lead(_ proxy: ScrollViewProxy) {
+        guard let attention else { return }
+        Task { @MainActor in
+            proxy.scrollTo(attention, anchor: .top)
+            keyboardFocus = attention
+            voiceOverFocus = attention
+        }
+    }
+
+    private var page: some View {
         SimplePage {
             switch screen {
             case .working(let working): RepairWorkingView(working: working)
@@ -21,7 +46,7 @@ struct RepairView: View {
     }
 
     @ViewBuilder private func choice(_ choice: RepairChoiceScreen) -> some View {
-        SimpleHeadline(title: choice.title, isWarning: true)
+        SimpleHeadline(title: choice.title, isWarning: true, takesFocus: choice.attention == nil)
         words(choice.lead)
         if !choice.causes.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
@@ -44,7 +69,9 @@ struct RepairView: View {
                 )
                 .background(Color.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
             }
-            ForEach(choice.rows) { RepairRowView(row: $0, perform: perform) }
+            ForEach(choice.rows) {
+                RepairRowView(row: $0, keyboard: $keyboardFocus, voiceOver: $voiceOverFocus, perform: perform)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(choice.section)

@@ -229,7 +229,7 @@ enum RepairSamples {
     static func input(
         _ state: RepairState, accepted: Set<ConsentKind>? = nil, sheetName: String? = nil, causes: Int = 7,
         isSigned: Bool = false, wasCancelled: Bool = false, hasMacros: Bool = true,
-        language: ReportLanguage = .en
+        revised: Set<ConsentKind> = [], language: ReportLanguage = .en
     ) throws -> RepairInput {
         let proposal: ContentProposal? =
             switch state {
@@ -245,7 +245,8 @@ enum RepairSamples {
         return RepairInput(
             fileName: "Prices.xlsx", state: state, answers: answers, causes: Self.causes(causes, language),
             questions: questions,
-            isSigned: isSigned, wasCancelled: wasCancelled)
+            isSigned: isSigned, wasCancelled: wasCancelled, revised: revised,
+            attention: questions.first { revised.contains($0.kind) }.map { .question($0.kind) })
     }
 
     static func report(

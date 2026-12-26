@@ -45,6 +45,14 @@ public struct RepairCause: Sendable, Equatable {
     }
 }
 
+/// Where the person has to look after "Repair the Workbook" led back to the checkboxes.
+public enum RepairAttention: Sendable, Hashable {
+    /// The tick was taken off: the checkbox says something else now.
+    case question(ConsentKind)
+    /// The core did not take the name in this field.
+    case name(SheetKey)
+}
+
 /// Everything the presenter needs about one moment.
 public struct RepairInput: Sendable {
     public let fileName: String
@@ -57,10 +65,14 @@ public struct RepairInput: Sendable {
     public let isSigned: Bool
     /// "The repair was stopped. Your ticks are still here."
     public let wasCancelled: Bool
+    /// The checkboxes that lost their tick because a new name changed what they say.
+    public let revised: Set<ConsentKind>
+    public let attention: RepairAttention?
 
     public init(
         fileName: String, state: RepairState, answers: RepairAnswers, causes: [RepairCause],
-        questions: [RepairQuestion], isSigned: Bool, wasCancelled: Bool
+        questions: [RepairQuestion], isSigned: Bool, wasCancelled: Bool, revised: Set<ConsentKind> = [],
+        attention: RepairAttention? = nil
     ) {
         self.fileName = fileName
         self.state = state
@@ -69,6 +81,8 @@ public struct RepairInput: Sendable {
         self.questions = questions
         self.isSigned = isSigned
         self.wasCancelled = wasCancelled
+        self.revised = revised
+        self.attention = attention
     }
 }
 
@@ -207,6 +221,8 @@ public struct RepairChoiceScreen: Sendable, Equatable {
     public let rows: [RepairRow]
     /// "Only what you ticked will change…"
     public let footer: String
+    /// Takes the focus when the screen comes back.
+    public let attention: RepairAttention?
 
     public static let causeLimit = 3
 }
@@ -218,6 +234,8 @@ public struct RepairRow: Sendable, Equatable, Identifiable {
     public let text: String
     public let isOn: Bool
     public let spoken: String
+    /// Why the tick is gone.
+    public let notice: String?
     public let names: [RepairNameField]
     public let list: RepairList
 }
