@@ -20,6 +20,8 @@ final class ContentRules {
         case loses(ContentLoss)
         /// It is not what this kind of fix does, whatever was shown.
         case wrong
+        /// It does more to the workbook than the person was told.
+        case hides
     }
 
     let source: ContentBook
@@ -154,8 +156,14 @@ final class ContentRules {
                 case .order: .sortOrder
                 case .braces: .arrayLiteral
                 }
-            return kind == fix.kind ? .loses(rewrite.loss) : .wrong
+            guard kind == fix.kind else { return .wrong }
+            var consequences = rewrite.consequences
+            // Google lets the result grow, an array formula of Excel keeps its cells
+            if before.attributes["t"] == "array" { consequences.insert(.fixedArea) }
+            return consequences.isSubset(of: fix.consequences) ? .loses(rewrite.loss) : .hides
         }
+        // the other cells of an array keep what is written in them, so it has to be there
+        if before.attributes["t"] == "array", source.array(at: address, of: sheet)?.isWhole != true { return .wrong }
         let text = group?.text ?? before.text
         let stand = GoogleFormulaCheck.standIn(text)
         // Google writes no stand-in for more than one cell

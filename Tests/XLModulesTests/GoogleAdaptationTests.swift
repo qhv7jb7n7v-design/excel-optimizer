@@ -10,6 +10,7 @@ private struct Expected {
     let saved: GoogleSaved?
     let isGroup: Bool
     let answer: GoogleAnswer
+    let consequences: Set<ContentConsequence>
 
     init(_ json: [String: Any], isGroup: Bool) throws {
         formula = try #require(json["f"] as? String)
@@ -17,12 +18,15 @@ private struct Expected {
         saved = Self.saved(json["t"] as? String ?? "n", json["v"] as? String)
         let notices = Set(try (json["notices"] as? [String] ?? []).map { try #require(GoogleNotice(rawValue: $0)) })
         let reasons = Set(try (json["reasons"] as? [String] ?? []).map { try #require(GoogleReason(rawValue: $0)) })
+        let closes = json["closes"] as? Bool ?? false
+        consequences = Set(
+            try (json["consequences"] as? [String] ?? []).map { try #require(ContentConsequence(rawValue: $0)) })
         let losses: [String: GoogleLoss] = [
             "none": .none, "noticeable": .noticeable, "formula": .formula, "data": .data,
         ]
         func change(_ result: GoogleAnswer.Change.Result) throws -> GoogleAnswer {
             let loss = try #require(losses[json["loss"] as? String ?? ""])
-            return .change(.init(result: result, loss: loss, reasons: reasons, notices: notices))
+            return .change(.init(result: result, loss: loss, reasons: reasons, notices: notices, closes: closes))
         }
         answer =
             switch json["result"] as? String {
@@ -89,7 +93,7 @@ private func fixtures() throws -> [String: Any] {
 @Suite struct GoogleAdaptationTests {
     @Test func everyFormulaOfTheFixtures() throws {
         let books = try #require(try fixtures()["books"] as? [String: [String: Any]])
-        #expect(books.count == 20)
+        #expect(books.count == 25)
         var count = 0
         for (name, book) in books where book["workbook"] == nil {
             for json in try #require(book["cells"] as? [[String: Any]]) {
@@ -98,6 +102,11 @@ private func fixtures() throws -> [String: Any] {
                 #expect(answer == want.answer, "\(name): \(want.formula)")
                 if case .change(let change) = want.answer {
                     #expect(want.proof == change.loss.checked, "\(name): \(want.formula)")
+                    #expect(change.consequences == want.consequences, "\(name): \(want.formula)")
+                    if case .formula(let new) = change.result {
+                        let rewrite = GoogleFormulaCheck.rewrite(from: want.formula, to: new)
+                        #expect(rewrite?.consequences == want.consequences, "\(name): \(want.formula)")
+                    }
                 }
                 count += 1
             }

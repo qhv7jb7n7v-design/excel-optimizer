@@ -21,6 +21,7 @@ enum GoogleFormulaCheck {
     struct Rewrite: Equatable {
         let loss: ContentLoss
         let step: Step?
+        var consequences: Set<ContentConsequence> = []
     }
 
     /// `IFERROR(__xludf.DUMMYFUNCTION("source"),constant)`: what Google writes for a formula Excel has no function for.
@@ -36,7 +37,8 @@ enum GoogleFormulaCheck {
     static func rewrite(from old: String, to new: String) -> Rewrite? {
         guard let old = GoogleFormulaReader.read(old), let new = GoogleFormulaReader.read(new) else { return nil }
         var match = GoogleFormulaMatch()
-        return match.same(old, new, []) ? Rewrite(loss: match.loss, step: match.step) : nil
+        guard match.same(old, new, []) else { return nil }
+        return Rewrite(loss: match.loss, step: match.step, consequences: match.consequences)
     }
 
     /// The loss of a formula that became a value.
@@ -225,6 +227,7 @@ private struct GoogleFormulaReader {
 private struct GoogleFormulaMatch {
     private(set) var loss = ContentLoss.none
     private(set) var step: GoogleFormulaCheck.Step?
+    private(set) var consequences: Set<ContentConsequence> = []
 
     private typealias Node = GoogleFormulaNode
     private typealias Argument = [GoogleFormulaNode]
@@ -241,6 +244,27 @@ private struct GoogleFormulaMatch {
         """
         TEXTJOIN CONCAT UNIQUE FORMULATEXT VSTACK HSTACK TOCOL TOROW TAKE DROP CHOOSECOLS CHOOSEROWS WRAPROWS WRAPCOLS
         """)
+    /// What the answer of Excel differs in; all other functions of `noticeable` make zeros of blank cells.
+    private static let differences: [String: Set<ContentConsequence>] = [
+        "TEXTJOIN": [.numbersInText], "CONCAT": [.numbersInText], "FORMULATEXT": [.formulaLanguage],
+        "UNIQUE": [.letterCase, .blankIsZero],
+    ]
+    /// The fewest and the most arguments, where Excel does not take any number from one up.
+    private static let limits: [(least: Int, most: Int, names: Set<String>)] = [
+        (1, 1, names("ISFORMULA FORMULATEXT UNICHAR UNICODE ISOWEEKNUM NORM.S.INV")),
+        (1, 3, names("UNIQUE TOCOL TOROW CEILING.MATH FLOOR.MATH")), (1, 4, ["SEQUENCE"]),
+        (
+            2, 2,
+            names(
+                """
+                IFNA DAYS NORM.S.DIST COVARIANCE.P COVARIANCE.S PERCENTILE.EXC PERCENTILE.INC QUARTILE.EXC
+                QUARTILE.INC BYROW BYCOL
+                """)
+        ), (2, 3, names("TAKE DROP WRAPROWS WRAPCOLS RANK.AVG RANK.EQ")), (2, 4, ["XMATCH"]),
+        (2, 255, names("IFS MAP CHOOSECOLS CHOOSEROWS")),
+        (3, 3, names("MAKEARRAY REDUCE SCAN NORM.INV FORECAST.LINEAR")), (3, 6, ["XLOOKUP"]),
+        (3, 255, names("MINIFS MAXIFS SWITCH TEXTJOIN")), (4, 4, ["NORM.DIST"]),
+    ]
     /// Excel does not open a workbook with these written the way of Google.
     private static let closing: Set<String> = ["SORT", "FILTER"]
 
@@ -252,6 +276,15 @@ private struct GoogleFormulaMatch {
         self.loss = max(self.loss, loss)
         self.step = max(self.step ?? step, step)
         return true
+    }
+
+    /// Whether Excel takes this function with so many arguments. `f()` has one, and it is empty.
+    private static func takes(_ name: String, _ arguments: [Argument]) -> Bool {
+        let count = arguments.count == 1 && trimmed(arguments[0]).isEmpty ? 0 : arguments.count
+        let limit = limits.first { $0.names.contains(name) }
+        guard count >= limit?.least ?? 1, count <= limit?.most ?? 255 else { return false }
+        if name == "IFS" { return count.isMultiple(of: 2) }
+        return !(name == "MINIFS" || name == "MAXIFS") || !count.isMultiple(of: 2)
     }
 
     /// - Parameter scope: the parameters seen here, in lower case.
@@ -284,6 +317,7 @@ private struct GoogleFormulaMatch {
                     let end = next + rows[0][0].count
                     guard end <= new.count, Array(new[next..<end]) == rows[0][0] else { return false }
                     next = end
+                    consequences.insert(.blankIsZero)
                     _ = add(.formula, .braces)
                     continue
                 }
@@ -329,8 +363,9 @@ private struct GoogleFormulaMatch {
                 && sameSort(old.arguments, new.arguments, scope)
         }
         if Self.plain.contains(name) || Self.noticeable.contains(name) {
-            guard new.name == "_xlfn." + old.name else { return false }
+            guard new.name == "_xlfn." + old.name, Self.takes(name, new.arguments) else { return false }
             _ = add(Self.noticeable.contains(name) ? .noticeable : .none, .prefix)
+            if Self.noticeable.contains(name) { consequences.formUnion(Self.differences[name] ?? [.blankIsZero]) }
         } else {
             guard new.name == old.name else { return false }
             if name.hasPrefix("_XLFN.") { name = String(name.dropFirst(6)) }
@@ -344,9 +379,13 @@ private struct GoogleFormulaMatch {
                 case "ROUND", "ROUNDUP", "ROUNDDOWN": ([.word("0")], .none)
                 case "CEILING", "FLOOR": ([.word("1")], .none)
                 case "IFERROR": ([.other("\"\"")], .formula)
+                // written with the prefix by somebody else it stays as it is
+                case "IFNA" where new.name != old.name: ([.other("\"\"")], .formula)
+                case "NORM.S.DIST" where new.name != old.name: ([.word("TRUE")], .none)
                 default: nil
                 }
             if let missing {
+                if missing.loss == .formula { consequences.insert(.emptyText) }
                 return new.arguments.count == 2 && new.arguments[1] == missing.argument && add(missing.loss, .argument)
                     && same(old.arguments[0], new.arguments[0], scope)
             }
@@ -359,6 +398,7 @@ private struct GoogleFormulaMatch {
         guard old.count % 2 == 1, let source = new.first, same(old[0], source, scope), add(.noticeable, .prefix) else {
             return false
         }
+        consequences.formUnion([.textOrder, .blankIsZero])
         if old.count == 1 { return new.count == 1 }
         guard new.count == 3 else { return false }
         var columns: [Argument] = []
@@ -447,6 +487,7 @@ private struct GoogleFormulaMatch {
             widths.insert(sizes.reduce(0) { $0 + ($1?.width ?? 0) })
         }
         guard widths.count == 1 else { return false }
+        consequences.insert(.blankIsZero)
         func isRow(_ items: [Argument], _ row: [Argument]) -> Bool {
             items.map(Self.trimmed) == row.map(Self.trimmed)
         }

@@ -34,12 +34,22 @@ def frozen(source, constant):
 REST = '"COMPUTED_VALUE"'
 
 
-def f(before, after, loss, *reasons, v="1", t="n", notices=(), kind="normal", ref=None):
-    """A formula and what it becomes: another one, "value", "error", "unchanged" or "impossible"."""
+SAID = {"emptyText": {"emptyText"}, "sort": {"textOrder", "blankIsZero"}, "sortOrder": {"textOrder", "blankIsZero"},
+        "braces": {"blankIsZero"}, "blankCells": {"blankIsZero"}, "unique": {"letterCase", "blankIsZero"},
+        "numbersInText": {"numbersInText"}, "formulaText": {"formulaLanguage"}}
+CLOSING = {"sort", "sortOrder", "braces", "emptyText", "defaultArgument", "noEquivalent"}
+
+
+def f(before, after, loss, *reasons, v="1", t="n", notices=(), kind="normal", ref=None, closes=None):
+    """A formula and what it becomes: another one, "value", "error", "unchanged" or "impossible".
+
+    closes: Excel does not open the workbook with the old one; None: the reasons say it."""
     words = ("value", "error", "unchanged", "impossible")
     return {"f": before, "t": t, "v": v, "kind": kind, **({"ref": ref} if ref else {}),
             "result": after if after in words else "formula", "after": None if after in words else after,
-            "loss": loss, "reasons": sorted(reasons), "notices": sorted(notices)}
+            "loss": loss, "reasons": sorted(reasons), "notices": sorted(notices),
+            "closes": bool(CLOSING & set(reasons)) if closes is None else closes,
+            "consequences": sorted(set().union(*(SAID.get(r, set()) for r in reasons))) if after not in words else []}
 
 
 def left(before, *notices, **more):
@@ -101,16 +111,16 @@ def build():
     fx("pos_prefix_shared", [f("IFS(B1>1,1,TRUE,0)", X + "IFS(B1>1,1,TRUE,0)", "none", "prefix", kind="shared", ref="A1:A3")],
        "the main formula of a shared group speaks for all of it")
     fx("pos_lambda_scopes", [
-        f("BYROW(Data!C2:C7,LAMBDA(r,SUM(r)))", f"{X}BYROW(Data!C2:C7,{L}({P}r,SUM({P}r)))", "none", "prefix"),
+        f("BYROW(Data!C2:C7,LAMBDA(r,SUM(r)))", f"{X}BYROW(Data!C2:C7,{L}({P}r,SUM({P}r)))", "none", "prefix", closes=True),
         f("MAP(B1:B3,LAMBDA(r,REDUCE(0,B1:B3,LAMBDA(r,v,r+v))+r))",
-          f"{X}MAP(B1:B3,{L}({P}r,{X}REDUCE(0,B1:B3,{L}({P}r,{P}v,{P}r+{P}v))+{P}r))", "none", "prefix"),
+          f"{X}MAP(B1:B3,{L}({P}r,{X}REDUCE(0,B1:B3,{L}({P}r,{P}v,{P}r+{P}v))+{P}r))", "none", "prefix", closes=True),
         f('LET(a,1,b,a+1,a&b&"a")', f'{X}LET({P}a,1,{P}b,{P}a+1,{P}a&{P}b&"a")', "none", "prefix", v='12a', t="str"),
         f("LAMBDA(a,a*3)(Data!C2)", f"{L}({P}a,{P}a*3)(Data!C2)", "none", "prefix"),
         f("LET(x,LET(x,2,x*x),x+1)", f"{X}LET({P}x,{X}LET({P}x,2,{P}x*{P}x),{P}x+1)", "none", "prefix"),
         f("LET(rate,2,Rate*tax)", f"{X}LET({P}rate,2,{P}Rate*tax)", "none", "prefix"),
         f("LAMBDA(a,a)(1)+a", f"{L}({P}a,{P}a)(1)+a", "none", "prefix"),
-        f("SUM(LAMBDA( a , c , a+c )(1,2))", f"SUM({L}( {P}a , {P}c , {P}a+{P}c )(1,2))", "none", "prefix"),
-        f("_xlfn.LAMBDA(a,a*2)(1)", f"{L}({P}a,{P}a*2)(1)", "none", "prefix"),
+        f("SUM(LAMBDA( a , c , a+c )(1,2))", f"SUM({L}( {P}a , {P}c , {P}a+{P}c )(1,2))", "none", "prefix", closes=True),
+        f("_xlfn.LAMBDA(a,a*2)(1)", f"{L}({P}a,{P}a*2)(1)", "none", "prefix", closes=True),
         f("LET(a,a,a)", f"{X}LET({P}a,a,{P}a)", "none", "prefix"),
     ], "every parameter and every mention of it where it is seen; a name outside is a name of the workbook")
     fx("pos_unique_caveat", [
@@ -176,6 +186,31 @@ def build():
              left(X + "UNIQUE(B1:B7)")]
     fx("pos_trace", trace, "an export another program has saved: only what is frozen", google=False)
 
+    fx("pos_without_argument", [
+        f("IFNA(1/0)", X + 'IFNA(1/0,"")', "formula", "emptyText", "prefix", t="e", v="#DIV/0!", closes=False),
+        f("SUM(IFNA(XLOOKUP(9,B1:B3,C1:C3)))", f'SUM({X}IFNA({X}XLOOKUP(9,B1:B3,C1:C3),""))', "formula", "emptyText", "prefix", v="0",
+          closes=False),
+        f("NORM.S.DIST(0)", X + "NORM.S.DIST(0,TRUE)", "none", "defaultArgument", "prefix", v="0.5", closes=False),
+        f("COUNTA(IFERROR(SORT(Data!A1:C6,3,FALSE)))", f'COUNTA(IFERROR({S}(Data!A1:C6,3,-1),""))', "formula", "emptyText", "sort",
+          "sortOrder", v="18"),
+        f("COUNTA(IFERROR({Data!A1:A3;Data!B1:B3}))", f'COUNTA(IFERROR({X}VSTACK(Data!A1:A3,Data!B1:B3),""))', "formula", "emptyText",
+          "braces", v="6"),
+        f("SUM(TAKE(Data!A1:A6,2))", f"SUM({X}TAKE(Data!A1:A6,2))", "noticeable", "blankCells", v="3"),
+    ], "the empty text is told of whatever else the formula needs; IFNA and NORM.S.DIST do not keep the workbook closed")
+    whole = f("FILTER(Data!A1:A6,Data!B1:B6)", "value", "formula", "noEquivalent", kind="array", ref="A1:C1", v="1")
+    whole["more"] = [B.cell("B1", v="2"), B.cell("C1", t="str", v="x")]
+    fx("pos_whole_array", [whole], "every cell of the array has its value, so the formula may go")
+
+    fx("neg_argument_count", [
+        left("DAYS(A1)", "arguments", t="e", v="#N/A"), left("IFS(A1>1,1,2)", "arguments"), left("MINIFS(A1:A3,B1:B3)", "arguments"),
+        left("XLOOKUP(1,B1:B3)", "arguments"), left("IFNA(A1,1,2)", "arguments"), left("XOR()", "arguments"),
+        left("SUM(SEQUENCE(3),COVARIANCE.S(A1:A3))", "arguments"), left(X + "IFNA(A1)"),
+        f("ROUND(DAYS(A1))", "value", "formula", "noEquivalent"),
+    ], "with the prefix Excel would not open the workbook, without it the cell shows an error as in Google")
+    half, short = (f("FILTER(Data!A1:A6,Data!B1:B6)", "impossible", None, kind="array", ref=f"A{i}:B{i}", v="1") for i in (1, 2))
+    half["more"] = [B.cell("B1", t="e", v="#N/A")]
+    fx("neg_array_half", [half, short], "an array with an error, and one with a cell that is not there: no value to keep",
+       workbook="the other cells")
     fx("neg_sort_computed", [
         f("SUM(SORT(Data!A1:C6,A1,TRUE))", "impossible", None, v="#N/A", t="e"),
         f("SUM(FILTER(A1:A3,B1:B3,C1:C3))", "impossible", None, v=None),
@@ -220,6 +255,8 @@ def build():
     fx("neg_wrapper_asked", [left(frozen("QUERY(A1)", "1")), f("ISFORMULA(A1)", X + "ISFORMULA(A1)", "none", "prefix", t="b", v="1"),
                              f(frozen("QUERY(A2)", "3"), "value", "formula", "frozen", v="3")],
        "A2 would answer FALSE", workbook=stays)
+    fx("neg_wrapper_asked_by_name", [left(frozen("QUERY(A1)", "1"))], "GET.CELL answers with the formula of any cell",
+       names=M.dn("asks", "GET.CELL(6,Data!$A$1)"), workbook=stays)
     fx("neg_not_google", [left("SORT(Data!C1:C6)"), left("UNIQUE(Data!B1:B6)"), left("ROUND(A1)")], "no sign of Google: not our workbook",
        google=False, workbook="the origin")
 
@@ -246,6 +283,15 @@ def build():
     damaged("ROUND(A1)", "ROUND(A1,1)", "another argument")
     damaged("CEILING(A1)", "CEILING(A1,0)", "another argument")
     damaged("IFERROR(A1)", "IFERROR(A1,0)", "another argument")
+    damaged("IFNA(A1)", X + "IFNA(A1)", "Excel wants two arguments")
+    damaged("IFNA(A1)", X + "IFNA(A1,0)", "another argument")
+    damaged("NORM.S.DIST(A1)", X + "NORM.S.DIST(A1)", "Excel wants two arguments")
+    damaged("NORM.S.DIST(A1)", X + "NORM.S.DIST(A1,FALSE)", "another argument")
+    damaged("DAYS(A1)", X + "DAYS(A1)", "Excel wants two arguments")
+    damaged("IFS(A1,1,2)", X + "IFS(A1,1,2)", "no pairs")
+    damaged("MINIFS(A1:A3,B1:B3)", X + "MINIFS(A1:A3,B1:B3)", "no pairs")
+    damaged("UNICODE(A1,1)", X + "UNICODE(A1,1)", "one argument too many")
+    damaged("XOR()", X + "XOR()", "no argument")
     damaged("ROUND(A1)", "ROUND(A1)", "left as it is, and the workbook does not open")
     damaged("ROUND(A1,2)", "ROUND(A1,0)", "nothing was missing")
     damaged("MINIFS(A1:A3,B1:B3,1)", X + "MAXIFS(A1:A3,B1:B3,1)", "another function")
@@ -261,7 +307,7 @@ def build():
     policy = lambda which, item: POLICIES.append({"policy": which, **item})
     policy("frozenKept", left(frozen("QUERY(A1)", "1"), "frozenKept"))
     policy("frozenKept", left(frozen(REST, "1"), "frozenKept"))
-    policy("differingByValue", f("SUM(SORT(A1:A3))", "value", "formula", "byPolicy"))
+    policy("differingByValue", f("SUM(SORT(A1:A3))", "value", "formula", "byPolicy", closes=True))
     policy("differingByValue", f("UNIQUE(A1:A3)", "value", "formula", "byPolicy"))
     policy("differingByValue", f("SUM(SORT(A1:A3))", f"SUM({S}(A1:A3))", "noticeable", "sort", t="e", v="#N/A"))
     policy("differingByValue", f("MINIFS(A1:A3,B1:B3,1)", X + "MINIFS(A1:A3,B1:B3,1)", "none", "prefix"))

@@ -250,6 +250,7 @@ private struct ContentCheck {
     private mutating func judge(_ verdict: ContentRules.Verdict, _ fix: Int32, _ part: PartName?) {
         switch verdict {
         case .wrong: fail(.otherText, part, fix)
+        case .hides: fail(.heavierLoss, part, fix)
         case .loses(let loss): losses[Int(fix)] = max(losses[Int(fix)], loss)
         }
     }

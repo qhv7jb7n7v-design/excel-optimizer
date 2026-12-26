@@ -40,7 +40,7 @@ private struct NoAudit: ResultAudit {
         }
         let believed = liar.believed.withLock { $0 }.sorted()
         #expect(believed.isEmpty, "\(believed.count): \(believed)")
-        #expect(liar.told.withLock { $0.count } == Lie.allCases.count)
+        #expect(liar.told.withLock { $0.count } == Lie.allCases.count - Lie.ofGoogle.count)
         #expect(liar.kinds.withLock { $0.count } >= 30)
     }
 }

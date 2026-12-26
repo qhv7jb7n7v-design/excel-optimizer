@@ -57,7 +57,7 @@ private func names(in folder: URL) -> [String] {
     @Test func everyBookOfTheFixtures() async throws {
         let books = try FileManager.default.contentsOfDirectory(atPath: fixture("GSHEET-002"))
             .filter { $0.hasSuffix(".xlsx") && !$0.hasSuffix(".after.xlsx") }.sorted()
-        #expect(books.count == 20)
+        #expect(books.count == 25)
         let kinds = "record,google-difference,formula-rewritten,formula-to-value,error-value"
         var written = 0
         for name in books {
@@ -145,7 +145,7 @@ private func names(in folder: URL) -> [String] {
     }
 
     /// Whichever command a person takes, neither sends to the other one.
-    @Test func bothCommandsShowOneList() async throws {
+    @Test func bothCommandsTellTheSame() async throws {
         func both(_ arguments: [String]) async -> [Outcome] {
             var outcomes: [Outcome] = []
             for command in ["repair", "adapt"] {
@@ -158,7 +158,9 @@ private func names(in folder: URL) -> [String] {
         try await withFolder { folder in
             let book = fixture("MIXED-001/pos_two_modules.xlsx")
             let shown = await both([book])
-            #expect(shown.allSatisfy { $0.exitCode == 0 && $0.output == shown[0].output })
+            // the same list, but for the formula Excel opens the workbook with
+            #expect(shown.allSatisfy { $0.exitCode == 0 && text($0).contains("[formula-rewritten] ") })
+            #expect(!text(shown[0]).contains("MINIFS") && text(shown[1]).contains("MINIFS"))
             #expect(text(shown[0]).hasPrefix("Excel may not open this workbook\n"))
             #expect(text(shown[0]).contains("[address] ") && text(shown[0]).contains("[formula-rewritten] "))
             #expect(!text(shown[0]).contains("ui."))

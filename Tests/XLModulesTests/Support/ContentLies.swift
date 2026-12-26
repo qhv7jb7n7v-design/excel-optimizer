@@ -8,6 +8,10 @@ import Synchronization
 enum Lie: String, CaseIterable {
     case silentBefore, silentAfter, wrongBefore, wrongAfter, wrongPlace, wrongSheet, wrongCells, wrongCount, vaguePlace
     case onePlaceMore, onePlaceLess, noMentions, emptyMentions, lossDown, notRecalculated
+    case noConsequences, otherValues, oneValueLess
+
+    /// Of what only the changes of GSHEET-002 say.
+    static let ofGoogle: Set<Lie> = [.noConsequences, .otherValues, .oneValueLess]
 
     /// nil: the line has nothing of the kind to lie about.
     func told(_ fix: ContentFix) -> ContentFix? {
@@ -53,6 +57,10 @@ enum Lie: String, CaseIterable {
             return mentions.isEmpty ? nil : make(fix, mentions: mentions)
         case .lossDown:
             return ContentLoss(rawValue: fix.loss.rawValue - 1).map { make(fix, loss: $0) }
+        case .noConsequences: return fix.consequences.isEmpty ? nil : make(fix, consequences: [])
+        case .otherValues:
+            return fix.values.isEmpty ? nil : make(fix, values: fix.values.dropLast() + [.number("77")])
+        case .oneValueLess: return fix.values.count < 2 ? nil : make(fix, values: fix.values.dropLast())
         case .notRecalculated: return fix.recalculates ? make(fix, recalculates: false) : nil
         }
     }
@@ -60,12 +68,14 @@ enum Lie: String, CaseIterable {
     private func make(
         _ fix: ContentFix, place: ContentPlace? = nil, alsoAt: [ContentPlace]? = nil,
         before: SensitiveText?? = .none, after: SensitiveText?? = .none, loss: ContentLoss? = nil,
-        recalculates: Bool? = nil, mentions: [ContentMention]? = nil
+        recalculates: Bool? = nil, mentions: [ContentMention]? = nil,
+        consequences: Set<ContentConsequence>? = nil, values: [ContentValue]? = nil
     ) -> ContentFix {
         ContentFix(
             id: fix.id, place: place ?? fix.place, alsoAt: alsoAt ?? fix.alsoAt, before: before ?? fix.before,
             after: after ?? fix.after, loss: loss ?? fix.loss, input: fix.input,
-            recalculates: recalculates ?? fix.recalculates, mentions: mentions ?? fix.mentions, edits: fix.edits)
+            recalculates: recalculates ?? fix.recalculates, mentions: mentions ?? fix.mentions,
+            consequences: consequences ?? fix.consequences, values: values ?? fix.values, edits: fix.edits)
     }
 }
 

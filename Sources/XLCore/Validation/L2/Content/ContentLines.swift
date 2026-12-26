@@ -85,6 +85,8 @@ final class ContentLines {
     private var isFalse: [Bool]
     /// The texts are true, the place is not.
     private var isElsewhere: [Bool]
+    /// The first values that took the place of a formula of several cells.
+    private var values: [Int: [(cell: CellAddress, value: ContentValue)]] = [:]
     /// Old texts of cells that are in the list of strings: the fix and the number.
     private var strings: [(fix: Int, string: Int)] = []
     /// For tests: the lines as they should be.
@@ -111,7 +113,7 @@ final class ContentLines {
         truth?[number] = ContentFix(
             id: known.id, place: known.place, alsoAt: known.alsoAt, before: text(before, known.before),
             after: text(after, known.after), loss: known.loss, input: known.input, recalculates: known.recalculates,
-            mentions: known.mentions, edits: known.edits)
+            mentions: known.mentions, consequences: known.consequences, values: known.values, edits: known.edits)
     }
 
     // MARK: cells
@@ -187,6 +189,43 @@ final class ContentLines {
         // every cell has a value of its own, and there is not one text for them
         if new.formula == nil, array == nil, (group?.count ?? 1) == 1 { after = Self.shown(new) }
         note(number, before: before, after: after)
+        guard !fixes[number].values.isEmpty else { return }
+        guard new.formula == nil else {
+            isFalse[number] = true
+            return
+        }
+        if array != nil {
+            values[number] = source.array(at: address, of: part)?.first ?? []
+        } else {
+            add(address, new.inline == nil ? ArrayFormulas.value(new.value, type: new.type) : nil, to: number)
+        }
+    }
+
+    /// Row by row, whatever the order of the file.
+    private func add(_ cell: CellAddress, _ value: ContentValue?, to number: Int) {
+        guard let value else {
+            isFalse[number] = true
+            return
+        }
+        ArrayFormulas.add(cell, value, to: &values[number, default: []])
+    }
+
+    /// Whether the values the line shows are those of its first cells.
+    private func checkValues() {
+        for (number, fix) in fixes.enumerated() where !fix.values.isEmpty {
+            if !(values[number] ?? []).map(\.value).elementsEqual(fix.values, by: Self.isSame) {
+                isFalse[number] = true
+            }
+        }
+    }
+
+    private static func isSame(_ a: ContentValue, _ b: ContentValue) -> Bool {
+        switch (a, b) {
+        case (.number(let a), .number(let b)), (.error(let a), .error(let b)): isSameText(a, b)
+        case (.text(let a), .text(let b)): isSameText(a.value, b.value)
+        case (.boolean(let a), .boolean(let b)): a == b
+        default: false
+        }
     }
 
     /// A cell that is no text of its own: the number, the word of an error, TRUE.
@@ -441,6 +480,7 @@ final class ContentLines {
             check(number, own)
         }
         let texts = source.strings(Set(strings.map(\.string)))
+        checkValues()
         for (number, string) in strings {
             note(number, before: .shown(texts[string]), after: Text(truths: [], isNeeded: false, isTrue: { _ in true }))
         }
@@ -463,7 +503,7 @@ final class ContentLines {
             truth?[number] = ContentFix(
                 id: known.id, place: place, alsoAt: Array(said.dropFirst()), before: known.before, after: known.after,
                 loss: known.loss, input: known.input, recalculates: known.recalculates, mentions: known.mentions,
-                edits: known.edits)
+                consequences: known.consequences, values: known.values, edits: known.edits)
         }
         guard !spots.isEmpty || own.isNowhere else { return }
         isFound[number] = true

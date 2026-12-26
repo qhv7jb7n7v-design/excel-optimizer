@@ -30,6 +30,38 @@ enum GoogleFormulaTable {
         return table
     }()
 
+    /// Fewer or more arguments than Excel takes: it would not open the workbook with such a formula and the prefix.
+    /// Without it the workbook opens and the cell shows an error, as it did in Google.
+    static func takes(_ name: String, _ count: Int) -> Bool {
+        switch name {
+        // pairs, one more in front
+        case "MINIFS", "MAXIFS": return count >= 3 && count % 2 == 1
+        case "IFS": return count >= 2 && count % 2 == 0
+        default: return (counts[name] ?? 1...255).contains(count)
+        }
+    }
+
+    /// The others take from 1 to 255. After the defaults have been added.
+    private static let counts: [String: ClosedRange<Int>] = {
+        var table: [String: ClosedRange<Int>] = [:]
+        func add(_ range: ClosedRange<Int>, _ names: String) {
+            for name in names.split(separator: " ") { table[String(name)] = range }
+        }
+        add(1...1, "FORMULATEXT ISFORMULA ISOWEEKNUM NORM.S.INV UNICHAR UNICODE")
+        add(1...3, "CEILING.MATH FLOOR.MATH TOCOL TOROW UNIQUE")
+        add(1...4, "SEQUENCE")
+        add(2...2, "BYCOL BYROW COVARIANCE.P COVARIANCE.S DAYS IFNA NORM.S.DIST PERCENTILE.EXC PERCENTILE.INC")
+        add(2...2, "QUARTILE.EXC QUARTILE.INC")
+        add(2...3, "DROP RANK.AVG RANK.EQ TAKE WRAPCOLS WRAPROWS")
+        add(2...4, "XMATCH")
+        add(2...255, "CHOOSECOLS CHOOSEROWS MAP")
+        add(3...3, "FORECAST.LINEAR MAKEARRAY NORM.INV REDUCE SCAN")
+        add(3...6, "XLOOKUP")
+        add(3...255, "SWITCH TEXTJOIN")
+        add(4...4, "NORM.DIST")
+        return table
+    }()
+
     static let sortPrefix = "_xlfn._xlws."
 
     /// The second argument Google lets out and Excel does not.
@@ -37,6 +69,8 @@ enum GoogleFormulaTable {
         "ROUND": ("0", .none, .defaultArgument), "ROUNDUP": ("0", .none, .defaultArgument),
         "ROUNDDOWN": ("0", .none, .defaultArgument), "CEILING": ("1", .none, .defaultArgument),
         "FLOOR": ("1", .none, .defaultArgument), "IFERROR": ("\"\"", .formula, .emptyText),
+        // with the prefix; the function of Google is the cumulative one and has no other form
+        "IFNA": ("\"\"", .formula, .emptyText), "NORM.S.DIST": ("TRUE", .none, .defaultArgument),
     ]
 
     /// The values of `<v>` with `t="e"`: ECMA-376 Part 1, 18.17.3. `#ERROR!` is a word of Google only.

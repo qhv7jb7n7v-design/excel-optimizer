@@ -10,10 +10,15 @@ public struct GoogleContentFixer: ContentFixer {
     public let id = ModuleID(rawValue: "GSHEET-002")
     public let mode = ContentMode.adapt
     private let policy: GooglePolicy
+    /// Only the formulas that keep Excel from opening the workbook; the others are not told of.
+    private let isRepair: Bool
 
     public init() { self.init(policy: GooglePolicy()) }
 
-    init(policy: GooglePolicy) { self.policy = policy }
+    init(policy: GooglePolicy = GooglePolicy(), isRepair: Bool = false) {
+        self.policy = policy
+        self.isRepair = isRepair
+    }
 
     public func propose(
         _ package: any ReadOnlyPackage, context: AnalysisContext, answers: ContentAnswers
@@ -41,9 +46,10 @@ public struct GoogleContentFixer: ContentFixer {
         }
         let limits = context.limits
         let effective = policy
+        let isRepair = isRepair
         let sheets = try await forEachPart(entries.compactMap(\.part), width: limits.maxConcurrentPartReads) { part in
             try UseScanner.read(part, package) {
-                let pass = GoogleSheetPass(policy: effective, isExport: isExport)
+                let pass = GoogleSheetPass(policy: effective, isExport: isExport, isRepair: isRepair)
                 _ = try readXML(
                     package.stream(part), vocabulary: GoogleSheetPass.vocabulary, limits: limits, handler: pass)
                 return pass.finish()
@@ -196,6 +202,8 @@ struct GooglePlaces {
         if name.name.lowercased().hasSuffix("dummyfunction") { namesStandIn = true }
         // whose cell a reference of a name means depends on the cell that uses the name
         asked.add(name.body, isFixed: false)
+        // `GET.CELL(6,…)` and the like answer with the formula of whatever cell the name is asked about
+        if name.body.lowercased().contains("get.") { asked.isAnywhere = true }
         guard isExport else { return }
         let place = SensitiveText(value: name.name, sensitivity: .userName)
         switch Self.verdict(on: name.body) {
@@ -234,9 +242,7 @@ struct GooglePlaces {
         switch GoogleFormulaAdapter.answer(to: formula, saved: nil) {
         case .impossible: return .closes
         case .change(let change):
-            guard change.reasons.isDisjoint(with: [.sort, .sortOrder, .braces, .defaultArgument, .emptyText]) else {
-                return .closes
-            }
+            guard !change.closes else { return .closes }
             // `MINIFS` in a rule: the workbook opens, the rule does not work
             return .opens(Set(change.notices.map(Remark.init)).union([Remark(.formula, .outsideCells)]))
         case .unchanged(let notices): return .opens(Set(notices.map(Remark.init)))
@@ -255,6 +261,8 @@ struct GoogleSheet: Sendable {
         let formula: String
         let saved: GoogleSaved?
         var change: GoogleAnswer.Change
+        /// Of a group that gives up its formula: the saved values of its first cells.
+        var values: [ContentValue] = []
     }
 
     /// The formulas one remark is about. A book may have it in every row, so not all are kept one by one.
@@ -364,7 +372,8 @@ private struct GoogleFixList {
                         place: .cells(sheet: key, name: name, range: area, count: count),
                         before: SensitiveText(value: found.before, sensitivity: .content),
                         after: found.after.map { SensitiveText(value: $0, sensitivity: .content) },
-                        loss: Self.loss(found.change.loss), edits: found.edits(in: part))
+                        loss: Self.loss(found.change.loss), consequences: found.consequences, values: found.shown,
+                        edits: found.edits(in: part))
                 ))
         }
         // the only row out of order is that of the rest
@@ -450,6 +459,20 @@ extension GoogleSheet.Found {
         }
     }
 
+    /// Of a value nothing of the formula stays.
+    fileprivate var consequences: Set<ContentConsequence> {
+        guard case .formula = change.result else { return [] }
+        return change.consequences.union(area == nil ? [] : [.fixedArea])
+    }
+
+    fileprivate var shown: [ContentValue] {
+        switch change.result {
+        case .formula: []
+        case .savedError(let error): [.error(error)]
+        case .savedValue: values.isEmpty ? [saved.flatMap(ContentValue.init)].compactMap(\.self) : values
+        }
+    }
+
     fileprivate func edits(in part: PartName) -> [ContentEdit] {
         switch change.result {
         case .formula(let text): [ContentEdit(part: part, site: .cell(cell, .formula), .setText(text))]
@@ -459,6 +482,17 @@ extension GoogleSheet.Found {
                 ContentEdit(part: part, site: .cell(cell, .formula), .remove),
                 ContentEdit(part: part, site: .cell(cell, .type), .setText("e")),
             ]
+        }
+    }
+}
+
+extension ContentValue {
+    fileprivate init?(_ saved: GoogleSaved) {
+        switch saved {
+        case .number(let text): self = .number(text)
+        case .text(let text): self = .text(SensitiveText(value: text, sensitivity: .content))
+        case .boolean(let value): self = .boolean(value)
+        case .error(let text): self = .error(text)
         }
     }
 }
@@ -498,13 +532,47 @@ private final class GoogleSheetPass: XMLEventHandler {
         let formula: String
         let saved: GoogleSaved?
         var cells: [CellAddress] = []
+        var values = FirstValues()
         /// Every cell of the group has a value to keep.
         var isSaved = true
     }
 
+    /// The values of the first cells of a group, row by row.
+    private struct FirstValues {
+        private var found: [(cell: CellAddress, value: ContentValue?)] = []
+
+        mutating func add(_ cell: CellAddress, _ value: ContentValue?) {
+            let index = found.firstIndex { cell < $0.cell } ?? found.count
+            guard index < ContentFix.shownValues else { return }
+            found.insert((cell, value), at: index)
+            if found.count > ContentFix.shownValues { found.removeLast() }
+        }
+
+        /// Empty when one of them is not at hand.
+        var all: [ContentValue] {
+            let values = found.compactMap(\.value)
+            return values.count == found.count ? values : []
+        }
+    }
+
+    /// An array formula that is to give up its formula: every cell of it has to have a value first.
+    private struct ArrayResult {
+        let area: CellArea
+        let found: GoogleSheet.Found
+        var values = FirstValues()
+        var count = 0
+        var last: CellAddress?
+        var isWhole = true
+    }
+
     private let policy: GooglePolicy
     private let isExport: Bool
+    private let isRepair: Bool
     private var sheet = GoogleSheet()
+    private var arrays: [ArrayResult] = []
+    /// By column: the array whose cells may still come.
+    private var arrayColumns: [Int: Int] = [:]
+    private var arrayCells = 0
     private var shared: [Shared] = []
     /// By `si`: the last one, a later group may take the number of an earlier one.
     private var open: [String: Int] = [:]
@@ -517,9 +585,10 @@ private final class GoogleSheetPass: XMLEventHandler {
     private var text: String?
     private var saved: String?
 
-    init(policy: GooglePolicy, isExport: Bool) {
+    init(policy: GooglePolicy, isExport: Bool, isRepair: Bool) {
         self.policy = policy
         self.isExport = isExport
+        self.isRepair = isRepair
     }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
@@ -545,7 +614,7 @@ private final class GoogleSheetPass: XMLEventHandler {
             default: group = .array(attribute(Self.area).flatMap(KeepAreas.area))
             }
             return .collectText
-        case Self.valueID where text != nil: return .collectText
+        case Self.valueID where text != nil || array != nil: return .collectText
         case let other where Self.otherIDs.contains(other): return .collectText
         default: break
         }
@@ -568,8 +637,42 @@ private final class GoogleSheetPass: XMLEventHandler {
     }
 
     func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
-        if name == Self.cellID, let text { finishCell(text) }
+        guard name == Self.cellID else { return .proceed }
+        if let text { finishCell(text) }
+        // the first cell of an array is one of its cells
+        if let address, let array { take(address, into: array) }
+        address = nil
         return .proceed
+    }
+
+    /// The array that is waiting for the value of this cell.
+    private var array: Int? {
+        guard !arrays.isEmpty, let address, let index = arrayColumns[address.column],
+            arrays[index].area.firstRow...arrays[index].area.lastRow ~= address.row
+        else { return nil }
+        return index
+    }
+
+    private func take(_ cell: CellAddress, into index: Int) {
+        arrays[index].count += 1
+        arrays[index].values.add(cell, savedValue.flatMap(ContentValue.init))
+        // a text of the list of strings is a value too, only not at hand
+        let isInOrder = arrays[index].last.map { $0 < cell } ?? true
+        if saved == nil || cellType == "e" || !isInOrder { arrays[index].isWhole = false }
+        arrays[index].last = cell
+    }
+
+    /// The formula goes, and what it has calculated stays in the cells: only when it is all there.
+    private func wait(for found: GoogleSheet.Found, in area: CellArea) {
+        arrayCells += area.cellCount
+        // too much to be a result of Google: no answer rather than half of one
+        guard arrayCells <= ContentEdit.maximumCount else { return refuse(found) }
+        for column in area.firstColumn...area.lastColumn { arrayColumns[column] = arrays.count }
+        arrays.append(ArrayResult(area: area, found: found))
+    }
+
+    private func refuse(_ found: GoogleSheet.Found) {
+        if found.change.closes { sheet.impossible.append(found.cell) }
     }
 
     private func finishCell(_ formula: String) {
@@ -583,7 +686,12 @@ private final class GoogleSheetPass: XMLEventHandler {
             }
             // a cell without its group has no formula anyone knows
             guard let index = open[number] else { return }
-            if let address { shared[index].cells.append(address) } else { sheet.isUnclear = true }
+            if let address {
+                shared[index].cells.append(address)
+                shared[index].values.add(address, value.flatMap(ContentValue.init))
+            } else {
+                sheet.isUnclear = true
+            }
             switch value {
             case .number, .text, .boolean: break
             case .error, nil: shared[index].isSaved = false
@@ -604,7 +712,7 @@ private final class GoogleSheetPass: XMLEventHandler {
 
     private func judge(
         _ formula: String, _ value: GoogleSaved?, at address: CellAddress?, isGroup: Bool, area: CellArea? = nil,
-        cells: [CellAddress]? = nil, isSaved: Bool = true
+        cells: [CellAddress]? = nil, isSaved: Bool = true, values: [ContentValue] = []
     ) {
         guard isExport || formula.contains("DUMMYFUNCTION"), edits <= ContentEdit.maximumCount else { return }
         if !isExport, GoogleFrozenFormula(formula) == nil {
@@ -615,6 +723,8 @@ private final class GoogleSheetPass: XMLEventHandler {
             return
         }
         var answer = GoogleFormulaAdapter.answer(to: formula, saved: value, isGroup: isGroup, policy: policy)
+        // the workbook opens with it, so the repair has nothing to say of it
+        if isRepair, case .change(let change) = answer, !change.closes { answer = .unchanged(change.notices) }
         if case .unchanged(let notices) = answer {
             note(notices, formula, cells ?? [address].compactMap(\.self), area)
             return
@@ -626,10 +736,10 @@ private final class GoogleSheetPass: XMLEventHandler {
         if let cells, cells.count > 1 {
             // the ranges of the other cells may differ in size from those of the first one: `{$A$1:A1;B1}`
             if case .change(let change) = answer, change.reasons.contains(.braces) {
-                answer = .change(.init(result: .savedValue, loss: .formula, reasons: [.noEquivalent]))
+                answer = .change(.init(result: .savedValue, loss: .formula, reasons: [.noEquivalent], closes: true))
             }
             if case .change(let change) = answer, change.result == .savedValue, !isSaved {
-                answer = change.reasons.contains(.byPolicy) ? .unchanged([]) : .impossible
+                answer = change.closes ? .impossible : .unchanged([])
             }
         }
         switch answer {
@@ -642,7 +752,9 @@ private final class GoogleSheetPass: XMLEventHandler {
                 return
             }
             let found = GoogleSheet.Found(
-                cell: address, cells: cells ?? [address], area: area, formula: formula, saved: value, change: change)
+                cell: address, cells: cells ?? [address], area: area, formula: formula, saved: value, change: change,
+                values: values)
+            if let area, change.result == .savedValue, area.cellCount > 1 { return wait(for: found, in: area) }
             sheet.found.append(found)
             // of a value nothing of the formula stays
             if case .formula = change.result { note(change.notices, formula, found.cells, area) }
@@ -679,7 +791,17 @@ private final class GoogleSheetPass: XMLEventHandler {
     func finish() -> GoogleSheet {
         for group in shared {
             judge(
-                group.formula, group.saved, at: group.cell, isGroup: true, cells: group.cells, isSaved: group.isSaved)
+                group.formula, group.saved, at: group.cell, isGroup: true, cells: group.cells, isSaved: group.isSaved,
+                values: group.values.all)
+        }
+        for array in arrays {
+            guard array.isWhole, array.count == array.area.cellCount else {
+                refuse(array.found)
+                continue
+            }
+            var found = array.found
+            found.values = array.values.all
+            sheet.found.append(found)
         }
         sheet.found.sort { $0.cell < $1.cell }
         return sheet

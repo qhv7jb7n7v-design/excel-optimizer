@@ -30,7 +30,7 @@ enum GoogleReason: String, CaseIterable, Sendable {
     case prefix
     /// I5: `ROUND(x)`.
     case defaultArgument
-    /// I6: `IFERROR(x)`. The blank cell of Google becomes an empty text.
+    /// I6: `IFERROR(x)`, `IFNA(x)`. The blank cell of Google becomes an empty text.
     case emptyText
     /// I1: the order of texts and blanks may differ.
     case sort
@@ -58,6 +58,20 @@ enum GoogleReason: String, CaseIterable, Sendable {
     case byPolicy
 }
 
+extension GoogleReason {
+    var consequences: Set<ContentConsequence> {
+        switch self {
+        case .emptyText: [.emptyText]
+        case .sort, .sortOrder: [.textOrder, .blankIsZero]
+        case .braces, .blankCells: [.blankIsZero]
+        case .unique: [.letterCase, .blankIsZero]
+        case .numbersInText: [.numbersInText]
+        case .formulaText: [.formulaLanguage]
+        case .prefix, .defaultArgument, .noEquivalent, .frozenRest, .frozen, .frozenError, .byPolicy: []
+        }
+    }
+}
+
 /// What is left as it is, for the list of places a person has to look at.
 enum GoogleNotice: String, CaseIterable, Sendable {
     /// Question 1 answered with «only show».
@@ -74,6 +88,8 @@ enum GoogleNotice: String, CaseIterable, Sendable {
     case unknownFunction
     /// The brackets do not match or stand too deep.
     case unreadable
+    /// Fewer arguments than Excel wants, or more: an error in Google too.
+    case arguments
     /// II5.
     case textFormat
 
@@ -85,7 +101,7 @@ enum GoogleNotice: String, CaseIterable, Sendable {
         case .parameters: (.formula, .notChecked)
         case .googleFunction: (.googleFunction, .noEquivalent)
         case .image: (.image, .noEquivalent)
-        case .unknownFunction: (.googleFunction, .notChecked)
+        case .unknownFunction, .arguments: (.googleFunction, .notChecked)
         case .unreadable: (.formula, .unreadable)
         case .textFormat: (.textFormat, .dependsOnLanguage)
         }
@@ -106,6 +122,13 @@ enum GoogleAnswer: Equatable, Sendable {
         var loss: GoogleLoss
         var reasons: Set<GoogleReason>
         var notices: Set<GoogleNotice> = []
+        /// Excel does not open the workbook with the formula as it is.
+        var closes = false
+
+        /// Of the formula itself, wherever it stands. `fixedArea` is a matter of the cell.
+        var consequences: Set<ContentConsequence> {
+            reasons.reduce(into: []) { $0.formUnion($1.consequences) }
+        }
     }
 
     case unchanged(Set<GoogleNotice>)

@@ -25,7 +25,20 @@ GOOGLE = set("""ARRAYFORMULA ARRAY_CONSTRAIN COUNTUNIQUE COUNTUNIQUEIFS FLATTEN 
 IMPORTHTML IMPORTRANGE IMPORTXML ISEMAIL ISURL ISDATE JOIN QUERY REGEXMATCH SORTN SPARKLINE SPLIT IMAGE""".split())
 # functions of Excel that neither table of the card has, as far as the open workbooks and the fixtures go
 UNKNOWN = {"REGEXEXTRACT", "REGEXREPLACE", "SORTBY", "EXPAND", "RANDARRAY", "TEXTSPLIT", "NUMBERVALUE", "SHEET", "AGGREGATE"}
-MISSING = {"ROUND": "0", "ROUNDUP": "0", "ROUNDDOWN": "0", "CEILING": "1", "FLOOR": "1"}
+MISSING = {"ROUND": "0", "ROUNDUP": "0", "ROUNDDOWN": "0", "CEILING": "1", "FLOOR": "1", "NORM.S.DIST": "TRUE"}
+EMPTY = {"IFERROR", "IFNA"}
+# how many arguments Excel takes, in the words of its own help; the others take one or more
+COUNT = {"NORM.DIST": (4, 4), "XLOOKUP": (3, 6), "XMATCH": (2, 4), "SEQUENCE": (1, 4)}
+COUNT.update(dict.fromkeys("FORMULATEXT ISFORMULA ISOWEEKNUM UNICHAR UNICODE NORM.S.INV".split(), (1, 1)))
+COUNT.update(dict.fromkeys("IFNA DAYS NORM.S.DIST COVARIANCE.S COVARIANCE.P PERCENTILE.INC PERCENTILE.EXC QUARTILE.INC QUARTILE.EXC BYROW BYCOL".split(), (2, 2)))
+COUNT.update(dict.fromkeys("NORM.INV FORECAST.LINEAR REDUCE SCAN MAKEARRAY".split(), (3, 3)))
+COUNT.update(dict.fromkeys("CEILING.MATH FLOOR.MATH UNIQUE TOCOL TOROW".split(), (1, 3)))
+COUNT.update(dict.fromkeys("TAKE DROP WRAPROWS WRAPCOLS RANK.EQ RANK.AVG".split(), (2, 3)))
+COUNT.update(dict.fromkeys("MAP CHOOSECOLS CHOOSEROWS IFS".split(), (2, 255)))
+COUNT.update(dict.fromkeys("SWITCH TEXTJOIN MINIFS MAXIFS".split(), (3, 255)))
+# what the person sees otherwise, by the reason
+MEANS = {"emptyText": ["emptyText"], "sort": ["textOrder", "blankIsZero"], "braces": ["blankIsZero"], "blankCells": ["blankIsZero"],
+         "unique": ["letterCase", "blankIsZero"], "numbersInText": ["numbersInText"], "formulaText": ["formulaLanguage"]}
 ERRORS = {"#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"}
 LOSS = ["none", "noticeable", "formula", "data"]
 WORD = r"(?:[^\W]|[.$\\?])+"
@@ -138,7 +151,7 @@ def text_format(code):
 class Conversion:
     def __init__(self):
         self.loss, self.reasons, self.notices = 0, set(), set()
-        self.stuck = self.unsure = False
+        self.stuck = self.unsure = self.names_unsure = self.closing = False
 
     def add(self, loss, reason):
         self.loss = max(self.loss, loss)
@@ -151,7 +164,7 @@ class Conversion:
                 if n.text.lower() in scope:
                     near = [plain([x]) for x in nodes[i - 1:i] + nodes[i + 1:i + 2]]
                     if ":" in near or near[1:] and near[-1].startswith("["):
-                        self.unsure = True
+                        self.unsure = self.names_unsure = True
                     out.append("_xlpm." + n.text)
                 else:
                     out.append(n.text)
@@ -172,6 +185,7 @@ class Conversion:
             self.stuck = True
             return ""
         self.add(2, "braces")
+        self.closing = True
         def row(items):
             text = ",".join(map(printed, items))
             if len(items) == 1:
@@ -186,7 +200,7 @@ class Conversion:
         m = re.fullmatch(r"((?:_xl\w*?\.)*)(.*)", n.text, re.S | re.I)
         prefix, name, args = m[1], m[2].upper(), n.items
         if n.text.lower() in scope:
-            self.unsure = True
+            self.unsure = self.names_unsure = True
         if name == "TEXT" and len(args) == 2:
             code = plain(args[1])
             if code and re.fullmatch(r'"(?:[^"]|"")*"', code) and text_format(code[1:-1].replace('""', '"')):
@@ -196,13 +210,21 @@ class Conversion:
         inside = lambda: ",".join(self.nodes(x, scope) for x in args)
         if prefix:
             return f"{n.text}({inside()})"
-        if name in SAME or name in OTHER:
-            self.add(int(name in OTHER), OTHER.get(name, "prefix"))
-            return f"_xlfn.{n.text}({inside()})"
-        if len(args) == 1 and (name in MISSING or name == "IFERROR"):
-            text = inside()
+        text, count, known = inside(), len(args), name in SAME or name in OTHER
+        if count == 1 and (name in MISSING or name in EMPTY):
             self.add(0 if name in MISSING else 2, "defaultArgument" if name in MISSING else "emptyText")
-            return n.text + "(" + text + "," + MISSING.get(name, '""') + ")"
+            self.closing |= not known
+            text, count = text + "," + MISSING.get(name, '""'), 2
+        if known:
+            least, most = COUNT.get(name, (1, 255))
+            if not least <= count <= most or name == "IFS" and count % 2 or name in ("MINIFS", "MAXIFS") and not count % 2:
+                self.unsure = True
+                self.notices.add("arguments")
+                return ""
+            self.add(int(name in OTHER), OTHER.get(name, "prefix"))
+            return f"_xlfn.{n.text}({text})"
+        if name in MISSING or name in EMPTY:
+            return f"{n.text}({text})"
         if name == "SORT":
             return self.sort(n, scope)
         if name == "FILTER" or name == "INDEX" and len(args) == 1:
@@ -223,6 +245,7 @@ class Conversion:
             self.stuck = True
             return ""
         self.add(1, "sort")
+        self.closing = True
         signs = [orders[x.upper()] for x in rest[1::2]]
         out = f"_xlfn._xlws.{n.text}({self.nodes(head[0], scope)}"
         raw = [printed(x) for x in n.items[1:]]
@@ -241,7 +264,7 @@ class Conversion:
     def names(self, n, prefix, name, scope):
         args, own = n.items, set(scope)
         if name == "LET" and (len(args) < 3 or len(args) % 2 == 0):
-            self.unsure = True
+            self.unsure = self.names_unsure = True
             return ""
         out = []
         if not prefix:
@@ -262,9 +285,9 @@ class Conversion:
                 address = None
             closing = bool(prefix) or low in ("r", "c") or bool(address)
             if not re.fullmatch(r"[^\W\d]\w*", p) or CELL.fullmatch(p) or p.upper() in ("TRUE", "FALSE") or address:
-                self.unsure = True
+                self.unsure = self.names_unsure = True
                 self.stuck |= closing
-            self.closing = getattr(self, "closing", False) or closing
+            self.closing |= closing
             self.add(0, "prefix")
             out.append(printed(a).replace(p, "_xlpm." + p) if p else "")
             added = low
@@ -286,8 +309,10 @@ def constant(text):
 
 def answer(formula, kind, value, group=False):
     """The answer of the card with the working decisions 1 = A, 2 = A, 3 = only show. value None: no saved value."""
-    def out(result, after=None, loss=None, reasons=(), notices=()):
-        return {"result": result, "after": after, "loss": loss, "reasons": sorted(reasons), "notices": sorted(notices)}
+    def out(result, after=None, loss=None, reasons=(), notices=(), closes=False):
+        means = {word for r in reasons for word in MEANS.get(r, ())} if result == "formula" else ()
+        return {"result": result, "after": after, "loss": loss, "reasons": sorted(reasons), "notices": sorted(notices),
+                "closes": closes, "consequences": sorted(means)}
 
     m = FROZEN.fullmatch(formula)
     fallback = m and constant(m[2])
@@ -306,13 +331,14 @@ def answer(formula, kind, value, group=False):
     except Broken:
         return out("unchanged", notices=["unreadable"])
     if c.unsure:
-        c.notices.add("parameters")
-        c.stuck |= getattr(c, "closing", False) or bool(c.reasons & {"sort", "sortOrder", "braces", "defaultArgument", "emptyText"})
+        if c.names_unsure:
+            c.notices.add("parameters")
+        c.stuck |= c.closing
     if c.stuck:
-        return out("impossible") if value is None or kind == "e" else out("value", loss="formula", reasons=["noEquivalent"])
+        return out("impossible") if value is None or kind == "e" else out("value", loss="formula", reasons=["noEquivalent"], closes=True)
     if c.unsure or not c.reasons:
         return out("unchanged", notices=c.notices)
-    return out("formula", after, LOSS[c.loss], c.reasons, c.notices)
+    return out("formula", after, LOSS[c.loss], c.reasons, c.notices, c.closing)
 
 
 # ------------------------------------------------------------------ the formulas of real workbooks

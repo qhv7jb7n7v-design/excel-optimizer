@@ -809,6 +809,18 @@ private func givingUpWork(byDiscard: Bool) async throws -> Duration {
         #expect(try await cancellingTheCaller() < timeLimit(1))
     }
 
+    /// The review measured 244 s for 17 500 arrays when every row was compared with every other.
+    @Test func twoLongListsBecomeOne() throws {
+        let lists = manyArrays(20_000)
+        let clock = ContinuousClock()
+        let start = clock.now
+        let list = try WorkbookFixer.joined(
+            lists.repair, lists.google, lists.report, known: lists.known)
+        #expect(clock.now - start < timeLimit(3))
+        // an array that would be taken apart by the repair is left, once
+        #expect(list.fixes.count == 25_000 && list.leftovers.count == 5_000)
+    }
+
     @Test func aWriteIsDiscardedAtOnce() async throws {
         #expect(try await discardingAWrite() < timeLimit(1))
     }

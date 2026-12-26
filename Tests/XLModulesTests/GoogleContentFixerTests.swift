@@ -73,7 +73,7 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
         let data = try Data(contentsOf: Fixtures.url("GSHEET-002/expected.json"))
         let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let books = try #require(json["books"] as? [String: [String: Any]])
-        #expect(books.count == 20)
+        #expect(books.count == 25)
         for (file, book) in books {
             let answer = try await Answer(Fixtures.url("GSHEET-002/\(file)"))
             let proposal = answer.proposal
@@ -102,6 +102,12 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
                     }, note)
                 #expect(fix.kind == Self.kind(reasons), note)
                 #expect("\(fix.loss)" == cell["loss"] as? String, note)
+                // that the result does not grow is a matter of the cell and not of the text
+                let isArray = result == "formula" && cell["kind"] as? String == "array"
+                let told = Set(cell["consequences"] as? [String] ?? []).union(isArray ? ["fixedArea"] : [])
+                #expect(Set(fix.consequences.map(\.rawValue)) == told, note)
+                let hasValue = [.frozenFormula, .frozenError, .unsupportedFormula].contains(fix.kind)
+                #expect(fix.values.isEmpty != hasValue, note)
             }
             var noted: Set<String> = []
             for cell in try #require(book["cells"] as? [[String: Any]]) where cell["result"] as? String != "value" {
@@ -227,6 +233,7 @@ private func cell(_ address: String, _ formula: String, _ value: String?, type: 
         let whole = try await answer(book("2"))
         #expect(whole.edits(of: "A1") == ["formula remove"] && whole.edits(of: "A2") == ["formula remove"])
         #expect(whole.proposal.fixes.map(\.id) == [FixID(.unsupportedFormula, 1)])
+        #expect(whole.proposal.fixes.first?.values == [.number("1"), .number("2")])
         let part = try await answer(book(nil)).proposal
         #expect(part.fixes.isEmpty && part.leftovers.map(\.reason) == [.noSavedValue])
         #expect(!part.canStart)

@@ -18,6 +18,8 @@ struct GoogleRewrite {
     private var notices: Set<GoogleNotice> = []
     /// Excel does not open the workbook with this formula, and there is no other to put in its place.
     private var isStuck = false
+    /// Excel does not open the workbook with this formula as it is.
+    private var closes = false
     /// The formula is not certain in some place, but opens as it is: all of it stays.
     private var isUnsure = false
 
@@ -39,8 +41,7 @@ struct GoogleRewrite {
 
     func answer(saved: GoogleSaved?, policy: GooglePolicy) -> GoogleAnswer {
         // what stays because of a parameter must not stay when it also keeps the workbook closed
-        let closing: Set<GoogleReason> = [.sort, .sortOrder, .braces, .defaultArgument, .emptyText]
-        let isStuck = isStuck || isUnsure && !reasons.isDisjoint(with: closing)
+        let isStuck = isStuck || isUnsure && closes
         let byPolicy =
             policy.differing == .value && !reasons.isDisjoint(with: [.sort, .sortOrder, .unique])
             || policy.textFormats == .value && notices.contains(.textFormat)
@@ -48,13 +49,16 @@ struct GoogleRewrite {
             switch saved {
             case .number, .text, .boolean:
                 return .change(
-                    .init(result: .savedValue, loss: .formula, reasons: [isStuck ? .noEquivalent : .byPolicy]))
+                    .init(
+                        result: .savedValue, loss: .formula, reasons: [isStuck ? .noEquivalent : .byPolicy],
+                        closes: isStuck || closes))
             case .error, nil:
                 if isStuck { return .impossible }
             }
         }
         if isUnsure || edits.isEmpty { return .unchanged(notices) }
-        return .change(.init(result: .formula(result), loss: loss, reasons: reasons, notices: notices))
+        return .change(
+            .init(result: .formula(result), loss: loss, reasons: reasons, notices: notices, closes: closes))
     }
 
     private var result: String {
@@ -92,12 +96,21 @@ struct GoogleRewrite {
         }
         guard call.prefix.isEmpty else { return }
         let start = outline.tokens[call.token].range.lowerBound
-        if let entry = GoogleFormulaTable.functions[call.name] {
-            insert(entry.prefix, at: start, entry.loss, entry.reason)
-        } else if let missing = GoogleFormulaTable.defaults[call.name] {
-            guard call.arguments.count == 1, !outline.isBlank(call.arguments[0]) else { return }
+        var missing = GoogleFormulaTable.defaults[call.name]
+        if call.arguments.count != 1 || outline.isBlank(call.arguments[0]) { missing = nil }
+        if let missing {
             let end = outline.tokens[call.close].range.lowerBound
             insert("," + missing.argument, at: end, missing.loss, missing.reason)
+        }
+        if let entry = GoogleFormulaTable.functions[call.name] {
+            guard GoogleFormulaTable.takes(call.name, call.arguments.count + (missing == nil ? 0 : 1)) else {
+                notices.insert(.arguments)
+                isUnsure = true
+                return
+            }
+            insert(entry.prefix, at: start, entry.loss, entry.reason)
+        } else if missing != nil {
+            closes = true
         } else {
             switch call.name {
             case "SORT": addSort(call, outline)
@@ -144,6 +157,7 @@ struct GoogleRewrite {
                 }
             }
         }
+        closes = true
         insert(GoogleFormulaTable.sortPrefix, at: start, .noticeable, .sort)
         if orders.count > 1, let first = outline.single(call.arguments[1]), let last = orders.last?.token {
             let range = outline.tokens[first].range.lowerBound..<outline.tokens[last].range.upperBound
@@ -172,6 +186,7 @@ struct GoogleRewrite {
             isStuck = true
             return
         }
+        closes = true
         let isStacked = brace.rows.count > 1
         let open = outline.tokens[brace.open].range
         let close = outline.tokens[brace.close].range
@@ -234,6 +249,7 @@ struct GoogleRewrite {
             }
         }
         guard hasNames || isUnsure else { return }
+        if isClosed { closes = true }
 
         var seen: [String: Int] = [:]
         var mentions = declared

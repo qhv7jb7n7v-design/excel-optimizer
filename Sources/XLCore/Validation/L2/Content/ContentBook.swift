@@ -391,6 +391,16 @@ final class ContentBook {
         return own?.group(of: address)
     }
 
+    private var arrays: [PartName: ArrayFormulas?] = [:]
+
+    /// The saved result of the array formula in this cell; nil: there is none, or the sheet cannot be read.
+    func array(at address: CellAddress, of sheet: PartName) -> ArrayFormulas.Result? {
+        if let known = arrays[sheet] { return known?.results[address] }
+        let own = ArrayFormulas.read(sheet, self)
+        arrays[sheet] = .some(own)
+        return own?.results[address]
+    }
+
     /// The cell of the source; nil: there is none, or the sheet cannot be read.
     func cell(_ address: CellAddress, of sheet: PartName) -> ObservedCell? {
         guard let stream = try? package.stream(sheet),

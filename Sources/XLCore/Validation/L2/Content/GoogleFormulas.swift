@@ -64,6 +64,112 @@ struct SharedFormulas {
     }
 }
 
+/// What the array formulas of a sheet have calculated, as it is written in the cells of their areas.
+struct ArrayFormulas {
+    struct Result {
+        fileprivate let area: CellArea
+        fileprivate var count = 0
+        fileprivate var isBroken = false
+        /// Every cell has a value, and none of them is an error.
+        var isWhole: Bool {
+            let (height, width) = (area.lastRow - area.firstRow + 1, area.lastColumn - area.firstColumn + 1)
+            return !isBroken && count == height * width
+        }
+        /// Of the first cells, row by row; nil: one of them is not in the cell itself.
+        fileprivate(set) var first: [(cell: CellAddress, value: ContentValue)]? = []
+    }
+
+    /// By the cell with the formula.
+    private(set) var results: [CellAddress: Result] = [:]
+
+    static func value(_ text: String?, type: String?) -> ContentValue? {
+        guard let text else { return nil }
+        return switch type {
+        case nil, "n": .number(text)
+        case "str": .text(SensitiveText(value: text, sensitivity: .content))
+        case "b": .boolean(ContentBook.isTrue(WrittenText.trimmed(text)))
+        case "e": .error(text)
+        default: nil
+        }
+    }
+
+    /// Keeps the first ones, whatever the order they come in.
+    static func add(
+        _ cell: CellAddress, _ value: ContentValue, to list: inout [(cell: CellAddress, value: ContentValue)]
+    ) {
+        if list.count == ContentFix.shownValues, let last = list.last, last.cell < cell { return }
+        list.append((cell, value))
+        list.sort { $0.cell < $1.cell }
+        if list.count > ContentFix.shownValues { list.removeLast() }
+    }
+
+    /// nil: the sheet cannot be read.
+    static func read(_ part: PartName, _ book: ContentBook) -> ArrayFormulas? {
+        let reader = Reader()
+        guard let stream = try? book.stream(part),
+            let summary = try? XMLReader(vocabulary: FormulaCells.vocabulary, limits: book.limits)
+                .parse(stream, handler: reader), !summary.cancelled
+        else { return nil }
+        return ArrayFormulas(results: reader.results)
+    }
+
+    private final class Reader: XMLEventHandler {
+        private var place = FormulaCells()
+        private(set) var results: [CellAddress: Result] = [:]
+        /// The arrays that reach the row being read, by column.
+        private var open: [Int: CellAddress] = [:]
+        private var last: CellAddress?
+        private var type: String?
+        private var value: String?
+
+        func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+            if place.start(element) {
+                guard FormulaCells.attribute(FormulaCells.type, element) == "array", let address = place.address,
+                    let area = FormulaCells.attribute(FormulaCells.area, element).flatMap(ContentBook.area)
+                else { return .proceed }
+                results[address] = Result(
+                    area: CellArea(
+                        firstRow: area.first.row, firstColumn: area.first.column, lastRow: area.last.row,
+                        lastColumn: area.last.column))
+                guard area.first.column <= area.last.column else { return .proceed }
+                for column in area.first.column...area.last.column { open[column] = address }
+            } else if FormulaCells.isCell(element.name) {
+                (type, value) = (FormulaCells.attribute(FormulaCells.type, element), nil)
+            } else if FormulaCells.isValue(element.name), !open.isEmpty {
+                return .collectText
+            }
+            return .proceed
+        }
+
+        func text(_ text: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
+            value = text
+            return .proceed
+        }
+
+        func end(_ name: XMLNameID?, depth: Int) -> XMLDirective {
+            guard FormulaCells.isCell(name), let address = place.address, let head = open[address.column],
+                var result = results[head]
+            else { return .proceed }
+            guard address.row <= result.area.lastRow else {
+                open[address.column] = nil
+                return .proceed
+            }
+            result.count += 1
+            // the same cell twice would count for another one that is not there
+            if value == nil || type == "e" || last.map({ $0 >= address }) == true { result.isBroken = true }
+            last = address
+            if let own = ArrayFormulas.value(value, type: type), var first = result.first {
+                ArrayFormulas.add(address, own, to: &first)
+                result.first = first
+            } else if result.first.map({ $0.count < ContentFix.shownValues }) == true {
+                result.first = nil
+            }
+            results[head] = result
+            return .proceed
+        }
+    }
+}
+
 /// Where in a sheet the reader stands: the cell of a formula. One without an address follows the one before it.
 private struct FormulaCells {
     static let formula = XMLName(.spreadsheetML, "f")
@@ -71,11 +177,16 @@ private struct FormulaCells {
     private static let (row, cell, reference) = (
         XMLName(.spreadsheetML, "row"), XMLName(.spreadsheetML, "c"), XMLName(nil, "r")
     )
+    private static let value = XMLName(.spreadsheetML, "v")
+    static let name = XMLName(.spreadsheetML, "definedName")
     static let vocabulary = XMLVocabulary(
-        [formula, type, index, area, row, cell, reference] + L2Places.texts + L2Places.attributes)
-    private static let (formulaID, rowID, cellID) = (
-        vocabulary.id(of: formula), vocabulary.id(of: row), vocabulary.id(of: cell)
+        [formula, type, index, area, row, cell, reference, value, name] + L2Places.texts + L2Places.attributes)
+    private static let (formulaID, rowID, cellID, valueID) = (
+        vocabulary.id(of: formula), vocabulary.id(of: row), vocabulary.id(of: cell), vocabulary.id(of: value)
     )
+
+    static func isCell(_ name: XMLNameID?) -> Bool { name != nil && name == cellID }
+    static func isValue(_ name: XMLNameID?) -> Bool { name != nil && name == valueID }
 
     private var (number, column) = (0, 0)
     var address: CellAddress? { CellAddress(row: number, column: column) }
@@ -133,7 +244,7 @@ struct FrozenFormulas {
     }
 }
 
-/// The cells `ISFORMULA` and `FORMULATEXT` are asked about.
+/// The cells `ISFORMULA` and `FORMULATEXT` are asked about, or the old `GET.CELL` in a name.
 private struct AskedCells {
     /// By the title of the sheet, without regard to case.
     private let sheets: [String: PartName]
@@ -166,6 +277,11 @@ private struct AskedCells {
             throw .unreadable(row: nil)
         }
         for (formula, isFixed) in reader.found { add(formula, isFixed: isFixed, part) }
+        // `GET.CELL(6,…)`, `GET.FORMULA(…)`: of whatever cell the name is asked about
+        for name in reader.names where !isAnywhere {
+            let pieces = WrittenFormula(name).pieces
+            isAnywhere = pieces.contains { $0.kind == .word && $0.string.uppercased().hasPrefix("GET.") }
+        }
     }
 
     /// `isFixed`: the formula stands in one cell, so its addresses mean what they say.
@@ -243,6 +359,8 @@ private struct AskedCells {
     private final class Reader: XMLEventHandler {
         private static let places = L2Places.Lookup(FormulaCells.vocabulary)
         private(set) var found: [(formula: String, isFixed: Bool)] = []
+        /// What stands behind the names of the workbook.
+        private(set) var names: [String] = []
         private var isFixed = false
 
         func start(_ element: borrowing XMLStartElement) -> XMLDirective {
@@ -259,6 +377,7 @@ private struct AskedCells {
 
         func text(_ value: String, of name: XMLNameID?, depth: Int) -> XMLDirective {
             add(value, isFixed: isFixed)
+            if name == FormulaCells.vocabulary.id(of: FormulaCells.name) { names.append(value) }
             return .proceed
         }
 

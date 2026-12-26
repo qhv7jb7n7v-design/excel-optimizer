@@ -8,6 +8,6 @@ func withTrueLines(_ fixes: [ContentFix], in books: PairedBooks) async throws ->
         ContentFix(
             id: fix.id, place: line.place, alsoAt: line.alsoAt, before: fix.before ?? line.before,
             after: fix.after ?? line.after, loss: fix.loss, input: fix.input, recalculates: fix.recalculates,
-            mentions: fix.mentions, edits: fix.edits)
+            mentions: fix.mentions, consequences: fix.consequences, values: fix.values, edits: fix.edits)
     }
 }

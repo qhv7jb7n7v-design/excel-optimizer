@@ -50,7 +50,8 @@ private func goesThrough(_ url: URL, _ mode: ContentMode) async throws -> Conten
     #expect(book.report.l2.passed)
     let again = try await WorkbookFixer(mode: .adapt).propose(
         try #require(book.preflight.package), context: try #require(book.preflight.context), answers: ContentAnswers())
-    #expect(again.fixes.isEmpty && again.leftovers.isEmpty)
+    #expect(mode == .repair || again.fixes.isEmpty)
+    #expect(again.leftovers.isEmpty)
     await session.discard()
     return book.report
 }
@@ -71,9 +72,12 @@ private struct Unheard: RepairProgressReceiver {
         #expect(try await !proposal(url, RepairFixer()).canStart)
         let list = try await proposal(url, WorkbookFixer(mode: mode))
         #expect(list.canStart && list.mode == .repair)
-        #expect(list.fixes.map(\.kind) == [.emptyName, .badAddress, .functionPrefix, .functionPrefix])
+        // MINIFS without its prefix keeps no workbook closed: the repair does not ask about it
+        let kinds: [FixKind] = [.emptyName, .badAddress, .functionPrefix]
+        #expect(list.fixes.map(\.kind) == kinds + (mode == .adapt ? [.functionPrefix] : []))
+        #expect(list.fixes.contains { $0.after?.value.contains("MINIFS") == true } == (mode == .adapt))
         let consents = try list.consents()
-        #expect(consents.map(\.kind) == [.record, .lost, .address, .googleDifference])
+        #expect(consents.map(\.kind) == (mode == .adapt ? [.record] : []) + [.lost, .address, .googleDifference])
         let report = try await goesThrough(url, mode)
         #expect(report.mode == .repair && report.fixes == list.fixes)
     }
@@ -84,7 +88,8 @@ private struct Unheard: RepairProgressReceiver {
         #expect(list.canStart && list.mode == .repair)
         #expect(list.fixes.filter { $0.kind == .badAddress }.count == 2)
         #expect(list.fixes.filter { $0.kind == .missingArgument }.count == 1)
-        #expect(try await proposal(url, WorkbookFixer(mode: .repair)).fixes == list.fixes)
+        let needed = try await proposal(url, WorkbookFixer(mode: .repair)).fixes
+        #expect(needed.count <= list.fixes.count && needed.contains { $0.kind == .missingArgument })
         _ = try await goesThrough(url, .repair)
     }
 
@@ -108,6 +113,14 @@ private struct Unheard: RepairProgressReceiver {
                 #expect(list.mode == .adapt)
             }
         }
+        // what Excel opens without: a prefix alone, IFNA, a frozen formula
+        for name in ["pos_prefix_same", "pos_unique_caveat", "pos_frozen_values"] {
+            let list = try await proposal(Fixtures.url("GSHEET-002/\(name).xlsx"), WorkbookFixer(mode: .repair))
+            #expect(list.fixes.isEmpty && list.leftovers.isEmpty, "\(name)")
+        }
+        let some = try await proposal(
+            Fixtures.url("GSHEET-002/pos_without_argument.xlsx"), WorkbookFixer(mode: .repair))
+        #expect(some.fixes.map(\.kind) == [.sortOrder, .arrayLiteral])
         let url = Fixtures.url("REPAIR-001/pos_two_causes.xlsx")
         let own = try await proposal(url, RepairFixer())
         for mode in ContentMode.allCases {
@@ -158,7 +171,7 @@ private struct Unheard: RepairProgressReceiver {
         let list = try await proposal(
             made(row("A1", "MINIFS(\(title)!C1:C6,D1:D6,1)", "1"), title: title), WorkbookFixer(mode: .adapt))
         #expect(!list.canStart)
-        #expect(list.leftovers.contains { $0.cause.rawValue == "A-09.longSheetName" && $0.reason == .ambiguous })
+        #expect(list.leftovers.contains { $0.cause.rawValue == "A-09.longSheetName" && $0.reason == .unknownMention })
         // another cell is no obstacle
         let apart = try made(row("A1", "SORT(C1:C6)", "1") + row("A2", "SUM(\(title)!C1:C6)", "1"), title: title)
         #expect(
@@ -188,4 +201,53 @@ private struct Unheard: RepairProgressReceiver {
             #expect(try await !proposal(url, WorkbookFixer(mode: mode)).leftovers.isEmpty)
         }
     }
+
+    /// `ROUND(C1)` closes the workbook, the frozen formula beside it does not.
+    @Test func theRepairLeavesWhatOpens() async throws {
+        let frozen = "IFERROR(__xludf.DUMMYFUNCTION(&quot;FLATTEN(C1:D2)&quot;),2.0)"
+        let url = try made(row("A1", "ROUND(C1)", "1") + row("A2", frozen, "2") + row("A3", "LAMBDA(r,r)(1)", "1"))
+        let list = try await proposal(url, WorkbookFixer(mode: .repair))
+        #expect(list.fixes.compactMap(\.after?.value) == ["ROUND(C1,0)", "_xlfn.LAMBDA(_xlpm.r,_xlpm.r)(1)"])
+        #expect(try await proposal(url, WorkbookFixer(mode: .adapt)).fixes.count == 3)
+    }
+
+    @Test func aLongListCanBeStopped() async throws {
+        let lists = manyArrays(5_000)
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            _ = try WorkbookFixer.joined(lists.repair, lists.google, lists.report, known: lists.known)
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+}
+
+/// `count` array formulas one under the other, a lost address inside of every fourth, and a leftover for every cell.
+func manyArrays(_ count: Int) -> (
+    repair: ContentProposal, google: ContentProposal, report: OpeningReport, known: Set<PartName>
+) {
+    let part = PartName(rawValue: "/xl/worksheets/sheet1.xml")
+    func place(_ row: Int, _ height: Int) -> ContentPlace {
+        .cells(
+            sheet: .part(part), name: SensitiveText(value: "One", sensitivity: .userName),
+            range: CellArea(firstRow: row, firstColumn: 1, lastRow: row + height - 1, lastColumn: 1), count: height)
+    }
+    func fix(_ kind: FixKind, _ number: Int, _ row: Int, _ height: Int, _ operation: ContentOperation) -> ContentFix {
+        ContentFix(
+            id: FixID(kind, number), place: place(row, height),
+            before: SensitiveText(value: "ROUND(B1)", sensitivity: .content), loss: .formula,
+            edits: CellAddress(row: row, column: 1).map {
+                [ContentEdit(part: part, site: .cell($0, .formula), operation: operation)]
+            } ?? [])
+    }
+    let changes = (0..<count).map { fix(.missingArgument, $0 + 1, $0 * 4 + 1, 4, .setText("ROUND(B1,0)")) }
+    let repairs = (0..<(count / 4)).map { fix(.badAddress, $0 + 1, $0 * 16 + 3, 1, .remove) }
+    let left = (0..<count).map { number in
+        ContentLeftover(
+            cause: FindingCode(rawValue: "A-09.missingArgument"), reason: .ambiguous, place: place(number * 4 + 1, 1))
+    }
+    return (
+        ContentProposal(fixes: repairs, leftovers: left), ContentProposal(fixes: changes, leftovers: []),
+        OpeningReport(entries: [OpeningReport.Entry(rule: .missingArgument, part: part, count: count, first: [])]),
+        [part]
+    )
 }

@@ -138,6 +138,57 @@ private final class CellLines: XMLEventHandler {
         #expect(believed.isEmpty, "\(believed)")
         #expect(liar.kinds.withLock { $0.count } == 8)
         #expect(liar.told.withLock { $0.count } >= 10)
+        #expect(liar.told.withLock { $0.isSuperset(of: ["noConsequences", "otherValues"]) })
+    }
+
+    /// Each consequence kept back on its own, whatever the kind of the line.
+    @Test func everyConsequenceHasToBeNamed() async throws {
+        var met: Set<ContentConsequence> = []
+        for (name, _) in try Self.books() {
+            let book = try await Book(name)
+            guard book.proposal.canStart else { continue }
+            for (index, fix) in book.proposal.fixes.enumerated() {
+                for one in fix.consequences where met.insert(one).inserted || fix.consequences.count > 1 {
+                    var other = book
+                    var list = book.proposal.fixes
+                    list[index] = ContentFix(
+                        id: fix.id, place: fix.place, before: fix.before, after: fix.after, loss: fix.loss,
+                        consequences: fix.consequences.subtracting([one]), edits: fix.edits)
+                    other.proposal = ContentProposal(fixes: list)
+                    let report = try await other.write()
+                    #expect(report.failures.map(\.reason) == [.heavierLoss], "\(name): \(fix.id), \(one)")
+                    #expect(report.failures.first?.culprit == fix.id)
+                }
+            }
+        }
+        #expect(met == Set(ContentConsequence.allCases))
+    }
+
+    /// The module did not see that a cell of the array has nothing to keep.
+    @Test func halfAnArrayIsRefused() async throws {
+        func array(_ last: String) throws -> URL {
+            try made(
+                "<row r=\"1\"><c r=\"A1\"><f t=\"array\" ref=\"A1:B2\">FILTER(D1:E3,D1:D3)</f><v>1</v></c>"
+                    + "<c r=\"B1\"><v>2</v></c></row><row r=\"2\"><c r=\"A2\"><v>3</v></c>\(last)</row>")
+        }
+        let honest = try await Book(array("<c r=\"B2\" t=\"str\"><v>x</v></c>"))
+        #expect(
+            honest.proposal.fixes.map(\.values) == [
+                [.number("1"), .number("2"), .number("3"), .text(SensitiveText(value: "x", sensitivity: .content))]
+            ])
+        let liar = Liar()
+        #expect(try await honest.write(liar).passed)
+        #expect(liar.believed.withLock { $0.isEmpty } && liar.told.withLock { $0.contains("oneValueLess") })
+        for last in ["", "<c r=\"B2\"/>", "<c r=\"B2\" t=\"e\"><v>#N/A</v></c>", "<c r=\"A2\"><v>4</v></c>"] {
+            var book = try await Book(array(last))
+            #expect(book.proposal.fixes.isEmpty && book.proposal.leftovers.map(\.reason) == [.noSavedValue], "\(last)")
+            book.proposal = ContentProposal(
+                fixes: honest.proposal.fixes.map {
+                    ContentFix(
+                        id: $0.id, place: $0.place, before: $0.before, after: $0.after, loss: $0.loss, edits: $0.edits)
+                })
+            #expect(try await book.write().failures.map(\.reason) == [.otherText], "\(last)")
+        }
     }
 
     /// The words of another checkbox: a formula that became a value was shown as a formula that was rewritten.
@@ -217,7 +268,7 @@ private final class CellLines: XMLEventHandler {
     ) -> ContentFix {
         ContentFix(
             id: id ?? fix.id, place: fix.place, before: fix.before, after: after ?? fix.after, loss: loss ?? fix.loss,
-            edits: edits ?? fix.edits)
+            consequences: fix.consequences, values: fix.values, edits: edits ?? fix.edits)
     }
 
     // MARK: a formula nobody has to lose
@@ -279,6 +330,7 @@ private final class CellLines: XMLEventHandler {
         try await isRefused(made(frozen + shared), like: honest)
         for name in [
             "<definedName name=\"asks\">ISFORMULA(One!$D$9)</definedName>",
+            "<definedName name=\"asks\">get.cell(6,INDIRECT(\"rc[-1]\",0))</definedName>",
             "<definedName name=\"__xludf.DUMMYFUNCTION\">1</definedName>",
             "<definedName name=\"DummyFunction\" hidden=\"1\">1</definedName>",
         ] {
