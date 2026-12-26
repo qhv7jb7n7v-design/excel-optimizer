@@ -60,6 +60,18 @@ final class ContentStrays {
         let name: String
         let type: String
         let root: Root
+
+        /// Markup of no kind Office has a name for: the data of a person may have any root, name and place.
+        func isCustom(_ root: String) -> Bool {
+            if type.hasSuffix("customxmlproperties+xml") { return true }
+            return !type.contains("openxmlformats") && !type.contains("vnd.ms-")
+                && !["Types", "Relationships"].contains(root)
+        }
+    }
+
+    /// "Text/XML; charset=utf-8" is "text/xml".
+    private static func essence(_ type: String) -> String {
+        WrittenText.trimmed(String(type.prefix { $0 != ";" })).lowercased()
     }
 
     private enum Root {
@@ -79,10 +91,12 @@ final class ContentStrays {
                     ? nil : Entry(part: nil, file: "", name: "", type: "", root: .unreadable)
             }
             let file = Self.file(part.rawValue)
-            let type = type(part)?.lowercased() ?? ""
+            let type = Self.essence(type(part) ?? "")
             let stem = file.split(separator: ".", omittingEmptySubsequences: false).first ?? ""
             let name = stem.reversed().drop { $0.isNumber }.reversed()
-            let isMarkup = type.contains("xml") || file.hasSuffix(".xml") || file.hasSuffix(".rels")
+            // `openxmlformats` is in the types of printer settings and of embedded workbooks too
+            let isMarkup =
+                type.hasSuffix("+xml") || type.hasSuffix("/xml") || file.hasSuffix(".xml") || file.hasSuffix(".rels")
             return Entry(
                 part: part, file: file, name: String(name), type: type,
                 root: Self.root(of: part, in: package, isMarkup: isMarkup))
@@ -95,7 +109,8 @@ final class ContentStrays {
             if let part = entry.part, known.contains(part) { return false }
             switch entry.root {
             case .unreadable: return true
-            case .element(let root) where kind.roots.contains(root): return true
+            case .element(let root) where kind.roots.contains(root) || kind == .customXML && entry.isCustom(root):
+                return true
             case .element, .other:
                 return kind.names.contains(entry.name) || kind.types.contains { entry.type.hasSuffix($0) }
             }
