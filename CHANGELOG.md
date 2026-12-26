@@ -23,6 +23,8 @@ still does not change values, formulas or the look.
 - Починка исправляет и формулы Google, из-за которых Excel может не открыть книгу. / The repair also corrects the Google
   formulas because of which Excel may not open the workbook.
 - Файлы Strict, `.xlsb` и `.xlam` не адаптируются. / Strict, `.xlsb` and `.xlam` files are not adapted.
+- Исправлено: в 1.2.0 простой вид мог остаться на экране «Исправляем и проверяем…», хотя починка уже закончилась. / Fixed:
+  in 1.2.0 the simple view could stay on “Fixing and checking…” although the repair was over.
 
 ### Проверка / Checks
 
