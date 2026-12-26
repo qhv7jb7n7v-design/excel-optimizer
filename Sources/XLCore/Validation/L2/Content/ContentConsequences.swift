@@ -19,13 +19,9 @@ struct ContentConsequences {
 
     func failures() async throws(CancellationError) -> [ContentL2Failure] {
         var failures: [ContentL2Failure] = []
-        let worksheets = Set(source.worksheets.map(\.asciiLowercased))
         for part in changed {
             if Task.isCancelled { throw CancellationError() }
-            if worksheets.contains(part.asciiLowercased) {
-                try check(part, &failures) { () throws(SheetFormError) in try orphans(part) }
-            }
-            try check(part, &failures) { () throws(SheetFormError) in try relationships(part) }
+            try check(part, &failures) { () throws(SheetFormError) in try ties(part) }
         }
         try mentions(&failures)
         return failures
@@ -43,20 +39,12 @@ struct ContentConsequences {
         }
     }
 
-    // MARK: shared formulas
+    // MARK: shared formulas and relationships
 
-    /// A group that had a main cell has one still. What was an orphan before is not our doing.
-    private func orphans(_ part: PartName) throws(SheetFormError) -> [ContentL2Failure] {
-        let new = try SharedGroups.read(part, books.copy, books.limits)
-        guard !new.isEmpty else { return [] }
-        let old = try SharedGroups.read(part, books.source, books.limits)
-        return new.isSubset(of: old) ? [] : [ContentL2Failure(reason: .orphanGroup, part: part)]
-    }
-
-    // MARK: relationships
-
-    /// `r:id` in the part and `Id` in its list went together in the source; they do in the copy.
-    private func relationships(_ part: PartName) throws(SheetFormError) -> [ContentL2Failure] {
+    /// Every group that had a main cell has one still; `r:id` in the part and `Id` in its list went together in the
+    /// source, and they do in the copy. What was wrong before is not our doing, so the source is read only if something
+    /// is wrong now: a sheet may be large.
+    private func ties(_ part: PartName) throws(SheetFormError) -> [ContentL2Failure] {
         let owner: PartName
         if let owned = ContentBook.owner(of: part) {
             guard let owned, let known = source.part(owned.rawValue) else { return [] }
@@ -64,17 +52,25 @@ struct ContentConsequences {
         } else {
             owner = part
         }
+        let new = try PartTies.read(owner, books.copy, books.limits)
         let copy = ContentBook(books.copy, limits: books.limits)
         let known = Set(source.relationships(of: owner).map(\.id))
-        guard !known.isEmpty else { return [] }
         let listed = Set(copy.relationships(of: owner).map(\.id))
-        let used = try RelationshipUses.read(owner, books.source, books.limits)
-        let stillUsed = try RelationshipUses.read(owner, books.copy, books.limits)
-        // it leads to a part that is there, but nobody asks for it now
-        let isLeft = !used.intersection(listed).isSubset(of: stillUsed)
         // somebody asks for it, but it is gone
-        let isMissing = !stillUsed.intersection(known).isSubset(of: listed)
-        return isLeft || isMissing ? [ContentL2Failure(reason: .undeclared, part: owner)] : []
+        let isMissing = !new.ids.intersection(known).isSubset(of: listed)
+        let unused = listed.subtracting(new.ids)
+        guard isMissing || !unused.isEmpty || !new.orphans.isEmpty else { return [] }
+
+        let old = try PartTies.read(owner, books.source, books.limits)
+        var failures: [ContentL2Failure] = []
+        // it leads to a part that is there, but nobody asks for it now
+        if isMissing || !unused.isDisjoint(with: old.ids) {
+            failures.append(ContentL2Failure(reason: .undeclared, part: owner))
+        }
+        if !new.orphans.isSubset(of: old.orphans) {
+            failures.append(ContentL2Failure(reason: .orphanGroup, part: owner))
+        }
+        return failures
     }
 
     // MARK: old names
@@ -320,63 +316,43 @@ private final class SheetNameReader: XMLEventHandler {
     }
 }
 
-/// The groups of shared formulas of a sheet that have no main cell.
-private final class SharedGroups: XMLEventHandler {
+/// What in a part holds on to something else: its shared formulas and the values of all attributes of `r:`.
+private final class PartTies: XMLEventHandler {
     private static let formula = XMLName(.spreadsheetML, "f")
     private static let names = ["t", "si", "ref"].map { XMLName(nil, $0) }
     private static let vocabulary = XMLVocabulary([formula] + names)
     private static let formulaID = vocabulary.id(of: formula)
-    private static let ids = names.map(vocabulary.id(of:))
+    private static let nameIDs = names.map(vocabulary.id(of:))
 
+    private(set) var ids: Set<String> = []
     private var used: Set<String> = []
     private var owned: Set<String> = []
+    /// The groups without a main cell.
+    var orphans: Set<String> { used.subtracting(owned) }
 
-    static func read(_ part: PartName, _ package: L2Package, _ limits: ReadLimits) throws(SheetFormError) -> Set<String>
-    {
-        let groups = SharedGroups()
+    static func read(_ part: PartName, _ package: L2Package, _ limits: ReadLimits) throws(SheetFormError) -> PartTies {
+        let ties = PartTies()
         do throws(PartReadError) {
             let stream = try package.stream(part)
-            let summary = try XMLReader(vocabulary: vocabulary, limits: limits).parse(stream, handler: groups)
+            let summary = try XMLReader(vocabulary: vocabulary, limits: limits).parse(stream, handler: ties)
             if summary.cancelled { throw .missing }
         } catch {
             if Task.isCancelled { throw .cancelled }
             throw .unreadable(row: nil)
         }
-        return groups.used.subtracting(groups.owned)
+        return ties
     }
 
     func start(_ element: borrowing XMLStartElement) -> XMLDirective {
-        guard element.name != nil, element.name == Self.formulaID, element.attributeCount > 0,
-            Self.ids[0].flatMap({ element.attribute($0) }) == "shared"
-        else { return .proceed }
-        let group = Self.ids[1].flatMap { element.attribute($0) } ?? ""
-        // the main cell says what cells the group has; the others need not
-        if Self.ids[2].map({ element.hasAttribute($0) }) == true { owned.insert(group) }
-        used.insert(group)
-        return .proceed
-    }
-}
-
-/// The values of all attributes of `r:` in a part.
-private final class RelationshipUses: XMLEventHandler {
-    private var ids: Set<String> = []
-
-    static func read(_ part: PartName, _ package: L2Package, _ limits: ReadLimits) throws(SheetFormError) -> Set<String>
-    {
-        let uses = RelationshipUses()
-        do throws(PartReadError) {
-            let summary = try XMLReader(vocabulary: XMLVocabulary([]), limits: limits).parse(
-                try package.stream(part), handler: uses)
-            if summary.cancelled { throw .missing }
-        } catch {
-            if Task.isCancelled { throw .cancelled }
-            throw .unreadable(row: nil)
-        }
-        return uses.ids
-    }
-
-    func start(_ element: borrowing XMLStartElement) -> XMLDirective {
+        guard element.attributeCount > 0 else { return .proceed }
         for attribute in element.attributes(in: .officeRelationships) { ids.insert(attribute.value) }
+        guard element.name != nil, element.name == Self.formulaID,
+            Self.nameIDs[0].flatMap({ element.attribute($0) }) == "shared"
+        else { return .proceed }
+        let group = Self.nameIDs[1].flatMap { element.attribute($0) } ?? ""
+        // the main cell says what cells the group has; the others need not
+        if Self.nameIDs[2].map({ element.hasAttribute($0) }) == true { owned.insert(group) }
+        used.insert(group)
         return .proceed
     }
 }

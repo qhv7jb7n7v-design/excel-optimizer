@@ -51,7 +51,7 @@ private struct NoAudit: ResultAudit {
             result: ReadOnlyFile, source: PreflightResult, mode: ContentMode, fixes: [ContentFix]
         ) async throws(L2Error) -> ContentL2Report {
             let start = ContinuousClock.now
-            let report = try await ContentL2Check().check(result: result, source: source, mode: mode, fixes: fixes)
+            let report = try await ContentComparison().check(result: result, source: source, mode: mode, fixes: fixes)
             let time = (ContinuousClock.now - start) / Duration.seconds(1)
             seconds.withLock { $0 = time }
             return report
