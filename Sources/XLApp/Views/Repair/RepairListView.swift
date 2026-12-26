@@ -71,6 +71,7 @@ private struct RepairChangeView: View {
                     pair(row.beforeTitle, row.before)
                     pair(row.afterTitle, row.after)
                 }
+                if let note = row.note { Text(note).foregroundStyle(.secondary) }
             }
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .ignore)

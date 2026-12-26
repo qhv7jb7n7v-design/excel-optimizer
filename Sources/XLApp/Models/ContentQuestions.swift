@@ -1,4 +1,5 @@
 import XLCore
+import XLReport
 
 /// The checkboxes of the step "Repair" (design 7.2, sections 3 and 4): the consents of the core with what the person
 /// has typed and what is true of this workbook. No words here.
@@ -48,7 +49,8 @@ public enum ContentQuestions {
         // an empty row would hide what the consent is to
         guard let before, let after else { throw .proposalFailed(nil) }
         return RepairChange(
-            id: fix.id, place: fix.place, alsoAt: fix.alsoAt, before: before, after: after, loss: fix.loss)
+            id: fix.id, place: fix.place, alsoAt: fix.alsoAt, before: before, after: after, loss: fix.loss,
+            references: fix.renamedReferences)
     }
 
     // MARK: Names of sheets
@@ -82,6 +84,8 @@ public enum ContentQuestions {
     ) -> [RepairAddition] {
         var additions: [RepairAddition] = []
         if consent.recalculates, consent.kind != .recalculate { additions.append(.recalculates) }
+        let references = fixes.reduce(0) { $0 + $1.renamedReferences }
+        if references > 0 { additions.append(.references(references)) }
         // the text of a formula becomes another one, or goes
         if hasMacros,
             fixes.contains(where: { $0.loss == .formula || $0.kind == .argumentCount })

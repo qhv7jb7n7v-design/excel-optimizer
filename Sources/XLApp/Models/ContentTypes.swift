@@ -108,6 +108,8 @@ public struct RepairQuestion: Sendable, Equatable, Identifiable {
 public enum RepairAddition: Sendable, Equatable {
     /// Excel will calculate the workbook; not for `.recalculate`, whose own text says so.
     case recalculates
+    /// So many places get the new name of a sheet with it: one change of the list may be ten thousand formulas.
+    case references(Int)
     /// The texts of formulas change and the workbook has macros.
     case formulaMacros
     /// The old name stays where only its author can correct it. Not for `.documentProperties`: Excel writes them
@@ -122,10 +124,12 @@ public struct RepairChange: Sendable, Equatable, Identifiable {
     public let alsoAt: [ContentPlace]
     public let before, after: RepairText
     public let loss: ContentLoss
+    /// Of a new sheet name: the other places that get it.
+    public let references: Int
 
     public init(
         id: FixID, place: ContentPlace, alsoAt: [ContentPlace] = [], before: RepairText, after: RepairText,
-        loss: ContentLoss
+        loss: ContentLoss, references: Int = 0
     ) {
         self.id = id
         self.place = place
@@ -133,6 +137,7 @@ public struct RepairChange: Sendable, Equatable, Identifiable {
         self.before = before
         self.after = after
         self.loss = loss
+        self.references = references
     }
 }
 
@@ -251,6 +256,8 @@ public struct RepairListRow: Sendable, Equatable, Identifiable {
     public let others: RepairOtherPlaces?
     /// May have several lines: one for each sheet.
     public let beforeTitle, before, afterTitle, after: String
+    /// How many other places change with it.
+    public let note: String?
     /// Of "before" and of "after", when the row has only a part of them.
     public let wholes: [RepairWholeText]
     /// One stop of VoiceOver; without the whole texts.

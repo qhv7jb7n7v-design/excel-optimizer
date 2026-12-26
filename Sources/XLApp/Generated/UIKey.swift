@@ -524,6 +524,7 @@ public enum UIKey: String, CaseIterable, Sendable {
     case repairQAddressTitle = "ui.repair.q.address.title"
     case repairQAlsoFormulaMacros = "ui.repair.q.also.formulaMacros"
     case repairQAlsoRecalculates = "ui.repair.q.also.recalculates"
+    case repairQAlsoReferences = "ui.repair.q.also.references"
     case repairQCellFontText = "ui.repair.q.cellFont.text"
     case repairQCellFontTitle = "ui.repair.q.cellFont.title"
     case repairQFontNameText = "ui.repair.q.fontName.text"

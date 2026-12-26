@@ -175,7 +175,9 @@ public struct ContentPresenter: Sendable {
             list: list(
                 shownChanges(question, limit: RepairList.rowLimit), count: count,
                 title: string(.repairListShow, number(count)),
-                canSave: question.kind == .longText || count > RepairList.rowLimit))
+                canSave: question.kind == .longText || count > RepairList.rowLimit,
+                // of a single change, the checkbox over it has said that
+                notes: count > 1))
     }
 
     private func title(_ kind: ConsentKind, count: Int) -> String {
@@ -191,6 +193,7 @@ public struct ContentPresenter: Sendable {
     private func words(_ addition: RepairAddition) -> String? {
         switch addition {
         case .recalculates: string(.repairQAlsoRecalculates)
+        case .references(let count): string(.repairQAlsoReferences, number(count))
         case .formulaMacros: string(.repairQAlsoFormulaMacros)
         case .mention(let kind, let oldName):
             kind.words.map { string($0, .literal(TextSafety.line(oldName))) }
@@ -211,10 +214,12 @@ public struct ContentPresenter: Sendable {
     // MARK: The list of changes
 
     /// `changes`: at least the first `rowLimit` of `count`; the rest is not looked at for a screen.
-    private func list(_ changes: [RepairChange], count: Int, title: String, canSave: Bool) -> RepairList {
+    private func list(_ changes: [RepairChange], count: Int, title: String, canSave: Bool, notes: Bool = true)
+        -> RepairList
+    {
         let hidden = count - RepairList.rowLimit
         return RepairList(
-            title: title, rows: changes.prefix(RepairList.rowLimit).map(row),
+            title: title, rows: changes.prefix(RepairList.rowLimit).map { row($0, notes: notes) },
             more: hidden > 0 ? string(.repairListMore, number(hidden)) : nil,
             save: canSave
                 ? RepairSaveButton(title: string(.repairListSave), warning: string(.repairListWarning)) : nil)
@@ -227,7 +232,7 @@ public struct ContentPresenter: Sendable {
             guard case .sheet(let sheet, _) = change.place, wrong.contains(sheet) else { return change }
             return RepairChange(
                 id: change.id, place: change.place, alsoAt: change.alsoAt, before: change.before,
-                after: .content("\u{2014}"), loss: change.loss)
+                after: .content("\u{2014}"), loss: change.loss, references: change.references)
         }
     }
 
@@ -246,8 +251,10 @@ public struct ContentPresenter: Sendable {
         return shown(change.after)
     }
 
-    private func row(_ change: RepairChange) -> RepairListRow {
+    private func row(_ change: RepairChange, notes: Bool) -> RepairListRow {
         let (place, before, after) = (content.place(change.place), shown(change.before), shownAfter(change))
+        let note =
+            notes && change.references > 0 ? string(.repairQAlsoReferences, number(change.references)) : nil
         let others: RepairOtherPlaces? =
             change.alsoAt.isEmpty
             ? nil
@@ -256,11 +263,12 @@ public struct ContentPresenter: Sendable {
                 places: change.alsoAt.map(content.place))
         return RepairListRow(
             id: change.id, place: place, others: others, beforeTitle: string(.repairListWas), before: before,
-            afterTitle: string(.repairListWill), after: after,
+            afterTitle: string(.repairListWill), after: after, note: note,
             wholes: [
                 whole(change.before, .repairListWholeBefore), whole(change.after, .repairListWholeAfter),
             ].compactMap(\.self),
-            spoken: string(.repairListSpoken, .literal(place), .literal(before), .literal(after)))
+            spoken: [string(.repairListSpoken, .literal(place), .literal(before), .literal(after)), note]
+                .compactMap(\.self).joined(separator: " "))
     }
 
     private func shown(_ text: RepairText) -> String {

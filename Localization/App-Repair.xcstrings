@@ -1569,6 +1569,22 @@
         }
       }
     },
+    "ui.repair.q.also.references": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The name will change in formulas and in other places that refer to the sheet: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Имя изменится в формулах и других местах, где на лист ссылаются: %1$lld."
+          }
+        }
+      }
+    },
     "ui.repair.q.cellFont.text": {
       "localizations": {
         "en": {
