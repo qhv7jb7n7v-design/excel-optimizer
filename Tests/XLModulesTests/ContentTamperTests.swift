@@ -821,13 +821,7 @@ extension ContentEdit {
             }
         }
         report("NAMED", book.name, asked, passed)
-        // the right change of the right cell, but L2 does not ask by which name a lost text went
-        let unasked: Set<FixKind> = [.missingString, .missingStringFormula, .notNumberFormula]
-        let others = passed.keys.filter { !unasked.contains($0.kind) }
-        #expect(others.isEmpty, "\(book.name): \(others.prefix(3))")
-        withKnownIssue("a lost text under another name", isIntermittent: true) {
-            #expect(passed.count == others.count)
-        }
+        #expect(passed.isEmpty, "\(book.name): \(passed.keys.prefix(3))")
     }
 
     /// Two lines of the common list made one: the second change is done, and nobody was told.
@@ -854,19 +848,14 @@ extension ContentEdit {
             }
         }
         report("JOINED", book.name, asked, passed)
-        // a line about a text of the list of strings hides that the text of another cell was cut, and one about the
-        // arguments of a formula that its value is gone
-        let hiding: Set<FixKind> = [.longText, .argumentCount]
-        let others = passed.keys.filter { !hiding.contains($0.kind) }
-        #expect(others.isEmpty, "\(book.name): \(others.prefix(3))")
-        withKnownIssue("one line for two changes", isIntermittent: true) { #expect(passed.count == others.count) }
+        #expect(passed.isEmpty, "\(book.name): \(passed.keys.prefix(3))")
     }
 }
 
 // MARK: - A workbook the module and the check read otherwise
 
-/// From fuzzing with exports of Google Sheets. Nothing wrong was ever written, but the person is told of a bug of the
-/// program: such a workbook needs a right copy or a plain refusal.
+/// From fuzzing with exports of Google Sheets: such a workbook needs a right copy or a plain refusal, not a bug of the
+/// program.
 @Suite struct OddFormulaTests {
     struct Odd: Sendable, CustomTestStringConvertible {
         let testDescription: String
@@ -904,12 +893,10 @@ extension ContentEdit {
         #expect(parts.map(\.data) != whole.source.map(\.data))
         let desk = try Desk(Data(zip(parts)), "xlsx")
         let opened = await preflight(desk.source, limits: ReadLimits(), log: SilentLog())
-        await withKnownIssue("found by fuzzing for 1.3") {
-            let proposal = try await one.book.fixer.propose(
-                try #require(opened.package), context: try #require(opened.context), answers: ContentAnswers())
-            guard proposal.canStart else { return }
-            _ = try await write(proposal, of: opened, desk.source, to: desk.new(), check: nil)
-        }
+        let proposal = try await one.book.fixer.propose(
+            try #require(opened.package), context: try #require(opened.context), answers: ContentAnswers())
+        guard proposal.canStart else { return }
+        _ = try await write(proposal, of: opened, desk.source, to: desk.new(), check: nil)
     }
 }
 
@@ -1003,8 +990,8 @@ extension ContentEdit {
         #expect(FileManager.default.fileExists(atPath: target.path))
     }
 
-    /// The person is told that the sheet is back. Two relationships have an empty id, and the sheet gets it too: it
-    /// stays lost, by our own reading of the copy.
+    /// The person is told that the sheet is back. Two relationships have an empty id: were the sheet to get it too,
+    /// it would stay lost.
     @Test func aSheetIsNotBackByAnEmptyLink() async throws {
         let common = TamperCase(card: "GSHEET-002", name: "pos_unique_caveat.xlsx", mode: .repair)
         let fixture = Fixtures.url("\(common.card)/\(common.name)")
@@ -1020,9 +1007,7 @@ extension ContentEdit {
         _ = try? await write(proposal, of: opened, desk.source, to: target, check: nil)
         guard FileManager.default.fileExists(atPath: target.path) else { return }
         let copy = await preflight(target, limits: ReadLimits(), log: SilentLog())
-        withKnownIssue("the sheet gets the empty id of the relationship") {
-            #expect(copy.context?.sheets.entries.allSatisfy { $0.part != nil } == true)
-        }
+        #expect(copy.context?.sheets.entries.allSatisfy { $0.part != nil } == true)
     }
 
     /// Every part in its turn cannot be found by its relationship, its content type or its name, but it is there. A
