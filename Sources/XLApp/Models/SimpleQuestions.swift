@@ -24,7 +24,8 @@ public enum SimpleQuestions {
         public static let standard = Threshold()
         /// Everything is worth a question and a copy: for the tests, whose workbooks are of a few kilobytes.
         static let zero = Threshold(
-            bytes: 0, percentOfFile: 0, leastBytes: 0, styles: 0, rules: 0, copyBytes: 0, copyPercentOfFile: 0)
+            bytes: 0, percentOfFile: 0, leastBytes: 0, styles: 0, rules: 0, copyBytes: 0, copyPercentOfFile: 0
+        )
 
         func isWorthAsking(saved: Int64, sourceSize: Int64?) -> Bool {
             if saved >= bytes { return true }
@@ -117,8 +118,8 @@ public enum SimpleQuestions {
         let chosen = whole.opportunities.filter { selection.contains($0.id) }
         guard !chosen.isEmpty, chosen.count < whole.opportunities.count else { return nil }
         var part = Candidate(kind: whole.kind, opportunities: chosen)
-        if whole.kind == .names {
-            guard let names = names(among: chosen, opening: opening) else { return nil }
+        if whole.kind == .names || whole.kind == .plainNames {
+            guard let names = names(among: chosen, whole.kind, opening: opening) else { return nil }
             part = names
             part.opportunities = chosen
         }
@@ -159,6 +160,7 @@ public enum SimpleQuestions {
             switch kind {
             case .signature: "signature"
             case .names: "names"
+            case .plainNames: "plainNames"
             case .futureFormat: "futureFormat"
             case .blankSheets: "blankSheets"
             case .rules: "rules"
@@ -180,8 +182,12 @@ public enum SimpleQuestions {
             return found.isEmpty ? nil : Candidate(kind: kind, opportunities: found)
         }
         let macros: Set<WriteConfirmation> = [.usedRangeChange, .macrosMayUseStyleNames]
+        let broken = names(among: opportunities, .names, opening: opening)
+        // an operation has one question: the links go with the names that free them, the broken ones first
+        let left = opportunities.filter { broken?.opportunities.map(\.id).contains($0.id) != true }
         return [
-            names(among: opportunities, opening: opening),
+            broken,
+            names(among: left, .plainNames, opening: opening),
             only(.futureFormat) { $0.id.rawValue == LineStyleOptimizer.moduleID.rawValue },
             // a form to fill in is a sheet without data too: the text of the question says when to leave it off
             only(.blankSheets) { $0.id.rawValue == "RANGE-001.noData" },
@@ -193,14 +199,18 @@ public enum SimpleQuestions {
         ].compactMap(\.self)
     }
 
-    /// The broken names and those of other workbooks, with the links they free. The numbers are those of the plan the
-    /// write makes of these operations, so a name that another one holds is not counted, and an operation that would
+    /// `.names`: the broken names and those of other workbooks. `.plainNames`: the unused ones that still work. Both
+    /// with the links they free. The numbers are those of the plan the write makes of these operations, so a name that another one holds is not counted, and an operation that would
     /// take nothing away is not in the question.
-    private static func names(among opportunities: [OptimizationOpportunity], opening: OpeningCauses) -> Candidate? {
+    private static func names(
+        among opportunities: [OptimizationOpportunity], _ kind: SimpleQuestion.Kind, opening: OpeningCauses
+    ) -> Candidate? {
         let asked = opportunities.filter {
             switch $0.changeSet.book?.part {
-            case .names(.broken), .names(.external), .links: true
-            case .names(.ordinary), .names(.hidden), nil: false
+            case .links: true
+            case .names(.broken), .names(.external): kind == .names
+            case .names(.ordinary), .names(.hidden): kind == .plainNames
+            case nil: false
             }
         }
         guard let basis = asked.first?.changeSet.book?.basis else { return nil }
@@ -222,7 +232,7 @@ public enum SimpleQuestions {
         guard !useful.isEmpty else { return nil }
         let removed = Set(book.removedNames)
         return Candidate(
-            kind: .names, opportunities: useful,
+            kind: kind, opportunities: useful,
             opening: outcome(opening, basis: basis, removed: removed),
             names: removed.count, links: book.removedLinks.count)
     }
@@ -267,6 +277,8 @@ public enum SimpleQuestions {
         _ candidate: Candidate, bytes: Int64, sourceSize: Int64?, _ threshold: Threshold
     ) -> Bool {
         if candidate.kind == .rules { return going(.rules, in: candidate.opportunities) >= threshold.rules }
+        // they weigh next to nothing, and the user sees every one of them in the list of names or links of Excel
+        if candidate.names > 0 || candidate.links > 0 { return true }
         if candidate.mayOpen || threshold.isWorthAsking(saved: bytes, sourceSize: sourceSize) { return true }
         return savesFaster(candidate, threshold)
     }

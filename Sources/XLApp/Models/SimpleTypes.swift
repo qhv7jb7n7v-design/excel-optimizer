@@ -32,10 +32,10 @@ public enum SimpleStep: Int, Sendable, CaseIterable {
 /// One checkbox of the step "Permissions": the operations it selects and the consent it gives.
 public struct SimpleQuestion: Sendable, Equatable, Identifiable {
     public enum Kind: Sendable, Equatable {
-        case signature, names, futureFormat, blankSheets, rules, styleMerge, printer, macros, fromAdvanced
+        case signature, names, plainNames, futureFormat, blankSheets, rules, styleMerge, printer, macros, fromAdvanced
     }
 
-    /// Stable: "signature", "names", "futureFormat", "blankSheets", "rules", "styleMerge", "printer", "macros",
+    /// Stable: "signature", "names", "plainNames", "futureFormat", "blankSheets", "rules", "styleMerge", "printer", "macros",
     /// "adv.<OpportunityID>".
     public let id: String
     public let kind: Kind
@@ -51,9 +51,9 @@ public struct SimpleQuestion: Sendable, Equatable, Identifiable {
     public let fixesOpening: Bool
     /// All the reasons are in names, but whether those that go are the ones is not known: no promise.
     public var mightFixOpening = false
-    /// `.names`: the names that go (0: only links are offered). `.printer`: the sheets. 0 for the others.
+    /// `.names`, `.plainNames`: the names that go (0: only links are offered). `.printer`: the sheets. 0 for the others.
     public var count = 0
-    /// `.names`: the links that go with the names; 0 for the others.
+    /// `.names`, `.plainNames`: the links that go with the names; 0 for the others.
     public var links = 0
     /// What the modules of `opportunities` could not see in the workbook, by the codes of their findings.
     public var warnings: Set<String> = []
@@ -283,10 +283,27 @@ public struct SimpleSaved: Sendable, Equatable {
     public let sizes: SimpleSizes
     /// The checks (`.passed`), then the words about Excel, the macros and a template.
     public let lines: [SimpleLine]
+    /// "What we removed from the workbook": a smaller file alone does not tell that it is cleaner.
+    public var cleanup: SimpleCleanup?
     /// "What was removed and what was checked"
     public let details: SimpleDisclosure
     /// What the repair changed; nil for a workbook that needed none.
     public var repair: RepairSavedPart?
+}
+
+public struct SimpleCleanup: Sendable, Equatable {
+    public struct Row: Sendable, Equatable {
+        /// "Empty cells"
+        public let title: String
+        /// "27,340"; nil for a thing there is one of.
+        public let value: String?
+    }
+
+    /// nil without rows.
+    public let title: String?
+    public let rows: [Row]
+    /// What the denser packing gave, or that nothing else was done.
+    public let note: String?
 }
 
 public struct SimpleStopped: Sendable, Equatable {

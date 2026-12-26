@@ -32,7 +32,15 @@ private enum CopyCase: String, CaseIterable {
                 SimpleSaved(
                     title: words(.optimizeResultTitleSaved),
                     fileName: "Quarterly_sales_and_stock_report_of_all_regions_2026_(optimized).xlsm",
-                    sizes: words.sizes, lines: lines, details: words.disclosure(words(.simpleCopyDoneMore))))
+                    sizes: words.sizes, lines: lines,
+                    cleanup: SimplePresenter(language: words.localizer.language).cleaned(
+                        Cleanup(
+                            items: self == .saved
+                                ? []
+                                : Cleanup.Kind.allCases.enumerated().map {
+                                    Cleanup.Item(kind: $0.element, number: Int64(7 + $0.offset * 31_415))
+                                }, packed: 5_500_000)),
+                    details: words.disclosure(words(.simpleCopyDoneMore))))
         case .difference:
             return .stopped(
                 SimpleStopped(

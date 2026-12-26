@@ -81,6 +81,230 @@
         }
       }
     },
+    "ui.simple.cleaned.calcChain": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Service records of the calculation order: Excel makes them itself"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Служебные записи о порядке вычислений: Excel создаст их сам"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.cells": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empty cells"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Пустые ячейки"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.columns": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats of empty columns"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат пустых столбцов"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.equalStyles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeated cell styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторы стилей ячеек"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused links to other workbooks"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемые связи с другими книгами"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.names": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused names"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемые имена"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.nothing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We removed nothing from the workbook: the file is only packed more densely."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Из книги мы ничего не убирали: файл только сжат плотнее."
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.packed": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denser packing saved %1$@ more."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ещё %1$@ сэкономило более плотное сжатие."
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.printer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Printer settings on sheets"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки принтера на листах"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.rows": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formats of empty rows"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Формат пустых строк"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.rules": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeated conditional formatting rules"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повторы правил условного форматирования"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.styles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unused cell styles"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Неиспользуемые стили ячеек"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.thumbnail": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The preview picture of the file"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Картинка-превью файла"
+          }
+        }
+      }
+    },
+    "ui.simple.cleaned.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What we removed from the workbook"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Что мы убрали из книги"
+          }
+        }
+      }
+    },
     "ui.simple.compact.advanced.title": {
       "localizations": {
         "en": {
@@ -1245,6 +1469,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Убрать неиспользуемые имена: %1$lld (и связи с другими книгами: %2$lld)"
+          }
+        }
+      }
+    },
+    "ui.simple.q.plainNames.links": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With them go the links to other workbooks that nothing else needs: %1$lld."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вместе с ними уйдут связи с другими книгами, которые больше ни для чего не нужны: %1$lld."
+          }
+        }
+      }
+    },
+    "ui.simple.q.plainNames.text": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The workbook itself does not use them; often they came with sheets copied from old workbooks. Leave this off if you use these names yourself, or if another workbook, a Word document or a query refers to them. Hidden names may keep the settings of add-ins."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сама книга ими не пользуется: часто они приходят вместе с листами из старых книг. Не отмечайте, если пользуетесь этими именами сами или на них ссылается другая книга, документ Word или запрос. В скрытых именах могут храниться настройки надстроек."
+          }
+        }
+      }
+    },
+    "ui.simple.q.plainNames.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove unused names that still work: %1$lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрать неиспользуемые имена, которые ещё работают: %1$lld"
           }
         }
       }

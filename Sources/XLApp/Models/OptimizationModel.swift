@@ -104,6 +104,8 @@ public final class OptimizationModel {
     /// are made again when the user leaves the section, and late figures may change the plan. Without the source,
     /// which the screen gives. It goes with the model, so another book never sees it.
     private var writtenPlan: PlanInput?
+    /// What the written copy no longer has; nil until there is one.
+    private(set) var cleanup: Cleanup?
 
     /// The names of the sheets the analysis read, with those the repair changed.
     var sheetNames: [PartName: String] {
@@ -672,6 +674,7 @@ public final class OptimizationModel {
         guard run == writeRun, !isShutDown else { return }
         switch outcome {
         case .success(let report):
+            cleanup = Cleanup(report, of: proposal?.opportunities ?? [])
             phase = .result(report)
             onSaved?()
         case .failure(.nothingToGain(let report)):

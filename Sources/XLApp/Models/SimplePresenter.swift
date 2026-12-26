@@ -372,6 +372,7 @@ struct SimplePresenter: Sendable {
         case .names where question.count == 0: return string(.optimizeOpLink001Title)
         case .names where question.links == 0: return string(.simpleQNamesTitle, count)
         case .names: return string(.simpleQNamesTitleWithLinks, count, .integer(Int64(question.links)))
+        case .plainNames: return string(.simpleQPlainNamesTitle, count)
         case .futureFormat: return string(.simpleQFormatTitle)
         case .blankSheets: return string(.optimizeOpRange001NoDataTitle)
         case .rules: return string(.optimizeOpRange003Title)
@@ -396,6 +397,11 @@ struct SimplePresenter: Sendable {
             // first: "this" is the title, not the loss named after it
             if question.fixesOpening { say(.simpleQNamesFixes) }
             if question.grants.contains(.definedNameRemoval) { say(.simpleQNamesText, .definedNameRemoval) }
+        case .plainNames:
+            say(.simpleQPlainNamesText, .definedNameRemoval, .plainNameRemoval)
+            if question.links > 0 {
+                words.append(string(.simpleQPlainNamesLinks, .integer(Int64(question.links))))
+            }
         case .futureFormat:
             say(.simpleQFormatText, .futureInputFormat)
             if question.grants.contains(.usedRangeChange) { say(.simpleQFormatMacros, .usedRangeChange) }
@@ -486,10 +492,13 @@ struct SimplePresenter: Sendable {
     }
 
     /// `plan` names an operation as its question did.
-    func copy(_ state: SimpleCopyState, plan: SimplePlan?, hasMacros: Bool) -> SimpleCopyScreen {
+    func copy(
+        _ state: SimpleCopyState, plan: SimplePlan?, cleanup: Cleanup? = nil, hasMacros: Bool
+    ) -> SimpleCopyScreen {
         switch state {
         case .writing(let progress): .writing(writing(progress))
-        case .result(let result) where result.outcome == .saved: .saved(saved(result, hasMacros: hasMacros))
+        case .result(let result) where result.outcome == .saved:
+            .saved(saved(result, cleanup: cleanup, hasMacros: hasMacros))
         case .result:
             // the words of the result screen are about operations
             .stopped(
@@ -512,7 +521,41 @@ struct SimplePresenter: Sendable {
             fraction: progress.total > 0 ? min(1, max(0, Double(progress.done) / Double(progress.total))) : nil)
     }
 
-    private func saved(_ result: ResultScreen, hasMacros: Bool) -> SimpleSaved {
+    /// What went, counted in things.
+    func cleaned(_ cleanup: Cleanup) -> SimpleCleanup {
+        let rows = cleanup.items.map { item in
+            let isSize = item.kind == .calcChain
+            return SimpleCleanup.Row(
+                title: string(Self.key(item.kind)),
+                value: item.kind == .thumbnail
+                    ? nil : isSize ? localizer.byteCount(item.number) : localizer.integer(item.number))
+        }
+        let note: String? =
+            if rows.isEmpty {
+                string(.simpleCleanedNothing)
+            } else {
+                cleanup.packed > 0 ? string(.simpleCleanedPacked, amount(cleanup.packed)) : nil
+            }
+        return SimpleCleanup(title: rows.isEmpty ? nil : string(.simpleCleanedTitle), rows: rows, note: note)
+    }
+
+    private static func key(_ kind: Cleanup.Kind) -> UIKey {
+        switch kind {
+        case .cells: .simpleCleanedCells
+        case .styles: .simpleCleanedStyles
+        case .equalStyles: .simpleCleanedEqualStyles
+        case .names: .simpleCleanedNames
+        case .links: .simpleCleanedLinks
+        case .rules: .simpleCleanedRules
+        case .rows: .simpleCleanedRows
+        case .columns: .simpleCleanedColumns
+        case .printer: .simpleCleanedPrinter
+        case .thumbnail: .simpleCleanedThumbnail
+        case .calcChain: .simpleCleanedCalcChain
+        }
+    }
+
+    private func saved(_ result: ResultScreen, cleanup: Cleanup?, hasMacros: Bool) -> SimpleSaved {
         let fileName = TextSafety.line(result.fileName ?? "")
         let semantics = result.semantics.split(separator: "\n").map(String.init)
         var lines: [SimpleLine] =
@@ -538,6 +581,7 @@ struct SimplePresenter: Sendable {
         items += checks.map { (title: $0, text: nil, figure: nil) }
         return SimpleSaved(
             title: result.headline, fileName: fileName, sizes: sizes(result), lines: lines,
+            cleanup: cleanup.map(cleaned),
             details: SimpleDisclosure(
                 title: string(.simpleCopyDoneMore),
                 items: items.enumerated().map { index, item in

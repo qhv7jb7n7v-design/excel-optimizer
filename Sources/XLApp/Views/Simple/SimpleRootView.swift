@@ -117,7 +117,10 @@ struct SimpleRootView: View {
         {
             input.copy = state
             if case .result = model.phase { input.isExcelInstalled = desk.isExcelInstalled }
-            return (presenter.chrome(input), .copy(presenter.copy(state, plan: plan, hasMacros: hasMacros)))
+            return (
+                presenter.chrome(input),
+                .copy(presenter.copy(state, plan: plan, cleanup: model.cleanup, hasMacros: hasMacros))
+            )
         }
         if step == .permissions, let model, let plan {
             let ticked = desk.flow.ticked(plan: plan, model: model)
@@ -168,7 +171,7 @@ struct SimpleRootView: View {
         {
             frame.copy = state
             if case .result = model.phase { frame.isExcelInstalled = desk.isExcelInstalled }
-            var copy = presenter.copy(state, plan: plan, hasMacros: hasMacros)
+            var copy = presenter.copy(state, plan: plan, cleanup: model.cleanup, hasMacros: hasMacros)
             if case .saved(let saved) = copy { copy = .saved(words.saved(saved, input: input)) }
             return (words.chrome(repaired: presenter.chrome(frame), step: .copy, asks: asks), .copy(copy))
         }

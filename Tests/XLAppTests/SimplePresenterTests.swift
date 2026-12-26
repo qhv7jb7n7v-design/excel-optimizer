@@ -401,6 +401,7 @@ private func jargon(in value: Any) throws -> [String] {
             switch (kind, confirmation) {
             case (_, .signedPackage): .simpleQSignedText
             case (.names, .definedNameRemoval): .simpleQNamesText
+            case (.plainNames, .definedNameRemoval), (.plainNames, .plainNameRemoval): .simpleQPlainNamesText
             case (.futureFormat, .futureInputFormat): .simpleQFormatText
             case (.futureFormat, .usedRangeChange): .simpleQFormatMacros
             case (.blankSheets, .blankSheetFormats): .simpleQBlankText
@@ -415,7 +416,8 @@ private func jargon(in value: Any) throws -> [String] {
             }
         }
         let kinds: [SimpleQuestion.Kind] = [
-            .signature, .names, .futureFormat, .blankSheets, .rules, .styleMerge, .printer, .macros, .fromAdvanced,
+            .signature, .names, .plainNames, .futureFormat, .blankSheets, .rules, .styleMerge, .printer, .macros,
+            .fromAdvanced,
         ]
         for kind in kinds {
             for confirmation in WriteConfirmation.allCases {
@@ -522,12 +524,16 @@ private func jargon(in value: Any) throws -> [String] {
     func theQuestionWarnsAboutAllThatTheSheetDoes(folder: String) async throws {
         func words(_ code: String, _ kind: SimpleQuestion.Kind) -> UIKey? {
             switch (code, kind) {
-            case ("NAME-001.vba", .names): .simpleQNamesMacros
-            case ("LINK-001.vba", .names): .simpleQLinksMacros
-            case ("NAME-001.indirect", .names): .simpleQNamesFormulas
-            case ("NAME-001.powerQuery", .names): .simpleQNamesQueries
-            case ("NAME-001.activeXBinary", .names), ("LINK-001.activeXBinary", .names): .simpleQNamesControls
-            case ("NAME-001.vbaUnreadable", .names), ("LINK-001.vbaUnreadable", .names),
+            case ("NAME-001.vba", .names), ("NAME-001.vba", .plainNames): .simpleQNamesMacros
+            case ("LINK-001.vba", .names), ("LINK-001.vba", .plainNames): .simpleQLinksMacros
+            case ("NAME-001.indirect", .names), ("NAME-001.indirect", .plainNames): .simpleQNamesFormulas
+            case ("NAME-001.powerQuery", .names), ("NAME-001.powerQuery", .plainNames): .simpleQNamesQueries
+            case ("NAME-001.activeXBinary", .names), ("LINK-001.activeXBinary", .names),
+                ("LINK-001.activeXBinary", .plainNames),
+                ("NAME-001.activeXBinary", .plainNames):
+                .simpleQNamesControls
+            case ("NAME-001.vbaUnreadable", .names), ("NAME-001.vbaUnreadable", .plainNames),
+                ("LINK-001.vbaUnreadable", .names), ("LINK-001.vbaUnreadable", .plainNames),
                 ("STYLE-003.vbaUnreadable", .macros), ("STYLE-002.vbaUnreadable", .styleMerge):
                 .simpleQMacrosUnread
             case ("STYLE-003.vba", .macros): .simpleQMacrosStyles
@@ -538,7 +544,8 @@ private func jargon(in value: Any) throws -> [String] {
         func words(_ confirmation: WriteConfirmation, _ kind: SimpleQuestion.Kind) -> UIKey? {
             switch (confirmation, kind) {
             case (.definedNameRemoval, .names): .simpleQNamesText
-            case (.externalLinkRemoval, .names): .optimizeWarnExternalLinkRemoval
+            case (.definedNameRemoval, .plainNames), (.plainNameRemoval, .plainNames): .simpleQPlainNamesText
+            case (.externalLinkRemoval, .names), (.externalLinkRemoval, .plainNames): .optimizeWarnExternalLinkRemoval
             case (.futureInputFormat, .futureFormat): .simpleQFormatText
             case (.usedRangeChange, .futureFormat): .simpleQFormatMacros
             case (.usedRangeChange, .macros): .simpleQMacrosCells

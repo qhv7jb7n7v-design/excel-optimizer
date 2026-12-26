@@ -28,6 +28,11 @@ still does not change values, formulas or the look.
   The simple view also asks about what makes Excel faster even when the file hardly gets smaller: merging identical
   styles when there are more than a thousand. It now asks about sheets without data too. If there is nothing to ask, the
   app says so.
+- Простой вид спрашивает и о неиспользуемых именах, которые ещё работают, сколько бы они ни весили. / The simple view
+  also asks about unused names that still work, however little they weigh.
+- После сохранения простой вид показывает, что убрано из книги: сколько пустых ячеек, стилей, имён, связей, повторов
+  правил. / After saving, the simple view shows what was removed from the workbook: how many empty cells, styles, names,
+  links and repeated rules.
 - Списки «Подробнее» раскрываются нажатием на текст, а не только на треугольник. / The “Details” lists open with a click on
   the words, not only on the triangle.
 - Исправлено: в 1.2.0 простой вид мог остаться на экране «Исправляем и проверяем…», хотя починка уже закончилась. / Fixed:

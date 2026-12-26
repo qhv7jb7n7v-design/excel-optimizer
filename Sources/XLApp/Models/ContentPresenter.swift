@@ -730,6 +730,8 @@ public struct ContentPresenter: Sendable {
         lines += rest.filter { $0.kind == .plain }
         return SimpleSaved(
             title: string(.repairDoneTitle), fileName: saved.fileName, sizes: saved.sizes, lines: lines,
+            // "only packed" would deny the repair
+            cleanup: saved.cleanup.flatMap { $0.rows.isEmpty ? nil : $0 },
             details: saved.details, repair: savedPart(input))
     }
 

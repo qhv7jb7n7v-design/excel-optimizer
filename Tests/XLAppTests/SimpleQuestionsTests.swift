@@ -171,7 +171,7 @@ private func checked(
     func rank(_ kind: SimpleQuestion.Kind) -> Int {
         switch kind {
         case .signature: 0
-        case .names, .futureFormat, .blankSheets, .rules, .styleMerge, .printer, .macros: 1
+        case .names, .plainNames, .futureFormat, .blankSheets, .rules, .styleMerge, .printer, .macros: 1
         case .fromAdvanced: 2
         }
     }
@@ -287,7 +287,7 @@ private func checked(
     @Test func theNamesThatOpenTheWorkbookAreFirstAndNeedNoSaving() {
         let offered = [pack, futureFormat(bytes: 9_000_000)] + names([name(0, .external, links: [1])], bytes: 0)
         let without = checked(proposal(offered))
-        #expect(without.questions.map(\.id) == ["futureFormat"])
+        #expect(without.questions.map(\.id) == ["futureFormat", "names"])
 
         let plan = checked(proposal(offered), opening: [opening("lostLinksInNames", 1)])
         #expect(plan.questions.map(\.id) == ["names", "futureFormat"])
@@ -486,7 +486,20 @@ private func checked(
         // the second link is held by an ordinary name, which the question leaves alone
         #expect(question.count == 2 && question.links == 2)
         #expect(question.savedBytes == 250_000)
-        #expect(plan.advancedOnly == ids("NAME-001.ordinary", "NAME-001.hidden"))
+        let plain = try #require(plan.questions.last)
+        #expect(plain.id == "plainNames" && plain.opportunities == ids("NAME-001.ordinary", "NAME-001.hidden"))
+        #expect(plain.grants == [.definedNameRemoval, .plainNameRemoval])
+        #expect(plain.count == 2 && plain.links == 0 && plan.questions.count == 2)
+        #expect(plan.advancedOnly.isEmpty)
+    }
+
+    /// They weigh next to nothing, and the user sees them all in the list of names of Excel.
+    @Test(arguments: [NameGroup.broken, .external, .ordinary, .hidden])
+    func namesAreAskedAboutWhateverTheyWeigh(group: NameGroup) {
+        func asked(_ count: UInt32) -> [String] {
+            checked(proposal([pack] + names((0..<count).map { name($0, group) }, bytes: 10))).questions.map(\.id)
+        }
+        #expect(asked(1) == [group == .broken || group == .external ? "names" : "plainNames"])
     }
 
     /// Names that a staying one mentions do not go: they are not counted, and a group of them alone is not asked about.
@@ -496,13 +509,18 @@ private func checked(
         let question = try #require(plan.questions.first)
         #expect(question.opportunities == ids("NAME-001.external") && question.count == 1)
         #expect(question.savedBytes == 200_000)
-        #expect(plan.advancedOnly == ids("NAME-001.broken", "NAME-001.ordinary"))
+        #expect(plan.questions.map(\.id) == ["names", "plainNames"])
+        #expect(plan.advancedOnly == ids("NAME-001.broken"))
     }
 
-    @Test func linksThatWaitForOrdinaryNames() {
+    @Test func linksThatWaitForOrdinaryNames() throws {
         let waiting = names([name(0, .ordinary, links: [1])], links: 1)
         let plan = checked(proposal([pack] + waiting))
-        #expect(plan.questions.isEmpty && plan.advancedOnly == ids("NAME-001.ordinary", "LINK-001"))
+        let question = try #require(plan.questions.first)
+        #expect(question.id == "plainNames" && question.opportunities == ids("NAME-001.ordinary", "LINK-001"))
+        #expect(question.count == 1 && question.links == 1)
+        #expect(question.grants == [.definedNameRemoval, .plainNameRemoval, .externalLinkRemoval])
+        #expect(plan.questions.count == 1 && plan.advancedOnly.isEmpty)
     }
 
     @Test func linksAlone() throws {
@@ -548,10 +566,10 @@ private func checked(
         // its own question is not asked twice; the one below the threshold is asked because the user wants it
         #expect(
             plan.questions.map(\.id) == [
-                "signature", "blankSheets", "futureFormat", "adv.META-001.printerSettings", "adv.NAME-001.ordinary",
+                "signature", "blankSheets", "futureFormat", "plainNames", "adv.META-001.printerSettings",
             ])
-        #expect(plan.questions.map(\.savedBytes) == [nil, 700_000, 400_000, 100, nil])
-        #expect(plan.questions[4].grants == [.definedNameRemoval, .plainNameRemoval])
+        #expect(plan.questions.map(\.savedBytes) == [nil, 700_000, 400_000, nil, 100])
+        #expect(plan.questions[3].grants == [.definedNameRemoval, .plainNameRemoval])
         #expect(plan.advancedOnly == ids("STYLE-002") && plan.advancedOnlyBytes == 5_000)
     }
 
@@ -565,9 +583,9 @@ private func checked(
         let all = Set(offered.map(\.id))
         let before = checked(proposal(offered))
         let after = checked(proposal(offered), selection: all)
-        #expect(before.questions.count == 5)
-        #expect(Array(after.questions.prefix(5)) == before.questions)
-        #expect(after.questions.dropFirst(5).map(\.id) == ["adv.NAME-001.hidden", "adv.PKG-003"])
+        #expect(before.questions.count == 6)
+        #expect(Array(after.questions.prefix(6)) == before.questions)
+        #expect(after.questions.dropFirst(6).map(\.id) == ["adv.PKG-003"])
         #expect(after.advancedOnly.isEmpty && after.advancedOnlyBytes == 0)
     }
 
@@ -671,7 +689,7 @@ private struct RealBook {
         ("RANGE-003/pos_exact_copy.xlsx", ["rules"]), ("STYLE-003/pos_macro_book.xlsm", ["macros"]),
         ("RANGE-001/pos_macro_book.xlsm", ["macros"]), ("PKG-003/neg_iterate.xlsx", ["adv.PKG-003"]),
         ("RANGE-001/pos_form_macros.xlsm", ["blankSheets"]),
-        ("NAME-001/pos_groups_left_holds.xlsx", ["names", "adv.NAME-001.hidden", "adv.NAME-001.ordinary"]),
+        ("NAME-001/pos_groups_left_holds.xlsx", ["names", "plainNames"]),
     ])
     func theWriteTakesTheConsentOfTheQuestions(path: String, expected: [String]) async throws {
         let folder = try Workfolder()

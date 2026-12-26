@@ -42,6 +42,7 @@ struct SimpleCopyView: View {
         SimpleHeadline(title: saved.title, isDone: true)
         note(saved.fileName).textSelection(.enabled)
         SimpleSizesView(sizes: saved.sizes)
+        if let cleanup = saved.cleanup { SimpleCleanupView(cleanup: cleanup) }
         ForEach(Array(saved.lines.enumerated()), id: \.offset) { _, line in
             SimpleLineView(line: line)
         }
@@ -57,6 +58,33 @@ struct SimpleCopyView: View {
         Text(words)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// What the copy no longer has: words on the left, how many on the right.
+struct SimpleCleanupView: View {
+    let cleanup: SimpleCleanup
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let title = cleanup.title {
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            }
+            ForEach(Array(cleanup.rows.enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    Text(row.title).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if let value = row.value { Text(value).monospacedDigit().fontWeight(.semibold).fixedSize() }
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if let note = cleanup.note {
+                Text(note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(cleanup.rows.isEmpty ? 0 : 12)
+        .frame(maxWidth: 440, alignment: .leading)
+        .background(.quaternary.opacity(cleanup.rows.isEmpty ? 0 : 0.5), in: RoundedRectangle(cornerRadius: 8))
     }
 }
 

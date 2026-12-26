@@ -24,9 +24,13 @@ import Testing
         }
     }
 
-    /// On the triangle, on the words and far to the right of them. Only a window on the screen gets the clicks.
+    private func wait(_ seconds: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds)) }
+
+    /// On the triangle, on the words and far to the right of them. Only a window on the screen gets the clicks. Nothing
+    /// is awaited: other tests of the process would run between the press and the release, and a press of a second is
+    /// not a click.
     @Test(arguments: [6.0, 40.0, 250.0])
-    func aClickOnTheLineOpensTheList(x: Double) async throws {
+    func aClickOnTheLineOpensTheList(x: Double) throws {
         let state = State()
         let window = NSWindow(
             contentRect: NSRect(x: -5000, y: 0, width: 300, height: 100), styleMask: [.borderless], backing: .buffered,
@@ -39,7 +43,7 @@ import Testing
             window.contentView = nil
         }
         window.contentView?.layoutSubtreeIfNeeded()
-        try await Task.sleep(for: .milliseconds(100))
+        wait(0.1)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = try #require(
                 NSEvent.mouseEvent(
@@ -47,9 +51,9 @@ import Testing
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
                     eventNumber: 0, clickCount: 1, pressure: 1))
             window.sendEvent(event)
-            try await Task.sleep(for: .milliseconds(30))
+            wait(0.03)
         }
-        for _ in 1...50 where !state.isOpen { try await Task.sleep(for: .milliseconds(20)) }
+        for _ in 1...50 where !state.isOpen { wait(0.02) }
         #expect(state.isOpen)
     }
 }
