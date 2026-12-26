@@ -105,7 +105,7 @@ final class SheetRepairPass: RepairPass {
     /// Empty lists, or what holds nothing else: the outermost element so far.
     private var empty: [(depth: Int, key: String, site: [NodeStep]?)] = []
     private var merges: [(area: CellArea, site: [NodeStep]?)] = []
-    private var mergeCount: (attribute: Bool, site: [NodeStep]?, children: Int) = (false, nil, 0)
+    private var mergeCount: (written: String?, site: [NodeStep]?, children: Int) = (nil, nil, 0)
 
     // the open row
     private let ids: (address: XMLNameID?, type: XMLNameID?)
@@ -178,7 +178,7 @@ final class SheetRepairPass: RepairPass {
             area = Self.firstArea(element.text(names.id("@sqref")))
             hasRules = false
         case "autoFilter": area = element.text(names.id("@ref")).flatMap(KeepAreas.area)
-        case "mergeCells": mergeCount = (names.id("@count").map { element.hasAttribute($0) } ?? false, site(), 0)
+        case "mergeCells": mergeCount = (element.text(names.id("@count")), site(), 0)
         default: break
         }
     }
@@ -335,9 +335,9 @@ final class SheetRepairPass: RepairPass {
         for merge in merges where !kept.insert(merge.area).inserted { removed.append(merge) }
         for (number, merge) in removed.enumerated() {
             var edits = merge.site.map { [edit($0, .remove)] }
-            if number == 0, mergeCount.attribute, let site = mergeCount.site {
-                let count = mergeCount.children - removed.count
-                edits?.append(edit(site, .setAttribute(XMLName(nil, "count"), String(count))))
+            let count = String(mergeCount.children - removed.count)
+            if number == 0, let written = mergeCount.written, written != count, let site = mergeCount.site {
+                edits?.append(edit(site, .setAttribute(XMLName(nil, "count"), count)))
             }
             add("mergeOverlap", .mergeOverlap, area: merge.area, loss: .none, edits)
         }
@@ -467,7 +467,7 @@ final class SheetRepairPass: RepairPass {
             number.start()
             cell.value.withUTF8 { number.read($0) }
             cell.isNoNumber = number.isFault
-        } else if cell.type == "s", let count = questions.stringCount, let number = Int(cell.value) {
+        } else if cell.type == "s", let count = questions.stringCount, let number = RepairTexts.index(cell.value) {
             cell.hasLostString = number >= count
             if cell.hasLostString, arrays.contains(where: { $0.intersects(at.area) }) { cell.isPartOfArray = true }
         }

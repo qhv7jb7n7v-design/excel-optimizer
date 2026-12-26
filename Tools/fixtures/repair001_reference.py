@@ -39,6 +39,7 @@ XDR = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 WORKSHEET_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
+PROPERTIES = ("core-properties", "extended-properties", "custom-properties", "thumbnail")
 TYPES = "[Content_Types].xml"
 
 
@@ -327,13 +328,15 @@ def names_sheet(formula):
     return any(k == "sheet" and tokens[i + 1][0] != "error" for i, (k, _, _) in enumerate(tokens[:-1]))
 
 
-def needs_quotes(sheet):
-    plain = re.fullmatch(r"[^\W\d][\w.]*", sheet)
-    return not plain or bool(address(sheet)) or bool(re.fullmatch(r"(?i)(r\d*)?(c\d*)?", sheet))
-
-
 def sheet_prefix(sheet):
-    return "'" + sheet.replace("'", "''") + "'!" if needs_quotes(sheet) else sheet + "!"
+    """Always in quotes: which names may stand without them is a question we do not have to answer."""
+    return "'" + sheet.replace("'", "''") + "'!"
+
+
+def computed_address(formula):
+    """INDIRECT(A1): an address that is not one text constant. The functions of worksheets only; NAME-001 has the rest."""
+    calls = re.finditer(r"(?<![\w.])(?:_xl\w+\.)*(?:INDIRECT|HYPERLINK|EVALUATE|TEXTREF)\s*\(\s*", formula, re.I)
+    return any(not re.match(r'"(?:[^"]|"")*"\s*[,)]', formula[m.end():]) for m in calls)
 
 
 def renamed(formula, names):
@@ -352,9 +355,7 @@ def renamed(formula, names):
         if ends == inner.split(":"):
             continue
         new = ":".join(ends)
-        if quoted or any(map(needs_quotes, ends)):
-            new = "'" + new.replace("'", "''") + "'"
-        out += [formula[at:start], new, "!"]
+        out += [formula[at:start], sheet_prefix(new)]
         at = end
     return "".join([*out, formula[at:]])
 
@@ -599,6 +600,7 @@ class Repair:
             elif kind.endswith("pivotCacheDefinition+xml") and self.tree(part) is not None:
                 self.pivot_cache(part)
         self.chain()
+        self.lost_properties()
         if self.recalculate:
             self.ask_recalculation()
 
@@ -665,7 +667,7 @@ class Repair:
                 self.edit(33, "noticeable", rels, sheet, "", relative)
 
     def missing_targets(self):
-        """32: only the links to a theme or to customXml that are not there go away."""
+        """32: only the links to a theme or to customXml that are not there go away; for the properties see below."""
         for rels in sorted(p for p in self.parts if p.endswith(".rels")):
             folder, name = posixpath.split(rels)
             source = posixpath.join(posixpath.dirname(folder), name[:-5]) if name != ".rels" else ""
@@ -675,12 +677,31 @@ class Repair:
                     continue
                 if (node.get("Target") or "").startswith("#"):
                     continue
+                if kind in PROPERTIES:
+                    continue
                 if kind in ("theme", "customXml"):
                     pieces.append((node.start, node.end, ""))
                     gone.append(written)
                     self.edit(32, "alreadyLost", rels, identifier, node.get("Target"), "")
                 else:
                     self.leave(32, rels, identifier, "noTarget")
+            self.splice(rels, pieces)
+            for written in gone:
+                self.remove_override(written)
+
+    def lost_properties(self):
+        """32: they are no cause, but no copy is made with a link that leads nowhere: they go with another repair."""
+        if not self.edits:
+            return
+        for rels in sorted(p for p in self.parts if p.endswith(".rels")):
+            folder, name = posixpath.split(rels)
+            source = posixpath.join(posixpath.dirname(folder), name[:-5]) if name != ".rels" else ""
+            pieces, gone = [], []
+            for identifier, (kind, part, node, written) in self.links(source).items():
+                if kind in PROPERTIES and not part:
+                    pieces.append((node.start, node.end, ""))
+                    gone.append(written)
+                    self.edit(32, "none", rels, identifier, node.get("Target"), "")
             self.splice(rels, pieces)
             for written in gone:
                 self.remove_override(written)
@@ -913,6 +934,8 @@ class Repair:
     def search(self, part, node, name, value, table, queries):
         """The old name that is still there: a warning where the card knows the place, no repair where it does not."""
         low = value.casefold()
+        if not queries and (name in FORMULA_ELEMENTS or name[1:] in FORMULA_ATTRIBUTES) and computed_address(value):
+            self.warnings.add("textInFormula")      # the name may stand in the cell: nobody can tell
         if not any(old in low for old in table):
             return
         if queries:

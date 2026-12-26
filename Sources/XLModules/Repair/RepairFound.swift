@@ -38,16 +38,25 @@ struct RepairFound {
         drafts.insert(draft, at: 0)
     }
 
-    /// Another repair changes formulas everywhere, also in the texts that are only going to be written.
+    /// Whose `after` is a formula, or one for each sheet: never a value or a text of a cell.
+    private static let showFormulas: Set<FixKind> = [
+        .argumentCount, .nameSeparator, .nameWithoutSheet, .totalsRow, .validationLostSheet, .validationTable,
+    ]
+
+    /// Another repair changes formulas everywhere, also in the texts that are only going to be written, and the list
+    /// shows them as they will be.
     mutating func rewriteFormulas(_ better: (String) -> String?) {
         for number in drafts.indices {
             for index in drafts[number].edits.indices {
                 let edit = drafts[number].edits[index]
                 guard let operation = edit.formulaOperation(better) else { continue }
                 drafts[number].edits[index] = ContentEdit(part: edit.part, site: edit.site, operation: operation)
-                if let after = drafts[number].after, let text = better(after.value) {
-                    drafts[number].after = SensitiveText(value: text, sensitivity: after.sensitivity)
-                }
+            }
+            // also where no edit writes the formula: a table that only says of the cell below it what is there
+            if Self.showFormulas.contains(drafts[number].kind), let after = drafts[number].after,
+                let text = better(after.value)
+            {
+                drafts[number].after = SensitiveText(value: text, sensitivity: after.sensitivity)
             }
         }
     }

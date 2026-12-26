@@ -168,8 +168,8 @@ private final class NameWords: RepairPass {
     private let wanted: [(number: Int, key: [UInt8])]
     private var number = -1
     private(set) var isUsed: Set<Int> = []
-    /// By the key of the name.
-    private(set) var sheets: [[UInt8]: Set<String>] = [:]
+    /// By the key of the name; nil: a sheet nobody can tell.
+    private(set) var sheets: [[UInt8]: Set<Int?>] = [:]
 
     init(_ names: [BareName]) {
         wanted = names.map { ($0.number, SheetRenames.fold($0.name)) }
@@ -181,7 +181,7 @@ private final class NameWords: RepairPass {
         number += 1
         let name = SheetRenames.fold(element.text(names.id("@name")) ?? "")
         if let sheet = element.text(names.id("@localSheetId")), wanted.contains(where: { $0.key == name }) {
-            sheets[name, default: []].insert(sheet)
+            sheets[name, default: []].insert(RepairTexts.index(sheet))
         }
         return .collectText
     }
@@ -223,7 +223,7 @@ extension RepairRun {
     }
 
     private func edits(
-        for name: BareName, in main: PartName, _ taken: Set<String>
+        for name: BareName, in main: PartName, _ taken: Set<Int?>
     ) -> (edits: [ContentEdit], after: String)? {
         let entries = context.sheets.entries
         func text(_ entry: SheetEntry) -> String? {
@@ -231,17 +231,18 @@ extension RepairRun {
             return name.better.inserting(RepairFormula.prefix(title.value), at: name.offsets)
         }
         if let own = name.sheet {
-            guard let position = Int(own), entries.indices.contains(position), let after = text(entries[position])
+            guard let position = RepairTexts.index(own), entries.indices.contains(position),
+                let after = text(entries[position])
             else {
                 return nil
             }
             return ([ContentEdit(part: main, site: .node(name.site), operation: .setText(after))], after)
         }
-        guard let last = name.site.last else { return nil }
+        guard let last = name.site.last, !taken.contains(nil) else { return nil }
         var edits = [ContentEdit(part: main, site: .node(name.site), operation: .remove)]
         var texts: [String] = []
         for (position, entry) in entries.enumerated() where entry.kind == .worksheet && entry.part != nil {
-            guard !taken.contains(String(position)) else { continue }
+            guard !taken.contains(position) else { continue }
             guard let after = text(entry),
                 let element = SmallElement(
                     XMLName(.spreadsheetML, "definedName"),
@@ -253,13 +254,7 @@ extension RepairRun {
                     part: main, site: .node(Array(name.site.dropLast())),
                     operation: .insert(element, before: last.index)))
         }
-        return texts.isEmpty ? nil : (edits, Self.list(texts))
-    }
-
-    /// The person sees what the name will be on every sheet, and how many there are when it is more than a few.
-    private static func list(_ texts: [String]) -> String {
-        let shown = texts.prefix(10).joined(separator: "\n")
-        return texts.count > 10 ? "\(shown)\n\u{2026} (\(texts.count))" : shown
+        return texts.isEmpty ? nil : (edits, texts.joined(separator: "\n"))
     }
 
     /// The names that a macro, a query, a chart, a control or a pivot table uses: none of them is on a sheet, so a

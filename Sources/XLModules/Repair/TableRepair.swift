@@ -103,6 +103,7 @@ struct FilterRepair: Sendable {
     private struct List {
         let depth: Int
         let site: [NodeStep]?
+        let hasBlank: Bool
         var order = RepairOrder(["filter", "dateGroupItem"])
         var empty: [[NodeStep]?] = []
     }
@@ -124,7 +125,9 @@ struct FilterRepair: Sendable {
                 list?.empty.append(pass.site())
             }
         } else if key == "filters" {
-            list = List(depth: element.depth, site: pass.site())
+            list = List(
+                depth: element.depth, site: pass.site(),
+                hasBlank: ["1", "true"].contains(element.text(pass.names.id("@blank"))))
         }
     }
 
@@ -140,14 +143,15 @@ struct FilterRepair: Sendable {
             found.append(Found(kind: .emptyFilterValue, operations: nil))
             return
         }
-        // `blank` says what the empty value meant
+        // `blank` says what the empty value meant; it may say so already
+        let blank = list.hasBlank ? [] : [(site, ContentOperation.setAttribute(XMLName(nil, "blank"), "1"))]
         found.append(
             Found(
                 kind: .emptyFilterValue,
-                operations: [(site, .setAttribute(XMLName(nil, "blank"), "1"))] + sites.map { ($0, .remove) }))
+                operations: blank + sites.map { ($0, .remove) }))
     }
 
-    static let names = ["autoFilter", "filterColumn", "filters", "filter", "dateGroupItem", "@val"]
+    static let names = ["autoFilter", "filterColumn", "filters", "filter", "dateGroupItem", "@val", "@blank"]
 }
 
 private final class TablePass: RepairPass {

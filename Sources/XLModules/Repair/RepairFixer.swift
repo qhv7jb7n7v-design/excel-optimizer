@@ -26,6 +26,8 @@ struct RepairRun {
     var found = RepairFound()
     /// What the rules of A-09 found, by rule and part, as long as nobody took it.
     var causes: [Cause] = []
+    /// Links to properties of the document that are not there; no edits: the link cannot be taken away.
+    var lostProperties: [(place: ContentPlace, edits: [ContentEdit]?)] = []
 
     struct Cause {
         let rule: String
@@ -52,7 +54,7 @@ struct RepairRun {
         try renameSheets(answers)
         for cause in causes { leaveAll(cause) }
         for cause in others.cells { found.leave(cause.code, .notSupported, places(cause.addresses, on: cause.part)) }
-        leaveLostProperties()
+        repairLostProperties()
         return found.proposal()
     }
 

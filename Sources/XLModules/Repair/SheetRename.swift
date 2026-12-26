@@ -227,6 +227,9 @@ private final class RenameHits {
     /// By sheet; `isStrange`: in a place nobody knows.
     private(set) var mentions: [Int: Int] = [:]
     private(set) var strange: Set<Int> = []
+    /// How many formulas take an address from a cell or put it together: they may mean any sheet. A sheet whose old name
+    /// stands in such a formula is in `mentions` already, and is told about once.
+    private(set) var computed = 0
     var room: Int
 
     init(_ renames: SheetRenames, isQuery: Bool, room: Int) {
@@ -240,6 +243,7 @@ private final class RenameHits {
         // an address of a relationship may be encoded
         let plain = if case .target = place { text.removingPercentEncoding ?? text } else { text }
         let found = renames.mentioned(in: plain)
+        if !isQuery, Self.computesAddress(text, place) { computed += 1 }
         guard !found.isEmpty else { return }
         if isQuery {
             for sheet in found { mentions[sheet, default: 0] += 1 }
@@ -270,6 +274,18 @@ private final class RenameHits {
             strange.formUnion(better.map { renames.mentioned(in: $0.removingPercentEncoding ?? $0) } ?? found)
         case .plain, .range, .unknown: strange.formUnion(found)
         }
+    }
+
+    /// The functions are those of NAME-001: `INDIRECT`, `HYPERLINK`, `EVALUATE` and their like, with more than one text
+    /// constant for an address.
+    private static func computesAddress(_ text: String, _ place: NamePlace) -> Bool {
+        let calls =
+            switch place {
+            case .formula: WordCollector.calls(in: text, isFormula: true)
+            case .unknown: WordCollector.calls(in: text, isFormula: false)  // `cfvo/@val`
+            default: WordCollector.Calls()
+            }
+        return !calls.isDisjoint(with: [.computesIndirect, .computesAddress])
     }
 
     /// Whose edit it is, when a formula names several.
@@ -311,6 +327,7 @@ extension RepairRun {
         let known = KnownEdits(found.drafts)
         let kinds = MentionParts(package, context)
         let macros = macroParts
+        let shortestCall = "RUN(A1)".utf8.count
         for part in context.index.parts {
             try Task.checkCancellation()
             if macros.contains(part) {
@@ -329,12 +346,17 @@ extension RepairRun {
             }
             let about = Self.mentionKind(of: part, in: context)
             let hits = RenameHits(renames, isQuery: about != nil, room: room)
-            guard try walk(part, PlaceWalk(minimum: isLinks ? 2 : renames.minimum, visit: hits.visit)) else {
+            guard
+                try walk(part, PlaceWalk(minimum: isLinks ? 2 : min(renames.minimum, shortestCall), visit: hits.visit))
+            else {
                 try search(part, for: renames, &mentions)
                 continue
             }
             var counts = hits.mentions
             if about == .query { try addQueries(of: part, renames, &counts) }
+            if hits.computed > 0 {
+                for sheet in renames.sheets.indices where counts[sheet] == nil { counts[sheet] = hits.computed }
+            }
             for (sheet, count) in counts.sorted(by: { $0.key < $1.key }) {
                 mentions[sheet].append(ContentMention(kind: about ?? .formulaText, part: part, count: count))
             }

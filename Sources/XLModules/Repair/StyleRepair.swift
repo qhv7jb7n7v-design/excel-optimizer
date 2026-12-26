@@ -37,7 +37,7 @@ private final class StylePass: RepairPass {
         ["styleSheet"] + sections + formatParts.dropLast()
             + [
                 "xf", "cellStyle", "dxf", "name", "sz", "@val", "@formatCode", "@fontId", "@fillId", "@borderId",
-                "@xfId", "@builtinId",
+                "@xfId", "@builtinId", "@count",
             ])
     private static let lists = [("fonts", "@fontId"), ("fills", "@fillId"), ("borders", "@borderId")]
 
@@ -60,13 +60,16 @@ private final class StylePass: RepairPass {
     // for rule 10
     private var sizes: [Int: String] = [:]
     private var wrongSizes: [Size] = []
-    private var styleFonts: [Int: Int] = [:]
+    /// -1 here and in `normalStyle`: something else than a number, so nobody knows the font.
+    private var styleFonts: [Int: Int] = [-1: -1]
     private var normalStyle: Int?
 
     // for K4
     /// The children of the three lists; nil: the list is not there.
     private var counts: [Int?] = [nil, nil, nil]
     private var listSites: [[NodeStep]?] = [nil, nil, nil]
+    /// `count` as it is written.
+    private var listCounts: [String?] = [nil, nil, nil]
     private var numbers: [Number] = []
     private var sectionNames: [String] = []
     private var hasFormats = false
@@ -88,6 +91,7 @@ private final class StylePass: RepairPass {
             if let list = Self.lists.firstIndex(where: { $0.0 == key }) {
                 counts[list] = 0
                 listSites[list] = site()
+                listCounts[list] = element.text(names.id("@count"))
             }
             if key == "cellStyleXfs" { hasFormats = true }
         case 2:
@@ -107,12 +111,12 @@ private final class StylePass: RepairPass {
         case "dxfs": order = RepairOrder(Self.formatParts)
         case "cellStyles":
             guard normalStyle == nil, key == "cellStyle", element.text(names.id("@builtinId")) == "0" else { return }
-            normalStyle = element.text(names.id("@xfId")).flatMap { Int($0) }
+            normalStyle = element.text(names.id("@xfId")).map { RepairTexts.index($0) ?? -1 }
         case "cellStyleXfs", "cellXfs":
             guard key == "xf" else { return }
             hasFormats = true
             if section == "cellStyleXfs" {
-                styleFonts[index] = element.text(names.id("@fontId")).flatMap { Int($0) } ?? 0
+                styleFonts[index] = element.text(names.id("@fontId")).map { RepairTexts.index($0) ?? -1 } ?? 0
             }
             for (list, attribute) in Self.lists.map(\.1).enumerated() {
                 guard let value = element.text(names.id(attribute)), let number = OpeningText.number(value),
@@ -219,7 +223,7 @@ private final class StylePass: RepairPass {
 
     /// The list is not empty any more: its count goes with the last fix.
     private func setCount(of list: Int) {
-        guard let site = listSites[list], !drafts.isEmpty else { return }
+        guard listCounts[list] != "1", let site = listSites[list], !drafts.isEmpty else { return }
         drafts[drafts.count - 1].edits
             .append(ContentEdit(part: part, site: .node(site), operation: .setAttribute(XMLName(nil, "count"), "1")))
     }
